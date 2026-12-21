@@ -92,6 +92,12 @@ export default factory({
         ),
         contribute(workspaceAreasFacet, () => ({
           id: 'files',
+          Unbound: () =>
+            createElement(
+              'p',
+              { className: 'm-auto p-4 text-center text-sm text-2' },
+              'Select a project to browse its files.'
+            ),
           zookeeper: fileTreeAutomation,
           scope: 'project' as const,
           label: 'Project Files',

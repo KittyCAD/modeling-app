@@ -50,7 +50,7 @@ it('offers one Interface workspace without changing what opens by default', () =
     expect(choices).toHaveLength(1)
     expect(resolveWorkspace(presets, { tab })?.id).toBe(expected)
     const { layout } = choices[0].workspace
-    expect(validLayout(layout, tab.scope)).toBe(true)
+    expect(validLayout(layout)).toBe(true)
     expect(leaves(layout).map((item) => item.areaId)).toEqual([
       'api.playground',
       'api.tokens',

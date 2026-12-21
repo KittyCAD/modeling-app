@@ -50,6 +50,7 @@ export function HomeWorkspace({
             content: homeAreaContent(welcome, children),
           }}
           areas={controller.areas.value}
+          tabs={controller.tabs.value}
           selection={controller.tabs.value.selection}
           companions={controller.companions.value}
           arrangement={arrangement}

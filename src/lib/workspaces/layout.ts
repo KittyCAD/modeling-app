@@ -22,6 +22,10 @@ import { Scope } from '@src/lib/workspaces/scope'
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
+  /** The corresponding global destination for a scope-specific preset. */
+  globalId?: string
+  /** Scopes where this same layout can stay open as the Tab changes context. */
+  scopes?: readonly Scope[]
   id: string
   label: string
   defaultScope: Scope
@@ -230,19 +234,14 @@ function migrateV1(
 /** A saved tree owns its shape. Provider availability can change after parsing. */
 // Saved documents and live edits share these rules. For example, a list of
 // numeric weights only makes sense if each child has exactly one weight.
-export function validLayout(root: Layout, scope: Scope): boolean {
+export function validLayout(root: Layout): boolean {
   const ids = new Set<string>()
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
-    if (node.kind === 'area')
-      return (
-        node.scope === 'global' ||
-        node.scope === scope ||
-        (node.scope === 'project' && scope === 'file')
-      )
+    if (node.kind === 'area') return true
     return (
       node.children.length > 0 &&
       node.sizes.length === node.children.length &&
@@ -411,7 +410,7 @@ export function createArrangement(
           previousHome ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         candidate &&
-        validLayout(candidate, workspace.defaultScope)
+        validLayout(candidate)
       ) {
         if (
           previousHome &&
@@ -517,7 +516,7 @@ export function createArrangement(
   }
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
-    if (!validLayout(next.root, workspace.defaultScope)) return
+    if (!validLayout(next.root)) return
     if (next === previous) {
       apply(next)
       return
@@ -563,7 +562,7 @@ export function createArrangement(
     const rebased: Snapshot[] = []
     for (const snapshot of [...later.map((item) => item.snapshot), latest]) {
       const next = revertSnapshot(step.snapshot, after, snapshot)
-      if (!next || !validLayout(next.root, workspace.defaultScope)) return false
+      if (!next || !validLayout(next.root)) return false
       rebased.push(next)
     }
     later.forEach((item, i) => {
@@ -644,8 +643,14 @@ export function createArrangement(
       const root = current.peek().root
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
-      if (item.collapsed)
-        set(updateLayout(root, item.id, () => ({ ...item, collapsed: false })))
+      if (item.collapsed || item.autoCollapse)
+        set(
+          updateLayout(root, item.id, () => ({
+            ...item,
+            autoCollapse: undefined,
+            collapsed: false,
+          }))
+        )
       reveal.value = { placementId }
     },
     set,

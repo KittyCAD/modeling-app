@@ -26,6 +26,18 @@ Choose **Account** in the Workspace picker or **Manage Zoo account** in the user
 
 Adding a card, changing or canceling a plan, and reviewing account deletion open Zoo's website. Use **Refresh** in Billing after returning from the website.
 
+## Browse projects in one Tab
+
+A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
+`defaultScope`. Its layout stays with the Tab. Select a project in Projects
+to populate Project Files, then select a file to show it in compatible Areas.
+**Open in new tab** always opens the project independently. A bare project link
+still opens its entrypoint. Selecting a project explicitly leaves the file unset.
+
+To save a personal layout that works this way, enable **Keep this Workspace
+when selecting projects and files** in Workspace settings. An Area can supply
+an `Unbound` component to show until the Tab has its required project or file.
+
 ## What an edit preserves
 
 A Tab supplies the resource binding and owns its live Workspace. The Workspace definition supplies the starting Layout. A user's saved arrangement applies to future Tabs, including for built-in Workspaces. Editing one Tab leaves other open Tabs alone.

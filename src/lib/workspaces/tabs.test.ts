@@ -1,3 +1,5 @@
+import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import { homeComposer } from '@src/lib/workspaces/presets'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorCapabilityFacet,
@@ -206,3 +208,45 @@ it.each(['close', 'switch'])(
     expect(opening.signal.aborted).toBe(true)
   }
 )
+
+it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
+  const tabs = createWorkspaceTabs()
+  tabs.visitHome('/home?workspace=browse', 'home')
+  const workspace: Workspace = {
+    ...homeComposer,
+    id: 'browse',
+    scopes: ['global', 'project', 'file'],
+  }
+  const arrangement = tabs.arrangement('home', workspace.id, () =>
+    createArrangement(workspace)
+  )
+  const disconnect = tabs.connectSelection(() => ({
+    tabId: 'home',
+    workspace,
+    arrangement,
+    select: vi.fn(),
+    options: [workspace],
+  }))
+  const router = createRouterRegistryService()
+  const navigate = vi.fn()
+  router.setNavigate(navigate)
+  const actions = createTabActions(
+    tabs,
+    () => router,
+    () => undefined,
+    () => undefined
+  )
+  const entry = { remoteProjectId: 'bracket' }
+  await actions.selectProject(entry)
+  expect(navigate).toHaveBeenCalledWith(
+    '/project/bracket?workspace=browse&scope=project',
+    { state: { workspaceTabId: 'home', replaceProject: true } }
+  )
+  await actions.openProject(entry)
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/project/bracket?workspace=design',
+    { state: { newWorkspaceTab: true } }
+  )
+  disconnect()
+  tabs.dispose()
+})

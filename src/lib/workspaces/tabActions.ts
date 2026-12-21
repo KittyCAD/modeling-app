@@ -1,4 +1,5 @@
-import { recentProjectHref } from '@src/lib/homeProjects/openTarget'
+import { supportsScope } from '@src/lib/workspaces/matching'
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import { PATHS } from '@src/lib/routePaths'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -121,14 +122,18 @@ export function createTabActions(
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
-      const active = store.selection.peek()?.workspace
-      const workspace =
-        contributedWorkspace ??
-        (active?.defaultScope !== 'global' ? active?.id : undefined)
-      const href = recentProjectHref(entry, workspace)
+      const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
       if (!href) return
-      if (tab && workspace) return leaveTabs([tab], href)
+      if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await router.navigate(href, { state: newWorkspaceTabHistory })
+    },
+    selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
+      const active = store.selection.peek()
+      if (!active || !supportsScope(active.workspace, 'project')) return
+      const tab = store.items.peek().find((item) => item.id === active.tabId)
+      if (!tab || tab.id !== store.activeId.peek()) return
+      const href = recentProjectHref(entry, active.workspace.id, true)
+      if (href) await leaveTabs([tab], href)
     },
     newTab: async () => {
       const router = getRouter()

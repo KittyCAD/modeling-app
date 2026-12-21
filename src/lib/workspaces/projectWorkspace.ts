@@ -94,7 +94,7 @@ export function createProjectWorkspace(
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
       ? { scope: 'file', file: { project: ref, path: filePath } }
-      : { scope: 'project', project: ref }
+      : { scope: 'project', project: ref, projectOnly: target.projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
       ? editors
@@ -152,6 +152,11 @@ export function createProjectWorkspace(
         ? inputs.definitions.value.filter(
             (candidate) =>
               matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
+              !options.some(
+                (item) =>
+                  item.id === candidate.workspace.id ||
+                  item.globalId === candidate.workspace.id
+              ) &&
               candidate.workspace.id !== 'home.composer' &&
               candidate.workspace.id !== 'api'
           )
@@ -247,7 +252,7 @@ export function createProjectWorkspace(
       }
       const merged = new URLSearchParams(location.search)
       const canonical = new URL(href, 'https://app.zoo.dev').searchParams
-      for (const key of ['file', 'workspace']) {
+      for (const key of ['file', 'workspace', 'scope']) {
         const value = canonical.get(key)
         if (value) merged.set(key, value)
         else merged.delete(key)
@@ -303,19 +308,20 @@ export function createProjectWorkspace(
               )
           : undefined,
 
-        select: (id: string) =>
-          navigate(
-            globals.some((item) => item.workspace.id === id)
-              ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
-              : publish(binding, id),
-            {
-              replace: !onProjectRoute,
-              state: {
-                ...workspaceTabHistory(tabId ?? ''),
-                newHomeProject: location.state?.newHomeProject,
-              },
-            }
-          ),
+        select: (id: string, areaId?: string) => {
+          const destination = globals.some((item) => item.workspace.id === id)
+            ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
+            : publish(binding, id)
+          return navigate(destination, {
+            replace: !onProjectRoute,
+            state: {
+              ...workspaceTabHistory(tabId ?? ''),
+              newHomeProject: location.state?.newHomeProject,
+              ...(areaId &&
+                tabs && { revealArea: tabs.requestArea(destination, areaId) }),
+            },
+          })
+        },
       },
     }
   })

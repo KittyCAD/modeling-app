@@ -93,13 +93,11 @@ export function createHomeWorkspace({
       const { location, workspace, empty } = route.value
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
-      if (pathname === PATHS.HOME || pathname.startsWith(PATHS.LIBRARY + '/'))
-        store.visitHome(
-          pathname + search,
-          workspaceTabId(state, key),
-          key,
-          workspace?.label
-        )
+      if (pathname !== PATHS.HOME && !pathname.startsWith(PATHS.LIBRARY + '/'))
+        return
+      const id = workspaceTabId(state, key)
+      const href = pathname + search
+      store.visitHome(href, id, key, workspace?.label)
     })
     return () => {
       stop()
@@ -117,17 +115,22 @@ export function createHomeWorkspace({
           createArrangement(workspace, undefined, undefined, () => areas.value)
         )
       : undefined
-    const select = (next: string) => {
+    const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
       if (next === 'home.composer') params.delete('workspace')
       else params.set('workspace', next)
+      const pathname = next === 'home.composer' ? PATHS.HOME : location.pathname
+      const search = params.toString()
+      const href = search ? pathname + '?' + search : pathname
       return router.value.navigate(
+        { ...location, pathname, search },
         {
-          ...location,
-          pathname: next === 'home.composer' ? PATHS.HOME : location.pathname,
-          search: params.toString(),
-        },
-        { state: { ...location.state, workspaceTabId: tabId } }
+          state: {
+            ...location.state,
+            workspaceTabId: tabId,
+            revealArea: areaId ? store.requestArea(href, areaId) : undefined,
+          },
+        }
       )
     }
     return {

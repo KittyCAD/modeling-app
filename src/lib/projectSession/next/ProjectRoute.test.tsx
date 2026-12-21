@@ -289,6 +289,7 @@ describe('project screen', () => {
   })
   afterEach(async () => {
     cleanup()
+    localStorage.removeItem('zds.workspace.code')
     autoUpdateDownloadProgressSignal.value = null
     autoUpdateReadySignal.value = null
     vi.restoreAllMocks()
@@ -791,6 +792,51 @@ describe('project screen', () => {
 
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
+  it.each([
+    ['files', 'Project Files'],
+    ['editors.code', 'Code'],
+  ])('reveals %s once when navigating to the workspace', async (id, label) => {
+    const path = '/projects/Bracket/notes.txt'
+    const session = openProject('Bracket', [
+      { name: 'notes.txt', path, children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(editors.openEditor(path, 'draft'))
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    editors.revealArea(group.id)
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt&workspace=code'
+    )
+    const tabs = services.required(workspaceTabsService)
+    const collapse = () =>
+      screen.findByRole('button', { name: 'Collapse ' + label })
+    fireEvent.click(await collapse())
+    const current = tabs.selection.peek()
+    if (!current) throw new Error('Expected a selected tab')
+    await act(async () => {
+      await current.select(current.workspace.id, id)
+    })
+    const region = await screen.findByRole('region', { name: label })
+    await vi.waitFor(() =>
+      expect(region.contains(document.activeElement)).toBe(true)
+    )
+    fireEvent.click(await collapse())
+    const router = services.required(routerService)
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    await act(async () => {
+      await router.navigate(1)
+    })
+    expect(
+      await screen.findByRole('button', { name: 'Expand ' + label })
+    ).toBeVisible()
+  })
+
   it('reveals collapsed Code when the selected text file is activated again', async () => {
     const path = '/projects/Bracket/notes.txt'
     const session = openProject('Bracket', [
@@ -984,6 +1030,96 @@ describe('project screen', () => {
       )
     })
   }
+
+  it('protects only the owning editor while deleting from a retained opening', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'retained-removal-'))
+    try {
+      const path = join(root, 'part.kcl')
+      await writeFile(path, 'original')
+      const projects = services.required(projectSessionService)
+      const editors = services.required(editorsService)
+      const data = {
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: { title: 'Part', readWriteAccess: true },
+      }
+      const first = projects.openProject(data)
+      const release = projects.retain(first)
+      if (release instanceof Error) throw release
+      const original = requireSuccess(editors.openEditor(path, 'first'))
+      const second = projects.openProject(data)
+      const other = requireSuccess(editors.openEditor(path, 'second'))
+      const history = services.required(projectHistoryService).forSession(first)
+      const pane = createProjectPaneFiles(
+        first,
+        projects,
+        editors,
+        testFileOperations,
+        undefined,
+        history
+      )
+      const removal = pane.remove(path, false, '')
+      expect(original.readOnly.peek()).toBe(true)
+      expect(other.readOnly.peek()).toBe(false)
+      await removal
+      expect(original.signal.aborted).toBe(true)
+      expect(other.signal.aborted).toBe(false)
+      expect(second.project.peek()).toBe(data)
+      expect(pane.entries.peek()).toEqual([])
+      expect(await history.run('undo')).toBe(true)
+      expect(await readDisk(path, 'utf8')).toBe('original')
+      expect(projects.currentSession.peek()).toBe(second)
+      release()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['retained', 'closed'])(
+    'targets only the %s opening during a delayed file move',
+    async (state) => {
+      const projects = services.required(projectSessionService)
+      const editors = services.required(editorsService)
+      const from = '/projects/Bracket/part.kcl'
+      const to = '/projects/Bracket/new.kcl'
+      const project = {
+        ...createSession('Bracket', [
+          { name: 'part.kcl', path: from, children: null },
+        ]).project.peek(),
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      }
+      const first = projects.openProject(project)
+      const release = projects.retain(first)
+      if (release instanceof Error) throw release
+      const original = requireSuccess(editors.openEditor(from, 'original'))
+      const pending = Promise.withResolvers<undefined>()
+      const started = Promise.withResolvers<undefined>()
+      const pane = createProjectPaneFiles(first, projects, editors, {
+        ...testFileOperations,
+        rename: async () => {
+          started.resolve(undefined)
+          await pending.promise
+        },
+      })
+      const moving = pane.rename(from, to)
+      await started.promise
+      const second = projects.openProject(project)
+      const other = requireSuccess(editors.openEditor(from, 'other'))
+      if (state === 'closed') release()
+      pending.resolve(undefined)
+      await moving
+      expect(second.project.peek()).toBe(project)
+      expect(other.src.peek()).toBe(from)
+      expect(other.signal.aborted).toBe(false)
+      if (state === 'retained') {
+        expect(original.src.peek()).toBe(to)
+        expect(pane.entries.peek().map((file) => file.path)).toEqual([to])
+        release()
+      } else {
+        expect(first.signal.aborted).toBe(true)
+        expect(first.project.peek()).toBe(project)
+      }
+    }
+  )
 
   it.each([
     ['New file', 'notes.txt'],
@@ -1437,7 +1573,13 @@ describe('project screen', () => {
         testFileOperations,
         createEditorSave(() => []).service
       )
+      const release = projects.retain(session)
+      if (release instanceof Error) throw release
+      const selected = openProject('Plate')
       await pane.rename(join(root, 'parts'), join(root, 'components'))
+      expect(projects.currentSession.peek()).toBe(selected)
+      expect(selected.project.peek().metadata.defaultFile).toBeUndefined()
+      release()
       expect(session.project.peek().metadata.defaultFile).toBe(
         'components/part.kcl'
       )
@@ -2327,7 +2469,6 @@ describe('project screen', () => {
     expect(
       await screen.findByRole('region', { name: 'Code' })
     ).toContainElement(codeSurface(editors, editors.editors.value[0]).dom)
-    localStorage.removeItem('zds.workspace.code')
   })
 
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {

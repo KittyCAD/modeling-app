@@ -161,6 +161,7 @@ it('marks only the active project across project, file and global tabs', async (
     }),
   }
   workspaceTabs.mockReturnValue({
+    selection: signal(undefined),
     activeId,
     items: signal([
       { id: 'local', scope: 'project', opening: local },
@@ -353,6 +354,7 @@ it.each([
 it('uses the workspace project destination for the button and double-click', async () => {
   const openProject = vi.fn()
   workspaceTabs.mockReturnValue({
+    selection: signal(undefined),
     activeId: signal('home'),
     items: signal([]),
     openProject,

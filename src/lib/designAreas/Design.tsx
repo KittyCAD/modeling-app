@@ -1,3 +1,4 @@
+import { supportsScope } from '@src/lib/workspaces/matching'
 import {
   projectDetails,
   editedLabel,
@@ -11,7 +12,10 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { newWorkspaceTabHistory } from '@src/lib/workspaces/tabs'
+import {
+  selectedProject,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
@@ -268,7 +272,10 @@ function ProjectRow({
     if (row.current) void openProject().catch(reportRejection)
   }
 
-  async function openProject() {
+  const tabs = registry.optional(workspaceTabsService)
+  const workspace = tabs?.selection.value?.workspace
+  const canSelect = workspace && supportsScope(workspace, 'project')
+  async function openProject(select = false) {
     if (
       opening ||
       !href ||
@@ -278,12 +285,11 @@ function ProjectRow({
       return
     setOpening(true)
     try {
-      const tabs = registry.optional(workspaceTabsService)
-      if (tabs) {
-        await tabs.openProject(
-          project,
-          registry.get(libraryProjectWorkspaceFacet)
-        )
+      if (select) await tabs?.selectProject(project)
+      else if (tabs) {
+        const target = !canSelect && registry.get(libraryProjectWorkspaceFacet)
+        if (target) await tabs.openProject(project, target)
+        else await tabs.openProject(project)
       } else {
         await registry
           .required(routerService)
@@ -341,7 +347,11 @@ function ProjectRow({
               aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
               aria-expanded={expanded}
               title={description ?? name}
-              onClick={() => onToggle(handleOpen)}
+              onClick={() => {
+                onToggle(handleOpen)
+                if (canSelect && !active && !openDisabledReason)
+                  void openProject(true).catch(reportRejection)
+              }}
               className={`${styles.rowToggle} truncate text-sm font-medium`}
             >
               {name}
@@ -454,7 +464,7 @@ function ProjectRow({
                 title={openDisabledReason}
                 onClick={handleOpen}
               >
-                Open Project
+                {canSelect ? 'Open in new tab' : 'Open Project'}
               </ActionButton>
             </span>
           </div>
@@ -475,13 +485,7 @@ export default function Design() {
   const search = query.trim().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
   const tabs = registry.optional(workspaceTabsService)
-  const activeTab = tabs?.items.value.find(
-    (tab) => tab.id === tabs.activeId.value
-  )
-  const current =
-    activeTab && activeTab.scope !== 'global'
-      ? activeTab.opening.project.value
-      : undefined
+  const current = tabs && selectedProject(tabs)
   const activeProject = current?.storage
     ? visible.projects.find(
         (entry) => entry.remoteProjectId === current.storage?.projectId

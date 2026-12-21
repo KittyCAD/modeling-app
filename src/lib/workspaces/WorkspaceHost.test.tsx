@@ -160,6 +160,31 @@ it('respects reduced motion when expanding an Area', async () => {
   expect(animate).not.toHaveBeenCalled()
 })
 
+it('renders the contributed empty view under the same picker identity', async () => {
+  const user = userEvent.setup()
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'files',
+    label: 'Project Files',
+    icon: 'folder',
+    Unbound: () => <p>Choose a project</p>,
+    Component: () => <p>Bound</p>,
+  }
+  render(
+    <WorkspaceHost
+      areas={[browser]}
+      layout={area('pane', 'project', 'files')}
+      update={vi.fn()}
+      context={{ scope: 'global' }}
+    />
+  )
+  expect(screen.getByText('Choose a project')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Show area types' }))
+  expect(screen.getAllByRole('option', { name: 'Project Files' })).toHaveLength(
+    1
+  )
+})
+
 it('offers only types in the current scope and replaces the content and menu together', async () => {
   const user = userEvent.setup()
   render(<Example />)
@@ -290,13 +315,17 @@ it('moves an existing presentation across Splits without remounting it', async (
 
 it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
   const user = userEvent.setup()
-  const current = createArrangement({
-    id: 'test',
-    label: 'Test',
-    defaultVersion: 1,
-    defaultScope: 'global',
-    layout: area('welcome', 'global'),
-  })
+  const current = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('welcome', 'global'),
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
   current.begin()
   function Draft() {
     useSignals()

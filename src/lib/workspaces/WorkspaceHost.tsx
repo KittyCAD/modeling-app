@@ -2,6 +2,7 @@ import {
   planPresentations,
   type PresentationOwners,
 } from '@src/lib/workspaces/presentations'
+import { useAreaReveal } from '@src/lib/workspaces/useAreaReveal'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
@@ -69,11 +70,30 @@ import {
   type Layout,
 } from '@src/lib/workspaces/layout'
 import { areaChoices } from '@src/lib/workspaces/matching'
+
+import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+type Tabs = ReturnType<typeof createWorkspaceTabs>
+
+function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
+  if (area.scope === 'global') return true
+  if (context.scope === 'global') return false
+  return (
+    area.scope === 'project' ||
+    Boolean(
+      context.active &&
+        context.editors
+          .areaState(context.active)
+          .value.available.some((item) => item.id === area.id)
+    )
+  )
+}
+
 type Host = {
+  tabs?: Tabs
+  selection?: WorkspaceSelection
   context: AreaContext
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
-  selection?: WorkspaceSelection
   companions?: readonly Companion[]
   arrangement?: Arrangement
 }
@@ -109,7 +129,17 @@ function AreaContent({
         {context.scope === 'global' ? context.content?.get(area.id) : undefined}
       </area.Component>
     )
-  if (context.scope === 'global') return null
+  if (context.scope === 'global' || !hasWorkspaceBinding(context, area)) {
+    return area.Unbound ? (
+      <area.Unbound />
+    ) : (
+      <p className="m-auto p-4 text-center text-sm text-2">
+        {area.scope === 'file'
+          ? 'Select a compatible file.'
+          : 'Select a project.'}
+      </p>
+    )
+  }
   if (area.scope === 'project')
     return (
       <area.Component
@@ -693,11 +723,12 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 }
 
 export function WorkspaceHost({
+  tabs,
   layout: savedLayout,
   context,
   areas,
-  update,
   selection,
+  update,
   companions = [],
   arrangement,
 }: Host & { layout: Layout }) {
@@ -714,6 +745,7 @@ export function WorkspaceHost({
   const { choices, disabled } = areaChoices(areas, context.scope, available)
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
+  useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
     items,

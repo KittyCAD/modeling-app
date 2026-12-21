@@ -1,3 +1,5 @@
+import { areaChoices } from '@src/lib/workspaces/matching'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
@@ -184,6 +186,21 @@ describe('Workspace arrangements', () => {
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('keeps one Area identity across empty and bound placements', () => {
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+    Unbound: () => null,
+  }
+  for (const scope of ['global', 'project', 'file'] as const)
+    expect(areaChoices([browser], scope, []).choices).toEqual([browser])
+  const plain = { ...browser, Unbound: undefined }
+  expect(areaChoices([plain], 'global', []).choices).toEqual([])
+})
+
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
   const candidates = [
     { workspace },
@@ -319,4 +336,22 @@ it('restores a replacement contribution and protects its document when it is una
   missing.set(workspace.layout)
   missing.set(structuredClone(workspace.layout))
   expect(storage.getItem()).toBe(raw)
+})
+
+it('retains a browsing layout across scopes without overriding the normal file editor', () => {
+  const browse: Workspace = {
+    ...home,
+    id: 'browse',
+    scopes: ['global', 'project', 'file'],
+  }
+  const candidates = [{ workspace: browse }, { workspace }]
+  for (const binding of [
+    { scope: 'global' } as const,
+    { scope: 'project', project } as const,
+    tab,
+  ])
+    expect(resolveWorkspace(candidates, { tab: binding }, 'browse')).toBe(
+      browse
+    )
+  expect(resolveWorkspace(candidates, { tab })).toBe(workspace)
 })

@@ -194,6 +194,7 @@ export interface ProjectExplorerHost {
   errors: KCLError[]
   defaultUnit: Parameters<typeof newKclFile>[1]
   isCurrent: () => boolean
+  canWrite?: () => boolean
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
@@ -355,8 +356,10 @@ export function ProjectExplorerTree({
     isFileTreeInteractionDisabledRef.current = isPending
     setIsFileTreeMutationPending(isPending)
   }, [])
+  const canWrite = () =>
+    !readOnly && host.isCurrent() && (host.canWrite?.() ?? true)
   async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (!host.isCurrent()) return
+    if (!canWrite()) return
     setFileTreeMutationPending(true)
     try {
       await run()
@@ -923,6 +926,7 @@ export function ProjectExplorerTree({
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
         for (const { file, relativePath } of supportedFiles) {
+          if (!canWrite()) return
           try {
             const destinationDirPath = relativePath
               ? joinOSPaths(targetPath, relativePath)
@@ -939,6 +943,7 @@ export function ProjectExplorerTree({
               preserveUnknownExtension: true,
             })
             const arrayBuffer = await file.arrayBuffer()
+            if (!canWrite()) return
             await fileOperations.writeFile(
               destinationPath,
               new Uint8Array(arrayBuffer)

@@ -39,6 +39,8 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
+      /** Rendered when no compatible project or file is bound. */
+      Unbound?: ComponentType
     }
   | {
       scope: 'global'
@@ -51,6 +53,7 @@ export type AreaContribution =
       badge?: ReadonlySignal<number>
     }
 export type ProjectDestination = {
+  projectOnly?: boolean
   file: string | null
   workspace: string | null
 }
@@ -65,7 +68,10 @@ export const {
   navigationFacet,
 } = contract({
   workspaceTabsService: service<
-    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+    ReturnType<typeof createWorkspaceTabs> &
+      ReturnType<typeof createTabActions> & {
+        projectProblem?: ReadonlySignal<string | undefined>
+      }
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate | readonly WorkspaceCandidate[],

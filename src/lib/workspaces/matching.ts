@@ -36,15 +36,21 @@ export function globalWorkspaceOptions(
   return candidates.map(({ workspace }) => workspace)
 }
 
+export function supportsScope(
+  workspace: Workspace,
+  scope: TabBinding['scope']
+) {
+  return workspace.defaultScope === scope || !!workspace.scopes?.includes(scope)
+}
+
 export function matchesWorkspace(
   candidate: WorkspaceCandidate,
   context: WorkspaceMatchContext
 ) {
   const { workspace, matches } = candidate
   const { tab, languageId } = context
-  if (workspace.defaultScope !== tab.scope) return false
-  if (workspace.fileRules) {
-    if (tab.scope !== 'file') return false
+  if (!supportsScope(workspace, tab.scope)) return false
+  if (tab.scope === 'file' && workspace.fileRules) {
     const path = tab.file.path
     if (
       !workspace.fileRules.some((rule) => {
@@ -83,6 +89,8 @@ export function workspaceChoices(
     const priority =
       candidate.priority ?? (candidate.workspace.fileRules ? 1 : 0)
     const bestPriority = best?.priority ?? (best?.workspace.fileRules ? 1 : 0)
+    // Additional scopes are opt-in destinations, never the default for a bare link.
+    if (candidate.workspace.defaultScope !== context.tab.scope) continue
     if (!best || priority > bestPriority) best = candidate
   }
   // An edited rule governs new openings. A Tab already using the old
@@ -132,14 +140,15 @@ export function areaChoices(
       .map((a) => a.id)
   )
   const choices = areas
-    .filter(
-      (a) =>
-        a.scope === 'global' ||
-        (scope !== 'global' &&
-          (a.scope === 'project' ||
-            (!disabled.has(a.id) &&
-              available.some((item) => item.id === a.id))))
-    )
+    .filter((a) => {
+      if (a.scope === 'global') return true
+      if (a.scope === 'project') return scope !== 'global' || !!a.Unbound
+      return (
+        !disabled.has(a.id) &&
+        (!!a.Unbound ||
+          (scope !== 'global' && available.some((item) => item.id === a.id)))
+      )
+    })
     .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
   return { choices, disabled }
 }

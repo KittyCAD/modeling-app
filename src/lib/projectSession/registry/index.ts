@@ -7,7 +7,7 @@ import {
 } from '@src/lib/projectSession/next/history'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import { computed, effect, untracked } from '@preact/signals-core'
+import { effect, untracked } from '@preact/signals-core'
 import { watchLocalFiles } from '@src/lib/projectSession/next/watchLocalFiles'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import {
@@ -88,10 +88,6 @@ export const createProjectSessionExtension = (
         settings.current.value?.send({ type: 'reload.settings' })
       }
       const service = createProjectSessionService(files.operations)
-      const removals = computed(() => {
-        const session = service.currentSession.value
-        return session ? pendingFileRemovals(session).value : []
-      })
       const histories = new WeakMap<OpenProjectSession, ProjectHistory>()
       const forSession = (opening: OpenProjectSession) => {
         const existing = histories.get(opening)
@@ -180,11 +176,12 @@ export const createProjectSessionExtension = (
           })),
           contribute(editorReadOnlyPoliciesFacet, () => ({
             id: 'project-session.pending-file-removal',
-            matches: ({ src }) =>
-              removals.value.some(({ path }) =>
+            matches: '*' as const,
+            readOnly: (opening: OpenProjectSession | undefined, src: string) =>
+              !!opening &&
+              pendingFileRemovals(opening).value.some(({ path }) =>
                 isPathWithinFileExplorerEntry(src, path)
               ),
-            readOnly: computed(() => removals.value.length > 0),
           })),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'project-session.menu',

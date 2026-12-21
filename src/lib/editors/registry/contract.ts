@@ -119,6 +119,8 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  /** Rendered when no compatible project or file is bound. */
+  Unbound?: ComponentType
   /** A compact action that stays available when the primary Area collapses. */
   Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   zookeeper?: AreaAutomation
@@ -184,7 +186,10 @@ export interface CodeEditorExtension {
 export interface EditorReadOnlyPolicy {
   id: string
   matches: EditorMatcher
-  readOnly: ReadonlySignal<boolean>
+  /** Opening-specific restrictions follow the document across tab selections. */
+  readOnly:
+    | ReadonlySignal<boolean>
+    | ((opening: OpenProjectSession | undefined, src: string) => boolean)
 }
 
 /** Decorations for one tab; document-wide indicators can use just `editor`. */
@@ -240,7 +245,11 @@ export interface EditorsService {
   /** Create an unsaved buffer, without reading or creating a file. */
   createEditor: (contents?: string) => Editor | Error
   /** Synchronously create an independent document from contents already loaded by the caller. */
-  openEditor: (src: string | undefined, contents: string) => Editor | Error
+  openEditor: (
+    src: string | undefined,
+    contents: string,
+    opening?: OpenProjectSession
+  ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
   setSource: (id: symbol, src: string) => Error | undefined
   /** Explicitly choose a registered language, or clear the choice to resume source classification. */
