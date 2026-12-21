@@ -522,14 +522,21 @@ test(
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
-    await recent.getByRole('button', { name: /Check the bracket/ }).click()
+    const bracket = recent.getByRole('button', { name: /Check the bracket/ })
+    const plate = recent.getByRole('button', { name: /Check the base plate/ })
+    await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
     await expect(lastLine).toBeInViewport()
+    await expect(bracket).toHaveAttribute('aria-current', 'true')
+    await expect(bracket).toHaveCSS('box-shadow', /inset/)
 
     await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
-    await recent.getByRole('button', { name: /Check the base plate/ }).click()
+    await plate.click()
     await expect(transcript).toContainText('Check the base plate')
     await expect(lastLine).toBeInViewport()
+    await expect(plate).toHaveAttribute('aria-current', 'true')
+    await expect(plate).toHaveCSS('box-shadow', /inset/)
+    await expect(bracket).not.toHaveCSS('box-shadow', /inset/)
   }
 )
 
@@ -739,7 +746,12 @@ test(
     const message = page
       .getByTestId('ml-request-chat-bubble')
       .getByText('Design a mounting plate')
-    await expect(message).toHaveCSS('box-shadow', /inset/)
+    const edge = await message.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return { width: style.width, height: parseFloat(style.height) }
+    })
+    expect(edge.width).toBe('2px')
+    expect(edge.height).toBeGreaterThan(0)
     const fill = await activity.evaluate(
       (el) => getComputedStyle(el).backgroundColor
     )
@@ -781,7 +793,7 @@ test(
     )
     await expect(activity.getByText('View activity')).toBeVisible()
     await expect(activity).toHaveCSS('border-width', '0px')
-    await expect(activity).toHaveCSS('background-color', fill)
+    await expect(activity).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await activity.click()
     await expect(activity.getByText('Hide activity')).toBeVisible()
     await expect(activity).toHaveCSS('border-width', '0px')

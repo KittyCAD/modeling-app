@@ -48,7 +48,7 @@ function ChatRow({
       type="button"
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
-      className={`m-0 flex w-full items-center gap-2 rounded-md border-none px-2 py-2 text-left text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-chat/10 shadow-[inset_3px_0_var(--chat-activity)]' : 'bg-transparent'}`}
+      className={`m-0 flex w-full items-center gap-2 rounded-lg border-none px-2 py-2 text-left text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'zk-chat-edge relative before:left-1 bg-3/40 hover:bg-3/50' : 'bg-transparent hover:bg-2'}`}
     >
       {row.id && (
         <span
@@ -78,11 +78,7 @@ function ChatRow({
       )}
       <span className="min-w-0 grow">
         <span
-          className={
-            unread
-              ? 'block truncate text-sm font-bold'
-              : 'block truncate text-sm font-medium'
-          }
+          className={`block truncate text-sm ${unread ? 'font-bold' : active ? 'font-semibold' : 'font-medium'}`}
           title={row.projectName}
         >
           {row.projectName}

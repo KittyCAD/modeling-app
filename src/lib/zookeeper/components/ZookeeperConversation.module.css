@@ -20,6 +20,10 @@
   overflow: clip;
 }
 
+.exchange [data-zookeeper-reply] code:where(:not(pre *)) {
+  @apply rounded bg-3/70 text-[0.9em] text-default;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .exchange
     [data-zookeeper-reply]:not(:hover)

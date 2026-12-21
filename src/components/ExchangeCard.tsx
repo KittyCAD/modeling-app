@@ -218,10 +218,9 @@ export const ChatBubble = (props: {
   const surface = props.plain
     ? ''
     : props.side === 'right'
-      ? 'rounded-xl rounded-br-sm bg-chat/10 px-3 ring-1 ring-inset ring-chat/20'
+      ? 'zk-chat-edge relative before:right-1 rounded-xl bg-3/60 pl-3.5 pr-[1.125rem]'
       : 'rounded-t-md rounded-br-md bg-2 px-4'
-  const width =
-    props.side === 'right' ? 'max-w-[calc(100%/1.618)]' : 'max-w-full'
+  const width = props.side === 'right' ? 'max-w-[min(85%,30rem)]' : 'max-w-full'
   const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 ${width} select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
 
   return (
@@ -258,7 +257,7 @@ export const RequestCard = (props: RequestCardProps) => {
       <ChatBubble
         side={'right'}
         dataTestId="ml-request-chat-bubble"
-        className="py-2 leading-relaxed"
+        className="py-2.5 leading-5"
       >
         {props.content}
       </ChatBubble>
@@ -393,7 +392,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
       <MarkdownText
         key="response"
         text={props.deltasAggregated}
-        className="max-w-full whitespace-normal leading-relaxed [&_p+p]:mt-2 [&_pre]:rounded-md"
+        className="max-w-full whitespace-normal leading-normal [&_p+p]:mt-2.5 [&_pre]:rounded-md"
       />
     ) : null
   }, [props.deltasAggregated])
@@ -469,7 +468,6 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const userRequest = isMlCopilotUserRequest(props.request)
     ? props.request
     : undefined
-  const cssCard = 'flex min-w-0 flex-col gap-6 py-2 text-sm'
 
   const restoreScroll = useRef<(() => void) | undefined>(undefined)
   const onToggleActivity = () => {
@@ -568,6 +566,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const activityCardClass = `rounded-md bg-2 px-3 py-2 text-xs text-2 ${
     isEndOfStream ? 'border-0' : 'border !border-bg-2 zk-activity-card-running'
   }`
+  const compactActivity =
+    hasStructuredActivity &&
+    !!endOfStreamResponse &&
+    !showActivity &&
+    !latestWarning
 
   const reply = (
     <div
@@ -575,11 +578,15 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
       className="flex min-w-0 flex-col gap-2 empty:hidden"
     >
       {hasStructuredActivity && (
-        <div className="mb-2">
+        <div className={compactActivity ? undefined : 'mb-2'}>
           {!showActivity ? (
             <button
               type="button"
-              className={`${activityCardClass} m-0 w-full cursor-pointer text-left hover:bg-2`}
+              className={`group/activity m-0 w-full cursor-pointer text-left focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                compactActivity
+                  ? 'rounded-md border-0 bg-transparent px-0 py-2 text-xs text-2 hover:bg-transparent'
+                  : `${activityCardClass} hover:bg-2`
+              }`}
               data-testid="zookeeper-activity-card"
               aria-expanded={false}
               onClick={onToggleActivity}
@@ -614,7 +621,18 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
               )}
               <span className="flex items-center justify-between gap-2 [&:not(:first-child)]:mt-2">
                 <span>{durationText}</span>
-                <span className="hover:underline">View activity</span>
+                {compactActivity && (
+                  <span aria-hidden="true" className="grow border-t b-4" />
+                )}
+                <span
+                  className={
+                    compactActivity
+                      ? 'font-medium text-default/80 underline-offset-2 group-hover/activity:underline'
+                      : 'hover:underline'
+                  }
+                >
+                  View activity
+                </span>
               </span>
             </button>
           ) : (
@@ -714,7 +732,9 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   )
 
   return (
-    <div className={cssCard}>
+    <div
+      className={`flex min-w-0 flex-col py-2 text-sm ${compactActivity ? 'gap-3' : 'gap-6'}`}
+    >
       <div data-zookeeper-request className="flex min-w-0 flex-col gap-2">
         <div className="py-1 text-center text-xs text-2">
           {ms(Date.now() - startedAt.getTime(), { long: true })} ago

@@ -513,6 +513,15 @@
   padding: 7px 8px;
 }
 
+.history button[aria-current="true"] {
+  box-shadow: inset 0 0 0 1px
+    color-mix(
+      in srgb,
+      oklch(var(--_foreground-default)) 9%,
+      oklch(var(--_border-4))
+    );
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .entry,
   :global(:root:not([data-reduce-motion])) .history button {
