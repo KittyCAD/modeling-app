@@ -115,7 +115,7 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
       <ActionButton
         Element="button"
         type="button"
-        variant="secondary"
+        variant="primary"
         size="sm"
         className="self-start"
         onClick={() => {
@@ -127,11 +127,7 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
           })
         }}
       >
-        <CustomIcon
-          name="sparkles"
-          className="size-4 text-ml-green"
-          aria-hidden
-        />
+        <CustomIcon name="sparkles" className="size-4" aria-hidden />
         {asked ? 'Show Zookeeper' : 'Ask Zookeeper for help'}
       </ActionButton>
       {request?.issue === issue && request.problem && (
@@ -158,10 +154,10 @@ export function ModelError({
     return (
       <div className={styles.solidWarning} ref={revealError}>
         <div role="alert" id={id} className={styles.solidDescription}>
-          <strong className="flex items-center gap-1.5 text-warn-80 dark:text-warn-20">
+          <strong className="flex items-center gap-1.5 text-default">
             <CustomIcon
               name="triangleExclamation"
-              className="size-5 shrink-0"
+              className="size-5 shrink-0 text-destroy-80 dark:text-destroy-30"
               aria-hidden
             />
             One solid body per part
