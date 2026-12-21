@@ -117,6 +117,8 @@ export function SearchablePicker({
                 <Combobox.Option
                   key={option.id}
                   value={option.id}
+                  // Blurring the input clears the filter and moves options before click.
+                  onMouseDown={(event) => event.preventDefault()}
                   className={({ active }) =>
                     `flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
                   }
