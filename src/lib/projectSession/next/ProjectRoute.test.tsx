@@ -2008,6 +2008,87 @@ describe('project screen', () => {
     expect(tabs.presentation(id!, original.id)?.editor).toBe(original)
     expect(original.contents.peek()).toBe('// edit // first')
   })
+  it.for(['global', 'project'])(
+    'covers the initiating jobs pane during a revision in a %s tab',
+    async (scope, { onTestFinished }) => {
+      const job = {
+        id: '26ff3cf1-6ba5-4794-a7b6-6b0780f076de',
+        status: 'new',
+        current_version_id: 'one',
+      }
+      const model = {
+        path: 'pin.kcl',
+        project_version_id: 'model',
+        quantity: 1,
+        material: 'Aluminum',
+        finish: 'Anodized',
+      }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input) =>
+          Response.json(
+            String(input).endsWith(job.id)
+              ? {
+                  job,
+                  project_id: '75869391-7e44-41a5-9064-16cfb0d6147a',
+                  current_version: {
+                    id: 'one',
+                    submitted_inputs: { parts: [model] },
+                  },
+                }
+              : { items: [job] }
+          )
+        )
+      )
+      signedIn.value = true
+      await services.replace(menuEntries, [manufacture])
+      const session = openProject('Bracket', [
+        {
+          name: 'main.kcl',
+          path: '/projects/Bracket/main.kcl',
+          children: null,
+        },
+      ])
+      const router = createMemoryRouter(
+        [
+          { path: '/home', element: <Home /> },
+          {
+            path: '/local/:path',
+            element: (
+              <>
+                <RouterServiceSync router={services.required(routerService)} />
+                <ProjectView inputs={inputs()} session={session} />
+              </>
+            ),
+          },
+        ],
+        {
+          initialEntries: [
+            scope === 'global'
+              ? '/home?workspace=manufacture'
+              : '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=manufacture',
+          ],
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(<RouterProvider router={router} />)
+      fireEvent.click(await screen.findByRole('button', { name: /26ff3cf1/ }))
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'View Job Details' })
+      )
+      fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
+      const cancel = await screen.findByRole('button', {
+        name: 'Cancel revision',
+      })
+      expect(screen.queryByTestId('area-manufacturing')).toBeNull()
+      fireEvent.click(cancel)
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Discard and continue' })
+      )
+      expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
+      expect(screen.queryByTestId('area-factory.part')).toBeNull()
+    }
+  )
   it('opens a collapsed global quote pane only on a new request', async ({
     onTestFinished,
   }) => {

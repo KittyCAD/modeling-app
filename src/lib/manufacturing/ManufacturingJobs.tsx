@@ -1,4 +1,5 @@
 import {
+  type GlobalAreaProps,
   workspaceTabsService,
   workspaceAreasFacet,
 } from '@src/lib/workspaces/registry/contract'
@@ -212,6 +213,7 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
 }
 
 function JobDetail({
+  placement,
   id,
   account,
   back,
@@ -219,7 +221,7 @@ function JobDetail({
   id: string
   account: FactoryAccount
   back: () => void
-}) {
+} & GlobalAreaProps) {
   useSignals()
   const [loaded, setLoaded] = useState<{
     detail: FactoryCustomerJobDetail
@@ -263,35 +265,34 @@ function JobDetail({
     account.uncertain.value ||
     draft.copyUncertain
   const { registry } = useApp()
-  function showRevision() {
+  function revise() {
+    if (!revision || !account.canReplace(draft)) return
+    const resume =
+      !draft.receipt &&
+      draft.jobId === id &&
+      draft.jobVersionId === revision.jobVersionId
+    if (!resume && hasSubmissionChanges(draft) && !confirming) {
+      setReplacing(draft)
+      return
+    }
     const arrangement =
       registry.optional(workspaceTabsService)?.selection.value?.arrangement
+    if (placement && placement.arrangement !== arrangement) return
     const area = registry
       .get(workspaceAreasFacet)
       .find((a) => a.id === 'factory.part')
     if (arrangement && area?.scope === 'project') {
-      const result = openAndRevealArea(arrangement, area)
+      const result = openAndRevealArea(arrangement, area, {
+        below: 'manufacturing',
+        placementId: placement?.id,
+      })
       if (result instanceof Error) {
         toast.error(result.message)
         return
       }
     }
+    if (!resume) account.startRevision(draft, revision)
     back()
-  }
-  function revise() {
-    if (!revision || !account.canReplace(draft)) return
-    if (!draft.receipt) {
-      if (draft.jobId === id && draft.jobVersionId === revision.jobVersionId) {
-        showRevision()
-        return
-      }
-      if (hasSubmissionChanges(draft) && !confirming) {
-        setReplacing(draft)
-        return
-      }
-    }
-    account.startRevision(draft, revision)
-    showRevision()
   }
   return (
     <div className={styles.stack}>
@@ -415,6 +416,7 @@ function JobDetail({
 }
 
 function History({
+  placement,
   account,
   initial,
   inWorkspace,
@@ -422,7 +424,7 @@ function History({
   account: FactoryAccount
   initial?: string
   inWorkspace: boolean
-}) {
+} & GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const [selected, setSelected] = useState(initial)
@@ -460,6 +462,7 @@ function History({
       <div className={styles.area}>
         <div className={styles.history}>
           <JobDetail
+            placement={placement}
             key={jobs.find((job) => job.id === selected)?.jobVersionId}
             id={selected}
             account={account}
@@ -533,7 +536,7 @@ function History({
   )
 }
 
-export default function ManufacturingJobs() {
+export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
@@ -548,6 +551,7 @@ export default function ManufacturingJobs() {
   const initial = job && validate(job) ? job : undefined
   return 'account' in state ? (
     <History
+      placement={placement}
       key={JSON.stringify([state.generation, initial])}
       account={state.account}
       initial={initial}

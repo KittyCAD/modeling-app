@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import toast from 'react-hot-toast'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { type Arrangement, leaves } from '@src/lib/workspaces/layout'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
@@ -36,23 +36,6 @@ export function useAreaReveal(
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
     const result = openAndRevealArea(arrangement, area)
-    if (result instanceof Error) {
-      toast.error(result.message)
-      return
-    }
-    if (request === navigation) {
-      if (area.scope === 'project' && area.hideOnReveal) {
-        const hidden = leaves(arrangement.get()).find(
-          (item) => item.areaId === area.hideOnReveal && !item.collapsed
-        )
-        arrangement.cover.value = hidden && {
-          placementId: result,
-          areaId: area.id,
-          hidden,
-        }
-      } else if (area.id === arrangement.cover.peek()?.hidden.areaId) {
-        arrangement.cover.value = undefined
-      }
-    }
-  }, [arrangement, area, request, navigation])
+    if (result instanceof Error) toast.error(result.message)
+  }, [arrangement, area, request])
 }

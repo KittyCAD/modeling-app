@@ -73,6 +73,11 @@ function Request({
     setProblem('')
     actions.discard(state)
   }
+  function close() {
+    if (draft.peek() !== state || account?.pending.peek()) return
+    reset()
+    closeArea?.()
+  }
   async function anotherJob() {
     if (!account?.canReplace(state) || openingJob) return
     const id = part?.project.id
@@ -225,11 +230,7 @@ function Request({
                 type="button"
                 variant="primary"
                 disabled={openingJob}
-                onClick={() => {
-                  if (draft.peek() !== state || account?.pending.peek()) return
-                  reset()
-                  closeArea?.()
-                }}
+                onClick={close}
               >
                 {state.jobId ? 'Done' : 'Close'}
               </ActionButton>
@@ -279,7 +280,7 @@ function Request({
                     <DiscardActions
                       disabled={pending}
                       keep={() => setCanceling(undefined)}
-                      discard={reset}
+                      discard={close}
                     />
                   </div>
                 ) : (
