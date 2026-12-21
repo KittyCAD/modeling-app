@@ -89,7 +89,9 @@ test(
       expect(
         await prompt.evaluate(
           (field) =>
-            field.parentElement?.getAnimations({ subtree: true }).length
+            field
+              .closest('[data-zookeeper-prompt]')
+              ?.getAnimations({ subtree: true }).length
         )
       ).toBe(0)
     }
@@ -275,7 +277,7 @@ test(
     ).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Reasoning effort' })
-    ).toHaveText('Thoughtful')
+    ).toContainText('Thoughtful')
     // The default Design layout gives Zookeeper 358 x 289 and 358 x 268.
     for (const height of [806, 754]) {
       await page.setViewportSize({ width: 1510, height })
@@ -286,6 +288,85 @@ test(
     }
     await prompt.fill('Draw a bracket with two holes. '.repeat(8))
     await expect(send).toBeInViewport({ ratio: 1 })
+  }
+)
+
+test(
+  'Narrow Home keeps the picker above the prompt and the New badge intact',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const effort = page.getByRole('button', { name: 'Reasoning effort' })
+    await prompt.focus()
+    await expect(effort).toContainText('Thoughtful')
+    await page.setViewportSize({ width: 228, height: 800 })
+    await expect(effort).toHaveAccessibleDescription('Thoughtful')
+    await expect(project).toHaveValue('New project')
+    const badge = page
+      .getByRole('heading', { name: /Simulations/ })
+      .getByText('New', { exact: true })
+    await expect(badge).toBeInViewport({ ratio: 1 })
+    const lines = await badge.evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return text.getClientRects().length
+    })
+    expect(lines).toBe(1)
+    const attach = page.getByRole('button', { name: 'Attach files' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    for (const action of [project, attach, effort, send]) {
+      await expect(action).toBeInViewport({ ratio: 1 })
+    }
+    const picker = await project.boundingBox()
+    const field = await prompt.boundingBox()
+    const clip = await attach.boundingBox()
+    const button = await send.boundingBox()
+    if (!picker || !field || !clip || !button) {
+      throw new Error('Expected visible composer controls')
+    }
+    expect(picker.y + picker.height).toBeLessThanOrEqual(field.y)
+    expect(clip.y + clip.height).toBeGreaterThan(button.y)
+    expect(clip.y).toBeLessThan(button.y + button.height)
+  }
+)
+
+test(
+  'Short project Areas keep Send, Queue and Cancel in view as the draft grows',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await page
+      .getByRole('region', { name: 'Projects' })
+      .getByText('Cloud memory model', { exact: true })
+      .dblclick()
+    await expect(page.getByLabel('Project locked')).toBeVisible()
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    // With Recent Chats collapsed, the project Area is 240 x 220.
+    await page.setViewportSize({ width: 1020, height: 340 })
+    await expect(page.getByRole('button', { name: 'Zoodle' })).toBeInViewport({
+      ratio: 1,
+    })
+    await expect(send).toBeInViewport({ ratio: 1 })
+    await prompt.fill('Draw a bracket with two holes. '.repeat(8))
+    await expect(send).toBeInViewport({ ratio: 1 })
+    await send.click()
+    const queue = page.getByRole('button', { name: 'Queue', exact: true })
+    const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
+    await expect(queue).toBeEnabled()
+    await prompt.fill('Round the edges.')
+    // Recent Chats opens above the composer, leaving 196 x 280 and 196 x 215.
+    for (const height of [495, 400]) {
+      await page.setViewportSize({ width: 840, height })
+      await expect(queue).toBeInViewport({ ratio: 1 })
+      await expect(cancel).toBeInViewport({ ratio: 1 })
+    }
+    await queue.click()
+    await expect(
+      page.getByRole('button', { name: 'Remove queued message 1' })
+    ).toBeInViewport({ ratio: 1 })
+    await expect(queue).toBeInViewport({ ratio: 1 })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
   }
 )
 
@@ -363,7 +444,10 @@ test(
     await expect(send).toBeDisabled()
     await expect(project).toHaveValue('New project')
     await title.fill('Discard this title')
-    const composer = await prompt.locator('..').boundingBox()
+    const composer = await page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+      .boundingBox()
     if (!composer) throw new Error('Expected a visible composer')
     await expect
       .poll(() => page.getByTestId('command-bar').boundingBox())
@@ -835,7 +919,8 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.setViewportSize({ width: 1280, height: 440 })
+    // Keep more space above the prompt even when it shrinks to one line.
+    await page.setViewportSize({ width: 1280, height: 380 })
     await expect(
       page.getByRole('region', { name: 'Recent Chats' })
     ).toHaveCount(0)
@@ -916,7 +1001,10 @@ test(
 
     await page.setViewportSize({ width: 360, height: 760 })
     await expect(panel).toBeInViewport({ ratio: 1 })
-    const resized = await prompt.locator('..').boundingBox()
+    const resized = await page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+      .boundingBox()
     if (!resized) throw new Error('Expected a visible composer after resize')
     await expect
       .poll(() => panel.boundingBox())

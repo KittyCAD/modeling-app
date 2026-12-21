@@ -18,7 +18,7 @@ type GreetingProps = {
 export function ZookeeperConversationWelcome(props: WelcomeProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   return (
-    <div className="mx-auto max-w-sm px-2 py-6">
+    <div className={styles.projectWelcome}>
       <ZookeeperGreeting heading={heading} />
       <ZookeeperAnnouncements {...props} heading={heading} />
     </div>
@@ -43,14 +43,12 @@ export function ZookeeperGreeting({ home, heading }: GreetingProps) {
       <p className="mt-2 text-xs text-2">
         {home ? (
           <>
-            Describe what you want to design.
-            <br />
+            Describe what you want to design. <br />
             Refine it with me or edit it directly in CAD.
           </>
         ) : (
           <>
-            Describe a part and I’ll model it.
-            <br />
+            Describe a part and I’ll model it. <br />
             You can edit it directly in CAD.
           </>
         )}

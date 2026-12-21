@@ -5,12 +5,34 @@
   border-radius: var(--prompt-radius);
 }
 
-.field > textarea {
+.field textarea {
   field-sizing: content;
-  min-height: calc(2lh + 20px);
-  max-height: calc(var(--zookeeper-prompt-max-lines, 4) * 1lh + 20px);
-  padding: 14px 4px 6px;
+  min-height: 2lh;
+  max-height: calc(var(--zookeeper-prompt-max-lines, 4) * 1lh);
+  margin-block: 14px 6px;
+  padding: 0 4px;
   line-height: 20px;
+}
+
+@container (height < 23rem) {
+  .field textarea {
+    min-height: 1lh;
+    max-height: 2lh;
+    margin-block: 6px 4px;
+  }
+}
+
+@container (height < 13rem) {
+  .field textarea {
+    min-height: 20px;
+    max-height: 1lh;
+    margin-block: 3px 1px;
+  }
+
+  .field textarea:placeholder-shown {
+    max-height: 2lh;
+    line-height: 16px;
+  }
 }
 
 .focusOutline {

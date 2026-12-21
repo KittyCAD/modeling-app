@@ -11,6 +11,7 @@ import {
 import Tooltip from '@src/components/Tooltip'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { isArray } from '@src/lib/utils'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import {
@@ -35,6 +36,7 @@ import {
   useState,
 } from 'react'
 import toast from 'react-hot-toast'
+import styles from './ExchangeCard.module.css'
 
 export type ExchangeCardProps = Exchange & {
   isLastResponse: boolean
@@ -349,12 +351,15 @@ type ResponsesCardProp = {
 
 const MaybeError = (props: { maybeError?: MlCopilotServerMessageError }) =>
   props.maybeError ? (
-    <div className="text-rose-400 flex flex-row gap-1 items-start">
+    <div className={`${areaNotice.inlineError} flex items-start gap-1.5`}>
       <CustomIcon
         name="triangleExclamation"
-        className="w-4 h-4 inline valign"
+        className="mt-0.5 h-4 w-4 shrink-0"
       />
-      <MarkdownText text={props.maybeError?.error.detail} />
+      <MarkdownText
+        className="min-w-0 whitespace-normal"
+        text={props.maybeError.error.detail}
+      />
     </div>
   ) : null
 
@@ -559,10 +564,20 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     if (latestWarning !== undefined) break
   }
   const progressStatus = latestCommentary ?? 'Working…'
-  const durationText =
-    endOfStreamResponse && (!responseStartedAt || !completedAt)
-      ? 'Worked'
-      : `${isEndOfStream ? 'Worked' : 'Working'} for ${elapsedLabel}`
+  const duration =
+    endOfStreamResponse && (!responseStartedAt || !completedAt) ? (
+      'Worked'
+    ) : isEndOfStream ? (
+      <>
+        <span className={styles.durationDetail}>Worked for </span>
+        {elapsedLabel}
+      </>
+    ) : (
+      <>
+        Working
+        <span className={styles.durationDetail}> for {elapsedLabel}</span>
+      </>
+    )
   const activityCardClass = `rounded-md bg-2 px-3 py-2 text-xs text-2 ${
     isEndOfStream ? 'border-0' : 'border !border-bg-2 zk-activity-card-running'
   }`
@@ -620,9 +635,9 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
                 </span>
               )}
               <span
-                className={`flex items-center gap-2 [&:not(:first-child)]:mt-2 ${compactActivity ? 'justify-start' : 'justify-between'}`}
+                className={`${styles.activityRow} [&:not(:first-child)]:mt-2 ${compactActivity ? 'justify-start' : 'justify-between'}`}
               >
-                <span>{durationText}</span>
+                <span>{duration}</span>
                 {compactActivity && <span aria-hidden="true">·</span>}
                 <span
                   className={
@@ -668,11 +683,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
               />
               <button
                 type="button"
-                className="mt-2 flex w-full cursor-pointer items-center justify-between gap-2 border-none bg-transparent p-0 text-left hover:bg-transparent"
+                className={`${styles.activityRow} mt-2 w-full cursor-pointer justify-between border-none bg-transparent p-0 text-left hover:bg-transparent`}
                 aria-expanded={true}
                 onClick={onToggleActivity}
               >
-                <span>{durationText}</span>
+                <span>{duration}</span>
                 <span className="hover:underline">Hide activity</span>
               </button>
             </div>

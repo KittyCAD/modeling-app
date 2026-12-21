@@ -12,7 +12,7 @@ function allowsMotion(scroll: HTMLElement) {
 
 export function animateNewTurn(scroll: HTMLElement, first: boolean) {
   if (!allowsMotion(scroll)) return
-  const turn = scroll.lastElementChild
+  const turn = scroll.querySelector('[data-last-exchange]')
   const request = turn?.querySelector<HTMLElement>('[data-zookeeper-request]')
   const reply = turn?.querySelector<HTMLElement>('[data-zookeeper-reply]')
   if (!request?.animate || !reply) return

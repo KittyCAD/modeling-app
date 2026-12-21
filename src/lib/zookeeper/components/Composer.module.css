@@ -41,23 +41,33 @@
   display: flex;
   width: 100%;
   flex-direction: column;
+  reading-flow: flex-visual;
   max-height: 100%;
   margin-block: auto;
   overflow-y: auto;
   padding-block: clamp(4px, 2cqb, 12px);
 }
 
-.welcomeScroll {
+.welcomeScroll,
+.greeting {
+  order: -2;
   position: relative;
-  padding-bottom: clamp(8px, 3.5cqb, 20px);
-  min-height: min(100%, 4rem);
+  min-height: 2rem;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
 
-.welcomeScroll > *,
-.conversation > .welcome,
+.welcomeScroll {
+  display: contents;
+}
+
+.greeting {
+  padding-bottom: clamp(8px, 3.5cqb, 20px);
+}
+
+.greeting > *,
+.welcomeScroll > .welcome,
 .input {
   width: var(--column-width);
   max-width: 100%;
@@ -65,34 +75,35 @@
 }
 
 .input {
+  order: -1;
   flex: none;
 }
 
-@container composer (height < 18rem) and (width >= 25rem) {
-  .welcomeScroll {
-    flex-shrink: 0;
-  }
-
-  .input [data-zookeeper-composer] {
-    min-height: 2lh;
-    max-height: min(4lh, 100cqb - 9rem);
-    margin-block: 6px 2px;
-    padding-block: 0;
+@container composer (width < 17rem) {
+  .conversation {
+    --column-width: calc(100cqi - 0.875rem);
   }
 }
 
-@container composer (height < 20rem) and (width < 25rem) {
+@container composer (height < 21rem) or (width < 17rem) {
+  .greeting {
+    padding-bottom: 0.5rem;
+  }
+}
+
+/* When space runs out the announcement scrolls with the greeting above the prompt. */
+@container composer (height < 14rem) or (
+  (height < 21rem) and (width < 21rem)
+) or ((height < 25rem) and (width < 17rem)) {
   .welcomeScroll {
-    /* Leave room for the prompt even when its controls wrap to three rows. */
-    min-height: clamp(2rem, 100cqb - 9.5rem, 4rem);
-    padding-bottom: 4px;
+    display: block;
+    padding-bottom: 0.25rem;
   }
 
-  .input [data-zookeeper-composer] {
-    min-height: 1lh;
-    max-height: clamp(2lh, 100cqb - 12rem, 4lh);
-    margin-block: 8px 4px;
-    padding-block: 0;
+  .greeting {
+    position: static;
+    padding: 0;
+    overflow: visible;
   }
 }
 

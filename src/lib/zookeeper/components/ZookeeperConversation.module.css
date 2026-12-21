@@ -3,8 +3,9 @@
   overflow-wrap: anywhere;
 }
 
-.scroll,
-.queue {
+.scroll {
+  /* The conversation preserves the reading position during reflow and history loads. */
+  overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
@@ -39,6 +40,21 @@
   }
 }
 
+/* A short thread and its queue share one scroll area. */
+@container projectChat (height >= 20rem) {
+  .queue {
+    position: sticky;
+    bottom: 0;
+    max-height: 25cqb;
+    scrollbar-width: thin;
+    overflow-y: auto;
+  }
+}
+
+.input {
+  container: prompt / inline-size;
+}
+
 .composer {
   --zookeeper-prompt-max-lines: 6;
   display: flex;
@@ -54,6 +70,11 @@
 }
 
 [data-zookeeper-prompt] .send {
+  /* Inset the fill without shrinking the pointer or keyboard target. */
+  --button-icon: 1.3125rem;
+  border: 3px solid transparent;
+  border-radius: 11px;
+  background-clip: padding-box;
   background-color: color-mix(
     in srgb,
     var(--chat-accent) 28%,
@@ -66,40 +87,147 @@
   );
 }
 
-.modeMenu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 4px);
-  z-index: 20;
-  width: min(100%, 18rem);
-  max-height: min(24rem, max(6rem, 100cqh - 9rem));
-  overflow-y: auto;
+.draft {
+  display: flex;
+  flex-direction: column;
 }
 
-@container projectChat (width < 24rem) {
-  .projectActions,
-  .projectActions .submitGroup {
-    column-gap: 5px;
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: end;
+  column-gap: clamp(0px, 4cqi - 10px, 8px);
+}
+
+.submitGroup,
+.submitGroup > div {
+  display: contents;
+}
+
+.submitGroup button:not(.submitAction) {
+  margin-block: 3px;
+}
+
+.submitGroup [role="status"],
+.submitGroup canvas {
+  order: -1;
+  flex-basis: 100%;
+}
+
+.submitGroup canvas:global(.invisible) {
+  display: none;
+}
+
+.extraInputs {
+  container: tools / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  min-height: 2.125rem;
+  column-gap: clamp(0px, 4cqi - 5px, 4px);
+}
+
+.picker {
+  min-width: 0;
+  max-width: calc(100cqi - 8.25rem);
+}
+
+.picker:empty {
+  display: none;
+}
+
+.mode {
+  container: effort / inline-size;
+  position: relative;
+  flex: 1 0 2rem;
+  min-height: 2.125rem;
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  max-width: 100%;
+}
+
+.homeIcon {
+  display: none;
+}
+
+@container prompt (width < 21.5rem) {
+  .picker {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    max-width: 100%;
   }
 
-  .projectActions .extraInputs,
-  .projectActions .modeButton {
-    column-gap: 3px;
+  [data-zookeeper-prompt]:has(.picker:not(:empty)) {
+    margin-top: 2rem;
   }
 
-  .projectActions .tools {
-    column-gap: 1px;
+  [data-zookeeper-prompt] {
+    padding-inline: 7px;
   }
+}
 
-  .projectActions .modeButton,
-  .projectActions .zoodleButton {
+@container prompt (width < 17rem) {
+  [data-zookeeper-prompt] {
     padding-inline: 4px;
   }
 }
 
-@container projectChat (width < 21rem) {
-  .modeIcon,
+/* Size labels against the space left by dictation, Cancel and Send. */
+.tools .zoodleButton {
+  --button-padding: 4px;
+}
+
+@container tools (width < 15.5rem) {
+  .tools .zoodleButton {
+    width: var(--button-height);
+    padding-inline: 0;
+  }
+
   .zoodleLabel {
+    display: none;
+  }
+}
+
+@container effort (width >= 5.75rem) {
+  .modeTooltip {
+    display: none;
+  }
+}
+
+@container effort (width < 7rem) {
+  .modeIcon {
+    display: none;
+  }
+}
+
+@container effort (width < 7.5rem) {
+  .modeButton {
+    padding-inline: 3px;
+    column-gap: 2px;
+  }
+}
+
+@container effort (width < 5.75rem) {
+  .modeButton:has(.modeIcon) {
+    padding-inline: 0;
+    column-gap: 0;
+  }
+
+  .modeIcon {
+    display: block;
+  }
+
+  .modeIcon + .modeLabel {
     display: none;
   }
 }
@@ -107,5 +235,54 @@
 @container projectChat (width < 17rem) {
   .composer {
     padding-inline: 6px;
+  }
+}
+
+@container projectChat (width < 13rem) {
+  .composer {
+    padding-inline: 4px;
+  }
+}
+
+@container (height < 23rem) {
+  .composer {
+    padding-block: 4px;
+    gap: 3px;
+  }
+
+  [data-zookeeper-prompt] {
+    /* Keep one editable line even when Cancel and Queue force a second row. */
+    max-height: max(6.25rem, 100cqb - 4.25rem);
+    padding-bottom: 5px;
+  }
+
+  .draft {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .draft > * {
+    flex-shrink: 0;
+  }
+
+  .attachments {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .attachments > * {
+    flex-shrink: 0;
+  }
+}
+
+@container (height < 16rem) {
+  .composer {
+    padding-block: 2px;
+    gap: 2px;
+  }
+
+  [data-zookeeper-thread] {
+    min-height: clamp(0.75rem, 100cqb - 8.25rem, 2.25rem);
   }
 }

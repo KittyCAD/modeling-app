@@ -260,28 +260,33 @@ function HomeComposerContent() {
         className={styles.conversation}
       >
         <div className={styles.welcomeScroll}>
-          <div className={styles.welcome} data-busy={!!activity || undefined}>
-            <ZookeeperGreeting home heading={heading} />
-          </div>
-          {activity && (
-            <section
-              aria-label="Zookeeper activity"
-              className="absolute inset-0 flex items-end overflow-y-auto px-2 text-xs text-2"
-            >
-              <p
-                role={busy ? 'status' : 'alert'}
-                className="flex items-center gap-2"
+          <div className={styles.greeting}>
+            <div className={styles.welcome} data-busy={!!activity || undefined}>
+              <ZookeeperGreeting home heading={heading} />
+            </div>
+            {activity && (
+              <section
+                aria-label="Zookeeper activity"
+                className="absolute inset-0 flex items-end overflow-y-auto px-2 text-xs text-2"
               >
-                {busy && (
-                  <Spinner
-                    aria-hidden="true"
-                    className={`size-3 shrink-0 text-chat ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
-                  />
-                )}
-                {activity.message}
-              </p>
-            </section>
-          )}
+                <p
+                  role={busy ? 'status' : 'alert'}
+                  className="flex items-center gap-2"
+                >
+                  {busy && (
+                    <Spinner
+                      aria-hidden="true"
+                      className={`size-3 shrink-0 text-chat ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
+                    />
+                  )}
+                  {activity.message}
+                </p>
+              </section>
+            )}
+          </div>
+          <div className={styles.welcome} data-busy={!!activity || undefined}>
+            <ZookeeperAnnouncements home heading={heading} />
+          </div>
         </div>
         <ZookeeperConversationInput
           className={styles.input}
@@ -314,9 +319,6 @@ function HomeComposerContent() {
           queue={[]}
           onRemoveFromQueue={() => {}}
         />
-        <div className={styles.welcome} data-busy={!!activity || undefined}>
-          <ZookeeperAnnouncements home heading={heading} />
-        </div>
         {!signedIn && (
           <p role="status" className="px-2 text-sm">
             Sign in to start a design with Zookeeper.

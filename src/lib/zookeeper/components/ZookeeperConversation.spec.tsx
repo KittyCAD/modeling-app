@@ -1778,7 +1778,7 @@ describe('ZookeeperConversation', () => {
     expect(scroll.scrollTop).toBe(690)
   })
 
-  test('keeps the bottom visible as the prompt grows unless the reader scrolled up', ({
+  test('keeps the bottom visible as the prompt grows or the thread rewraps unless the reader scrolled up', ({
     onTestFinished,
   }) => {
     let resize = () => {}
@@ -1827,14 +1827,17 @@ describe('ZookeeperConversation', () => {
     )
     const scroll = screen.getByTestId('zookeeper-conversation-scroll')
     let height = 300
+    let width = 360
+    let contentHeight = 1000
     let top = 700
     Object.defineProperties(scroll, {
-      scrollHeight: { value: 1000 },
+      scrollHeight: { get: () => contentHeight },
+      clientWidth: { get: () => width },
       clientHeight: { get: () => height },
       scrollTop: {
         get: () => top,
         set: (value: number) => {
-          top = Math.min(value, 1000 - height)
+          top = Math.min(value, contentHeight - height)
         },
       },
     })
@@ -1854,6 +1857,18 @@ describe('ZookeeperConversation', () => {
     height = 240
     resize()
     expect(scroll.scrollTop).toBe(760)
+
+    width = 278
+    contentHeight = 1120
+    resize()
+    expect(scroll.scrollTop).toBe(880)
+
+    scroll.scrollTop = 850
+    fireEvent.scroll(scroll)
+    width = 196
+    contentHeight = 1300
+    resize()
+    expect(scroll.scrollTop).toBe(850)
   })
 
   test('eases a live turn into view and yields to manual scrolling', ({
@@ -1944,7 +1959,7 @@ describe('ZookeeperConversation', () => {
     expect(scroll.scrollTop).toBe(120)
   })
 
-  test('follows new activity rows until the reader scrolls away', () => {
+  test('follows activity and errors until the reader scrolls away', () => {
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
       activity({ kind: 'commentary', text: 'Checking the project.' }),
@@ -1963,7 +1978,9 @@ describe('ZookeeperConversation', () => {
       onRemoveFromQueue: vi.fn(),
       onSteer: vi.fn(),
     }
-    const renderConversation = (messages: typeof responses) => (
+    const renderConversation = (
+      messages: Conversation['exchanges'][number]['responses']
+    ) => (
       <ZookeeperConversation
         {...conversationProps}
         conversation={{
@@ -2012,6 +2029,12 @@ describe('ZookeeperConversation', () => {
         }),
       ])
     )
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    scrollPane.scrollTop = 775
+    fireEvent.scroll(scrollPane)
+    const failure = { error: { detail: 'Request failed.' } }
+    rerender(renderConversation([...responses, started, failure]))
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
