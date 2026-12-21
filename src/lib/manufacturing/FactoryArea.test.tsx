@@ -303,11 +303,14 @@ function fillFactoryShipping() {
     Phone: '2025550100',
     'Street address': '100 Sample Street',
     City: 'Example',
-    State: 'CA',
     ZIP: '90001',
   })) {
     fillField(name, value)
   }
+  fireEvent.change(screen.getByRole('combobox', { name: 'State' }), {
+    target: { value: 'CA' },
+  })
+  fireEvent.click(screen.getByRole('option', { name: 'California (CA)' }))
 }
 
 async function advanceToShipping() {
@@ -1569,22 +1572,23 @@ it.each(['raw KCL', 'project STEP'])(
   }
 )
 
-it('validates the delivery contact without truncating state names', async () => {
+it('selects a delivery state by name or abbreviation and validates phone and ZIP', async () => {
   const account = await projectQuote()
   seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
   render(<GlobalFactoryArea />)
   await advanceToShipping()
-  fillFactoryShipping()
-  const state = screen.getByLabelText('State')
+  const state = screen.getByRole('combobox', { name: 'State' })
+  expect(state).toBeInvalid()
   const phone = screen.getByLabelText('Phone')
-  expect(state).not.toHaveAttribute('maxlength')
-  for (const name of ['Arizona', 'New York', 'ZZ']) {
-    fillField('State', name)
-    expect(state).toBeInvalid()
-  }
-  fillField('State', 'DC')
-  expect(state).toBeValid()
-  fillField('State', 'ca')
+  fireEvent.change(state, { target: { value: 'Arizona' } })
+  expect(screen.getByRole('option', { name: 'Arizona (AZ)' })).toBeVisible()
+  fireEvent.keyDown(state, { key: 'Tab' })
+  expect(state).toBeInvalid()
+  fireEvent.change(state, { target: { value: 'AR' } })
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Arkansas (AR)')
+  fireEvent.click(screen.getByRole('option', { name: 'Arkansas (AR)' }))
+  expect(account.draft.peek().delivery?.state).toBe('AR')
+  fillFactoryShipping()
   expect(state).toBeValid()
   for (const zip of ['90210', '90210-1234', '902101234']) {
     fillField('ZIP', zip)
@@ -3378,4 +3382,51 @@ it('picks revision PDFs without changing the submitted model or silently replaci
     drawings: [{ path: 'second.pdf', version: 'project-save' }],
   })
   expect(request).toHaveBeenCalledOnce()
+})
+
+it('offers saved and one-time addresses and saves a personal address only on request', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects, () => 'save')
+  const { request } = mockCloudQuote(() => assemblyResponse(['pin.kcl']))
+  vi.mocked(account.catalog).mockResolvedValue({
+    materials: ['Aluminum'],
+    finishes: ['Anodized'],
+    addresses: [
+      {
+        revision_id: 'saved',
+        contact: { recipient: 'Person', phone: '2025550100' },
+        postal: {
+          street1: '100 Sample Street',
+          city: 'Example',
+          state: 'CA',
+          zip: '90001',
+          country: 'US',
+        },
+      } as Awaited<ReturnType<typeof account.catalog>>['addresses'][number],
+    ],
+  })
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  render(openAssembly(projects)('pin.kcl'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
+  expect(
+    await screen.findByRole('radio', { name: 'Use a saved address' })
+  ).toBeChecked()
+  expect(
+    screen.getByLabelText('Shipping address', { selector: 'select' })
+  ).toHaveValue('saved')
+  fireEvent.click(screen.getByRole('radio', { name: 'Enter a new address' }))
+  fillFactoryShipping()
+  const save = screen.getByLabelText('Save this address for future jobs')
+  expect(save).not.toBeChecked()
+  fireEvent.click(save)
+  clickButton('Next: Review')
+  clickButton('Confirm and submit')
+  await screen.findByText('Quote requested')
+  const address = request.mock.calls.find(([url]) =>
+    String(url).endsWith('/user/addresses')
+  )
+  expect(JSON.parse(String(address?.[1]?.body))).toMatchObject({
+    is_saved: true,
+    postal: { state: 'CA' },
+  })
 })

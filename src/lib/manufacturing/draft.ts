@@ -108,6 +108,7 @@ export type DeliveryField =
   | 'city'
   | 'state'
   | 'zip'
+  | 'saveAddress'
   | 'expedited'
 
 export interface PartSpecs {
@@ -282,6 +283,7 @@ export function hasSubmissionChanges(draft: FactoryDraft) {
 export function defaultRevision(catalog: Catalog) {
   return (
     catalog.addresses.find((item) => item.is_default_shipping)?.revision_id ??
+    catalog.addresses[0]?.revision_id ??
     ''
   )
 }
@@ -323,6 +325,7 @@ export function reviewOrder(
   const delivery = revision
     ? catalog.addresses.find((item) => item.revision_id === revision)
     : {
+        saveAddress: field('saveAddress') === 'on',
         contact: {
           recipient: field('recipient'),
           phone: field('phone'),

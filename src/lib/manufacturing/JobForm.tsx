@@ -30,6 +30,7 @@ import {
   type Part,
 } from '@src/lib/manufacturing/part'
 import { savedDrawings } from '@src/lib/manufacturing/project'
+import { ShippingState } from '@src/lib/manufacturing/ShippingState'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
 import type { CloudReview, Submission } from '@src/lib/manufacturing/submission'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -81,12 +82,13 @@ function DeliveryFields({
   account: FactoryAccount
 }) {
   const draft = account.draft.value
-  const revision = draft.delivery?.revision ?? defaultRevision(catalog)
+  const saved = defaultRevision(catalog)
+  const revision = draft.delivery?.revision ?? saved
   const input = (name: DeliveryField) => ({
     name,
     value: draft.delivery?.[name] ?? '',
     ref: (field: HTMLInputElement | HTMLSelectElement | null) => {
-      if (field && (name === 'phone' || name === 'state')) {
+      if (field && name === 'phone') {
         field.setCustomValidity(deliveryFieldError(name, field.value))
       }
     },
@@ -96,11 +98,36 @@ function DeliveryFields({
   return (
     <section className={styles.stack}>
       <h3 className={styles.caption}>US delivery</h3>
-      {catalog.addresses.length > 0 && (
+      {saved && (
+        <div
+          role="radiogroup"
+          aria-label="Shipping address"
+          className="flex flex-wrap gap-3"
+        >
+          <label className={styles.check}>
+            <input
+              type="radio"
+              name="addressSource"
+              checked={!!revision}
+              onChange={() => account.setDelivery(draft, 'revision', saved)}
+            />
+            Use a saved address
+          </label>
+          <label className={styles.check}>
+            <input
+              type="radio"
+              name="addressSource"
+              checked={!revision}
+              onChange={() => account.setDelivery(draft, 'revision', '')}
+            />
+            Enter a new address
+          </label>
+        </div>
+      )}
+      {revision && (
         <label>
           Shipping address
           <select {...input('revision')} value={revision}>
-            <option value="">Use a one-time address</option>
             {catalog.addresses.map((address) => (
               <option key={address.revision_id} value={address.revision_id}>
                 {addressLabel(address)}
@@ -126,15 +153,10 @@ function DeliveryFields({
             </label>
           ))}
           <div className={styles.stateZip}>
-            <label>
-              State
-              <input
-                {...input('state')}
-                required
-                autoComplete="shipping address-level1"
-                placeholder="CA"
-              />
-            </label>
+            <ShippingState
+              value={draft.delivery?.state ?? ''}
+              onChange={(code) => account.setDelivery(draft, 'state', code)}
+            />
             <label>
               ZIP
               <input
@@ -147,6 +169,28 @@ function DeliveryFields({
           </div>
         </div>
       )}
+      {!revision &&
+        (account.org ? (
+          <p className={styles.status}>
+            This address is for this job only. Ask an organization admin to save
+            it for future jobs.
+          </p>
+        ) : (
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={draft.delivery?.saveAddress === 'on'}
+              onChange={(event) =>
+                account.setDelivery(
+                  draft,
+                  'saveAddress',
+                  event.currentTarget.checked ? 'on' : ''
+                )
+              }
+            />
+            Save this address for future jobs
+          </label>
+        ))}
       <label className={styles.check}>
         <input
           name="expedited"

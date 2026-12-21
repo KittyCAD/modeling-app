@@ -129,10 +129,19 @@
 .stateZip {
   @apply grid min-w-0 grid-cols-2 gap-3;
 }
+.stateZip {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 2fr) minmax(5rem, 1fr);
+}
 .main label {
   @apply flex min-w-0 flex-col gap-1 text-xs text-2;
 }
-.main :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+.main
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    textarea,
+    select
+  ) {
   @apply m-0 min-h-8 min-w-0 w-full rounded-lg border b-4/50 bg-2 px-2 text-sm text-default focus:outline focus:outline-1 focus:outline-primary;
 }
 .main :is(input, textarea)::placeholder {

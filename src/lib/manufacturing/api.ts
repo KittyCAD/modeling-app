@@ -17,6 +17,7 @@ export type Delivery = {
   contact: AddressContact
   postal: AddressPostalResponse
   revision_id?: string
+  saveAddress?: boolean
 }
 
 export interface Specifications {
@@ -37,17 +38,65 @@ export interface Order {
 }
 
 // USPS abbreviations for the 50 states and Washington, DC.
-const deliveryRegions = new Set(
-  'AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY'.split(
-    ' '
-  )
-)
+export const deliveryRegions: ReadonlyMap<string, string> = new Map([
+  ['AL', 'Alabama'],
+  ['AK', 'Alaska'],
+  ['AZ', 'Arizona'],
+  ['AR', 'Arkansas'],
+  ['CA', 'California'],
+  ['CO', 'Colorado'],
+  ['CT', 'Connecticut'],
+  ['DE', 'Delaware'],
+  ['FL', 'Florida'],
+  ['GA', 'Georgia'],
+  ['HI', 'Hawaii'],
+  ['ID', 'Idaho'],
+  ['IL', 'Illinois'],
+  ['IN', 'Indiana'],
+  ['IA', 'Iowa'],
+  ['KS', 'Kansas'],
+  ['KY', 'Kentucky'],
+  ['LA', 'Louisiana'],
+  ['ME', 'Maine'],
+  ['MD', 'Maryland'],
+  ['MA', 'Massachusetts'],
+  ['MI', 'Michigan'],
+  ['MN', 'Minnesota'],
+  ['MS', 'Mississippi'],
+  ['MO', 'Missouri'],
+  ['MT', 'Montana'],
+  ['NE', 'Nebraska'],
+  ['NV', 'Nevada'],
+  ['NH', 'New Hampshire'],
+  ['NJ', 'New Jersey'],
+  ['NM', 'New Mexico'],
+  ['NY', 'New York'],
+  ['NC', 'North Carolina'],
+  ['ND', 'North Dakota'],
+  ['OH', 'Ohio'],
+  ['OK', 'Oklahoma'],
+  ['OR', 'Oregon'],
+  ['PA', 'Pennsylvania'],
+  ['RI', 'Rhode Island'],
+  ['SC', 'South Carolina'],
+  ['SD', 'South Dakota'],
+  ['TN', 'Tennessee'],
+  ['TX', 'Texas'],
+  ['UT', 'Utah'],
+  ['VT', 'Vermont'],
+  ['VA', 'Virginia'],
+  ['WA', 'Washington'],
+  ['DC', 'Washington, DC'],
+  ['WV', 'West Virginia'],
+  ['WI', 'Wisconsin'],
+  ['WY', 'Wyoming'],
+])
 
 export function deliveryFieldError(field: 'phone' | 'state', value: string) {
   if (field === 'state') {
     return deliveryRegions.has(value.trim().toUpperCase())
       ? ''
-      : 'Enter the two-letter code for a US state or Washington, DC.'
+      : 'Select a US state or Washington, DC.'
   }
   const number = value.replace(/[\s().-]/g, '')
   return /^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(number) ||
@@ -214,7 +263,7 @@ export async function submitJob(
     const body = {
       contact: delivery.contact,
       postal: { ...delivery.postal, country: 'US' as const },
-      is_saved: false,
+      is_saved: !org && delivery.saveAddress === true,
     }
     try {
       signal.throwIfAborted()
@@ -232,7 +281,7 @@ export async function submitJob(
   }
   if ((!jobId && !revision) || signal.aborted)
     return { kind: 'rejected', message: 'Submission canceled before upload.' }
-  // Membership may refresh while the one-time address is being created.
+  // Membership may refresh while the delivery address is being created.
   // Keep its revision for a retry, but do not post to an unverified account.
   if (!verified()) return { kind: 'rejected', message: paused, revision }
   const body = new Blob(
