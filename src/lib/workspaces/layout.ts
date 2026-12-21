@@ -38,7 +38,6 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
-  optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
 }
@@ -161,12 +160,15 @@ const workspaceDocument = Schema.Union(
 const decodeDocument = Schema.decodeUnknownSync(workspaceDocument)
 
 type Bindings = readonly Pick<AreaContribution, 'id' | 'scope'>[]
-function knownAreas(layout: Layout, areas?: Bindings): boolean {
-  return layout.kind === 'area'
-    ? layout.areaId === emptyId ||
-        !areas ||
-        areas.some((a) => a.id === layout.areaId && a.scope === layout.scope)
-    : layout.children.every((c) => knownAreas(c, areas))
+export function hasArea(item: LayoutLeaf, areas: Bindings) {
+  return (
+    item.areaId === emptyId ||
+    areas.some((a) => a.id === item.areaId && a.scope === item.scope)
+  )
+}
+
+function unavailable(layout: Layout, areas: Bindings) {
+  return leaves(layout).filter((item) => !hasArea(item, areas))
 }
 
 const formerIds: Record<string, string> = {
@@ -492,11 +494,6 @@ export function createArrangement(
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
-  const optional =
-    workspace.optionalAreas?.map(({ areaId, scope }) => ({
-      id: areaId,
-      scope,
-    })) ?? []
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   try {
@@ -676,8 +673,10 @@ export function createArrangement(
     current.value = next
     if (draft.peek() || !writable || !storage) return
     const installed = bindings()
-    const known = installed && [...installed, ...optional]
-    if (!knownAreas(next.root, known) || !knownAreas(saved, known)) {
+    if (
+      installed &&
+      !isEqual(unavailable(next.root, installed), unavailable(saved, installed))
+    ) {
       problem.value =
         'An Area is unavailable. The saved arrangement has been preserved.'
       return

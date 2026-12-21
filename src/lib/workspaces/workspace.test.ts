@@ -436,13 +436,24 @@ it('restores a replacement contribution and protects its document when it is una
     areaId: 'ttc',
     collapsed: true,
   })
-  const raw = storage.getItem()
   const missing = createArrangement(
     workspace,
     undefined,
     storage,
     areas.filter((a) => a.id !== 'ttc')
   )
+  missing.set(
+    updateLayout(missing.get(), 'editor', (item) => ({
+      ...item,
+      collapsed: true,
+    }))
+  )
+  const restored = createArrangement(workspace, undefined, storage, areas)
+  expect(leaves(restored.get())).toMatchObject([
+    { areaId: 'ttc', collapsed: true },
+    { areaId: 'editors.code', collapsed: true },
+  ])
+  const raw = storage.getItem()
   missing.set(workspace.layout)
   missing.set(structuredClone(workspace.layout))
   expect(storage.getItem()).toBe(raw)

@@ -1,4 +1,3 @@
-import { readWorkingProject } from '@src/lib/projectSession/next/readWorkingProject'
 import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import type {
   LocalProjectAddress,
@@ -248,15 +247,42 @@ async function loadProjectSession(
       if (!owner) snapshot.release()
     }
   }
-  const project = await readWorkingProject(
-    source,
-    fileOperations,
+  const path =
+    source.type === 'cloud'
+      ? await source.cloud.openProject(source.projectId)
+      : source.path
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const library = await getProjectLibraryOwnership(
     app.settings.get().app.libraries.current,
-    request.signal,
-    ownsServices
+    path
   )
   request.signal.throwIfAborted()
-  if (!project || !ownsServices()) return redirect(PATHS.HOME)
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const loadedProject = await readProject(fileOperations, path, {
+    signal: request.signal,
+    library,
+  })
+  request.signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const project: NextProject =
+    source.type === 'cloud'
+      ? {
+          ...loadedProject,
+          storage: { type: 'cloud', projectId: source.projectId },
+          metadata: {
+            ...loadedProject.metadata,
+            readWriteAccess:
+              loadedProject.metadata.readWriteAccess &&
+              !source.cloud.isReadOnlyProject(source.projectId),
+            title:
+              source.cloud.projects
+                .peek()
+                .find((item) => item.id === source.projectId)?.title ||
+              loadedProject.metadata.title,
+          },
+        }
+      : loadedProject
   return startSession(project)
 
   async function startSession(

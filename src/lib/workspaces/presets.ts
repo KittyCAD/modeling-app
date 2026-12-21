@@ -1,3 +1,4 @@
+import type { ModelingConfig } from '@src/lib/kcl/modeling/preview'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -91,7 +92,7 @@ function projectHome(preview: boolean): Workspace {
   if (preview)
     children.push({
       ...area('modeling-scene', 'file', 'kcl.modeling'),
-      config: { preview: true },
+      config: { preview: true } satisfies ModelingConfig,
     })
   return {
     id: 'home.preview',
@@ -100,7 +101,6 @@ function projectHome(preview: boolean): Workspace {
     label: 'Home',
     defaultScope: 'file',
     defaultVersion: 2,
-    optionalAreas: [area('manufacturing', 'global')],
     layout: dashboard({
       kind: 'split',
       id: 'home-preview',
