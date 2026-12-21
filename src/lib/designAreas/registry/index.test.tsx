@@ -9,7 +9,7 @@ import home from '@src/lib/home/registry'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { areaChoices } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
-import { workspaceItems } from '@src/lib/workspaces/registry'
+import workspaces from '@src/lib/workspaces/registry'
 import {
   workspaceAreasFacet,
   workspaceTabsService,
@@ -59,7 +59,7 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
     })
   })
   await registry.configure([
-    workspaceItems,
+    workspaces,
     home,
     projects,
     provide(routerService, router),
@@ -69,6 +69,7 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
   onTestFinished(disconnect)
   const tabs = registry.required(workspaceTabsService)
   const original = tabs.items.peek()[0]
+  expect(tabs.selection.peek()?.workspace.id).toBe('home')
   controller.setQuery('Gear')
   const layout = area('cad', 'global')
   tabs.selection.peek()?.arrangement.set(layout)
@@ -88,9 +89,13 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
     area('home.libraries', 'global')
   )
   expect(libraries).toMatchObject({ scope: 'global', label: 'Libraries' })
+  expect(
+    tabs.selection.peek()?.options.filter(({ label }) => label === 'Libraries')
+  ).toHaveLength(1)
   expect(controller.query).toBe('')
   await router.navigate(original.href, { state: historyForTab(original) })
   expect(tabs.activeId.peek()).toBe(original.id)
+  expect(tabs.selection.peek()?.workspace.id).toBe('home')
   expect(tabs.selection.peek()?.arrangement.get()).toEqual(layout)
   expect(controller.query).toBe('Gear')
   expect(tabs.items.peek()).toHaveLength(2)

@@ -55,6 +55,7 @@ export function createFeatureTreeArea(
       openModeling: () => openModeling(instance),
     }))({
       id: 'kcl.feature-tree',
+      zookeeper: { placement: 'left' },
       label: 'Feature Tree',
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',

@@ -1,16 +1,13 @@
 import type { MarkedOptions } from '@ts-stack/markdown'
-import { Marked, Renderer, escape, unescape } from '@ts-stack/markdown'
+import { Marked, Renderer, unescape } from '@ts-stack/markdown'
 
+import {
+  MARKED_OPTIONS,
+  markdownToPlainText,
+} from '@src/lib/markdown/plainText'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 
-export const MARKED_OPTIONS: MarkedOptions = {
-  gfm: true,
-  breaks: true,
-  smartLists: true,
-  sanitize: true,
-  unescape,
-  escape,
-}
+export { MARKED_OPTIONS, markdownToPlainText }
 
 export function renderSafeMarkdown(
   markdown: string,
@@ -28,13 +25,6 @@ export function markdownMessageElement(message: string): HTMLElement {
   element.innerHTML = renderSafeMarkdown(message)
   attachSafeLinkHandler(element)
   return element
-}
-
-/** Command descriptions use plain text, not Markdown formatting or link URLs. */
-export function markdownToPlainText(markdown: string): string {
-  const template = document.createElement('template')
-  template.innerHTML = Marked.parse(markdown, MARKED_OPTIONS)
-  return template.content.textContent?.trim() ?? ''
 }
 
 /**

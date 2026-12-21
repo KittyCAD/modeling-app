@@ -68,3 +68,10 @@ export function saveWorkspace(
     ? next
     : new Error('Check the Workspace name and file matching rule.')
 }
+
+export type WorkspaceManagement = {
+  options: readonly Workspace[]
+  select: (id: string) => void | Promise<void>
+  projectProblem?: string
+  share?: (item: Workspace) => Promise<string | Error | undefined>
+}

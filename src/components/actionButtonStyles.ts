@@ -3,6 +3,7 @@ import styles from './ActionButton.module.css'
 const variants = {
   primary: styles.primary,
   secondary: styles.secondary,
+  zookeeper: styles.zookeeper,
   ghost: styles.ghost,
   destructive: styles.destructive,
 }

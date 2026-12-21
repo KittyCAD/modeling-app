@@ -1,3 +1,5 @@
+import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -33,6 +35,8 @@ import type { Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
   area,
+  homeComposer,
+  homePreview,
   modeling,
   withFiles,
   withProjectDrawer,
@@ -88,10 +92,12 @@ function interfaceWorkspace(
 }
 
 export const presets: WorkspaceCandidate[] = [
+  { workspace: homeComposer },
+  { priority: -1, workspace: homePreview },
   {
     workspace: {
       id: 'home',
-      label: 'Home',
+      label: 'Libraries',
       defaultScope: 'global',
       defaultVersion: 3,
       layout: {
@@ -103,6 +109,24 @@ export const presets: WorkspaceCandidate[] = [
           area('home.welcome', 'global'),
           area('home.libraries', 'global'),
           area('interface', 'global'),
+        ],
+      },
+    },
+  },
+  {
+    workspace: {
+      id: 'account',
+      label: 'Account',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: {
+        kind: 'split',
+        id: 'account',
+        direction: 'horizontal',
+        sizes: [42, 58],
+        children: [
+          area('account.profile', 'global'),
+          area('account.billing', 'global'),
         ],
       },
     },
@@ -157,13 +181,25 @@ export default [
   factory({
     dependencies: {
       areas: observe(workspaceAreasFacet),
+      projects: observeService(projectSessionService),
       definitions: observe(workspaceDefinitionsFacet),
       router: observeService(routerService),
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
     },
-    create: ({ router, editors, save, settings, areas, definitions }) => {
+    create: ({
+      router,
+      editors,
+      save,
+      settings,
+      areas,
+      definitions,
+      projects,
+    }) => {
+      const shared = projectDefinitions(
+        () => projects.current.value?.currentSession.value
+      )
       const store = createWorkspaceTabs()
       const actions = createTabActions(
         store,
@@ -216,13 +252,13 @@ export default [
           workspaceCommandProvider(
             tabs,
             () => editors.current.value,
+            areas,
             () => {
               const service = settings.current.peek()
-              const setting = service?.current.peek().layout.workspaces
-              if (!service || !setting) return
+              const field = service?.current.peek().layout.workspaces
+              if (!service || !field) return
               return {
-                areas: areas.peek(),
-                personal: setting.currentSignal.peek(),
+                definitions: field.currentSignal.peek(),
                 presets: definitions
                   .peek()
                   .map(({ workspace }) => workspace)
@@ -275,7 +311,40 @@ export default [
             }))
           ),
           ...commands,
+          contribute(workspaceDefinitionsFacet, () => shared.candidates.value),
+          ...(['arrange', 'undo', 'redo'] as const).map((action) =>
+            contribute(commandsFacet, () => {
+              const current = tabs.selection.value?.arrangement
+              if (!current) return
+              const title =
+                action === 'arrange'
+                  ? 'Arrange Workspace'
+                  : action === 'undo'
+                    ? 'Undo layout change'
+                    : 'Redo layout change'
+              return {
+                id: 'workspaces.' + action,
+                name: action,
+                displayName: title,
+                description: title,
+                groupId: 'workspaces',
+                scopes: GLOBAL_COMMAND_SCOPES,
+                needsReview: false,
+                disabled:
+                  action === 'undo'
+                    ? !current.canUndo()
+                    : action === 'redo'
+                      ? !current.canRedo()
+                      : current.arranging.value,
+                onSubmit: () => {
+                  if (action === 'arrange') current.begin()
+                  else current[action]()
+                },
+              }
+            })
+          ),
         ],
+        start: shared.start,
         dispose: tabs.dispose,
       }
     },

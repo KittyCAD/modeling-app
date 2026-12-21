@@ -69,7 +69,7 @@ export async function prepareModeling({
   await page.waitForFunction(() =>
     window.app.settings.actor.getSnapshot().matches('idle')
   )
-  // Select the scored viewport before loading, including stream configuration.
+  // Select the scored viewport before loading the model.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setBodyDimensions({ width: 1200, height: 800 })
   await homePage.openProject(projectName)

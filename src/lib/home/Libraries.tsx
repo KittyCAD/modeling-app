@@ -349,7 +349,7 @@ export function Libraries({
         allLibrariesHref={
           tabs?.selection.value?.workspace.id === libraryView.id
             ? `${PATHS.HOME}?workspace=${libraryView.id}`
-            : PATHS.HOME
+            : undefined
         }
         libraryMenu={
           selectedProjectLibrary && (

@@ -74,6 +74,10 @@
   background-color: var(--secondary-button-bg, oklch(var(--_surface-2)));
 }
 
+.button.zookeeper {
+  @apply bg-ml-green text-black;
+}
+
 .button.destructive {
   @apply bg-destroy-80 text-white;
 }
@@ -86,7 +90,7 @@
   @apply bg-3 text-default;
 }
 
-.button.destructive:hover {
+.button:is(.destructive, .zookeeper):hover {
   filter: brightness(0.92);
 }
 

@@ -1,0 +1,34 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing sketch_block_compatibility_pipe.kcl
+---
+KCL Semantic error
+
+  × semantic: cannot use % outside a pipe expression
+   ╭─[4:20]
+ 3 │   profile = sketch(on = XY) {
+ 4 │     explicit = abs(%)
+   ·                    ┬
+   ·                    ╰── tests/sketch_block_compatibility_pipe/input.kcl
+ 5 │     local = 4 |> abs()
+   ╰────
+    ╭─[12:15]
+ 11 │ 
+ 12 │ result = 8 |> fromPipe()
+    ·               ─────┬────
+    ·                    ╰── tests/sketch_block_compatibility_pipe/input.kcl
+ 13 │ assert(result.explicit, isEqualTo = 8)
+    ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: cannot use % outside a pipe expression
+         ╭─[3:13]
+       2 │     fn fromPipe() {
+       3 │ ╭─▶   profile = sketch(on = XY) {
+       4 │ │       explicit = abs(%)
+       5 │ │       local = 4 |> abs()
+       6 │ │       implicit = abs()
+       7 │ ├─▶   }
+         · ╰──── in fromPipe()
+       8 │       assert(abs(%), isEqualTo = 8)
+         ╰────

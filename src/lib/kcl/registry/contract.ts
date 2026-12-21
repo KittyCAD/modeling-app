@@ -16,7 +16,7 @@ import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Facet, contract, service } from 'plankton'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
@@ -68,6 +68,8 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
+  /** This view can inspect geometry while Zookeeper still edits the shared document. */
+  preview?: Signal<boolean>
   readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>

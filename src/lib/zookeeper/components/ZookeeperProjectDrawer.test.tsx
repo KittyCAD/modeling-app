@@ -15,6 +15,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const registry = vi.hoisted(() => ({
   observe: vi.fn(),
+  optional: vi.fn(),
   required: vi.fn(),
 }))
 

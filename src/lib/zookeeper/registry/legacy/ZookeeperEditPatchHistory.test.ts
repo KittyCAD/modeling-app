@@ -265,6 +265,26 @@ describe('ZookeeperEditPatchHistory', () => {
     )
   })
 
+  it('leaves the live editor alone if it no longer shows the saved edit', async () => {
+    const { manager, state } = createKclManager()
+    const history = createHistory(manager)
+    state.path = activeFilePath
+    const write = { activeFilePath, exchangeId: 0, patch, projectPath }
+    await history.begin(write)
+    state.code = 'updated contents'
+    await history.complete({
+      ...write,
+      activeFileDeleted: false,
+      activeFileRequestedCode: state.code,
+      requestIsCurrent: () => true,
+    })
+    state.code = 'newer contents'
+    history.handleActorSnapshot(endOfStreamSnapshot(1))
+
+    expect(state.addGlobalHistoryEventWithCodeChange).not.toHaveBeenCalled()
+    expect(state.holds).toBe(0)
+  })
+
   it('falls back to the patch when a previous-content snapshot fails', async () => {
     const { manager, state } = createKclManager()
     const history = createHistory(manager)

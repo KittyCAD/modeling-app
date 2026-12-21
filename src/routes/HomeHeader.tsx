@@ -53,7 +53,7 @@ export function HomeHeader({
   library,
   isOverview = false,
   showLibraryBackLink = false,
-  allLibrariesHref = PATHS.HOME,
+  allLibrariesHref = PATHS.HOME + '?workspace=home',
   query,
   setQuery,
   sort,

@@ -1,3 +1,4 @@
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
@@ -44,6 +45,7 @@ export const AllSettingsFields = forwardRef(
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     const app = useApp()
+    const auth = app.auth.useAuthState()
     const { settings, layout, userFeatures } = app
     const location = useLocation()
     const context = settings.useSettings()
@@ -139,6 +141,14 @@ export const AllSettingsFields = forwardRef(
                   })}
               </Fragment>
             ))}
+          {searchParamTab === 'user' && (
+            <ZookeeperSettings
+              accountId={
+                auth.matches('loggedIn') ? auth.context.user?.id : undefined
+              }
+              files={app.fileOperations}
+            />
+          )}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
             Resets
           </h2>
