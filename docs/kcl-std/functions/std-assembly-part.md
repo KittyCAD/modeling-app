@@ -23,7 +23,7 @@ assembly::part(@body: Solid): Part
 
 ### Returns
 
-[`Part`](/docs/kcl-std/types/std-assembly-Part) - An abstract part definition. Not likely to be specific to Assemblies.
+[`Part`](/docs/kcl-std/types/std-assembly-Part) - An abstract definition of a Part for use in one or more Assemblies. A Part cannot be modified after it is defined. This guarantees that all PartInstances of the same Part remain identical to each other. To alter the topology of a Part, edit the source Solid prior to defining the Part.
 
 
 ### Examples
