@@ -8,6 +8,7 @@ import {
   type Material,
   Mesh,
   MeshBasicMaterial,
+  type Object3D,
   PlaneGeometry,
   Scene,
   type RenderTarget,
@@ -80,6 +81,19 @@ function studioMaterial(source: Material) {
   )
 }
 
+// Moving a batch into a separate scene loses its ancestors' visibility.
+export function visibleFaces(faces: readonly Mesh[], camera?: Camera | null) {
+  return faces.filter((face) => {
+    if (camera && !camera.layers.test(face.layers)) return false
+    for (let node: Object3D | null = face; node; node = node.parent) {
+      if (!node.visible) return false
+    }
+    return isArray(face.material)
+      ? face.material.some((material) => material.visible)
+      : face.material.visible
+  })
+}
+
 export class StudioScene extends Scene {
   private readonly light: RenderTarget
   private readonly materials = new Map<Material, Material>()
@@ -90,7 +104,11 @@ export class StudioScene extends Scene {
   private color?: ReturnType<typeof rtt>
 
   constructor(
-    { renderer, faces }: { renderer: WebGPURenderer; faces: readonly Mesh[] },
+    {
+      renderer,
+      faces,
+      camera,
+    }: { renderer: WebGPURenderer; faces: readonly Mesh[]; camera: Camera },
     preset: Lighting,
     private readonly onDispose?: () => void
   ) {
@@ -101,7 +119,7 @@ export class StudioScene extends Scene {
     this.light = studioLight(renderer, preset)
     this.environment = this.light.texture
     this.environmentIntensity = 0.96
-    this.setFaces(faces)
+    this.setFaces(faces, camera)
   }
 
   // Accumulate 16 subpixel samples for a still. The renderer uses reversed
@@ -130,7 +148,7 @@ export class StudioScene extends Scene {
   }
 
   // Share the local renderer's batched geometry, including its transparent face sort.
-  setFaces(faces: readonly Mesh[]) {
+  setFaces(faces: readonly Mesh[], camera?: Camera | null) {
     this.clear()
     this.materials.forEach((material) => material.dispose())
     this.materials.clear()
@@ -142,11 +160,12 @@ export class StudioScene extends Scene {
       }
       return material
     }
-    for (const face of faces) {
+    for (const face of visibleFaces(faces, camera)) {
       const material = isArray(face.material)
         ? face.material.map(copy)
         : copy(face.material)
       const mesh = new Mesh(face.geometry, material)
+      mesh.layers.mask = face.layers.mask
       mesh.matrixAutoUpdate = false
       mesh.matrix.copy(face.matrix)
       mesh.renderOrder = face.renderOrder
@@ -154,7 +173,7 @@ export class StudioScene extends Scene {
       this.add(mesh)
     }
     // A single-sided floor catches soft contact shadows and disappears from below.
-    if (!faces.length) return
+    if (!this.children.length) return
     const bounds = new Box3().setFromObject(this)
     const size = bounds.getSize(new Vector3())
     const span = Math.max(size.x, size.y, size.z)

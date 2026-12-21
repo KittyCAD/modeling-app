@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Mesh, PerspectiveCamera } from 'three'
+import { BoxGeometry, Color, Group, Mesh, PerspectiveCamera } from 'three'
 import {
   CubeRenderTarget,
   MeshStandardNodeMaterial,
@@ -109,6 +109,38 @@ it.each([0.7, 1])(
     expect(f.container.className).toBe('')
     expect(f.dispose).toHaveBeenCalledOnce()
     expect(freeGeometry).not.toHaveBeenCalled()
+  }
+)
+
+it.each(['mesh', 'parent', 'material', 'layer'])(
+  'keeps a hidden %s out of the preview and both export paths',
+  async (hidden) => {
+    const f = fixture({} as GPUDevice)
+    const [shown, part] = f.renderer.getStudioView()!.faces
+    if (hidden === 'mesh') part.visible = false
+    if (hidden === 'parent') new Group().add(part).visible = false
+    if (hidden === 'material') f.paint.visible = false
+    if (hidden === 'layer') part.layers.set(1)
+
+    f.studio.toggle(f.renderer)
+    // Only the visible mesh and the shadow floor should remain.
+    expect(f.current()!.children).toHaveLength(2)
+    const trace = vi
+      .spyOn(pathTrace, 'renderPathTraced')
+      .mockResolvedValue(undefined)
+    const read = f.renderer.readFrame
+    f.renderer.readFrame = (encode, size, frame) => {
+      expect(frame?.scene.children).toHaveLength(2)
+      return read(encode, size, frame)
+    }
+    await expect(f.studio.capture(f.renderer)).resolves.toBe(f.blob)
+    expect(trace.mock.calls[0][1]).toEqual([shown])
+    expect(f.exportModel).not.toHaveBeenCalled()
+    shown.visible = false
+    await expect(f.studio.capture(f.renderer)).rejects.toThrow(
+      'No visible solids'
+    )
+    f.studio.dispose()
   }
 )
 

@@ -2035,6 +2035,7 @@ export class LocalRenderer {
     this.clearExecutionPreview()
     this.executionPreviewModel = model
     this.container.dataset.executionPreview = 'true'
+    this.setStudioScene(null)
     if (this.currentModel) this.currentModel.visible = false
     if (this.drawnModel) this.drawnModel.visible = false
     this.gpu?.mbdRenderer.setVisible(false)
@@ -2132,10 +2133,10 @@ export class LocalRenderer {
       return
     }
     this.drawnFaces = drawnFaces
-    this.studioScene?.setFaces(drawnFaces.objects)
     for (const object of drawnFaces.objects) {
       drawnModel.add(object)
     }
+    this.studioScene?.setFaces(drawnFaces.objects, this.camera)
   }
 
   private async initialize() {

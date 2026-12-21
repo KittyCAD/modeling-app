@@ -1131,6 +1131,23 @@ describe('local GLB loading', () => {
     cmd: { type: 'extrude', target: 'profile', distance: 5 },
   }
 
+  it('releases the previous render when an execution preview hides its model', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const dispose = vi.fn()
+    f.renderer.setStudioScene({ dispose } as unknown as StudioScene)
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+    expect(f.state.executionPreviewModel).not.toBeNull()
+    expect(dispose).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
   it('ignores tessellation from a replaced connection and accepts its successor', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()

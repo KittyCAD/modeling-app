@@ -4,7 +4,7 @@ import { disposeDrawnFaces } from '@src/clientSideScene/localRenderer/faceBatche
 import { detailedFaces } from '@src/lib/studio/geometry'
 import type { Lighting } from '@src/lib/studio/lighting'
 import { reportRejection } from '@src/lib/trap'
-import { StudioScene } from '@src/lib/studio/scene'
+import { StudioScene, visibleFaces } from '@src/lib/studio/scene'
 import styles from './studio.module.css'
 
 const LONG_EDGE = 5120
@@ -89,12 +89,19 @@ export class Studio {
       this.disposed || renderer.getStudioView()?.faces !== view.faces
     const changed = () =>
       Promise.reject(new Error('The model changed during rendering.'))
-    // A disconnected or older engine can still save the loaded viewport mesh.
-    const detail = await detailedFaces(view).catch(reportRejection)
+    const visible = visibleFaces(view.faces, camera)
+    if (!visible.length)
+      return Promise.reject(new Error('No visible solids to render.'))
+    // Accurate export can regroup batches and loses local visibility. Keep
+    // the viewport geometry whenever only part of the model is shown.
+    const detail =
+      visible.length === view.faces.length
+        ? await detailedFaces(view).catch(reportRejection)
+        : undefined
     let scene: StudioScene | undefined
     try {
       if (cancelled()) return changed()
-      const faces = detail?.objects ?? view.faces
+      const faces = detail?.objects ?? visible
       let png: Blob | undefined
       if (trace) {
         const canvas = await import('@src/lib/studio/pathTrace')
@@ -117,7 +124,10 @@ export class Studio {
       // retain the supersampled raster export and all authored materials.
       if (!png) {
         if (trace) progress?.('fallback')
-        scene = new StudioScene({ renderer: view.renderer, faces }, preset)
+        scene = new StudioScene(
+          { renderer: view.renderer, faces, camera },
+          preset
+        )
         png = await renderer.readFrame(encodePng, size, { scene, camera })
       }
       if (cancelled()) return changed()
