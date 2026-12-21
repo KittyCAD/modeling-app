@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
   type Asset,
@@ -23,7 +24,6 @@ import {
   isPlot,
   readSummary,
   type Run,
-  type Outlet,
 } from '@src/lib/zookeeper/simulation/run'
 import {
   getZookeeperAttachmentKey,
@@ -42,25 +42,6 @@ type Props = {
   run: Run
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (ref: AttachmentRef) => void
-}
-
-function Split({ outlets }: { outlets: Outlet[] }) {
-  return (
-    <div className={styles.split} aria-label="Outlet flow">
-      <div>
-        {outlets.map((o) => (
-          <span key={o.name}>
-            {o.name} <strong>{(100 * o.fraction).toFixed(1)}%</strong>
-          </span>
-        ))}
-      </div>
-      <div aria-hidden>
-        {outlets.map((o) => (
-          <i style={{ flex: o.fraction }} key={o.name} />
-        ))}
-      </div>
-    </div>
-  )
 }
 
 function Plot({ asset, onExpand }: { asset: Asset; onExpand?: () => void }) {
@@ -293,6 +274,7 @@ function Inspection({
     return { entries, pending }
   }, [run.files, saved, attachmentFetches])
   const [failed, setFailed] = useState('')
+  const [showDetails, setShowDetails] = useState(false)
   const [metrics, setMetrics] = useState<{
     source: Asset
     summary: ReturnType<typeof readSummary>
@@ -367,6 +349,21 @@ function Inspection({
   const label = (name: string) =>
     isField(name) ? fields[name].label : name.replaceAll('_', ' ')
   const count = entries.size + pending.length
+  const filesLabel = count + (count === 1 ? ' file' : ' files')
+  const hasPreview = !!selected || discover
+  const fileButton = count > 0 && (
+    <button
+      type="button"
+      className={styles.fileButton}
+      aria-expanded={showDetails}
+      aria-label={'Result details and ' + filesLabel}
+      title={'Result details and ' + filesLabel}
+      onClick={() => setShowDetails(!showDetails)}
+    >
+      <CustomIcon name="paperclip" className="w-3.5 h-3.5" />
+      {hasPreview ? count : filesLabel}
+    </button>
+  )
   return (
     <section className={styles.inspection}>
       {expanded && (
@@ -374,9 +371,6 @@ function Inspection({
           <div>
             <strong>{details?.title || 'Simulation result'}</strong>
             {directory && <span>{savedAt(time)}</span>}
-            {!!summary?.outlets.length && !details?.incomplete && (
-              <span>Outlet flow</span>
-            )}
           </div>
           <button
             type="button"
@@ -397,50 +391,14 @@ function Inspection({
           </button>
         </div>
       )}
-      {!expanded && (
-        <header>
-          <strong>
-            {details?.incomplete
-              ? 'Simulation incomplete'
-              : summary?.outlets.length
-                ? 'Outlet flow'
-                : 'Simulation'}
-          </strong>
-          <span>
-            {saved.length
-              ? 'Project files'
-              : run.files.length
-                ? 'Chat files'
-                : 'Files unavailable'}
-          </span>
-        </header>
-      )}
-      {summary &&
-        !details?.incomplete &&
-        (summary.outlets.length ? (
-          <Split outlets={summary.outlets} />
-        ) : summary.peaks.length > 0 ? (
-          <div className={styles.metrics}>
-            {summary.peaks.map(({ name, max }) => (
-              <span key={name}>
-                {name === 'pressure'
-                  ? 'Peak wall pressure'
-                  : name === 'velocity'
-                    ? 'Peak slice speed'
-                    : 'Peak ' + fields[name].label.toLowerCase()}{' '}
-                <strong>
-                  {Number(max.toPrecision(4))} {fields[name].unit}
-                </strong>
-              </span>
-            ))}
-          </div>
-        ) : null)}
+      {!count && <p className={styles.notice}>Simulation files unavailable</p>}
       {details?.incomplete && (
-        <p className={styles.metrics}>
+        <p className={styles.notice}>
+          <strong>Simulation incomplete</strong>{' '}
           {details.limits || 'See the saved diagnostic report.'}
         </p>
       )}
-      {(selected || discover) && (
+      {hasPreview && (
         <>
           <div className={styles.toolbar}>
             {available.size > 2 ? (
@@ -487,6 +445,7 @@ function Inspection({
                 </button>
               </div>
             )}
+            {fileButton}
             {!expanded && (
               <button
                 type="button"
@@ -542,24 +501,54 @@ function Inspection({
           )}
         </>
       )}
-      {!selected && !discover && !expanded && saved.length > 0 && (
-        <button type="button" onClick={toggle}>
-          View project runs
-        </button>
+      {!hasPreview && count > 0 && (
+        <div className={styles.toolbar}>
+          {fileButton}
+          {!expanded && saved.length > 0 && (
+            <button type="button" onClick={toggle}>
+              View project runs
+            </button>
+          )}
+          {expanded && !details?.incomplete && (
+            <span>No field previews available for this run.</span>
+          )}
+        </div>
       )}
-      {!selected && !discover && expanded && !details?.incomplete && (
-        <p className={styles.metrics}>
-          No field previews available for this run.
-        </p>
-      )}
-      {count > 0 && (
-        <details>
-          <summary>
-            {count} {count === 1 ? 'file' : 'files'}
-            {details?.limits && !details.incomplete ? ' · Limits' : ''}
-          </summary>
+      {count > 0 && showDetails && (
+        <div className={styles.details}>
+          {summary && !details?.incomplete && (
+            <div className={styles.metrics}>
+              {summary.outlets.length > 0 ? (
+                <>
+                  <strong>Outlet flow</strong>
+                  {summary.outlets.map((o) => (
+                    <span key={o.name}>
+                      {o.name} {(100 * o.fraction).toFixed(1)}%
+                    </span>
+                  ))}
+                </>
+              ) : (
+                summary.peaks.map(({ name, max }) => (
+                  <span key={name}>
+                    {name === 'pressure'
+                      ? 'Peak wall pressure'
+                      : name === 'velocity'
+                        ? 'Peak slice speed'
+                        : 'Peak ' + fields[name].label.toLowerCase()}{' '}
+                    <strong>
+                      {Number(max.toPrecision(4))} {fields[name].unit}
+                    </strong>
+                  </span>
+                ))
+              )}
+            </div>
+          )}
           {details?.limits && !details.incomplete && <p>{details.limits}</p>}
-          {directory && saved.length > 0 && <small>{directory}</small>}
+          {directory && saved.length > 0 ? (
+            <small>{directory}</small>
+          ) : (
+            <strong>Chat files</strong>
+          )}
           {Array.from(entries.values()).map((asset) => (
             <button
               type="button"
@@ -599,7 +588,7 @@ function Inspection({
               </button>
             )
           })}
-        </details>
+        </div>
       )}
     </section>
   )

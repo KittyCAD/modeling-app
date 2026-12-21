@@ -5,7 +5,7 @@
   min-height: 0;
   border-right: 1px solid var(--line);
   padding: 20px 10px 12px;
-  background: color-mix(in srgb, var(--raised) 34%, var(--base));
+  background: var(--base);
 }
 .history h3 {
   display: flex;
@@ -13,7 +13,7 @@
   align-items: center;
   margin: 0 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.015em;
 }
 .history h3 span {
@@ -46,8 +46,7 @@
   border-radius: 10px;
 }
 .history.history button[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--a) 55%, transparent);
-  background: color-mix(in srgb, var(--a) 7%, var(--base));
+  background: var(--raised);
 }
 .thumb {
   display: grid;

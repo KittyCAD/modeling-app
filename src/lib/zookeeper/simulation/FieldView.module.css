@@ -11,11 +11,13 @@
   position: absolute;
   border-radius: 5px;
   padding: 3px 6px;
-  background: #1a1f27e6;
+  color: var(--ink);
+  background: var(--raised);
   font-size: 11px;
 }
 .hint {
   bottom: 6px;
+  padding: 4px 8px;
   pointer-events: none;
 }
 .message {
@@ -28,14 +30,15 @@
   display: grid;
   gap: 2px;
   padding: 2px;
+  border: 1px solid var(--line);
 }
 .viewTools button {
-  color: #dae0eb;
+  color: var(--muted);
   padding: 3px;
   font-size: 12px;
 }
 .viewTools button:hover {
-  background: #414856;
+  color: var(--ink);
   color: white;
 }
 .legend,
@@ -45,11 +48,11 @@
 }
 .legend i {
   flex: 1;
-  height: 7px;
+  height: 4px;
   border-radius: 3px;
 }
 .section {
-  padding: 7px 10px;
+  padding: 8px 12px 10px;
   color: var(--muted);
 }
 .section input {
@@ -62,17 +65,9 @@
   width: 44px;
 }
 
-.viewTools {
-  border: 1px solid #ffffff24;
-  box-shadow: 0 2px 10px #0002;
-}
 .viewTools button {
   min-width: 26px;
   min-height: 25px;
-}
-.hint {
-  border: 1px solid #ffffff18;
-  padding: 4px 8px;
 }
 dialog:modal .viewTools {
   right: 17px;
@@ -95,4 +90,15 @@ dialog:modal .section {
 }
 dialog:modal .section {
   padding-block: 8px 12px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  canvas:not(:hover) ~ .viewTools:not(:hover):not(:focus-within) {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .viewTools {
+    transition: opacity 140ms;
+  }
 }

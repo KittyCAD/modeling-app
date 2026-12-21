@@ -191,6 +191,21 @@ it('browses an earlier diagnostic and restores the result in this message on clo
       data: new TextEncoder().encode('# Pressure test'),
     },
     {
+      path: path + '/' + directory + '/summary.json',
+      data: encode({
+        job_id: job,
+        execution: { phase: 'solve', return_code: 0 },
+        numerical_outcome: 'converged',
+        postprocessing: { state: 'succeeded' },
+        report: {
+          ports: {
+            left: { role: 'outlet', outlet_flow_fraction: 0.6 },
+            right: { role: 'outlet', outlet_flow_fraction: 0.4 },
+          },
+        },
+      }),
+    },
+    {
       path: path + '/' + previous + '/report.md',
       data: new TextEncoder().encode(
         '# Analysis incomplete\n\n## Limits\nNo mesh produced'
@@ -219,6 +234,15 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   const dialog = screen.getByRole('dialog')
   Object.assign(dialog, { showModal: vi.fn(), show: vi.fn(), close: vi.fn() })
   expect(screen.queryByRole('navigation')).toBeNull()
+  const details = screen.getByRole('button', {
+    name: 'Result details and 2 files',
+  })
+  expect(details).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(details)
+  expect(await screen.findByText('left 60.0%')).toBeInTheDocument()
+  expect(screen.getByText('right 40.0%')).toBeInTheDocument()
+  fireEvent.click(details)
+  expect(screen.queryByText('Outlet flow')).toBeNull()
   fireEvent.click(await screen.findByText('View project runs'))
   const older = await screen.findByRole('button', {
     name: /Analysis incomplete/,

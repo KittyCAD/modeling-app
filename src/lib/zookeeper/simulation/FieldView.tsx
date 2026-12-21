@@ -193,18 +193,16 @@ export default function FieldView({
                 Fit
               </button>
             </div>
-            <span className={styles.hint} aria-live="polite">
-              {sample !== undefined
-                ? (pinned ? 'Pinned · ' : 'Interpolated · ') +
-                  display(sample) +
-                  ' ' +
-                  unit
-                : onExpand
-                  ? 'Drag to rotate · Click to expand'
-                  : value
-                    ? 'Hover to inspect · Click to pin'
-                    : 'Surface colors only · Drag to rotate'}
-            </span>
+            {(sample !== undefined || !value) && (
+              <span className={styles.hint} aria-live="polite">
+                {sample !== undefined
+                  ? (pinned ? 'Pinned · ' : 'Interpolated · ') +
+                    display(sample) +
+                    ' ' +
+                    unit
+                  : 'Surface colors only'}
+              </span>
+            )}
           </>
         )}
       </div>
