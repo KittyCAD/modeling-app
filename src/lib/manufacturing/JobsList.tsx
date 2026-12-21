@@ -1,7 +1,7 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { useSignals } from '@preact/signals-react/runtime'
-import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
+import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
@@ -18,6 +18,7 @@ const jobDate = new Intl.DateTimeFormat(undefined, {
 const combinedDateLabel = 'Submitted and updated'
 
 const tones = {
+  new: { icon: 'stopwatch', statusColor: 'status-iris' },
   pending: {
     icon: 'stopwatch',
     statusColor: 'status-slate',
@@ -39,15 +40,12 @@ export function JobStatus({
   job: Pick<RecentJob, 'status' | 'tone'>
   inList?: boolean
 }) {
-  const { icon, statusColor } = tones[job.tone ?? 'active']
-  const color = job.status === 'New' ? 'status-iris' : statusColor
+  const { icon, statusColor: color } = tones[job.tone ?? 'active']
   return (
     <span
       className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${color} ${inList ? styles.jobStatus : ''}`}
     >
-      {inList && (
-        <CustomIcon name={icon} className="w-4 shrink-0" aria-hidden="true" />
-      )}
+      <CustomIcon name={icon} className="w-4 shrink-0" aria-hidden="true" />
       {job.status}
     </span>
   )

@@ -1,4 +1,4 @@
-import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
+import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
