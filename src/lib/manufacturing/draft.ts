@@ -19,6 +19,7 @@ import {
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { validate } from 'uuid'
+import isEqual from 'react-fast-compare'
 
 const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
 export type PartFields = Readonly<Record<(typeof specKeys)[number], string>>
@@ -211,6 +212,25 @@ export function revisionFor(detail: FactoryCustomerJobDetail) {
   )
   if (isErr(parts)) return
   return { jobId: job.id, jobVersionId: version.id, parts }
+}
+
+// Compare what gets submitted, ignoring the source label and available PDFs.
+export function sameRevisionParts(
+  submitted: readonly DraftPart[],
+  proposed: readonly DraftPart[]
+) {
+  function inputs(part: DraftPart) {
+    return {
+      path: part.entry,
+      version: part.project.version,
+      ...partFields(part),
+      notes: part.specs.notes.trim(),
+      drawings: (part.drawings ?? [])
+        .map(({ path, version }) => JSON.stringify([path, version]))
+        .sort(),
+    }
+  }
+  return isEqual(submitted.map(inputs), proposed.map(inputs))
 }
 
 export function pendingDrawings(parts: readonly Part[]) {

@@ -16,7 +16,12 @@ import {
 } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
 
-import { type FactoryDraft, draftActions } from '@src/lib/manufacturing/draft'
+import {
+  type FactoryDraft,
+  draftActions,
+  revisionFor,
+  sameRevisionParts,
+} from '@src/lib/manufacturing/draft'
 
 export {
   type FactoryDraft,
@@ -206,12 +211,8 @@ export function createFactoryAccount(
           const latest = await detail(order.jobId, signal).catch(
             () => undefined
           )
-          if (
-            !latest?.job?.id ||
-            !latest.job.current_version_id ||
-            !latest.current_version?.id ||
-            signal.aborted
-          )
+          const submitted = latest?.job?.id && revisionFor(latest)
+          if (!submitted || signal.aborted)
             return {
               kind: 'rejected',
               message:
@@ -221,15 +222,20 @@ export function createFactoryAccount(
             draft.peek() !== base ||
             base.order !== order ||
             base.jobId !== order.jobId ||
-            latest.job.id !== order.jobId ||
-            latest.project_id !== order.parts[0]?.project?.id ||
-            latest.job.current_version_id !== base.jobVersionId ||
-            latest.current_version.id !== base.jobVersionId
+            submitted.jobId !== order.jobId ||
+            submitted.parts[0].project.id !== order.parts[0]?.project?.id ||
+            submitted.jobVersionId !== base.jobVersionId
           )
             return {
               kind: 'rejected',
               message:
                 'This job has changed. Cancel this revision and reopen the job in Manufacturing to start from its latest version.',
+            }
+          if (sameRevisionParts(submitted.parts, order.parts))
+            return {
+              kind: 'rejected',
+              message:
+                'Nothing changed. Edit a part or its drawings before submitting a revision.',
             }
         }
         const outcome = await submitJob(

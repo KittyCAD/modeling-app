@@ -209,6 +209,7 @@ function Request({
             </div>
             {state.jobId && (
               <div className={styles.stack}>
+                <span className={styles.status}>Job {state.jobId}</span>
                 <p className="m-0 text-xs text-2">
                   Saving your project doesn’t update the job. A revision starts
                   with the versions you last submitted. Use Change part for each

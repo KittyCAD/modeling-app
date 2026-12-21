@@ -6,6 +6,7 @@ import {
   partsOf,
   reviewedDraft,
   reviewOrder,
+  sameRevisionParts,
   selectModel,
 } from '@src/lib/manufacturing/draft'
 import type { Part } from '@src/lib/manufacturing/part'
@@ -117,6 +118,19 @@ it('only commits valid specifications and project drawings, even without a form'
   const review = reviewOrder(state.value, catalog)
   if (review instanceof Error) throw review
   expect(review.parts[0]).toBe(saved.parts?.[0])
+})
+
+it('compares drawing pins independently of their order', () => {
+  const a = { path: 'a.pdf', version: 'one' }
+  const b = { path: 'b.pdf', version: 'two' }
+  const part = { ...plate, specs: fields, drawings: [a, b] }
+  expect(sameRevisionParts([part], [{ ...part, drawings: [b, a] }])).toBe(true)
+  expect(
+    sameRevisionParts(
+      [part],
+      [{ ...part, drawings: [b, { ...a, version: 'two' }] }]
+    )
+  ).toBe(false)
 })
 
 it('requires a decision on a carried drawing and retains the approved version through review and editing', () => {

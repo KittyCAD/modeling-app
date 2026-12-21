@@ -2613,9 +2613,12 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
 
 it.each([
   { entry: 'plate.kcl', base: 'current' },
+  { entry: 'plate.kcl', base: 'unchanged' },
   { entry: 'plate.kcl', base: 'superseded' },
   { entry: 'plate.kcl', base: 'unavailable' },
   { entry: 'plate.kcl', base: 'incomplete' },
+  { entry: 'plate.kcl', base: 'missing inputs' },
+  { entry: 'plate.kcl', base: 'in production' },
   { entry: 'plate.step', base: 'current' },
 ])(
   'revises only the latest saved KCL job from Manufacturing: $entry, $base',
@@ -2664,22 +2667,32 @@ it.each([
           current_version: {
             id: summary.current_version_id,
             created_at: summary.updated_at,
-            submitted_inputs: {
-              parts: [
-                {
-                  ...model,
-                  path: entry,
-                  project_version_id:
-                    summary.current_version_id === 'job-save'
-                      ? 'model-2'
-                      : 'coworker-model',
-                  supporting_files: [
-                    { path: 'drawing.pdf', project_version_id: 'drawing-1' },
-                  ],
-                },
-                { ...model, path: 'pin.kcl', project_version_id: 'model-1' },
-              ],
-            },
+            submitted_inputs:
+              checking && base === 'missing inputs'
+                ? undefined
+                : {
+                    parts: [
+                      {
+                        ...model,
+                        path: entry,
+                        project_version_id:
+                          summary.current_version_id === 'job-save'
+                            ? 'model-2'
+                            : 'coworker-model',
+                        supporting_files: [
+                          {
+                            path: 'drawing.pdf',
+                            project_version_id: 'drawing-1',
+                          },
+                        ],
+                      },
+                      {
+                        ...model,
+                        path: 'pin.kcl',
+                        project_version_id: 'model-1',
+                      },
+                    ],
+                  },
           },
         })
       return new Response(null, { status: 404 })
@@ -2722,6 +2735,19 @@ it.each([
     expect(
       screen.getByText(/saving your project doesn’t update the job/i)
     ).toBeVisible()
+    if (base === 'unchanged') {
+      clickButton('Review job')
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Submit revision' })
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Nothing changed'
+      )
+      expect(
+        request.mock.calls.some(([, init]) => init?.method === 'POST')
+      ).toBe(false)
+      return
+    }
     const originalParts = account.draft.peek().parts
     clickButton('Add part')
     expect(screen.queryByText('Use this model')).toBeNull()
@@ -2750,8 +2776,10 @@ it.each([
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
     })
+    expect(screen.getByText('Job ' + jobId)).toBeVisible()
     checking = true
     if (base === 'superseded') summary.current_version_id = 'coworker-revision'
+    if (base === 'in production') summary.status = 'in_production'
     fireEvent.click(submit)
     if (base !== 'current') {
       const alert = await screen.findByRole('alert')
