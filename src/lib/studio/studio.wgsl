@@ -14,7 +14,7 @@ struct Params {
   origin: vec3f, orthographic: f32,
   right: vec3f, panelCount: u32, up: vec3f, look: vec4f,
   floorY: f32, epsilon: f32, near: f32, far: f32,
-  background: vec3f,
+  background: vec4f,
   panels: array<Panel, 11>,
 }
 @group(0) @binding(0) var<uniform> p: Params;
@@ -161,7 +161,7 @@ fn sampleGGX(v: vec3f, alpha: f32, uv: vec2f) -> vec3f {
   return normalize(vec3f(alpha * n.xy, max(n.z, 0.0)));
 }
 
-struct Sample { rgb: vec3f, depth: f32, normal: vec3f, id: f32 }
+struct Sample { rgb: vec3f, depth: f32, normal: vec3f, id: f32, alpha: f32 }
 
 fn path(uv: vec2f, xi: vec3f) -> Sample {
   let offset = p.right * uv.x + p.up * uv.y;
@@ -169,7 +169,7 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
   var origin = p.origin + select(vec3f(0), offset, ortho);
   var dir = normalize(p.look.xyz + select(offset, vec3f(0), ortho));
   let z = dot(dir, p.look.xyz);
-  var result = Sample(vec3f(0), 0, vec3f(0, 1, 0), -1);
+  var result = Sample(vec3f(0), 0, vec3f(0, 1, 0), -1, 1);
   var weight = vec3f(1);
 
   for (var bounce = 0u; bounce < 4u; bounce++) {
@@ -178,7 +178,8 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
     let far = select(1e12, p.far / z, primary);
     let hit = trace(origin, dir, near, far);
     let floorT = (p.floorY - origin.y) / min(-1e-8, dir.y);
-    let floorHit = dir.y < 0.0 && floorT > near && floorT < hit.t;
+    // Keep the floor in reflected light, but omit it from transparent cutouts.
+    let floorHit = (!primary || p.background.a > 0.0) && dir.y < 0.0 && floorT > near && floorT < hit.t;
     let t = select(hit.t, floorT, floorHit);
     // Give the denoiser a stable surface even when this sample sees through it.
     if (primary && hit.pane != MISS && hit.paneT <= t) {
@@ -188,7 +189,7 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
       result.id = pane.material + 1.0;
     }
     if (hit.index == MISS && !floorHit) {
-      if (primary) { result.rgb = p.background; }
+      if (primary) { result.rgb = p.background.rgb; result.alpha = p.background.a; }
       else { result.rgb += weight * environment(dir); }
       break;
     }
@@ -234,9 +235,9 @@ fn path(uv: vec2f, xi: vec3f) -> Sample {
       let key = xi.z < 0.34;
       dir = select(diffuse, keyDirection(xi.xy), key);
       let blocker = trace(origin, dir, p.epsilon, p.epsilon * 120000.0);
-      if (blocker.index == MISS) { result.rgb = p.background; break; }
-      result.rgb = p.background * select(0.04, 0.47, key) / 1.32;
-      weight = p.background * (0.4 / 1.32);
+      if (blocker.index == MISS) { result.rgb = p.background.rgb; break; }
+      result.rgb = p.background.rgb * select(0.04, 0.47, key) / 1.32;
+      weight = p.background.rgb * (0.4 / 1.32);
       continue;
     }
 
@@ -295,8 +296,10 @@ fn integrate(@builtin(global_invocation_id) gid: vec3u) {
     let uv = (vec2f(pixel) + jitter) / vec2f(f32(p.width), f32(p.height));
     let xi = fract(rotation + vec3f(0.81917251, 0.6710436, 0.54970048) * f32(i));
     let sample = path(uv * vec2f(2, -2) + vec2f(-1, 1), xi);
-    sum += vec4f(sample.rgb, sample.depth) / f32(p.totalSamples);
+    sum += vec4f(sample.rgb, sample.alpha) / f32(p.totalSamples);
     if (i == 0u) {
+      // The final pixel buffer is free to hold guide depth until encode.
+      rgba[idx] = bitcast<u32>(sample.depth);
       features = vec4f(sample.normal, sample.id);
     } else if (sample.id != features.w || dot(features.xyz, sample.normal) < 0.98) {
       features.w = -2.0;
@@ -318,9 +321,10 @@ fn denoise(@builtin(global_invocation_id) gid: vec3u) {
   let stride = i32(p.step);
   let sigma = 0.055 + 0.18 * min(1.0, peak(c.rgb));
   let scale = select(0.065, 0.44, stride > 1);
-  let depth = select(c.a, 1.0, p.orthographic > 0.0);
+  let center = bitcast<f32>(rgba[idx]);
+  let depth = select(center, 1.0, p.orthographic > 0.0);
   let footprint = max(p.epsilon, 2.0 * length(p.right) * depth / f32(p.width));
-  var sum = vec3f(0);
+  var sum = vec4f(0);
   var total = 0.0;
   for (var y = -2; y <= 2; y++) {
     for (var x = -2; x <= 2; x++) {
@@ -331,15 +335,17 @@ fn denoise(@builtin(global_invocation_id) gid: vec3u) {
       if (f.w != g.w) { continue; }
       let b = radiance[other];
       let delta = c.rgb - b.rgb;
-      let dist = (b.a - c.a) / (footprint * f32(stride) * 6.0);
+      // Keep silhouettes behind translucent surfaces sharp.
+      let alphaDelta = c.a - b.a;
+      let dist = (bitcast<f32>(rgba[other]) - center) / (footprint * f32(stride) * 6.0);
       let edge = saturate(dot(g.xyz, f.xyz));
-      let w = exp(-0.42 * f32(x*x + y*y) - (1.0 - edge) * 85.0 - dist*dist
+      let w = exp(-0.42 * f32(x*x + y*y) - (1.0 - edge) * 85.0 - dist*dist - 75.0 * alphaDelta * alphaDelta
                   - dot(delta, delta) * scale / (sigma * sigma));
-      sum += b.rgb * w;
+      sum += b * w;
       total += w;
     }
   }
-  filtered[idx] = vec4f(sum / max(0.0001, total), c.a);
+  filtered[idx] = sum / max(0.0001, total);
 }
 
 // Match the local renderer's neutral tone mapping and sRGB output.
@@ -357,7 +363,9 @@ fn neutral(rgb: vec3f) -> vec3f {
 fn encode(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= p.width || gid.y >= p.rows) { return; }
   let idx = gid.y * p.width + gid.x;
-  let c = max(neutral(radiance[idx].rgb), vec3f(0));
+  // Filter premultiplied samples, then tone map and save straight RGB.
+  let pixel = radiance[idx];
+  let c = max(neutral(pixel.rgb / max(pixel.a, 1e-6)), vec3f(0));
   let srgb = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c < vec3f(0.0031308));
-  rgba[idx] = pack4x8unorm(vec4f(srgb, 1.0));
+  rgba[idx] = pack4x8unorm(vec4f(srgb, pixel.a));
 }

@@ -40,7 +40,9 @@ function uniforms(
 ) {
   const lights = lighting[appearance.lighting]
   const params = new Float32Array(32 + 12 * 11)
-  backgrounds[appearance.background].toArray(params, 28)
+  const background = backgrounds[appearance.background]
+  background?.toArray(params, 28)
+  params[31] = background ? 1 : 0
   new Uint32Array(params.buffer)[15] = lights.length
   const axis = (i: number) =>
     new Vector3().setFromMatrixColumn(camera.matrixWorld, i)
@@ -124,7 +126,7 @@ export async function renderPathTraced(
     device.limits.maxStorageBufferBindingSize,
     device.limits.maxBufferSize
   )
-  if (count * 16 > limit || device.limits.maxStorageBuffersPerShaderStage < 5)
+  if (count * 16 > limit || device.limits.maxStorageBuffersPerShaderStage < 6)
     return
   const mesh = buildBVH(faces, limit, appearance.material)
   if (!mesh || cancelled()) return
@@ -139,7 +141,8 @@ export async function renderPathTraced(
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const ctx = canvas.getContext('2d', { alpha: false })
+  const transparent = appearance.background === 'Transparent'
+  const ctx = canvas.getContext('2d', { alpha: transparent })
   if (!ctx) return
   progress?.(0)
   const module = device.createShaderModule({ code: shader })
@@ -202,9 +205,10 @@ export async function renderPathTraced(
             3: upload(mesh.materials),
             4: color,
             5: guide,
+            7: pixels,
           }),
-          forward: bind(filter, { 4: color, 5: guide, 6: scratch }),
-          backward: bind(filter, { 4: scratch, 5: guide, 6: color }),
+          forward: bind(filter, { 4: color, 5: guide, 6: scratch, 7: pixels }),
+          backward: bind(filter, { 4: scratch, 5: guide, 6: color, 7: pixels }),
           output: bind(encode, { 4: scratch, 7: pixels }),
         }
       })
@@ -243,7 +247,7 @@ export async function renderPathTraced(
       await read.mapAsync(GPUMapMode.READ, 0, bytes)
       const data = new Uint8ClampedArray(read.getMappedRange(0, bytes)).slice()
       read.unmap()
-      if (cancelled() || !data[3]) return
+      if (cancelled() || (!transparent && !data[3])) return
       ctx.putImageData(new ImageData(data, width, end - y), 0, y)
       progress?.(Math.round((100 * end) / height))
     }

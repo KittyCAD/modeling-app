@@ -170,12 +170,12 @@ it('offers Rendering alongside Modeling and saves from the displayed viewport', 
   fireEvent.click(settings)
   const background = screen.getByRole('combobox', { name: 'Background' })
   const material = screen.getByRole('combobox', { name: 'Material' })
-  fireEvent.change(background, { target: { value: 'Warm beige' } })
+  fireEvent.change(background, { target: { value: 'Transparent' } })
   fireEvent.change(material, { target: { value: 'Copper' } })
   await waitFor(() =>
     expect(watch).toHaveBeenLastCalledWith(
       localRenderer,
-      { lighting: 'Side Light', background: 'Warm beige', material: 'Copper' },
+      { lighting: 'Side Light', background: 'Transparent', material: 'Copper' },
       expect.any(Function)
     )
   )

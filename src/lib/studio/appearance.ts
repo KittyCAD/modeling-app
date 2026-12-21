@@ -15,6 +15,7 @@ export const backgrounds = {
   'Warm beige': new Color(0.82, 0.72, 0.6),
   'Slate blue': new Color(0.088, 0.125, 0.19),
   Charcoal: new Color(0.058, 0.062, 0.07),
+  Transparent: null,
 }
 
 export const finishes = {

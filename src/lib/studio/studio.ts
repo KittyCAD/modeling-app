@@ -8,6 +8,7 @@ import { detailedFaces } from '@src/lib/studio/geometry'
 import { defaultAppearance, type Appearance } from '@src/lib/studio/appearance'
 import { reportRejection } from '@src/lib/trap'
 import { StudioScene, visibleFaces } from '@src/lib/studio/scene'
+import { Color } from 'three'
 import styles from './studio.module.css'
 
 export function defaultSize({ width, height }: FrameSize): FrameSize {
@@ -151,7 +152,26 @@ export class Studio {
           { renderer: view.renderer, faces, camera },
           preset
         )
-        png = await renderer.readFrame(encodePng, size, { scene, camera })
+        const frame = { scene, camera }
+        if (preset.background === 'Transparent') {
+          const gpu = view.renderer
+          const clear = gpu.getClearColor(new Color())
+          const alpha = gpu.getClearAlpha()
+          let pixels
+          try {
+            gpu.setClearColor(0, 0)
+            pixels = renderer.readFrame(
+              () => frame.scene.readTransparent(gpu),
+              size,
+              frame
+            )
+          } finally {
+            gpu.setClearColor(clear, alpha)
+          }
+          if (pixels) png = await encodePng(await pixels)
+        } else {
+          png = await renderer.readFrame(encodePng, size, frame)
+        }
       }
       if (cancelled()) return changed()
       return png ?? Promise.reject(new Error(NOT_READY))

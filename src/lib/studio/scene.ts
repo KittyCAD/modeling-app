@@ -24,12 +24,20 @@ import {
 } from 'three'
 import { ssaaPass } from 'three/examples/jsm/tsl/display/SSAAPassNode.js'
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js'
-import { renderOutput, rtt } from 'three/tsl'
+import {
+  checker,
+  renderOutput,
+  rtt,
+  screenCoordinate,
+  unpremultiplyAlpha,
+  vec3,
+} from 'three/tsl'
 import {
   MeshStandardNodeMaterial,
   MeshPhysicalNodeMaterial,
   type Node,
   PMREMGenerator,
+  WebGLBackend,
   type WebGPURenderer,
 } from 'three/webgpu'
 
@@ -114,8 +122,8 @@ export class StudioScene extends Scene {
     private readonly onDispose?: () => void
   ) {
     super()
-    this.background = backgrounds[appearance.background].clone()
-    this.floor.material.color.copy(this.background)
+    this.background = backgrounds[appearance.background]?.clone() ?? null
+    if (this.background) this.floor.material.color.copy(this.background)
     this.floor.rotation.x = -Math.PI / 2
     this.light = studioLight(renderer, appearance.lighting)
     this.environment = this.light.texture
@@ -139,13 +147,58 @@ export class StudioScene extends Scene {
       renderer.toneMapping,
       renderer.outputColorSpace
     )
-    if (supersampled) return result
+    if (supersampled && this.background) return result
+    if (!supersampled && !this.background) {
+      this.backgroundNode ??= vec3(
+        checker(screenCoordinate.div(28)).mul(0.16).add(0.55)
+      )
+    }
     this.color?.dispose()
-    this.color = rtt(result, null, null, {
-      depthBuffer: false,
-      type: UnsignedByteType,
-    })
-    return fxaa(this.color)
+    this.color = rtt(
+      supersampled ? unpremultiplyAlpha(result) : result,
+      null,
+      null,
+      {
+        depthBuffer: false,
+        type: UnsignedByteType,
+      }
+    )
+    return supersampled ? this.color : fxaa(this.color)
+  }
+
+  // The viewport canvas is opaque. Read the straight-alpha RGBA target instead.
+  async readTransparent(renderer: WebGPURenderer) {
+    const target = this.color?.renderTarget
+    if (!target)
+      return Promise.reject(new Error('Missing transparent render target.'))
+    const { width, height } = target
+    const pixels = await renderer.readRenderTargetPixelsAsync(
+      target,
+      0,
+      0,
+      width,
+      height
+    )
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return Promise.reject(new Error('Could not create PNG canvas.'))
+    const image = ctx.createImageData(width, height)
+    if (renderer.backend instanceof WebGLBackend) {
+      // WebGL reads rows from the bottom up.
+      const stride = width * 4
+      for (let y = 0; y < height; y++) {
+        image.data.set(
+          pixels.subarray(y * stride, (y + 1) * stride),
+          (height - 1 - y) * stride
+        )
+      }
+    } else {
+      image.data.set(pixels)
+    }
+    ctx.putImageData(image, 0, 0)
+    return canvas
   }
 
   // Share the local renderer's batched geometry, including its transparent face sort.
@@ -174,7 +227,7 @@ export class StudioScene extends Scene {
       this.add(mesh)
     }
     // A single-sided floor catches soft contact shadows and disappears from below.
-    if (!this.children.length) return
+    if (!this.children.length || !this.background) return
     const bounds = new Box3().setFromObject(this)
     const size = bounds.getSize(new Vector3())
     const span = Math.max(size.x, size.y, size.z)
@@ -188,6 +241,7 @@ export class StudioScene extends Scene {
     this.setFaces([])
     this.floor.geometry.dispose()
     this.floor.material.dispose()
+    this.backgroundNode?.dispose()
     this.color?.dispose()
     this.light.dispose()
     this.onDispose?.()

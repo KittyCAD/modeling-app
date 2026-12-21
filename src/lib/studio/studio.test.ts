@@ -19,7 +19,7 @@ import {
   Studio,
   type StudioRenderer,
 } from '@src/lib/studio/studio'
-import type { StudioScene } from '@src/lib/studio/scene'
+import { StudioScene } from '@src/lib/studio/scene'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -148,6 +148,46 @@ it('applies the selected background and unstyled finish without replacing author
     transparent: false,
     roughness: 1,
   })
+  f.studio.dispose()
+})
+
+it('exports only the model with transparent pixels and restores the viewport clear color on failure', async () => {
+  const f = fixture({} as GPUDevice)
+  const view = f.renderer.getStudioView()!
+  const clear = new Color('#132435')
+  const setClearColor = vi.fn()
+  Object.assign(view.renderer, {
+    getClearColor: () => clear,
+    getClearAlpha: () => 1,
+    setClearColor,
+  })
+  f.renderer.getStudioView = () => view
+  f.studio.appearance.value = {
+    ...defaultAppearance,
+    background: 'Transparent',
+  }
+  const trace = vi
+    .spyOn(pathTrace, 'renderPathTraced')
+    .mockResolvedValue(undefined)
+  const read = vi
+    .spyOn(StudioScene.prototype, 'readTransparent')
+    .mockResolvedValue(f.canvas)
+  f.studio.toggle(f.renderer)
+  expect(f.current()!.background).toBeNull()
+  expect(f.current()!.children).toHaveLength(view.faces.length)
+  await expect(f.studio.capture(f.renderer)).resolves.toBe(f.blob)
+  expect(trace.mock.calls[0][5].background).toBe('Transparent')
+  expect(read).toHaveBeenCalledWith(view.renderer)
+  expect(setClearColor.mock.calls).toEqual([
+    [0, 0],
+    [clear, 1],
+  ])
+  vi.spyOn(f.renderer, 'readFrame').mockImplementationOnce(() => {
+    throw new Error('render failed')
+  })
+  await expect(f.studio.capture(f.renderer)).rejects.toThrow('render failed')
+  expect(setClearColor).toHaveBeenCalledTimes(4)
+  expect(setClearColor).toHaveBeenLastCalledWith(clear, 1)
   f.studio.dispose()
 })
 
