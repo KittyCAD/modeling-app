@@ -1,3 +1,7 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useApp } from '@src/lib/boot'
+import { announcementDismissals } from '@src/lib/announcements/registry/contract'
+import type { Dismissals } from '@src/lib/announcements/dismissals'
 import { Dialog } from '@headlessui/react'
 import type { Announcement } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -15,15 +19,6 @@ function mediaUrl(value?: string) {
   if (url.protocol === 'https:' && !url.username && !url.password) return url
 }
 
-function wasDismissed(key: string) {
-  try {
-    return window.localStorage.getItem(key) === 'true'
-  } catch {
-    // Don't repeatedly interrupt someone if dismissal storage is inaccessible.
-    return true
-  }
-}
-
 export function AnnouncementPopup({
   announcement,
   userId,
@@ -33,45 +28,62 @@ export function AnnouncementPopup({
   userId: string
   suspendShortcuts?: () => () => void
 }) {
+  useSignals()
+  const dismissals = useApp().registry.optional(announcementDismissals)?.value
+  if (
+    !dismissals ||
+    dismissals.accountId !== userId ||
+    dismissals.dismissed(announcement.id)
+  )
+    return null
+  return (
+    <Popup
+      key={dismissals.key}
+      announcement={announcement}
+      dismissals={dismissals}
+      suspendShortcuts={suspendShortcuts}
+    />
+  )
+}
+
+function Popup({
+  announcement,
+  dismissals,
+  suspendShortcuts,
+}: {
+  announcement: PopupAnnouncement
+  dismissals: Dismissals
+  suspendShortcuts?: () => () => void
+}) {
   const { id, title, body, video } = announcement
-  const storageKey = 'zoo.popup.dismissed.' + userId + '.' + id
-  const [open, setOpen] = useState(false)
+  const [ready, setReady] = useState<Dismissals>()
+  const open = ready === dismissals
   const videoRef = useRef<HTMLVideoElement>(null)
   const [soundOn, setSoundOn] = useState(false)
   const [videoFailed, setVideoFailed] = useState(false)
   const [imageFailed, setImageFailed] = useState(false)
 
   useEffect(() => {
-    if (
-      wasDismissed(storageKey) ||
-      document.querySelector('[aria-modal="true"], dialog[open]')
-    )
-      return
-    setOpen(true)
-  }, [storageKey])
+    let active = true
+    void dismissals.shouldShow(id).then((show) => {
+      if (
+        active &&
+        show &&
+        !document.querySelector('[aria-modal="true"], dialog[open]')
+      )
+        setReady(dismissals)
+    })
+    return () => {
+      active = false
+    }
+  }, [dismissals, id])
 
   useEffect(() => {
-    if (!open) return
-    const resumeShortcuts = suspendShortcuts?.()
-    function onStorage(event: StorageEvent) {
-      if (event.key === storageKey && event.newValue === 'true') {
-        setOpen(false)
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => {
-      window.removeEventListener('storage', onStorage)
-      resumeShortcuts?.()
-    }
-  }, [open, storageKey, suspendShortcuts])
+    if (open) return suspendShortcuts?.()
+  }, [open, suspendShortcuts])
 
   function dismiss() {
-    setOpen(false)
-    try {
-      window.localStorage.setItem(storageKey, 'true')
-    } catch (error) {
-      console.warn('Could not save announcement dismissal', error)
-    }
+    void dismissals.dismiss(id)
   }
 
   function toggleSound() {
