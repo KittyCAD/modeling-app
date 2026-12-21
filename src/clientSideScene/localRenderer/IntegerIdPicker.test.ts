@@ -1,5 +1,6 @@
 import { isArray } from '@src/lib/utils'
 import {
+  BoxGeometry,
   BufferGeometry,
   Color,
   InterleavedBuffer,
@@ -289,4 +290,50 @@ describe('IntegerIdPicker', () => {
     expect(proxyMaterial.polygonOffsetFactor).toBe(1 / 256)
     picker.dispose()
   })
+})
+
+it('reads one scaled area, distinguishes crossing from contained and drops invalidated results', async () => {
+  const camera = new PerspectiveCamera(90, 1, 0.1, 100)
+  const renderer = {
+    getDrawingBufferSize: (size: Vector2) => size.set(200, 100),
+  } as unknown as WebGPURenderer
+  const picker = new IntegerIdPicker(renderer)
+  const inside = new Mesh(new BoxGeometry(1, 1, 1))
+  inside.position.z = -5
+  const crossing = inside.clone()
+  crossing.position.x = 2.5
+  const hidden = inside.clone()
+  hidden.visible = false
+  const offscreen = inside.clone()
+  offscreen.position.x = 100
+  picker.setTargets([inside, crossing, hidden, offscreen], null)
+  const buffer = {
+    render: vi.fn(),
+    read: vi.fn(async () => new Uint32Array([0, 1, 2, 1])),
+  }
+  const rect = { left: 0.25, top: 0.25, right: 0.75, bottom: 0.75 }
+  const area = { kind: 'area', window: { ...rect, mode: 'contained' } } as const
+  expect(
+    await picker.pickMany({ kind: 'all' }, camera, undefined, buffer)
+  ).toEqual([inside, crossing, offscreen])
+  expect(buffer.read).not.toHaveBeenCalled()
+  expect(await picker.pickMany(area, camera, undefined, buffer)).toEqual([
+    inside,
+  ])
+  expect(buffer.read).toHaveBeenCalledWith(expect.anything(), 50, 25, 100, 50)
+  expect(
+    await picker.pickMany(area, camera, () => [inside, crossing], buffer)
+  ).toEqual([])
+  expect(
+    await picker.pickMany(
+      { kind: 'area', window: { ...rect, mode: 'crossing' } },
+      camera,
+      undefined,
+      buffer
+    )
+  ).toEqual([inside, crossing])
+  const pending = picker.pickMany(area, camera, undefined, buffer)
+  picker.invalidate()
+  expect(await pending).toBeUndefined()
+  picker.dispose()
 })

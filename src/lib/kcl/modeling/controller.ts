@@ -1,5 +1,6 @@
 import { signal, computed, type ReadonlySignal } from '@preact/signals-core'
 import type { SketchHandle } from '@src/lib/kcl/sketch/session'
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import { changeSelection } from '@src/lib/kcl/modeling/selectionChange'
 import {
   exitSketch,
@@ -76,6 +77,7 @@ export type ModelingMachineEvent =
     }
   | {
       type: 'Set selection'
+      click?: SelectionClickIntent
       data: SetSelections
     }
   | {
@@ -415,6 +417,7 @@ export interface ModelingServices {
   openSketch(
     input: Pick<
       SketchSolveInput,
+      | 'selectionKeymap'
       | 'sketchTools'
       | 'initialSketchSolvePlane'
       | 'sketchId'
@@ -585,6 +588,7 @@ export function createModelingController(
         controls.enterSketch()
         const owner = services.openSketch(
           {
+            selectionKeymap: context.selectionKeymap,
             sketchTools: context.sketchTools,
             initialSketchSolvePlane: plane,
             sketchId: sketchSolveId,

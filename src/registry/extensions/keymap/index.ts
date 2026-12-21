@@ -31,10 +31,12 @@ import {
   observations as keymapObservations,
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
+  clickEventToKeymapChord,
   createEmptyPersistedKeymap,
   createKeymapTree,
   createUnbindBinding,
   getKeymapItemWhen,
+  isClickChord,
   type KeymapArguments,
   type KeymapItem,
   type KeymapService,
@@ -322,6 +324,7 @@ const keymapExtension: Factory = defineFactory({
           commandsByKey.get(item.command)
         return (
           command !== undefined &&
+          !item.keystrokes.some(isClickChord) &&
           (!owner || getKeymapItemWhen(item).includes(owner.scope)) &&
           isCommandAvailable(command, effectiveCommandScopes)
         )
@@ -430,6 +433,21 @@ const keymapExtension: Factory = defineFactory({
         }
       },
       handleKeyDown,
+      matchClick: (event, scopes, isItemAvailable) => {
+        if (suspendListeningCount > 0) return undefined
+        const chord = clickEventToKeymapChord(event)
+        if (!chord) return undefined
+
+        clearPendingKeystrokes()
+        const match = matchKeymapKeystrokes(
+          keymapSignal.value,
+          scopes,
+          [chord],
+          commandScopesSignal.value,
+          (item) => item.keystrokes.length === 1 && isItemAvailable(item)
+        )
+        return match.type === 'full' ? match.item : undefined
+      },
       focusScope: scopeServiceImpl.focusScope,
     }
     function runKeymapItem(

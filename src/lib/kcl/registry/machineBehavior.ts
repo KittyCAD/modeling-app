@@ -81,6 +81,7 @@ export const machineBehaviorExtension = factory({
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
 
+            selectionKeymap: () => keymapInput.keymap.current.peek(),
             keymapTree: keymapInput.keymap.required().keymap,
             keymapScopes: keymapInput.scopes,
             fileOperations: filesInput.fileOperationsService.required(),

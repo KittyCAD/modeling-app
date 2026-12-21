@@ -7,6 +7,7 @@ import type {
 import { selectionV2Equals } from '@src/lang/queryAst'
 import {
   handleSelectionBatch,
+  isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
 } from '@src/lib/selections'
@@ -28,6 +29,8 @@ export function changeSelection({
     return setSelections.selection
   }
 
+  const click = event.click
+  const additive = click?.additive ?? kclManager.isShiftDown
   let selections: Selections = {
     graphSelections: [],
     otherSelections: [],
@@ -36,26 +39,14 @@ export function changeSelection({
     const sel = setSelections.selection
     const isEmpty =
       !sel || (typeof sel === 'object' && !sel.entityRef && !sel.codeRef)
-    if (isEmpty && kclManager.isShiftDown) {
-      // if the user is holding shift, but they didn't select anything
-      // don't nuke their other selections (frustrating to have one bad click ruin your
-      // whole selection)
-      selections = {
-        graphSelections: selectionRanges.graphSelections || [],
-        otherSelections: selectionRanges.otherSelections,
-      }
-    } else if (isEmpty && !kclManager.isShiftDown) {
-      selections = {
-        graphSelections: [],
-        otherSelections: [],
-      }
-    } else if (!isEmpty && !kclManager.isShiftDown) {
-      selections = {
-        graphSelections: [sel],
-        otherSelections: [],
-      }
-    } else if (!isEmpty && kclManager.isShiftDown) {
-      // Handle Shift key – compare V2 to V2 via selectionV2Equals
+    if (isEmpty) {
+      selections =
+        (click?.clearOnMiss ?? !additive)
+          ? { graphSelections: [], otherSelections: [] }
+          : selectionRanges
+    } else if (!additive) {
+      selections = { graphSelections: [sel], otherSelections: [] }
+    } else {
       const newV2 = sel
       const current = selectionRanges.graphSelections || []
       const alreadySelected = current.some((s) => selectionV2Equals(s, newV2))
@@ -112,7 +103,7 @@ export function changeSelection({
         selection.entityId === setSelections.selection.entityId
     )
 
-    const otherSelections = kclManager.isShiftDown
+    const otherSelections = additive
       ? shouldDeselect
         ? selectionRanges.otherSelections.filter(
             (selection) =>
@@ -125,9 +116,7 @@ export function changeSelection({
       : [setSelections.selection]
 
     const selections: Selections = {
-      graphSelections: kclManager.isShiftDown
-        ? selectionRanges.graphSelections
-        : [],
+      graphSelections: additive ? selectionRanges.graphSelections : [],
       otherSelections,
     }
     const { engineEvents } = handleSelectionBatch({
@@ -156,7 +145,7 @@ export function changeSelection({
         selection.id === setSelections.selection.id
     )
 
-    const otherSelections = kclManager.isShiftDown
+    const otherSelections = additive
       ? shouldDeselect
         ? selectionRanges.otherSelections.filter(
             (selection) =>
@@ -169,9 +158,7 @@ export function changeSelection({
       : [setSelections.selection]
 
     const selections: Selections = {
-      graphSelections: kclManager.isShiftDown
-        ? selectionRanges.graphSelections
-        : [],
+      graphSelections: additive ? selectionRanges.graphSelections : [],
       otherSelections,
     }
     const { engineEvents } = handleSelectionBatch({
@@ -194,7 +181,20 @@ export function changeSelection({
     setSelections.selectionType === 'axisSelection' ||
     setSelections.selectionType === 'defaultPlaneSelection'
   ) {
-    if (kclManager.isShiftDown) {
+    if (click?.additive) {
+      const target = setSelections.selection
+      const matches = (other: Selections['otherSelections'][number]) =>
+        typeof target === 'string'
+          ? other === target
+          : isDefaultPlaneSelection(other) && other.id === target.id
+      const current = selectionRanges.otherSelections
+      selections = {
+        graphSelections: selectionRanges.graphSelections,
+        otherSelections: current.some(matches)
+          ? current.filter((other) => !matches(other))
+          : [...current, target],
+      }
+    } else if (additive) {
       selections = {
         graphSelections: selectionRanges.graphSelections || [],
         otherSelections: [setSelections.selection],

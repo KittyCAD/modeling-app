@@ -19,6 +19,7 @@ import {
   FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
   FILE_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
+  MODE_MODELING_COMMAND_SCOPE,
   SETTINGS_COMMAND_SCOPE,
   SKETCH_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
@@ -36,6 +37,7 @@ export const APP_COMMAND_IDS = Object.freeze({
   modeling: {
     deleteSelection: 'zds.modeling.deleteSelection',
     centerCameraOnSelection: 'zds.modeling.centerCameraOnSelection',
+    selectAll: 'zds.modeling.selectAll',
     selectAllInCurrentSketch: 'zds.modeling.selectAllInCurrentSketch',
     toggleSnapToGrid: 'zds.modeling.toggleSnapToGrid',
   },
@@ -52,7 +54,8 @@ export const APP_COMMAND_IDS = Object.freeze({
 export function createAppCommands(
   getExecutingEditor: () => AppCommandTarget | undefined,
   getProjectHistory: () => ProjectHistory | undefined = () => undefined,
-  selectAllInCurrentSketch?: () => void
+  selectAllInCurrentSketch?: () => void,
+  selectAllInModel?: () => void
 ): readonly Command[] {
   function sendModelingEvent(event: ModelingMachineEvent): true | Error {
     const kclManager = getExecutingEditor()
@@ -219,6 +222,16 @@ export function createAppCommands(
         sendModelingEvent({ type: 'Center camera on selection' })
       ),
     }),
+    {
+      ...createAppCommand({
+        id: APP_COMMAND_IDS.modeling.selectAll,
+        displayName: 'Select all in model',
+        scopes: [MODE_MODELING_COMMAND_SCOPE],
+        hideFromSearch: !selectAllInModel,
+        operation: deferOperation(() => selectAllInModel?.()),
+      }),
+      disabled: !selectAllInModel,
+    },
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.selectAllInCurrentSketch,
       displayName: 'Select all in current sketch',

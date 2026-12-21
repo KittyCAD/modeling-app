@@ -1,3 +1,4 @@
+import type { SelectionQuery } from '@src/lib/areaSelection/picking'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -675,6 +676,104 @@ export class LocalRenderer {
     return filter.includes('face') || bodyType !== undefined
   }
 
+  private targetId(target: Mesh | null) {
+    const annotationId = annotationIdOf(target)
+    return (
+      annotationId ||
+      (typeof target?.userData.edgeUuid === 'string' &&
+        target.userData.edgeUuid) ||
+      (typeof target?.userData.faceUuid === 'string' &&
+        target.userData.faceUuid) ||
+      (target && this.gpu?.planeRenderer.planes.has(target.name)
+        ? target.name
+        : null)
+    )
+  }
+
+  private async resolveTarget(
+    target: Mesh | null,
+    filter: readonly EntityType[]
+  ) {
+    const annotationId = annotationIdOf(target)
+    const entityId = this.targetId(target)
+    const executionVersion = this.executionVersion
+    // The artifact graph already has an annotation's reference.
+    let reference: EntityReference | undefined = annotationId
+      ? { type: 'annotation', annotation_id: annotationId }
+      : entityId
+        ? ((await this.getEngineEntityReference(entityId)) ??
+          this.getLocalEntityReference(entityId))
+        : undefined
+    if (
+      executionVersion !== this.executionVersion ||
+      filter !== this.host.selectionFilter.peek()
+    ) {
+      return undefined
+    }
+    // With a body filter, a picked face stands for its whole body.
+    if (reference?.type === 'face' && getBodySelectionType(filter)) {
+      const bodyId = reference.topology_fallback?.parent_id
+      if (bodyId) {
+        reference = { type: 'solid3d', solid3d_id: bodyId }
+        if (target) {
+          this.bodyFacesById.set(bodyId, this.getBodyFaces(target))
+        }
+      } else {
+        reference = undefined
+        trap(new Error('Could not find the body of the selected face'))
+      }
+    }
+
+    return reference
+  }
+
+  /** Bulk picks share click topology and body mapping. Limit outstanding engine lookups on large models. */
+  async pickMany(query: SelectionQuery, signal: AbortSignal) {
+    const { gpu, camera, executionVersion } = this
+    const filter = this.host.selectionFilter.peek()
+    const current = () =>
+      !signal.aborted &&
+      !this.disposed &&
+      this.settings.pickingEnabled &&
+      !this.pickingSuspendedForPreview &&
+      !this.host.executing.peek() &&
+      this.gpu === gpu &&
+      this.camera === camera &&
+      this.executionVersion === executionVersion &&
+      this.host.selectionFilter.peek() === filter &&
+      (!this.currentModel || this.isLoadedSceneCurrent()) &&
+      this.facesPickable
+    if (!gpu || !camera || !current()) return
+    this.prepareDepth()
+    const body = getBodySelectionType(filter)
+    const group = (target: Mesh) => {
+      if (body && target.userData.faceUuid && !target.userData.isSketchRegion)
+        return this.getBodyFaces(target)
+      const id = this.targetId(target)
+      return (id && this.targetsByEntityId.get(id)) || [target]
+    }
+    const hits = await gpu.integerIdPicker.pickMany(query, camera, group)
+    if (!hits || !current()) return
+    const targets = new Map<string, Mesh>()
+    for (const hit of hits) {
+      const target = group(hit)[0] ?? hit
+      const id = this.targetId(target)
+      if (id) targets.set(id, target)
+    }
+    const list = [...targets.values()]
+    const result: EntityReference[] = []
+    for (let i = 0; i < list.length; i += 12) {
+      if (!current()) return
+      const refs = await Promise.all(
+        list
+          .slice(i, i + 12)
+          .map((target) => this.resolveTarget(target, filter))
+      )
+      for (const ref of refs) if (ref) result.push(ref)
+    }
+    return current() ? result : undefined
+  }
+
   private getLocalEntityReference(entityId: string) {
     if (this.gpu?.planeRenderer.planes.has(entityId)) {
       return { type: 'plane' as const, plane_id: entityId }
@@ -810,15 +909,7 @@ export class LocalRenderer {
         return {}
       const target = result?.target ?? null
       const annotationId = annotationIdOf(target)
-      const entityId =
-        annotationId ||
-        (typeof target?.userData.edgeUuid === 'string' &&
-          target.userData.edgeUuid) ||
-        (typeof target?.userData.faceUuid === 'string' &&
-          target.userData.faceUuid) ||
-        (target && this.gpu?.planeRenderer.planes.has(target.name)
-          ? target.name
-          : null)
+      const entityId = this.targetId(target)
       if (isHover) {
         if (this.hoveredTarget !== target) {
           this.hoveredTarget = target
@@ -837,32 +928,13 @@ export class LocalRenderer {
           },
         }
       }
-      // The artifact graph already has an annotation's reference.
-      let reference: EntityReference | undefined = annotationId
-        ? { type: 'annotation', annotation_id: annotationId }
-        : entityId
-          ? ((await this.getEngineEntityReference(entityId)) ??
-            this.getLocalEntityReference(entityId))
-          : undefined
+      const reference = await this.resolveTarget(target, filter)
       if (
         executionVersion !== this.executionVersion ||
-        filter !== this.host.selectionFilter.peek()
-      ) {
+        filter !== this.host.selectionFilter.peek() ||
+        this.disposed
+      )
         return {}
-      }
-      // With a body filter, a picked face stands for its whole body.
-      if (reference?.type === 'face' && getBodySelectionType(filter)) {
-        const bodyId = reference.topology_fallback?.parent_id
-        if (bodyId) {
-          reference = { type: 'solid3d', solid3d_id: bodyId }
-          if (target) {
-            this.bodyFacesById.set(bodyId, this.getBodyFaces(target))
-          }
-        } else {
-          reference = undefined
-          trap(new Error('Could not find the body of the selected face'))
-        }
-      }
       const response = {
         type: 'query_entity_type_with_point',
         data: { reference },

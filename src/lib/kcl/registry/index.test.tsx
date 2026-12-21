@@ -76,6 +76,7 @@ const testKeymap = factory({
         unbind: async () => {},
         suspendListening: () => () => {},
         handleKeyDown: () => false,
+        matchClick: () => undefined,
         focusScope: () => ({ onFocus: () => {}, onBlur: () => {} }),
       }),
     ],

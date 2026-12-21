@@ -1,3 +1,4 @@
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import { toggleSketchExtension } from '@src/editor/plugins/sketch'
@@ -60,6 +61,7 @@ export type SketchSolveInput = Pick<
   'sceneInfra' | 'sceneEntitiesManager'
 > &
   Pick<InteractionInputs, 'rustContext'> & {
+    selectionKeymap?: ReadClickBindings
     sketchTools?: SketchCatalog
     document: SketchDocument
     initialSketchSolvePlane?:
@@ -123,6 +125,7 @@ function initialContext(input: SketchSolveInput): SketchSolveContext {
     duringAreaSelectIds: [],
     hoveredId: null,
     constraintHoverPopups: [],
+    selectionKeymap: input.selectionKeymap,
     sketchTools: input.sketchTools,
     initialPlane: input?.initialSketchSolvePlane ?? undefined,
     sketchExecOutcome: {
