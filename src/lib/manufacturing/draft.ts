@@ -63,12 +63,23 @@ function isConfigured(part: DraftPart): part is ConfiguredPart {
   return typeof part.specs.quantity === 'number'
 }
 
-export function requiresNotes({
+export function notesRequirement({
   material,
   finish,
-}: Pick<PartFields, 'material' | 'finish'>) {
+  notes,
+}: Pick<PartFields, 'material' | 'finish' | 'notes'>) {
   const other = /^other\b/i
-  return other.test(material) || other.test(finish)
+  const custom = [
+    other.test(material) && 'material',
+    other.test(finish) && 'finish',
+  ]
+    .filter(Boolean)
+    .join(' and ')
+  if (!custom) return ''
+  const prompt = `Describe the custom ${custom} in the part notes.`
+  return notes && !notes.trim()
+    ? prompt + ' You entered only whitespace.'
+    : prompt
 }
 
 function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
@@ -80,10 +91,8 @@ function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
     return new Error(
       'Select a material and finish from the Zoo Manufacturing catalog.'
     )
-  if (requiresNotes(part.specs) && !notes.trim())
-    return new Error(
-      'Describe the custom material or finish in the part notes.'
-    )
+  const requirement = notesRequirement(part.specs)
+  if (requirement && !notes.trim()) return new Error(requirement)
   // Only the editor and historical inputs supply strings. Saved rows
   // already carry parsed specifications, but the catalog can change.
   if (isConfigured(part)) return part

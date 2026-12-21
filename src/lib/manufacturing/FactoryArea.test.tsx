@@ -592,6 +592,37 @@ async function linkedAreas(files: string[], added: string[] = []) {
   return { panes, pane }
 }
 
+it('shows custom notes errors on the field and clears them when corrected', async () => {
+  const account = await projectQuote()
+  const other = 'Other (please specify in notes below)'
+  vi.mocked(account.catalog).mockResolvedValue({
+    materials: ['Aluminum', other],
+    finishes: ['Anodized', other],
+    addresses: [],
+  })
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: [specified(cloudPart('pin.kcl'))],
+  })
+  render(<GlobalFactoryArea />)
+  await screen.findByLabelText('Material')
+  fillField('Finish', other)
+  const notes = screen.getByLabelText<HTMLTextAreaElement>('Notes (required)')
+  expect(notes.validationMessage).toMatch(/custom finish/)
+  fillField('Material', other)
+  fillField('Notes (required)', '   ')
+  expect(notes.validationMessage).toMatch(
+    /custom material and finish.*whitespace/
+  )
+  fillField('Notes (required)', 'Brass with a brushed finish')
+  expect(notes).toBeValid()
+  fillField('Notes (required)', ' ')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  expect(notes).toBeValid()
+})
+
 it('drops a revision warning when the rejected model is removed', async () => {
   const account = await projectQuote()
   const pair = specified(cloudPart('pair.kcl'))
