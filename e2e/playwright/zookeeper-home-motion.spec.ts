@@ -20,13 +20,18 @@ test(
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
         if (message.type === 'headers') {
+          // The conversation ID completes setup with the replay received so far.
+          if (messages.length)
+            socket.send(
+              JSON.stringify({
+                replay_page: { conversation_id: conversationId, messages },
+              })
+            )
           socket.send(
             JSON.stringify({
               conversation_id: { conversation_id: conversationId },
             })
           )
-          if (messages.length)
-            socket.send(JSON.stringify({ replay: { messages } }))
         }
         if (message.type === 'user') {
           // Reopening a recent chat starts a new socket and replays the turn.

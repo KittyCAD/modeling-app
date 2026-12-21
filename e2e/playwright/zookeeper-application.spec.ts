@@ -811,18 +811,19 @@ for (const { project, reduceMotion } of [
       })
       await page.goto('/home')
       if (reduceMotion === 'app') {
-        await openUserSettings(page)
-        const motion = page.getByTestId('reduceMotion')
-        await motion.getByRole('checkbox').press('Space')
-        await expect(motion.getByRole('checkbox')).toBeChecked()
+        await page.waitForFunction(() =>
+          window.app?.settings.actor.getSnapshot().matches('idle')
+        )
+        await page.evaluate(() => {
+          window.app.settings.actor.send({
+            type: 'set.app.reduceMotion',
+            data: { level: 'user', value: true },
+          })
+        })
         await expect(page.locator('html')).toHaveAttribute(
           'data-reduce-motion',
           ''
         )
-        await page
-          .getByRole('dialog')
-          .getByRole('button', { name: 'close' })
-          .click()
       }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })
