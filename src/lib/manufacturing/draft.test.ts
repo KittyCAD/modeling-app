@@ -64,6 +64,18 @@ it('only commits valid specifications and project drawings, even without a form'
   expect(state.value).toBe(saved)
   actions.showDetails(saved, true)
   expect(reviewOrder(state.value, catalog)).toBeInstanceOf(Error)
+  actions.setDelivery(state.value, 'recipient', 'User')
+  actions.setDelivery(state.value, 'phone', '123')
+  actions.setDelivery(state.value, 'street1', 'Main')
+  actions.setDelivery(state.value, 'city', 'City')
+  actions.setDelivery(state.value, 'state', 'CA')
+  actions.setDelivery(state.value, 'zip', '90210')
+  expect(reviewOrder(state.value, { ...catalog, finishes: [] })).toMatchObject({
+    message: expect.stringContaining('material and finish'),
+  })
+  const review = reviewOrder(state.value, catalog)
+  if (review instanceof Error) throw review
+  expect(review.parts[0]).toBe(saved.parts?.[0])
 })
 
 it('requires a decision on a carried drawing and retains the approved version through review and editing', () => {
@@ -96,10 +108,11 @@ it('requires a decision on a carried drawing and retains the approved version th
   expect(order).toMatchObject({
     jobId: 'job',
     jobVersionId: 'version',
-    lines: [
+    parts: [
       {
-        quantity: 3,
-        part: { project: { version: 'two' }, drawings: [{ version: 'one' }] },
+        specs: { quantity: 3 },
+        project: { version: 'two' },
+        drawings: [{ version: 'one' }],
       },
     ],
   })
