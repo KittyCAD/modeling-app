@@ -24,6 +24,7 @@ import {
 } from '@src/lib/settings/preferences'
 import {
   usePreferenceInputs,
+  useZookeeperAccountId,
   usePluginPreferences,
 } from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
@@ -76,6 +77,7 @@ export function SettingsSearchBar({
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
+  const accountId = useZookeeperAccountId()
   const inputs = usePreferenceInputs()
   const { context: settingsValues, hasFeature } = inputs
   const pluginPreferences = usePluginPreferences(inputs)
@@ -104,7 +106,7 @@ export function SettingsSearchBar({
         displayName: title,
         level: 'plugins' as const,
       })),
-      ...zookeeperPreferences,
+      ...(accountId ? zookeeperPreferences : []),
       ...keybindingRows.map(
         (keybinding) =>
           ({
@@ -126,6 +128,7 @@ export function SettingsSearchBar({
       levels,
       hasFeature,
       pluginPreferences,
+      accountId,
     ]
   )
   const fuse = useMemo(

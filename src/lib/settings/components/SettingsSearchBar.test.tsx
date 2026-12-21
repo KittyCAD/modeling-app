@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
 import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
@@ -14,9 +15,16 @@ let registry: Registry
 let router: ReturnType<typeof createMemoryRouter> | undefined
 let settings = createSettings()
 const send = vi.fn()
+const account = signal<{ id: string } | undefined>(undefined)
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
+    auth: {
+      useAuthState: () => ({
+        matches: (state: string) => state === 'loggedIn',
+        context: { user: account.value },
+      }),
+    },
     settings: { actor: { send }, useSettings: () => settings },
     userFeatures: { useContext: () => ({ featureIds: new Set() }) },
   }),
@@ -26,6 +34,7 @@ afterEach(async () => {
   cleanup()
   settings = createSettings()
   send.mockClear()
+  account.value = undefined
   router?.dispose()
   router = undefined
   await registry?.dispose()
@@ -162,4 +171,34 @@ it('links a registered plugin search result to its actual toggle row', async () 
     type: 'set.plugins.customKey',
     data: { level: 'user', value: true },
   })
+})
+
+it.each([
+  ['System prompt', 'zookeeperInstructions'],
+  ['Allow proactive Workspace changes', 'zookeeperWorkspaces'],
+])('only offers %s when the editor has an account', async (title, id) => {
+  registry = new Registry()
+  router = createMemoryRouter([
+    { path: '*', element: <SettingsSearchBar hasOpenProject /> },
+  ])
+  render(<RouterProvider router={router} />)
+  const user = userEvent.setup()
+  await user.type(screen.getByRole('combobox'), title)
+  const result = () =>
+    screen.queryByRole('option', { name: new RegExp(title, 'i') })
+  expect(result()).toBeNull()
+  act(() => {
+    account.value = { id: 'test' }
+  })
+  expect(result()).toBeVisible()
+  act(() => {
+    account.value = undefined
+  })
+  expect(result()).toBeNull()
+  act(() => {
+    account.value = { id: 'test' }
+  })
+  await user.click(screen.getByRole('option', { name: new RegExp(title, 'i') }))
+  expect(router.state.location.search).toBe('?tab=user')
+  expect(router.state.location.hash).toBe('#' + id)
 })
