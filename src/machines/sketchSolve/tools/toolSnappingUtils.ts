@@ -27,20 +27,18 @@ import {
 } from '@src/machines/sketchSolve/snapping'
 import { updateSnappingPreviewSprite } from '@src/machines/sketchSolve/snappingPreviewSprite'
 
-type ToolSelf = {
-  _parent?: {
-    getSnapshot?: () => {
-      context?: {
-        rustContext?: Pick<SketchSolveContext['rustContext'], 'settingsActor'>
-        sketchExecOutcome?: Partial<
-          NonNullable<SketchSolveContext['sketchExecOutcome']>
-        >
-      }
+type SnappingContext = {
+  getSnapshot?: () => {
+    context?: {
+      rustContext?: Pick<SketchSolveContext['rustContext'], 'settingsActor'>
+      sketchExecOutcome?: Partial<
+        NonNullable<SketchSolveContext['sketchExecOutcome']>
+      >
     }
-    send?: (
-      event: Extract<SketchSolveMachineEvent, { type: 'update hovered id' }>
-    ) => void
   }
+  send?: (
+    event: Extract<SketchSolveMachineEvent, { type: 'update hovered id' }>
+  ) => void
 }
 
 type GridSnapModelingSettings = {
@@ -78,11 +76,11 @@ export function getGridSnapOptionsFromModelingSettings(
 }
 
 export function getGridSnapOptions(
-  self: ToolSelf,
+  self: SnappingContext,
   sceneInfra: SceneInfra
 ): GridSnapOptions | undefined {
-  const modelingSettings = self._parent
-    ?.getSnapshot?.()
+  const modelingSettings = self
+    .getSnapshot?.()
     .context?.rustContext?.settingsActor?.getSnapshot?.().context?.modeling
   return getGridSnapOptionsFromModelingSettings(modelingSettings, sceneInfra)
 }
@@ -95,10 +93,10 @@ type CandidateFilterArgs = {
 }
 
 function sendHoveredId(
-  self: ToolSelf,
+  self: SnappingContext,
   hoveredId: SketchSolveSelectionId | null
 ) {
-  self._parent?.send?.({
+  self.send?.({
     type: 'update hovered id',
     data: {
       hoveredId,
@@ -107,7 +105,7 @@ function sendHoveredId(
 }
 
 export function sendHoveredSnappingCandidate(
-  self: ToolSelf,
+  self: SnappingContext,
   snappingCandidate: SnappingCandidate | null
 ) {
   let hoveredId: SketchSolveSelectionId | null = null
@@ -129,7 +127,7 @@ export function getBestSnappingCandidate({
   getExcludedPointIds,
   isCandidateAllowed,
 }: {
-  self: ToolSelf
+  self: SnappingContext
   sceneInfra: SceneInfra
   sketchId: number
   mousePosition: Coords2d
@@ -144,7 +142,7 @@ export function getBestSnappingCandidate({
     return null
   }
 
-  const snapshot = self._parent?.getSnapshot?.()
+  const snapshot = self.getSnapshot?.()
   const gridSnapOptions = getGridSnapOptions(self, sceneInfra)
   const objects =
     snapshot?.context?.sketchExecOutcome?.sceneGraphDelta?.new_graph?.objects
@@ -234,7 +232,7 @@ export function clearToolSnappingState({
   self,
   sceneInfra,
 }: {
-  self: ToolSelf
+  self: SnappingContext
   sceneInfra: SceneInfra
 }) {
   sendHoveredId(self, null)

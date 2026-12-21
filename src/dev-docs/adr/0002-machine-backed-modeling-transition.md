@@ -27,9 +27,17 @@ or installed contributions invalidates an outstanding proposal.
 - **Interaction lifetime.** Each Area captures its provider when it opens.
   The [installed provider](../../lib/kcl/registry/machineBehavior.ts) still
   creates a KclManager and modelingMachine. They supply dialog arguments,
-  review, toolbar state and sketch actors. Sketch owns live pointer input,
-  inference, constraints and native checkpoints. The
-  [point collector](../../lib/kcl/sketch/pointTool.ts) is an isolated experiment.
+  review and toolbar state. The
+  [sketch controller](../../lib/kcl/sketch/controller.ts)
+  coordinates tool switching, default move and selection, and
+  [commands on selected geometry](../../lib/kcl/sketch/selectionCommands.ts).
+  The [XState adapter](../../machines/sketchSolve/sketchSolveDiagram.ts)
+  exposes its snapshots to modelingMachine and existing UI subscribers.
+- **Sketch tools.** Plankton supplies the catalog. The
+  [view binding](../../lib/kcl/machine/sketchWorkflow.ts) runs each equipped
+  tool in an [Effect fiber](../../lib/kcl/sketch/interaction.ts). The fiber
+  owns input listeners and draft cleanup. The controller waits for it to
+  release the scene before switching tools or exiting the native sketch.
 
 ## Consequences
 
@@ -41,6 +49,6 @@ resolve picks against the new model and request another pick when the source
 location is ambiguous.
 
 The remaining migration includes independent dialog views for form and code
-input, tool-local sketch workflows, and moving execution and editing duties
-out of KclManager. Replacing the provider affects newly opened Areas. Existing
-Areas retain their original provider until disposal.
+input and moving execution and editing duties out of KclManager. Replacing
+the provider affects newly opened Areas. Existing Areas retain their
+original provider until disposal.

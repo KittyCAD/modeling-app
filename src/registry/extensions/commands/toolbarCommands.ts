@@ -1,4 +1,6 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
+import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import type { KclManager } from '@src/lang/KclManager'
 import {
   getCursorSketchPathId,
@@ -12,12 +14,10 @@ import type {
   ModelingMachineEvent,
   modelingMachine,
 } from '@src/machines/modelingMachine'
-import { constraintToolMetadata } from '@src/machines/sketchSolve/constraints/constraintMetadata'
 import {
   type EquipTool,
   isSketchBlockSelected,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
-import type { ConstraintToolName } from '@src/machines/sketchSolve/tools/constraintToolModel'
 import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import {
   MODE_MODELING_COMMAND_SCOPE,
@@ -48,13 +48,6 @@ type SketchSolveToolCommand = {
   icon?: Command['icon']
   tool: EquipTool
   experimental?: boolean
-}
-
-type SketchSolveConstraintToolCommand = Pick<
-  SketchSolveToolCommand,
-  'id' | 'icon'
-> & {
-  tool: ConstraintToolName
 }
 
 type SketchSolveActionCommand = {
@@ -93,7 +86,8 @@ const createToolbarCommand = ({
 /** Shared command definitions use the current project editor at submission time. */
 export function createToolbarCommands(
   getExecutingEditor: () => KclManager | undefined,
-  getUserFeatures: () => UserFeaturesService | undefined = () => undefined
+  getUserFeatures: () => UserFeaturesService | undefined = () => undefined,
+  sketchTools: readonly SketchTool[] = builtInSketchTools
 ): readonly Command[] {
   function hasSketchExperimentalFeatures(): boolean {
     return (
@@ -137,22 +131,6 @@ export function createToolbarCommands(
 
         return toggleSketchSolveTool(tool)
       }),
-    })
-  }
-
-  function createSketchSolveConstraintToolCommand({
-    id,
-    icon,
-    tool,
-  }: SketchSolveConstraintToolCommand): Command {
-    const metadata = constraintToolMetadata[tool]
-
-    return createSketchSolveToolCommand({
-      id,
-      displayName: metadata.title,
-      description: metadata.description,
-      icon,
-      tool,
     })
   }
 
@@ -284,143 +262,11 @@ export function createToolbarCommands(
         sendModelingEvent({ type: 'pick hovered tool' })
       ),
     }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.line,
-      displayName: 'Line',
-      description: 'Start drawing straight lines.',
-      icon: 'line',
-      tool: 'lineTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.point,
-      displayName: 'Point',
-      description: 'Start drawing straight points.',
-      icon: 'oneDot',
-      tool: 'pointTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.spline,
-      displayName: 'Spline',
-      description: 'Draw a control-point spline.',
-      icon: 'spline',
-      tool: 'splineTool',
-      experimental: true,
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.circleCenter,
-      displayName: 'Center Circle',
-      description: 'Draw a circle from a center point and radius.',
-      icon: 'circle',
-      tool: 'circleTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.centerArc,
-      displayName: 'Center Arc',
-      description: 'Draw an arc by center and two endpoints.',
-      icon: 'arcCenter',
-      tool: 'centerArcTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.threePointArc,
-      displayName: '3-Point Arc',
-      description: 'Draw an arc from start, end, and a third point.',
-      icon: 'arc',
-      tool: 'threePointArcTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.tangentialArc,
-      displayName: 'Tangential Arc',
-      description: 'Draw an arc tangent to an existing line endpoint.',
-      icon: 'tangent',
-      tool: 'tangentialArcTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.trim,
-      displayName: 'Trim',
-      description:
-        'Draw a trimming line through parts of segments to be removed.',
-      icon: 'trimTool',
-      tool: 'trimTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.cornerRectangle,
-      displayName: 'Corner Rectangle',
-      description: 'Start drawing a rectangle.',
-      icon: 'rectangle',
-      tool: 'cornerRectTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.centerRectangle,
-      displayName: 'Center Rectangle',
-      description: 'Start drawing a rectangle from its center.',
-      icon: 'rectangleCenter',
-      tool: 'centerRectTool',
-    }),
-    createSketchSolveToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.angledRectangle,
-      displayName: 'Angled Rectangle',
-      description: 'Draw a rotated rectangle with three clicks.',
-      icon: 'rectangleAngled',
-      tool: 'angledRectTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.coincident,
-      icon: 'coincident',
-      tool: 'coincidentConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.midpoint,
-      icon: 'midpoint',
-      tool: 'midpointConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.tangent,
-      icon: 'tangent',
-      tool: 'tangentConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.parallel,
-      icon: 'parallel',
-      tool: 'parallelConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.perpendicular,
-      icon: 'perpendicular',
-      tool: 'perpendicularConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.equal,
-      icon: 'equal',
-      tool: 'equalLengthConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.symmetric,
-      icon: 'symmetric',
-      tool: 'symmetricConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.vertical,
-      icon: 'vertical',
-      tool: 'verticalConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.horizontal,
-      icon: 'horizontal',
-      tool: 'horizontalConstraintTool',
-    }),
-    createSketchSolveConstraintToolCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.fixed,
-      icon: 'fix',
-      tool: 'fixedConstraintTool',
-    }),
-    createSketchSolveActionCommand({
-      id: TOOLBAR_COMMAND_IDS.sketchSolve.dimension,
-      displayName: 'Dimension',
-      description:
-        'Constrain distance between points, length of lines, or radius of arcs.',
-      icon: 'dimension',
-      event: 'Dimension',
-    }),
+    ...sketchTools.map(({ command, id }) =>
+      command.action
+        ? createSketchSolveActionCommand({ ...command, event: command.action })
+        : createSketchSolveToolCommand({ ...command, tool: id })
+    ),
     createSketchSolveActionCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.construction,
       displayName: 'Construction',

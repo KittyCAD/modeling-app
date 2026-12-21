@@ -1,3 +1,7 @@
+import * as Effect from 'effect/Effect'
+import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import { signal } from '@preact/signals-core'
+import type { SketchTool, SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { KclManager } from '@src/lang/KclManager'
@@ -84,7 +88,10 @@ function addConstraintLineHitObject(
   }
 }
 
-function createSketchSolveHarness(objects: ApiObject[] = []) {
+function createSketchSolveHarness(
+  objects: ApiObject[] = [],
+  sketchTools?: SketchCatalog
+) {
   const scene = new Group()
   const sketchSolveGroup = new Group()
   sketchSolveGroup.name = SKETCH_SOLVE_GROUP
@@ -135,22 +142,15 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
     },
   }
 
-  const actor = createActor(
-    sketchSolveMachine.provide({
-      actions: {
-        'send tool equipped to parent': () => {},
-        'send tool unequipped to parent': () => {},
-      },
-    }),
-    {
-      input: {
-        kclManager: kclManager as unknown as KclManager,
-        initialSketchSolvePlane: null,
-        sketchId: 0,
-        initialSceneGraphDelta: createSceneGraphDelta(objects),
-      },
-    }
-  ).start()
+  const actor = createActor(sketchSolveMachine, {
+    input: {
+      kclManager: kclManager as unknown as KclManager,
+      sketchTools,
+      initialSketchSolvePlane: null,
+      sketchId: 0,
+      initialSceneGraphDelta: createSceneGraphDelta(objects),
+    },
+  }).start()
   startedActors.push(actor)
 
   return { actor, getPlaneIntersectPoint, rustContext, scene, kclManager }
@@ -466,4 +466,146 @@ describe('sketchSolveMachine hovered tool picker', () => {
     expect(addConstraintSpy).not.toHaveBeenCalled()
     expect(deleteObjectsSpy).not.toHaveBeenCalled()
   })
+})
+
+it('ignores a stale constraint shortcut without changing the selected line', async () => {
+  const { actor, rustContext } = createSketchSolveHarness(
+    [
+      createSketchApiObject({ id: 0, segments: [1, 2, 3] }),
+      createPointApiObject({ id: 1, x: 0, y: 0, owner: 3 }),
+      createPointApiObject({ id: 2, x: 20, y: 10, owner: 3 }),
+      createLineApiObject({ id: 3, start: 1, end: 2 }),
+    ],
+    signal<readonly SketchTool[]>([])
+  )
+  const add = vi.spyOn(rustContext, 'addConstraint')
+  actor.send({
+    type: 'update selected ids',
+    data: { selectedIds: [3], duringAreaSelectIds: [] },
+  })
+  actor.send({ type: 'equip tool', data: { tool: 'horizontalConstraintTool' } })
+  await Promise.resolve()
+  expect(add).not.toHaveBeenCalled()
+  expect(actor.getSnapshot().context.selectedIds).toEqual([3])
+  expect(actor.getSnapshot().matches('move and select')).toBe(true)
+  actor.stop()
+})
+
+it('withdraws a contributed workflow when its provider is removed', async () => {
+  const released = vi.fn()
+  const tool: SketchTool = {
+    id: 'sketch.example',
+    command: {
+      id: 'example',
+      displayName: 'Example',
+      description: 'Test input',
+    },
+    run: Effect.gen(function* () {
+      const session = yield* SketchSession
+      yield* session.pick({ kind: 'point' })
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          released()
+        })
+      )
+    ),
+  }
+  const catalog = signal<readonly SketchTool[]>([tool])
+  const { actor } = createSketchSolveHarness([], catalog)
+  actor.send({ type: 'equip tool', data: { tool: tool.id } })
+  expect(actor.getSnapshot().context.sketchSolveToolName).toBe(tool.id)
+  catalog.value = []
+  await vi.waitFor(() =>
+    expect(actor.getSnapshot().context.sketchSolveToolName).toBeNull()
+  )
+  expect(released).toHaveBeenCalledOnce()
+  actor.stop()
+})
+
+it('drains the active edit before exiting and ignores repeated exit requests', async () => {
+  const edit = Promise.withResolvers<undefined>()
+  const publish = vi.fn()
+  const tool: SketchTool = {
+    id: 'sketch.slow',
+    command: {
+      id: 'slow',
+      displayName: 'Slow',
+      description: 'Wait for an edit',
+    },
+    run: Effect.gen(function* () {
+      yield* nativeEdit(() => edit.promise)
+      publish()
+    }),
+  }
+  const { actor, rustContext } = createSketchSolveHarness([], signal([tool]))
+  const exit = vi.fn(async () => createSceneGraphDelta([]))
+  rustContext.exitSketch = exit
+  actor.send({ type: 'equip tool', data: { tool: tool.id } })
+  actor.send({ type: 'exit' })
+  actor.send({ type: 'exit' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(exit).not.toHaveBeenCalled()
+  edit.resolve(undefined)
+  await vi.waitFor(() => expect(actor.getSnapshot().status).toBe('done'))
+  expect(exit).toHaveBeenCalledOnce()
+  expect(publish).not.toHaveBeenCalled()
+})
+
+it('releases an active listener when the view stops without an exit event', async () => {
+  const release = vi.fn()
+  const tool: SketchTool = {
+    id: 'sketch.listener',
+    command: {
+      id: 'listener',
+      displayName: 'Listener',
+      description: 'Collect scene input',
+    },
+    run: Effect.gen(function* () {
+      const session = yield* SketchSession
+      yield* session.pick({ kind: 'interaction', listen: () => release })
+    }),
+  }
+  const { actor } = createSketchSolveHarness([], signal([tool]))
+  actor.send({ type: 'equip tool', data: { tool: tool.id } })
+  actor.stop()
+  await vi.waitFor(() => expect(release).toHaveBeenCalledOnce())
+})
+
+it('finishes a pending draft deletion before handing the scene to another tool', async () => {
+  const removed = Promise.withResolvers<undefined>()
+  const tool: SketchTool = {
+    id: 'sketch.draft',
+    command: { id: 'draft', displayName: 'Draft', description: 'Own a draft' },
+    run: Effect.gen(function* () {
+      const session = yield* SketchSession
+      session.draft({ segmentIds: [4], constraintIds: [] })
+      yield* session.pick({ kind: 'point' })
+      yield* session.discardDraft
+    }),
+  }
+  const next = { ...tool, id: 'sketch.next' as const }
+  const { actor, rustContext } = createSketchSolveHarness(
+    [],
+    signal([tool, next])
+  )
+  const remove = vi
+    .spyOn(rustContext, 'deleteObjects')
+    .mockImplementation(async () => {
+      await removed.promise
+      return {
+        kclSource: { text: '' },
+        sceneGraphDelta: createSceneGraphDelta([]),
+        checkpointId: null,
+      }
+    })
+  actor.send({ type: 'equip tool', data: { tool: tool.id } })
+  actor.send({ type: 'equip tool', data: { tool: next.id } })
+  await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+  expect(actor.getSnapshot().context.sketchSolveToolName).toBe(tool.id)
+  removed.resolve(undefined)
+  await vi.waitFor(() =>
+    expect(actor.getSnapshot().context.sketchSolveToolName).toBe(next.id)
+  )
+  expect(actor.getSnapshot().context.draftEntities?.segmentIds).toEqual([4])
 })
