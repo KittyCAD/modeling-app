@@ -3118,3 +3118,43 @@ it('copies the retained quote source without replacing an unrelated tab', async 
   expect(uploadProject).toHaveBeenCalledOnce()
   expect(navigate).not.toHaveBeenCalled()
 })
+
+it('refreshes drawing choices after a saved PDF disappears at confirmation', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects, () => 'save')
+  const files = ['pin.kcl', 'before.pdf']
+  const { request } = mockCloudQuote(() => assemblyResponse(files))
+  render(openAssembly(projects, { files })('pin.kcl'))
+  await chooseModel('pin.kcl')
+  await screen.findByLabelText('Material')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fireEvent.click(chooseSupportingPdf('before.pdf'))
+  clickButton('Add part')
+  await advanceToShipping()
+  fillFactoryShipping()
+  clickButton('Next: Review')
+  const submit = await screen.findByRole('button', {
+    name: 'Confirm and submit',
+  })
+  request.mockResolvedValueOnce(
+    assemblyResponse(['pin.kcl', 'after.pdf'], 'next-save')
+  )
+  fireEvent.click(submit)
+  expect(await screen.findByRole('alert')).toHaveTextContent('before.pdf')
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+
+  clickButton('Edit parts')
+  clickButton('Edit pin.kcl')
+  const replacement = chooseSupportingPdf('after.pdf')
+  expect(replacement).not.toBeChecked()
+  expect(screen.queryByRole('checkbox', { name: 'before.pdf' })).toBeNull()
+  fireEvent.click(replacement)
+  clickButton('Save part')
+  expect(account.draft.peek().parts?.[0].drawings).toEqual([
+    { path: 'after.pdf' },
+  ])
+  expect(await advanceToShipping()).toHaveValue('Person')
+})

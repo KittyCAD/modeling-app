@@ -16,6 +16,7 @@ import { needsCloudLibrary } from '@src/lib/manufacturing/part'
 import {
   type LibraryChoice,
   type LocalCopy,
+  MissingDrawingError,
   moveReviewedProject,
   resolveCloudOrder,
   resolveLocalOrder,
@@ -175,6 +176,9 @@ export function createSubmission(
         ? resolveLocalOrder(order, copy)
         : await resolveCloudOrder(client, account.orgId, order)
       if (!current()) return
+      if (saved instanceof MissingDrawingError && sourceMatches()) {
+        state.value = reviewedDraft(draft, { ...order, parts: saved.parts })
+      }
       if (isErr(saved)) return saved
       if (!sourceMatches()) return new Error(originalProject)
       const helpers = await checkBodies(

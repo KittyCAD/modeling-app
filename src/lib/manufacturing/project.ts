@@ -100,6 +100,19 @@ export async function savedPart(
   }
 }
 
+export class MissingDrawingError extends Error {
+  constructor(
+    path: string,
+    readonly parts: NewOrder['parts']
+  ) {
+    super(
+      'The saved project no longer contains ' +
+        path +
+        '. Save the PDF, choose another one, or remove it from this job.'
+    )
+  }
+}
+
 // Resolve every model and drawing from the same saved file listing.
 function resolveSaved<T>(
   order: NewOrder,
@@ -116,14 +129,20 @@ function resolveSaved<T>(
           part.entry +
           '. Save the model or choose another model from Project Files.'
       )
+    const saved = resolve(part, model)
     const missing = part.drawings?.find((d) => !files.has(d.path))
-    if (missing)
-      return new Error(
-        'The saved project no longer contains ' +
-          missing.path +
-          '. Save the PDF, choose another one, or remove it from this job.'
+    if (missing) {
+      // Refresh the pickers without changing any selected paths or pins.
+      const pdfs = saved.project.pdfs
+      return new MissingDrawingError(
+        missing.path,
+        mapParts(order.parts, (item) => ({
+          ...item,
+          project: { ...item.project, pdfs },
+        }))
       )
-    parts.push(resolve(part, model))
+    }
+    parts.push(saved)
   }
   const [first, ...rest] = parts
   return { ...order, source, parts: [first, ...rest], helpers: undefined }
