@@ -50,6 +50,8 @@ use crate::execution::ConsumedRegionOperation;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
+use crate::execution::kcl_value::FunctionBody;
+use crate::execution::kcl_value::ResumableKind;
 use crate::execution::types::PrimitiveType;
 
 pub type StdFn =
@@ -150,20 +152,8 @@ pub struct StdFnProps {
     pub name: String,
     pub(crate) consumed_solid_arg_check: ConsumedSolidArgCheck,
     pub(crate) region_behavior: RegionBehavior,
-    /// Run callbacks and captured blocks on the caller's continuation stack.
+    /// The resumable version of a native builtin, if any.
     pub(crate) resumable: Option<ResumableKind>,
-}
-
-/// Selects how [`crate::execution::machine`] runs a builtin on the caller's
-/// continuation stack. `Sketch` schedules a block value. The other variants
-/// resume an iteration after each callback.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ResumableKind {
-    Sketch,
-    Map,
-    Reduce,
-    PatternTransform,
-    PatternTransform2d,
 }
 
 impl StdFnProps {
@@ -225,8 +215,8 @@ impl StdFnProps {
 ///   compatibility exception that warns instead of rejecting the call.
 ///
 /// Region and solid policies are independent, so their modifiers may be chained.
-pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, StdFnProps), KclError> {
-    Ok(match (path, fn_name) {
+pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(FunctionBody, StdFnProps), KclError> {
+    let (func, props): (StdFn, StdFnProps) = match (path, fn_name) {
         ("gdt", "datum") => (
             |e, a| Box::pin(crate::std::gdt::datum(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::gdt::datum"),
@@ -627,12 +617,12 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             StdFnProps::default("std::sketch::extrude")
                 .consumes_regions(ConsumedRegionArg::new(ConsumedRegionOperation::Extrude).reject_alias_with("to")),
         ),
-        ("sketch", "sketch") => (
-            |_, _| Box::pin(async { Err(KclError::internal("sketch requires a machine continuation".to_owned())) }),
-            StdFnProps::default("std::sketch::sketch")
-                .reads_regions_locally()
-                .resumable(ResumableKind::Sketch),
-        ),
+        ("sketch", "sketch") => {
+            return Ok((
+                FunctionBody::MachineOnly(ResumableKind::Sketch),
+                StdFnProps::default("std::sketch::sketch").reads_regions_locally(),
+            ));
+        }
         ("sketch", "patternTransform2d") => (
             |e, a| Box::pin(crate::std::patterns::pattern_transform_2d(e, a)),
             StdFnProps::default("std::sketch::patternTransform2d").resumable(ResumableKind::PatternTransform2d),
@@ -948,7 +938,8 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
                 "No implementation found for {module}::{fn_name}, this is not a recognized KCL standard library function"
             )));
         }
-    })
+    };
+    Ok((FunctionBody::Rust(func), props))
 }
 
 pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {

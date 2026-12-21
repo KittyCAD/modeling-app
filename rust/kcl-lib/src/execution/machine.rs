@@ -27,10 +27,13 @@
 //! and returns early under it; if-arm scoping starts in KCL 3.0; member access
 //! evaluates the object first in KCL 3.0 and the property first before it.
 //!
-//! Module execution runs each module body in a fresh machine root. Native
-//! stdlib callbacks through `call_kw` also create fresh roots; their nesting
-//! remains bounded by the native call-stack guard. Resumable builtins keep
-//! their callbacks and captured blocks on this machine's continuation stack.
+//! Module execution runs each module body in a fresh machine root. KCL
+//! callbacks invoked through `call_kw` also run in fresh roots. The native
+//! call-stack guard bounds their nesting. Resumable builtins keep their
+//! callbacks and captured blocks on this machine's continuation stack.
+//! `call_kw` can invoke the native implementation of `map`, but it rejects
+//! [`FunctionBody::MachineOnly`] builtins such as `sketch` because they require
+//! the caller's continuation stack.
 //!
 //! # State transitions under KCL 3.0
 //!
@@ -204,6 +207,7 @@ use crate::execution::fn_call::CallState;
 use crate::execution::kcl_value::FunctionBody;
 use crate::execution::kcl_value::FunctionSource;
 use crate::execution::kcl_value::KclObjectFields;
+use crate::execution::kcl_value::ResumableKind;
 use crate::execution::state::SketchBlockState;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -521,9 +525,9 @@ enum Kont {
 
     // ---- calls ----
     CallArgs(Box<CallArgsState>),
-    /// A KCL function call boundary. `call_finish` runs on normal completion,
-    /// on `Exit` (exit flavor: restores and op-finalize, no tags/coercion),
-    /// and on error unwind.
+    /// A call boundary for a KCL function or resumable builtin. `call_finish`
+    /// runs on normal completion, on `Exit` (exit flavor: restores and
+    /// op-finalize, no tags/coercion), and on error unwind.
     CallBoundary(Box<BoundaryState>),
 
     // ---- scoped blocks ----
@@ -1918,10 +1922,7 @@ async fn start_call(
     };
     if exec_state.sketch_mode()
         && node.sketch_block().is_some()
-        && fn_src
-            .std_props
-            .as_ref()
-            .is_some_and(|p| p.resumable == Some(crate::std::ResumableKind::Sketch))
+        && matches!(fn_src.body, FunctionBody::MachineOnly(ResumableKind::Sketch))
     {
         validate_block_returns(&node)?;
         validate_sketch_bindings(&node, exec_state)?;
@@ -2124,44 +2125,32 @@ async fn machine_call(
         BoundaryCompletion::Callback => e,
     };
 
-    let resumable = match &fn_src.body {
-        FunctionBody::Rust(_) => fn_src.std_props.as_ref().and_then(|p| p.resumable),
-        FunctionBody::Kcl(_) => None,
-    };
-    if let Some(kind) = resumable {
-        let (call_state, args) = match fn_src.call_setup(&fn_name, exec_state, args, callsite) {
-            Ok(x) => x,
-            Err(e) => return Err(decorate(e, &completion)),
-        };
-        exec_state.mod_local.machine_call_depth += 1;
-        exec_state.global.machine_depth_high_water = exec_state
-            .global
-            .machine_depth_high_water
-            .max(exec_state.mod_local.machine_call_depth);
-        konts.push(Kont::CallBoundary(Box::new(BoundaryState {
-            state: call_state,
-            fn_src,
-            fn_name,
-            callsite,
-            expects: BoundaryExpects::StdValue,
-            completion,
-        })));
-        // Parse errors after this point unwind through the boundary just
-        // pushed, finalizing the operation with is_error = true -- exactly
-        // like an error inside the recursive builtin's body.
-        return resumable_entry(kind, args, konts, exec_state, ctx)
-            .await
-            .map(MachineCallOutcome::Control);
-    }
-
-    match &fn_src.body {
-        FunctionBody::Rust(f) => {
-            // A flat leaf: setup, await the builtin, finish.
-            let f = *f;
-            let (call_state, args) = match fn_src.call_setup(&fn_name, exec_state, args, callsite) {
-                Ok(x) => x,
-                Err(e) => return Err(decorate(e, &completion)),
-            };
+    let (call_state, args) = fn_src
+        .call_setup(&fn_name, exec_state, args, callsite)
+        .map_err(|e| decorate(e, &completion))?;
+    let resumable = fn_src.std_props.as_ref().and_then(|p| p.resumable.as_ref());
+    match (&fn_src.body, resumable) {
+        (FunctionBody::MachineOnly(kind), _) | (FunctionBody::Rust(_), Some(kind)) => {
+            let kind = *kind;
+            exec_state.mod_local.machine_call_depth += 1;
+            exec_state.global.machine_depth_high_water = exec_state
+                .global
+                .machine_depth_high_water
+                .max(exec_state.mod_local.machine_call_depth);
+            konts.push(Kont::CallBoundary(Box::new(BoundaryState {
+                state: call_state,
+                fn_src,
+                fn_name,
+                callsite,
+                expects: BoundaryExpects::StdValue,
+                completion,
+            })));
+            // Argument errors unwind through the boundary just pushed.
+            resumable_entry(kind, args, konts, exec_state, ctx)
+                .await
+                .map(MachineCallOutcome::Control)
+        }
+        (FunctionBody::Rust(f), None) => {
             let result = f(exec_state, args).await.map(Some);
             let finished = match fn_src.call_finish(call_state, result, exec_state) {
                 Ok(x) => x,
@@ -2178,11 +2167,7 @@ async fn machine_call(
                 },
             }
         }
-        FunctionBody::Kcl(_) => {
-            let (call_state, args) = match fn_src.call_setup(&fn_name, exec_state, args, callsite) {
-                Ok(x) => x,
-                Err(e) => return Err(decorate(e, &completion)),
-            };
+        (FunctionBody::Kcl(_), _) => {
             if let Err(e) = crate::execution::fn_call::assign_args_to_params_kw(&fn_src, args, exec_state) {
                 let e = FunctionSource::call_abort_on_arg_binding_failure(call_state, e, exec_state);
                 return Err(decorate(e, &completion));
@@ -2212,7 +2197,7 @@ async fn machine_call(
 /// Start a resumable builtin on the caller's machine. The call boundary
 /// already handles completion and unwinding, including argument errors.
 async fn resumable_entry(
-    kind: crate::std::ResumableKind,
+    kind: ResumableKind,
     args: Args,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
@@ -2220,8 +2205,8 @@ async fn resumable_entry(
 ) -> Result<Control, KclError> {
     let source_range = args.source_range;
     let resume = match kind {
-        crate::std::ResumableKind::Sketch => return start_captured_sketch(args, konts, exec_state, ctx).await,
-        crate::std::ResumableKind::Map => {
+        ResumableKind::Sketch => return start_captured_sketch(args, konts, exec_state, ctx).await,
+        ResumableKind::Map => {
             let (array, f) = crate::std::array::map_parse_args(&args, exec_state)?;
             ResumeState::Map(MapResume {
                 f,
@@ -2231,7 +2216,7 @@ async fn resumable_entry(
                 node_path: args.node_path,
             })
         }
-        crate::std::ResumableKind::Reduce => {
+        ResumableKind::Reduce => {
             let (array, f, initial) = crate::std::array::reduce_parse_args(&args, exec_state)?;
             konts.push(Kont::Resume(Box::new(ResumeState::Reduce(ReduceResume {
                 f,
@@ -2243,7 +2228,7 @@ async fn resumable_entry(
             // callback had just produced the initial value.
             return resume_drive(Feed::Callback(Some(initial)), konts, exec_state, ctx).await;
         }
-        crate::std::ResumableKind::PatternTransform => {
+        ResumableKind::PatternTransform => {
             let (geometry, instances, transform, use_original) =
                 crate::std::patterns::pattern_transform_parse_args(&args, exec_state)?;
             crate::std::patterns::pattern_check_instances(instances, source_range)?;
@@ -2265,7 +2250,7 @@ async fn resumable_entry(
                 args,
             })
         }
-        crate::std::ResumableKind::PatternTransform2d => {
+        ResumableKind::PatternTransform2d => {
             let (sketches, instances, transform, use_original) =
                 crate::std::patterns::pattern_transform_2d_parse_args(&args, exec_state)?;
             crate::std::patterns::pattern_check_instances(instances, source_range)?;
