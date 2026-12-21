@@ -28,6 +28,8 @@ use crate::execution::Helix;
 use crate::execution::ImportedGeometry;
 use crate::execution::Metadata;
 use crate::execution::NamedViewValue;
+use crate::execution::Part;
+use crate::execution::PartInstance;
 use crate::execution::Plane;
 use crate::execution::Segment;
 use crate::execution::SegmentRepr;
@@ -180,6 +182,12 @@ pub enum KclValue {
     },
     Solid {
         value: Box<Solid>,
+    },
+    Part {
+        value: Box<Part>,
+    },
+    PartInstance {
+        value: Box<PartInstance>,
     },
     Helix {
         value: Box<Helix>,
@@ -791,6 +799,8 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::TagIdentifier(t) => to_vec_sr(&t.meta),
             KclValue::GdtAnnotation { value } => to_vec_sr(&value.meta),
             KclValue::Solid { value } => to_vec_sr(&value.meta),
+            KclValue::Part { value } => to_vec_sr(&value.meta),
+            KclValue::PartInstance { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
             KclValue::Helix { value } => to_vec_sr(&value.meta),
             KclValue::CameraView { value } => to_vec_sr(value.meta()),
@@ -831,6 +841,8 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::TagIdentifier(t) => to_vec_sr(&t.meta),
             KclValue::GdtAnnotation { value } => to_vec_sr(&value.meta),
             KclValue::Solid { value } => to_vec_sr(&value.meta),
+            KclValue::Part { value } => to_vec_sr(&value.meta),
+            KclValue::PartInstance { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
             KclValue::Helix { value } => to_vec_sr(&value.meta),
             KclValue::CameraView { value } => to_vec_sr(value.meta()),
@@ -888,6 +900,8 @@ impl KclValue {
             KclValue::Segment { value } => value.meta.clone(),
             KclValue::Sketch { value } => value.meta.clone(),
             KclValue::Solid { value } => value.meta.clone(),
+            KclValue::Part { value } => value.meta.clone(),
+            KclValue::PartInstance { value } => value.meta.clone(),
             KclValue::Helix { value } => value.meta.clone(),
             KclValue::CameraView { value } => value.meta().to_vec(),
             KclValue::NamedView { value } => value.meta().to_vec(),
@@ -932,6 +946,9 @@ impl KclValue {
             | KclValue::Segment { .. }
             | KclValue::Sketch { .. }
             | KclValue::Solid { .. }
+            // This should be true in the future, but not for Assemblies M1.
+            | KclValue::Part { .. }
+            | KclValue::PartInstance { .. }
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
@@ -955,6 +972,8 @@ impl KclValue {
             KclValue::TagIdentifier(_) => "a tag identifier".to_owned(),
             KclValue::GdtAnnotation { .. } => "an annotation".to_owned(),
             KclValue::Solid { .. } => "a solid".to_owned(),
+            KclValue::Part { .. } => "a part".to_owned(),
+            KclValue::PartInstance { .. } => "a part instance".to_owned(),
             KclValue::Sketch { .. } => "a sketch".to_owned(),
             KclValue::Helix { .. } => "a helix".to_owned(),
             KclValue::CameraView { .. } => "a camera view".to_owned(),
@@ -1495,6 +1514,8 @@ impl KclValue {
             | KclValue::GdtAnnotation { .. }
             | KclValue::SketchConstraint { .. }
             | KclValue::Solid { .. }
+            | KclValue::Part { .. }
+            | KclValue::PartInstance { .. }
             | KclValue::Sketch { .. }
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }

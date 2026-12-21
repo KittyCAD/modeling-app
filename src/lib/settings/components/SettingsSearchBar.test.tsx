@@ -19,6 +19,7 @@ const account = signal<{ id: string } | undefined>(undefined)
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
+    failedPluginLoads: signal(new Set<string>()),
     auth: {
       useAuthState: () => ({
         matches: (state: string) => state === 'loggedIn',

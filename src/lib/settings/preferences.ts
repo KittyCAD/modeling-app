@@ -45,6 +45,7 @@ export function availablePlugins(
         plugin,
         category,
         settingName,
+        setting,
         id: `plugin-${plugin.id}`,
       },
     ]

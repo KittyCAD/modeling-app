@@ -2343,12 +2343,18 @@ fn var_in_own_ref_err(e: KclError, being_declared: &Option<String>) -> KclError 
     KclError::UndefinedValue { details, name }
 }
 
+#[derive(Debug)]
+pub(super) struct PreparedSketch {
+    pub(super) id: ObjectId,
+    surface: SketchSurface,
+}
+
 impl Node<CallExpressionKw> {
     pub(super) async fn prepare_sketch_surface(
         &self,
         args: &Args,
         exec_state: &mut ExecState,
-    ) -> Result<(ObjectId, SketchSurface), EarlyReturn> {
+    ) -> Result<PreparedSketch, EarlyReturn> {
         let range = self.as_source_range();
         let arg_on_value: KclValue =
             args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &RuntimeType::sketch_or_surface(), exec_state)?;
@@ -2389,15 +2395,15 @@ impl Node<CallExpressionKw> {
             exec_state.mut_stack().add(on_cache_name, arg_on_value, range)?;
         }
 
-        Ok((sketch_id, sketch_surface))
+        Ok(PreparedSketch {
+            id: sketch_id,
+            surface: sketch_surface,
+        })
     }
 
     /// Sketch-mode path: arguments cannot be re-evaluated, so look the `on`
     /// surface up from the execution cache. Flat.
-    pub(super) fn arguments_from_cache(
-        &self,
-        exec_state: &mut ExecState,
-    ) -> Result<(ObjectId, SketchSurface), EarlyReturn> {
+    pub(super) fn arguments_from_cache(&self, exec_state: &mut ExecState) -> Result<PreparedSketch, EarlyReturn> {
         let range = SourceRange::from(self);
         {
             // In sketch mode, we can't re-evaluate arguments. Instead, look
@@ -2434,7 +2440,10 @@ impl Node<CallExpressionKw> {
                 sketch_surface.set_object_id(last_object.id);
             }
 
-            Ok((sketch_id, sketch_surface))
+            Ok(PreparedSketch {
+                id: sketch_id,
+                surface: sketch_surface,
+            })
         }
     }
 
@@ -2443,12 +2452,12 @@ impl Node<CallExpressionKw> {
     pub(super) fn scene_setup(
         &self,
         direct: bool,
-        sketch_id: ObjectId,
-        sketch_surface: &SketchSurface,
+        prepared: &PreparedSketch,
         exec_state: &mut ExecState,
     ) -> Result<ArtifactId, KclError> {
         let range = SourceRange::from(self);
-        let on_object_id = if let Some(object_id) = sketch_surface.object_id() {
+        let sketch_id = prepared.id;
+        let on_object_id = if let Some(object_id) = prepared.surface.object_id() {
             object_id
         } else {
             let message = "The `on` argument should have an object after ensure_sketch_plane_in_engine".to_owned();
@@ -2471,7 +2480,7 @@ impl Node<CallExpressionKw> {
 
             // Get the plane artifact ID so that we can do an exclusive borrow.
             let plane_artifact_id = on_object.map(|object| object.artifact_id);
-            let plane_info = match &sketch_surface {
+            let plane_info = match &prepared.surface {
                 SketchSurface::Plane(plane) => Some(super::artifact::artifact_plane_info(&plane.info)),
                 SketchSurface::Face(_) => None,
             };
@@ -2543,11 +2552,9 @@ impl Node<CallExpressionKw> {
     /// scene objects, close the feature-tree group, and build the sketch's
     /// result object. Flat (the body has already executed); shared by both
     /// executors.
-    #[allow(clippy::too_many_arguments)]
     pub(super) async fn finalize_sketch_block(
         &self,
-        sketch_id: ObjectId,
-        sketch_surface: &SketchSurface,
+        prepared: &PreparedSketch,
         sketch_block_artifact_id: ArtifactId,
         variables: IndexMap<String, KclValue>,
         mut sketch_block_state: SketchBlockState,
@@ -2555,6 +2562,7 @@ impl Node<CallExpressionKw> {
         ctx: &ExecutorContext,
     ) -> Result<KclValue, KclError> {
         let range = SourceRange::from(self);
+        let sketch_id = prepared.id;
         // Translate sketch variables and constraints to solver input.
         let constraints = sketch_block_state
             .solver_constraints
@@ -2723,7 +2731,7 @@ impl Node<CallExpressionKw> {
         for unsolved_segment in &sketch_block_state.needed_by_engine {
             solved_segments.push(substitute_sketch_var_in_segment(
                 unsolved_segment.clone(),
-                sketch_surface,
+                &prepared.surface,
                 sketch_engine_id,
                 None,
                 &solve_outcome,
@@ -2744,7 +2752,7 @@ impl Node<CallExpressionKw> {
 
         // Build the sketch and send everything to the engine.
         let sketch = create_segments_in_engine(
-            sketch_surface,
+            &prepared.surface,
             sketch_engine_id,
             &mut solved_segments,
             &sketch_block_state.segment_tags,
@@ -2773,7 +2781,7 @@ impl Node<CallExpressionKw> {
         // the same.
         let variables = substitute_sketch_vars(
             variables,
-            sketch_surface,
+            &prepared.surface,
             sketch_engine_id,
             sketch.as_ref(),
             &solve_outcome,
@@ -2885,38 +2893,6 @@ impl Node<CallExpressionKw> {
                 arg.source_range,
                 unexpected_kw_arg_message(label, Some(CallExpressionKw::SKETCH_NAME)),
             ));
-        }
-        Ok(())
-    }
-
-    pub(super) async fn load_sketch2_into_current_scope(
-        &self,
-        exec_state: &mut ExecState,
-        ctx: &ExecutorContext,
-        source_range: SourceRange,
-    ) -> Result<(), KclError> {
-        let path = vec!["std".to_owned(), "solver".to_owned()];
-        let resolved_path = ModulePath::from_std_import_path(&path)?;
-        let module_id = ctx
-            .open_module(&ImportPath::Std { path }, &[], &resolved_path, exec_state, source_range)
-            .await?;
-        let ModuleItems {
-            environment: env_ref,
-            exports,
-            ..
-        } = ctx.exec_module_for_items(module_id, exec_state, source_range).await?;
-
-        for name in exports {
-            if exec_state.entry_point_version_at_least(KclVersion::V4Preview)
-                && exec_state.stack().has_lexical_binding(&name)?
-            {
-                continue;
-            }
-            let value = exec_state
-                .stack()
-                .memory
-                .get_from_owned(&name, env_ref, source_range, 0)?;
-            exec_state.mut_stack().add(name, value, source_range)?;
         }
         Ok(())
     }

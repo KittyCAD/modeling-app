@@ -494,6 +494,60 @@ export default {
       }
     ]
   },
+  "assembly::lang::partInstance": {
+    "name": "partInstance",
+    "preferredName": "assembly::lang::partInstance",
+    "qualName": "std::assembly::lang::partInstance",
+    "moduleName": "assembly::lang",
+    "returnType": "PartInstance",
+    "addedIn": "4.0",
+    "summary": "Create a PartInstance for placement and mating in an assembly.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "of",
+        "ty": "Part",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "assembly::part": {
+    "name": "part",
+    "preferredName": "assembly::part",
+    "qualName": "std::assembly::part",
+    "moduleName": "assembly",
+    "returnType": "Part",
+    "addedIn": "4.0",
+    "summary": "Create a Part by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward. Parts can be instanced in Assembly blocks.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "body",
+        "ty": "Solid",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "assert": {
     "name": "assert",
     "preferredName": "assert",

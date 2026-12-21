@@ -1,3 +1,4 @@
+import { CustomIcon } from '@src/components/CustomIcon'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { useApp } from '@src/lib/boot'
 import {
@@ -27,12 +28,16 @@ function PluginItem({
   plugin,
   category,
   settingName,
+  setting,
   id,
 }: ReturnType<typeof usePluginPreferences>[number]) {
   useSignals()
   const headingId = useId()
   const app = useApp()
-  const resolvedService = app.registry.required(plugin.service)
+  // A failed plugin is inactive but its saved preference remains on until reset.
+  const checked = setting
+    ? Boolean(setting.user ?? setting.getFallback('user'))
+    : app.registry.required(plugin.service).active.value
 
   return (
     <SettingsSection
@@ -46,20 +51,32 @@ function PluginItem({
       <Toggle
         aria-labelledby={headingId}
         name={`plugin-toggle-${plugin.id}`}
-        checked={resolvedService.active.value || false}
-        onChange={() => {
-          const nextActive = !resolvedService.active.value
-          const event: DynamicBooleanSetEvent = {
+        checked={checked}
+        onChange={(event) => {
+          const change: DynamicBooleanSetEvent = {
             type: `set.${category}.${settingName}`,
             data: {
               level: 'user',
-              value: nextActive,
+              value: event.target.checked,
             },
           }
 
-          app.settings.actor.send(event)
+          app.settings.actor.send(change)
         }}
       />
+      {checked && app.failedPluginLoads.value.has(plugin.id) && (
+        <p
+          role="alert"
+          className="mt-2 flex items-start gap-1.5 text-xs text-destroy-70 dark:text-destroy-30"
+        >
+          <CustomIcon
+            name="triangleExclamation"
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0"
+          />
+          Failed to load. Turn off and on to retry.
+        </p>
+      )}
     </SettingsSection>
   )
 }
