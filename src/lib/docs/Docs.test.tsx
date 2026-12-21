@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import {
@@ -179,7 +180,7 @@ it('sends an article to the focused reader and leaves other copies alone', async
     </>
   )
   const [first, second] = await screen.findAllByRole('searchbox')
-  expect(ready).toBe(true)
+  await waitFor(() => expect(ready).toBe(true))
   fireEvent.change(first, { target: { value: 'sketch' } })
   second.focus()
   const url = 'https://zoo.dev/docs/kcl-lang/sketches'
