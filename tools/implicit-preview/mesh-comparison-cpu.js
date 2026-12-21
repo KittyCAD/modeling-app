@@ -1,10 +1,11 @@
-// CPU control for the packed sweep and turn rows used by the two fixtures.
+// CPU control for packed sweeps, turns and planar corner blends.
 // The GPU path uses the complete production evaluator.
 export function sampleCpu({ data, width }, { low, step, cells }) {
   const stride = width * 4
   for (let row = 0; row < data.length; row += stride) {
-    if (data[row + 15] > 3)
-      throw Error('CPU comparison supports only sweeps and turns')
+    const type = data[row + 15]
+    if (type > 3 && type !== 7 && type !== 11)
+      throw Error('CPU comparison supports only sweeps, turns and corners')
   }
   const [nx, ny, nz] = cells
   const values = new Float32Array((nx + 1) * (ny + 1) * (nz + 1))
@@ -38,6 +39,20 @@ function evaluate(data, stride, px, py, pz) {
     const ay = vx * axisX + vy * axisY + vz * axisZ
     const az = vx * data[row + 12] + vy * data[row + 13] + vz * data[row + 14]
     const type = data[row + 15]
+    if (type === 7 || type === 11) {
+      const cosine =
+        data[row + 4] * axisX + data[row + 5] * axisY + data[row + 6] * axisZ
+      result = cornerDistance(
+        ax - data[row + 7],
+        ay - data[row + 11],
+        az - data[row + 16],
+        cosine,
+        data[row + 3],
+        result,
+        type === 11
+      )
+      continue
+    }
     const turn = type >= 2
     const qx = turn
       ? Math.hypot(
@@ -70,6 +85,21 @@ function evaluate(data, stride, px, py, pz) {
     }
   }
   return result
+}
+
+function cornerDistance(a, b, h, cosine, radius, sharp, csg) {
+  if (Math.max(a, b, h) <= 0) return sharp
+  let planar = 0
+  if (a > 0 && b <= cosine * a) planar = a * a
+  else if (b > 0 && a <= cosine * b) planar = b * b
+  else if (Math.max(a, b) > 0) {
+    planar = (a * a + b * b - 2 * cosine * a * b) / (1 - cosine * cosine)
+  }
+  const cap = Math.max(h, 0) ** 2
+  const squared = csg
+    ? Math.max(planar, Math.max(a, b, 0) ** 2 + cap)
+    : planar + cap
+  return Math.max(sharp, Math.sqrt(squared) - radius)
 }
 
 function profileDistance(data, offset, count, circles, x, y) {

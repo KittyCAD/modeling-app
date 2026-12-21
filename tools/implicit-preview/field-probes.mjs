@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test'
 
 // A fourth coordinate of zero selects an ordinary field probe. One
 // returns the height of the first hit on the downward axial ray.
-export async function measureField(snapshot, points) {
+export async function measureField(snapshot, points, { meshResolution } = {}) {
   const address = new URL(process.env.ZDS_URL || 'http://127.0.0.1:15196')
   assert(
     address.protocol === 'http:' &&
@@ -24,11 +24,12 @@ export async function measureField(snapshot, points) {
     )
     await page.goto(address.origin + '/__field-numerics')
     return await page.evaluate(
-      async ({ snapshot, points }) => {
+      async ({ snapshot, points, meshResolution }) => {
         const base = '/src/clientSideScene/localRenderer/implicit'
         const { packFieldScene } = await import(base + '/field.ts')
         const { default: shader } = await import(base + '/march.wgsl?raw')
-        const { data, width } = packFieldScene(snapshot).bodies[0]
+        const [packed] = packFieldScene(snapshot).bodies
+        const { data, width } = packed
         const adapter = await navigator.gpu.requestAdapter()
         if (!adapter) throw Error('WebGPU is unavailable')
         const device = await adapter.requestDevice()
@@ -133,12 +134,66 @@ fn probe(@builtin(global_invocation_id) id: vec3u) {
           encoder.copyBufferToBuffer(output, 0, mapping, 0, size)
           device.queue.submit([encoder.finish()])
           await mapping.mapAsync(GPUMapMode.READ)
-          return Array.from(new Float32Array(mapping.getMappedRange()))
+          const field = Array.from(new Float32Array(mapping.getMappedRange()))
+          if (meshResolution === undefined) return field
+
+          const { createExtractor } = await import(
+            '/tools/implicit-preview/mesh-extractor.js'
+          )
+          const { sampleCpu } = await import(
+            '/tools/implicit-preview/mesh-comparison-cpu.js'
+          )
+          const cpu = points.map(([x, y, z, ray]) =>
+            ray
+              ? null
+              : sampleCpu(packed, {
+                  low: [x, y, z],
+                  step: [1, 1, 1],
+                  cells: [0, 0, 0],
+                })[0]
+          )
+          const mesh = {}
+          for (const mode of ['gpu', 'cpu']) {
+            const extractor = await createExtractor(device, mode)
+            try {
+              const vertices = await extractor.extract(
+                packed,
+                meshResolution,
+                () => true
+              )
+              mesh[mode] = points.map(([x, y, z, ray]) => {
+                if (!ray) return null
+                // The extractor returns scene coordinates in meters.
+                let hit = -Infinity
+                for (let i = 0; i < vertices.length; i += 9) {
+                  const [ax, az, ay, bx, bz, by, cx, cz, cy] =
+                    vertices.subarray(i, i + 9)
+                  const dx = x / 1000 - ax
+                  const dy = -y / 1000 - ay
+                  const ux = bx - ax
+                  const uy = by - ay
+                  const vx = cx - ax
+                  const vy = cy - ay
+                  const det = ux * vy - uy * vx
+                  if (Math.abs(det) < 1e-15) continue
+                  const u = (dx * vy - dy * vx) / det
+                  const v = (ux * dy - uy * dx) / det
+                  if (u < -1e-7 || v < -1e-7 || u + v > 1 + 1e-7) continue
+                  const h = 1000 * (az + u * (bz - az) + v * (cz - az))
+                  if (h <= z) hit = Math.max(hit, h)
+                }
+                return Number.isFinite(hit) ? hit : null
+              })
+            } finally {
+              extractor.dispose()
+            }
+          }
+          return { field, cpu, mesh }
         } finally {
           device.destroy()
         }
       },
-      { snapshot, points }
+      { snapshot, points, meshResolution }
     )
   } finally {
     await browser.close()

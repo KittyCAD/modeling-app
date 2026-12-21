@@ -82,8 +82,7 @@ type RollingUnion = {
   walls: { offset: XYZ; axis: XYZ; radius: number; clearance: number }[]
   samples: XYZ[]
 }
-type RollingCorner = {
-  op: 'rollingCorner'
+type Corner = ({ op: 'rollingCorner' } | { op: 'csgCorner' }) & {
   origin: XYZ
   planes: [XYZ, number][]
   radius: number
@@ -113,7 +112,7 @@ type Loft = {
 }
 type FieldNode =
   | Loft
-  | RollingCorner
+  | Corner
   | RollingTrace
   | RollingBore
   | RollingUnion
@@ -220,10 +219,12 @@ function validateBody(s: FieldBody) {
       }
       continue
     }
-    if (n.op === 'rollingCorner') {
+    if (n.op === 'rollingCorner' || n.op === 'csgCorner') {
       if (
         index !== 1 ||
-        s.nodes.length !== 2 ||
+        (n.op === 'rollingCorner'
+          ? s.nodes.length !== 2
+          : s.nodes.slice(2).some((node) => node?.op !== 'union')) ||
         s.nodes[0].op !== 'base' ||
         !vector(n.origin) ||
         !finite(n.radius) ||
@@ -239,7 +240,9 @@ function validateBody(s: FieldBody) {
             finite(a[1])
         )
       ) {
-        throw Error('Invalid rolling corner')
+        throw Error(
+          `Invalid ${n.op === 'rollingCorner' ? 'rolling' : 'CSG'} corner`
+        )
       }
       const [a, b, h] = n.planes.map(([v]) => new Vector3(...v))
       if (
@@ -462,6 +465,7 @@ function packBody(input: FieldBody) {
         : node.op === 'rollingUnion' || node.op === 'rollingTrace'
           ? 8 + node.samples.length
           : node.op === 'rollingCorner' ||
+              node.op === 'csgCorner' ||
               node.op === 'rim' ||
               node.op === 'rollingBore'
             ? 6
@@ -507,13 +511,13 @@ function packBody(input: FieldBody) {
       )
       return
     }
-    if (node.op === 'rollingCorner') {
+    if (node.op === 'rollingCorner' || node.op === 'csgCorner') {
       data.set([...node.origin, node.radius], row)
       node.planes.forEach(([n, w], k) => {
         data.set([...n, w], row + 4 + 4 * k)
       })
       data[row + 16] = data[row + 15]
-      data[row + 15] = 7
+      data[row + 15] = node.op === 'csgCorner' ? 11 : 7
       return
     }
     if (node.op === 'rollingUnion' || node.op === 'rollingTrace') {

@@ -47,11 +47,10 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
         }
     }
     // Grazing a curved silhouette can take longer than a planar sweep.
-    let last=textureLoad(rows,vec2i(3,i32(textureDimensions(rows).y)-1),0);
     // Long grazing paths near shallow tapers may outlast the ordinary sweep budget.
     let turnBase = textureLoad(rows, vec2i(3, 0), 0).w;
     let ordinary = select(1024, 16384, turnBase == 2.0 || turnBase == 3.0);
-    let budget=select(ordinary,2048,last.w>=5.0);
+    let budget=select(ordinary,2048,usesRollingDistances(rows));
     for(var step=0; step<budget; step++){
         if t < lower { discard; }
         let p = exitPoint-dir*t;
@@ -75,7 +74,7 @@ fn march(rows: texture_2d<f32>, back: vec3f, proxy: vec3f, model: mat4x4f, inver
 fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
     var result=1e10;
     // Rolling offsets use Euclidean distances, never ray-scaled slab bounds.
-    let rolling=textureLoad(rows,vec2i(3,i32(textureDimensions(rows).y)-1),0).w>=5.0;
+    let rolling=usesRollingDistances(rows);
     for(var i=0; i<i32(textureDimensions(rows).y);i++){
         let base=textureLoad(rows,vec2i(0,i),0);
         let x=textureLoad(rows,vec2i(1,i),0);
@@ -111,9 +110,10 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         if z.w==8.0 {
             return rollingTrace(rows,i,v,base.w,x,y,result,any(ray!=vec3f(0.0)));
         }
-        if z.w==7.0 {
+        if z.w==7.0 || z.w==11.0 {
             let cap=dot(v,z.xyz)-textureLoad(rows,vec2i(4,i),0).x;
-            return rollingCorner(dot(v,x.xyz)-x.w,dot(v,y.xyz)-y.w,cap,dot(x.xyz,y.xyz),base.w,result);
+            result=cornerDistance(dot(v,x.xyz)-x.w,dot(v,y.xyz)-y.w,cap,dot(x.xyz,y.xyz),base.w,result,z.w==11.0);
+            continue;
         }
         if z.w==6.0 {
             return rollingBore(v,base.w,x,y,z.xyz,result);
@@ -222,6 +222,13 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
     return result;
 }
 
+fn usesRollingDistances(rows:texture_2d<f32>)->bool {
+    let count=i32(textureDimensions(rows).y);
+    let last=textureLoad(rows,vec2i(3,count-1),0).w;
+    // A CSG corner can precede a union. Its operands still use Euclidean distances.
+    return last>=5.0 || (count>2 && textureLoad(rows,vec2i(3,1),0).w==11.0);
+}
+
 // Projection onto one expanded cylinder is sufficient when the centre
 // also clears the other. Only two active walls need the rolling path.
 fn clearsOther(p:vec3f, a:vec4f, axis:vec3f, b:vec4f, other:vec3f)->bool {
@@ -281,13 +288,18 @@ fn spineDistance(rows:texture_2d<f32>, i:i32, p:vec3f, path:vec4f)->f32 {
 }
 
 // Projection onto the three inward offset planes, matching Corner::apply.
-fn rollingCorner(a:f32,b:f32,h:f32,c:f32,r:f32,sharp:f32)->f32 {
+fn cornerDistance(a:f32,b:f32,h:f32,c:f32,r:f32,sharp:f32,csg:bool)->f32 {
     if max(max(a,b),h)<=0.0 {return sharp;}
     var d=0.0;
     if a>0.0 && b<=c*a {d=a*a;}
     else if b>0.0 && a<=c*b {d=b*b;}
     else if max(a,b)>0.0 {d=(a*a+b*b-2.0*c*a*b)/(1.0-c*c);}
     let cap=max(h,0.0);
+    if csg {
+        // Intersect three rounded wedges instead of adding a spherical corner.
+        let wall=max(max(a,b),0.0);
+        return max(sharp,sqrt(max(d,wall*wall+cap*cap))-r);
+    }
     return max(sharp,sqrt(d+cap*cap)-r);
 }
 

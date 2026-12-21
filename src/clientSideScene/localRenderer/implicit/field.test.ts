@@ -540,6 +540,42 @@ describe('rolling joins', () => {
     corner.planes[2] = corner.planes[0]
     expect(() => packField(input)).toThrow('Invalid corner planes')
   })
+  it('packs a distinct CSG corner and keeps a later boss union in order', () => {
+    const body = fixture()
+    const base = body.nodes[0]
+    const corner = {
+      op: 'csgCorner',
+      origin: [3, 4, 5],
+      radius: 2,
+      planes: [
+        [[1, 0, 0], 1],
+        [[0.6, 0.8, 0], -2],
+        [[0, 0, 1], 3],
+      ],
+    }
+    const boss = { ...base, op: 'union' }
+    const pack = (nodes: unknown[]) => packField({ ...body, nodes })
+    const { data, width } = pack([base, corner, boss])
+    const stride = 4 * width
+    expect(data.slice(stride, stride + 17)).toEqual(
+      Float32Array.of(3, 4, 5, 2, 1, 0, 0, 1, 0.6, 0.8, 0, -2, 0, 0, 1, 11, 3)
+    )
+    expect(data.length).toBe(3 * stride)
+    expect([data[2 * stride + 11], data[2 * stride + 15]]).toEqual([1, 1])
+    expect(() =>
+      pack([base, { ...corner, op: 'rollingCorner' }, boss])
+    ).toThrow('Invalid rolling corner')
+    expect(() => pack([base, boss, corner])).toThrow('Invalid CSG corner')
+    expect(() => pack([base, corner, { ...boss, op: 'subtract' }])).toThrow(
+      'Invalid CSG corner'
+    )
+    expect(() => pack([base, { ...corner, radius: 0 }])).toThrow(
+      'Invalid CSG corner'
+    )
+    expect(() =>
+      pack([base, { ...corner, planes: corner.planes.slice(0, 2) }])
+    ).toThrow('Invalid CSG corner')
+  })
   it('keeps trace direction, operation sign and sample pairs together', () => {
     const source = fixture()
     const turn = {
