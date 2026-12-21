@@ -2849,7 +2849,10 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   await cloud.listProjects()
   const draft = { delivery: { recipient: 'Person' } }
   seedDraft(account, draft)
+  const projects = testProjects()
   await registry.configure([
+    workspaces,
+    provide(projectSessionService, projects),
     provide(factoryService, signal({ account, generation: 1 })),
     provide(routerService, createRouterRegistryService()),
     provide(cloudStorageService, cloud),
@@ -2949,6 +2952,27 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   })
   expect(screen.queryByText(/^Submitted .+/)).toBeNull()
   expect(request).toHaveBeenCalledTimes(3)
+  expect(
+    screen.queryByRole('button', { name: 'Manufacturing Workspace' })
+  ).toBeNull()
+  expect(open()).toBeVisible()
+  const opening = projects.openProject({
+    contents: { name: project.title, path: '/Plate', children: [] },
+    metadata: { title: project.title, readWriteAccess: true },
+    storage: { type: 'cloud', projectId: id },
+  })
+  act(() => {
+    registry
+      .required(workspaceTabsService)
+      .visitProject(
+        { scope: 'project', project: { kind: 'cloud', id } },
+        opening,
+        projects.retain,
+        'manufacture'
+      )
+  })
+  expect(screen.getByText('Pocket Plate')).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Open project' })).toBeNull()
   account.dispose()
 })
 
