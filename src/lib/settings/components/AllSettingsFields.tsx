@@ -32,7 +32,10 @@ import type { ComponentType, ForwardedRef } from 'react'
 import { forwardRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
-import { SettingsSectionsList } from '@src/lib/settings/components/SettingsSectionsList'
+import {
+  categoryLabel,
+  SettingsSectionsList,
+} from '@src/lib/settings/components/SettingsSectionsList'
 
 interface AllSettingsFieldsProps {
   searchParamTab: SettingsLevel | undefined
@@ -155,13 +158,10 @@ export const AllSettingsFields = forwardRef(
               disabled={searchParamTab === 'project' && projectReadOnly}
               className="flex min-w-0 flex-col px-6 py-5"
             >
-              <h2
-                id={sectionId(selected)}
-                className="text-lg capitalize font-bold"
-              >
+              <h2 id={sectionId(selected)} className="text-lg font-bold">
                 {selected === 'about'
                   ? 'About Design Studio'
-                  : formatSettingsLabel(selected)}
+                  : categoryLabel(selected)}
               </h2>
               {visitedInstructions && (
                 <div className={styles.subsection} hidden={!showInstructions}>

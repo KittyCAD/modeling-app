@@ -78,8 +78,8 @@ test('opens App and shows only the selected settings category', () => {
   )
   expect(screen.getByTestId('theme')).toBeVisible()
   expect(screen.queryByTestId('defaultUnit')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /modeling/i }))
-  expect(screen.getByRole('button', { name: /modeling/i })).toHaveAttribute(
+  fireEvent.click(screen.getByRole('button', { name: 'Modeling' }))
+  expect(screen.getByRole('button', { name: 'Modeling' })).toHaveAttribute(
     'aria-current',
     'true'
   )
@@ -100,7 +100,7 @@ test('skips categories with only stored data when following a project category l
     </MemoryRouter>
   )
   expect(screen.queryByRole('button', { name: /^app$/i })).toBeNull()
-  expect(screen.getByRole('button', { name: /modeling/i })).toHaveAttribute(
+  expect(screen.getByRole('button', { name: 'Modeling' })).toHaveAttribute(
     'aria-current',
     'true'
   )
@@ -117,7 +117,7 @@ test('read-only projects still allow category navigation', () => {
       />
     </MemoryRouter>
   )
-  fireEvent.click(screen.getByRole('button', { name: /modeling/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Modeling' }))
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
   expect(
     screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
@@ -146,9 +146,9 @@ test('keeps unsaved personal instructions while browsing categories', async () =
   openSettings('#zookeeperInstructions')
   const input = await screen.findByLabelText('Personal instructions')
   fireEvent.change(input, { target: { value: 'unsaved text' } })
-  fireEvent.click(screen.getByRole('button', { name: /modeling/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Modeling' }))
   expect(input).not.toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: /zookeeper/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Zookeeper' }))
   expect(await screen.findByLabelText('Personal instructions')).toHaveValue(
     'unsaved text'
   )

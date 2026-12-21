@@ -1,5 +1,11 @@
+import { capitaliseFC } from '@src/lib/utils'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
+
+// CSS text-transform alone leaves a lowercase accessible name.
+export function categoryLabel(category: string) {
+  return formatSettingsLabel(category).split(' ').map(capitaliseFC).join(' ')
+}
 
 const categoryIcons: Record<string, CustomIconName> = {
   app: 'gear',
@@ -37,7 +43,7 @@ export function SettingsSectionsList({
           type="button"
           aria-current={selected === category ? 'true' : undefined}
           onClick={() => onSelect(category)}
-          className={`flex items-center gap-2 m-0 px-2 py-1.5 border-none capitalize text-left text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+          className={`flex items-center gap-2 m-0 px-2 py-1.5 border-none text-left text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
             selected === category
               ? 'bg-primary/20 hover:bg-primary/20 font-medium'
               : 'hover:bg-primary/10'
@@ -48,7 +54,7 @@ export function SettingsSectionsList({
             aria-hidden="true"
             className="w-5 h-5 shrink-0"
           />
-          {formatSettingsLabel(category)}
+          {categoryLabel(category)}
         </button>
       ))}
     </nav>
