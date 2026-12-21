@@ -55,7 +55,14 @@ export function PartsStep({
     entry: string
     draft: FactoryDraft
   }>()
-  const [problem, setProblem] = useState('')
+  const [warning, setWarning] = useState<{
+    draft: FactoryDraft
+    message: string
+  }>()
+  const problem = warning?.draft === draft ? warning.message : ''
+  function setProblem(message: string) {
+    setWarning(message ? { draft: account.draft.peek(), message } : undefined)
+  }
   const [adding, setAdding] = useState(false)
   const [feedback, setFeedback] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -140,7 +147,7 @@ export function PartsStep({
   useLayoutEffect(() => {
     setRequest(undefined)
     setAdding(false)
-    setProblem('')
+    setWarning(undefined)
   }, [
     binding?.opening,
     binding?.activePath,

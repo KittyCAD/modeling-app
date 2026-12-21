@@ -712,7 +712,11 @@ it('shares pending part specs across Areas and blocks Shipping while either Area
   )
   expect(screen.queryByLabelText('Recipient')).toBeNull()
   expect(pane('Left').getByLabelText('Quantity')).toHaveValue(12)
+  clickButton('Save part', pane('Left'))
+  expect(pane('Right').queryByRole('alert')).toBeNull()
+  clickButton('Edit pin.kcl', pane('Left'))
   fillField('Quantity', '7', pane('Right'))
+  fillField('Quantity', '12', pane('Right'))
   clickButton('Next: Shipping', pane('Left'))
   await waitFor(() =>
     expect(screen.getAllByLabelText('Recipient')).toHaveLength(2)
