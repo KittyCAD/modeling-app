@@ -1178,7 +1178,9 @@ impl ExecutorContext {
         )?;
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
-            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly" | "assembly::lang") => {
+            ModulePath::Std { value }
+                if matches!(value.as_str(), "drawing" | "assembly" | "assembly::lang" | "anchors") =>
+            {
                 Some((value, KclVersion::V4Preview, 4))
             }
             _ => None,

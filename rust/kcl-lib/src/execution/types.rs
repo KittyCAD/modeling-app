@@ -2100,7 +2100,7 @@ mod test {
     use crate::execution::kcl_value::EnumTypeDef;
     use crate::execution::kcl_value::EnumValue;
     use crate::execution::parse_execute;
-    use crate::std::assembly::AnchorOrientation;
+    use crate::std::anchors::AnchorOrientation;
     use crate::std::fillet::EdgeReference;
 
     async fn new_exec_state() -> (crate::ExecutorContext, ExecState) {

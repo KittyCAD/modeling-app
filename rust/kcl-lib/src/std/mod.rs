@@ -1,9 +1,9 @@
 //! Functions implemented for language execution.
 
+pub mod anchors;
 pub mod appearance;
 pub mod args;
 pub mod array;
-pub mod assembly;
 pub mod assert;
 pub mod axis_or_reference;
 pub mod chamfer;
@@ -929,9 +929,9 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::drawing::create_custom_sheet(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::drawing::customSheet"),
         ),
-        ("assembly", "edgeDirection") => (
-            |e, a| Box::pin(crate::std::assembly::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
-            StdFnProps::default("std::assembly::edgeDirection"),
+        ("anchors", "edgeDirection") => (
+            |e, a| Box::pin(crate::std::anchors::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::anchors::edgeDirection"),
         ),
         (module, fn_name) => {
             return Err(KclError::internal(format!(
@@ -966,9 +966,9 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("view", "CameraView") => (PrimitiveType::CameraView, StdFnProps::default("std::view::CameraView")),
         ("view", "NamedView") => (PrimitiveType::NamedView, StdFnProps::default("std::view::NamedView")),
         ("drawing", "Sheet") => (PrimitiveType::Sheet, StdFnProps::default("std::drawing::Sheet")),
-        ("assembly", "AnchorOrientation") => (
+        ("anchors", "AnchorOrientation") => (
             PrimitiveType::AnchorOrientation,
-            StdFnProps::default("std::assembly::AnchorOrientation"),
+            StdFnProps::default("std::anchors::AnchorOrientation"),
         ),
         _ => unreachable!(),
     }

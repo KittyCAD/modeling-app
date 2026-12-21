@@ -1,6 +1,6 @@
 ---
-title: "assembly::edgeDirection"
-subtitle: "Function in std::assembly"
+title: "anchors::edgeDirection"
+subtitle: "Function in std::anchors"
 excerpt: "Orient an anchor along an edge."
 layout: manual
 ---
@@ -10,7 +10,7 @@ Orient an anchor along an edge.
 **Added in KCL 4.0.**
 
 ```kcl
-assembly::edgeDirection(@edge: Edge): AnchorOrientation
+anchors::edgeDirection(@edge: Edge): AnchorOrientation
 ```
 
 The orientation retains the edge so its direction can be evaluated at the
@@ -24,7 +24,7 @@ point on the edge closest to the anchor location.
 
 ### Returns
 
-[`AnchorOrientation`](/docs/kcl-std/types/std-assembly-AnchorOrientation) - Specifies how the part geometry determines the direction of an anchor.
+[`AnchorOrientation`](/docs/kcl-std/types/std-anchors-AnchorOrientation) - Specifies how the part geometry determines the direction of an anchor.
 
 
 ### Examples
@@ -37,7 +37,7 @@ profile = sketch(on = XY) {
 }
 disk = extrude(region(segments = [profile.rim]), length = 3mm)
 topRim = edgeId(disk, closestTo = [10mm, 0mm, 3mm])
-orientation = assembly::edgeDirection(topRim)
+orientation = anchors::edgeDirection(topRim)
 
 ```
 

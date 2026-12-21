@@ -1,4 +1,4 @@
-//! Runtime values and constructors for KCL assemblies.
+//! Runtime values and constructors for KCL anchors.
 
 use serde::Serialize;
 
@@ -58,7 +58,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn edge_direction_preserves_the_input_through_a_typed_function() {
         let code = r#"@settings(kclVersion = "4.0-preview")
-fn acceptOrientation(@value: assembly::AnchorOrientation): assembly::AnchorOrientation {
+fn acceptOrientation(@value: anchors::AnchorOrientation): anchors::AnchorOrientation {
   return value
 }
 profile = sketch(on = XY) {
@@ -66,10 +66,10 @@ profile = sketch(on = XY) {
 }
 base = region(segments = [profile.rim])
 rimTag = base.tags.rim
-fromTag = acceptOrientation(assembly::edgeDirection(rimTag))
+fromTag = acceptOrientation(anchors::edgeDirection(rimTag))
 disk = extrude(base, length = 3mm)
 rimId = edgeId(disk, closestTo = [10mm, 0mm, 3mm])
-fromId = acceptOrientation(assembly::edgeDirection(rimId))
+fromId = acceptOrientation(anchors::edgeDirection(rimId))
 "#;
         let outcome = crate::test_server::execute_with_exec_outcome(code, None)
             .await
@@ -95,8 +95,8 @@ fromId = acceptOrientation(assembly::edgeDirection(rimId))
     #[tokio::test(flavor = "multi_thread")]
     async fn edge_direction_requires_an_edge() {
         for (call, expected) in [
-            ("assembly::edgeDirection()", "expects an unlabeled first parameter"),
-            (r#"assembly::edgeDirection("rim")"#, "requires a value with type `Edge`"),
+            ("anchors::edgeDirection()", "expects an unlabeled first parameter"),
+            (r#"anchors::edgeDirection("rim")"#, "requires a value with type `Edge`"),
         ] {
             let code = format!("@settings(kclVersion = \"4.0-preview\")\nresult = {call}");
             let error = crate::test_server::execute(&code, None).await.unwrap_err();
@@ -108,7 +108,7 @@ fromId = acceptOrientation(assembly::edgeDirection(rimId))
     #[tokio::test(flavor = "multi_thread")]
     async fn rejects_a_record_as_an_anchor_orientation() {
         let code = r#"@settings(kclVersion = "4.0-preview")
-fn acceptOrientation(@value: assembly::AnchorOrientation) {
+fn acceptOrientation(@value: anchors::AnchorOrientation) {
   return value
 }
 result = acceptOrientation({ kind = "edgeDirection", edge = "rim" })
@@ -116,7 +116,7 @@ result = acceptOrientation({ kind = "edgeDirection", edge = "rim" })
         let error = crate::test_server::execute(code, None).await.unwrap_err();
         let message = error.as_kcl_error().unwrap_or_else(|| panic!("{error}")).message();
         assert!(
-            message.contains("requires a value with type `assembly::AnchorOrientation`, but found an object"),
+            message.contains("requires a value with type `anchors::AnchorOrientation`, but found an object"),
             "{message}"
         );
     }

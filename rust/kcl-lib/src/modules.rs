@@ -95,6 +95,7 @@ pub(crate) fn std_module_name(path: &[String]) -> Result<String, String> {
 pub(crate) fn read_std(mod_name: &str) -> Option<&'static str> {
     match mod_name {
         "prelude" => Some(include_str!("../std/prelude.kcl")),
+        "anchors" => Some(include_str!("../std/anchors.kcl")),
         "assembly" => Some(include_str!("../std/assembly.kcl")),
         "assembly::lang" => Some(include_str!("../std/assembly/lang.kcl")),
         "drawing" => Some(include_str!("../std/drawing.kcl")),

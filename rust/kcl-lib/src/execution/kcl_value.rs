@@ -194,7 +194,7 @@ pub enum KclValue {
         value: Box<crate::std::drawing::Sheet>,
     },
     AnchorOrientation {
-        value: Box<crate::std::assembly::AnchorOrientation>,
+        value: Box<crate::std::anchors::AnchorOrientation>,
     },
     ImportedGeometry(ImportedGeometry),
     Block {
