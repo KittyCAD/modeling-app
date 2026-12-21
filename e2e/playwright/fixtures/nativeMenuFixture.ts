@@ -58,7 +58,7 @@ export class NativeMenuFixture {
         throw new Error('Electron is not available')
       }
 
-      window.electron.openInNewWindow('')
+      return window.electron.openInNewWindow('')
     })
 
     const newWindow = await newWindowPromise
