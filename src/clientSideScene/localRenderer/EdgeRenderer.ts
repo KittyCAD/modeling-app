@@ -104,7 +104,6 @@ export class EdgeRenderer {
     return this.selectionTargets
   }
 
-  // TODO defer building if edges are not visible
   public buildEdges(gltf: KITTYCAD_GLTF, edges: DrawnEdge[]) {
     const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
     if (!brep) {
