@@ -479,7 +479,6 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       data-testid={`area-${layout.areaId}`}
       data-area-instance={layout.id}
       aria-label={label}
-      data-area-id={layout.id}
       tabIndex={-1}
       data-area-id={layout.id}
       data-area-type={layout.areaId}
