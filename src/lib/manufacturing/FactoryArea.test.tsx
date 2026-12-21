@@ -2286,7 +2286,7 @@ it('explains the ownership change and lets the user cancel before moving the pro
   expect(changeProjectLibrary).not.toHaveBeenCalled()
   expect(writes()).toHaveLength(0)
 
-  clickButton('Edit shipping')
+  clickButton('Edit shipping details')
   expect(screen.getByLabelText('Recipient')).toHaveValue('Person')
   clickButton('Next: Review')
   await screen.findByRole('button', { name: 'Confirm and submit' })
@@ -2503,7 +2503,7 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Choose another quantity'
   )
-  clickButton('Edit parts')
+  clickButton('Edit part details')
   clickButton('Edit plate.kcl')
   fillField('Quantity', '2')
   clickButton('Update Part')
@@ -3358,7 +3358,7 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
     false
   )
 
-  clickButton('Edit parts')
+  clickButton('Edit part details')
   clickButton('Edit pin.kcl')
   const replacement = chooseSupportingPdf('after.pdf')
   expect(replacement).not.toBeChecked()
@@ -3533,7 +3533,7 @@ it('checks saved addresses and only reviews an explicitly accepted correction wi
   expect(delivery).toMatchObject({ contact, postal: suggested })
   expect(delivery?.revision_id).toBeUndefined()
   expect(delivery?.saveAddress).not.toBe(true)
-  clickButton('Edit shipping')
+  clickButton('Edit shipping details')
   expect(await screen.findByLabelText('Street address')).toHaveValue(
     suggested.street1
   )

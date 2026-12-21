@@ -551,12 +551,12 @@ export function JobForm({
               <ActionButton
                 Element="button"
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 disabled={pending}
                 onClick={() => showStep(false)}
               >
-                Edit parts
+                Edit part details
               </ActionButton>
             </div>
           )}
@@ -613,12 +613,12 @@ export function JobForm({
               <ActionButton
                 Element="button"
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 disabled={pending}
                 onClick={() => showStep(true)}
               >
-                Edit shipping
+                Edit shipping details
               </ActionButton>
             </div>
           )}
