@@ -428,13 +428,20 @@ it('removes unavailable destinations and restores them when their area returns',
       screen.queryByRole('button', { name: 'Create an API Token' })
     ).toBeNull()
     await act(async () => {
-      await registry.replace(areas, [tokens])
+      await registry.replace(areas, [tokens, integrations])
     })
     expect(
       screen.getByRole('button', { name: 'Interface Workspace' })
     ).toBeVisible()
     expect(
       screen.getByRole('button', { name: 'Create an API Token' })
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'All tools' }))
+    expect(
+      await screen.findByRole('menuitem', { name: 'Manage API Tokens' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('menuitem', { name: 'AI Assistant (MCP)' })
     ).toBeVisible()
   }
 })
