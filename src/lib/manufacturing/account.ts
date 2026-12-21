@@ -98,9 +98,9 @@ function sameSubmission(job: RecentJob, cached?: RecentJob) {
 }
 
 export function createFactoryAccount(
-  token: string,
+  token: string | (() => string),
   org: boolean,
-  owner: string,
+  owner: string | (() => string),
   orgId?: string
 ) {
   const lifetime = new AbortController()
@@ -113,7 +113,10 @@ export function createFactoryAccount(
   const pending = signal(false)
   const uncertain = signal(false)
   const clientFor = (signal: AbortSignal) =>
-    createKCClient(token, undefined, { signal, cache: 'no-store' })
+    createKCClient(typeof token === 'string' ? token : token(), undefined, {
+      signal,
+      cache: 'no-store',
+    })
   let listing: AbortController | undefined
   async function refresh(pageToken?: string) {
     listing?.abort()
@@ -154,7 +157,9 @@ export function createFactoryAccount(
       : factory.get_user_factory_job(params)
   }
   return {
-    owner,
+    get owner() {
+      return typeof owner === 'string' ? owner : owner()
+    },
     org,
     orgId,
     clientFor,

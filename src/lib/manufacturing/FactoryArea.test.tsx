@@ -3131,6 +3131,56 @@ it('keeps a quote after editing a profile and releases it for a different user',
   expect(initial.account.draft.peek()).toEqual({})
 })
 
+it('keeps the draft through credential and membership refresh but drops it on an organization switch', async () => {
+  const token = signal('first')
+  const loading = signal(false)
+  const current = signal<{ id: string; name: string } | undefined>({
+    id: 'one',
+    name: 'Shop',
+  })
+  const error = signal<Error | undefined>()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [] }))
+  )
+  registry = new Registry()
+  await registry.configure([
+    manufacture,
+    provide(authService, {
+      user: signal({ id: 'a' }),
+      token,
+      isLoggedIn: signal(true),
+      organization: { current, loading, error },
+    } as unknown as AuthRegistryService),
+  ])
+  const state = registry.required(factoryService)
+  const initial = state.peek()
+  if (!('account' in initial)) throw new Error('Missing signed-in session')
+  const draft = { parts: [cloudPart('main.kcl')] }
+  initial.account.draft.value = draft
+  token.value = 'second'
+  loading.value = true
+  current.value = undefined
+  expect(state.peek()).toHaveProperty('message')
+  error.value = new Error('Offline')
+  loading.value = false
+  expect(state.peek()).toHaveProperty('message')
+  loading.value = true
+  error.value = undefined
+  current.value = { id: 'one', name: 'New shop name' }
+  loading.value = false
+  expect(state.peek()).toBe(initial)
+  expect(initial.account.draft.peek()).toBe(draft)
+  expect(initial.account.owner).toBe('New shop name')
+  expect(initial.account.clientFor(initial.account.lifetime).token).toBe(
+    'second'
+  )
+  current.value = { id: 'two', name: 'Other shop' }
+  expect(initial.account.lifetime.aborted).toBe(true)
+  expect(initial.account.draft.peek()).toEqual({})
+  expect(state.peek()).not.toBe(initial)
+})
+
 it('copies the retained quote source without replacing an unrelated tab', async () => {
   const { approve, navigate, jobs } = await prepareProjectSubmission({
     local: true,

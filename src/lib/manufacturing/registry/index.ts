@@ -14,7 +14,10 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { observeService } from '@src/registry/inputs'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { createFactoryAccount } from '@src/lib/manufacturing/account'
+import {
+  createFactoryAccount,
+  type FactoryAccount,
+} from '@src/lib/manufacturing/account'
 import {
   factoryService,
   type FactoryState,
@@ -30,17 +33,20 @@ const account = factory({
     const state = signal<FactoryState>({
       message: 'Checking Zoo Manufacturing access…',
     })
-    // A profile edit replaces the user object without changing the quote owner.
-    const userId = computed(() => auth.current.value?.user.value?.id)
+    // An organization refresh can temporarily hide the quote without ending its lifetime.
+    const session = signal<{
+      userId: string
+      account: FactoryAccount
+      generation: number
+    }>()
     let generation = 0
     return {
       items: [provide(factoryService, state)],
       start: () => {
         // A draft owns its source even after the last tab leaves that project.
-        const source = computed(() => {
-          const value = state.value
-          if ('account' in value) return value.account.draft.value.opening
-        })
+        const source = computed(
+          () => session.value?.account.draft.value.opening
+        )
         const stop = effect(() => {
           const opening = source.value
           if (!opening) return
@@ -48,36 +54,57 @@ const account = factory({
           if (release instanceof Error) return
           return release
         })
+        function clearSession() {
+          session.peek()?.account.dispose()
+          session.value = undefined
+        }
         const release = effect(() => {
           const identity = auth.current.value
+          const userId = identity?.user.value?.id
           const organization = identity?.organization
-          if (!identity || !userId.value || !identity.isLoggedIn.value)
+          const prior = session.peek()
+          if (!identity || !userId || !identity.isLoggedIn.value) {
+            clearSession()
             state.value = {
               message: 'Sign in to submit a Zoo Manufacturing job.',
             }
-          else if (organization?.loading.value)
+            return
+          }
+          if (prior && prior.userId !== userId) clearSession()
+          if (organization?.loading.value) {
             state.value = { message: 'Checking your organization…' }
-          else if (organization?.error.value)
+            return
+          }
+          if (organization?.error.value) {
             state.value = {
               message:
                 'Could not verify the delivery account. Reopen Manufacture after reconnecting.',
             }
-          else {
-            const org = organization?.current.value
-            const account = createFactoryAccount(
-              identity.token.value,
-              !!org,
-              org?.name || (org ? 'Organization' : 'Personal account'),
-              org?.id
-            )
-            state.value = { account, generation: ++generation }
-            void account.refresh()
-            return account.dispose
+            return
           }
+          const org = organization?.current.value
+          if (prior?.userId === userId && prior.account.orgId === org?.id) {
+            state.value = prior
+            return
+          }
+          clearSession()
+          const account = createFactoryAccount(
+            () => auth.current.peek()?.token.peek() ?? '',
+            !!org,
+            () =>
+              auth.current.value?.organization?.current.value?.name ||
+              (org ? 'Organization' : 'Personal account'),
+            org?.id
+          )
+          const next = { userId, account, generation: ++generation }
+          session.value = next
+          state.value = next
+          void account.refresh()
         })
         return () => {
           stop()
           release()
+          clearSession()
         }
       },
     }
