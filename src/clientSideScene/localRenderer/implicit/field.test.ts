@@ -31,6 +31,42 @@ function fixture() {
   }
 }
 describe('ZDS field snapshot', () => {
+  it('packs a monotone quadratic loft and rejects folded or incomplete rails', () => {
+    const scene = fixture()
+    const loft = {
+      op: 'loft',
+      origin: [0, 0, 0],
+      x: [1, 0, 0],
+      y: [0, 1, 0],
+      normal: [0, 0, 1],
+      height: 4,
+      control: 1,
+      stepScale: 0.5,
+      rails: [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+      ].map(([x, y]) => [
+        [x, y],
+        [x + 1, y],
+        [x, y],
+      ]),
+    }
+    const pack = (changes = {}) =>
+      packField({ ...scene, nodes: [{ ...loft, ...changes }] })
+    const { data } = pack()
+    expect([data[3], data[7], data[11], data[15]]).toEqual([4, 3, 1, 10])
+    expect([...data.slice(16, 23)]).toEqual([0, 0, 1, 0, 0, 0, 0.5])
+    for (const changes of [
+      { control: 4 },
+      { control: 0 },
+      { stepScale: 1.1 },
+      { rails: loft.rails.slice(1) },
+    ]) {
+      expect(() => pack(changes)).toThrow()
+    }
+  })
+
   it('packs the annular sweep radii, path and terminal planes', () => {
     const scene = fixture()
     const tube = {
@@ -50,7 +86,9 @@ describe('ZDS field snapshot', () => {
         ],
       ],
     }
-    const { data } = packField({ ...scene, nodes: [tube] })
+    const packed = packField({ ...scene, nodes: [tube] })
+    expect(packed.tube).toEqual(tube)
+    const { data } = packed
     expect([data[3], data[7], data[11], data[15]]).toEqual([2, 1, 1, 9])
     expect([...data.slice(24, 32)]).toEqual([0, 0, -1, 0, 4, 0, 1, 0])
     for (const invalid of [

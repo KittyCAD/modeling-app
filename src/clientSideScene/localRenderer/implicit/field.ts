@@ -100,7 +100,19 @@ type RollingTrace = {
   offset: number
   samples: XYZ[]
 }
+type Loft = {
+  op: 'loft'
+  origin: XYZ
+  x: XYZ
+  y: XYZ
+  normal: XYZ
+  height: number
+  control: number
+  stepScale: number
+  rails: [XY, XY, XY][]
+}
 type FieldNode =
+  | Loft
   | RollingCorner
   | RollingTrace
   | RollingBore
@@ -183,6 +195,30 @@ function validateBody(s: FieldBody) {
   for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
+    }
+    if (n.op === 'loft') {
+      if (
+        s.nodes.length !== 1 ||
+        !vector(n.origin) ||
+        ![n.x, n.y, n.normal].every((a) => vector(a)) ||
+        !orthonormal([n.x, n.y, n.normal].map((a) => new Vector3(...a))) ||
+        !finite(n.stepScale) ||
+        n.stepScale <= 0 ||
+        n.stepScale > 1 ||
+        !finite(n.height) ||
+        !finite(n.control) ||
+        n.control <= 0 ||
+        n.control >= n.height ||
+        !isArray(n.rails) ||
+        n.rails.length < 3 ||
+        n.rails.length > 128 ||
+        !n.rails.every(
+          (r) => isArray(r) && r.length === 3 && r.every((p) => vector(p, 2))
+        )
+      ) {
+        throw Error('Invalid loft rails')
+      }
+      continue
     }
     if (n.op === 'rollingCorner') {
       if (
@@ -421,19 +457,40 @@ function packBody(input: FieldBody) {
   const width = Math.max(
     28,
     ...nodes.map((node) =>
-      node.op === 'rollingUnion' || node.op === 'rollingTrace'
-        ? 8 + node.samples.length
-        : node.op === 'rollingCorner' ||
-            node.op === 'rim' ||
-            node.op === 'rollingBore'
-          ? 6
-          : (node.op === 'tube' ? 8 : 6) + 2 * node.curves.length
+      node.op === 'loft'
+        ? 6 + 2 * node.rails.length
+        : node.op === 'rollingUnion' || node.op === 'rollingTrace'
+          ? 8 + node.samples.length
+          : node.op === 'rollingCorner' ||
+              node.op === 'rim' ||
+              node.op === 'rollingBore'
+            ? 6
+            : (node.op === 'tube' ? 8 : 6) + 2 * node.curves.length
     )
   )
   const stride = width * 4
   const data = new Float32Array(stride * nodes.length)
   nodes.forEach((node, i) => {
     const row = i * stride
+    if (node.op === 'loft') {
+      data.set(
+        [
+          ...node.origin,
+          node.height,
+          ...node.x,
+          node.rails.length,
+          ...node.y,
+          node.control,
+          ...node.normal,
+          10,
+        ],
+        row
+      )
+      node.rails.forEach(([a, b, c], j) => {
+        data.set([...a, ...b, ...c, node.stepScale], row + 16 + 8 * j)
+      })
+      return
+    }
     if (node.op === 'rollingBore') {
       data.set(
         [
@@ -639,8 +696,9 @@ function packBody(input: FieldBody) {
   return {
     body,
     data: data.subarray(0, used * stride),
+    ...(nodes[0].op === 'loft' ? { loft: true } : {}),
     ...(nodes[0].op === 'tube'
-      ? { wallThickness: nodes[0].outer - nodes[0].inner }
+      ? { tube: nodes[0], wallThickness: nodes[0].outer - nodes[0].inner }
       : {}),
     low,
     high,

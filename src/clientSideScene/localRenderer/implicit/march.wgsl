@@ -82,6 +82,32 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
+        if z.w==10.0 {
+            // Invert the monotone axial quadratic, then intersect the
+            // interpolated polygon in that plane using a half-open ray.
+            let axial=dot(v,z.xyz);
+            let h=clamp(axial,0.0,base.w);
+            let t=h/(y.w+sqrt(max(0.0,y.w*y.w+(base.w-2.0*y.w)*h)));
+            let q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
+            var a=vec2f(0.0);
+            var nearest=1e10;
+            var inside=false;
+            for(var j=-1;j<i32(x.w);j++){
+                let index=4+2*select(j,i32(x.w)-1,j<0);
+                let ab=textureLoad(rows,vec2i(index,i),0);
+                let c=textureLoad(rows,vec2i(index+1,i),0).xy;
+                let b=mix(mix(ab.xy,ab.zw,t),mix(ab.zw,c,t),t);
+                if j>=0 {
+                    let e=b-a;
+                    let u=clamp(dot(q-a,e)/max(dot(e,e),1e-20),0.0,1.0);
+                    nearest=min(nearest,length(q-a-u*e));
+                    if (a.y>q.y)!=(b.y>q.y) && q.x<a.x+(q.y-a.y)*e.x/e.y {inside=!inside;}
+                }
+                a=b;
+            }
+            let scale=textureLoad(rows,vec2i(5,i),0).z;
+            return max(select(nearest,-nearest,inside)*scale,max(-axial,axial-base.w));
+        }
         if z.w==8.0 {
             return rollingTrace(rows,i,v,base.w,x,y,result,any(ray!=vec3f(0.0)));
         }
