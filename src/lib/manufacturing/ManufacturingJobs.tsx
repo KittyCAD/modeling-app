@@ -25,6 +25,11 @@ import {
   DiscardActions,
   discardQuestion,
 } from '@src/lib/manufacturing/DiscardActions'
+import {
+  PartRevisionCard,
+  RevisionFields,
+  RemovedParts,
+} from '@src/lib/manufacturing/PartRevisionCard'
 import { partExtension } from '@src/lib/manufacturing/part'
 import { revisionFor } from '@src/lib/manufacturing/draft'
 import {
@@ -213,41 +218,6 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
   return row
 }
 
-function partChanges(part: SubmittedPart, previous: SubmittedPart[]) {
-  const before = previous.find((item) => item.path === part.path)
-  if (!before) return ['Part added']
-  const changes: string[] = []
-  if (
-    before.project_version_id &&
-    part.project_version_id &&
-    before.project_version_id !== part.project_version_id
-  )
-    changes.push('Model version updated')
-  const note = (value?: string) => (value?.trim() ? value : 'None')
-  for (const [label, from, to] of [
-    ['Material', before.material, part.material],
-    ['Finish', before.finish, part.finish],
-    ['Quantity', before.quantity, part.quantity],
-    ['Notes', note(before.notes), note(part.notes)],
-  ]) {
-    if (from != null && to != null && from !== to)
-      changes.push(`${label}: ${from} → ${to}`)
-  }
-  const drawings = part.supporting_files ?? []
-  const existing = before.supporting_files ?? []
-  for (const pdf of drawings) {
-    const prior = existing.find((file) => file.path === pdf.path)
-    if (!prior) changes.push('PDF added: ' + pdf.path)
-    else if (prior.project_version_id !== pdf.project_version_id)
-      changes.push('PDF version updated: ' + pdf.path)
-  }
-  for (const pdf of existing) {
-    if (!drawings.some((file) => file.path === pdf.path))
-      changes.push('PDF removed: ' + pdf.path)
-  }
-  return changes
-}
-
 function JobDetail({
   placement,
   id,
@@ -392,46 +362,25 @@ function JobDetail({
             </div>
           )}
           <CloudProject job={row} details />
-          {previous
-            ?.filter(
-              (item) => !selected?.some((part) => part.path === item.path)
-            )
-            .map((item) => (
-              <span key={item.path} className="text-xs text-primary">
-                Part removed: {item.path}
-              </span>
-            ))}
+          {selected && <RemovedParts parts={selected} previous={previous} />}
           {selected?.map((item) => (
-            <dl className={styles.summary} key={item.path}>
-              <dt>Part</dt>
-              <dd>
-                {item.path}
-                {previous &&
-                  partChanges(item, previous).map((change) => (
-                    <strong key={change} className="block text-xs text-primary">
-                      {change}
-                    </strong>
-                  ))}
-              </dd>
-              <dt>Saved version</dt>
-              <dd>{item.project_version_id}</dd>
-              <dt>Material</dt>
-              <dd>{item.material}</dd>
-              <dt>Finish</dt>
-              <dd>{item.finish}</dd>
-              <dt>Quantity</dt>
-              <dd>{item.quantity}</dd>
-              <dt>Notes</dt>
-              <dd>{item.notes?.trim() ? item.notes : 'None'}</dd>
-              {item.supporting_files?.map((d) => (
-                <Fragment key={d.path + d.project_version_id}>
-                  <dt>PDF</dt>
-                  <dd>
-                    {d.path} · {d.project_version_id}
-                  </dd>
-                </Fragment>
-              ))}
-            </dl>
+            <PartRevisionCard part={item} previous={previous} key={item.path}>
+              <dl className={styles.summary}>
+                <dt>Part</dt>
+                <dd>{item.path}</dd>
+                <dt>Saved version</dt>
+                <dd>{item.project_version_id}</dd>
+                <RevisionFields part={item} previous={previous} />
+                {item.supporting_files?.map((d) => (
+                  <Fragment key={d.path + d.project_version_id}>
+                    <dt>PDF</dt>
+                    <dd>
+                      {d.path} · {d.project_version_id}
+                    </dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </PartRevisionCard>
           ))}
           <dl className={styles.summary}>
             <dt>Submitted</dt>

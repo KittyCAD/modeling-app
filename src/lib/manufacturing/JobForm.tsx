@@ -25,6 +25,11 @@ import {
   sameRevisionParts,
 } from '@src/lib/manufacturing/draft'
 import type { Binding } from '@src/lib/manufacturing/PartPicker'
+import {
+  PartRevisionCard,
+  RemovedParts,
+  RevisionFields,
+} from '@src/lib/manufacturing/PartRevisionCard'
 import { PartsStep } from '@src/lib/manufacturing/PartsStep'
 import { ModelError } from '@src/lib/manufacturing/Portal'
 import {
@@ -542,52 +547,48 @@ export function JobForm({
               </ActionButton>
             </div>
           )}
+          <RemovedParts parts={order.parts} previous={draft.submittedParts} />
           {order.parts.map((part, index) => (
-            <section className={styles.stack} key={part.entry}>
-              <SelectedPart
-                part={part}
-                pinned={pinned}
-                helpers={pinned ? order.helpers?.get(part.entry) : undefined}
-                title={
-                  order.parts.length === 1
-                    ? 'Selected part'
-                    : 'Part ' + (index + 1)
-                }
-              />
-              <dl className={styles.review}>
-                <dt>Material</dt>
-                <dd>{part.specs.material}</dd>
-                <dt>Finish</dt>
-                <dd>{part.specs.finish}</dd>
-                <dt>Quantity</dt>
-                <dd>{part.specs.quantity}</dd>
-                {part.specs.notes && (
-                  <>
-                    <dt>Notes</dt>
-                    <dd>{part.specs.notes}</dd>
-                  </>
-                )}
-                {!!part.drawings?.length && (
-                  <>
-                    <dt>Supporting PDFs</dt>
-                    <dd>
-                      <ul className="m-0 list-none space-y-1 p-0">
-                        {part.drawings.map((file) => (
-                          <li key={JSON.stringify([file.path, file.version])}>
-                            {file.path}
-                            {pinned && file.version && (
-                              <span className="block text-xs text-2">
-                                Saved version {file.version}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </dd>
-                  </>
-                )}
-              </dl>
-            </section>
+            <PartRevisionCard
+              key={part.entry}
+              part={part}
+              previous={draft.submittedParts}
+            >
+              <section className={styles.stack}>
+                <SelectedPart
+                  part={part}
+                  pinned={pinned}
+                  helpers={pinned ? order.helpers?.get(part.entry) : undefined}
+                  title={
+                    order.parts.length === 1
+                      ? 'Selected part'
+                      : 'Part ' + (index + 1)
+                  }
+                />
+                <dl className={styles.review}>
+                  <RevisionFields part={part} previous={draft.submittedParts} />
+                  {!!part.drawings?.length && (
+                    <>
+                      <dt>Supporting PDFs</dt>
+                      <dd>
+                        <ul className="m-0 list-none space-y-1 p-0">
+                          {part.drawings.map((file) => (
+                            <li key={JSON.stringify([file.path, file.version])}>
+                              {file.path}
+                              {pinned && file.version && (
+                                <span className="block text-xs text-2">
+                                  Saved version {file.version}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </section>
+            </PartRevisionCard>
           ))}
           {!order.jobId && (
             <div className={styles.partHeader}>

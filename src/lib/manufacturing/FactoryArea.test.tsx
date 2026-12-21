@@ -3121,6 +3121,13 @@ it.each([
       screen.getByRole('button', { name: 'Discard job revision' })
     ).toBeEnabled()
     expect(screen.getByText('Job ' + jobId)).toBeVisible()
+    expect(screen.getAllByText('Updated')).toHaveLength(1)
+    expect(screen.getByText('Model version updated')).toBeVisible()
+    const [plateQuantity, pinQuantity] = screen.getAllByText('Quantity')
+    expect(plateQuantity.nextElementSibling).toHaveTextContent(/^1$/)
+    expect(pinQuantity.nextElementSibling).toHaveTextContent(
+      /Before.*1.*Now.*3/i
+    )
     checking = true
     if (base === 'superseded') summary.current_version_id = 'coworker-revision'
     if (base === 'in production') summary.status = 'in_production'
@@ -3427,8 +3434,15 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(screen.getByText('savedA')).toBeVisible()
   expect(screen.getByText('savedB')).toBeVisible()
   expect(await screen.findByText('Model version updated')).toBeVisible()
-  expect(screen.getByText('Quantity: 3 → 1')).toBeVisible()
-  expect(screen.getByText('Notes: Deburr → None')).toBeVisible()
+  const changed = within(screen.getByRole('region', { name: 'plate.kcl' }))
+  expect(changed.getByText('Updated')).toBeVisible()
+  expect(changed.getByText('Quantity').nextElementSibling).toHaveTextContent(
+    'Before: 3Now: 1'
+  )
+  expect(changed.getByText('Notes').nextElementSibling).toHaveTextContent(
+    'Before: DeburrNow: None'
+  )
+  expect(screen.queryByRole('region', { name: 'pin.kcl' })).toBeNull()
   expect(screen.getByText('PDF removed: old.pdf')).toBeVisible()
   expect(String(request.mock.calls[2][0])).toContain(
     '/org/factory/jobs/' + jobId + '/versions'
