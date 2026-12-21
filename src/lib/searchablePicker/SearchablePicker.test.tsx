@@ -63,3 +63,15 @@ it('reselects a search on a second click and clears the filter on Escape', async
   expect(screen.getAllByRole('option')).toHaveLength(2)
   expect(select).not.toHaveBeenCalled()
 })
+
+it('keeps filtered options in place until the click selects one', async () => {
+  const { user, input, select } = renderPicker()
+  await user.click(input)
+  await user.keyboard('cod')
+  const option = screen.getByRole('option', { name: 'Code' })
+  await user.pointer({ target: option, keys: '[MouseLeft>]' })
+  expect(screen.queryByRole('option', { name: 'Feature Tree' })).toBeNull()
+  await user.pointer('[/MouseLeft]')
+  expect(select).toHaveBeenCalledWith('editor')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
