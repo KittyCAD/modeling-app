@@ -145,8 +145,9 @@ use std::future::Future;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use kcl_api::ObjectId;
 
+use super::block::BlockLanguage;
+use super::block::BlockScope;
 use super::kcl_value::CapturedBlock;
 use crate::SourceRange;
 use crate::errors::KclError;
@@ -159,8 +160,8 @@ use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
 use crate::execution::KclVersion;
 use crate::execution::Metadata;
-use crate::execution::SketchSurface;
 use crate::execution::cad_op::Operation;
+use crate::execution::exec_ast::PreparedSketch;
 use crate::execution::exec_ast::Property;
 use crate::execution::fn_call::Arg;
 use crate::execution::fn_call::Args;
@@ -341,13 +342,15 @@ enum Applied {
     Value(KclValue),
     /// A completed block's trailing value.
     Block(Option<KclValueControlFlow>),
+    /// Direct bindings of a completed scoped block, ready for its consumer.
+    Bindings(IndexMap<String, KclValue>),
 }
 
 impl Applied {
     fn expect_value(self) -> Result<KclValue, KclError> {
         match self {
             Applied::Value(v) => Ok(v),
-            Applied::Block(_) => Err(KclError::new_internal(KclErrorDetails::new(
+            Applied::Block(_) | Applied::Bindings(_) => Err(KclError::new_internal(KclErrorDetails::new(
                 "machine executor: expected an expression value, found a block result".to_owned(),
                 Vec::new(),
             ))),
@@ -357,8 +360,8 @@ impl Applied {
     fn expect_block(self) -> Result<Option<KclValueControlFlow>, KclError> {
         match self {
             Applied::Block(b) => Ok(b),
-            Applied::Value(_) => Err(KclError::new_internal(KclErrorDetails::new(
-                "machine executor: expected a block result, found an expression value".to_owned(),
+            Applied::Value(_) | Applied::Bindings(_) => Err(KclError::new_internal(KclErrorDetails::new(
+                "machine executor: expected a block result".to_owned(),
                 Vec::new(),
             ))),
         }
@@ -480,8 +483,6 @@ enum Kont {
         index: usize,
         saved_pipe_value: Option<KclValue>,
     },
-    /// Restore the enclosing pipeline after a KCL 4 block body finishes or unwinds.
-    RestorePipeValue(KclValue),
 
     // ---- calls ----
     CallArgs(Box<CallArgsState>),
@@ -490,7 +491,8 @@ enum Kont {
     /// and on error unwind.
     CallBoundary(Box<BoundaryState>),
 
-    // ---- sketch blocks ----
+    // ---- scoped blocks ----
+    BlockScope(BlockScope),
     SketchArgs(Box<SketchArgsState>),
     SketchBody(Box<SketchBodyState>),
 
@@ -615,14 +617,17 @@ struct SketchArgsState {
 #[derive(Debug)]
 struct SketchBodyState {
     node: Arc<Node<CallExpressionKw>>,
-    sketch_id: ObjectId,
-    sketch_surface: SketchSurface,
+    sketch: PreparedSketch,
     sketch_block_artifact_id: ArtifactId,
     saved_sketch_block: Option<SketchBlockState>,
     saved_sketch_mode: bool,
-    /// Whether the body's child environment was pushed (the sketch2 alias
-    /// environment always is, before this kont exists).
-    child_env_pushed: bool,
+}
+
+impl SketchBodyState {
+    fn restore(&mut self, exec_state: &mut ExecState) -> Option<SketchBlockState> {
+        exec_state.mod_local.sketch_mode = self.saved_sketch_mode;
+        std::mem::replace(&mut exec_state.mod_local.sketch_block, self.saved_sketch_block.take())
+    }
 }
 
 /// Run a block to completion on a fresh machine root. The returned value is
@@ -822,8 +827,8 @@ async fn unwind_return(
                     }
                 };
             }
-            Kont::SketchBody(sb) => {
-                sketch_body_cleanup(*sb, exec_state);
+            Kont::SketchBody(mut sb) => {
+                sb.restore(exec_state);
                 // Balance the GroupBegin operation pushed by scene_setup,
                 // matching the exit path.
                 exec_state.push_op(Operation::GroupEnd);
@@ -868,8 +873,8 @@ fn unwind_exit(
                     }
                 }
             }
-            Kont::SketchBody(sb) => {
-                sketch_body_cleanup(*sb, exec_state);
+            Kont::SketchBody(mut sb) => {
+                sb.restore(exec_state);
                 // Balance the GroupBegin operation pushed by scene_setup so
                 // the feature tree stays well-formed (the error path skips
                 // this).
@@ -914,10 +919,9 @@ fn unwind_error(mut e: KclError, konts: &mut Vec<Kont>, exec_state: &mut ExecSta
                     }
                 }
             }
-            Kont::SketchBody(sb) => {
-                // Restore ambient sketch state and pop both envs without the balancing
-                // GroupEnd (a historical asymmetry with the exit path).
-                sketch_body_cleanup(*sb, exec_state);
+            Kont::SketchBody(mut sb) => {
+                // Errors historically skip the balancing GroupEnd.
+                sb.restore(exec_state);
             }
             other => {
                 // Keep the original error; a boundary-in-cleanup internal
@@ -945,7 +949,7 @@ fn cleanup(kont: Kont, exec_state: &mut ExecState) -> Result<(), KclError> {
         Kont::PipeSeq { saved_pipe_value, .. } => {
             exec_state.mod_local.pipe_value = saved_pipe_value;
         }
-        Kont::RestorePipeValue(value) => exec_state.mod_local.pipe_value = Some(value),
+        Kont::BlockScope(scope) => scope.restore(exec_state)?,
         Kont::IfArmDone { env_pushed, .. } => {
             // Pop the arm's scope environment (KCL 3.0) when unwinding
             // out of the arm via error, exit(), or return.
@@ -983,20 +987,6 @@ fn cleanup(kont: Kont, exec_state: &mut ExecState) -> Result<(), KclError> {
         }
     }
     Ok(())
-}
-
-/// Restore the ambient state wrapped around a sketch-block body, in the
-/// required order: pop the body's child environment (if it
-/// was pushed), restore sketch_mode, take the sketch-block state back out,
-/// pop the sketch2 alias environment. Finalization is skipped entirely --
-/// that's the point on unwind paths.
-fn sketch_body_cleanup(sb: SketchBodyState, exec_state: &mut ExecState) {
-    if sb.child_env_pushed {
-        let _ = exec_state.mut_stack().pop_env();
-    }
-    exec_state.mod_local.sketch_mode = sb.saved_sketch_mode;
-    let _ = std::mem::replace(&mut exec_state.mod_local.sketch_block, sb.saved_sketch_block);
-    let _ = exec_state.mut_stack().pop_env();
 }
 
 /// Evaluate one node, pushing a continuation for its children. Leaves
@@ -1463,10 +1453,6 @@ async fn step_apply(
             exec_state.mod_local.pipe_value = Some(output);
             pipe_advance(node, index + 1, saved_pipe_value, konts, exec_state)
         }),
-        kont @ Kont::RestorePipeValue(_) => {
-            cleanup(kont, exec_state)?;
-            Ok(Control::Apply(applied))
-        }
         Kont::CallArgs(state) => {
             apply_async(|| async move { call_args_step(*state, applied, konts, exec_state, ctx).await }).await
         }
@@ -1513,6 +1499,13 @@ async fn step_apply(
             })
             .await
         }
+        Kont::BlockScope(scope) => apply_sync(|| {
+            if let Err(err) = applied.expect_block() {
+                let _ = scope.restore(exec_state);
+                return Err(err);
+            }
+            Ok(Control::Apply(Applied::Bindings(scope.finish(exec_state)?)))
+        }),
         Kont::SketchArgs(state) => {
             apply_async(|| async move { sketch_args_step(*state, applied, konts, exec_state, ctx).await }).await
         }
@@ -2615,28 +2608,35 @@ pub(crate) async fn execute_sketch(
             vec![args.source_range],
         )));
     };
-    let CapturedBlock {
-        origin,
-        environment,
-        inside_stdlib,
-        stdlib_entry,
-        ..
-    } = *value;
+    let origin = &value.origin;
     check_sketch_nesting(exec_state, args.source_range)?;
-    validate_sketch_bindings(&origin, exec_state)?;
-    let ctx = &args.ctx;
-    let surface = match origin.prepare_sketch_surface(&args, exec_state).await {
-        Ok(surface) => surface,
+    validate_sketch_bindings(origin, exec_state)?;
+    let sketch = match origin.prepare_sketch_surface(&args, exec_state).await {
+        Ok(sketch) => sketch,
         Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(cf),
         Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
     };
 
-    // Attribute operations in the body to its defining source across stdlib calls.
-    let caller_inside_stdlib = std::mem::replace(&mut exec_state.mod_local.inside_stdlib, inside_stdlib);
-    let caller_stdlib_entry = std::mem::replace(&mut exec_state.mod_local.stdlib_entry_source_range, stdlib_entry);
-    let mut konts = Vec::new();
     let direct = origin.sketch_block().is_some() && origin.as_source_range() == args.source_range;
-    let result = match sketch_block_body_setup(origin, surface, environment, direct, &mut konts, exec_state, ctx).await
+    let finish = prepare_sketch_body(origin.clone(), sketch, direct, exec_state)?;
+    run_captured_block(*value, &SKETCH_LANGUAGE, finish, exec_state, &args.ctx).await
+}
+
+/// Run a Rust consumer's block on a fresh machine root. Its continuation
+/// receives the local bindings after the scope and restrictions are restored.
+async fn run_captured_block(
+    block: CapturedBlock,
+    language: &BlockLanguage,
+    finish: Kont,
+    exec_state: &mut ExecState,
+    ctx: &ExecutorContext,
+) -> Result<KclValueControlFlow, KclError> {
+    // Attribute operations in the body to its defining source across stdlib calls.
+    let caller_inside_stdlib = std::mem::replace(&mut exec_state.mod_local.inside_stdlib, block.inside_stdlib);
+    let caller_stdlib_entry =
+        std::mem::replace(&mut exec_state.mod_local.stdlib_entry_source_range, block.stdlib_entry);
+    let mut konts = vec![finish];
+    let result = match start_scoped_block(&block.origin, block.environment, language, &mut konts, exec_state, ctx).await
     {
         Ok(control) => run_loop(ctx, control, konts, exec_state).await,
         Err(err) => Err(unwind_error(err, &mut konts, exec_state)),
@@ -2648,6 +2648,30 @@ pub(crate) async fn execute_sketch(
         RootResult::Exited(cf) => Ok(cf),
     }
 }
+
+async fn start_scoped_block(
+    origin: &Node<CallExpressionKw>,
+    parent: crate::execution::EnvironmentRef,
+    language: &BlockLanguage,
+    konts: &mut Vec<Kont>,
+    exec_state: &mut ExecState,
+    ctx: &ExecutorContext,
+) -> Result<Control, KclError> {
+    let range = origin.as_source_range();
+    let block = origin
+        .block
+        .as_ref()
+        .ok_or_else(|| KclError::new_internal(KclErrorDetails::new("Missing block body".to_owned(), vec![range])))?;
+    let scope = BlockScope::enter(language, parent, range, exec_state, ctx).await?;
+    konts.push(Kont::BlockScope(scope));
+    push_block(BlockRef::Block(block.arc()), BodyType::Block, konts);
+    step_block_kick(konts, exec_state, ctx).await
+}
+
+const SKETCH_LANGUAGE: BlockLanguage = BlockLanguage {
+    module: &["std", "solver"],
+    engine_restriction: "Modeling commands communicating with the engine cannot be used inside a sketch block",
+};
 
 fn check_sketch_nesting(exec_state: &ExecState, range: SourceRange) -> Result<(), KclError> {
     if exec_state.mod_local.sketch_block.is_some() {
@@ -2669,13 +2693,12 @@ async fn start_sketch_block(
     check_sketch_nesting(exec_state, node.as_source_range())?;
 
     if exec_state.sketch_mode() {
-        let surface = match node.arguments_from_cache(exec_state) {
-            Ok(x) => x,
+        let sketch = match node.arguments_from_cache(exec_state) {
+            Ok(sketch) => sketch,
             Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
             Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
         };
-        let parent = exec_state.mut_stack().snapshot()?;
-        return sketch_block_body_setup(node, surface, parent, true, konts, exec_state, ctx).await;
+        return start_direct_sketch_body(node, sketch, konts, exec_state, ctx).await;
     }
 
     // Evaluate arguments (engine execution creates planes/faces here).
@@ -2746,40 +2769,39 @@ async fn sketch_args_finish(
     );
     args.labeled = labeled;
     node.check_for_unexpected_arguments(&args, exec_state)?;
-    let surface = match node.prepare_sketch_surface(&args, exec_state).await {
-        Ok(x) => x,
+    let sketch = match node.prepare_sketch_surface(&args, exec_state).await {
+        Ok(sketch) => sketch,
         Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
         Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
     };
-    let parent = exec_state.mut_stack().snapshot()?;
-    sketch_block_body_setup(node, surface, parent, true, konts, exec_state, ctx).await
+    start_direct_sketch_body(node, sketch, konts, exec_state, ctx).await
 }
 
-/// Scene setup, ambient sketch state, the sketch2 alias scope, and the body's
-/// child environment, in the reverse order of unwind cleanup.
-async fn sketch_block_body_setup(
+/// Legacy sketches and sketch-mode edits run on the caller's machine so a
+/// KCL 3 return can still reach the enclosing function.
+async fn start_direct_sketch_body(
     node: Arc<Node<CallExpressionKw>>,
-    (sketch_id, sketch_surface): (ObjectId, SketchSurface),
-    parent: crate::execution::EnvironmentRef,
-    direct: bool,
+    sketch: PreparedSketch,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
-    let range = SourceRange::from(node.as_ref());
-    let block = node
-        .block
-        .as_ref()
-        .ok_or_else(|| KclError::new_internal(KclErrorDetails::new("Missing sketch body".to_owned(), vec![range])))?
-        .arc();
-    let sketch_block_artifact_id = node.scene_setup(direct, sketch_id, &sketch_surface, exec_state)?;
+    let parent = exec_state.mut_stack().snapshot()?;
+    konts.push(prepare_sketch_body(node.clone(), sketch, true, exec_state)?);
+    start_scoped_block(&node, parent, &SKETCH_LANGUAGE, konts, exec_state, ctx).await
+}
 
-    // Don't early return until the stack frame is popped!
-    exec_state.mut_stack().push_new_env_for_call(parent)?;
+fn prepare_sketch_body(
+    node: Arc<Node<CallExpressionKw>>,
+    sketch: PreparedSketch,
+    direct: bool,
+    exec_state: &mut ExecState,
+) -> Result<Kont, KclError> {
+    let sketch_block_artifact_id = node.scene_setup(direct, &sketch, exec_state)?;
 
     // Track that we're executing a sketch block.
     let initial_sketch_block_state = SketchBlockState {
-        sketch_id: Some(sketch_id),
+        sketch_id: Some(sketch.id),
         ..Default::default()
     };
     let saved_sketch_block = exec_state.mod_local.sketch_block.replace(initial_sketch_block_state);
@@ -2787,103 +2809,41 @@ async fn sketch_block_body_setup(
     // skip any code.
     let saved_sketch_mode = std::mem::replace(&mut exec_state.mod_local.sketch_mode, false);
 
-    let mut body_state = SketchBodyState {
-        node: node.clone(),
-        sketch_id,
-        sketch_surface,
+    Ok(Kont::SketchBody(Box::new(SketchBodyState {
+        node,
+        sketch,
         sketch_block_artifact_id,
         saved_sketch_block,
         saved_sketch_mode,
-        child_env_pushed: false,
-    };
-
-    // Load `sketch2::*` into the sketch block's parent scope, so calls like
-    // `line(...)` resolve to sketch2 functions. On failure, restore ambient
-    // state and pop the alias
-    // env, skipping the body and finalization.
-    if let Err(e) = node.load_sketch2_into_current_scope(exec_state, ctx, range).await {
-        sketch_body_cleanup(body_state, exec_state);
-        return Err(e);
-    }
-
-    // Execute the user body in a child scope, so the aliases aren't included
-    // in the returned sketch object.
-    let parent = match exec_state.mut_stack().snapshot() {
-        Ok(p) => p,
-        Err(e) => {
-            sketch_body_cleanup(body_state, exec_state);
-            return Err(e);
-        }
-    };
-    if let Err(e) = exec_state.mut_stack().push_new_env_for_call(parent) {
-        sketch_body_cleanup(body_state, exec_state);
-        return Err(e);
-    }
-    body_state.child_env_pushed = true;
-
-    let body = BlockRef::Block(block);
-    konts.push(Kont::SketchBody(Box::new(body_state)));
-    if exec_state.entry_point_version_at_least(KclVersion::V4Preview)
-        && let Some(value) = exec_state.mod_local.pipe_value.take()
-    {
-        konts.push(Kont::RestorePipeValue(value));
-    }
-    push_block(body, BodyType::Block, konts);
-    step_block_kick(konts, exec_state, ctx).await
+    })))
 }
 
-/// The sketch-block body finished normally: collect the block's variables,
-/// restore ambient state (popping both environments), then solve and finalize
-/// -- or exit the whole program when this sketch block is being edited.
+/// Solve and finalize after leaving the block's restricted scope.
 async fn sketch_body_finish(
-    state: SketchBodyState,
+    mut state: SketchBodyState,
     applied: Applied,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
-    let block_result = applied.expect_block()?;
-
-    // Collect the block's variables before popping its env; a failure here
-    // still unwinds ambient state.
-    let variables = match exec_state.stack().find_all_in_current_env() {
-        Ok(block_variables) => block_variables.into_iter().collect::<IndexMap<_, _>>(),
-        Err(e) => {
-            sketch_body_cleanup(state, exec_state);
-            return Err(e);
-        }
+    let sketch_block_state = state.restore(exec_state);
+    let node = state.node;
+    let Applied::Bindings(variables) = applied else {
+        return Err(KclError::new_internal(KclErrorDetails::new(
+            "Expected sketch block bindings".to_owned(),
+            vec![node.as_source_range()],
+        )));
     };
-
-    let node = state.node.clone();
-    let sketch_id = state.sketch_id;
-    let sketch_surface = state.sketch_surface.clone();
-    let sketch_block_artifact_id = state.sketch_block_artifact_id;
-
-    // Restore ambient state and pop both envs (child, then alias), taking the
-    // sketch-block state back out for finalization.
-    let child_popped = state.child_env_pushed;
-    if child_popped {
-        exec_state.mut_stack().pop_env()?;
-    }
-    exec_state.mod_local.sketch_mode = state.saved_sketch_mode;
-    let sketch_block_state = std::mem::replace(&mut exec_state.mod_local.sketch_block, state.saved_sketch_block);
-    exec_state.mut_stack().pop_env()?;
-
-    // The body completed normally (an Exit would have unwound instead), so
-    // block_result carries no control flow of interest.
-    let _ = block_result;
-
     let Some(sketch_block_state) = sketch_block_state else {
         return Err(KclError::new_internal(KclErrorDetails::new(
-            "Sketch block state should still be set to Some from just above".to_owned(),
+            "Missing sketch state during finalization".to_owned(),
             vec![SourceRange::from(node.as_ref())],
         )));
     };
 
     let return_value = node
         .finalize_sketch_block(
-            sketch_id,
-            &sketch_surface,
-            sketch_block_artifact_id,
+            &state.sketch,
+            state.sketch_block_artifact_id,
             variables,
             sketch_block_state,
             exec_state,
