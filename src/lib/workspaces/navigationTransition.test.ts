@@ -24,7 +24,7 @@ function snapshot() {
 it('releases a slow snapshot but waits for navigation to finish', async () => {
   vi.useFakeTimers()
   const { skipTransition, stop } = snapshot()
-  const navigation = Promise.withResolvers<void>()
+  const navigation = Promise.withResolvers<undefined>()
   const done = vi.fn()
   const result = navigateWithTransition(
     'tab-next',
@@ -35,7 +35,7 @@ it('releases a slow snapshot but waits for navigation to finish', async () => {
   expect(skipTransition).toHaveBeenCalledOnce()
   expect(stop).toHaveBeenCalledOnce()
   expect(done).not.toHaveBeenCalled()
-  navigation.resolve()
+  navigation.resolve(undefined)
   await result
   expect(done).toHaveBeenCalledOnce()
 })
