@@ -44,13 +44,7 @@ export function gallery() {
     }
   }
   assembly(`${samples}/artificial-heart`, '09 Heart/01-artificial-heart.kcl')
-  // Keep the shipped model intact. The gallery substitutes two editable
-  // part files until fused housing cuts and the bracket are supported.
-  const cooler = '10 CPU Cooler'
-  assembly(`${samples}/cpu-cooler`, `${cooler}/01-cpu-cooler-preview.kcl`)
-  for (const part of ['fan-housing.kcl', 'heat-sink.kcl']) {
-    files.set(`${cooler}/${part}`, read(`tools/implicit-preview/cpu-cooler/${part}`))
-  }
+  assembly(`${samples}/cpu-cooler`, '10 CPU Cooler/01-cpu-cooler.kcl', 'part-cooler-')
   const wheel = '01 Wheel/01-wheel-assembled.kcl'
   assembly(`${samples}/car-wheel-assembly`, wheel, 'part-wheel-')
   files.set(

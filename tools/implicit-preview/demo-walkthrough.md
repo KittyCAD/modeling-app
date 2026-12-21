@@ -12,7 +12,7 @@ Follow Engine's README for your platform and build with
 environment. From Engine run
 
 ```sh
-ZOO_ENV=Development target/release/engine-api server --geometry-only \
+ZOO_EXPERIMENT_PROFILE_PATTERN=1 ZOO_ENV=Development target/release/engine-api server --geometry-only \
   --public-address 127.0.0.1:18289 --metrics-address 127.0.0.1:18290
 ```
 
@@ -54,11 +54,10 @@ eight instances of a prototype cap its grid at 128 to limit draw cost.
 Direct tubes always refine their rings. The footer reports the nominal pass,
 so smaller parts can stay coarser. This estimate does not react to zoom or
 measure surface error.
-Open **10 CPU Cooler/01-cpu-cooler-preview.kcl** for the 92-body preview.
-It uses the original assembly, fans, parameters, wires, motors and sticker.
-The housing uses four separate extrusions with the airflow openings in the
-plate sketch. The base uses paired halves. Bracket end rounds and countersunk
-holes are omitted. The original sample files remain unchanged.
+Open **10 CPU Cooler/01-cpu-cooler.kcl** for the full 84-body assembly.
+The gallery prefixes imported filenames to avoid reusing older preview parts.
+The fan housing, mirrored heat sink and countersunk brackets use the shipped
+geometry. The engine flag above enables the experimental profile pattern path.
 
 Every gallery model requests a selection GLB from the same implicit execution.
 Face IDs belong to that execution. A fresh run can issue different IDs for
