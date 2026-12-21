@@ -43,7 +43,7 @@ export function HomeWorkspace({
       <WorkspaceSelectionContext.Provider value={selection}>
         {header}
       </WorkspaceSelectionContext.Provider>
-      <main className="isolate flex min-h-0 flex-1 flex-col">
+      <main aria-label="Home" className="isolate flex min-h-0 flex-1 flex-col">
         <WorkspaceHost
           key={JSON.stringify([tabId, workspace.id])}
           context={{

@@ -43,6 +43,7 @@ import {
   PLAYWRIGHT_TEST_SCOPE_KEY,
   waitForAuth,
   setup,
+  homeComposerPrompt,
   waitForAppLoad,
   waitForAuthentication,
 } from '@e2e/playwright/lib/appSetup'
@@ -469,14 +470,7 @@ export class ElectronZoo {
       this.deferInitScriptReloads = false
     }
 
-    await this.cleanProjectDir(
-      {
-        plugins: playwrightPluginSettings({
-          zookeeperEnabled: testInfo.tags.includes('@zookeeper'),
-        }),
-      },
-      { reload: false }
-    )
+    await this.cleanProjectDir(undefined, { reload: false })
 
     // Create a consistent way to resize the page across electron and web.
     // (lee) I had to do everything in the book to make electron change its
@@ -787,59 +781,25 @@ const fixturesBasedOnProcessEnvPlatform = {
     use: FnUse,
     testInfo: TestInfo
   ) => {
-    // Different behavior based on if electron on web.
-    // This is necessary because folder setup needs to run at a particular point.
-    // This forces the page to reload after fs operations.
-    let ret
-    if (!tronApp) {
-      // The persistent WebKit fixture clears its origin storage before each
-      // serial test; regular browser contexts isolate OPFS themselves.
-      const projects = await fs.getPath('documents')
-      const projectDirPath = await fs.resolve(projects, PROJECT_FOLDER)
-      ret = async function (fn: (dir: string) => Promise<void>) {
-        return fn(projectDirPath)
-          .then(() => page.reload())
-          .then(() => waitForAppLoad(page))
-          .then(() => selectBrowserProjectLibrary(page))
-          .then(async () => {
-            if (
-              await page
-                .getByRole('heading', {
-                  name: 'Project Libraries',
-                  exact: true,
-                })
-                .isVisible()
-            )
-              await new HomePageFixture(page).projectsLoaded()
-          })
-          .then(() => ({
-            dir: projectDirPath,
-          }))
-      }
-    } else {
-      const projectDirName = testInfo.outputPath('electron-test-projects-dir')
-      ret = async function (fn: (dir: string) => Promise<void>) {
-        return fn(projectDirName)
-          .then(() => page.reload())
-          .then(() => waitForAppLoad(page))
-          .then(async () => {
-            if (
-              await page
-                .getByRole('heading', {
-                  name: 'Project Libraries',
-                  exact: true,
-                })
-                .isVisible()
-            )
-              await new HomePageFixture(page).projectsLoaded()
-          })
-          .then(() => ({
-            dir: projectDirName,
-          }))
-      }
-    }
-
-    await use(ret)
+    const dir = tronApp
+      ? testInfo.outputPath('electron-test-projects-dir')
+      : await fs.resolve(await fs.getPath('documents'), PROJECT_FOLDER)
+    await use(async (prepare: (dir: string) => Promise<void>) => {
+      await prepare(dir)
+      await page.reload()
+      await waitForAppLoad(page)
+      if (!tronApp) await selectBrowserProjectLibrary(page)
+      const overview = page.getByRole('heading', {
+        name: 'Project Libraries',
+        exact: true,
+      })
+      if (
+        (await homeComposerPrompt(page).isVisible()) ||
+        (await overview.isVisible())
+      )
+        await new HomePageFixture(page).projectsLoaded()
+      return { dir }
+    })
   },
   _globalAfterEach: [
     async (

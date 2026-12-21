@@ -58,7 +58,7 @@ export async function prepareStorage(
       : undefined
   if (process.env.TARGET === 'web') await setup(context, page, testInfo)
   const navigate = (route: string) => navigateToAppRoute(page, route)
-  await navigate('/home')
+  await navigate('/home?workspace=home.library')
   await waitForAppLoad(page)
   if (process.env.TARGET === 'web') await applyTestSceneMode(page)
   const home = new HomePageFixture(page)
@@ -84,7 +84,7 @@ export async function prepareStorage(
     await home.projectsLoaded()
   }
   const goHome = async () => {
-    await page.getByTestId('app-logo').click()
+    await home.goToHomePageFromModeling()
     await enterLibrary()
   }
   await selectLibrary()

@@ -1,3 +1,4 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 
@@ -7,7 +8,7 @@ test(
   'browser bootstrap reaches authenticated Home without opening an editor',
   { tag: '@web' },
   async ({ page }) => {
-    await expect(page.getByTestId('home-section')).toBeVisible()
+    await expect(homeWorkspace(page)).toBeVisible()
     expect(
       await page.evaluate(() => window.app.auth.actor.getSnapshot().value)
     ).toBe('loggedIn')
@@ -50,7 +51,7 @@ test(
               .current
         )
       ).toBe('in')
-      await expect(page.getByTestId('home-section')).toBeVisible()
+      await expect(homeWorkspace(page)).toBeVisible()
     } finally {
       await renderer.send('Emulation.setCPUThrottlingRate', { rate: 1 })
       await renderer.detach()

@@ -38,13 +38,23 @@ export async function createProject({
       await page.waitForURL(/\/(?:local|project)\//, {
         waitUntil: 'domcontentloaded',
       })
-      await page.getByTestId('app-logo').click()
+      await goToHomePageFromModeling(page)
     }
   })
 }
 
 export async function goToHomePageFromModeling(page: Page) {
   await page.getByTestId('app-logo').click()
+  await openLibraryOverview(page)
+}
+
+export async function openLibraryOverview(page: Page) {
+  await page
+    .getByRole('button', { name: 'Filter libraries', exact: true })
+    .click()
+  await page
+    .getByRole('button', { name: 'Manage Libraries...', exact: true })
+    .click()
   await expect(
     page.getByRole('heading', { name: 'Project Libraries' })
   ).toBeVisible()

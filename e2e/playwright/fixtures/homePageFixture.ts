@@ -8,6 +8,7 @@ import { expect } from '@playwright/test'
 import {
   createProjectButton,
   goToHomePageFromModeling,
+  openLibraryOverview,
 } from '@e2e/playwright/lib/projectSupport'
 import { getDefaultDirectoryProjectLibrarySetting } from '@src/lib/projectLibraries'
 
@@ -24,7 +25,6 @@ interface HomePageState {
 export class HomePageFixture {
   public page: Page
 
-  projectSection!: Locator
   projectCard!: Locator
   projectCardTitle!: Locator
   projectCardFile!: Locator
@@ -41,8 +41,6 @@ export class HomePageFixture {
     private readonly scene = new SceneFixture(page)
   ) {
     this.page = page
-
-    this.projectSection = this.page.getByTestId('home-section')
 
     this.projectCard = this.page.getByTestId('project-link')
     this.projectCardTitle = this.page.getByTestId('project-title')
@@ -154,7 +152,7 @@ export class HomePageFixture {
   }
 
   expectIsCurrentPage = async () => {
-    await expect(this.page).toHaveURL(/.*home/)
+    await expect(this.page).toHaveURL(/\/library\/[^/?#]+/)
     await expect(
       this.page.getByTestId('home-header').getByRole('heading', { level: 1 })
     ).toBeVisible()
@@ -202,12 +200,7 @@ export class HomePageFixture {
     const composer = homeComposerPrompt(this.page)
     await listing.or(composer).first().waitFor({ state: 'visible' })
     if (await composer.isVisible()) {
-      await this.page
-        .getByRole('button', { name: 'Filter libraries', exact: true })
-        .click()
-      await this.page
-        .getByRole('button', { name: 'Manage Libraries...', exact: true })
-        .click()
+      await openLibraryOverview(this.page)
       await listing.waitFor({ state: 'visible' })
     }
     // Activate the link in one browser turn in case the grid has already opened.
