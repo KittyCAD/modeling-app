@@ -932,6 +932,7 @@ test(
     ).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
     await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await expect(
       page.getByRole('searchbox', { name: 'Search recent chats' })

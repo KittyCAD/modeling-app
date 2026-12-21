@@ -6,7 +6,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 import { useApp } from '@src/lib/boot'
 import mascot from '@src/lib/zookeeper/components/mel.png'
-import type { ComposerPrompt } from './composerDraft'
+import type { ComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
 import styles from './ZookeeperConversationWelcome.module.css'
 
 const examples = [
