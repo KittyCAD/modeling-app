@@ -4,7 +4,7 @@ import {
   type Catalog,
   completeAddress,
   type Delivery,
-  type Line,
+  type ConfiguredPart,
   type Order,
   type Outcome,
   type Specifications,
@@ -20,7 +20,7 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { validate } from 'uuid'
 
-export const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
+const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
 export type PartFields = Readonly<Record<(typeof specKeys)[number], string>>
 export const emptySpecs: PartFields = {
   material: '',
@@ -34,10 +34,6 @@ export const emptySpecs: PartFields = {
 export interface DraftPart extends Part {
   specs: PartFields | Specifications
 }
-interface ConfiguredPart extends DraftPart {
-  specs: Specifications
-}
-
 export function partFields({ specs }: DraftPart): PartFields {
   return { ...specs, quantity: String(specs.quantity) }
 }
@@ -62,18 +58,12 @@ export function hasStaleDrawing(part: Part) {
   )
 }
 
-function configure(
-  part: Part,
-  fields: DraftPart['specs'],
-  catalog: Catalog
-): ConfiguredPart | Error {
-  const { material, finish, notes } = fields
-  const quantity =
-    typeof fields.quantity === 'number'
-      ? fields.quantity
-      : Number(fields.quantity)
-  if (!Number.isSafeInteger(quantity) || quantity < 1)
-    return new Error('Quantity must be a positive whole number.')
+function isConfigured(part: DraftPart): part is ConfiguredPart {
+  return typeof part.specs.quantity === 'number'
+}
+
+function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
+  const { material, finish, notes, quantity: input } = part.specs
   if (
     !catalog.materials.includes(material) ||
     !catalog.finishes.includes(finish)
@@ -81,6 +71,12 @@ function configure(
     return new Error(
       'Select a material and finish from the Zoo Manufacturing catalog.'
     )
+  // Only the editor and historical inputs supply strings. Saved rows
+  // already carry parsed specifications, but the catalog can change.
+  if (isConfigured(part)) return part
+  const quantity = Number(input)
+  if (!Number.isSafeInteger(quantity) || quantity < 1)
+    return new Error('Quantity must be a positive whole number.')
   return { ...part, specs: { material, finish, quantity, notes: notes.trim() } }
 }
 
@@ -134,8 +130,7 @@ type Shipping = Committed & {
   receipt?: never
 }
 
-// A review owns the exact lines that will be submitted. There is no
-// second array of editable parts to keep in sync while awaiting approval.
+// During review the order owns the parts, including any acknowledged cloud versions.
 type Review = Committed & {
   shipping?: never
   order: ReviewedOrder
@@ -154,18 +149,12 @@ export type FactoryDraft = Readonly<
     opening?: OpenProjectSession
     copiedFrom?: { tabId: string; signal: AbortSignal }
     copyUncertain?: boolean
-    projectRoot?: string
     delivery?: Readonly<Partial<Record<DeliveryField, string>>>
   } & (Editable | Shipping | Review | Receipt)
 >
 
 export function partsOf(draft: FactoryDraft): readonly DraftPart[] {
-  return draft.order
-    ? draft.order.lines.map(({ part, material, finish, quantity, notes }) => ({
-        ...part,
-        specs: { material, finish, quantity, notes },
-      }))
-    : (draft.parts ?? [])
+  return draft.order?.parts ?? draft.parts ?? []
 }
 
 // Parse the submitted inputs at the jobs boundary. A retired catalog option
@@ -232,6 +221,13 @@ function selectedParts(draft: FactoryDraft) {
   return parts
 }
 
+export function hasCandidateEdits(part: DraftPart) {
+  return (
+    !!part.drawings?.length ||
+    specKeys.some((key) => part.specs[key] !== emptySpecs[key])
+  )
+}
+
 export function hasSubmissionChanges(draft: FactoryDraft) {
   return (
     !draft.receipt &&
@@ -239,11 +235,7 @@ export function hasSubmissionChanges(draft: FactoryDraft) {
       draft.parts?.length ||
       draft.jobId ||
       draft.order ||
-      draft.candidate?.drawings?.length ||
-      (draft.candidate &&
-        specKeys.some(
-          (key) => draft.candidate?.specs[key] !== emptySpecs[key]
-        )) ||
+      (draft.candidate && hasCandidateEdits(draft.candidate)) ||
       Object.keys(draft.delivery ?? {}).length
     )
   )
@@ -256,13 +248,13 @@ export function defaultRevision(catalog: Catalog) {
   )
 }
 
-type ReviewedLines = Pick<Order, 'helpers' | 'expedited'> & {
-  lines: [Line, ...Line[]]
+type ReviewedParts = Pick<Order, 'helpers' | 'expedited'> & {
+  parts: [ConfiguredPart, ...ConfiguredPart[]]
 }
-export type NewOrder = ReviewedLines & { jobId?: never; delivery: Delivery }
+export type NewOrder = ReviewedParts & { jobId?: never; delivery: Delivery }
 export type ReviewedOrder =
   | NewOrder
-  | (ReviewedLines & Revision & { delivery?: never })
+  | (ReviewedParts & Revision & { delivery?: never })
 
 export function reviewOrder(
   draft: FactoryDraft,
@@ -273,21 +265,19 @@ export function reviewOrder(
     return new Error('Finish editing your part before reviewing your job.')
   const parts = selectedParts(draft)
   if (isErr(parts)) return parts
-  const lines: Line[] = []
+  const configuredParts: ConfiguredPart[] = []
   for (const part of parts) {
-    // Catalog options can change while the draft is open.
-    const configured = configure(part, part.specs, catalog)
+    const configured = configure(part, catalog)
     if (isErr(configured))
       return new Error(part.entry + ': ' + configured.message)
-    const { specs, ...model } = configured
-    lines.push({ part: model, ...specs })
+    configuredParts.push(configured)
   }
-  const [first, ...rest] = lines
+  const [first, ...rest] = configuredParts
   if (jobId)
     return {
       jobId,
       jobVersionId: draft.jobVersionId,
-      lines: [first, ...rest],
+      parts: [first, ...rest],
       expedited: false,
     }
   const field = (key: DeliveryField) => draft.delivery?.[key]?.trim() ?? ''
@@ -312,7 +302,7 @@ export function reviewOrder(
   if (!delivery || !completeAddress(delivery))
     return new Error('Enter the delivery address, recipient and phone number.')
   return {
-    lines: [first, ...rest],
+    parts: [first, ...rest],
     delivery,
     expedited: field('expedited') === 'on',
   }
@@ -329,7 +319,6 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
     opening,
     copiedFrom,
     delivery,
-    projectRoot: order.lines[0].part.project.root,
     order,
   }
 }
@@ -339,8 +328,7 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
 export function selectModel(
   draft: FactoryDraft,
   selected: Part,
-  opening?: OpenProjectSession,
-  projectRoot?: string
+  opening?: OpenProjectSession
 ): FactoryDraft | Error {
   if (draft.order || draft.receipt || draft.shipping)
     return new Error('Return to editing to choose another model.')
@@ -374,7 +362,6 @@ export function selectModel(
     ...draft,
     opening,
     parts: selection,
-    projectRoot: projectRoot ?? draft.projectRoot,
     picking: undefined,
   }
 }
@@ -390,7 +377,7 @@ export function draftActions(
   }
   function update(
     draft: FactoryDraft,
-    changes: Partial<Editable> & Pick<FactoryDraft, 'opening' | 'projectRoot'>
+    changes: Partial<Editable> & Pick<FactoryDraft, 'opening'>
   ) {
     if (
       current(draft) &&
@@ -445,14 +432,9 @@ export function draftActions(
     pickModel(draft: FactoryDraft, index?: number) {
       update(draft, { picking: index })
     },
-    selectModel(
-      draft: FactoryDraft,
-      part: Part,
-      opening?: OpenProjectSession,
-      root?: string
-    ) {
+    selectModel(draft: FactoryDraft, part: Part, opening?: OpenProjectSession) {
       if (!current(draft) || draft.copyUncertain) return
-      const next = selectModel(draft, part, opening, root)
+      const next = selectModel(draft, part, opening)
       if (isErr(next)) return next
       state.value = next
     },
@@ -461,19 +443,19 @@ export function draftActions(
       part: Part,
       opening?: OpenProjectSession
     ) {
+      if (!current(draft) || draft.copyUncertain)
+        return new Error('The quote changed in another pane. Try again.')
       const selected = parseSelection([part, ...(draft.parts ?? [])], 'draft')
       if (isErr(selected)) return selected
       update(draft, {
         opening,
         candidate: { ...selected[0], specs: emptySpecs },
-        projectRoot: part.project.root,
       })
     },
     clearCandidate(draft: FactoryDraft) {
       update(draft, {
         opening: draft.parts?.length ? draft.opening : undefined,
         candidate: undefined,
-        projectRoot: draft.parts?.[0]?.project.root,
       })
     },
     editPart(draft: FactoryDraft, part?: DraftPart) {
@@ -505,7 +487,7 @@ export function draftActions(
       const drawings = available
         .filter((path) => pdfs.includes(path))
         .map((path) => ({ path }))
-      const part = configure({ ...model, drawings }, fields, catalog)
+      const part = configure({ ...model, drawings, specs: fields }, catalog)
       if (isErr(part)) return part
       // The candidate was admitted against this exact draft. Saving changes
       // specifications and drawings only, leaving project membership intact.
@@ -515,7 +497,6 @@ export function draftActions(
           : [...parts, part],
         candidate: editing ? candidate : undefined,
         editing: undefined,
-        projectRoot: part.project.root,
       })
     },
     removePart(draft: FactoryDraft, part: DraftPart) {
@@ -523,7 +504,6 @@ export function draftActions(
       update(draft, {
         parts,
         opening: parts.length || draft.candidate ? draft.opening : undefined,
-        projectRoot: parts[0]?.project.root ?? draft.candidate?.project.root,
         editing: draft.editing?.part === part ? undefined : draft.editing,
       })
     },
