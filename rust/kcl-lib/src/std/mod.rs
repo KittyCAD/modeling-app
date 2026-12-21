@@ -154,8 +154,9 @@ pub struct StdFnProps {
     pub(crate) resumable: Option<ResumableKind>,
 }
 
-/// Which resumable builtin this is. See
-/// `crate::execution::machine`'s resume continuations.
+/// Selects how [`crate::execution::machine`] runs a builtin on the caller's
+/// continuation stack. `Sketch` schedules a block value. The other variants
+/// resume an iteration after each callback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResumableKind {
     Sketch,

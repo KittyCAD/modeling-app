@@ -2345,6 +2345,8 @@ fn var_in_own_ref_err(e: KclError, being_declared: &Option<String>) -> KclError 
     KclError::UndefinedValue { details, name }
 }
 
+/// The sketch ID and its supporting surface, kept together from scene setup
+/// through finalization. Sketch-mode edits recover the surface from the cache.
 #[derive(Debug)]
 pub(super) struct PreparedSketch {
     pub(super) id: ObjectId,
