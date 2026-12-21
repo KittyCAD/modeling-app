@@ -3,6 +3,7 @@ import { ActionButton } from '@src/components/ActionButton'
 import { Spinner } from '@src/components/Spinner'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type {
   FactoryAccount,
   FactoryDraft,
@@ -230,6 +231,58 @@ function DeliveryFields({
   )
 }
 
+function QuoteProject({
+  account,
+  binding,
+  part,
+}: {
+  account: FactoryAccount
+  binding?: Binding
+  part?: Part
+}) {
+  useSignals()
+  const { registry } = useApp()
+  const bound = binding?.opening.project.value
+  const id = part ? part.project.id : bound?.storage?.projectId
+  const cloud = id
+    ? registry
+        .optional(cloudStorageService)
+        ?.projects.value.find((project) => project.id === id)
+    : undefined
+  // A previously submitted part carries the job ID as its source and no local root.
+  const title = part?.project.root
+    ? part.source
+    : (bound?.storage?.projectId === id ? bound?.metadata.title : undefined) ||
+      cloud?.title ||
+      (id && 'Cloud project · ' + id.slice(-8))
+  if (!title || (!part && bound?.version)) return null
+  let location = 'Local'
+  if (id) {
+    if (part)
+      location =
+        part.project.transferToOrgId || !account.org
+          ? 'Personal Cloud'
+          : 'Zoo Cloud · ' + account.owner
+    else if (cloud?.access?.scope === 'personal') location = 'Personal Cloud'
+    else if (account.orgId && cloud?.access?.organization_id === account.orgId)
+      location = 'Zoo Cloud · ' + account.owner
+    else location = 'Zoo Cloud'
+  }
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+      <h3 className="m-0 min-w-0 text-sm font-semibold">Project: {title}</h3>
+      <small className="flex min-w-0 items-center gap-1 text-xs text-2">
+        <CustomIcon
+          name={id ? 'cloud' : 'folder'}
+          aria-hidden
+          className="size-3.5 shrink-0"
+        />
+        {location}
+      </small>
+    </div>
+  )
+}
+
 export function JobForm({
   onDiscardRevision,
   parts,
@@ -454,6 +507,11 @@ export function JobForm({
 
   return (
     <div className={styles.sections}>
+      <QuoteProject
+        account={account}
+        binding={binding}
+        part={parts[0] ?? draft.candidate}
+      />
       {!catalog &&
         (error ? (
           <ActionButton
@@ -678,6 +736,7 @@ export function JobForm({
       )}
       {quote ? (
         <CloudQuoteDialog
+          projectName={quote.order.parts[0].source}
           owner={account.owner}
           org={account.org}
           moving={!('files' in quote.choice)}
@@ -754,14 +813,6 @@ function SelectedPart({
           name={part.entry}
           size={pinned ? (model?.data.size ?? part.project.size) : undefined}
         />
-        <span className="text-xs text-2">
-          {part.source} ·{' '}
-          {part.project.transferToOrgId
-            ? 'Personal Cloud'
-            : part.project.id
-              ? 'Zoo Cloud'
-              : 'Local'}
-        </span>
         {pinned && part.project.version && (
           <span className="text-xs text-2">
             Saved version {part.project.version}

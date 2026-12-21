@@ -12,23 +12,9 @@
   font-weight: 550;
 }
 
-.project,
 .inline,
 .partHeader {
   @apply flex min-w-0 items-center gap-2;
-}
-
-.project {
-  @apply flex-wrap justify-between;
-  margin-block-end: 0.1875rem;
-}
-
-.project small {
-  @apply flex min-w-0 items-center gap-1 text-xs text-2;
-}
-
-.project small svg {
-  @apply size-3.5 shrink-0;
 }
 
 .section {

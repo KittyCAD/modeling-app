@@ -254,10 +254,16 @@ it('summarizes local models in Review without showing snapshot details or checki
   }
   seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
+  const source = () =>
+    screen.getByRole('heading', { name: 'Project: Assembly' })
+  expect(source()).toBeVisible()
   await advanceToShipping()
+  expect(source()).toBeVisible()
   fillFactoryShipping()
   clickButton('Next: Review')
   await screen.findByRole('button', { name: 'Confirm and submit' })
+  expect(source()).toBeVisible()
+  expect(screen.getByText('Local')).toBeVisible()
   expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(
     /3\s*Review/
   )
@@ -2142,6 +2148,7 @@ async function prepareProjectSubmission({
     screen.getByRole('button', { name: 'Preparing request…' })
   ).toBeDisabled()
   const dialog = await openingDialog
+  expect(dialog).toHaveTextContent('Project: Assembly')
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(account.draft.peek()).toBe(draft)
   expectUnsubmitted()
@@ -2898,6 +2905,8 @@ it.each(['unbound', 'other project'])(
     )
     expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Use this model' })).toBeNull()
+    expect(screen.queryByText(/Project: Job /)).toBeNull()
+    expect(screen.queryByText(/Project: Other/)).toBeNull()
     clickButton('Open linked project')
     const href =
       '/project/' + cloudProjectId + '?workspace=manufacture&scope=project'

@@ -127,17 +127,6 @@ export function PartsStep({
       root: project.contents.path,
       id: project.storage?.projectId,
     })
-  const sourceName = revision
-    ? project?.metadata.title
-    : (first?.source ?? project?.metadata.title)
-  const cloud = first ? !!first.project.id : !!project?.storage?.projectId
-  const provenance = cloud
-    ? first?.project.transferToOrgId
-      ? 'Personal Cloud'
-      : account.org
-        ? `Zoo Cloud · ${account.owner}`
-        : 'Zoo Cloud'
-    : 'Local'
   const requested = request?.draft === draft ? request.entry : undefined
   const picking = error ? undefined : requested
   const selection = picking ?? candidate?.entry
@@ -451,15 +440,6 @@ export function PartsStep({
   return (
     <div className={styles.partsStep}>
       <div className={styles.body}>
-        {sourceName && (
-          <div className={styles.project}>
-            <h3 title={sourceName}>{sourceName}</h3>
-            <small>
-              <CustomIcon name={cloud ? 'cloud' : 'folder'} aria-hidden />
-              {provenance}
-            </small>
-          </div>
-        )}
         <form
           className={styles.composer}
           aria-labelledby={id + '-heading'}
