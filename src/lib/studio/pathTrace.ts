@@ -1,5 +1,6 @@
 import type { FrameSize } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { buildBVH } from '@src/lib/studio/bvh'
+import { lighting, type Lighting } from '@src/lib/studio/lighting'
 import shader from '@src/lib/studio/studio.wgsl?raw'
 import {
   type Mesh,
@@ -16,17 +17,6 @@ declare const GPUBufferUsage: Record<
 >
 declare const GPUMapMode: { READ: GPUMapModeFlags }
 
-// Directional still preset. The low key grazes shallow details. Narrower strips
-// lift the sides without filling the shadows between adjacent parts.
-// Each softbox faces the origin: x, y, z, width, height, radiance.
-const lights = [
-  [-0.02, 0.55, -0.91, 1.53, 0.78, 4.54],
-  [-0.8, 0.46, -0.44, 0.78, 1.6, 1.44],
-  [0.43, 0.15, 1, 0.34, 1.15, 1.65],
-  [1, 0.14, 0.34, 0.31, 1.4, 1.2],
-  [-1, 0.18, 0.34, 0.19, 1.4, 1.6],
-  [-0.3, 0.12, 1, 0.31, 1.18, 0.86],
-]
 const SAMPLES = 192
 const BATCH = 4
 // A 5x5 filter with steps 1, 2, and 4 reaches 14 pixels into the next strip.
@@ -36,8 +26,16 @@ type Camera = PerspectiveCamera | OrthographicCamera
 
 // Layout follows Params in studio.wgsl. The first two vec4s hold strip and
 // sample counters, followed by camera axes, the ground and the light panels.
-function uniforms(camera: Camera, aspect: number, minY: number, span: number) {
-  const params = new Float32Array(28 + 12 * lights.length)
+function uniforms(
+  camera: Camera,
+  aspect: number,
+  minY: number,
+  span: number,
+  preset: Lighting
+) {
+  const lights = lighting[preset]
+  const params = new Float32Array(28 + 12 * 11)
+  new Uint32Array(params.buffer)[15] = lights.length
   const axis = (i: number) =>
     new Vector3().setFromMatrixColumn(camera.matrixWorld, i)
   const origin = camera.position.clone()
@@ -104,12 +102,13 @@ async function checked<T>(device: GPUDevice, submit: () => T) {
   return result
 }
 
-export async function renderDirectional(
+export async function renderPathTraced(
   device: GPUDevice,
   faces: readonly Mesh[],
   camera: Camera,
   { width, height }: FrameSize,
   cancelled: () => boolean,
+  preset: Lighting,
   progress?: (percent: number) => void
 ) {
   // Limit both memory and the amount of work in flight while orbiting.
@@ -123,7 +122,7 @@ export async function renderDirectional(
     return
   const mesh = buildBVH(faces, limit)
   if (!mesh || cancelled()) return
-  const params = uniforms(camera, width / height, mesh.minY, mesh.span)
+  const params = uniforms(camera, width / height, mesh.minY, mesh.span, preset)
   const counters = new Uint32Array(params.buffer)
   const canvas = document.createElement('canvas')
   canvas.width = width

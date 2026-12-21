@@ -1,13 +1,23 @@
 import { signal } from '@preact/signals-core'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { exportSave } from '@src/lib/exportSave'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import {
+  modelingInteractionViewsFacet,
   type ModelingViewContext,
   modelingViewContextsService,
 } from '@src/lib/kcl/registry/contract'
 import studio from '@src/lib/studio/registry'
-import { Studio } from '@src/lib/studio/studio'
+import { Studio, type StudioRenderer } from '@src/lib/studio/studio'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { workspaceChoices } from '@src/lib/workspaces/matching'
+import {
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import {
   commandsFacet,
   commandSystemService,
@@ -21,7 +31,8 @@ import {
 } from '@src/registry/contracts/projectSession'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { commandsExtension } from '@src/registry/extensions/commands'
-import { provide, Registry } from 'plankton'
+import { type CapabilityOf, provide, Registry } from 'plankton'
+import { createElement } from 'react'
 import toast from 'react-hot-toast'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
@@ -48,26 +59,117 @@ async function setup() {
   onTestFinished(() => registry.dispose())
   const legacy = { localRenderer: {} }
   const models = signal(new Map<EditorAreaGroup, ModelingViewContext>())
+  const selection = signal<ActiveWorkspace>()
   await registry.configure([
     studio,
     commandsExtension,
     provideWasmPromise(() => new Promise(() => {})),
     provide(fileOperationsService, testFileOperations),
     provide(modelingViewContextsService, models),
+    provide(workspaceTabsService, { selection } as CapabilityOf<
+      typeof workspaceTabsService
+    >),
     provide(projectSession, {
       project: signal({ executingEditor: signal({ sceneInfra: legacy }) }),
     } as unknown as ProjectSessionService),
   ])
   const [preview, save] = registry.get(commandsFacet)
-  return { registry, preview, save, legacy, models, toggle, capture, dispose }
+  return {
+    registry,
+    preview,
+    save,
+    legacy,
+    models,
+    toggle,
+    capture,
+    dispose,
+    selection,
+  }
 }
+
+it('offers Rendering alongside Modeling and saves from the displayed viewport', async () => {
+  const { registry, selection, preview, capture } = await setup()
+  const [candidate] = registry.get(workspaceDefinitionsFacet)
+  const workspace = candidate.workspace
+  const modeling = { ...workspace, id: 'modeling', label: 'Modeling' }
+  const { options, workspace: initial } = workspaceChoices(
+    [candidate, { workspace: modeling }],
+    {
+      tab: {
+        scope: 'file',
+        file: { path: 'main.kcl', project: { kind: 'local', path: '/model' } },
+      },
+      available: [{ id: 'kcl.modeling' }],
+    }
+  )
+  expect(initial).toBe(modeling)
+  expect(options).toContain(workspace)
+  const select = vi.fn()
+  const active = {
+    options,
+    workspace: modeling,
+    tabId: 'current',
+    arrangement: createArrangement(modeling),
+    select,
+  }
+  selection.value = active
+  const model = modelingTestContext('local')
+  onTestFinished(model.dispose)
+  const localRenderer = {
+    getStudioView: () => ({ device: {} }),
+  } as StudioRenderer
+  const [controls] = registry.get(modelingInteractionViewsFacet)
+  const view = controls.create(
+    { ...model.context, localRenderer },
+    { id: 'kcl.modeling' }
+  )
+  if (view instanceof Error) throw view
+  const release = vi.fn()
+  const watch = vi
+    .spyOn(Studio.prototype, 'watch')
+    .mockImplementation((_, __, ready) => {
+      ready(true)
+      return release
+    })
+  const { unmount } = render(createElement(view.Component))
+  fireEvent.click(screen.getByRole('button', { name: 'Rendering' }))
+  expect(select).toHaveBeenCalledWith('rendering')
+  expect(screen.queryByRole('button', { name: 'Save Render' })).toBeNull()
+  act(() => {
+    selection.value = { ...active, workspace }
+  })
+  const save = screen.getByRole('button', { name: 'Save Render' })
+  const lights = screen.getByRole('combobox', { name: 'Lighting' })
+  const tracing = screen.getByRole('checkbox', { name: 'Path tracing' })
+  expect(lights).toHaveValue('Directional')
+  expect(tracing).toBeChecked()
+  fireEvent.change(lights, { target: { value: 'Side Light' } })
+  await waitFor(() =>
+    expect(watch).toHaveBeenLastCalledWith(
+      localRenderer,
+      'Side Light',
+      expect.any(Function)
+    )
+  )
+  fireEvent.click(tracing)
+  await waitFor(() => expect(tracing).not.toBeChecked())
+  fireEvent.click(save)
+  await waitFor(() => expect(exportSave).toHaveBeenCalledOnce())
+  expect(capture.mock.calls[0][0]).toBe(localRenderer)
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Modeling' }))
+  expect(select).toHaveBeenCalledWith('modeling')
+  await preview.onSubmit()
+  expect(select).toHaveBeenCalledTimes(3)
+  unmount()
+  expect(release).toHaveBeenCalledTimes(3)
+})
 
 it('targets the live editor and drops pending output when Studio is removed', async () => {
   const { preview, save, legacy, registry, toggle, capture, dispose } =
     await setup()
   const dismiss = vi.spyOn(toast, 'dismiss')
-  expect(preview.displayName).toBe('Toggle Studio Mode')
-  expect(save.displayName).toBe('Save Studio Render')
+  expect(preview.displayName).toBe('Toggle Rendering Mode')
+  expect(save.displayName).toBe('Save Render')
   expect(preview.scopes).toEqual([MODE_MODELING_COMMAND_SCOPE])
   await preview.onSubmit()
   expect(toggle.mock.calls[0][0]).toBe(legacy.localRenderer)
@@ -114,7 +216,7 @@ it('keeps the palette view during encoding and never substitutes another model',
   expect(palette.actor.getSnapshot().matches('Closed')).toBe(true)
   await vi.waitFor(() => expect(exportSave).toHaveBeenCalledOnce())
   expect(vi.mocked(exportSave).mock.calls[0][0].files).toEqual([
-    { name: 'studio-render.png', contents: new TextEncoder().encode('png') },
+    { name: 'render.png', contents: new TextEncoder().encode('png') },
   ])
   models.value = new Map()
   palette.send({ type: 'Open' })

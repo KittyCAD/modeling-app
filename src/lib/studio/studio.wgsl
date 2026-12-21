@@ -12,9 +12,9 @@ struct Params {
   width: u32, height: u32, firstRow: u32, rows: u32,
   firstSample: u32, samples: u32, totalSamples: u32, step: u32,
   origin: vec3f, orthographic: f32,
-  right: vec3f, up: vec3f, look: vec4f,
+  right: vec3f, panelCount: u32, up: vec3f, look: vec4f,
   floorY: f32, epsilon: f32, near: f32, far: f32,
-  panels: array<Panel, 6>,
+  panels: array<Panel, 11>,
 }
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var<storage, read> tree: array<Node>;
@@ -44,7 +44,7 @@ fn peak(x: vec3f) -> f32 { return max(x.x, max(x.y, x.z)); }
 fn environment(dir: vec3f) -> vec3f {
   var light = vec3f(0.058, 0.065, 0.08);
   var nearest = 0.0;
-  for (var i = 0u; i < 6u; i++) {
+  for (var i = 0u; i < p.panelCount; i++) {
     let box = p.panels[i];
     let d = dot(dir, box.normal);
     if (d > nearest && abs(dot(dir, box.u)) < d && abs(dot(dir, box.v)) < d) {

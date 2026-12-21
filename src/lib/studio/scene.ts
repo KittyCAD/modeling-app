@@ -1,3 +1,4 @@
+import { lighting, type Lighting } from '@src/lib/studio/lighting'
 import { isArray } from '@src/lib/utils'
 import {
   Box3,
@@ -25,19 +26,12 @@ import {
 
 // Bake the softboxes into a filtered HDR environment once per preview.
 // Tall strips give turned parts distinct highlights at any viewing angle.
-function studioLight(renderer: WebGPURenderer) {
+function studioLight(renderer: WebGPURenderer, preset: Lighting) {
   const room = new Scene()
   room.background = new Color(0.058, 0.065, 0.08)
   const plane = new PlaneGeometry()
   const lights: MeshBasicMaterial[] = []
-  function panel(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    brightness: number
-  ) {
+  for (const [x, y, z, w, h, brightness] of lighting[preset]) {
     const material = new MeshBasicMaterial({
       color: new Color(0.96, 1, 1.1).multiplyScalar(brightness),
     })
@@ -48,17 +42,6 @@ function studioLight(renderer: WebGPURenderer) {
     box.scale.set(w, h, 1)
     room.add(box)
   }
-  panel(-1, 0.1, 0.4, 0.52, 3, 2.7)
-  panel(-1, 0.12, -0.32, 0.09, 3, 5)
-  panel(-0.12, 0.1, -1, 0.09, 3, 2.4)
-  panel(0.48, 0.1, -1, 0.25, 3, 3.6)
-  panel(1, 0.2, -0.45, 0.86, 3, 0.46)
-  panel(1, 0.25, 0.32, 0.16, 3, 4)
-  panel(0.65, 0.18, 1, 0.32, 3, 0.7)
-  panel(-0.1, 0.1, 1, 0.12, 3, 4)
-  panel(-0.5, 0.25, 1, 0.32, 3, 0.53)
-  panel(0.15, 1, -0.1, 2.4, 2.3, 0.76)
-  panel(-0.1, -1, 0, 2.3, 2.2, 0.22)
   const pmrem = new PMREMGenerator(renderer)
   try {
     return pmrem.fromScene(room, 0.02, 0.1, 10, { size: 128 })
@@ -108,16 +91,16 @@ export class StudioScene extends Scene {
 
   constructor(
     { renderer, faces }: { renderer: WebGPURenderer; faces: readonly Mesh[] },
+    preset: Lighting,
     private readonly onDispose?: () => void
   ) {
     super()
     this.background = new Color().setScalar(1.32)
     this.floor.material.color.copy(this.background)
     this.floor.rotation.x = -Math.PI / 2
-    this.light = studioLight(renderer)
+    this.light = studioLight(renderer, preset)
     this.environment = this.light.texture
     this.environmentIntensity = 0.96
-    this.environmentRotation.y = -0.21
     this.setFaces(faces)
   }
 

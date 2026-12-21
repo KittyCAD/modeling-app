@@ -3,10 +3,17 @@
   z-index: 6;
 }
 
+[data-modeling-viewport]:has(> .preview) :global(.toolbar-container),
 [data-modeling-viewport]:has(> .preview)
   div:has(> [aria-label="View orientation gizmo"]),
 [id="stream"]:has(> .preview)
   + div
   [data-engine-scene-view-extension-id="engine-scene.gizmo"] {
   visibility: hidden;
+}
+
+@container workspaceArea (inline-size < 30rem) {
+  .label {
+    display: none;
+  }
 }

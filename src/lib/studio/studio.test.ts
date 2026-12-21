@@ -7,7 +7,7 @@ import {
 } from 'three/webgpu'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
-import * as directional from '@src/lib/studio/directional'
+import * as pathTrace from '@src/lib/studio/pathTrace'
 import { matchFinishes } from '@src/lib/studio/geometry'
 import { Studio, type StudioRenderer } from '@src/lib/studio/studio'
 import type { StudioScene } from '@src/lib/studio/scene'
@@ -20,7 +20,9 @@ function fixture(device?: GPUDevice) {
   const studio = new Studio()
   const light = new CubeRenderTarget(1)
   const dispose = vi.spyOn(light, 'dispose')
-  vi.spyOn(PMREMGenerator.prototype, 'fromScene').mockReturnValue(light)
+  const bake = vi
+    .spyOn(PMREMGenerator.prototype, 'fromScene')
+    .mockReturnValue(light)
   const container = document.createElement('div')
   const geometry = new BoxGeometry()
   const metal = new MeshStandardNodeMaterial({
@@ -43,6 +45,7 @@ function fixture(device?: GPUDevice) {
   const camera = new PerspectiveCamera()
   const exportModel = vi.fn(async () => [])
   const renderer: StudioRenderer = {
+    subscribeFrames: vi.fn(() => () => true),
     getStudioView: () => ({
       renderer: {} as WebGPURenderer,
       device,
@@ -68,6 +71,7 @@ function fixture(device?: GPUDevice) {
   }
   return {
     studio,
+    bake,
     camera,
     exportModel,
     renderer,
@@ -107,6 +111,29 @@ it.each([0.7, 1])(
     expect(freeGeometry).not.toHaveBeenCalled()
   }
 )
+
+it('waits for geometry after a workspace change and releases the preview on exit', () => {
+  const { studio, renderer, current, dispose } = fixture()
+  const view = renderer.getStudioView()
+  const read = vi.spyOn(renderer, 'getStudioView').mockReturnValue(null)
+  const ready = vi.fn()
+  const unsubscribe = vi.fn(() => true)
+  vi.mocked(renderer.subscribeFrames).mockReturnValue(unsubscribe)
+  const leave = studio.watch(renderer, 'Directional', ready)
+  expect(current()).toBeNull()
+  const [frame] = vi.mocked(renderer.subscribeFrames).mock.calls[0]
+  read.mockReturnValue(view)
+  frame()
+  const scene = current()
+  expect(scene).not.toBeNull()
+  frame()
+  expect(current()).toBe(scene)
+  expect(ready).toHaveBeenCalledExactlyOnceWith(true)
+  leave()
+  expect(unsubscribe).toHaveBeenCalledOnce()
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(current()).toBeNull()
+})
 
 it('matches split faces across reordered solids and rejects missing or mixed finishes', () => {
   const { metal, paint } = fixture()
@@ -166,14 +193,17 @@ it('traces only the still, freezes the camera and leaves the preview active', as
   const f = fixture({} as GPUDevice)
   const read = vi.spyOn(f.renderer, 'readFrame')
   const trace = vi
-    .spyOn(directional, 'renderDirectional')
+    .spyOn(pathTrace, 'renderPathTraced')
     .mockResolvedValue(f.canvas)
   f.studio.toggle(f.renderer)
   const preview = f.current()
   expect(trace).not.toHaveBeenCalled()
+  f.studio.lighting.value = 'Side Light'
   const capture = f.studio.capture(f.renderer)
+  f.studio.lighting.value = 'Soft Fill'
   f.camera.position.x = 42
   await expect(capture).resolves.toBe(f.blob)
+  expect(trace.mock.calls[0][5]).toBe('Side Light')
   expect(trace.mock.calls[0][2].position.x).toBe(0)
   expect(trace.mock.calls[0][3]).toEqual({ width: 3840, height: 5120 })
   expect(read).not.toHaveBeenCalled()
@@ -181,13 +211,31 @@ it('traces only the still, freezes the camera and leaves the preview active', as
   f.studio.dispose()
 })
 
+it('keeps the chosen lighting when path tracing is turned off on WebGPU', async () => {
+  const f = fixture({} as GPUDevice)
+  const trace = vi.spyOn(pathTrace, 'renderPathTraced')
+  f.studio.lighting.value = 'Soft Fill'
+  f.studio.pathTracing.value = false
+  f.studio.toggle(f.renderer)
+  const capture = f.studio.capture(f.renderer)
+  f.studio.pathTracing.value = true
+  f.studio.lighting.value = 'Directional'
+  await expect(capture).resolves.toBe(f.blob)
+  expect(trace).not.toHaveBeenCalled()
+  const rooms = f.bake.mock.calls
+  expect(rooms.map(([room]) => room.children.length)).toEqual([11, 11])
+  f.studio.dispose()
+})
+
 it('uses raster export if unsupported but drops a cancelled trace without retrying', async () => {
   const f = fixture({} as GPUDevice)
   const read = vi.spyOn(f.renderer, 'readFrame')
   const trace = vi
-    .spyOn(directional, 'renderDirectional')
+    .spyOn(pathTrace, 'renderPathTraced')
     .mockResolvedValue(undefined)
-  await expect(f.studio.capture(f.renderer)).resolves.toBe(f.blob)
+  const progress = vi.fn()
+  await expect(f.studio.capture(f.renderer, progress)).resolves.toBe(f.blob)
+  expect(progress).toHaveBeenCalledWith('fallback')
   expect(trace).toHaveBeenCalledOnce()
   expect(read).toHaveBeenCalledOnce()
   trace.mockImplementationOnce(
