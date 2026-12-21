@@ -3217,3 +3217,44 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
   ])
   expect(await advanceToShipping()).toHaveValue('Person')
 })
+
+it('picks revision PDFs without changing the submitted model or silently replacing a drawing', async () => {
+  const account = await projectQuote()
+  const model = specified(cloudPart('pin.kcl'))
+  const drawing = { path: 'detail.pdf', version: 'submitted-drawing' }
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: [
+      {
+        ...model,
+        project: { ...model.project, root: '', pdfs: [] },
+        drawings: [drawing],
+      },
+    ],
+  })
+  const { request } = mockCloudQuote(() =>
+    assemblyResponse(['pin.kcl', 'detail.pdf', 'second.pdf'], 'project-save')
+  )
+  render(<GlobalFactoryArea />)
+  const picker = await screen.findByLabelText('Supporting PDF')
+  vi.stubGlobal(
+    'confirm',
+    vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  )
+  fireEvent.change(picker, { target: { value: drawing.path } })
+  expect(account.draft.peek().parts?.[0].drawings).toEqual([drawing])
+  fireEvent.change(picker, { target: { value: drawing.path } })
+  expect(account.draft.peek().parts?.[0].drawings).toEqual([
+    { path: drawing.path, version: 'project-save' },
+  ])
+  clickButton('Remove PDF')
+  fillField('Supporting PDF', 'second.pdf')
+  clickButton('Review job')
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(account.draft.peek().order?.parts[0]).toMatchObject({
+    project: { version: 'save' },
+    drawings: [{ path: 'second.pdf', version: 'project-save' }],
+  })
+  expect(request).toHaveBeenCalledOnce()
+})

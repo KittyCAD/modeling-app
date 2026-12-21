@@ -25,6 +25,7 @@ import {
   type ModelFile,
   type Part,
 } from '@src/lib/manufacturing/part'
+import { savedDrawings } from '@src/lib/manufacturing/project'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
 import type { CloudReview, Submission } from '@src/lib/manufacturing/submission'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -191,6 +192,34 @@ export function JobForm({
     return account.showDetails(draft, shipping)
   }
   const drawingPending = pendingDrawings(parts)
+  // Submitted lines have a model pin but no project listing. Read it once
+  // for the entire revision without changing the model or existing drawings.
+  const drawingProject =
+    draft.jobId && !order
+      ? parts.find((part) => !part.project.root)?.project.id
+      : undefined
+  const [listing, setListing] =
+    useState<Awaited<ReturnType<typeof savedDrawings>>>()
+  useEffect(() => {
+    if (!drawingProject) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([account.lifetime, controller.signal])
+    setListing(undefined)
+    savedDrawings(account, drawingProject, signal)
+      .then((result) => {
+        if (!signal.aborted) setListing(result)
+      })
+      .catch(() => {
+        if (!signal.aborted)
+          setListing(
+            new Error(
+              'Could not load the saved PDFs. Reopen the revision to try again.'
+            )
+          )
+      })
+    return () => controller.abort()
+  }, [account, drawingProject, draft.jobId])
+
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
 
@@ -295,6 +324,9 @@ export function JobForm({
           }}
         >
           <fieldset className={styles.formFields} disabled={pending}>
+            {drawingProject && isErr(listing) && (
+              <p role="status">{listing.message}</p>
+            )}
             {draft.jobId &&
               parts.map((part, index) => (
                 <section className={styles.stack} key={part.entry}>
@@ -347,6 +379,14 @@ export function JobForm({
                   )}
                   <Drawings
                     part={part}
+                    project={
+                      !part.project.root &&
+                      listing &&
+                      !isErr(listing) &&
+                      listing.id === part.project.id
+                        ? listing
+                        : part.project
+                    }
                     update={(drawings) =>
                       account.revisePart(draft, part, { drawings })
                     }
@@ -640,25 +680,37 @@ function SelectedPart({
   )
 }
 
-function availableDrawings(part: Part) {
-  return part.project.pdfs.filter(
-    (path) =>
-      !part.drawings?.some(
-        (drawing) =>
-          drawing.path === path && drawing.version === part.project.version
-      )
-  )
-}
-
 function Drawings({
   part,
+  project,
   update,
 }: {
   part: Part
+  project: Pick<Part['project'], 'pdfs' | 'version'>
   update: (files: Drawing[]) => void
 }) {
   const drawings = part.drawings ?? []
-  const options = availableDrawings(part)
+  const options = project.pdfs.filter(
+    (path) =>
+      !drawings.some(
+        (drawing) =>
+          drawing.path === path && drawing.version === project.version
+      )
+  )
+  function add(file: Drawing) {
+    const existing = drawings.find((drawing) => drawing.path === file.path)
+    if (!existing) {
+      update([...drawings, file])
+      return
+    }
+    if (
+      window.confirm(
+        `Replace the attached ${file.path} with the version from this project save?`
+      )
+    ) {
+      update(drawings.map((item) => (item === existing ? file : item)))
+    }
+  }
   return (
     <>
       {drawings.map((file) => (
@@ -689,8 +741,13 @@ function Drawings({
           </div>
           {file.pending && (
             <DrawingDecision
-              options={options}
-              version={part.project.version}
+              options={options.filter(
+                (path) =>
+                  !drawings.some(
+                    (other) => other !== file && other.path === path
+                  )
+              )}
+              version={project.version}
               file={file}
               decide={(replacement) =>
                 update(
@@ -706,8 +763,8 @@ function Drawings({
       {options.length > 0 && !drawings.some((file) => file.pending) && (
         <DrawingPicker
           options={options}
-          version={part.project.version}
-          onPick={(file) => update([...drawings, file])}
+          version={project.version}
+          onPick={add}
         />
       )}
     </>

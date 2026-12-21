@@ -72,6 +72,19 @@ function savedProjectDetails(
   }
 }
 
+export async function savedDrawings(
+  account: FactoryAccount,
+  id: string,
+  signal: AbortSignal
+) {
+  const project = await projects.get_project({
+    client: account.clientFor(signal),
+    id,
+  })
+  const saved = savedProjectDetails(project, account.orgId, id, true)
+  return isErr(saved) ? saved : saved.metadata
+}
+
 export async function savedPart(
   client: Client,
   orgId: string | undefined,
