@@ -260,11 +260,17 @@ function Request({
             {state.jobId && (
               <div className={styles.stack}>
                 <span className={styles.status}>Job {state.jobId}</span>
-                <p className="m-0 text-xs text-2">
-                  Saving your project doesn’t update the job. A revision starts
-                  with the versions you last submitted. Use Change part for each
-                  model you want to update, then submit the revision.
-                </p>
+                <div
+                  role="note"
+                  className="min-w-0 rounded-md border border-primary bg-primary/15 p-3 text-sm text-default"
+                >
+                  <strong className="mb-1 block font-semibold">
+                    Saving your project doesn’t update the job.
+                  </strong>
+                  A revision starts with the versions you last submitted. Use{' '}
+                  <strong className="font-semibold">Change part</strong> for
+                  each model you want to update, then submit the revision.
+                </div>
                 {canceling === state ? (
                   <div className={styles.partActions}>
                     <p role="status" className="m-0 w-full">
