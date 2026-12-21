@@ -269,3 +269,17 @@ A visual indication of geometry/source correspondence that leaves the receiving 
 ## Selection bridge
 
 A connection between editor views through which an adapter can explain selections or offer compatible command input. Each view retains its own selection; the adapter determines the meaning of the relationship between them.
+
+## Personal plugins
+
+**Personal plugin:**
+A user-authored extension that contributes features to Design Studio for the user who previews or installs it.
+
+**Plugin installation:**
+A user's retained association with a particular personal plugin and its source or release. An installation can exist while the plugin is inactive.
+
+**Plugin activation:**
+A running instance of a personal plugin. A startup activation preference expresses whether an installation should start when Design Studio opens.
+
+**Plugin permission grant:**
+A user's approval for a preview or installation to perform a particular operation within a defined scope and duration. Installation grants can survive application restarts.
