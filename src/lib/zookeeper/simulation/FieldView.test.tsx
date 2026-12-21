@@ -57,6 +57,8 @@ it('blends an expanded OBJ surface without reloading it or changing the compact 
   const slider = await screen.findByRole('slider', {
     name: 'Wireframe to color',
   })
+  const canvas = screen.getByLabelText(/Surface colors only/)
+  expect(canvas.getAttribute('aria-label')).not.toContain('pin a reading')
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
   const { faces, wire } = renderedField()
   expect(faces.material.opacity).toBe(1)
@@ -67,6 +69,7 @@ it('blends an expanded OBJ surface without reloading it or changing the compact 
   expect(wire.material.opacity).toBe(0.75)
   rerender(<FieldView {...props} onExpand={vi.fn()} />)
   expect(screen.queryByRole('slider')).toBeNull()
+  expect(canvas.getAttribute('aria-label')).toContain('Click to expand')
   expect(faces.material.opacity).toBe(1)
   expect(wire.visible).toBe(false)
   expect(mesh.read).toHaveBeenCalledTimes(1)

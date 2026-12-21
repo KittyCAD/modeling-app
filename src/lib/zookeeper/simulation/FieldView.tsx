@@ -8,6 +8,8 @@ import { type Field, fields } from '@src/lib/zookeeper/simulation/run'
 import { surfaceFor, type Volume } from '@src/lib/zookeeper/simulation/volume'
 import styles from './FieldView.module.css'
 
+const surfaceHint = 'Surface colors only'
+
 function display(n: number) {
   return String(Number(n.toPrecision(4)))
 }
@@ -166,7 +168,11 @@ export default function FieldView({
           aria-label={
             (field ? fields[field].label : 'Volume') +
             ' in 3D. Drag to rotate, scroll to zoom. ' +
-            (onExpand ? 'Click to expand.' : 'Click to pin a reading.')
+            (onExpand
+              ? 'Click to expand.'
+              : value
+                ? 'Click to pin a reading.'
+                : surfaceHint + '.')
           }
         />
         {!visible ? (
@@ -205,7 +211,7 @@ export default function FieldView({
                     display(sample) +
                     ' ' +
                     unit
-                  : 'Surface colors only'}
+                  : surfaceHint}
               </span>
             )}
           </>
