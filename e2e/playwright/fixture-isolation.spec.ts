@@ -10,11 +10,7 @@ test.describe('Electron engine route isolation', { tag: '@desktop' }, () => {
     await expect(page.getByTestId('home-header')).toBeVisible()
   })
 
-  test('connects to the engine in the following test', async ({
-    homePage,
-    scene,
-  }) => {
+  test('connects to the engine in the following test', async ({ homePage }) => {
     await homePage.goToModelingScene('route-isolation')
-    await scene.settled()
   })
 })

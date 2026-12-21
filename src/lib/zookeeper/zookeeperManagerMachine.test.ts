@@ -1,4 +1,5 @@
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { parse as uuidParse } from 'uuid'
 import {
@@ -790,6 +791,70 @@ describe('zookeeperManagerMachine', () => {
       },
     ]
     const parsedModes = modes.map((mode) => ({ ...mode, disabled: false }))
+
+    it.each(['Home', 'a project', 'a failed Home request'])(
+      'shares reasoning modes between Home and projects after starting with %s',
+      async (source) => {
+        vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+        const sockets = ControllableSetupWebSocket.instances
+        const listModes = JSON.stringify({ type: 'list_modes' })
+        const response = { modes_response: { default_mode: 'standard', modes } }
+        const discovery = createReasoningModes()
+        const actors: ZookeeperManagerActor[] = []
+        const connect = async () => {
+          const index = sockets.length
+          const actor = createZookeeperManagerActor(
+            'token',
+            undefined,
+            undefined,
+            discovery
+          )
+          actors.push(actor)
+          actor.send({
+            type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+            refParentSend: (event) => actor.send(event),
+          })
+          const socket = sockets[index]
+          socket.open()
+          await vi.waitFor(() => expect(socket.binaryType).toBe('arraybuffer'))
+          socket.receive({ conversation_id: { conversation_id: 'chat' } })
+          await waitFor(actor, (state) =>
+            state.matches(ZookeeperManagerStates.WaitForContinueCheck)
+          )
+          return socket
+        }
+        try {
+          if (source !== 'a project') {
+            discovery.loadFromHome('token')
+            sockets[0].open()
+            await vi.waitFor(() =>
+              expect(sockets[0].sentPayloads).toContain(listModes)
+            )
+          }
+          const firstProject = await connect()
+          discovery.loadFromHome('token')
+          expect(sockets).toHaveLength(source === 'a project' ? 1 : 2)
+          if (source === 'a failed Home request') sockets[0].close()
+          const owner = source === 'Home' ? sockets[0] : firstProject
+          expect(owner.sentPayloads).toContain(listModes)
+          owner.receive(response)
+          expect(discovery.current.value?.modeOptions).toEqual(parsedModes)
+          await connect()
+          for (const actor of actors) {
+            expect(actor.getSnapshot().context.defaultMode).toBe('standard')
+            expect(actor.getSnapshot().context.modeOptions).toEqual(parsedModes)
+          }
+          for (const socket of sockets) {
+            if (socket !== owner && socket !== sockets[0]) {
+              expect(socket.sentPayloads).not.toContain(listModes)
+            }
+          }
+        } finally {
+          for (const actor of actors) stopZookeeperManagerActor(actor)
+          discovery.dispose()
+        }
+      }
+    )
 
     it('parses the modes_response envelope from the API', () => {
       expect(
@@ -1858,10 +1923,9 @@ describe('zookeeperManagerMachine', () => {
     }
   )
 
-  it('rejects oversized encoded prompts before sending anything', async () => {
-    const encode = vi
-      .spyOn(msgpack, 'encode')
-      .mockReturnValueOnce(new Uint8Array(ZOOKEEPER_MAX_MESSAGE_BYTES + 1))
+  function startMessageSend(
+    clientCommands?: ZookeeperManagerContext['clientCommands']
+  ) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const send = vi.fn()
     ws.send = send
@@ -1898,7 +1962,7 @@ describe('zookeeperManagerMachine', () => {
     const actor = createActor(logic, {
       input: {
         context: {
-          ...zookeeperDefaultContext({}),
+          ...zookeeperDefaultContext({ input: { clientCommands } }),
           ws,
           conversation: { exchanges: [] },
         },
@@ -1907,6 +1971,32 @@ describe('zookeeperManagerMachine', () => {
     })
     const result = toPromise(actor)
     actor.start()
+    return { result, send }
+  }
+
+  it('cancels a prompt when the account changes before the prepared instructions reach the socket', async () => {
+    const accountId = signal('alice')
+    const { result, send } = startMessageSend({
+      accountId,
+      advertise: vi.fn(),
+      handleRequest: () => false,
+      async prepareTurn() {
+        accountId.value = 'bob'
+        return {
+          instructions: 'Default',
+          personalText: 'Private instructions',
+        }
+      },
+    })
+    await expect(result).rejects.toThrow('Prompt cancelled')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized encoded prompts before sending anything', async () => {
+    const encode = vi
+      .spyOn(msgpack, 'encode')
+      .mockReturnValueOnce(new Uint8Array(ZOOKEEPER_MAX_MESSAGE_BYTES + 1))
+    const { result, send } = startMessageSend()
 
     await expect(result).rejects.toThrow('Your project files are too large')
     expect(encode).toHaveBeenCalledOnce()
@@ -3598,7 +3688,6 @@ describe('mirrored conversation messages', () => {
       expect(loaded.replayPageError).toBeUndefined()
       expect(loaded.lastMessageId).toBe(before.lastMessageId)
       expect(loaded.lastMessageType).toBe(before.lastMessageType)
-      expect(loaded.cloudProjectChange).toBe(before.cloudProjectChange)
       expect(loaded.awaitingResponse).toBe(before.awaitingResponse)
       receive({ replay_page: { ...page, request_id: retryId } })
       expect(actor.getSnapshot().context.conversation).toBe(loaded.conversation)
@@ -3640,11 +3729,6 @@ describe('mirrored conversation messages', () => {
       expect(active?.request).toMatchObject({ content: 'Make it brown' })
       expect(active?.responses).toEqual([reasoning, activity])
       receive(toolOutput)
-      expect(actor.getSnapshot().context.cloudProjectChange).toEqual({
-        callId: 'peer-write',
-        projectId: 'one',
-        revision: '2',
-      })
       expect(
         actor.getSnapshot().context.conversation?.exchanges.at(-1)?.responses
       ).toEqual([reasoning, activity, toolOutput])

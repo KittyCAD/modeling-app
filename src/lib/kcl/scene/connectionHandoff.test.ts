@@ -225,7 +225,7 @@ it('expires an unused connection but leaves a reclaimed connection alone', async
 it.each([
   ['video_res_width', '1234', true],
   ['video_res_height', '567', true],
-  ['kcl_version', '3.0', false],
+  ['kcl_version', '3.0', true],
   ['post_effect', 'phosphor', false],
   ['deployment_option', 'other', false],
 ] as const)(

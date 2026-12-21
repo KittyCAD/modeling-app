@@ -1,3 +1,4 @@
+import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
@@ -69,6 +70,7 @@ import {
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
+import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
@@ -98,6 +100,12 @@ import {
   type InputOf,
   type Factory,
 } from 'plankton'
+
+// Safari's Date.parse returns NaN for some timestamp formats.
+function parseTime(value: unknown) {
+  const time = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isNaN(time) ? undefined : time
+}
 
 /** Cloud library entries come from the server; configured legacy disk paths are never opened. */
 export default defineFactory({
@@ -168,8 +176,10 @@ export default defineFactory({
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
       const path = pathname.value
-      if (path?.startsWith(`${PATHS.FILE}/`)) return PATHS.FILE
-      if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
+      if (!path) return
+      // Recent Chats needs the full project list, even when a URL bypasses Home.
+      if (getProjectShellBasePath(path)) return PATHS.PROJECT
+      if (path === PATHS.HOME || path.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })
     let disposed = false
@@ -280,10 +290,7 @@ export default defineFactory({
           ],
           readWriteAccess: project.access?.can_edit ?? true,
           deleteRemoteOnDelete: true,
-          modified:
-            typeof project.updated_at === 'string'
-              ? Date.parse(project.updated_at)
-              : undefined,
+          modified: parseTime(project.updated_at),
         })
       )
     })
@@ -298,6 +305,7 @@ export default defineFactory({
       })
       return {
         ...project,
+        address: { type: 'cloud' as const, projectId: id },
         cloudProjectId: id,
         libraryPath: cloud().root,
         libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
@@ -378,10 +386,7 @@ export default defineFactory({
               )
             if (isErr(code)) return Promise.reject(code)
             const archive = initialProject
-              ? initialProject.files.map((file) => ({
-                  relativePath: file.requestedFileName,
-                  data: file.requestedData,
-                }))
+              ? importedProjectArchive(initialProject)
               : [
                   {
                     relativePath:
@@ -402,6 +407,7 @@ export default defineFactory({
             if (!project.remoteProjectId) return undefined
             const info = await projectInfo(project.remoteProjectId)
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }
@@ -470,6 +476,7 @@ export default defineFactory({
             const info = await projectInfo(created.id)
             invalidateProjectLibraryRealizations()
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }

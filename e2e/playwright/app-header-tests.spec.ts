@@ -65,7 +65,7 @@ test.describe('Electron app header tests', { tag: '@desktop' }, () => {
 
     await test.step('Invalid KCL', async () => {
       await editor.replaceCode('', '(')
-      await scene.settled()
+      await scene.settled({ expectError: true })
       await expect(publishButton).toBeDisabled()
     })
   })

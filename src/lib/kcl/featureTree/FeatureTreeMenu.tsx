@@ -7,17 +7,18 @@ import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 
 export const FeatureTreeMenu = () => {
   const { commands } = useApp()
+  function choose(name: 'parameter.create' | 'Import') {
+    // The Feature Tree has focus. Opening the palette makes the visible
+    // Modeling scene's commands available before the lookup.
+    commands.send({ type: 'Open' })
+    selectCommand(commands, { groupId: 'code', name })
+  }
   return (
-    <HeaderMenu>
+    <HeaderMenu buttonLabel="Feature Tree menu">
       <Menu.Item>
         <button
           type="button"
-          onClick={() =>
-            selectCommand(commands, {
-              groupId: 'code',
-              name: 'parameter.create',
-            })
-          }
+          onClick={() => choose('parameter.create')}
           className="menuButton"
         >
           <span>Create parameter</span>
@@ -26,12 +27,7 @@ export const FeatureTreeMenu = () => {
       <Menu.Item>
         <button
           type="button"
-          onClick={() =>
-            selectCommand(commands, {
-              groupId: 'code',
-              name: 'Import',
-            })
-          }
+          onClick={() => choose('Import')}
           className="menuButton"
         >
           <span>Import from a file</span>

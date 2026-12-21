@@ -14,6 +14,9 @@ vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
   default: () => null,
 }))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry: { optional: () => undefined } }),
+}))
 
 const cloudLibrary = {
   id: 'cloud-personal',
@@ -176,7 +179,7 @@ describe('HomeHeader', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('links a directory library to Local Libraries and back to Home', () => {
+  it('links a directory library to its settings and back to all libraries', () => {
     renderHomeHeader({
       library: {
         id: 'local-library',
@@ -191,7 +194,7 @@ describe('HomeHeader', () => {
       screen.getByRole('link', { name: '/projects/work' })
     ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
     const backLink = screen.getByRole('link', { name: 'All libraries' })
-    expect(backLink).toHaveAttribute('href', '/home')
+    expect(backLink).toHaveAttribute('href', '/home?workspace=home')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     const detailsIcon = screen.getByTestId('project-library-details-icon')
@@ -230,6 +233,7 @@ describe('ProjectLibraryPreviewRow', () => {
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
+    expect(libraryLink).toHaveAttribute('href', '/library/cloud-personal')
     expect(libraryLink.querySelector('svg')).toHaveAttribute(
       'aria-label',
       'cloud'

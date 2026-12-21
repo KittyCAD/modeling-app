@@ -1,3 +1,7 @@
+import { selectCommand } from '@src/lib/commandUtils'
+import type { SourceRange } from '@src/lang/wasm'
+import { selectionFromCodeRanges } from '@src/lib/selections'
+import { isPlaywright } from '@src/lib/isPlaywright'
 import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
 import type {
@@ -42,7 +46,6 @@ const DebugContents = lazy(() =>
     default: DebugContents,
   }))
 )
-import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 
 import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
 
@@ -52,6 +55,38 @@ export function machinePresentation(
 ) {
   const { revealSource } = context
   return {
+    importFile: (path: string) => {
+      // Files owns focus when a user accepts a preview. Resolve Import against
+      // the Modeling view that will receive the new source statement.
+      owner.commandSource.activate()
+      selectCommand(owner.commands.actor, {
+        name: 'Import',
+        groupId: 'code',
+        argDefaultValues: { path },
+      })
+    },
+    selectSource: (ranges: readonly SourceRange[]) => {
+      const { model, actor } = owner
+      const { graphSelections } = selectionFromCodeRanges(
+        ranges.map(([from, to]) => ({ from, to })),
+        model.ast,
+        model.artifactGraph,
+        model.artifactIndex
+      )
+      actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: {
+            graphSelections,
+            otherSelections: model.isShiftDown
+              ? actor.getSnapshot().context.selectionRanges.otherSelections
+              : [],
+          },
+        },
+      })
+    },
+    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>
@@ -112,12 +147,7 @@ export function machinePresentation(
     modelExportActions: owner.modelExportActions,
     offerCommandsInPalette: owner.commandSource.offerInPalette,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
-    attachCommands: (viewport: HTMLElement) =>
-      bindModelingCommandFocus(
-        viewport,
-        owner.commandSource,
-        () => !owner.commands.actor.getSnapshot().matches('Closed')
-      ),
+    attachCommands: owner.attachCommandFocus,
   }
 }
 
@@ -133,6 +163,10 @@ export function machineBehavior(
       if (!owner) return
       return {
         editor: createModelingEditor(owner.model),
+        sketchToolbar: owner.sketchToolbar,
+        sketchTool: () =>
+          owner.modelingSnapshot.peek().context.sketchSolveToolName ??
+          undefined,
         signal: owner.signal,
         selectionRanges: computed(
           () => owner.modelingSnapshot.value.context.selectionRanges

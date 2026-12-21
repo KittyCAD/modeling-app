@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { stepSnapshot } from '@src/lib/step/snapshot'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { encode } from '@msgpack/msgpack'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -43,7 +45,9 @@ async function runtime(
   hooks: Partial<
     Pick<
       Parameters<typeof createKclRuntime>[1],
+      | 'fireModelingCommandFromWasm'
       | 'trackExecution'
+      | 'rejectAllModelingCommands'
       | 'waitForAllModelingCommands'
       | 'sendModelingCommandFromWasm'
     >
@@ -53,6 +57,8 @@ async function runtime(
     engineSessionId: undefined,
     geometryOnly: false,
     startNewSession: vi.fn(async () => {}),
+    executionIsStale: false,
+    rejectAllModelingCommands: vi.fn(),
     trackExecution: () => () => {},
     waitForAllModelingCommands: async () => [],
     fireModelingCommandFromWasm: () => undefined,
@@ -120,6 +126,43 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reports modeling replies during native execution', async () => {
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, createSettings(), requests)
+  const progress = vi.fn()
+  model.events.addEventListener(SceneExecutionEvents.ModelingResponse, progress)
+  await model.execute(snapshot('@settings(kclVersion = 3.0)\nx = 1'))
+  expect(requests.length).toBeGreaterThan(0)
+  expect(progress).toHaveBeenCalledTimes(requests.length)
+})
+
+it('advances the execution revision before reporting a borrowed model’s completion', async () => {
+  const model = await runtime()
+  const lease = model.borrowModel(async () => {})
+  if (lease instanceof Error) throw lease
+  const before = model.executionRevision.peek()
+  const done = vi.fn(() => ({
+    revision: model.executionRevision.peek(),
+    executing: model.executing.peek(),
+  }))
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  try {
+    lease.completed({
+      successful: false,
+      hasErrors: true,
+      isInterrupted: false,
+    })
+    expect(done.mock.results.map(({ value }) => value)).toEqual([
+      {
+        revision: before + 1,
+        executing: false,
+      },
+    ])
+  } finally {
+    lease.release()
+  }
+})
+
 it('reports warnings from a successful execution and clears them after a clean run', async () => {
   const model = await runtime()
   const answer = await model.execute(
@@ -754,4 +797,109 @@ it('releases a borrowed native context once when disposal is requested concurren
   pending.resolve(undefined)
   await Promise.all([first, second])
   expect(freed).toHaveBeenCalledOnce()
+})
+
+it('reports incomplete KCL to Code without replacing the borrowed sketch model', async () => {
+  const model = await runtime()
+  const code = '@settings(kclVersion = 3.0)\nanswer = 42'
+  await model.execute(snapshot(code))
+  const invalidate = vi.fn(async () => {})
+  const lease = model.borrowModel(invalidate)
+  if (lease instanceof Error) throw lease
+  try {
+    const before = model.sources.peek()
+    const incomplete = code + '\nwidth = ('
+    expect(lease.editSketchSource(incomplete)).toBe('defer')
+    await expect(model.execute(snapshot(incomplete))).rejects.toMatchObject({
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({ severity: 'error' }),
+      ]),
+    })
+    expect(model.sources.peek()).toBe(before)
+    expect(model.state.peek().variables.answer).toMatchObject({ value: 42 })
+    expect(invalidate).not.toHaveBeenCalled()
+    const fixed = incomplete + '2)'
+    expect(lease.editSketchSource(fixed)).toBeUndefined()
+    await model.execute(snapshot(fixed))
+    expect(invalidate).not.toHaveBeenCalled()
+  } finally {
+    lease.release()
+  }
+})
+
+it('interrupts an active run once and clears its executing state after native cleanup', async () => {
+  const pending = Promise.withResolvers<Uint8Array>()
+  const sent = Promise.withResolvers<undefined>()
+  const reject = vi.fn(() =>
+    pending.reject(new DOMException('Superseded', 'AbortError'))
+  )
+  const model = await runtime(wasm, createSettings(), [], {
+    sendModelingCommandFromWasm: async () => {
+      sent.resolve(undefined)
+      return pending.promise
+    },
+    rejectAllModelingCommands: reject,
+  })
+  model.interrupt()
+  expect(reject).not.toHaveBeenCalled()
+  const run = model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 1'))
+  await sent.promise
+  model.interrupt()
+  model.interrupt()
+  await expect(run).rejects.toMatchObject({ kind: 'execution_interrupted' })
+  expect(reject).toHaveBeenCalledOnce()
+  expect(model.executing.peek()).toBe(false)
+  expect(model.logs.peek()).toEqual([])
+})
+
+it('executes the STEP preview through native import with a nonempty artifact graph', async ({
+  onTestFinished,
+}) => {
+  const requests: EngineCommand[] = []
+  // Native imports wait for a response with a browser timer. Vitest runs in Node.
+  const schedule = globalThis.setTimeout
+  const timers = new Set<number>()
+  vi.stubGlobal('setTimeout', (fn: () => void, ms: number) => {
+    const id = Number(schedule(fn, ms))
+    timers.add(id)
+    return id
+  })
+  onTestFinished(() => {
+    for (const id of timers) clearTimeout(id)
+    vi.unstubAllGlobals()
+  })
+  vi.stubGlobal('WorkerGlobalScope', {
+    [Symbol.hasInstance]: (value: unknown) => value === globalThis,
+  })
+  const model = await runtime(wasm, createSettings(), requests, {
+    fireModelingCommandFromWasm(id, _range, json, _ranges, respond) {
+      const request = JSON.parse(json)
+      requests.push(request)
+      if (request.cmd?.type === 'import_files') {
+        const reply = encode({
+          success: true,
+          request_id: id,
+          resp: {
+            type: 'modeling',
+            data: {
+              modeling_response: {
+                type: 'import_files',
+                data: { object_id: id },
+              },
+            },
+          },
+        })
+        queueMicrotask(() => void respond?.(reply))
+      }
+      return undefined
+    },
+  })
+  const bytes = await readFile('rust/kcl-lib/tests/inputs/cube.step')
+  const result = await model.execute(stepSnapshot(new Uint8Array(bytes)))
+  expect(requests).toContainEqual(
+    expect.objectContaining({
+      cmd: expect.objectContaining({ type: 'import_files' }),
+    })
+  )
+  expect(result.artifactGraph.size).toBeGreaterThan(0)
 })

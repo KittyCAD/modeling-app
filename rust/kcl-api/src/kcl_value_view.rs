@@ -97,6 +97,12 @@ pub enum KclValueView {
     Solid {
         value: Box<SolidView>,
     },
+    Part {
+        value: Box<PartView>,
+    },
+    PartInstance {
+        value: Box<PartInstanceView>,
+    },
     Helix {
         value: Box<HelixView>,
     },
@@ -550,6 +556,22 @@ pub struct SolidView {
     pub edge_cuts: Vec<EdgeCutView>,
     pub units: UnitLength,
     pub sectional: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export, rename = "PartView")]
+#[serde(rename_all = "camelCase")]
+pub struct PartView {
+    pub id: uuid::Uuid,
+    pub solid: SolidView,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export, rename = "PartInstanceView")]
+#[serde(rename_all = "camelCase")]
+pub struct PartInstanceView {
+    pub part_id: uuid::Uuid,
+    pub instance_id: uuid::Uuid,
 }
 
 #[cfg(test)]

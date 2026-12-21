@@ -1,21 +1,21 @@
 import { signal } from '@preact/signals-core'
 import { factory } from 'plankton'
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import {
   editorsService,
-  type EditorViewInstance,
+  type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { observeService } from '@src/registry/inputs'
 
 /** Remember Modeling pane interactions after focus moves into a menu or another editor. */
 export function createModelingPaneTarget(
-  projectViews: () => readonly EditorViewInstance[],
-  isModeling: (view: EditorViewInstance) => boolean
+  projectViews: () => readonly EditorAreaGroup[],
+  isModeling: (view: EditorAreaGroup) => boolean
 ) {
-  const recent = signal<EditorViewInstance[]>([])
+  const recent = signal<EditorAreaGroup[]>([])
   function remember(target: EventTarget | null) {
     const views = projectViews()
-    const view = editorViewForTarget(views, target)
+    const view = areaGroupForTarget(views, target)
     if (!view || !isModeling(view) || recent.peek()[0] === view) return
     recent.value = [
       view,
@@ -40,7 +40,7 @@ export function createModelingPaneTarget(
     },
     projectViews,
     modelingViews: () => projectViews().filter(isModeling),
-    preferred(eligible: readonly EditorViewInstance[]) {
+    preferred(eligible: readonly EditorAreaGroup[]) {
       const modeling = eligible.filter(isModeling)
       const candidates = modeling.length ? modeling : eligible
       return (
@@ -48,7 +48,7 @@ export function createModelingPaneTarget(
         (candidates.length === 1 ? candidates[0] : undefined)
       )
     },
-    forget(view: EditorViewInstance) {
+    forget(view: EditorAreaGroup) {
       recent.value = recent.peek().filter((other) => other !== view)
     },
   }
@@ -58,9 +58,9 @@ export const modelingPaneTarget = factory({
   dependencies: { editors: observeService(editorsService) },
   create: ({ editors }) => {
     const target = createModelingPaneTarget(
-      () => editors.current.value?.viewsForProject() ?? [],
+      () => editors.current.value?.areaGroupsForProject() ?? [],
       (view) =>
-        editors.current.value?.viewState(view).value.selected?.id ===
+        editors.current.value?.areaState(view).value.selected?.id ===
         'kcl.modeling'
     )
     return { start: target.start, exports: target }

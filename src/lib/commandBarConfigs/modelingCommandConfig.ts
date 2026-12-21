@@ -475,6 +475,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             case 'fbx':
             case 'iges':
             case 'rhino':
+            case 'iges':
             default:
               return []
           }

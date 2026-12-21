@@ -46,7 +46,7 @@ function sourceSelection(ranges: readonly SourceRange[]) {
     CorrespondenceExecution,
     { module: number; groups: ArtifactCorrespondence[][] }
   >()
-  return (execution: CorrespondenceExecution, module: number) => {
+  const lookup = (execution: CorrespondenceExecution, module: number) => {
     const previous = matches.get(execution)
     if (previous?.module === module) return previous.groups
     const query = queryFor(execution)
@@ -54,6 +54,7 @@ function sourceSelection(ranges: readonly SourceRange[]) {
     matches.set(execution, { module, groups })
     return groups
   }
+  return { ranges, lookup }
 }
 
 /**
@@ -138,7 +139,7 @@ export function createCorrespondenceBridge(routing: {
         if (model.interacting.value) continue
         const selection = code.selection.value
         if (!selection) continue
-        for (const group of selection(run, module))
+        for (const group of selection.lookup(run, module))
           for (const item of group) {
             const key = entityReferenceKey(item.entity)
             if (key) entities.set(key, item.entity)
@@ -241,11 +242,16 @@ export function createCorrespondenceBridge(routing: {
     if (!destination) return
     const run = destination.execution.peek()
     const argument = destination.pickingArgument.peek()
-    if (!run || !argument) return
+    if (!run) return
     const module = sourceModule(code, run)
     if (module === undefined) return
+    if (!argument) {
+      if (module === 0 && !destination.interacting.peek())
+        destination.selectSource?.(selection.ranges)
+      return
+    }
     const candidates = resolvePickingCandidates(
-      selection(run, module),
+      selection.lookup(run, module),
       argument.accepts,
       argument.multiple
     )

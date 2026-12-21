@@ -4,6 +4,7 @@ pub mod anchors;
 pub mod appearance;
 pub mod args;
 pub mod array;
+pub mod assembly;
 pub mod assert;
 pub mod axis_or_reference;
 pub mod chamfer;
@@ -933,6 +934,14 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::anchors::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::anchors::edgeDirection"),
         ),
+        ("assembly", "part") => (
+            |e, a| Box::pin(crate::std::assembly::create_part(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::assembly::part"),
+        ),
+        ("assembly::lang", "partInstance") => (
+            |e, a| Box::pin(crate::std::assembly::lang::create_part_instance(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::assembly::lang::partInstance"),
+        ),
         (module, fn_name) => {
             return Err(KclError::internal(format!(
                 "No implementation found for {module}::{fn_name}, this is not a recognized KCL standard library function"
@@ -969,6 +978,11 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("anchors", "AnchorOrientation") => (
             PrimitiveType::AnchorOrientation,
             StdFnProps::default("std::anchors::AnchorOrientation"),
+        ),
+        ("assembly", "Part") => (PrimitiveType::Part, StdFnProps::default("std::assembly::Part")),
+        ("assembly::lang", "PartInstance") => (
+            PrimitiveType::PartInstance,
+            StdFnProps::default("std::assembly::lang::PartInstance"),
         ),
         _ => unreachable!(),
     }

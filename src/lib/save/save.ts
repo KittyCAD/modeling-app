@@ -1,3 +1,4 @@
+import { commitsDocument } from '@src/lib/save/committed'
 import { Text } from '@codemirror/state'
 import { batch, computed, signal } from '@preact/signals-core'
 import type {
@@ -86,7 +87,7 @@ export function createEditorSave(
         )
       const mutation = saves.get(src)?.mutation
       if (mutation) return mutation.then(() => service.save(editor))
-      const document: Text = editor.state.doc
+      const document = entry.document.peek()
       const saved = {
         editor,
         src,
@@ -196,7 +197,7 @@ export function createEditorSave(
       entry.document.value = editor.state.doc
       onDispose(
         editor.subscribe((update) => {
-          if (update.docChanged) entry.document.value = update.state.doc
+          if (commitsDocument(update)) entry.document.value = update.state.doc
         })
       )
       onDispose(() => {

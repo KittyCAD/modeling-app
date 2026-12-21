@@ -5,7 +5,7 @@ import {
 } from '@src/lib/routePaths'
 import { expect, it } from 'vitest'
 
-it.each(['/file/model.kcl', '/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
+it.each(['/local/model.kcl', '/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
   'keeps project options while opening and closing dialogs under %s',
   (base) => {
     const settings = buildDialogUrl(

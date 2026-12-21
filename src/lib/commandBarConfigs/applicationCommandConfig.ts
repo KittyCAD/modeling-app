@@ -1,6 +1,6 @@
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
@@ -310,7 +310,7 @@ export function createApplicationCommands({
 
             void app.registry
               .required(routerService)
-              .navigate(getFileRoute(project.default_file))
+              .navigate(projectRoute(project.address))
           })
           .catch((error: unknown) => {
             trap(

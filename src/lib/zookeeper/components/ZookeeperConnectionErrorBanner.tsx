@@ -31,13 +31,16 @@ type BillingRecoveryContent = {
 const BILLING_URL = withSiteBaseURL('/account/billing')
 const SUPPORT_URL = 'https://community.zoo.dev/'
 
+export const OUT_OF_CREDITS_BILLING_GUIDANCE =
+  'Open Billing to see the options available for your account.'
+
 const BILLING_RECOVERY_CONTENT: Record<
   MlCopilotAccessDeniedCode,
   BillingRecoveryContent
 > = {
   pay_as_you_go_disabled: {
     title: "You're out of Zookeeper credits.",
-    description: 'Enable pay as you go or upgrade your plan to continue.',
+    description: OUT_OF_CREDITS_BILLING_GUIDANCE,
     actionLabel: 'Manage billing',
     actionUrl: BILLING_URL,
   },

@@ -52,6 +52,11 @@ export interface ToolbarViewDropdown {
   defaultVisibleItemIds?: string[]
 }
 export type ToolbarViewEntry = ToolbarViewItem | ToolbarViewDropdown | 'break'
+export interface ToolbarExpansion {
+  expanded: boolean
+  toggle: () => void
+}
+
 function isToolbarViewDropdown(
   item: ToolbarViewItem | ToolbarViewDropdown
 ): item is ToolbarViewDropdown {
@@ -60,6 +65,7 @@ function isToolbarViewDropdown(
 
 export function ToolbarView({
   items: currentModeItems,
+  expansion,
   mode,
   platform,
   disabled = false,
@@ -68,6 +74,7 @@ export function ToolbarView({
   children,
 }: {
   items: readonly ToolbarViewEntry[]
+  expansion?: ToolbarExpansion
   mode: string
   platform: Platform
   disabled?: boolean
@@ -151,7 +158,7 @@ export function ToolbarView({
     >
       <ul
         ref={toolbarButtonsRef}
-        className={`has-[[aria-expanded=true]]:!pointer-events-none m-0 py-1 rounded-l-sm flex flex-wrap gap-1.5 items-center ${
+        className={`has-[[data-headlessui-state][aria-expanded=true]]:!pointer-events-none m-0 py-1 rounded-l-sm flex flex-wrap gap-1.5 items-center ${
           disabled ? 'pointer-events-none' : ''
         }`}
       >
@@ -425,6 +432,7 @@ export function ToolbarView({
                 }
                 name={itemConfig.title}
                 aria-label={itemConfig.title}
+                tabIndex={expansion ? 0 : undefined}
                 // aria-description is still in ARIA 1.3 draft.
 
                 aria-description={itemConfig.description}
@@ -458,6 +466,18 @@ export function ToolbarView({
             </div>
           )
         })}
+        {expansion && (
+          <ActionButton
+            Element="button"
+            type="button"
+            tabIndex={0}
+            className={`h-7 px-2 ${buttonBorderClassName} ${buttonBgClassName}`}
+            aria-expanded={expansion.expanded}
+            onClick={expansion.toggle}
+          >
+            {expansion.expanded ? 'Less' : 'More'}
+          </ActionButton>
+        )}
       </ul>
       <div className="flex flex-col items-center absolute top-full left-1/2 -translate-x-1/2">
         {children}

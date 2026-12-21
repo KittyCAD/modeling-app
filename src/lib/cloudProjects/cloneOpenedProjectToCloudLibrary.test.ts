@@ -41,8 +41,9 @@ function setup() {
     actions: {
       getDuplicateToLibraryTargets: () => [cloudTarget],
       duplicateToLibrary: vi.fn(async () => ({
-        defaultFile: '/cloud/example/main.kcl',
-        localProjectPath: '/cloud/example',
+        address: { type: 'cloud' as const, projectId: 'example' },
+        defaultFile: '/memory/working-copy/main.kcl',
+        localProjectPath: '/memory/working-copy',
       })),
       canRename: () => true,
       rename: vi.fn(async () => {}),
@@ -58,8 +59,8 @@ test('clones and opens a cloud copy without retitling the source', async () => {
   const dependencies = setup()
   await expect(cloneOpenedProjectToCloudLibrary(dependencies)).resolves.toEqual(
     {
-      defaultFile: '/cloud/example/main.kcl',
-      projectPath: '/cloud/example',
+      defaultFile: '/memory/working-copy/main.kcl',
+      projectPath: '/memory/working-copy',
     }
   )
   expect(dependencies.actions.duplicateToLibrary).toHaveBeenCalledWith(
@@ -69,9 +70,7 @@ test('clones and opens a cloud copy without retitling the source', async () => {
   )
   expect(dependencies.actions.rename).not.toHaveBeenCalled()
   expect(source.title).toBe('Original example')
-  expect(dependencies.navigate).toHaveBeenCalledWith(
-    '/file/%2Fcloud%2Fexample%2Fmain.kcl'
-  )
+  expect(dependencies.navigate).toHaveBeenCalledWith('/project/example')
   expect(dependencies.actions.duplicateToLibrary).toHaveBeenCalledBefore(
     dependencies.navigate
   )

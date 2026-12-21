@@ -8,6 +8,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Loading from '@src/components/Loading'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
+import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
@@ -64,6 +65,17 @@ export const CommandBar = () => {
   } = commandBarState
   const isPaletteVisible =
     isCommandBarOpen && !isModelingDialogCommand(selectedCommand)
+  const anchor = selectedCommand?.commandBarAnchor
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
+  useCommandPanel(anchor, panel, 'dialog')
+  useEffect(() => {
+    if (!anchor || !isPaletteVisible) return
+    const input = anchor.current?.querySelector('textarea')
+    return () => {
+      if (document.activeElement === document.body)
+        input?.focus({ preventScroll: true })
+    }
+  }, [anchor, isPaletteVisible])
   const wasPaletteVisible = useRef(isPaletteVisible)
   useEffect(() => {
     const didClose = wasPaletteVisible.current && !isCommandBarOpen
@@ -191,10 +203,11 @@ export const CommandBar = () => {
       data-testid="command-bar-wrapper"
     >
       <WrapperComponent.Panel
+        ref={anchor ? setPanel : undefined}
         // The command actor owns visibility, not Popover's toggle state.
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
         className={`relative z-50 pointer-events-auto w-full ${
-          showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
+          anchor ? '' : showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
         } pt-2 mx-auto border rounded rounded-tl-none shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
         as="div"
         data-testid="command-bar"
@@ -233,10 +246,12 @@ export const CommandBar = () => {
               interactions.commandPaletteClose.budgetMs
             }
             onClick={() => cmd.send({ type: 'Close' })}
-            className="group m-0 p-0 border-none bg-transparent hover:bg-transparent"
+            aria-label="Cancel command"
+            className="group m-0 flex h-7 w-7 items-center justify-center border-none bg-transparent p-0 hover:bg-transparent"
           >
             <CustomIcon
               name="close"
+              aria-hidden="true"
               className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:bg-destroy-20 dark:group-hover:bg-destroy-70"
             />
             <Tooltip position="bottom">

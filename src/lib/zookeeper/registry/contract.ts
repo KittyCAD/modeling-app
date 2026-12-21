@@ -1,7 +1,20 @@
+import type { ReadonlySignal } from '@preact/signals-core'
+import type {
+  ApplicationAutomation,
+  ClientCommandDefinition,
+  ClientCommandError,
+  ClientCommandTransport,
+} from '@src/lib/zookeeper/clientCommands'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
-import { contract, service } from 'plankton'
+import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
+import { contract, Facet, service } from 'plankton'
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
@@ -19,6 +32,12 @@ export interface PreparingQuickPrompt {
 }
 
 export interface ZookeeperHomeService {
+  readonly reasoningModes?: ReadonlySignal<ReasoningModes | undefined>
+  readonly history?: {
+    hasMore: ReadonlySignal<boolean>
+    loading: ReadonlySignal<boolean>
+    loadMore(): Promise<Error | undefined>
+  }
   watchProject: (path: string) => () => void
   conversationsFor(
     project: HomeProjectEntry
@@ -31,7 +50,7 @@ export interface ZookeeperHomeService {
   runConversationAction(
     project: HomeProjectEntry,
     conversationId: string,
-    editor: ZookeeperSessionEditor,
+    getEditor: () => ZookeeperSessionEditor,
     action: ConversationAction
   ): Promise<Error | undefined>
   selectConversation(projectPath: string, conversationId?: string): void
@@ -44,6 +63,73 @@ export const zookeeperHomeContract = contract({
 
 export const { zookeeperHomeService } = zookeeperHomeContract
 
+export const projectConnectionsService = service<
+  ReturnType<typeof createProjectConnections>
+>('zookeeper.projectConnections')
+
+export interface HomePrompt {
+  projectPath: string
+  text: string
+  mode?: string
+  attachments: File[]
+  composerTop?: number
+}
+
 export const zookeeperQuickPromptService = service<{
-  openWithPrompt: (file: string, prompt: string) => Promise<void>
+  /** Bound to the displayed project conversation. Never navigates to another tab. */
+  forProject(opening: OpenProjectSession):
+    | {
+        readonly visible: boolean
+        reveal(): Error | undefined
+        ask(prompt: string): Error | undefined
+      }
+    | undefined
+  openOnHome: (
+    destination: { href: string; state: object },
+    prompt: HomePrompt
+  ) => Promise<boolean>
+  openWithPrompt: (
+    projectPath: string,
+    prompt: string,
+    address: ProjectAddress
+  ) => Promise<void>
+  attach: (
+    controller: ZookeeperSessionController,
+    opening?: OpenProjectSession,
+    activePath?: () => string | undefined
+  ) => () => void
 }>('zookeeper.quickPrompt')
+
+export interface ProjectClientCommands {
+  connect: (context: {
+    automation?: ApplicationAutomation
+    opening: OpenProjectSession
+    activeGroup: () => EditorAreaGroup | undefined
+    isCurrent: () => boolean
+    getApiToken: () => string
+    confirm: (message: string) => boolean
+  }) => ClientCommandTransport
+}
+
+export const projectClientCommandsService = service<ProjectClientCommands>(
+  'zookeeper.projectClientCommands'
+)
+
+/** Lookups can return reference data during editing. Only Zookeeper may
+ * present the result, after checking the active turn and user permissions. */
+type AreaLookup = {
+  command: ClientCommandDefinition
+  instructions: string
+  lookup: (args: Record<string, unknown>) => Promise<
+    | ClientCommandError
+    | {
+        result: Record<string, unknown>
+        display: { area_id: string; action: string; value: string }
+      }
+  >
+}
+
+export const areaLookupsFacet = new Facet<AreaLookup, readonly AreaLookup[]>(
+  'zookeeper.areaLookups',
+  (lookups) => lookups
+)

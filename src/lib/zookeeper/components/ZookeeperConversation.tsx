@@ -1,3 +1,4 @@
+import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
@@ -17,9 +18,23 @@ import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
+import {
+  ComposerCompletions,
+  useComposerCompletions,
+} from '@src/lib/zookeeper/components/ComposerCompletions'
+import {
+  ComposerDictation,
+  finishDictation,
+} from '@src/lib/zookeeper/components/ComposerDictation'
+import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
+import styles from './Composer.module.css'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -39,7 +54,9 @@ import {
   activateZoodleRuntimeExtension,
   deactivateZoodleRuntimeExtension,
 } from '@src/registry/extensions/engineScene/zoodleRuntimeExtension'
-import type { ChangeEvent, ReactNode } from 'react'
+import type { ChangeEvent, ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import {
   useCallback,
   useEffect,
@@ -49,11 +66,22 @@ import {
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
+const homeSlideDuration = 320
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
 export interface ZookeeperConversationProps {
+  draftKey?: string
+  composer?: {
+    autoFocus: boolean
+    onCommand?: () => void
+    onNewChat?: () => void
+    home?: boolean
+    existingChat?: boolean
+    projectPicker?: ReactNode
+    homeMode?: MlCopilotModeId
+  }
   isLoading: boolean
   conversation?: Conversation
   contexts: ZookeeperManagerPromptContext[]
@@ -124,6 +152,7 @@ const getFirstSelectableMode = (
   modeOptions?.find((option) => !option.disabled)
 
 export interface MlCopilotModesProps {
+  anchor?: RefObject<HTMLElement | null>
   onClick: (mode: MlCopilotModeId) => void
   children: ReactNode
   current?: MlCopilotModeId
@@ -131,72 +160,88 @@ export interface MlCopilotModesProps {
 }
 
 const MlCopilotModes = (props: MlCopilotModesProps) => {
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
+  useCommandPanel(props.anchor, panel, 'effort')
+  const options = (
+    <Popover.Panel
+      ref={props.anchor ? setPanel : undefined}
+      className={`flex flex-col rounded-lg border b-4 bg-default p-1 text-xs text-default shadow-lg dark:bg-chalkboard-80 ${props.anchor ? 'fixed z-50 max-w-[18rem]' : 'absolute bottom-full left-0 z-20 mb-1 w-72'}`}
+    >
+      {({ close }) => (
+        <>
+          <div className="px-2 py-1.5 text-xs font-medium text-2">
+            Reasoning effort
+          </div>
+          {props.modeOptions.map((mode) => (
+            <button
+              type="button"
+              key={mode.id}
+              aria-pressed={props.current === mode.id}
+              disabled={mode.disabled}
+              onClick={() => {
+                if (mode.disabled) return
+                close()
+                props.onClick(mode.id)
+              }}
+              className="m-0 flex w-full shrink-0 items-start gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left enabled:hover:bg-3 disabled:cursor-not-allowed disabled:opacity-60"
+              data-testid={`ml-copilot-effort-button-${mode.id}`}
+            >
+              <CustomIcon
+                name={mode.icon}
+                aria-hidden
+                className="mt-0.5 h-4 w-4 shrink-0 text-2"
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[13px] font-medium leading-5">
+                  {mode.label}
+                </span>
+                <span className="text-xs leading-4 text-2">
+                  {mode.description}
+                </span>
+                {mode.disabled && (
+                  <span className="text-primary text-[11px] leading-tight">
+                    Upgrade your plan to use this mode.
+                  </span>
+                )}
+              </span>
+              {props.current === mode.id && (
+                <CustomIcon
+                  name="checkmark"
+                  aria-hidden
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                />
+              )}
+            </button>
+          ))}
+        </>
+      )}
+    </Popover.Panel>
+  )
   return (
-    <>
-      <Popover className="relative min-w-0 max-w-full">
-        <Popover.Button
-          data-testid="ml-copilot-efforts-button"
-          className="h-7 max-w-full min-w-0 bg-default flex flex-row items-center gap-1 m-0 pl-1 pr-1.5 rounded-sm"
-        >
-          {props.children}
-          <CustomIcon
-            name="caretUp"
-            className="w-5 h-5 flex-none ui-open:rotate-180"
-          />
-        </Popover.Button>
+    <Popover className="relative min-w-0 max-w-full">
+      <Popover.Button
+        data-testid="ml-copilot-efforts-button"
+        aria-label={props.anchor ? 'Reasoning effort' : undefined}
+        className={`m-0 flex h-7 min-w-0 max-w-full items-center gap-1 ${props.anchor ? 'rounded-md border-0 bg-transparent px-1.5 text-xs font-medium text-2 hover:bg-3 hover:text-default ui-open:bg-3 ui-open:text-default' : 'rounded-sm bg-default pl-1 pr-1.5'}`}
+      >
+        {props.children}
+        <CustomIcon
+          name={props.anchor ? 'caretDown' : 'caretUp'}
+          aria-hidden
+          className={`flex-none ui-open:rotate-180 ${props.anchor ? 'h-4 w-4' : 'h-5 w-5'}`}
+        />
+      </Popover.Button>
 
-        <Popover.Panel className="absolute bottom-full left-0 z-20 flex flex-col gap-2 bg-default mb-1 p-2 border border-chalkboard-70 text-xs rounded-md min-w-[240px]">
-          {({ close }) => (
-            <>
-              {props.modeOptions.map((mode) => (
-                <button
-                  type="button"
-                  key={mode.id}
-                  disabled={mode.disabled}
-                  onClick={() => {
-                    if (mode.disabled) return
-                    close()
-                    props.onClick(mode.id)
-                  }}
-                  className={`flex w-full flex-row items-start gap-2 p-2 pr-4 rounded-md border text-left ${
-                    props.current === mode.id ? 'border-primary' : ''
-                  } ${
-                    mode.disabled
-                      ? 'cursor-not-allowed opacity-60'
-                      : 'cursor-pointer hover:bg-2'
-                  }`}
-                  data-testid={`ml-copilot-effort-button-${mode.id}`}
-                >
-                  <CustomIcon
-                    name={mode.icon}
-                    className="w-5 h-5 shrink-0 mt-0.5"
-                  />
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="font-medium">{mode.label}</span>
-                    <span className="text-chalkboard-70 text-[11px] leading-tight">
-                      {mode.description}
-                    </span>
-                    {mode.disabled && (
-                      <span className="text-primary text-[11px] leading-tight">
-                        Upgrade your plan to use this mode.
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </>
-          )}
-        </Popover.Panel>
-      </Popover>
-    </>
+      {props.anchor ? createPortal(options, document.body) : options}
+    </Popover>
   )
 }
 
 export interface ZookeeperExtraInputsProps {
+  hideReasoning?: boolean
   context?: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
   mode?: MlCopilotModeId
   onSetMode: (mode: MlCopilotModeId) => void
-  onAttachFiles: () => void
   onCaptureScreenshot: () => void
   onAnnotateScreenshot: () => void
   attachmentsDisabled?: boolean
@@ -217,29 +262,21 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
         {props.context && (
           <MlCopilotSelectionsContext selections={props.context} />
         )}
-        {SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN && currentMode && (
-          <MlCopilotModes
-            onClick={props.onSetMode}
-            current={props.mode}
-            modeOptions={modeOptions}
-          >
-            <CustomIcon name={currentMode.icon} className="w-5 h-5 flex-none" />
-            <span className="min-w-0 truncate">{currentMode.label}</span>
-          </MlCopilotModes>
-        )}
-        <button
-          type="button"
-          data-testid="ml-ephant-attachments-button"
-          onClick={props.onAttachFiles}
-          disabled={props.attachmentsDisabled}
-          className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
-          aria-label="Attach files"
-        >
-          <CustomIcon name="paperclip" className="w-5 h-5" />
-          <Tooltip position="top" hoverOnly={true}>
-            <span>Attach files</span>
-          </Tooltip>
-        </button>
+        {!props.hideReasoning &&
+          SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN &&
+          currentMode && (
+            <MlCopilotModes
+              onClick={props.onSetMode}
+              current={props.mode}
+              modeOptions={modeOptions}
+            >
+              <CustomIcon
+                name={currentMode.icon}
+                className="w-5 h-5 flex-none"
+              />
+              <span className="min-w-0 truncate">{currentMode.label}</span>
+            </MlCopilotModes>
+          )}
         <button
           type="button"
           data-testid="ml-ephant-screenshot-button"
@@ -346,8 +383,18 @@ function ZookeeperSelectionBadge({
 }
 
 interface ZookeeperConversationInputProps {
+  composerBoxRef?: RefObject<HTMLDivElement | null>
+  commandPending?: boolean
+  draftKey?: string
+  composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
-  onProcess: ZookeeperConversationProps['onProcess']
+  onProcess:
+    | ZookeeperConversationProps['onProcess']
+    | ((
+        value: string,
+        mode: MlCopilotModeId | undefined,
+        files: File[]
+      ) => Promise<boolean>)
   onCancel: ZookeeperConversationProps['onCancel']
   onMigrateKcl?: ZookeeperConversationProps['onMigrateKcl']
   onRestoreMigration?: () => void
@@ -365,21 +412,82 @@ interface ZookeeperConversationInputProps {
   modeScopeKey?: string
 }
 
+// Updating the parent during resize delivery can trigger another layout while
+// Home is handing the composer off to the project. Apply the latest height
+// on the next frame and discard pending writes when the composer unmounts.
+function observeComposerHeight(
+  frame: HTMLElement,
+  content: Element,
+  property: string
+) {
+  let pending: number | undefined
+  const observer = new ResizeObserver(([entry]) => {
+    const height = entry.borderBoxSize[0]?.blockSize
+    if (pending !== undefined) cancelAnimationFrame(pending)
+    if (!height) return
+    pending = requestAnimationFrame(() => {
+      pending = undefined
+      frame.style.setProperty(property, `${height}px`)
+    })
+  })
+  observer.observe(content, { box: 'border-box' })
+  return () => {
+    observer.disconnect()
+    if (pending !== undefined) cancelAnimationFrame(pending)
+  }
+}
+
+function observePromptHeight(frame: HTMLDivElement | null) {
+  const field = frame?.querySelector('textarea')
+  if (!frame || !field || typeof ResizeObserver === 'undefined') return
+  return observeComposerHeight(frame, field, '--prompt-height')
+}
+
+function observeAttachmentHeight(tray: HTMLDivElement | null) {
+  const previews = tray?.firstElementChild
+  if (!tray || !previews || typeof ResizeObserver === 'undefined') return
+  tray.style.setProperty(
+    '--attachment-height',
+    `${previews.getBoundingClientRect().height}px`
+  )
+  return observeComposerHeight(tray, previews, '--attachment-height')
+}
+
 export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
-  const { registry } = useApp()
+  const { registry, commands } = useApp()
+  const localComposerBox = useRef<HTMLDivElement>(null)
+  const composerBox = props.composerBoxRef ?? localComposerBox
   const refDiv = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [value, setValue] = useState<string>('')
+  const { draft, text: value, attachments } = useComposerDraft(props.draftKey)
+  const setValue = draft.setText
+  const setAttachments = draft.setAttachments
+  const [dictating, setDictating] = useState(false)
+  const autoFocus = props.composer?.autoFocus
+  useEffect(() => {
+    if (autoFocus) refDiv.current?.focus()
+  }, [autoFocus])
   const [mode, setMode] = useState<MlCopilotModeId | undefined>(
     props.initialMlCopilotMode
   )
   const userHasPickedMode = useRef(false)
   const lastModeScopeKey = useRef(props.modeScopeKey)
-  const [attachments, setAttachments] = useState<
-    { file: File; isPastedText: boolean }[]
-  >([])
+  const completions = useComposerCompletions(
+    registry,
+    props.composer ? commands : undefined,
+    !!props.composer &&
+      !props.commandPending &&
+      !dictating &&
+      !attachments.length,
+    value,
+    composerBox,
+    props.composer?.onCommand,
+    () => setValue((current) => (current === value ? '' : current))
+  )
+  const commandLocked =
+    completions.commandOpen || completions.executing || props.commandPending
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
   const captureZoodleImage = useRef<CaptureZoodleImage>(null)
@@ -402,7 +510,15 @@ export const ZookeeperConversationInput = (
   }, [stopZoodleRuntimeExtension])
 
   // Without this the cursor ends up at the start of the text
-  useEffect(() => setValue(props.defaultPrompt || ''), [props.defaultPrompt])
+  const initializedPrompt = useRef<string>(undefined)
+  useEffect(() => {
+    if (
+      props.defaultPrompt &&
+      initializedPrompt.current !== props.defaultPrompt
+    )
+      setValue(props.defaultPrompt)
+    initializedPrompt.current = props.defaultPrompt
+  }, [props.defaultPrompt, setValue])
 
   // A user pick is local to the current project/chat scope. When that scope
   // changes, resume following the resolved setting/server default.
@@ -438,6 +554,26 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
+  useLayoutEffect(() => {
+    const cursor = draft.cursor()
+    if (cursor !== undefined) refDiv.current?.setSelectionRange(cursor, cursor)
+  }, [draft, value])
+  const sending = useRef(false)
+  const onClick = () => {
+    if (props.disabled || commandLocked || sending.current) return
+    const final = finishDictation(draft)
+    if (final) {
+      sending.current = true
+      void final
+        .then((success) => {
+          sending.current = false
+          if (success) submit(draft.text())
+        })
+        .catch(reportRejection)
+      return
+    }
+    submit(completions.visiblePrompt)
+  }
   const captureZoodleAttachment = (requireMarkup: boolean) => {
     try {
       const image = captureZoodleImage.current?.(requireMarkup)
@@ -451,9 +587,7 @@ export const ZookeeperConversationInput = (
     }
   }
 
-  const onClick = () => {
-    if (props.disabled) return
-
+  function submit(value: string) {
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
 
@@ -465,13 +599,25 @@ export const ZookeeperConversationInput = (
       stopZoodleRuntimeExtension()
     }
 
-    props.onProcess(
+    const submitted = props.onProcess(
       value,
       getSelectableModeOption(mode, modeOptions)?.id,
       files
     )
-    setValue('')
-    setAttachments([])
+    if (submitted instanceof Promise) {
+      void submitted
+        .then((accepted) => {
+          if (!accepted) return
+          setValue((draft) => (draft === value ? '' : draft))
+          setAttachments((draft) =>
+            draft.filter((attachment) => !attachments.includes(attachment))
+          )
+        })
+        .catch(reportRejection)
+    } else {
+      setValue('')
+      setAttachments([])
+    }
   }
 
   const deduplicateFileName = (
@@ -596,7 +742,7 @@ export const ZookeeperConversationInput = (
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (props.disabled) return
+    if (props.disabled || commandLocked) return
     if (isExternalFileDrag(e)) {
       setIsDraggingOver(true)
     }
@@ -618,7 +764,7 @@ export const ZookeeperConversationInput = (
     e.preventDefault()
     e.stopPropagation()
     setIsDraggingOver(false)
-    if (props.disabled) return
+    if (props.disabled || commandLocked) return
 
     const files = Array.from(e.dataTransfer.files)
     if (!files.length) return
@@ -670,11 +816,60 @@ export const ZookeeperConversationInput = (
       { type: 'selections' }
     > => context.type === 'selections'
   )
+  const home = props.composer?.home
+  const newChat = props.composer?.onNewChat
+  const highlightSend =
+    !props.disabled &&
+    (completions.visiblePrompt.trim().length > 0 || attachments.length > 0)
+  const fieldClassName = home
+    ? `${styles.field} ${styles.homeField} bg-transparent px-3 py-2 text-[13px] leading-5 placeholder:text-2`
+    : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
+  const extraInputs = !home && (
+    <ZookeeperExtraInputs
+      hideReasoning={!!props.composer}
+      context={selectionsContext}
+      mode={mode}
+      onSetMode={(m) => {
+        userHasPickedMode.current = true
+        setMode(m)
+        props.onMlCopilotModeChange?.(m)
+      }}
+      onCaptureScreenshot={onCaptureScreenshot}
+      onAnnotateScreenshot={onAnnotateScreenshot}
+      attachmentsDisabled={props.disabled}
+      isZoodleActive={isZoodleActive}
+      modeOptions={props.modeOptions}
+    />
+  )
+
+  const reasoning = props.composer && !!modeOptions?.length && (
+    <div className={styles.reasoning}>
+      <MlCopilotModes
+        anchor={composerBox}
+        onClick={(selected) => {
+          userHasPickedMode.current = true
+          setMode(selected)
+          props.onMlCopilotModeChange?.(selected)
+        }}
+        current={mode}
+        modeOptions={modeOptions}
+      >
+        <span className="truncate">
+          {getSelectableModeOption(mode, modeOptions)?.label ??
+            'Reasoning effort'}
+        </span>
+      </MlCopilotModes>
+    </div>
+  )
 
   return (
-    <div className="flex min-h-0 flex-col p-4 gap-2">
+    <fieldset
+      disabled={commandLocked}
+      className={`flex min-w-0 min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
+    >
       <div
-        className={`relative flex min-h-0 flex-col gap-2 border b-4 p-2 focus-within:b-default ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
+        ref={composerBox}
+        className={`relative flex min-h-0 flex-col ${home ? '' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -694,80 +889,164 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <textarea
-          {...noAutofillInputProps}
-          data-testid="ml-ephant-conversation-input"
-          enterKeyHint="send"
-          onChange={(e) => setValue(e.target.value)}
-          value={value}
-          ref={refDiv}
-          placeholder={
-            props.isProcessing
-              ? 'Type a follow-up to queue...'
-              : props.hasAlreadySentPrompts
-                ? ''
-                : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
-          }
-          onKeyDown={(event) => submitPromptOnEnter(event, onClick)}
-          onPaste={handlePaste}
-          className="min-h-0 w-full overflow-auto bg-transparent text-sm outline-none"
-          style={{ height: '3lh' }}
-        ></textarea>
-        {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {attachments.map(({ file, isPastedText }, index) => (
-              <div
-                key={`${file.name}-${file.lastModified}-${file.size}`}
-                className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
-                title={file.name}
-              >
-                <ZookeeperAttachment
-                  file={file}
-                  className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
-                >
-                  <ZookeeperAttachmentPreview
-                    file={file}
-                    isPastedText={isPastedText}
-                  />
-                </ZookeeperAttachment>
-                <button
-                  type="button"
-                  onClick={() => onRemoveAttachment(index)}
-                  className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
-                  aria-label={
-                    isImageMimetype(file.type)
-                      ? `Remove image ${index + 1}`
-                      : `Remove ${file.name}`
-                  }
-                >
-                  <CustomIcon
-                    name="close"
-                    className="w-5 h-5 rounded-sm bg-chalkboard-20 text-chalkboard-80 dark:bg-chalkboard-80 dark:text-chalkboard-20 group-hover:brightness-110"
-                  />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
         <div
-          className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1"
+          className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-1 ${home ? 'pb-2' : ''}`}
+        >
+          <button
+            type="button"
+            data-testid="ml-ephant-attachments-button"
+            onClick={onAttachFiles}
+            disabled={props.disabled}
+            className={`m-0 flex items-center justify-center p-0 disabled:opacity-60 ${home ? 'h-8 w-8 rounded-md border-0 bg-transparent text-2 hover:bg-3 hover:text-default' : 'h-7 w-7 rounded-sm bg-default'}`}
+            aria-label="Attach files"
+          >
+            <CustomIcon
+              name="paperclip"
+              className={home ? 'h-4 w-4' : 'h-5 w-5'}
+            />
+            <Tooltip position="top" hoverOnly={true}>
+              <span>Attach files</span>
+            </Tooltip>
+          </button>
+          <div
+            ref={home ? observeAttachmentHeight : undefined}
+            className={home ? styles.attachmentTray : undefined}
+          >
+            <div className="flex flex-wrap content-start items-center gap-1">
+              {attachments.map(({ file, isPastedText }, index) => (
+                <div
+                  key={`${file.name}-${file.lastModified}-${file.size}`}
+                  className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
+                  title={file.name}
+                >
+                  <ZookeeperAttachment
+                    file={file}
+                    className="m-0 flex min-w-0 items-center gap-1 border-0 bg-transparent p-0 text-left text-xs focus-visible:ring-2 focus-visible:ring-ml-green"
+                  >
+                    <ZookeeperAttachmentPreview
+                      file={file}
+                      isPastedText={isPastedText}
+                    />
+                  </ZookeeperAttachment>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAttachment(index)}
+                    className={`group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground ${isImageMimetype(file.type) ? '' : 'bottom-0 my-auto'}`}
+                    aria-label={
+                      isImageMimetype(file.type)
+                        ? `Remove image ${index + 1}`
+                        : `Remove ${file.name}`
+                    }
+                  >
+                    <CustomIcon
+                      name="close"
+                      className="w-5 h-5 rounded-sm bg-chalkboard-20 text-chalkboard-80 dark:bg-chalkboard-80 dark:text-chalkboard-20 group-hover:brightness-110"
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div
+          ref={props.composer ? observePromptHeight : undefined}
+          className={
+            home
+              ? `${styles.prompt} rounded-lg bg-2 has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-primary`
+              : props.composer
+                ? styles.prompt
+                : undefined
+          }
+        >
+          <textarea
+            {...noAutofillInputProps}
+            data-testid="ml-ephant-conversation-input"
+            enterKeyHint="send"
+            data-zookeeper-composer={props.composer ? '' : undefined}
+            data-command-scope-preserve-focus={
+              props.composer ? 'true' : undefined
+            }
+            aria-label={props.composer ? 'Ask Zookeeper' : undefined}
+            aria-controls={
+              completions.options.length ? completions.listId : undefined
+            }
+            aria-activedescendant={completions.activeId}
+            onFocus={props.composer ? () => completions.focus() : undefined}
+            onBlur={props.composer ? completions.blur : undefined}
+            onChange={(event) => {
+              setValue(event.target.value)
+              if (dictating)
+                draft.startSpeech(
+                  event.target.selectionStart,
+                  event.target.selectionEnd
+                )
+              completions.changed()
+            }}
+            value={completions.visiblePrompt}
+            data-command-open={completions.commandOpen || undefined}
+            ref={refDiv}
+            placeholder={
+              props.isProcessing
+                ? 'Type a follow-up to queue...'
+                : props.composer
+                  ? home
+                    ? 'What would you like to design?'
+                    : 'Ask Zookeeper'
+                  : props.hasAlreadySentPrompts
+                    ? ''
+                    : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
+            }
+            onKeyDown={(event) => {
+              if (commandLocked || completions.keyDown(event)) return
+              submitPromptOnEnter(event, () => {
+                if (completions.active) completions.run(completions.active)
+                else onClick()
+              })
+            }}
+            onPaste={handlePaste}
+            className={`w-full overflow-auto outline-none ${fieldClassName}`}
+            style={props.composer ? undefined : { height: '3lh' }}
+          ></textarea>
+          {reasoning}
+        </div>
+        <div
+          className={
+            home
+              ? styles.homeActions
+              : props.composer
+                ? styles.actions
+                : 'grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1'
+          }
           data-testid="ml-ephant-composer-actions"
         >
-          <ZookeeperExtraInputs
-            context={selectionsContext}
-            mode={mode}
-            onSetMode={(m) => {
-              userHasPickedMode.current = true
-              setMode(m)
-              props.onMlCopilotModeChange?.(m)
-            }}
-            onAttachFiles={onAttachFiles}
-            onCaptureScreenshot={onCaptureScreenshot}
-            onAnnotateScreenshot={onAnnotateScreenshot}
-            attachmentsDisabled={props.disabled}
-            isZoodleActive={isZoodleActive}
-            modeOptions={props.modeOptions}
-          />
+          {props.composer && (
+            <ComposerDictation
+              idleContent={
+                <div className={styles.projectControls}>
+                  {props.composer.projectPicker}
+                  {newChat && (
+                    <NewChatButton
+                      onClick={() => {
+                        newChat()
+                        refDiv.current?.focus()
+                      }}
+                    />
+                  )}
+                </div>
+              }
+              disabled={!!props.disabled}
+              onActiveChange={setDictating}
+              owner={draft}
+              persistent={!!props.draftKey}
+              onStart={() => {
+                const field = refDiv.current
+                if (field)
+                  draft.startSpeech(field.selectionStart, field.selectionEnd)
+              }}
+              onTranscript={(words, final) => draft.insertSpeech(words, final)}
+            />
+          )}
+          {extraInputs}
           <div className="flex flex-none flex-row gap-1">
             {props.onRestoreMigration && (
               <ActionButton
@@ -794,11 +1073,17 @@ export const ZookeeperConversationInput = (
             )}
             {props.isProcessing && (
               <button
+                type="button"
+                aria-label="Cancel"
                 data-testid="ml-ephant-conversation-cancel-button"
                 onClick={props.onCancel}
-                className="m-0 p-1 rounded-sm border-none bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
+                className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border-none bg-destroy-10 p-0 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
               >
-                <CustomIcon name="close" className="w-5 h-5" />
+                <CustomIcon
+                  name="close"
+                  aria-hidden="true"
+                  className="w-5 h-5"
+                />
                 <Tooltip position="top" hoverOnly={true}>
                   <span>Cancel</span>
                 </Tooltip>
@@ -808,7 +1093,8 @@ export const ZookeeperConversationInput = (
               data-testid="ml-ephant-conversation-input-button"
               disabled={props.disabled}
               onClick={onClick}
-              className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
+              aria-label={props.isProcessing ? 'Queue' : 'Send'}
+              className={`${styles.send} m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border-none p-0 ${highlightSend ? 'bg-ml-green hover:bg-ml-green text-chalkboard-100' : 'bg-3/60 text-default enabled:hover:bg-3'}`}
             >
               <CustomIcon name="arrowShortUp" className="w-5 h-5" />
               <Tooltip position="top" hoverOnly={true}>
@@ -818,16 +1104,29 @@ export const ZookeeperConversationInput = (
           </div>
         </div>
       </div>
-      <div className="text-3 text-xs">
-        Zookeeper can make mistakes. We send selection context to help. Always
-        verify information.
-      </div>
-    </div>
+      {completions.options.length > 0 && (
+        <ComposerCompletions completions={completions} />
+      )}
+      {!home && (
+        <div className="text-3 text-xs">
+          Zookeeper can make mistakes. We send selection context to help. Always
+          verify information.
+        </div>
+      )}
+    </fieldset>
   )
+}
+
+export function getHomePromptTop(container: HTMLElement | null) {
+  return container
+    ?.querySelector('textarea[data-zookeeper-composer]')
+    ?.getBoundingClientRect().top
 }
 
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
+  const hideScrollbarTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(hideScrollbarTimer.current), [])
   const shouldFollowActivityRef = useRef(true)
   const exchangesLength = props.conversation?.exchanges.length ?? 0
   const hasMessages = exchangesLength > 0
@@ -844,6 +1143,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     ) ?? false
 
   const previousScrollState = useRef({
+    draftKey: props.draftKey,
     length: 0,
     isEndOfStream: false,
     lastResponseCount: 0,
@@ -861,18 +1161,39 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const nextExchangeKey = useRef(0)
 
   useLayoutEffect(() => {
+    historyAnchor.current = undefined
+    shouldFollowActivityRef.current = true
+    const scroll = refScroll.current
+    if (!scroll || !hasMessages) return
+
+    // Recent Chats can select a cached conversation before its Area is visible.
+    const showLatest = () =>
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
+    if (scroll.clientHeight || typeof ResizeObserver === 'undefined') {
+      showLatest()
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (!scroll.clientHeight) return
+      observer.disconnect()
+      showLatest()
+    })
+    observer.observe(scroll)
+    return () => observer.disconnect()
+  }, [props.draftKey, hasMessages])
+
+  useLayoutEffect(() => {
     const previous = previousScrollState.current
+    const switchedChat = previous.draftKey !== props.draftKey
     previousScrollState.current = {
+      draftKey: props.draftKey,
       length: exchangesLength,
       isEndOfStream,
       lastResponseCount,
       hasStructuredActivity,
     }
     const scroll = refScroll.current
-    if (!scroll || exchangesLength === 0) {
-      historyAnchor.current = undefined
-      return
-    }
+    if (!scroll || switchedChat || !previous.length || !exchangesLength) return
     const anchor = historyAnchor.current
     if (anchor) {
       if (props.isLoadingOlderMessages) return
@@ -908,6 +1229,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     isEndOfStream,
     lastResponseCount,
     hasStructuredActivity,
+    props.draftKey,
     props.conversation,
     props.isLoadingOlderMessages,
   ])
@@ -946,27 +1268,128 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
+          {exchange.request?.type === 'user' &&
+            exchange.request.correlation_id && (
+              <ApplicationActivity
+                requestId={exchange.request.correlation_id}
+                follow={
+                  isLastResponse
+                    ? { scroll: refScroll, enabled: shouldFollowActivityRef }
+                    : undefined
+                }
+              />
+            )}
         </div>
       )
     }
   )
-  const shouldShowWelcomeMessage = isNonNullable(props.welcomeMessage)
+  const floating = props.composer?.autoFocus
+  const home = props.composer?.home
+  const emptyHome =
+    home &&
+    !props.composer?.existingChat &&
+    !hasMessages &&
+    !props.queue.length &&
+    !props.isProcessing &&
+    !props.isLoading &&
+    !props.isLoadingAttachments &&
+    !props.needsReconnect &&
+    !props.showManualConnect
+  const promptOnly =
+    emptyHome ||
+    (floating &&
+      !hasMessages &&
+      !props.isLoading &&
+      !props.isProcessing &&
+      !props.isLoadingAttachments &&
+      !props.needsReconnect &&
+      !props.showManualConnect &&
+      !props.canLoadOlderMessages)
+  const shouldShowWelcomeMessage =
+    !home && !floating && isNonNullable(props.welcomeMessage)
+
+  const column = useRef<HTMLDivElement>(null)
+  const origin = useContext(ProjectZookeeperContext)?.composerOrigin
+  const reducedMotion = useReducedMotion()
+  // The controller briefly queues the first prompt while it connects. Keep
+  // the queue controls available if setup stalls, or a follow-up is queued.
+  const firstQueued =
+    home &&
+    !hasMessages &&
+    props.queue.length === 1 &&
+    !props.needsReconnect &&
+    !props.showManualConnect &&
+    !props.isLoadingAttachments
+      ? props.queue[0].id
+      : undefined
+  const [waitingFor, setWaitingFor] = useState<string>()
+  useEffect(() => {
+    if (!firstQueued) return
+    const timer = setTimeout(
+      () => setWaitingFor(firstQueued),
+      homeSlideDuration
+    )
+    return () => clearTimeout(timer)
+  }, [firstQueued])
+  const starting = firstQueued !== undefined && firstQueued !== waitingFor
+  useLayoutEffect(() => {
+    if (!home || emptyHome || origin?.current === undefined) return
+    const element = column.current
+    if (!element || reducedMotion) {
+      origin.current = undefined
+      return
+    }
+    let slide: Animation | undefined
+    let cancelled = false
+    // Area portals attach in the parent's layout effect. Measure after that
+    // commit, before a frame can show the prompt at its destination.
+    queueMicrotask(() => {
+      if (cancelled || origin.current === undefined) return
+      const start = origin.current
+      origin.current = undefined
+      const end = getHomePromptTop(element)
+      if (end === undefined || end <= start) return
+      slide = element.animate(
+        [
+          { transform: `translateY(${start - end}px)` },
+          { transform: 'translateY(0)' },
+        ],
+        { duration: homeSlideDuration, easing: 'ease' }
+      )
+    })
+    return () => {
+      cancelled = true
+      slide?.cancel()
+    }
+  }, [home, emptyHome, origin, reducedMotion])
 
   return (
-    <div className="relative">
-      <div className="absolute inset-0">
-        <div className="flex flex-col h-full">
-          <div className="relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden">
+    <div
+      className={`relative min-h-0 min-w-0 ${emptyHome ? 'my-auto max-h-full overflow-auto' : ''} ${floating && !promptOnly ? 'h-[min(30rem,65vh)]' : ''} ${promptOnly ? '' : 'flex-1'}`}
+    >
+      <div className={promptOnly ? undefined : 'absolute inset-0'}>
+        <div
+          ref={column}
+          className={`flex h-full flex-col overflow-y-auto ${home ? 'mx-auto w-full max-w-[572px]' : ''}`}
+        >
+          <div
+            className={
+              promptOnly
+                ? 'hidden'
+                : 'relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden'
+            }
+          >
             <div
-              className={
-                props.showManualConnect
-                  ? 'h-full min-h-0 overflow-auto'
-                  : 'min-h-0 overflow-auto'
-              }
+              className={`${styles.transcript} min-h-0 overflow-auto ${props.showManualConnect ? 'h-full' : ''}`}
               ref={refScroll}
               data-testid="zookeeper-conversation-scroll"
               onScroll={(event) => {
                 const element = event.currentTarget
+                element.dataset.scrolling = ''
+                window.clearTimeout(hideScrollbarTimer.current)
+                hideScrollbarTimer.current = window.setTimeout(() => {
+                  delete element.dataset.scrolling
+                }, 700)
                 shouldFollowActivityRef.current =
                   element.scrollHeight -
                     element.scrollTop -
@@ -992,7 +1415,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
                 />
-              ) : props.isLoading === false ? (
+              ) : starting ? null : props.isLoading === false ? (
                 <>
                   {shouldShowWelcomeMessage && (
                     <div
@@ -1077,10 +1500,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                             </>
                           )}
                         </div>
-                      ) : lastExchange &&
-                        !isEndOfStream &&
-                        props.isProcessing ? (
-                        <div className="absolute z-10 bottom-0 h-[1px] bg-ml-green animate-shimmer w-full" />
                       ) : null}
                     </>
                   ) : null}
@@ -1096,9 +1515,14 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   </Loading>
                 </div>
               )}
+              {props.isLoadingAttachments && (
+                <p role="status" className="px-4 py-2 text-xs text-2">
+                  Progressively loading attachments into context...
+                </p>
+              )}
             </div>
           </div>
-          {props.queue.length > 0 && (
+          {!starting && props.queue.length > 0 && (
             <div className="border-t b-4 px-4 py-2 flex flex-col gap-1">
               <span className="text-xs text-3">Queued</span>
               {props.queue.map((msg, index) => (
@@ -1143,19 +1567,30 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
-          {props.isLoadingAttachments ? (
-            <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
-              Progressively loading attachments into context...
-            </div>
-          ) : null}
-          <div className="flex min-h-0 flex-col border-t b-4">
+          <div
+            className={
+              home
+                ? `${styles.home} flex shrink-0 flex-col gap-6 p-4`
+                : 'flex shrink-0 flex-col border-t b-4'
+            }
+          >
+            {emptyHome && <ComposerLogo visible />}
             <ZookeeperConversationInput
+              key={props.draftKey}
+              draftKey={props.draftKey}
+              composer={props.composer}
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
-              onProcess={props.onProcess}
-              initialMlCopilotMode={props.initialMlCopilotMode}
+              onProcess={(...args) => {
+                if (emptyHome && origin)
+                  origin.current = getHomePromptTop(column.current)
+                return props.onProcess(...args)
+              }}
+              initialMlCopilotMode={
+                props.composer?.homeMode ?? props.initialMlCopilotMode
+              }
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}
               onMigrateKcl={props.onMigrateKcl}

@@ -1,0 +1,20 @@
+.feed {
+  container-type: inline-size;
+  overflow: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: 4px;
+  flex: 1;
+}
+@container (width < 240px) {
+  .feed time {
+    display: none;
+  }
+  .feed button {
+    padding: 4px;
+  }
+}

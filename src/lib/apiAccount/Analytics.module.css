@@ -1,0 +1,138 @@
+.area {
+  container: analytics / size;
+  @apply min-h-0 min-w-0 flex-1 h-full w-full overflow-auto text-sm text-default;
+}
+.content {
+  @apply flex flex-col gap-3 mx-auto w-full max-w-6xl min-h-full;
+  padding: clamp(0.75rem, 3cqw, 1.5rem);
+}
+.refresh {
+  @apply m-0 inline-flex items-center bg-transparent border-0 hover:bg-3/60 rounded p-1.5 text-2 disabled:opacity-50;
+}
+.toolbar,
+.more,
+.legend,
+.notes,
+.dates {
+  @apply flex items-center justify-between flex-wrap gap-2 text-xs text-2;
+}
+.more button {
+  @apply disabled:opacity-60;
+}
+.toolbar select,
+.more button {
+  @apply m-0 rounded border b-4 bg-2 text-default text-xs px-2 py-1 max-w-full hover:bg-3;
+}
+.metrics {
+  @apply grid grid-cols-3 gap-1.5;
+}
+.metric {
+  @apply m-0 rounded-md b-4/60 border bg-transparent text-2 flex flex-col items-start gap-1 px-3 py-2 text-xs hover:bg-2 text-left min-w-0;
+  overflow-wrap: anywhere;
+}
+.metric strong {
+  @apply font-medium tracking-tight text-default tabular-nums;
+  font-size: clamp(1rem, 3.2cqw, 1.625rem);
+  line-height: 1.15;
+}
+.metric[aria-pressed="true"] {
+  @apply border-primary/60 bg-primary/10 text-default;
+}
+.figure {
+  @apply min-w-0 flex flex-col flex-1 gap-2;
+}
+.legend strong {
+  @apply text-default font-semibold tabular-nums ml-1;
+}
+.plot {
+  @apply grid gap-x-2 gap-y-1.5 flex-1 text-xs text-2 tabular-nums;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(5rem, 1fr) auto;
+  max-height: 26rem;
+}
+.axis {
+  @apply flex flex-col justify-between text-right leading-none;
+}
+.graph {
+  @apply relative flex min-w-0 items-stretch border-y b-4/60;
+}
+.graph::before {
+  content: "";
+  @apply absolute w-full top-1/2 border-t border-dashed b-4/60;
+}
+.column {
+  @apply flex items-end justify-center min-w-0 flex-1 relative;
+}
+.column[data-current="true"] {
+  @apply bg-primary/10;
+}
+.column[data-partial="true"] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, currentColor 14%, transparent) 5px 6px
+  );
+}
+.bar {
+  @apply bg-primary rounded-t-sm opacity-75;
+  width: min(68%, 3.75rem);
+}
+.bar[data-failure="true"] {
+  @apply bg-warn-60;
+}
+.column[data-current="true"] .bar {
+  @apply opacity-100;
+}
+.cursor {
+  @apply m-0 absolute inset-0 w-full h-full opacity-0 cursor-crosshair;
+}
+.graph:focus-within,
+.metric:focus-visible,
+.refresh:focus-visible {
+  @apply outline outline-primary outline-offset-1;
+}
+.dates {
+  grid-column: 2;
+}
+.notes:empty {
+  display: none;
+}
+@container analytics (width < 27rem) {
+  .content {
+    @apply p-2 gap-2;
+  }
+  .metric {
+    @apply px-1.5;
+  }
+}
+@container analytics (width < 21rem) {
+  .metrics {
+    @apply grid-cols-1 gap-1;
+  }
+  .metric {
+    @apply flex-row items-center justify-between py-1;
+  }
+  .dates span:nth-child(2) {
+    display: none;
+  }
+  .axis {
+    display: none;
+  }
+  .plot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dates {
+    grid-column: 1;
+  }
+}
+@container analytics (height < 17rem) and (width >= 28rem) {
+  .content {
+    @apply py-2 gap-2;
+  }
+  .metric {
+    @apply flex-row flex-wrap items-center justify-between py-1.5;
+  }
+  .metric strong {
+    @apply text-base;
+  }
+}

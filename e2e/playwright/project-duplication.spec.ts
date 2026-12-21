@@ -1,3 +1,5 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import { projectRoute } from '@src/lib/routePaths'
 import {
   installPausedClock,
   navigateToAppRoute,
@@ -6,6 +8,7 @@ import {
 } from '@e2e/playwright/lib/appTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
 import { test as appTest } from '@e2e/playwright/zoo-test'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import {
   mockCloudStorage,
   uploadedProject,
@@ -17,12 +20,10 @@ import {
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
 import { getDefaultCloudProjectLibrarySetting } from '@src/lib/projectLibraries'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 
 const web = process.env.TARGET === 'web'
 const test = web ? browserTest : appTest
-if (!web) appTest.use({ userFeatures: [PROJECT_SHELL_FEATURE] })
 
 type Kind = 'local' | 'cloud'
 const originalId = '12902000-0000-4000-8000-000000000099'
@@ -49,10 +50,11 @@ async function prepare(
     'parts/note.md': 'nested bytes',
   }
   remote.project.files = sourceFiles
-  if (web) await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+  if (web) await setup(context, page, info)
   const navigate = (route: string) => navigateToAppRoute(page, route)
   await navigate('/home')
   await waitForAppLoad(page)
+  if (web) await applyTestSceneMode(page)
   await expect(page.getByTestId('home-header')).toBeVisible()
   const localSource = {
     type: 'directory' as const,
@@ -149,12 +151,12 @@ async function prepare(
     root,
     duplicate,
     readSource,
-    openProject: async (projectPath: string) => {
-      const filePath = await page.evaluate(
-        (root) => window.fsZds.join(root, 'main.kcl'),
-        projectPath
-      )
-      await navigate(`/file/${encodeURIComponent(filePath)}`)
+    sourceAddress:
+      source === 'cloud'
+        ? { type: 'cloud' as const, projectId: remote.project.id }
+        : { type: 'local' as const, path: root },
+    openProject: async (address: ProjectAddress) => {
+      await navigate(projectRoute(address))
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     },
     destinationDirectory: sameLibrary
@@ -247,7 +249,11 @@ for (const [source, destination] of [
             { exact: true }
           )
         ).toBeVisible()
-        await storage.openProject(target)
+        await storage.openProject(
+          destination === 'cloud'
+            ? { type: 'cloud', projectId: storage.remote.creates[0].id }
+            : { type: 'local', path: target }
+        )
         await expect(page.locator('.cm-content').first()).toContainText(
           '// original'
         )
@@ -272,7 +278,7 @@ for (const [source, destination] of [
           '// original'
         )
         await storage.renameDuplicateRoundTrip()
-        await storage.openProject(storage.root)
+        await storage.openProject(storage.sourceAddress)
         await expect(page.locator('.cm-content').first()).toContainText(
           destination === 'cloud'
             ? '// edited during duplication'
@@ -323,7 +329,11 @@ for (const kind of ['local', 'cloud'] as const) {
           ? `${storage.destinationDirectory}/${createdDirectories[0]}`
           : `/__zoo_cloud__/${storage.remote.creates[0].id}`
       expect(target).not.toBe(storage.root)
-      await storage.openProject(target)
+      await storage.openProject(
+        kind === 'cloud'
+          ? { type: 'cloud', projectId: storage.remote.creates[0].id }
+          : { type: 'local', path: target }
+      )
       await expect(page.locator('.cm-content').first()).toContainText(
         '// original'
       )
@@ -380,7 +390,7 @@ test(
       expect(storage.remote.projects).toHaveLength(0)
       expect(await storage.readSource('main.kcl')).toBe(editedCode)
       expect(await storage.readSource('project.toml')).toBe(originalToml)
-      await storage.openProject(storage.root)
+      await storage.openProject(storage.sourceAddress)
       await expect(page.locator('.cm-content').first()).toContainText(
         '// edited during duplication'
       )
@@ -407,7 +417,7 @@ for (const [source, destination] of [
         info,
         source === destination
       )
-      await storage.openProject(storage.root)
+      await storage.openProject(storage.sourceAddress)
       await expect(page.getByTestId('native-file-menu')).toHaveAttribute(
         'data-native-file-menu',
         'true'
@@ -456,29 +466,26 @@ for (const [source, destination] of [
       await expect(page.locator('.cm-content').first()).toContainText(
         '// original'
       )
-      await expect
-        .poll(() =>
-          page.evaluate((sourceRoot) => {
-            const root = window.app.project?.projectIORefSignal.value?.path
-            return Boolean(root && root !== sourceRoot)
-          }, storage.root)
-        )
-        .toBe(true)
-      const copy = await page.evaluate(async () => {
-        const root = window.app.project?.projectIORefSignal.value?.path
-        if (!root) throw new Error('No duplicated project is open')
-        const read = async (path: string) =>
-          new TextDecoder().decode(
-            await window.app.fileOperations.readFile(
-              window.fsZds.join(root, path)
+      const project = page.getByTestId('project-sidebar-toggle')
+      await expect(project).toHaveAttribute('title', /.+/)
+      await expect(project).not.toHaveAttribute('title', storage.root)
+      const copy = await page.evaluate(
+        async (root) => {
+          if (!root) throw new Error('No duplicated project is open')
+          const read = async (path: string) =>
+            new TextDecoder().decode(
+              await window.app.fileOperations.readFile(
+                window.fsZds.join(root, path)
+              )
             )
-          )
-        return {
-          root,
-          toml: await read('project.toml'),
-          note: await read('parts/note.md'),
-        }
-      })
+          return {
+            root,
+            toml: await read('project.toml'),
+            note: await read('parts/note.md'),
+          }
+        },
+        await project.getAttribute('title')
+      )
       expect(copy.root).not.toBe(storage.root)
       expect(copy.note).toBe('nested bytes')
       expect(copy.toml).not.toContain(originalId)

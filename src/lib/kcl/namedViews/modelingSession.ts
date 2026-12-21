@@ -132,7 +132,7 @@ export function createModelingNamedViews({
         }
         if (options.missing)
           toast.error(
-            `The view “${options.missing}” is no longer in this program.`
+            `The view "${options.missing}" is no longer in this program.`
           )
       })
       .catch(reportRejection)
@@ -145,6 +145,12 @@ export function createModelingNamedViews({
   const stop = effect(() => {
     const scene = resource.value
     const current = target.value
+    // The first local model can arrive after execution. Start tracking
+    // manual camera moves from the fitted pose, not the empty scene.
+    if (scene?.localHost?.framingCamera?.value) {
+      stopTracking()
+      return
+    }
     const previous = last.peek()
     if (!current) {
       if (previous?.scene !== scene) stopTracking()
@@ -156,8 +162,10 @@ export function createModelingNamedViews({
       previous?.scene === current.scene &&
       previous.sources === current.sources &&
       previous.result.namedViews === current.result.namedViews
-    )
+    ) {
+      if (!stopCamera && active.peek() && !pending.peek()) track(current)
       return
+    }
     const selected = active.peek()
     if (!selected || selected === 'kclDefault') {
       track(current)

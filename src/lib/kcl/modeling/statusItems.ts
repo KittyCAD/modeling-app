@@ -41,4 +41,13 @@ export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
     Component: item('FilterItem'),
   },
   { id: 'file-units', side: 'end', order: 50, Component: item('UnitsItem') },
+  {
+    id: 'experimental-features',
+    side: 'end',
+    order: 60,
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/kcl/modeling/ExperimentalFeaturesItem'))
+        .ExperimentalFeaturesItem,
+    })),
+  },
 ]

@@ -10,10 +10,11 @@ pub async fn kcl_lsp_server(execute: bool) -> Result<crate::lsp::kcl::Backend> {
         kcl_lib::lsp_support::engine::new_zoo_client(if execute { None } else { Some("bad_token".to_string()) }, None)?;
 
     let executor_ctx = if execute {
-        Some(
-            crate::execution::ExecutorContext::new(&zoo_client, Default::default(), kcl_lib::KclVersion::default())
-                .await?,
-        )
+        let settings = kcl_lib::ExecutorSettings {
+            geometry_only: true,
+            ..Default::default()
+        };
+        Some(crate::execution::ExecutorContext::new(&zoo_client, settings, kcl_lib::KclVersion::default()).await?)
     } else {
         None
     };

@@ -714,6 +714,8 @@ export const modelingMachine = setup({
               },
             })
           if (codeMirrorSelection) {
+            if (sel?.codeRef)
+              kclManager.revealCodeSelection(codeMirrorSelection)
             kclManager.editorView.dispatch({
               selection: codeMirrorSelection,
               scrollIntoView:
@@ -1041,6 +1043,9 @@ export const modelingMachine = setup({
         kclManager.sceneInfra.camControls.cancelSketchCameraTransition()
         const camControls = kclManager.sceneInfra.camControls
         try {
+          // Disconnect retires the scene before its sketch finishes exiting.
+          // Only a live scene can restore the camera or execute the edited model.
+          if (context.isSceneCurrent?.() === false) return
           camControls.syncDirection = 'clientToEngine'
 
           if (store.cameraProjection?.current === 'perspective') {
@@ -1049,6 +1054,7 @@ export const modelingMachine = setup({
             await camControls.disableSketchMode()
           }
 
+          if (context.isSceneCurrent?.() === false) return
           camControls.syncDirection = 'engineToClient'
 
           // TODO: Re-evaluate if this pause/play logic is needed.

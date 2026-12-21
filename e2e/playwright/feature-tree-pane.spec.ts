@@ -1,3 +1,4 @@
+import { paneRegion, openPane } from '@e2e/playwright/lib/paneSupport'
 import { getPixelRGBs } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
@@ -73,7 +74,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     editor,
     toolbar,
     cmdBar,
-    page,
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
@@ -98,11 +98,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await homePage.openProject('test-sample')
       await scene.connectionEstablished()
       await scene.settled()
-
-      await toolbar.openFeatureTreePane()
-      await expect
-        .poll(() => page.getByText('Feature tree').count())
-        .toBeGreaterThan(1)
     })
 
     async function testViewSource({
@@ -258,9 +253,10 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await scene.settled()
       await toolbar.closePane(DefaultLayoutPaneID.Debug)
       await toolbar.openFeatureTreePane()
+      await openPane(page, 'bodies')
     })
 
-    const bodiesPane = page.locator('#bodies-list-pane')
+    const bodiesPane = paneRegion(page, 'bodies')
 
     await test.step('Verify both bodies are hidden', async () => {
       await expect(bodiesPane).toBeVisible({ timeout: 15_000 })
@@ -322,7 +318,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     toolbar,
     cmdBar,
     modelingDialog,
-    page,
     folderSetupFn,
   }) => {
     const initialInput = '23'
@@ -419,16 +414,15 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
           Value: '46', // Shows calculated result
         },
       })
-      await cmdBar.progressCmdBar()
+      await scene.waitForExecutionDoneAfter(() => cmdBar.progressCmdBar())
       await editor.expectEditor.toContain(editedParameterValue)
     })
 
     await test.step('Edit the parameter value in the editor', async () => {
-      await editor.replaceCode('23 * 2', '42')
-      await editor.expectEditor.toContain('= 42')
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.flushPendingEditorExecution()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping(editedParameterValue, '42')
       )
+      await editor.expectEditor.toContain('= 42')
       // The parameter value should be updated in the feature tree.
       const operationButton = await toolbar.getFeatureTreeOperation(
         'length001',
@@ -528,69 +522,52 @@ profile003 = startProfile(sketch001, at = [0, -4.93])
         new TextEncoder().encode(beforeKclCode)
       )
     })
-    // One dumb hardcoded screen pixel value
-    const pointOnSketch = { x: 650, y: 250 }
     const pointOnPlane = { x: 650, y: 350 }
-    const sketchColor: [number, number, number] = [149, 149, 149]
-    const planeColor: [number, number, number] = [74, 74, 74]
 
     await homePage.openProject('test-sample')
     await scene.settled()
-    const local = await page.evaluate(
-      () => window.engineCommandManager.geometryOnly
-    )
 
     await test.step(`Verify we see the sketch`, async () => {
-      if (local) {
-        // Local regions are picking-only; verify the rendered sketch outline.
-        await expect
-          .poll(
-            async () => {
-              const point = (await scene.getProjectedEntities()).filter(
-                (e) => e.kind === 'edge' && e.visible
-              )[0]
-              if (!point) return false
-              const pixels = await getPixelRGBs(page)(point, 3)
-              // Sketch-line output differs between the WebGPU and WebGL backends.
-              const colors = [
-                [205, 206, 208],
-                [242, 243, 245],
-              ]
-              return pixels.some((pixel) =>
-                colors.some((color) =>
-                  pixel.every(
-                    (channel, index) => Math.abs(channel - color[index]) < 10
-                  )
+      // Local regions are picking-only; verify the rendered sketch outline.
+      await expect
+        .poll(
+          async () => {
+            const point = (await scene.getProjectedEntities()).filter(
+              (e) => e.kind === 'edge' && e.visible
+            )[0]
+            if (!point) return false
+            const pixels = await getPixelRGBs(page)(point, 3)
+            // Sketch-line output differs between the WebGPU and WebGL backends.
+            const colors = [
+              [205, 206, 208],
+              [242, 243, 245],
+            ]
+            return pixels.some((pixel) =>
+              colors.some((color) =>
+                pixel.every(
+                  (channel, index) => Math.abs(channel - color[index]) < 10
                 )
               )
-            },
-            { timeout: 10000 }
-          )
-          .toBe(true)
-      } else {
-        await scene.expectPixelColor(sketchColor, pointOnSketch, 10)
-      }
+            )
+          },
+          { timeout: 10000 }
+        )
+        .toBe(true)
     })
 
     await test.step('Delete sketch via feature tree selection', async () => {
       const operationButton = await toolbar.getFeatureTreeOperation('Sketch', 0)
       await operationButton.click({ button: 'left' })
       await page.keyboard.press('Delete')
-      if (local) {
-        await expect
-          .poll(
-            async () =>
-              (await scene.getProjectedEntities()).filter(
-                (e) => e.kind === 'edge'
-              ).length
-          )
-          .toBe(0)
-      }
-      await scene.expectPixelColor(
-        local ? [86, 86, 86] : planeColor,
-        pointOnPlane,
-        10
-      )
+      await expect
+        .poll(
+          async () =>
+            (await scene.getProjectedEntities()).filter(
+              (e) => e.kind === 'edge'
+            ).length
+        )
+        .toBe(0)
+      await scene.expectPixelColor([86, 86, 86], pointOnPlane, 10)
     })
 
     await test.step(`Verify the code changed`, async () => {

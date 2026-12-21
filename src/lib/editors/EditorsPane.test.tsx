@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { useSignals } from '@preact/signals-react/runtime'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import editorsExtension from '@src/lib/editors/registry'
@@ -6,10 +5,10 @@ import {
   type Editor,
   type EditorsService,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -70,7 +69,7 @@ describe('EditorsPane', () => {
   let service: EditorsService
   function openView(src: string, contents: string) {
     const editor = requireSuccess(service.openEditor(src, contents))
-    requireSuccess(service.createView(editor))
+    requireSuccess(service.createAreaGroup(editor))
     return editor
   }
   beforeAll(async () => {
@@ -139,24 +138,24 @@ describe('EditorsPane', () => {
     expect(screen.getByRole('tabpanel')).toContainElement(code.dom)
     const selection = code.state.selection.main
     expect(code.state.sliceDoc(selection.from, selection.to)).toBe('answer')
-    expect(service.views.peek()).toHaveLength(2)
+    expect(service.areaGroups.peek()).toHaveLength(2)
   })
 
   it('opens a separate Code tab when the only Code surface belongs to another mode', async () => {
     const source = 'answer = 42'
     const editor = openView('/project/model.kcl', source)
-    const first = service.views.peek()[0]
+    const first = service.areaGroups.peek()[0]
     const cachedCode = first.codeView.peek()
-    const form: InputOf<typeof editorViewsFacet> = defineEditorView({
+    const form: InputOf<typeof workspaceAreasFacet> = defineEditorArea({
       id: 'test.form',
       label: 'Form',
       matches: '.kcl',
       Component: FormView,
     })
     await registry.replace(extraViews, [
-      contribute(editorViewsFacet, () => form),
+      contribute(workspaceAreasFacet, () => form),
     ])
-    requireSuccess(service.setView(first.id, 'test.form'))
+    requireSuccess(service.selectArea(first.id, 'test.form'))
     expect(first.codeView.peek()).toBe(cachedCode)
     render(<EditorsPane editors={service} layout={layout} />)
     expect(screen.getByRole('textbox', { name: 'Form buffer' })).toBeVisible()
@@ -170,10 +169,10 @@ describe('EditorsPane', () => {
     })
     await act(() => reveal({ range: [0, 6, 0], source, isCurrent: () => true }))
 
-    const views = service.views.peek()
+    const views = service.areaGroups.peek()
     expect(views).toHaveLength(2)
     expect(views[1].editor).toBe(editor)
-    expect(service.viewState(first).peek().selected?.id).toBe('test.form')
+    expect(service.areaState(first).peek().selected?.id).toBe('test.form')
     const code = views[1].codeView.peek()!
     expect(screen.getByRole('tabpanel')).toContainElement(code.dom)
     const selection = code.state.selection.main
@@ -183,15 +182,14 @@ describe('EditorsPane', () => {
   it('switches contributed surfaces without replacing the buffer, history, or saved view choice', async () => {
     const editor = openView('/project/notes.md', 'original')
     const destroy = vi.spyOn(codeSurface(service, editor), 'destroy')
-    const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
-      defineEditorView({
-        id: 'test.form',
-        label: 'Form',
-        matches: '.md',
-        Component: FormView,
-      })
+    const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea({
+      id: 'test.form',
+      label: 'Form',
+      matches: '.md',
+      Component: FormView,
+    })
     await registry.replace(extraViews, [
-      [contribute(editorViewsFacet, () => _editorViewsContribution)],
+      [contribute(workspaceAreasFacet, () => codeArea)],
     ])
     const pane = render(<EditorsPane editors={service} layout={layout} />)
     fireEvent.change(
@@ -257,19 +255,19 @@ describe('EditorsPane', () => {
     expect(destroy).not.toHaveBeenCalled()
   })
   it('keeps Code and Form tabs on one document with independent modes', async () => {
-    const _editorViewsContribution2: InputOf<typeof editorViewsFacet> =
-      defineEditorView({
+    const _editorViewsContribution2: InputOf<typeof workspaceAreasFacet> =
+      defineEditorArea({
         id: 'test.form',
         label: 'Form',
         matches: '*',
         Component: FormView,
       })
     await registry.replace(extraViews, [
-      [contribute(editorViewsFacet, () => _editorViewsContribution2)],
+      [contribute(workspaceAreasFacet, () => _editorViewsContribution2)],
     ])
     const editor = requireSuccess(service.createEditor('original'))
-    const code = requireSuccess(service.createView(editor, 'editors.code'))
-    requireSuccess(service.createView(editor, 'test.form'))
+    const code = requireSuccess(service.createAreaGroup(editor, 'editors.code'))
+    requireSuccess(service.createAreaGroup(editor, 'test.form'))
     render(<EditorsPane editors={service} layout={layout} />)
     fireEvent.change(
       screen.getByRole('textbox', {
@@ -486,7 +484,7 @@ describe('EditorsPane', () => {
     openView('/project/third.kcl', '')
     openView('/project/fourth.kcl', '')
     render(<EditorsPane editors={service} layout={layout} />)
-    act(() => service.revealView(service.views.peek()[0].id))
+    act(() => service.revealArea(service.areaGroups.peek()[0].id))
     const tab = (name: string) => screen.getByRole('tab', { name })
     expect(tab('first.kcl')).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(tab('second.kcl'))

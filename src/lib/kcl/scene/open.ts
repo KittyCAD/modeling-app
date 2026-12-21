@@ -1,3 +1,6 @@
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
+import { CommandLogType } from '@src/lang/std/commandLog'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { base64ToBytes } from '@src/lib/base64'
 import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
 import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
@@ -13,7 +16,10 @@ import {
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import {
+  ConnectionManager,
+  type ConnectionSystemDeps,
+} from '@src/lib/engineConnection/connectionManager'
 import {
   EngineConnectionEvents,
   EngineConnectionManagerEvents,
@@ -31,6 +37,7 @@ import {
 } from '@src/lib/kcl/scene/scenePresentation'
 import {
   connectScene,
+  type SceneConnection,
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -118,6 +125,7 @@ export async function openKclScene({
   let connectionWatch: ReturnType<typeof watchConnection> | undefined
   let picking: ReturnType<typeof createKclSceneSelection> | undefined
   let stopUnits: (() => void) | undefined
+  const logLifetime = new AbortController()
   let disposed = false
   let disposing: Promise<void> | undefined
   const element = createSceneElement()
@@ -126,6 +134,7 @@ export async function openKclScene({
   const dispose = (disposition: ConnectionDisposition = 'drop') => {
     if (disposing) return disposing
     disposed = true
+    logLifetime.abort()
     connectionWatch?.dispose()
     stopUnits?.()
     const cleanup = (async () => {
@@ -217,10 +226,25 @@ export async function openKclScene({
     infra = new SceneInfra(manager, wasm, () => settings.current.peek())
     const sceneInfra = infra
     const model = runtime
+    // A connection can outlive its scene. Stop logging when the scene retires
+    // so a late completion cannot appear in the next file's command history.
+    model.events.addEventListener(
+      SceneExecutionEvents.ExecutionDone,
+      () =>
+        manager.addCommandLog({
+          type: CommandLogType.ExecutionDone,
+          data: null,
+        }),
+      { signal: logLifetime.signal }
+    )
     // `SceneInfra.baseUnit` controls client-side coordinate conversion even
     // without a local model renderer. Unit changes do not replay camera preferences.
     stopUnits = effect(() => {
-      sceneInfra.baseUnit = preferences.defaultUnit.value
+      // The project preference seeds new files. An existing KCL document
+      // without a unit annotation uses the language default.
+      sceneInfra.baseUnit =
+        model.fileSettings.value.defaultLengthUnit ??
+        DEFAULT_DEFAULT_LENGTH_UNIT
     })
     const selectionBinding = createKclSceneSelection(manager, sceneInfra, model)
     picking = selectionBinding
@@ -389,7 +413,11 @@ function watchConnection(
           {
             eventType: event.type,
             websocketCloseCode: close.code,
-            reconnectRequested: close.reconnectRequested === true,
+            // WebRTC can close before the websocket reports a requested
+            // restart. A rendering style change must not spend a network retry.
+            reconnectRequested:
+              close.reconnectRequested === true ||
+              ownedConnection?.isReconnectRequested === true,
             connectionId: ownedConnection?.id,
             modelingApiCallId: ownedConnection?.apiCallId,
             pendingCommandCount: Object.keys(manager.pendingCommands).length,
@@ -429,6 +457,7 @@ function watchConnection(
 }
 
 export interface KclGeometryResource {
+  readonly send?: SceneConnection['send']
   readonly presentation: 'geometry-only'
   readonly runtime: KclRuntime
   readonly isConnected: () => boolean
@@ -437,6 +466,7 @@ export interface KclGeometryResource {
 
 /** Open the native execution resources used by Modeling without allocating a viewport. */
 export async function openKclGeometryExecution({
+  onModelingVisibility,
   wasm,
   settings,
   nativeSettings,
@@ -454,8 +484,12 @@ export async function openKclGeometryExecution({
   signal: AbortSignal
   onDisconnect: (error: Error) => void
   kclVersion?: KclVersion
-}): Promise<KclGeometryResource | Error> {
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  onModelingVisibility?: ConnectionSystemDeps['onModelingVisibility']
+}): Promise<(KclGeometryResource & Pick<SceneConnection, 'send'>) | Error> {
+  const manager = new ConnectionManager({
+    settingsActor: settings.actor,
+    onModelingVisibility,
+  })
   const connection = await connectScene({
     manager,
     token: token ?? '',
@@ -502,6 +536,7 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
+      send: connection.send,
       runtime,
       isConnected: watch.isConnected,
       dispose,

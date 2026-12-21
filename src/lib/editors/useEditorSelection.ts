@@ -12,8 +12,18 @@ export function useEditorSelection(
   const views = useMemo(
     () =>
       opening
-        ? computed(() => editors.viewsForProject(opening))
-        : editors.views,
+        ? computed(() => {
+            // Duplicating an Area adds a presentation of the same document.
+            // Only its first group participates in project document selection.
+            const groups = editors.areaGroupsForProject(opening)
+            return groups.filter(
+              (group, index) =>
+                groups.findIndex(
+                  (candidate) => candidate.editor === group.editor
+                ) === index
+            )
+          })
+        : editors.areaGroups,
     [editors, opening]
   )
   const active = useMemo(() => signal(views.peek().at(-1)), [views])
@@ -46,7 +56,7 @@ export function useEditorSelection(
   useEffect(
     () =>
       effect(() => {
-        const reveal = editors.viewToReveal.value
+        const reveal = editors.areaToReveal.value
         if (reveal) selection.select(reveal.id)
       }),
     [editors, selection]

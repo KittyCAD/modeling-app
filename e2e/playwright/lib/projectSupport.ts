@@ -1,6 +1,17 @@
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
+
+export async function selectProjectAction(
+  page: Page,
+  name: 'Export 3D model' | 'Add file to project'
+) {
+  await page.getByTestId('project-sidebar-toggle').click()
+  const action = page
+    .getByTestId('project-sidebar-menu')
+    .getByRole('button', { name })
+  await expect(action).toBeEnabled()
+  await action.click()
+}
 
 export async function createProject({
   name,
@@ -12,14 +23,15 @@ export async function createProject({
   returnHome?: boolean
 }) {
   await test.step(`Create project and navigate to it`, async () => {
-    await page.getByRole('button', { name: 'Create project' }).click()
+    await page.getByTestId('home-new-file').click()
     await page.getByTestId('cmd-bar-arg-value').fill(name)
     await page.getByRole('button', { name: 'Continue' }).click()
-
-    await closeOnboardingModalIfPresent(page)
+    await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
 
     if (returnHome) {
-      await page.waitForURL('**/file/**', { waitUntil: 'domcontentloaded' })
+      await page.waitForURL(/\/(?:local|project)\//, {
+        waitUntil: 'domcontentloaded',
+      })
       await page.getByTestId('app-logo').click()
     }
   })

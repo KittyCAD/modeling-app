@@ -12,7 +12,10 @@ import { ConversationStatusMark } from '@src/lib/zookeeper/components/Conversati
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
-import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
+import {
+  conversationKey,
+  type ZookeeperHomeService,
+} from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -28,14 +31,14 @@ const taskRowClass = 'flex h-11 items-center gap-1 border-t px-2'
 export function HomeProjectConversations({
   project,
   service,
-  editor,
+  getEditor,
   onOpen,
   onStart,
   disabled,
 }: {
   project: HomeProjectEntry
   service: ZookeeperHomeService
-  editor: ZookeeperSessionEditor
+  getEditor: () => ZookeeperSessionEditor
   onOpen: (conversationId: string) => void
   onStart?: (prompt: string) => void
   disabled: boolean
@@ -105,6 +108,9 @@ export function HomeProjectConversations({
         <div className="grid min-h-11 content-center border-t border-transparent px-2 text-xs text-2">
           <ConversationSummaryRow
             key={item.id}
+            conversationKey={
+              projectPath ? conversationKey(projectPath, item.id) : undefined
+            }
             label={rowLabel}
             accessibleLabel={`${rowLabel} for ${projectName}`}
             status={item.status}
@@ -119,7 +125,7 @@ export function HomeProjectConversations({
             className="min-h-7 px-1 py-0.5"
             onSelect={() => onOpen(item.id)}
             onResume={() =>
-              service.runConversationAction(project, item.id, editor, {
+              service.runConversationAction(project, item.id, getEditor, {
                 type: 'resume',
               })
             }
@@ -190,7 +196,7 @@ export function HomeProjectConversations({
             setSubmitting(true)
             setError(undefined)
             void service
-              .runConversationAction(project, item.id, editor, {
+              .runConversationAction(project, item.id, getEditor, {
                 type: 'prompt',
                 prompt,
               })
@@ -247,7 +253,7 @@ export function HomeProjectConversations({
           onClose={close}
           onDismiss={dismiss}
           onReply={(prompt) =>
-            service.runConversationAction(project, previewed.id, editor, {
+            service.runConversationAction(project, previewed.id, getEditor, {
               type: 'prompt',
               prompt,
             })

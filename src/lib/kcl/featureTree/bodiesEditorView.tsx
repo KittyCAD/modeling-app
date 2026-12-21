@@ -1,17 +1,17 @@
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ComponentType } from 'react'
 
 /** Present controls supplied by the Modeling behavior of the same view instance. */
-export function createBodiesEditorMode() {
+export function createBodiesArea() {
   type Presentation = ReadonlySignal<ComponentType | undefined>
-  const panes = new WeakMap<EditorViewInstance, ReturnType<typeof createSlot>>()
+  const panes = new WeakMap<EditorAreaGroup, ReturnType<typeof createSlot>>()
   function createSlot() {
     return signal<Presentation | undefined>(undefined)
   }
-  function slot(instance: EditorViewInstance) {
+  function slot(instance: EditorAreaGroup) {
     const existing = panes.get(instance)
     if (existing) return existing
     const created = createSlot()
@@ -19,9 +19,10 @@ export function createBodiesEditorMode() {
     return created
   }
   return {
-    view: defineEditorView(({ instance }) => slot(instance))({
+    view: defineEditorArea(({ instance }) => slot(instance))({
       id: 'kcl.bodies',
       label: 'Bodies',
+      icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -150,
       Component: function ModelingPane({ context }) {
@@ -30,7 +31,7 @@ export function createBodiesEditorMode() {
         return Component ? <Component /> : null
       },
     }),
-    attach(instance: EditorViewInstance, presentation: Presentation) {
+    attach(instance: EditorAreaGroup, presentation: Presentation) {
       const attached = slot(instance)
       attached.value = presentation
       return () => {

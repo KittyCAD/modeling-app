@@ -1,5 +1,5 @@
 import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
+import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -26,7 +26,7 @@ afterEach(async () => {
 })
 
 it.each([
-  ['/file/:id', '/file/legacy'],
+  ['/local/:id', '/local/legacy'],
   ['/local/:path', '/local/%2Fprojects%2Fpart'],
   ['/project/:id', '/project/cloud-id'],
 ])(
@@ -39,7 +39,7 @@ it.each([
         {
           path: route,
           loader: load,
-          shouldRevalidate: createFileRouteRevalidation(
+          shouldRevalidate: createProjectRouteRevalidation(
             route,
             ['/settings', '/telemetry'],
             route.includes(':path') ? 'path' : 'id'

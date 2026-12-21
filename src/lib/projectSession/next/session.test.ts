@@ -106,6 +106,59 @@ describe('project sessions', () => {
     expect(service.listFiles()).toEqual([])
   })
 
+  it('retains an opening until both selection and the last owner leave it', () => {
+    const { service } = setup()
+    const first = service.openProject(project('/first'))
+    const releaseFirst = service.retain(first)
+    const releaseSecond = service.retain(first)
+    if (releaseFirst instanceof Error) throw releaseFirst
+    if (releaseSecond instanceof Error) throw releaseSecond
+
+    service.openProject(project('/second'))
+    releaseFirst()
+    releaseFirst()
+    expect(first.signal.aborted).toBe(false)
+    expect(service.openProject(project('/first'), { reuse: true })).toBe(first)
+    releaseSecond()
+    expect(first.signal.aborted).toBe(false)
+
+    service.suspend()
+    expect(first.signal.aborted).toBe(true)
+    expect(service.currentSession.peek()).toBeUndefined()
+    expect(service.openProject(project('/first'))).not.toBe(first)
+    service.closeProject()
+  })
+
+  it('finishes a pending write and records file creation in the retained opening after selection changes', async () => {
+    const { storage, service } = setup()
+    const first = service.openProject(project('/first'))
+    const release = service.retain(first)
+    if (release instanceof Error) throw release
+    let finish = () => {}
+    storage.writeFile.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        })
+    )
+    const pending = first.files.write('part.kcl', 'first')
+    const second = service.openProject(project('/second'))
+    finish()
+    await pending
+    service.applyFileMutation(first, {
+      type: 'created',
+      path: '/first/part.kcl',
+    })
+    expect(storage.writeFile).toHaveBeenCalledWith('/first/part.kcl', 'first')
+    expect(second.project.peek().contents.children).toEqual([])
+    expect(
+      first.project.peek().contents.children.map((file) => file.path)
+    ).toEqual(['/first/part.kcl'])
+    release()
+    expect(first.signal.aborted).toBe(true)
+    expect(second.signal.aborted).toBe(false)
+  })
+
   it('binds reads and writes to the captured project root', async () => {
     const { storage, service } = setup()
     const first = service.openProject(project('/first'))

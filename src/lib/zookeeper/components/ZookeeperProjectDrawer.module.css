@@ -17,3 +17,39 @@
 .paneToggle [role="switch"] > svg {
   @apply size-4;
 }
+
+.area {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contents {
+  height: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+@container area (width < 15rem) {
+  .contents [role="group"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    justify-items: center;
+  }
+
+  .contents [role="group"] > * {
+    grid-column: 1;
+    grid-row: auto;
+    max-width: 100%;
+  }
+
+  .contents [role="group"] > [data-project-thumbnail] {
+    width: min(4.5rem, 100%);
+    grid-row: 2;
+  }
+
+  .contents [role="group"] > [data-project-conversations] {
+    width: 100%;
+    max-height: 6rem;
+  }
+}

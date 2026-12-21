@@ -4,34 +4,27 @@ import RootLayout from '@src/Root'
 import { ActionButton } from '@src/components/ActionButton'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
-import Loading from '@src/components/Loading'
 import { MachineApiController } from '@src/components/MachineApiController'
-import ModelingMachineProvider from '@src/components/ModelingMachineProvider'
-import ModelingPageProvider from '@src/components/ModelingPageProvider'
-import { OpenedProject } from '@src/components/OpenedProject'
 import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
-import { closeLegacyProjectOnRouteExit } from '@src/lib/projectSession/legacyRouteLifecycle'
 import {
   baseLoader,
-  fileLoader,
+  redirectFileBookmark,
   homeLoader,
   projectLoader,
   localLoader,
 } from '@src/lib/routeLoaders'
 import Home from '@src/routes/Home'
-import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { Settings } from '@src/routes/Settings'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import SignIn from '@src/routes/SignIn'
 import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import { Suspense, useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
   Outlet,
   RouterProvider,
@@ -48,7 +41,6 @@ const createRouter = isDesktop() ? createHashRouter : createBrowserRouter
 export const Router = () => {
   useSignals()
   const app = useApp()
-  const { kclManager } = useSingletons()
   const router = useMemo(
     () =>
       createRouter([
@@ -69,58 +61,9 @@ export const Router = () => {
               local: localLoader({ app }),
             }),
             {
-              loader: fileLoader({
-                app,
-              }),
-              shouldRevalidate: createFileRouteRevalidation(
-                PATHS.FILE + '/:id',
-                PATHS.SETTINGS
-              ),
-              id: PATHS.FILE,
-              path: PATHS.FILE + '/:id',
+              path: '/file/:id/*',
+              loader: redirectFileBookmark({ app }),
               errorElement: <ErrorPage />,
-              element: (
-                <ModelingPageProvider>
-                  <Suspense
-                    fallback={
-                      <div className="absolute inset-0 grid place-content-center">
-                        <Loading>Loading Design Studio...</Loading>
-                      </div>
-                    }
-                  >
-                    <ModelingMachineProvider>
-                      <Outlet />
-                      <OpenedProject />
-                      <CommandBar />
-                    </ModelingMachineProvider>
-                  </Suspense>
-                </ModelingPageProvider>
-              ),
-              children: [
-                {
-                  id: PATHS.FILE + 'SETTINGS',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.SETTINGS),
-                      element: <Settings />,
-                    },
-                    {
-                      path: makeUrlPathRelative(PATHS.ONBOARDING),
-                      element: <OnboardingRootRoute />,
-                      children: onboardingRoutes,
-                    },
-                  ],
-                },
-                {
-                  id: PATHS.FILE + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
             },
             {
               path: PATHS.HOME,
@@ -227,16 +170,8 @@ export const Router = () => {
       ]),
     [app]
   )
-  // TODO: Remove this effect and closeLegacyProjectOnRouteExit when the legacy file route is retired.
-  useEffect(
-    () => closeLegacyProjectOnRouteExit(router, () => app.closeLegacyProject()),
-    [app, router]
-  )
-
   return (
-    <NetworkStatusProvider
-      engineCommandManager={kclManager.engineCommandManager}
-    >
+    <NetworkStatusProvider engineCommandManager={app.engineCommandManager}>
       <MachineApiController />
       <RouterProvider router={router} />
     </NetworkStatusProvider>

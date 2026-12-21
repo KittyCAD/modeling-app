@@ -4,7 +4,6 @@ import {
   PLAYWRIGHT_PROJECT_DIRECTORY,
   TEST_SETTINGS,
   TEST_SETTINGS_KEY,
-  geometryOnlyForTestTags,
   playwrightPluginSettings,
   playwrightProjectLibraries,
 } from '@e2e/playwright/storageStates'
@@ -20,6 +19,9 @@ import {
 import { createLayoutWithMetadata } from '@src/lib/layout'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import { isArray } from '@src/lib/utils'
+import type { Layout } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import { emptyStatus } from '@src/lib/workspaces/status'
 import dotenv from 'dotenv'
 import fsp from 'fs/promises'
 
@@ -45,6 +47,43 @@ export const PLAYWRIGHT_LAYOUT_SETTINGS = {
     },
   },
 } as const
+
+// Keep the test viewport and initially open Code editor consistent across shells.
+function modelingWorkspace(zookeeperEnabled: boolean) {
+  const sidebar = [
+    area('feature-tree', 'file', 'kcl.feature-tree', true),
+    area('bodies', 'file', 'kcl.bodies', true),
+    area('code', 'file', 'editors.code'),
+    area('files', 'project', 'files', true),
+    area('variables', 'file', 'kcl.variables', true),
+    area('logs', 'file', 'kcl.logs', true),
+    area('debug', 'file', 'kcl.debug', true),
+    ...(zookeeperEnabled ? [area('ttc', 'project', 'ttc', true)] : []),
+    area('named-views', 'file', 'kcl.named-views', true),
+  ]
+  return JSON.stringify({
+    version: 4,
+    workspace: 'modeling',
+    defaultVersion: 1,
+    root: {
+      kind: 'split',
+      id: 'default',
+      direction: 'horizontal',
+      sizes: [46, 54],
+      children: [
+        {
+          kind: 'split',
+          id: 'left-toolbar',
+          direction: 'vertical',
+          sizes: sidebar.map(() => 1),
+          children: sidebar,
+        },
+        area('modeling-scene', 'file', 'kcl.modeling'),
+      ],
+    } satisfies Layout,
+    statusBar: emptyStatus,
+  })
+}
 
 export const PERSIST_MODELING_CONTEXT = 'persistModelingContext'
 
@@ -97,15 +136,24 @@ export async function waitForAuthentication(page: Page) {
   ).toBe('loggedIn')
 }
 
+export function homeComposerPrompt(page: Page) {
+  return page
+    .getByTestId('area-home.composer')
+    .getByRole('textbox', { name: 'Ask Zookeeper' })
+}
+
 export async function waitForAppLoad(page: Page) {
-  const home = page.getByTestId('home-section')
-  const modelingScene = page.getByRole('button', { name: 'Start Sketch' })
+  const home = page.getByTestId('home-section').or(homeComposerPrompt(page))
+  // Code and Project Workspaces can load without a Modeling Area.
+  const project = page
+    .getByRole('main', { name: 'Editor views' })
+    .locator('[data-workspace-canvas]')
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
-  await expect(home.or(modelingScene).or(continueInBrowser)).toBeVisible({
+  await expect(home.or(project).or(continueInBrowser)).toBeVisible({
     timeout: 20_000,
   })
   if (await continueInBrowser.isVisible()) await continueInBrowser.click()
-  await expect(home.or(modelingScene)).toBeVisible({ timeout: 20_000 })
+  await expect(home.or(project)).toBeVisible({ timeout: 20_000 })
   // A completed document navigation does not await the deferred app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(
@@ -229,15 +277,15 @@ export async function setup(
     cloudSyncEnabled = false,
     reload = true,
     mockApiRoutes = true,
+    useDefaultWorkspace = false,
   }: {
     cloudSyncEnabled?: boolean
     mockApiRoutes?: boolean
+    useDefaultWorkspace?: boolean
     reload?: boolean
   } = {}
 ) {
-  const localRendererEnabled = geometryOnlyForTestTags(testInfo?.tags)
-  if (!mockApiRoutes && userFeatures.length > 0)
-    throw new Error('userFeatures requires mockApiRoutes to be enabled')
+  const zookeeperEnabled = testInfo?.tags.includes('@zookeeper') ?? false
 
   const testProjectSettings =
     TEST_SETTINGS.project &&
@@ -254,17 +302,14 @@ export async function setup(
       : route.fallback()
   )
 
+  // Keep feature grants deterministic even for live engine tests.
   await context.unroute('**/user/features')
-  if (mockApiRoutes) {
-    await context.route('**/user/features', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          features: userFeatures.map((id) => ({ id })),
-        }),
-      })
+  await context.route('**/user/features', (route) =>
+    route.fulfill({
+      json: { features: userFeatures.map((id) => ({ id })) },
     })
+  )
+  if (mockApiRoutes) {
     await installSlowFsForPlaywright(page)
   } else {
     // Electron reuses its context. Remove previous tests' API interceptions
@@ -277,6 +322,7 @@ export async function setup(
   await page.addInitScript(
     async ({
       token,
+      modelingWorkspace,
       settingsKey,
       settings,
       IS_PLAYWRIGHT_KEY,
@@ -301,6 +347,8 @@ export async function setup(
         )
         if (testScope === null || initializedScope !== testScope) {
           localStorage.clear()
+          if (modelingWorkspace)
+            localStorage.setItem('zds.workspace.modeling', modelingWorkspace)
           if (testScope !== null) {
             sessionStorage.setItem(PLAYWRIGHT_STORAGE_SCOPE_KEY, testScope)
           }
@@ -320,21 +368,16 @@ export async function setup(
     },
     {
       token,
+      modelingWorkspace: useDefaultWorkspace
+        ? null
+        : modelingWorkspace(zookeeperEnabled),
       settingsKey: TEST_SETTINGS_KEY,
       settings: settingsToToml({
         settings: {
           ...TEST_SETTINGS,
-          ...(localRendererEnabled === undefined
-            ? {}
-            : {
-                modeling: {
-                  ...TEST_SETTINGS.modeling,
-                  use_local_renderer: localRendererEnabled,
-                },
-              }),
           plugins: playwrightPluginSettings({
             cloudSyncEnabled,
-            zookeeperEnabled: testInfo?.tags.includes('@zookeeper'),
+            zookeeperEnabled,
           }),
           ...PLAYWRIGHT_LAYOUT_SETTINGS,
           app: {
@@ -343,7 +386,6 @@ export async function setup(
               theme: 'dark',
             },
             libraries: playwrightProjectLibraries(),
-            onboarding_status: 'dismissed',
           },
           project: {
             ...testProjectSettings,
@@ -564,13 +606,4 @@ function failOnConsoleErrors(page: Page, testInfo?: TestInfo) {
         })
     }
   })
-}
-
-export const closeOnboardingModalIfPresent = async (page: Page) => {
-  const onboardingNotRightNow = page.getByTestId('onboarding-not-right-now')
-  await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })
-  if (await onboardingNotRightNow.isVisible()) {
-    await onboardingNotRightNow.click()
-    await expect(onboardingNotRightNow).toBeHidden()
-  }
 }

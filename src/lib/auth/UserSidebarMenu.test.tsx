@@ -24,9 +24,9 @@ vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'macos' }))
 it.each([
   ['/home', 'User settings', '/home/settings?tab=user'],
   [
-    '/file/project-folder',
+    '/local/%2Fproject',
     'Keyboard shortcuts',
-    '/file/%2Fproject%2Fmain.kcl/settings?tab=keybindings',
+    '/local/%2Fproject/settings?tab=keybindings',
   ],
 ])(
   'opens the selected account settings section from %s',

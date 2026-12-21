@@ -94,7 +94,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   router.dispose()
 })
 
-it('keeps project-level settings available in the legacy file route', () => {
+it('keeps Home settings independent of an old project', () => {
   registry = new Registry()
   allowLegacyProject = true
   legacyProject = {
@@ -104,10 +104,10 @@ it('keeps project-level settings available in the legacy file route', () => {
     }),
   }
   render(
-    <MemoryRouter initialEntries={['/file/legacy/settings?tab=project']}>
+    <MemoryRouter initialEntries={['/home/settings?tab=project']}>
       <Settings />
     </MemoryRouter>
   )
-  expect(screen.getByText('This project')).toBeVisible()
-  expect(screen.getByText('Editing project settings')).toBeVisible()
+  expect(screen.queryByText('This project')).not.toBeInTheDocument()
+  expect(screen.queryByText('Editing project settings')).not.toBeInTheDocument()
 })

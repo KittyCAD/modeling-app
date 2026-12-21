@@ -1,19 +1,19 @@
-import { useSignalEffect } from '@preact/signals-react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
+import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import Fuse from 'fuse.js'
-import { useMemo, useRef, useState } from 'react'
-
+import { LibraryListContext } from '@src/lib/home/LibraryNavigation'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import { useContext, useMemo } from 'react'
 type SearchableProject = {
   name?: string
   title?: string
 }
 
 export function useProjectSearch<T extends SearchableProject>(
-  projects: T[] | undefined
+  projects: T[] | undefined,
+  query: string
 ) {
-  const [query, setQuery] = useState('')
   const currentProjects = projects ?? []
   const searchableProjects = currentProjects.map(({ name, title }) => ({
     name,
@@ -46,30 +46,30 @@ export function useProjectSearch<T extends SearchableProject>(
       ? currentProjects
       : matchingIndices.map((index) => currentProjects[index])
 
-  return {
-    searchResults,
-    query,
-    setQuery,
-  }
+  return searchResults
 }
 
 export function ProjectSearchBar({
+  query,
   setQuery,
   keybinding,
 }: {
+  query?: string
   setQuery: (query: string) => void
   keybinding?: string
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const lastHandledFocusRequest = useRef(projectSearchFocusRequest.value)
-  useSignalEffect(() => {
-    const request = projectSearchFocusRequest.value
-    if (request === lastHandledFocusRequest.current) {
-      return
-    }
-    lastHandledFocusRequest.current = request
-    inputRef.current?.focus()
-  })
+  const inputRef = useProjectSearchFocus()
+  const list = useContext(LibraryListContext)
+  if (list)
+    return (
+      <ListSearch
+        label="Search projects"
+        query={query ?? ''}
+        onChange={setQuery}
+        projectSearchRef={inputRef}
+        placeholder={keybinding ? `Search projects (${keybinding})` : undefined}
+      />
+    )
 
   return (
     <div className="relative group">
@@ -81,6 +81,8 @@ export function ProjectSearchBar({
         <input
           {...noAutofillInputProps}
           ref={inputRef}
+          data-project-search=""
+          value={query}
           onChange={(event) => setQuery(event.target.value)}
           className="w-full text-sm bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
           placeholder={

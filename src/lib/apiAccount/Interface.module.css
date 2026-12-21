@@ -1,0 +1,29 @@
+.area {
+  container: interfaceArea / inline-size;
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.shortcuts {
+  @apply grid gap-2 mx-auto p-3 text-sm text-default;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  max-width: 56rem;
+}
+
+.shortcuts button {
+  @apply m-0 flex items-center gap-3 rounded-md border b-4 bg-2 px-3 py-2 text-left font-medium hover:bg-3/60 focus-visible:outline-primary;
+  min-height: 3rem;
+  overflow-wrap: anywhere;
+}
+
+@container interfaceArea (width < 16rem) {
+  .shortcuts {
+    @apply p-2 text-xs gap-1.5;
+  }
+  .shortcuts button {
+    @apply px-2 gap-2;
+    min-height: 2.5rem;
+  }
+}

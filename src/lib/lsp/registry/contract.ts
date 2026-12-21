@@ -1,3 +1,5 @@
+import type { Diagnostic } from '@codemirror/lint'
+import type { Text } from '@codemirror/state'
 import type { LSPClientExtension, Transport } from '@codemirror/lsp-client'
 import type { EditorMatcher } from '@src/lib/editors/matching'
 import type { FileReadOperations } from '@src/lib/fileSystem/workerBridge'
@@ -7,6 +9,7 @@ import { inputs, observe } from '@src/registry/inputs'
 export interface LanguageConnection {
   transport: Transport
   requireDiagnosticVersion?: boolean
+  diagnostic?: (item: Diagnostic, data: unknown, doc: Text) => Diagnostic
   extensions?: readonly LSPClientExtension[]
 }
 

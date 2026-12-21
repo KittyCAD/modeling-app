@@ -1,0 +1,206 @@
+import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useSignals } from '@preact/signals-react/runtime'
+import { Registry, contribute, provide, slot } from 'plankton'
+import { afterEach, expect, it, onTestFinished } from 'vitest'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  settingsFacet,
+  settingsService,
+} from '@src/registry/contracts/settings'
+import { routerService } from '@src/registry/contracts/router'
+import { commandsFacet } from '@src/registry/contracts/commands'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import workspaces from '@src/lib/workspaces/registry'
+import {
+  workspaceAreasFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { area } from '@src/lib/workspaces/presets'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+
+afterEach(cleanup)
+
+it('falls back to Libraries when the Home composer is unavailable', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  router.setLocation({ ...router.getLocation(), pathname: '/home' })
+  const composer = slot([])
+  await registry.configure([
+    workspaces,
+    composer,
+    provide(routerService, router),
+  ])
+  const disconnect = homeWorkspaceFor(registry).connect()
+  const { selection } = registry.required(workspaceTabsService)
+  const libraries = selection.value
+  expect(libraries?.workspace.id).toBe('home')
+
+  await registry.replace(composer, [
+    contribute(workspaceAreasFacet, () => homeComposerArea),
+  ])
+  expect(selection.value?.workspace.id).toBe('home.composer')
+  await registry.replace(composer, [])
+  expect(selection.value?.arrangement).toBe(libraries?.arrangement)
+  disconnect()
+})
+
+it('edits the active Home layout through Settings without mounting a header or an Area', async () => {
+  const registry = new Registry()
+  const settings = createTestSettings()
+  const router = createRouterRegistryService()
+  const id = 'user.global.reading'
+  router.setLocation({
+    ...router.getLocation(),
+    pathname: '/home',
+    search: '?workspace=' + id,
+  })
+  await registry.configure([
+    workspaces,
+    provide(settingsService, settings),
+    provide(routerService, router),
+  ])
+  onTestFinished(() => registry.dispose())
+  const context = createSettings(registry.get(settingsFacet))
+  settings.current.value = context
+  const field = context.layout.workspaces
+  field.user = [
+    {
+      id,
+      label: 'Reading',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('home.libraries', 'global'),
+    },
+  ]
+  const disconnect = homeWorkspaceFor(registry).connect()
+  const tabs = registry.required(workspaceTabsService)
+  const current = tabs.selection.value
+  if (!current) throw new Error('Home did not select a Workspace')
+  expect(current.workspace.label).toBe('Reading')
+  const revised = area('home.welcome', 'global')
+  current.arrangement.set(revised)
+  function Editor() {
+    useSignals()
+    const Component = field.Component
+    if (!Component) throw new Error('Missing editor')
+    return (
+      <Component
+        registry={registry}
+        value={field.currentSignal.value}
+        updateValue={(value) => {
+          field.user = value
+        }}
+        settingsContext={context}
+        settingsLevel="user"
+        category="layout"
+        settingName="workspaces"
+      />
+    )
+  }
+  const user = userEvent.setup()
+  render(<Editor />)
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  const input = screen.getByLabelText('Edit Workspace')
+  await user.clear(input)
+  await user.type(input, 'Browsing')
+  await user.click(screen.getByRole('button', { name: 'Update default' }))
+  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+  expect(field.user).toMatchObject([{ id, label: 'Browsing', layout: revised }])
+  expect(tabs.selection.value?.arrangement).toBe(current.arrangement)
+  cleanup()
+  disconnect()
+  expect(tabs.selection.value).toBeUndefined()
+})
+
+it('offers Arrange immediately after returning Home, before any Area reads the selection', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  router.setLocation({ ...router.getLocation(), pathname: '/home' })
+  await registry.configure([workspaces, provide(routerService, router)])
+  const disconnect = homeWorkspaceFor(registry).connect()
+  const arrange = () =>
+    registry
+      .get(commandsFacet)
+      .find((command) => command.id === 'workspaces.arrange')
+  const command = arrange()
+  if (!command) throw new Error('No Arrange command on Home')
+  await command.onSubmit({})
+  expect(
+    registry
+      .required(workspaceTabsService)
+      .selection.peek()
+      ?.arrangement.arranging.peek()
+  ).toBe(true)
+  router.setLocation({
+    ...router.getLocation(),
+    key: 'api',
+    search: '?workspace=api',
+  })
+  expect(arrange()?.disabled).toBe(false)
+  disconnect()
+  expect(arrange()).toBeUndefined()
+})
+
+it('waits for a compatible contribution on the destination tab and consumes its request once', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  const extra = slot([])
+  const welcome = contribute(workspaceAreasFacet, () => ({
+    id: 'home.libraries',
+    label: 'Libraries',
+    icon: 'folder' as const,
+    scope: 'global' as const,
+    Component: () => null,
+  }))
+  await registry.configure([
+    workspaces,
+    welcome,
+    extra,
+    provide(routerService, router),
+  ])
+  const tabs = registry.required(workspaceTabsService)
+  onTestFinished(() => localStorage.removeItem('zds.workspace.home'))
+  const href = '/home?workspace=home'
+  const request = tabs.requestArea(href, 'late')
+  const state = { workspaceTabId: 'home:requested', revealArea: request }
+  router.setLocation({
+    ...router.getLocation(),
+    pathname: '/home',
+    search: '?workspace=home',
+    state,
+  })
+  const controller = homeWorkspaceFor(registry)
+  const view = render(
+    <HomeWorkspace controller={controller} header={null} welcome={null}>
+      {null}
+    </HomeWorkspace>
+  )
+  const late = contribute(workspaceAreasFacet, () => ({
+    scope: 'project' as const,
+    id: 'late',
+    icon: 'folder' as const,
+    label: 'Late',
+    Unbound: () => <p>Choose a source</p>,
+    Component: () => null,
+  }))
+  expect(screen.queryByText('Choose a source')).toBeNull()
+  await act(async () => {
+    await registry.replace(extra, [late])
+  })
+  expect(await screen.findByText('Choose a source')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Late' }))
+  await act(async () => {
+    await registry.replace(extra, [])
+  })
+  await act(async () => {
+    await registry.replace(extra, [late])
+  })
+  expect(
+    await screen.findByRole('button', { name: 'Expand Late' })
+  ).toBeVisible()
+  view.unmount()
+})

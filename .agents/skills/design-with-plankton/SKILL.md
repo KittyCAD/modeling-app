@@ -1,6 +1,6 @@
 ---
 name: design-with-plankton
-description: "Design or refactor a ZDS subsystem with Plankton: organize a concern under src/lib, separate independent systems through contribution contracts, and wire resources and changing inputs through the existing API. Use when explicitly invoked."
+description: "Use when designing or substantially changing a ZDS subsystem, cross-concern dependency, shared capability, Plankton contract, or resource lifetime. Identify existing owners, choose the smallest contract, and review the resulting architecture."
 ---
 
 # Design ZDS systems with Plankton
@@ -17,6 +17,39 @@ contracts and consumers before choosing the wiring. The
 shows several concepts together. The app's
 [input helpers](../../../src/registry/inputs.ts) provide declared observations;
 they are application helpers, not additional package primitives.
+
+## Establish ownership before choosing the wiring
+
+Trace a requested action from a real consumer to the code that owns the state
+it changes. Search for existing contracts, registrations, and implementations
+on the target branch. For a stack, also check the immediate base and the final
+tree for overlapping work, including similar components under different names.
+
+Describe what the feature owns, what it can reuse, and what capability an
+existing owner needs to add. Ask what should still work if the feature is
+removed. For example, Manufacturing can own quotes and submissions while
+Projects owns browsing and Workspace owns tab selection. A quote flow that
+needs a project can use the same browser as other workflows.
+
+### Investigate a second implementation
+
+When a change introduces duplicate registrations, complementary visibility
+checks, copied components, or a substitute service, identify the constraint
+that made reuse difficult. Check it in the owning system. Extend that system
+only as far as the real consumer needs.
+
+For example, if a file browser can only operate on the selected project, trace
+where it reads selection before creating a second browser for retained projects.
+Likewise, distinguish an Area with no bound project from a bound project with
+no files. Workspace can decide whether a binding exists. The Area can supply
+the view for a missing binding and render its own empty collection.
+
+Before adding a second way to perform an operation, trace the existing one
+through selection, persistence, undo and plugin removal. Extend the owner
+where a real workflow needs more. For example, a chat action can ask Workspace
+to reveal its Area. Workspace decides where to put it, how to focus it and
+what to save. Check the same operation in a user-created layout with the
+contributor disabled and enabled again.
 
 ## Give the concern a home and a small public contract
 
@@ -61,6 +94,14 @@ remove an import.
 
 ## Choose the wiring from the behavior
 
+Before adding a Facet, name two plausible independent contributors and explain
+what their contributions mean together. Several views reading a changing list
+of jobs still have one source of truth. If one Service owns the jobs, expose
+the list and related operations there. Before adding a Service, name its
+provider, the capability its consumers need, and the invariant or lifetime
+that holds its operations together. Check whether an existing dependency
+already supplies it.
+
 | The subsystem needs… | Use… | Check… |
 | --- | --- | --- |
 | Commands, language support, views, or configuration with no owned resources | An array of `contribute(facet, () => value)` Bindings | Reuse an existing Facet when its meaning fits. |
@@ -82,6 +123,20 @@ without importing each other's implementations. Preserve token types with
 `contract` and derive contribution shapes with `InputOf` rather than duplicating
 interfaces. `contribute` takes a source function even for constant values;
 accepting a plain function value would be ambiguous with a source to execute.
+
+## Give each shared interaction one owner
+
+Let contributors report facts or supply operations. The system coordinating
+the interaction combines those inputs and decides what the user sees. Keep
+predicates synchronous and free of side effects when the answer is already
+available. Introduce asynchronous decisions only for work that requires them.
+
+For example, an editor and a quote form can each contribute a callback that
+reports unsaved work. Neither needs route details to answer that question.
+Workspace can collect the warnings and ask once, even when closing a tab also
+triggers navigation. Test both cancellation and success. Cancellation must
+preserve every draft. Each feature can clear its own state once the switch
+succeeds.
 
 ## Constructor inputs versus changing inputs
 
@@ -115,7 +170,19 @@ An event or command can read a live input when invoked; it needs no startup
 effect merely to defer that read. In components using `useSignals`, read the
 Registry directly rather than constructing a `computed` just to unwrap it.
 
-## Make ownership and change explicit
+## Separate identity, selection, and lifetime
+
+Name what identifies a resource, what selects it for display, and what releases
+it. A profile edit can replace a user object while the account stays the same.
+A tab can lose focus while its project remains open. Track the identity that
+actually owns a draft and handle changes to metadata or credentials separately.
+
+When an operation has an explicit target, bind it to that resource. Where two
+instances can coexist, start an operation on A, select B, then finish it.
+Check that only A changes. Repeat with A closed before completion and check
+that late results cannot affect B or a reopened A.
+
+### Check Plankton lifetimes
 
 Before implementing, describe what survives each relevant change: project
 switching, a feature toggle, a provider change, or replacement of child content.
@@ -161,6 +228,25 @@ Inject lightweight test Factories. If a module eagerly imports real defaults,
 mock the unrelated module boundary so unit tests do not require generated WASM;
 injection alone does not stop those imports. Use integration tests for the real
 wiring, and prefer existing coverage to new CI E2E tests.
+
+## Review the architecture of the final diff
+
+Trace the changed imports, registrations, and call sites against the ownership
+decisions above. Check the questions that apply to the change.
+
+1. If the feature is removed, which unrelated capabilities disappear with it?
+2. Who has authority to update each piece of domain state?
+3. Which independent contributors can coexist on each new Facet?
+4. What coherent capability does each new Service provide?
+5. Can two live instances operate independently where the domain permits it?
+6. Can selection, presentation, or metadata change without losing work?
+7. Who coordinates each shared interaction, including cancellation?
+8. Does any duplicate implementation point to a missing capability elsewhere?
+9. Which new wrappers, registrations, or lifecycle steps can be removed while
+   preserving the requested behavior?
+
+Correct problems within scope and flag unresolved ownership decisions for
+review. Keep the explanation proportional to the change.
 
 Follow repository verification guidance. Explain the resulting contributions,
 constructor dependencies, changing inputs, and cleanup in ordinary language,

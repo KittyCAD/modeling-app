@@ -1,3 +1,25 @@
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import {
+  type ChatSelection,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
+import { observeService } from '@src/registry/inputs'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
+import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import {
+  type OpenProjectSession,
+  observations as shellObservations,
+} from '@src/lib/projectSession/next/contract'
+import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
+import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
+import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import { createReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
@@ -7,7 +29,7 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   defineEngineSceneViewExtension,
@@ -90,13 +112,15 @@ import {
 import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
+  type HomePrompt,
   zookeeperQuickPromptService,
+  projectConnectionsService,
   conversationKey,
   type PreparingQuickPrompt,
   type ConversationAction,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { lazy, type PropsWithChildren, Suspense } from 'react'
+import { useLayoutEffect, lazy, type PropsWithChildren, Suspense } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { observations as billingObservations } from '@src/lib/billing/registry/contract'
 const ZookeeperConversationPaneWrapper = lazy(async () => {
@@ -141,6 +165,7 @@ function ProjectSwitchThumbnail({
 }
 type ZookeeperRuntime = ReturnType<typeof createZookeeperRuntime>
 type ZookeeperRuntimeServices = {
+  shellPath?: ReadonlySignal<string | undefined>
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
@@ -163,6 +188,7 @@ type ZookeeperActivation = {
   projectPath: string
   projectSettingsPath?: string
   ready?: Promise<void>
+  sending?: number
   rebindTarget?: ZookeeperSessionEditor
   writeLease: ProjectWriteLease
 }
@@ -221,6 +247,13 @@ export function createZookeeperRuntime(
   loadController: () => Promise<ZookeeperSessionControllerModule> = loadZookeeperSessionController
 ) {
   const active = signal<ZookeeperActivation>()
+  const accountId = computed(() => {
+    const auth = services.auth.value
+    return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
+  })
+  const reasoningModes = computed(() =>
+    accountId.value ? createReasoningModes() : undefined
+  )
   const sessions = signal<readonly ZookeeperSessionEntry[]>([])
   const sessionEntry = computed(() => {
     const activation = active.value
@@ -382,9 +415,14 @@ export function createZookeeperRuntime(
     }
     return true
   }
+  let sessionAccount: string | undefined
   const reconcile = () => {
     if (disposed) {
       return
+    }
+    if (accountId.value !== sessionAccount) {
+      sessionAccount = accountId.value
+      deactivateAll()
     }
     const auth = services.auth.value
     const dependencies = controllerServices.value
@@ -512,6 +550,8 @@ export function createZookeeperRuntime(
           return
         }
         const controller = createZookeeperSessionController({
+          accountId,
+          reasoningModes: reasoningModes.peek(),
           apiToken: next.apiToken,
           renderBackgroundThumbnail: async (projectPath, token, signal) => {
             const settings = services.settings.peek()
@@ -621,13 +661,19 @@ export function createZookeeperRuntime(
     const isPreparing = () =>
       preparingQuickPrompts.peek().get(key)?.token === token
     const send = async (target: ZookeeperActivation) => {
-      await target.ready
-      if (!isPreparing()) return new Error('Quick prompt canceled.')
-      if (isReadOnly(target.projectPath))
-        return new Error('This project is not available for editing.')
-      if (!target.controller)
-        return new Error('Could not connect to this conversation.')
-      return target.controller.runConversationAction(conversationId, action)
+      target.sending = (target.sending ?? 0) + 1
+      try {
+        await target.ready
+        if (!isPreparing()) return new Error('Quick prompt canceled.')
+        if (isReadOnly(target.projectPath))
+          return new Error('This project is not available for editing.')
+        if (!target.controller)
+          return new Error('Could not connect to this conversation.')
+        return target.controller.runConversationAction(conversationId, action)
+      } finally {
+        target.sending--
+        if (!target.sending) publishSessions()
+      }
     }
     try {
       const existing = activations.get(path)
@@ -699,7 +745,34 @@ export function createZookeeperRuntime(
     if (disposed || stopObserver) {
       return
     }
-    stopObserver = effect(reconcile)
+    const stopLegacy = effect(reconcile)
+    const stopModes = effect(() => {
+      const modes = reasoningModes.value
+      return () => modes?.dispose()
+    })
+    const stopHandoff = effect(() => {
+      const path = services.shellPath?.value
+      if (!path) return
+      const session = sessions.value.find((item) => item.projectPath === path)
+      if (!session || session.controller.hasPendingWork.value) return
+      // Sending can enqueue another turn before the controller becomes idle.
+      queueMicrotask(() => {
+        const entry = activations.get(path)
+        if (
+          entry &&
+          entry.controller === session.controller &&
+          services.shellPath?.peek() === path &&
+          !entry.sending &&
+          !session.controller.hasPendingWork.peek()
+        )
+          deactivate(entry)
+      })
+    })
+    stopObserver = () => {
+      stopModes()
+      stopHandoff()
+      stopLegacy()
+    }
     stopModificationObserver = effect(() => {
       const project = currentZdsProject.value
       const projectPath = project?.projectIORefSignal?.value.path
@@ -725,6 +798,8 @@ export function createZookeeperRuntime(
   }
 
   return {
+    accountId,
+    reasoningModes,
     currentProject,
     readOnlyProject,
     readOnly: computed(() => readOnlyProject.value !== undefined),
@@ -805,22 +880,33 @@ export function ZookeeperPaneOutlet({
     </Suspense>
   )
 }
-export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
+/** Home and the drawer share history, live controllers and the selected chat.
+ * Their lifetime is independent of which pane is visible. */
+const conversationDirectory = defineFactory({
   dependencies: {
+    composer: observeService(homeComposerPrompts),
     auth: authObservations,
     layout: layoutObservations,
-    router: routerObservations,
+    shell: shellObservations,
+    editors: observeService(editorsService),
+    saving: observeService(editorSaveService),
+    visibility: observeService(workspaceVisibilityService),
+
     billing: billingObservations,
     homeProjects: homeProjectObservations,
     fileOperations: fileOperationsObservations,
     projectSession: projectSessionObservations,
     settings: settingsObservations,
   },
-  key: 'zookeeper.runtime',
+  key: 'zookeeper.conversationDirectory',
   create: ({
+    composer,
     auth: authInputs,
     layout: layoutInputs,
-    router: routerInputs,
+    shell,
+    editors,
+    saving,
+    visibility,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
     fileOperations: fileOperationsInputs,
@@ -844,6 +930,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       )
     })
     const runtime = createZookeeperRuntime({
+      shellPath: computed(
+        () =>
+          shell.projectSessionService.current.value?.currentProject.value
+            ?.contents.path
+      ),
       auth: computed(() => authInputs.authService.current.value),
       billing: computed(() => billingInputs.billingService.current.value),
       fileOperations: computed(
@@ -854,16 +945,63 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         () => projectSessionInputs.projectSession.current.value
       ),
       settings: computed(() => settingsInputs.settingsService.current.value),
-      projectOperations: computed(
-        () => fileOperationsInputs.projectOperationsService.current.value
-      ),
+      projectOperations: computed(() => {
+        const operations =
+          fileOperationsInputs.projectOperationsService.current.value
+        const buffers = editors.current.value
+        const save = saving.current.value
+        return operations && buffers && save
+          ? syncProjectEdits(
+              operations,
+              () =>
+                shell.projectSessionService.current
+                  .peek()
+                  ?.currentSession.peek(),
+              buffers,
+              save
+            )
+          : operations
+      }),
     })
-    const selection = createConversationSelection(runtime.session)
+    const connections = createProjectConnections(
+      projectWriteLocks,
+      runtime.reasoningModes
+    )
+    const shellProject = computed(() => {
+      const projects = shell.projectSessionService.current.value
+      const project = projects?.currentProject.value
+      return projects && project
+        ? projectPaneData(project, projects.listFiles())
+        : undefined
+    })
+    const currentProject = computed(
+      () => shellProject.value ?? runtime.currentProject.value
+    )
+    const drawerCount = signal(0)
+    const includeDrawer = computed(
+      () =>
+        !!composer.current.value ||
+        drawerCount.value > 0 ||
+        currentProject.value !== undefined
+    )
+    const setPaneOpen = (open: boolean) => {
+      if (shellProject.peek()) {
+        visibility.current.peek()?.setOpen(zookeeperArea, open)
+      } else if (isPaneOpen.peek() !== open) {
+        layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
+      }
+    }
+    const presentation = signal<{
+      activePath?: () => string | undefined
+      controller: ZookeeperSessionController
+      opening?: OpenProjectSession
+    }>()
+    const projectController = computed(() => presentation.value?.controller)
+    const selection = createConversationSelection(
+      computed(() => projectController.value ?? runtime.session.value)
+    )
     const catalog = createConversationCatalog()
-    const accountId = computed(() => {
-      const auth = authInputs.authService.current.value
-      return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
-    })
+    const { accountId } = runtime
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -884,15 +1022,18 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const environment = signal(getEnvironmentNameFromEnv(env()) ?? '')
     const projectConversationInputs = (path: string) => ({
       path,
-      controller: runtime.sessions.value.find(
-        (entry) => entry.projectPath === path
-      )?.controller,
+      controller:
+        connections.forPath(path) ??
+        runtime.sessions.value.find((entry) => entry.projectPath === path)
+          ?.controller,
       savedIds: overviews.entries.value.get(path),
       catalog: catalog.entries.value,
       replays: replays.entries.value,
       preparingPrompts: runtime.preparingQuickPrompts.value,
     })
     const home: ZookeeperHomeService = {
+      reasoningModes: runtime.reasoningModes,
+      history: catalog,
       watchProject: overviews.watchProject,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
@@ -919,30 +1060,41 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           ids === undefined || ids.some((id) => !settled || pending.has(id))
         )
       },
-      cancelConversation: runtime.cancelConversation,
-      runConversationAction: (project, id, editor, action) =>
-        runtime.runConversationAction(
+      cancelConversation(project, id) {
+        const path = conversationProjectPath(project)
+        const controller = path && connections.forPath(path)
+        if (controller && controller.currentConversationId.peek() === id) {
+          controller.cancel()
+          return
+        }
+        return runtime.cancelConversation(project, id)
+      },
+      runConversationAction: async (project, id, getEditor, action) => {
+        const path = conversationProjectPath(project)
+        const controller = path && connections.forPath(path)
+        if (controller) return controller.runConversationAction(id, action)
+        return runtime.runConversationAction(
           project,
           id,
-          editor,
+          getEditor(),
           action,
           homeProjectInputs.homeProjectActionsService.current.value
-        ),
+        )
+      },
       selectConversation(projectPath, conversationId) {
         selection.selectConversation(projectPath, conversationId)
-        layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
+        setPaneOpen(true)
       },
-      setPaneOpen(open) {
-        if (open === isPaneOpen.peek()) return
-        layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
-      },
+      setPaneOpen,
     }
     let stopHomeCatalog: (() => void) | undefined
     let stopOverviews: (() => void) | undefined
     let stopReplays: (() => void) | undefined
     let stopSelection: (() => void) | undefined
-    let stopQuickPrompt: (() => void) | undefined
+    let stopConnections: (() => void) | undefined
     const isPaneOpen = computed(() => {
+      if (shellProject.value)
+        return visibility.current.value?.isOpen(zookeeperArea.id) ?? false
       const node = layout.value?.signal.value
       return (
         node !== undefined &&
@@ -951,6 +1103,152 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         )
       )
     })
+    return {
+      exports: {
+        runtime,
+        home,
+        catalog,
+        selection,
+        projectController,
+        visibility,
+        shell,
+        auth: authInputs.authService,
+        presentation,
+        accountId,
+        composer,
+        opening: computed(
+          () => shell.projectSessionService.current.value?.currentSession.value
+        ),
+        currentProject,
+        shellProject,
+        drawerCount,
+        isPaneOpen,
+      },
+      start: () => {
+        runtime.start()
+        let previousAccount: string | undefined
+        stopConnections = effect(() => {
+          const account = accountId.value
+          const token = authInputs.authService.current.value?.token.value
+          if (previousAccount !== account) composer.current.peek()?.reset()
+          if (!account || previousAccount !== account) connections.clear()
+          previousAccount = account
+          if (account) connections.updateToken(token ?? '')
+        })
+        stopSelection = selection.start()
+        stopCatalog = effect(refreshCatalog)
+        stopOverviews = effect(() => {
+          overviews.refresh({
+            projects: homeProjectInputs.homeProjectEntriesFacet.value,
+            files: fileOperationsInputs.fileOperationsService.current.value,
+            environment: environment.value,
+            account: accountId.value,
+            includeAllProjects: includeDrawer.value,
+          })
+        })
+        stopHomeCatalog = effect(() => {
+          if (includeDrawer.value) return
+          const projects = overviews.entries.value
+          const ids = [...overviews.visibleProjects.value.keys()].flatMap(
+            (path) => projects.get(path) ?? []
+          )
+          // The API pages by creation time. An older chat can have the latest update.
+          void catalog
+            .loadMoreFor(ids)
+            .then((error) => {
+              if (error) reportRejection(error)
+            })
+            .catch(reportRejection)
+        })
+        stopReplays = effect(() => {
+          const auth = authInputs.authService.current.value
+          const account = accountId.value
+          if (!auth || !account) {
+            replays.clear()
+            return
+          }
+          const recent = !!composer.current.value
+          const visible = overviews.visibleProjects.value
+          const discoverMissing = catalog.initialPageSettled.value
+          const candidates = new Map<string, number>()
+          for (const path of overviews.entries.value.keys()) {
+            if (!includeDrawer.value && !visible.has(path)) continue
+            addConversationReplayCandidates(
+              candidates,
+              projectConversationInputs(path),
+              // Recent Chats lists every loaded summary. Don't discover unloaded history.
+              recent ? catalog.entries.value.size : includeDrawer.value ? 3 : 1,
+              !recent && discoverMissing
+            )
+          }
+          replays.refresh(
+            JSON.stringify([account, environment.value]),
+            auth.token.value,
+            candidates
+          )
+        })
+        stopEnvironment = onEnvironmentDomainChange(() => {
+          connections.clear()
+          environment.value = getEnvironmentNameFromEnv(env()) ?? ''
+          refreshCatalog()
+        })
+      },
+      items: [
+        provide(zookeeperHomeService, home),
+        provide(projectConnectionsService, connections),
+      ],
+      dispose: () => {
+        stopCatalog?.()
+        stopEnvironment?.()
+        stopHomeCatalog?.()
+        stopOverviews?.()
+        stopReplays?.()
+        stopSelection?.()
+        stopConnections?.()
+        overviews.clear()
+        replays.clear()
+        catalog.clear()
+        return waitForDisposals([connections.dispose(), runtime.dispose()])
+      },
+    }
+  },
+})
+
+export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
+  key: 'zookeeper.runtime',
+  dependencies: {
+    directory: conversationDirectory,
+    drafts: observeService(composerDraftService),
+    router: routerObservations,
+    homeProjects: homeProjectObservations,
+    fileOperations: fileOperationsObservations,
+    projectSession: projectSessionObservations,
+    settings: settingsObservations,
+  },
+  create: ({
+    directory,
+    drafts,
+    router: routerInputs,
+    homeProjects: homeProjectInputs,
+    fileOperations: fileOperationsInputs,
+    projectSession: projectSessionInputs,
+    settings: settingsInputs,
+  }) => {
+    const {
+      runtime,
+      home,
+      catalog,
+      selection,
+      projectController,
+      presentation,
+      accountId,
+      composer,
+      opening,
+      currentProject,
+      shellProject,
+      drawerCount,
+      isPaneOpen,
+    } = directory
     const PaneOutlet = (props: AreaTypeComponentProps) => (
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
@@ -958,8 +1256,39 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       project: HomeProjectEntry
       conversationId?: string
     }>()
+    let openingRequest: symbol | undefined
     let drawerNavigationId: string | undefined
-    async function openDrawerProject(
+    async function openWorkspaceProject(
+      project: HomeProjectEntry,
+      conversationId?: string
+    ) {
+      const path = conversationProjectPath(project)
+      if (!path) return
+      const token = Symbol()
+      openingRequest = token
+      cancelDestination()
+      if (path === shellProject.peek()?.path) {
+        home.selectConversation(path, conversationId)
+        return
+      }
+      const router = routerInputs.routerService.required()
+      const origin = router.getLocation().key
+      const result = await homeProjectInputs.homeProjectActionsService
+        .required()
+        .open(project)
+      if (
+        !result ||
+        openingRequest !== token ||
+        router.getLocation().key !== origin
+      )
+        return
+      await navigateToConversation(
+        projectRoute(result.address),
+        result.localProjectPath ?? path,
+        { type: 'select', conversationId }
+      )
+    }
+    async function openLegacyProject(
       project: HomeProjectEntry,
       conversationId?: string
     ) {
@@ -1003,7 +1332,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
         const navigationId = uuidv4()
         drawerNavigationId = navigationId
-        await router.navigate(getFileRoute(result.defaultFile), {
+        await router.navigate(projectRoute(result.address), {
           state: { zookeeperProjectSwitch: navigationId },
         })
         if (projectSwitch.peek() !== request) return
@@ -1064,12 +1393,22 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         )
       },
     })
-    const ProjectDrawer = ({ children }: PropsWithChildren) => (
+    const activeId = computed(() => {
+      const controller = projectController.value ?? runtime.session.value
+      return controller?.projectPath === currentProject.value?.path
+        ? controller?.currentConversationId.value
+        : undefined
+    })
+    const ProjectDrawer = ({
+      children,
+      inWorkspace = false,
+    }: PropsWithChildren<{ inWorkspace?: boolean }>) => (
       <Suspense fallback={children}>
         <ZookeeperProjectDrawer
+          inWorkspace={inWorkspace}
           paneToggle={children}
-          session={runtime.sessionEntry}
-          currentProject={runtime.currentProject}
+          activeId={activeId}
+          currentProject={currentProject}
           projectModificationTimes={runtime.projectModificationTimes}
           history={{
             loading: catalog.loading,
@@ -1078,17 +1417,105 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           }}
           home={home}
           open={isPaneOpen}
-          openProject={openDrawerProject}
+          openProject={(project, conversationId) =>
+            inWorkspace || shellProject.peek()
+              ? openWorkspaceProject(project, conversationId)
+              : openLegacyProject(project, conversationId)
+          }
           selectedKey={selection.selectedKey}
         />
       </Suspense>
     )
-    const pendingPrompt = signal<{
+    function ProjectDrawerArea() {
+      useLayoutEffect(() => {
+        drawerCount.value++
+        return () => {
+          drawerCount.value--
+        }
+      }, [])
+      return <ProjectDrawer inWorkspace />
+    }
+    // Home captures mode and attachments while composing. Plain prompts
+    // follow the receiving project's current mode.
+    function deliver(
+      controller: ZookeeperSessionController,
+      prompt: HomePrompt | string
+    ) {
+      const mode = settingsInputs.settingsService.current.peek()?.current.peek()
+        .app.zookeeperMode
+      const message =
+        typeof prompt === 'string'
+          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments: [] }
+          : prompt
+      try {
+        return controller.sendOrQueue(
+          message.text,
+          message.mode,
+          message.attachments
+        )
+      } catch (error) {
+        reportRejection(error)
+        return false
+      }
+    }
+
+    type Intent =
+      | { type: 'select'; conversationId?: string }
+      | { type: 'prompt'; prompt: string }
+      | {
+          type: 'compose'
+          prompt: HomePrompt
+          selection: ChatSelection
+          resolve: (accepted: boolean) => void
+        }
+    type Destination = {
       id: string
-      file: string
-      prompt: string
-      fromKey: string
-    }>()
+      projectPath: string
+      intent: Intent
+      fromKey?: string
+      account: string | undefined
+      opening?: OpenProjectSession
+    }
+    const pendingDestination = signal<Destination>()
+    function cancelDestination() {
+      const intent = pendingDestination.peek()?.intent
+      pendingDestination.value = undefined
+      if (intent?.type === 'compose') {
+        composer.current.peek()?.cancel(intent.selection)
+        intent.resolve(false)
+      }
+    }
+    function navigateToConversation(
+      href: string,
+      projectPath: string,
+      intent: Intent,
+      state?: object
+    ) {
+      openingRequest = undefined
+      cancelDestination()
+      const router = routerInputs.routerService.required()
+      const id = crypto.randomUUID()
+      pendingDestination.value = {
+        id,
+        projectPath,
+        intent,
+        fromKey: router.getLocation().key,
+        account: accountId.peek(),
+      }
+      // A blocked router can outlive both the account and its files. Only retain
+      // the request ID while waiting for navigation to finish.
+      return navigate(id, href, state)
+    }
+    async function navigate(id: string, href: string, state?: object) {
+      try {
+        await routerInputs.routerService.required().navigate(href, {
+          state: { ...state, zookeeperQuickPrompt: id },
+        })
+      } catch (error) {
+        if (pendingDestination.peek()?.id === id) cancelDestination()
+        return Promise.reject(error)
+      }
+    }
     const areaLibrary = computed(() => {
       return {
         [AreaType.Zookeeper]: {
@@ -1105,15 +1532,27 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         },
       }
     })
+    let stopDestination: (() => void) | undefined
     return {
       start: () => {
-        runtime.start()
-        stopSelection = selection.start()
-        stopQuickPrompt = effect(() => {
-          const request = pendingPrompt.value
+        stopDestination = effect(() => {
+          const request = pendingDestination.value
           const location =
             routerInputs.routerService.current.value?.location.value
-          if (!request || !location || location.key === request.fromKey) return
+          if (!request) return
+          const { intent } = request
+          if (
+            !location ||
+            request.account !== accountId.value ||
+            (intent.type === 'compose' &&
+              composer.current.value?.selection.value !== intent.selection)
+          ) {
+            cancelDestination()
+            return
+          }
+          if (location.key === request.fromKey) return
+          // Back to the original entry is a cancellation once we have left it.
+          request.fromKey = undefined
           const state: unknown = location.state
           if (
             typeof state !== 'object' ||
@@ -1121,131 +1560,212 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             !('zookeeperQuickPrompt' in state) ||
             state.zookeeperQuickPrompt !== request.id
           ) {
-            pendingPrompt.value = undefined
+            cancelDestination()
             return
           }
-          const project =
-            projectSessionInputs.projectSession.current.value?.project.value
-          const controller = runtime.session.value
-          if (
-            !controller ||
-            controller.projectPath !== runtime.currentProject.value?.path ||
-            project?.executingFileEntry?.value?.path !== request.file
-          ) {
+          const controller = projectController.value
+          if (intent.type === 'compose') {
+            const current = opening.value
+            // The loader opens the project before the router commits its URL.
+            // An error page can commit that same URL without an opening.
+            if (
+              !current ||
+              (request.opening && request.opening !== current) ||
+              current.project.value.contents.path !== request.projectPath ||
+              current.signal.aborted ||
+              !current.project.value.metadata.readWriteAccess ||
+              !matchesChatProject(
+                current.project.value,
+                intent.selection.project
+              )
+            ) {
+              cancelDestination()
+              return
+            }
+            request.opening = current
+            const sessions = composer.current.value
+            const finish = (accepted: boolean) => {
+              if (!accepted)
+                drafts.current
+                  .peek()
+                  ?.current.peek()
+                  .restoreHomePrompt(intent.prompt)
+              intent.resolve(accepted)
+              home.setPaneOpen(true)
+            }
+            if (sessions?.failed.value === intent.selection) {
+              pendingDestination.value = undefined
+              return finish(false)
+            }
+            if (
+              !controller ||
+              presentation.value?.opening !== current ||
+              controller.projectPath !== request.projectPath
+            ) {
+              sessions?.waitForConnection(intent.selection)
+              return
+            }
+            pendingDestination.value = undefined
+            return finish(deliver(controller, intent.prompt))
+          }
+          if (controller?.projectPath !== request.projectPath) return
+          pendingDestination.value = undefined
+          if (intent.type === 'select') {
+            home.selectConversation(request.projectPath, intent.conversationId)
             return
           }
-          pendingPrompt.value = undefined
-          layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
-          const mode = settingsInputs.settingsService.current
-            .peek()
-            ?.current.peek().app.zookeeperMode
-          controller.sendOrQueue(
-            request.prompt,
-            mode?.project ?? mode?.user,
-            []
-          )
+          home.setPaneOpen(true)
+          deliver(controller, intent.prompt)
         })
-        stopCatalog = effect(refreshCatalog)
-        stopOverviews = effect(() => {
-          overviews.refresh({
-            projects: homeProjectInputs.homeProjectEntriesFacet.value,
-            files: fileOperationsInputs.fileOperationsService.current.value,
-            environment: environment.value,
-            account: accountId.value,
-            includeAllProjects: runtime.currentProject.value !== undefined,
-          })
-        })
-        stopHomeCatalog = effect(() => {
-          if (runtime.currentProject.value !== undefined) return
-          const projects = overviews.entries.value
-          const ids = [...overviews.visibleProjects.value.keys()].flatMap(
-            (path) => projects.get(path) ?? []
-          )
-          // The API pages by creation time. An older chat can have the latest update.
-          void catalog
-            .loadMoreFor(ids)
-            .then((error) => {
-              if (error) reportRejection(error)
-            })
-            .catch(reportRejection)
-        })
-        stopReplays = effect(() => {
-          const auth = authInputs.authService.current.value
-          const account = accountId.value
-          if (!auth || !account) {
-            replays.clear()
-            return
-          }
-          const includeDrawer = runtime.currentProject.value !== undefined
-          const visible = overviews.visibleProjects.value
-          const discoverMissing = catalog.initialPageSettled.value
-          const candidates = new Map<string, number>()
-          for (const path of overviews.entries.value.keys()) {
-            if (!includeDrawer && !visible.has(path)) continue
-            addConversationReplayCandidates(
-              candidates,
-              projectConversationInputs(path),
-              includeDrawer ? 3 : 1,
-              discoverMissing
-            )
-          }
-          replays.refresh(
-            JSON.stringify([account, environment.value]),
-            auth.token.value,
-            candidates
-          )
-        })
-        stopEnvironment = onEnvironmentDomainChange(() => {
-          environment.value = getEnvironmentNameFromEnv(env()) ?? ''
-          refreshCatalog()
-        })
+        return () => {
+          stopDestination?.()
+          cancelDestination()
+          openingRequest = undefined
+          projectSwitch.value = undefined
+        }
       },
       items: [
-        provide(zookeeperHomeService, home),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,
         }),
+        contribute(workspaceAreasFacet, () => ({
+          id: ZOOKEEPER_PROJECT_DRAWER,
+          scope: 'global' as const,
+          label: 'Project Drawer',
+          icon: 'sidebarRight' as const,
+          Component: ProjectDrawerArea,
+        })),
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {
-          async openWithPrompt(file, prompt) {
-            const router = routerInputs.routerService.required()
-            const request = {
-              id: crypto.randomUUID(),
-              file,
+          forProject(session) {
+            const workspace = directory.visibility.current.value
+            const arrangement = workspace?.active.value
+            const current = () =>
+              opening.value === session &&
+              !session.signal.aborted &&
+              session.project.value.metadata.readWriteAccess &&
+              directory.visibility.current.value?.active.value === arrangement
+            if (!workspace || !arrangement || !current()) return
+            const attached = presentation.value
+            const controller = attached?.controller
+            const conversation = controller?.currentConversationId.value
+            const account = accountId.value
+            const reveal = () => {
+              if (!current())
+                return new Error(
+                  'Return to the original project and try again.'
+                )
+              const result = openAndRevealArea(arrangement, zookeeperArea)
+              return result instanceof Error ? result : undefined
+            }
+            return {
+              visible: workspace.isOpen(zookeeperArea.id),
+              reveal,
+              ask(prompt) {
+                const problem = reveal()
+                if (problem) return problem
+                const path = session.project.peek().contents.path
+                const state = controller?.actor.getSnapshot().context
+                if (
+                  !controller ||
+                  !account ||
+                  accountId.peek() !== account ||
+                  attached?.opening !== session ||
+                  presentation.peek() !== attached ||
+                  controller.projectPath !== path ||
+                  controller.showManualConnect.peek() ||
+                  state?.abruptlyClosed ||
+                  state?.setupFailed ||
+                  state?.accessDeniedCode
+                )
+                  return new Error(
+                    'Connect Zookeeper to this project, then try again.'
+                  )
+                if (
+                  controller.currentConversationId.peek() !== conversation ||
+                  controller.isClearingChat.peek() ||
+                  controller.hasPendingWork.peek() ||
+                  controller.queue.peek().length
+                )
+                  return new Error(
+                    'Wait for Zookeeper to finish, then try again.'
+                  )
+                const source =
+                  attached.activePath?.() ?? controller.activeFilePath?.()
+                if (
+                  !source ||
+                  !directory.shell.projectSessionService.current
+                    .peek()
+                    ?.listFiles()
+                    .some((file) => file.path === source)
+                )
+                  return new Error(
+                    'Open a file in this project, then try again.'
+                  )
+                // Starting a conversation switches draft keys. Never strand unsent text or attachments.
+                if (
+                  composer.current.peek()?.activeKey.peek() ===
+                    firstPromptKey(path) &&
+                  drafts.current
+                    .peek()
+                    ?.current.peek()
+                    .firstPrompts.peek()
+                    .some((draft) => draft.projectPath === path)
+                )
+                  return new Error(
+                    'Finish your unsent Zookeeper message, then try again.'
+                  )
+                if (deliver(controller, prompt)) return
+                return new Error(
+                  'Could not ask Zookeeper. Check the project chat and try again.'
+                )
+              },
+            }
+          },
+          attach(controller, session, activePath) {
+            const current = { controller, opening: session, activePath }
+            presentation.value = current
+            const sessions = composer.current.peek()
+            const selected = sessions?.selection.peek()
+            if (
+              sessions &&
+              selected &&
+              session &&
+              session === opening.peek() &&
+              session.project.peek().contents.path === controller.projectPath &&
+              matchesChatProject(session.project.peek(), selected.project)
+            )
+              sessions.connected(selected)
+            return () => {
+              if (presentation.peek() === current)
+                presentation.value = undefined
+            }
+          },
+          async openOnHome(destination, prompt) {
+            const selected = composer.current.peek()?.selection.peek()
+            if (!accountId.peek() || selected?.conversationId !== null)
+              return false
+            const { promise, resolve } = Promise.withResolvers<boolean>()
+            void navigateToConversation(
+              destination.href,
+              prompt.projectPath,
+              { type: 'compose', prompt, resolve, selection: selected },
+              { ...destination.state, newHomeProject: true }
+            ).catch(reportRejection)
+            return promise
+          },
+          openWithPrompt(projectPath, prompt, address) {
+            return navigateToConversation(projectRoute(address), projectPath, {
+              type: 'prompt',
               prompt,
-              fromKey: router.getLocation().key,
-            }
-            pendingPrompt.value = request
-            try {
-              await router.navigate(getFileRoute(file), {
-                state: { zookeeperQuickPrompt: request.id },
-              })
-            } catch (error) {
-              if (pendingPrompt.peek() === request)
-                pendingPrompt.value = undefined
-              return Promise.reject(error)
-            }
+            })
           },
         }),
       ],
-      dispose: () => {
-        projectSwitch.value = undefined
-        stopCatalog?.()
-        stopEnvironment?.()
-        stopHomeCatalog?.()
-        stopOverviews?.()
-        stopReplays?.()
-        stopSelection?.()
-        stopQuickPrompt?.()
-        overviews.clear()
-        replays.clear()
-        catalog.clear()
-        return runtime.dispose()
-      },
     }
   },
 })

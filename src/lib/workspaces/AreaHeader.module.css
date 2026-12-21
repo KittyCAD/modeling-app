@@ -1,0 +1,99 @@
+.area {
+  container: workspaceArea / size;
+  overflow: clip;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+@container workspaceArea (inline-size < 14rem) {
+  .area > header {
+    gap: 0;
+    padding-inline: 0;
+    overflow-x: auto;
+  }
+  .area > header > button {
+    width: 1.375rem;
+  }
+}
+@container workspaceArea (inline-size > 90rem) {
+  .area [data-reading-surface] {
+    max-inline-size: 90rem;
+    margin-inline: auto;
+  }
+}
+
+.canvas {
+  overflow: clip;
+  --canvas: #e4e5e6;
+  --cell: #edeef0;
+  --edge: #d6d7d9;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--gutter);
+}
+:global(.dark) .canvas {
+  --canvas: #18191a;
+  --cell: #232426;
+  --edge: #303133;
+}
+.canvas,
+.canvasColor {
+  background: var(--canvas);
+}
+.pattern {
+  width: round(down, calc(100% + var(--gutter)), var(--step));
+  height: round(down, calc(100% + var(--gutter)), var(--step));
+}
+.cell {
+  fill: var(--cell);
+  stroke: var(--edge);
+}
+.tile {
+  border-radius: var(--area-radius);
+  outline: 1px solid rgb(0 0 0 / 8%);
+  outline-offset: -1px;
+}
+:global(.dark) .tile {
+  outline-color: rgb(255 255 255 / 9%);
+}
+.destination {
+  border-color: #658aff;
+  background: #dfe7ff;
+  color: #244cc2;
+}
+:global(.dark) .destination {
+  background: #263251;
+  color: #baceff;
+}
+.divider {
+  position: relative;
+  background: var(--canvas);
+  flex: 0 0 var(--gutter);
+  touch-action: none;
+}
+.divider[aria-orientation="horizontal"] {
+  margin-inline: calc(-1 * var(--gutter));
+}
+.divider[aria-orientation="vertical"] {
+  margin-block: calc(-1 * var(--gutter));
+}
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: 10;
+}
+.divider:is(:hover, :focus-visible, :active)::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: var(--area-radius);
+  background: #658aff;
+}

@@ -1,3 +1,5 @@
+import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
+import fsZds from '@src/lib/fs-zds'
 import {
   FeatureTreeRows,
   OperationItemWrapper,
@@ -51,7 +53,7 @@ import {
   onUnhide,
   stdLibMap,
 } from '@src/lib/operations'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
@@ -114,6 +116,7 @@ type StdLibCallOperation = Extract<
   }
 >
 export type SystemDeps = Pick<Singletons, 'kclManager'> & {
+  activateEditSource?: () => boolean
   commandBarActor: CommandBarActorType
   sceneInfra: SceneInfra
   sceneEntitiesManager: SceneEntities
@@ -265,7 +268,13 @@ export const FeatureTreePaneContents = memo(() => {
           path: importedPath,
           range,
         }
-        await router.navigate(getFileRoute(importedPath))
+        if (!project) return
+        const file = fsZds.relative(project.path, importedPath)
+        await router.navigate(
+          projectRoute(addressForProjectDirectory(project.path)) +
+            '?' +
+            new URLSearchParams({ file }).toString()
+        )
         return
       }
       selectOperation(range)
@@ -407,7 +416,7 @@ export function FeatureTreeContents({
   return (
     <div className="relative">
       <section
-        data-testid="debug-panel"
+        data-testid="feature-tree-scroller"
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
         <>
@@ -656,6 +665,7 @@ async function prepareFeatureTreeEditCommand({
     artifactGraph: systemDeps.kclManager.artifactGraph,
     code: systemDeps.kclManager.code,
     commandBarActor,
+    activateEditSource: systemDeps.activateEditSource,
     operation: operationToEdit,
     rustContext: systemDeps.rustContext,
     artifact: artifactForEdit,
@@ -715,12 +725,11 @@ export const OperationItem = ({
   const isNamedView = item.type === 'StdLibCall' && item.name === 'view::named'
 
   const variableName = useMemo(() => {
-    // Module-owned ModuleInstance operations have a nodePath relative to their
-    // own module's AST, not the currently open file.  Looking up the import
-    // alias in the wrong AST would return a bogus result (e.g. the parent
-    // module's alias).  Other operation types (VariableDeclaration, etc.)
-    // derive their name from the operation data directly, so they're safe.
-    if (isModuleOwned && item.type === 'ModuleInstance') return undefined
+    // Imported paths belong to a different AST. Only declarations carry
+    // their variable name directly on the operation.
+    if (isModuleOwned && item.type !== 'VariableDeclaration') {
+      return undefined
+    }
     return getOperationVariableName(item, ast, wasmInstance)
   }, [item, ast, wasmInstance, isModuleOwned])
 

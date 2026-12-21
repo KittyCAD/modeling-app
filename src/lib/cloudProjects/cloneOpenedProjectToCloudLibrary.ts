@@ -3,7 +3,7 @@ import {
   findHomeProjectByPath,
   getHomeProjectDisplayName,
 } from '@src/lib/homeProjects'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import type {
   HomeProjectActionsService,
@@ -55,7 +55,7 @@ export async function cloneOpenedProjectToCloudLibrary({
 
     const projectPath =
       created.localProjectPath ?? fsZds.dirname(created.defaultFile)
-    await navigate(getFileRoute(created.defaultFile))
+    await navigate(projectRoute(created.address))
     return {
       defaultFile: created.defaultFile,
       projectPath,

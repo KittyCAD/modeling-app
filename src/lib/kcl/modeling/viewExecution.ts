@@ -21,21 +21,12 @@ export interface KclViewExecutionState {
   readonly result?: ExecState
   readonly error?: Error
   readonly failedSources?: KclSourceSnapshot
+  readonly successfulSources?: KclSourceSnapshot
 }
 
 /**
- * Run the shared executor's source snapshots in one view's native session.
- * `createKclRuntime` binds its WASM Context to that session's engine connection;
- * executing builds geometry in that connection's scene. Sharing the snapshot
- * therefore does not share native execution. Local rendering currently uses
- * the same path through a geometry-only engine connection.
- *
- * Sharing native execution later requires a reusable geometry/artifact result
- * independent of a connection, plus a way for each view's scene to present it.
- * Cameras, selection, and reconnects must remain view-owned. This bridge could
- * then consume shared results instead of calling `session.execute`; removing it
- * alone would leave sibling connections without their geometry. See the KCL
- * README's "Sharing native execution" section for the required boundaries.
+ * Follow completed source captures and publish the evaluation supplied by
+ * KCL geometry. Only interactive sessions require their own editable scene.
  *
  * Its child scope closes with the view or the executor; closing the child does
  * not cancel sibling views. Scope.fork also removes a closed child's finalizer
@@ -59,10 +50,16 @@ export function createKclViewExecution(
     | undefined
   let published: typeof retained
   let completedRevision: unknown
-  const readSettings = () => ({
-    revision: readRevision(),
-    configuration: readConfiguration(),
-  })
+  const readSettings = () => {
+    const revision = readRevision()
+    // The native payload includes unrelated preferences such as pane layout.
+    // Changing those bytes during a sketch would invalidate its borrowed model.
+    const configuration =
+      retained && Object.is(retained.revision, revision)
+        ? retained.configuration
+        : readConfiguration()
+    return { revision, configuration }
+  }
   let requested:
     | { input: ExecutionInput; settings: ReturnType<typeof readSettings> }
     | undefined
@@ -137,6 +134,7 @@ export function createKclViewExecution(
         revision: completedRevision,
         running: native.running || capture.running,
         error: capture.error ?? native.error,
+        successfulSources: published?.sources,
         failedSources: capture.error ? undefined : native.failedSources,
         stale:
           capture.stale ||
@@ -145,6 +143,14 @@ export function createKclViewExecution(
           !Object.is(published?.revision, readRevision()),
       }
     }),
+    cancelPending: () => {
+      if (!state.peek().running) return false
+      run++
+      controller?.abort()
+      retained = published
+      state.value = { running: false, result: state.peek().result }
+      return true
+    },
     run: (sources: KclSourceSnapshot) => {
       const input = executor.result(capability).peek().input
       const settings =
@@ -161,8 +167,7 @@ export function createKclViewExecution(
           currentSettings
             ? {
                 sources: retained.sources,
-                revision: readRevision(),
-                configuration: readConfiguration(),
+                ...readSettings(),
               }
             : retained
         )

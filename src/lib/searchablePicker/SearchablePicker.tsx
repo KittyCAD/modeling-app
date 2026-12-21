@@ -1,0 +1,217 @@
+import { Combobox } from '@headlessui/react'
+import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
+import { noAutofillInputProps } from '@src/lib/autofill'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type CSSProperties,
+} from 'react'
+import { createPortal } from 'react-dom'
+
+export interface PickerOption {
+  id: string
+  label: string
+  icon?: CustomIconName
+}
+
+/** The caller owns the selection. Search text lasts only while the list is open. */
+export function SearchablePicker({
+  label,
+  buttonLabel,
+  value,
+  options,
+  onChange,
+  placement = 'header',
+  fallbackLabel = '',
+  footer,
+}: {
+  label: string
+  buttonLabel: string
+  value: string
+  options: readonly PickerOption[]
+  placement?: 'header' | 'area'
+  fallbackLabel?: string
+  footer?: ReactNode
+  onChange: (id: string) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [query, setQuery] = useState('')
+  const selected = options.find((option) => option.id === value)
+  const icon = selected?.icon ?? (placement === 'area' ? 'layout' : undefined)
+  const search = query.trim().toLowerCase()
+  const filtered = options.filter((option) =>
+    option.label.toLowerCase().includes(search)
+  )
+
+  function selectText() {
+    input.current?.focus({ preventScroll: true })
+    input.current?.select()
+  }
+
+  return (
+    <Combobox
+      as="div"
+      className={`relative text-sm text-default ${placement === 'area' ? 'min-w-14 max-w-44 flex-1' : 'w-28 shrink-0'}`}
+      value={value}
+      onChange={(id) => {
+        setQuery('')
+        onChange(id)
+      }}
+    >
+      {({ open }) => (
+        <>
+          <div className="relative flex h-7 items-center rounded-md bg-transparent hover:bg-3/60 focus-within:ring-1 focus-within:ring-primary">
+            <Combobox.Button
+              ref={trigger}
+              aria-label={buttonLabel}
+              className="absolute inset-0 m-0 flex cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-1.5 text-2 hover:bg-transparent"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                if (open) event.preventDefault()
+                selectText()
+              }}
+            >
+              {open ? (
+                <CustomIcon name="search" className="h-5 w-5" aria-hidden />
+              ) : (
+                icon && (
+                  <CustomIcon name={icon} className="h-5 w-5" aria-hidden />
+                )
+              )}
+              <CustomIcon
+                name="caretDown"
+                className={`ml-auto h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
+                aria-hidden
+              />
+            </Combobox.Button>
+            <Combobox.Input
+              {...noAutofillInputProps}
+              ref={input}
+              aria-label={label}
+              displayValue={() => selected?.label ?? fallbackLabel}
+              placeholder={`Search ${label.toLowerCase()}`}
+              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
+              onClick={() => {
+                if (open) selectText()
+                else trigger.current?.click()
+              }}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              onBlur={() => setQuery('')}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setQuery('')
+              }}
+            />
+          </div>
+          {open && (
+            <Options trigger={trigger} placement={placement} footer={footer}>
+              {filtered.map((option) => (
+                <Combobox.Option
+                  key={option.id}
+                  value={option.id}
+                  // Blurring the input clears the filter and moves options before click.
+                  onMouseDown={(event) => event.preventDefault()}
+                  className={({ active }) =>
+                    `flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
+                  }
+                >
+                  {({ selected }) => (
+                    <>
+                      {option.icon && (
+                        <CustomIcon
+                          name={option.icon}
+                          className="h-5 w-5 shrink-0 text-2"
+                          aria-hidden
+                        />
+                      )}
+                      <span
+                        className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
+                      >
+                        {option.label}
+                      </span>
+                      {selected && (
+                        <CustomIcon
+                          name="checkmark"
+                          className="h-4 w-4 shrink-0 text-primary"
+                          aria-hidden
+                        />
+                      )}
+                    </>
+                  )}
+                </Combobox.Option>
+              ))}
+              {!filtered.length && (
+                <li role="status" className="px-2 py-2 text-2">
+                  No matches
+                </li>
+              )}
+            </Options>
+          )}
+        </>
+      )}
+    </Combobox>
+  )
+}
+
+/** Split panels clip overflow, so anchor the list to the trigger in viewport coordinates. */
+function Options({
+  trigger,
+  placement,
+  children,
+  footer,
+}: {
+  trigger: RefObject<HTMLButtonElement | null>
+  placement: 'area' | 'header'
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  const [position, setPosition] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    const place = () => {
+      const box = trigger.current?.getBoundingClientRect()
+      if (!box) return
+      const width = Math.min(208, window.innerWidth - 16)
+      const below = window.innerHeight - box.bottom
+      const above = below < 270 && box.top > below
+      setPosition({
+        width,
+        left: Math.max(
+          8,
+          Math.min(
+            placement === 'area' ? box.left : box.right - width,
+            window.innerWidth - width - 8
+          )
+        ),
+        ...(above
+          ? { bottom: window.innerHeight - box.top + 6 }
+          : { top: box.bottom + 6 }),
+        maxHeight: Math.min(256, (above ? box.top : below) - 14),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [trigger, placement])
+  return createPortal(
+    <div
+      style={position}
+      className="fixed z-50 flex flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+    >
+      <Combobox.Options className="min-h-0 overflow-y-auto">
+        {children}
+      </Combobox.Options>
+      {footer && (
+        <div className="mt-1 shrink-0 border-t b-4 pt-1">{footer}</div>
+      )}
+    </div>,
+    document.body
+  )
+}

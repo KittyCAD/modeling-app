@@ -1,3 +1,4 @@
+import type { SourceRange } from '@src/lang/wasm'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
@@ -6,7 +7,7 @@ import type { ComponentType } from 'react'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type {
   Editor,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -17,8 +18,9 @@ import { isErr, reportRejection } from '@src/lib/trap'
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
+  preview?: ReadonlySignal<boolean>
   editor: Editor
-  view: EditorViewInstance
+  view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
   scene: ReadonlySignal<KclSceneResource | undefined>
   isSceneParked?: () => boolean
@@ -34,6 +36,8 @@ export interface ModelingBehaviorContext {
 
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
+  importFile?: (projectRelativePath: string) => void
+  selectSource?: (ranges: readonly SourceRange[]) => void
   Component: ComponentType
   Bodies?: ComponentType
   NamedViews?: ComponentType<{

@@ -1,13 +1,33 @@
 import { interactions } from '@src/lib/interactionPerformance/definitions'
 import type { InteractionDefinition } from '@src/lib/interactionPerformance/types'
 
-function matchesControl(target: Element, testId: string, pressed?: boolean) {
-  const control = target.closest(`[data-testid="${testId}"]`)
-  return Boolean(
-    control &&
-      (pressed === undefined ||
-        control.getAttribute('aria-pressed') === String(pressed))
-  )
+function matchesControl(target: Element, testId: string) {
+  return !!target.closest(`[data-testid="${testId}"]`)
+}
+
+// The same harness drives both sides of a comparison across the Workspace cutover.
+function pane(testId: string, legacyPanel: string, label: string) {
+  const button = (expanded: boolean) =>
+    `[data-testid="${testId}"][aria-pressed="${expanded}"], button[aria-label="${expanded ? 'Collapse' : 'Expand'} ${label}"][aria-expanded="${expanded}"]`
+  return {
+    open: button(false),
+    close: button(true),
+    panel: `:is(${legacyPanel}, section[aria-label="${label}"])`,
+  }
+}
+
+export const panes = {
+  code: pane(interactions.codePaneOpen.testId, '#code-pane', 'Code'),
+  files: pane(
+    interactions.filesPaneOpen.testId,
+    '#files-pane',
+    'Project Files'
+  ),
+  tree: pane(
+    interactions.featureTreeOpen.testId,
+    '#operations-list-pane',
+    'Feature Tree'
+  ),
 }
 
 function isVisible(element: Element | null | undefined) {
@@ -27,7 +47,7 @@ function transitionsEnded(element: Element | null) {
 
 function firstSketchGroup(document: Document) {
   return document.querySelector(
-    '#operations-list-pane [data-testid="operation-group-caret"]'
+    `${panes.tree.panel} [data-testid="operation-group-caret"]`
   )
 }
 
@@ -101,10 +121,9 @@ export const interactionOutcomes = {
   },
   codePaneOpen: {
     ...interactions.codePaneOpen,
-    matchesTarget: (target) =>
-      matchesControl(target, interactions.codePaneOpen.testId, false),
+    matchesTarget: (target) => !!target.closest(panes.code.open),
     isReady(document) {
-      const panel = document.querySelector('#code-pane')
+      const panel = document.querySelector(panes.code.panel)
       const content = panel?.querySelector('.cm-content')
       return Boolean(
         content instanceof HTMLElement &&
@@ -126,18 +145,16 @@ export const interactionOutcomes = {
   },
   codePaneClose: {
     ...interactions.codePaneClose,
-    matchesTarget: (target) =>
-      matchesControl(target, interactions.codePaneClose.testId, true),
+    matchesTarget: (target) => !!target.closest(panes.code.close),
     isReady(document) {
-      return document.querySelector('#code-pane') === null
+      return document.querySelector(panes.code.panel) === null
     },
   },
   filesPaneOpen: {
     ...interactions.filesPaneOpen,
-    matchesTarget: (target) =>
-      matchesControl(target, interactions.filesPaneOpen.testId, false),
+    matchesTarget: (target) => !!target.closest(panes.files.open),
     isReady(document) {
-      const panel = document.querySelector('#files-pane')
+      const panel = document.querySelector(panes.files.panel)
       const content = panel?.querySelector(
         '[data-testid="file-pane-scroll-container"]'
       )
@@ -167,18 +184,16 @@ export const interactionOutcomes = {
   },
   filesPaneClose: {
     ...interactions.filesPaneClose,
-    matchesTarget: (target) =>
-      matchesControl(target, interactions.filesPaneClose.testId, true),
+    matchesTarget: (target) => !!target.closest(panes.files.close),
     isReady(document) {
-      return document.querySelector('#files-pane') === null
+      return document.querySelector(panes.files.panel) === null
     },
   },
   featureTreeOpen: {
     ...interactions.featureTreeOpen,
-    matchesTarget: (target) =>
-      matchesControl(target, interactions.featureTreeOpen.testId, false),
+    matchesTarget: (target) => !!target.closest(panes.tree.open),
     isReady(document) {
-      const panel = document.querySelector('#operations-list-pane')
+      const panel = document.querySelector(panes.tree.panel)
       const operation = panel?.querySelector(
         '[data-testid="feature-tree-operation-item"] > button:not(:disabled)'
       )
@@ -187,10 +202,9 @@ export const interactionOutcomes = {
   },
   featureTreeClose: {
     ...interactions.featureTreeClose,
-    matchesTarget: (target) =>
-      matchesControl(target, interactions.featureTreeClose.testId, true),
+    matchesTarget: (target) => !!target.closest(panes.tree.close),
     isReady(document) {
-      return document.querySelector('#operations-list-pane') === null
+      return document.querySelector(panes.tree.panel) === null
     },
   },
   sketchGroupExpand: {

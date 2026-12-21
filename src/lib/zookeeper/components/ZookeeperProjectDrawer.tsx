@@ -25,7 +25,7 @@ import {
   type RailConversation,
   type ProjectConversationRow,
 } from '@src/lib/zookeeper/components/ProjectConversationList'
-import type { ZookeeperSessionEntry } from '@src/lib/zookeeper/registry/runtime'
+import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import {
   homeProjectActionsService,
   homeProjectEntriesFacet,
@@ -37,19 +37,10 @@ import styles from './ZookeeperProjectDrawer.module.css'
 const PROJECT_PAGE_SIZE = 20
 const projectChatsVisibleKey = 'zoo.zookeeper.projectChatsVisible'
 
-export function ZookeeperProjectDrawer({
-  paneToggle,
-  session,
-  currentProject,
-  projectModificationTimes,
-  history,
-  home,
-  open,
-  openProject,
-  selectedKey,
-}: {
+type DrawerProps = {
+  inWorkspace?: boolean
   paneToggle: ReactNode
-  session: ReadonlySignal<ZookeeperSessionEntry | undefined>
+  activeId: ReadonlySignal<string | undefined>
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
   history: {
@@ -64,13 +55,67 @@ export function ZookeeperProjectDrawer({
     conversationId?: string
   ) => Promise<void>
   selectedKey: ReadonlySignal<string | undefined>
-}) {
+}
+
+export function ZookeeperProjectDrawer(props: DrawerProps) {
   useSignals()
   const app = useApp()
   const projectActions = app.registry.required(homeProjectActionsService)
-  const projects = app.registry.observe(homeProjectEntriesFacet).value
+  return (
+    <ProjectDrawerView
+      {...props}
+      activeId={props.activeId.value}
+      projects={app.registry.observe(homeProjectEntriesFacet).value}
+      fileOperations={app.fileOperations}
+      watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
+      runAction={(project, id, action) =>
+        props.home.runConversationAction(
+          project,
+          id,
+          () => app.singletons.kclManager,
+          action
+        )
+      }
+    />
+  )
+}
+
+function ProjectDrawerView({
+  inWorkspace = false,
+  paneToggle,
+  activeId,
+  currentProject,
+  projectModificationTimes,
+  history,
+  home,
+  open,
+  openProject,
+  selectedKey,
+  projects,
+  fileOperations,
+  watchRemoteThumbnail,
+  runAction,
+}: Omit<DrawerProps, 'activeId' | 'home'> &
+  Pick<
+    React.ComponentProps<typeof ProjectConversationList>,
+    'fileOperations' | 'watchRemoteThumbnail'
+  > & {
+    activeId?: string
+    home: Pick<
+      ZookeeperHomeService,
+      'conversationsFor' | 'cancelConversation' | 'setPaneOpen'
+    >
+    projects: readonly HomeProjectEntry[]
+    runAction: (
+      project: HomeProjectEntry,
+      id: string,
+      action: ConversationAction
+    ) => Promise<Error | undefined>
+  }) {
+  useSignals()
   const railRef = useRef<HTMLElement>(null)
   const [showProjectChats, setShowProjectChats] = useState(() => {
+    if (inWorkspace) return true
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
     } catch {
@@ -94,7 +139,6 @@ export function ZookeeperProjectDrawer({
     )
     if (anchor) setPreview({ ...preview, anchor })
   }, [expanded, preview, setPreview])
-  const active = session.value
   const activeProject = currentProject.value
   const activePath = activeProject?.path
   const drawerProjects =
@@ -108,10 +152,6 @@ export function ZookeeperProjectDrawer({
           },
         ]
       : projects
-  const activeId =
-    active?.projectPath === activePath
-      ? active?.controller.currentConversationId.value
-      : undefined
   const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
   const rows = (showProjectChats ? drawerProjects : [])
@@ -213,12 +253,20 @@ export function ZookeeperProjectDrawer({
   return (
     <>
       <div
-        className={`relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`}
+        className={
+          inWorkspace
+            ? styles.area
+            : `relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`
+        }
       >
         <aside
           ref={railRef}
           aria-label="Project drawer"
-          className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`}
+          className={
+            inWorkspace
+              ? styles.contents
+              : `absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`
+          }
           onMouseEnter={() => {
             railHovered.current = true
           }}
@@ -232,28 +280,37 @@ export function ZookeeperProjectDrawer({
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div
-              className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
-            >
-              {paneToggle}
-            </div>
-            <button
-              type="button"
-              aria-label={projectChatsLabel}
-              aria-expanded={showProjectChats}
-              className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
-              onClick={toggleProjectChats}
-            >
-              <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
-              <Tooltip position="left">{projectChatsLabel}</Tooltip>
-            </button>
+            {!inWorkspace && (
+              <>
+                {' '}
+                <div
+                  className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
+                >
+                  {paneToggle}
+                </div>
+                <button
+                  type="button"
+                  aria-label={projectChatsLabel}
+                  aria-expanded={showProjectChats}
+                  className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
+                  onClick={toggleProjectChats}
+                >
+                  <CustomIcon
+                    name="sidebarRight"
+                    aria-hidden
+                    className="size-5"
+                  />
+                  <Tooltip position="left">{projectChatsLabel}</Tooltip>
+                </button>
+              </>
+            )}
             <ProjectConversationList
               rows={visibleRows}
-              fileOperations={app.fileOperations}
-              watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
+              fileOperations={fileOperations}
+              watchRemoteThumbnail={watchRemoteThumbnail}
               previewKey={question?.key}
               composingKey={composing ? question?.key : undefined}
-              compact={!expanded}
+              compact={!inWorkspace && !expanded}
               paneOpen={open.value}
               onOpenProject={(row) => {
                 if (row.active) {
@@ -293,12 +350,7 @@ export function ZookeeperProjectDrawer({
                 setPreview({ key, anchor, source })
               }}
               onResume={({ project, id }) =>
-                home.runConversationAction(
-                  project,
-                  id,
-                  app.singletons.kclManager,
-                  { type: 'resume' }
-                )
+                runAction(project, id, { type: 'resume' })
               }
               onCancel={({ project, id }) =>
                 home.cancelConversation(project, id)
@@ -307,6 +359,13 @@ export function ZookeeperProjectDrawer({
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
             >
+              {inWorkspace && rows.length === 0 && (
+                <p className="p-3 text-sm text-2">
+                  {history.loading.value
+                    ? 'Loading projects…'
+                    : 'No project chats yet'}
+                </p>
+              )}
               {(hasMoreProjects || hasMoreHistory) && (
                 <div className="flex justify-center p-1">
                   <button
@@ -347,12 +406,10 @@ export function ZookeeperProjectDrawer({
               question={composing ? undefined : question.question}
               anchor={preview.anchor}
               onReply={(answer) =>
-                home.runConversationAction(
-                  question.project,
-                  question.id,
-                  app.singletons.kclManager,
-                  { type: 'prompt', prompt: answer }
-                )
+                runAction(question.project, question.id, {
+                  type: 'prompt',
+                  prompt: answer,
+                })
               }
               onOpen={keep}
               onClose={close}

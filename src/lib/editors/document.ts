@@ -36,7 +36,6 @@ export function createEditorDocument(
   canEdit: () => boolean = () => true,
   observer?: DocumentHistoryObserver
 ) {
-  const text = signal(contents)
   const lifetime = new AbortController()
   let state = EditorState.create({
     doc: contents,
@@ -46,6 +45,9 @@ export function createEditorDocument(
       EditorState.allowMultipleSelections.of(true),
     ],
   })
+  // CodeMirror normalizes line endings on open. Execution and selections must
+  // use the same offsets even before the first document transaction.
+  const text = signal(state.doc.toString())
   const listeners = new Set<(update: EditorUpdate) => void>()
   let unrecordedBase: EditorState | undefined
   const apply = (input: Transaction) => {

@@ -5,13 +5,105 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import { createContextualCommands } from '@src/lib/commands/contextual'
+import {
+  modelingBehaviorTestContext,
+  modelingTestContext,
+} from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 
 beforeAll(async () => {
   // Keep the cold import of the real status controls outside DOM query timeouts.
   await import('@src/lib/kcl/modeling/statusItemViews')
+})
+
+it('only offers palette commands from the primary Workspace scene and leaves standalone footers alone', () => {
+  const paletteOpen = signal(false)
+  const commands = createContextualCommands(paletteOpen)
+  const scene = () => {
+    const model = modelingTestContext()
+    const { view } = modelingBehaviorTestContext(model.context)
+    const source = commands.register({
+      view,
+      commands: signal([]),
+      scopes: signal([]),
+    })
+    model.context.behavior.presentation = signal({
+      Component: () => null,
+      pickingEnabled: signal(true),
+      offerCommandsInPalette: source.offerInPalette,
+      attachCommands: () => () => {},
+    })
+    return { ...model, view }
+  }
+  const first = scene()
+  const second = scene()
+  const standalone = scene()
+  const tree = (primary: typeof first.view) => (
+    <>
+      <KclScene
+        workspaceRole={primary === first.view ? 'primary' : 'additional'}
+        context={first.context}
+      />
+      <KclScene
+        workspaceRole={primary === second.view ? 'primary' : 'additional'}
+        context={second.context}
+      />
+
+      <KclScene instance={standalone.view} context={standalone.context} />
+    </>
+  )
+  try {
+    const mounted = render(tree(first.view))
+    expect(commands.commandSource.peek()).toBeUndefined()
+    paletteOpen.value = true
+    expect(commands.commandSource.peek()?.view).toBe(first.view)
+    expect(
+      screen.getAllByRole('contentinfo', { name: 'Modeling view status' })
+    ).toHaveLength(1)
+    mounted.rerender(tree(second.view))
+    expect(commands.commandSource.peek()?.view).toBe(second.view)
+    mounted.unmount()
+    expect(commands.commandSource.peek()).toBeUndefined()
+  } finally {
+    commands.dispose()
+    first.dispose()
+    second.dispose()
+    standalone.dispose()
+  }
+})
+
+it('keeps camera controls and geometry picking active in Home without offering editing shortcuts', async () => {
+  const view = modelingTestContext()
+  const attachCamera = vi.spyOn(view.context, 'attachCameraViewport')
+  const attachCommands = vi.fn(() => () => {})
+  const offerCommandsInPalette = vi.fn(() => () => {})
+  view.context.behavior.presentation = signal({
+    Component: () => null,
+    pickingEnabled: signal(true),
+    attachCommands,
+    offerCommandsInPalette,
+  })
+  view.preview.value = true
+  try {
+    render(<KclScene context={view.context} workspaceRole="primary" />)
+    expect(attachCamera).toHaveBeenCalledOnce()
+    expect(attachCommands).not.toHaveBeenCalled()
+    expect(offerCommandsInPalette).not.toHaveBeenCalled()
+    await act(async () => {
+      await view.resource.selection.pick({ clientX: 1, clientY: 0 })
+    })
+    expect(view.context.selection.items.value).toHaveLength(1)
+    act(() => {
+      view.preview.value = false
+    })
+    expect(attachCommands).toHaveBeenCalledOnce()
+    expect(offerCommandsInPalette).toHaveBeenCalledOnce()
+    expect(attachCamera).toHaveBeenCalledOnce()
+  } finally {
+    view.dispose()
+  }
 })
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
@@ -164,7 +256,7 @@ it('keeps displayed selection and analysis available when the model is out of da
     await act(async () => {
       await view.resource.selection.pick({ clientX: 1, clientY: 0 })
       view.editor.dispatch({ changes: { from: 0, insert: '// unrendered\n' } })
-      view.viewState.value = { ...view.viewState.peek(), stale: true }
+      view.areaState.value = { ...view.areaState.peek(), stale: true }
     })
     expect(
       await within(bar).findByLabelText('Scene selection')
@@ -190,8 +282,8 @@ it('keeps displayed selection and analysis available when the model is out of da
 it('shows the engine spinner only during native execution', async () => {
   const view = modelingTestContext()
   try {
-    view.viewState.value = {
-      ...view.viewState.peek(),
+    view.areaState.value = {
+      ...view.areaState.peek(),
       running: true,
       stale: true,
     }

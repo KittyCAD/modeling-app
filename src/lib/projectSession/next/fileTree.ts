@@ -27,16 +27,26 @@ export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
   return files
 }
 
-export function resolveProjectEntrypoint({ contents, metadata }: Project) {
+export function resolveProjectEntrypoint(
+  { contents, metadata }: Project,
+  requestedFile?: string | null
+) {
   const files = listProjectFiles(contents.children)
+  // A deep link may only select a file discovered in this opening.
+  const requested = requestedFile
+    ? fsZds.join(contents.path, requestedFile)
+    : undefined
   const configured = metadata.defaultFile
     ? fsZds.join(contents.path, metadata.defaultFile)
     : undefined
   const main = fsZds.join(contents.path, PROJECT_ENTRYPOINT)
   return (
+    files.find((file) => file.path === requested) ??
     files.find((file) => file.path === configured) ??
     files.find((file) => file.path === main) ??
-    files.find((file) => fsZds.extname(file.path).toLowerCase() === FILE_EXT)
+    files
+      .filter((file) => fsZds.extname(file.path).toLowerCase() === FILE_EXT)
+      .sort((a, b) => a.path.localeCompare(b.path))[0]
   )
 }
 
@@ -52,7 +62,7 @@ export function applyProjectFileMutation(
       ? fsZds.resolve(left) === fsZds.resolve(right)
       : fsZds.relative(left, right) === ''
   const destination =
-    mutation.type === 'created' ? mutation.path : mutation.destination
+    mutation.type === 'renamed' ? mutation.destination : mutation.path
   const relative = getContainedRelativePath(paths, root.path, destination)
   if (!relative) return new Error('Expected a file path within the project')
   const path = fsZds.join(root.path, relative)
@@ -91,6 +101,7 @@ export function applyProjectFileMutation(
       ? directory
       : { ...directory, children }
   }
+  if (mutation.type === 'deleted') return remove(root, path)
   const tree =
     mutation.type === 'renamed' ? remove(root, mutation.source) : root
   function rebase(entry: FileEntry, path: string): FileEntry {

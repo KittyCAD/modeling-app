@@ -1,5 +1,15 @@
+import {
+  EditableCopyButton,
+  getEditableCopyAction,
+} from '@src/lib/cloudProjects/EditableCopyButton'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { commandSystemService } from '@src/registry/contracts/commands'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
 import { factory, contribute } from 'plankton'
-import { inputs, observeService } from '@src/registry/inputs'
+import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -7,8 +17,10 @@ import {
   editorsService,
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -20,6 +32,7 @@ import {
   type AppHeaderItemProps,
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
 import { isOffline } from '@src/lib/networkStatus'
@@ -29,11 +42,15 @@ const extension = factory({
   key: 'cloud-projects.next-session',
   dependencies: {
     observed: inputs({
+      entries: observe(homeProjectEntriesFacet),
+      actions: observeService(homeProjectActionsService),
+      commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
       cloud: observeService(cloudStorageService),
       editors: observeService(editorsService),
       saving: observeService(editorSaveService),
       router: observeService(routerService),
+      tabs: observeService(workspaceTabsService),
     }),
   },
   create: ({ observed }) => {
@@ -53,7 +70,16 @@ const extension = factory({
     })
     // TODO: relax this restriction for cloud documents when a CRDT extension
     // provides offline editing and reconciliation on reconnect.
-    const readOnly = computed(() => cloudProject.value && offline.value)
+    const readOnly = (opening: OpenProjectSession | undefined) => {
+      if (!offline.value) return false
+      // A retained tab keeps its backing when another project owns the route.
+      if (
+        opening &&
+        opening !== observed.projects.current.value?.currentSession.value
+      )
+        return opening.project.value.storage?.type === 'cloud'
+      return cloudProject.value
+    }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
       if (!cloudProject.value) return null
@@ -62,6 +88,16 @@ const extension = factory({
           ?.projectId
       const cloud = observed.cloud.current.value
       if (!id || !cloud) return null
+      const project = observed.projects.current.value?.currentProject.value
+      if (project && !project.metadata.readWriteAccess) {
+        const onClick = getEditableCopyAction(
+          findHomeProjectByPath(observed.entries.value, project.contents.path),
+          observed.commands.current.value,
+          observed.actions.current.value
+        )
+        if (onClick)
+          return createElement(EditableCopyButton, { onClick, className })
+      }
       return createElement(CloudProjectStatus, {
         status: cloud.saves.value.get(id)?.state,
         onRetry: () => {
@@ -91,6 +127,14 @@ const extension = factory({
               projects,
               editors,
               saving,
+              activeTab: computed(() => {
+                const tabs = observed.tabs.current.value
+                if (!tabs) return
+                const id = tabs.activeId.value
+                const tab = tabs.items.value.find((item) => item.id === id)
+                if (tab && tab.scope !== 'global' && tab.opening === session)
+                  return tab.id
+              }),
             })
           )
         })
@@ -121,4 +165,4 @@ const extension = factory({
   },
 })
 
-export default withProjectShellFeature(extension, 'cloud-projects.next-session')
+export default extension

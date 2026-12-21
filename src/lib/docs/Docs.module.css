@@ -1,0 +1,150 @@
+.area {
+  container: docs / size;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+.toolbar,
+.inner {
+  --inset: clamp(0.5rem, 4cqi, 1.5rem);
+  width: min(100%, calc(min(100cqi, 52rem) - 2 * var(--inset)));
+  margin-inline: auto;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-block: 0.625rem;
+}
+.search {
+  @apply bg-2;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2rem;
+  padding-inline: 0.625rem;
+  border-radius: 6px;
+}
+.search:focus-within {
+  @apply outline outline-2 outline-primary;
+}
+.search input {
+  @apply bg-transparent text-default text-sm;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  outline: none;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+.inner {
+  padding-block: 0.625rem 1.5rem;
+}
+.list,
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  gap: 0.25rem;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.5rem;
+}
+.row,
+.topic {
+  @apply text-default;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  padding: 0.625rem;
+  margin: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+}
+.row > span:last-child {
+  width: 100%;
+}
+.topic {
+  @apply bg-2;
+  flex-direction: column;
+  padding: 0.875rem;
+}
+.row:is(:hover, :focus-visible) {
+  @apply bg-2;
+}
+.topic:is(:hover, :focus-visible) {
+  @apply bg-3;
+}
+.row:focus-visible,
+.topic:focus-visible {
+  @apply outline outline-2 outline-primary;
+  outline-offset: -2px;
+}
+.body {
+  composes: document from "../markdown/MarkdownPreview.module.css";
+}
+.body img {
+  border-radius: 8px;
+  max-height: 28rem;
+  object-fit: contain;
+}
+.body :is(ul, ol) {
+  padding-inline-start: 1.25rem;
+}
+.body ul {
+  list-style: disc;
+}
+.body ol {
+  list-style: decimal;
+}
+.body :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-block-start: 0.75rem;
+}
+.body pre {
+  white-space: pre;
+}
+@container docs (width < 18rem) {
+  .toolbar {
+    gap: 0.125rem;
+  }
+  .search {
+    padding-inline: 0.375rem;
+  }
+  .search svg {
+    display: none;
+  }
+  .topic,
+  .row {
+    padding: 0.5rem;
+  }
+}
+@container docs (height < 10rem) {
+  .toolbar {
+    padding-block: 0.25rem;
+  }
+  .inner {
+    padding-block-start: 0.25rem;
+  }
+}

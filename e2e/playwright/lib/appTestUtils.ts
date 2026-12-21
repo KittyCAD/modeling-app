@@ -1,3 +1,4 @@
+import { openPane, type PaneId } from '@e2e/playwright/lib/paneSupport'
 import { expect, type Page } from '@playwright/test'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
@@ -49,10 +50,8 @@ export async function pauseAppClock(page: Page) {
   await page.clock.setSystemTime(pauseTime)
 }
 
-export async function openLayoutPanes(page: Page, ...paneIds: string[]) {
-  await page.evaluate((ids) => {
-    for (const id of ids) window.app.layout.openPane(id)
-  }, paneIds)
+export async function openLayoutPanes(page: Page, ...paneIds: PaneId[]) {
+  for (const id of paneIds) await openPane(page, id)
 }
 
 export async function openProjectLibrary(page: Page, title: string) {

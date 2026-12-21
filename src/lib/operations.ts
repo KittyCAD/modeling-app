@@ -3735,6 +3735,8 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
     case 'Helix':
     case 'Sketch':
+    case 'Part':
+    case 'PartInstance':
     case 'Solid':
     case 'Face':
     case 'Plane':
@@ -4302,6 +4304,8 @@ function artifactIdsInOpValue(value: OpKclValue): string[] {
     // the same reason: no hideable value is passed inside an object.
     case 'TagIdentifier':
     case 'TagDeclarator':
+    case 'Part':
+    case 'PartInstance':
     case 'Object':
     case 'Uuid':
     case 'Bool':

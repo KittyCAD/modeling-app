@@ -1,3 +1,4 @@
+import type { MenuLabels } from '@src/menu/channels'
 import type { ProjectMenuGroup } from '@src/lib/projectSession/next/ProjectMenu/grouping'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { Facet } from 'plankton'
@@ -17,6 +18,11 @@ export interface ProjectMenuItem {
   isVisible?: (session: OpenProjectSession) => boolean
   /** Sort within this semantic group; the view controls group order. */
   order?: number
+  /** Resolve the target at invocation time. Return a reason when the action is unavailable. */
+  native?: {
+    label: MenuLabels
+    run: (session: OpenProjectSession) => string | undefined
+  }
   Component: ComponentType<ProjectMenuItemProps>
 }
 

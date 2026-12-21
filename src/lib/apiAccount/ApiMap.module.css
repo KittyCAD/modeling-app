@@ -1,0 +1,360 @@
+.map {
+  @apply text-default;
+  --muted: color-mix(in srgb, currentColor 77%, transparent);
+  --line: color-mix(in srgb, currentColor 13%, transparent);
+  --wire: color-mix(in srgb, currentColor 40%, transparent);
+  --accent: color-mix(in srgb, var(--primary) 62%, currentColor);
+  container: apiMap / inline-size;
+}
+.map button {
+  @apply m-0 p-0 border-0 rounded-md cursor-pointer bg-transparent text-inherit focus-visible:outline-primary;
+}
+.map button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  @apply bg-primary/10;
+  color: var(--accent);
+}
+.map button[aria-expanded="true"] {
+  @apply ring-1 ring-inset ring-primary;
+}
+.hint {
+  color: var(--muted);
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.graph {
+  height: 502px;
+  position: relative;
+  isolation: isolate;
+}
+.map .hub {
+  display: flex;
+  gap: 0.2em;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  left: 50%;
+  top: 195px;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  margin: 0;
+  font-size: clamp(24px, 3.62cqw, 42px);
+  line-height: 1.12;
+}
+.hub span {
+  text-box: trim-both cap alphabetic;
+}
+.hub .mark {
+  display: block;
+  width: 2.48em;
+  height: 0.86em;
+  color: inherit;
+}
+.branch {
+  position: absolute;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  top: 2px;
+  left: 0;
+  width: 50%;
+  height: 176px;
+}
+.graph .branch:nth-of-type(even) {
+  left: 50%;
+  flex-direction: row;
+}
+.graph .branch:nth-of-type(n + 3):not(.bottom) {
+  top: 212px;
+}
+.leaves {
+  width: 45%;
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  height: 100%;
+  text-align: right;
+  padding: 0 1.4% 0 0;
+  gap: 2px;
+}
+.graph .branch:nth-of-type(even) .leaves {
+  text-align: left;
+  padding: 0 0 0 1.4%;
+}
+.map .leaf {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  padding: 2px 5px;
+  text-align: inherit;
+  font-size: clamp(12px, 1.52cqw, 16px);
+  line-height: 1.24;
+}
+.leaf b {
+  font-weight: 600;
+}
+.leaf small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: clamp(11px, 1.31cqw, 13.5px);
+  margin-top: 4px;
+  line-height: 1.3;
+}
+.leaf:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tree {
+  width: 8%;
+  height: 100%;
+  color: var(--wire);
+  overflow: visible;
+}
+.graph .branch:nth-of-type(even) .tree {
+  transform: scaleX(-1);
+}
+.branch:focus-within .tree,
+.branch:hover .tree {
+  color: var(--primary);
+}
+.node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 45%;
+  min-height: 74px;
+  margin: 0 1%;
+}
+.node small {
+  display: block;
+  margin-top: 5px;
+  @apply font-mono;
+  font-size: clamp(11px, 1.4cqw, 13px);
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+.name {
+  font-weight: 600;
+  font-size: clamp(13px, 1.85cqw, 21px);
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+.symbol {
+  color: color-mix(in srgb, var(--primary) 80%, currentColor);
+  width: 20px;
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+.circuit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--primary);
+  z-index: -1;
+}
+
+.name,
+.leaf b {
+  display: inline-block;
+  max-width: 100%;
+  text-wrap: balance;
+}
+.branch:has([aria-expanded="true"]) .tree {
+  color: var(--primary);
+}
+.localGraph {
+  @apply py-3;
+}
+.graph .bottom {
+  position: absolute;
+  top: 348px;
+  left: 0;
+  pointer-events: none;
+}
+.bottom {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+}
+.bottom button {
+  pointer-events: auto;
+}
+.bottom .node {
+  width: max-content;
+  max-width: 90%;
+  min-height: 70px;
+  padding: 0 12px;
+}
+.bottom .tree {
+  width: 100%;
+  height: 24px;
+}
+.bottom .tree + .tree {
+  display: none;
+}
+.bottom .leaves {
+  width: 100%;
+  height: auto;
+  text-align: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto;
+  padding: 0;
+}
+.bottom .leaf {
+  min-height: 60px;
+  padding-inline: 6px;
+}
+@container apiMap (560px < width < 750px) {
+  .graph .node {
+    padding-inline: 5px;
+  }
+  .graph .branch:nth-of-type(n + 3):not(.bottom) .name {
+    max-width: 7.5rem;
+  }
+  .graph .node small {
+    letter-spacing: 0;
+  }
+}
+@container apiMap (max-width: 560px) {
+  .graph {
+    height: auto;
+  }
+  .graph .circuit {
+    display: none;
+  }
+  .map .hub {
+    position: static;
+    transform: none;
+    padding: 18px 0;
+  }
+  .graph .branch,
+  .graph .branch:nth-of-type(even),
+  .graph .branch:nth-of-type(n + 3):not(.bottom),
+  .map .bottom {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    border-top: 1px solid var(--line);
+    padding: 8px 0;
+  }
+  .map .branch .node {
+    width: 44%;
+    margin: 0;
+    padding: 0 2px;
+  }
+  .map .node .name {
+    font-size: clamp(13px, 4cqw, 18px);
+  }
+  .map .branch .tree {
+    width: 7%;
+    height: 150px;
+    transform: scaleX(-1);
+  }
+  .map .bottom .tree:first-of-type {
+    display: none;
+  }
+  .map .bottom .tree + .tree {
+    display: block;
+  }
+  .map .branch .leaves,
+  .graph .branch:nth-of-type(even) .leaves {
+    width: 49%;
+    height: 150px;
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, 1fr);
+    text-align: left;
+    padding: 0 0 0 1.5%;
+  }
+  .map .leaves .leaf {
+    font-size: clamp(13px, 3.4cqw, 16px);
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+  .map .branch .leaf small {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .map .node small {
+    font-size: clamp(11px, 2.6cqw, 13px);
+  }
+}
+@container apiMap (max-width: 480px) {
+  .map .leaf small {
+    display: none;
+  }
+  .hint {
+    font-size: 13px;
+  }
+}
+.card {
+  @apply absolute z-10 rounded-xl bg-2 text-sm text-default border b-4 shadow-xl pointer-events-auto text-left;
+  width: min(clamp(17rem, 45cqw, 21.25rem), calc(100cqw - 1rem));
+  overflow-wrap: anywhere;
+}
+.card:not([data-side="center"])::before {
+  content: "";
+  @apply absolute h-3 w-3 bg-2 b-4;
+  top: var(--tip);
+  transform: translateY(-50%) rotate(45deg);
+}
+.card[data-side="right"]::before {
+  left: -7px;
+  @apply border-l border-b;
+}
+.card[data-side="left"]::before {
+  right: -7px;
+  @apply border-r border-t;
+}
+.content {
+  @apply p-4 pt-3 flex flex-col gap-3 overflow-auto overscroll-contain;
+  max-height: calc(100cqh - 1.25rem);
+}
+.context {
+  @apply flex items-center gap-2 font-mono text-xs font-medium;
+  color: var(--accent);
+}
+.context button {
+  @apply grid place-items-center p-1.5 ml-auto text-2 hover:bg-3;
+}
+.content h3 {
+  @apply m-0 text-lg font-semibold leading-tight;
+}
+.content p {
+  @apply mb-0 mt-2 text-sm leading-normal text-2;
+}
+.result {
+  @apply mt-3 pt-2 border-t b-4 text-sm font-medium;
+}
+.result small {
+  @apply block mb-1 text-xs text-2 font-normal;
+}
+.content code {
+  @apply block text-xs whitespace-normal;
+}
+.result + code {
+  @apply mt-3;
+}
+.content a,
+.content .find {
+  @apply self-start text-sm font-medium no-underline hover:underline;
+  color: var(--accent);
+}
+.content .choice {
+  @apply -my-1 flex items-center gap-2 justify-between text-left px-2 py-1.5 text-sm bg-3/60 hover:bg-3;
+}

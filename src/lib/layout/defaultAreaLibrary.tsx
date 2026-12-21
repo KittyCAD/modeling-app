@@ -142,12 +142,12 @@ export const useDefaultAreaLibrary = () => {
           },
         },
         variables: {
-          hide: () => false,
+          hide: () => getSettings().debug.showPanel.current === false,
           shortcut: 'Shift + V',
           Component: MemoryPane,
         },
         logs: {
-          hide: () => false,
+          hide: () => getSettings().debug.showPanel.current === false,
           shortcut: 'Shift + L',
           Component: LogsPane,
         },

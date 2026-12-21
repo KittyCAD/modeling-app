@@ -246,6 +246,14 @@ impl RuntimeType {
         RuntimeType::Primitive(PrimitiveType::Solid)
     }
 
+    pub fn part() -> Self {
+        RuntimeType::Primitive(PrimitiveType::Part)
+    }
+
+    pub fn part_instance() -> Self {
+        RuntimeType::Primitive(PrimitiveType::PartInstance)
+    }
+
     pub fn gdt() -> Self {
         RuntimeType::Primitive(PrimitiveType::GdtAnnotation)
     }
@@ -664,6 +672,8 @@ pub enum PrimitiveType {
     Sheet,
     AnchorOrientation,
     Block,
+    Part,
+    PartInstance,
 }
 
 impl PrimitiveType {
@@ -698,6 +708,8 @@ impl PrimitiveType {
             PrimitiveType::Block => "blocks".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
             PrimitiveType::AnchorOrientation => "anchor orientations".to_owned(),
+            PrimitiveType::Part => "part".to_owned(),
+            PrimitiveType::PartInstance => "part instance".to_owned(),
         }
     }
 
@@ -745,6 +757,8 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
             PrimitiveType::Block => write!(f, "Block"),
+            PrimitiveType::Part => write!(f, "Part"),
+            PrimitiveType::PartInstance => write!(f, "PartInstance"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
             PrimitiveType::AnchorOrientation => write!(f, "AnchorOrientation"),
         }
@@ -1679,6 +1693,14 @@ impl KclValue {
                 KclValue::Solid { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::Part => match self {
+                KclValue::Part { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::PartInstance => match self {
+                KclValue::PartInstance { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Plane => {
                 match self {
                     KclValue::String { value: s, .. }
@@ -2052,6 +2074,8 @@ impl KclValue {
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),
             KclValue::Solid { .. } => Some(RuntimeType::Primitive(PrimitiveType::Solid)),
+            KclValue::Part { .. } => Some(RuntimeType::Primitive(PrimitiveType::Part)),
+            KclValue::PartInstance { .. } => Some(RuntimeType::Primitive(PrimitiveType::PartInstance)),
             KclValue::Face { .. } => Some(RuntimeType::Primitive(PrimitiveType::Face)),
             KclValue::Segment { .. } => Some(RuntimeType::Primitive(PrimitiveType::Segment)),
             KclValue::Helix { .. } => Some(RuntimeType::Primitive(PrimitiveType::Helix)),

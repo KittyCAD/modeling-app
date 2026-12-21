@@ -30,7 +30,7 @@ function setup({ connected = true } = {}) {
   ).start()
   const events: string[] = []
   const router = {
-    getLocation: () => ({ pathname: '/file/some-project/settings' }),
+    getLocation: () => ({ pathname: '/local/some-project/settings' }),
     navigate: vi.fn(async (to: string) => {
       events.push(`navigate ${to}`)
     }),
@@ -83,5 +83,5 @@ test('saves the change and closes settings before restarting', async () => {
 
   actor.send({ type: 'saved' })
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
-  expect(events).toEqual(['navigate /file/some-project', 'reload'])
+  expect(events).toEqual(['navigate /local/some-project', 'reload'])
 })

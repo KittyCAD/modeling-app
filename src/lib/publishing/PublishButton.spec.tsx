@@ -65,6 +65,7 @@ import {
   type PublishButtonProps,
 } from '@src/lib/publishing/PublishButton'
 import type {
+  HomeProjectActionsService,
   HomeProjectDuplicateToLibraryTarget,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
@@ -305,10 +306,8 @@ describe('PublishButton', () => {
     )
   })
   test('publishes the cloud clone contents while preserving later source edits', async () => {
-    const duplicateToLibrary = vi.fn().mockResolvedValue({
-      defaultFile: '/cloud/example/main.kcl',
-      localProjectPath: '/cloud/example',
-    })
+    const duplicateToLibrary =
+      vi.fn<HomeProjectActionsService['duplicateToLibrary']>()
     const writeToFile = vi
       .fn<PublishButtonProps['editor']['writeToFile']>()
       .mockResolvedValue(undefined)
@@ -332,6 +331,7 @@ describe('PublishButton', () => {
     duplicateToLibrary.mockImplementation(async () => {
       codeState.value = 'later source edit'
       return {
+        address: { type: 'cloud', projectId: 'remote-123' },
         defaultFile: '/cloud/example/main.kcl',
         localProjectPath: '/cloud/example',
       }

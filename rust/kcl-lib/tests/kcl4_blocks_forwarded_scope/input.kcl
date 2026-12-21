@@ -1,0 +1,15 @@
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+fn forward(body: Block) {
+  point = 99mm
+  line = 0
+  return sketch(on = XY, block = body)
+}
+
+point = 5mm
+profile = forward() {
+  // Capture point from the caller and resolve line through the solver.
+  edge = line(start = [0mm, 0mm], end = [point, 0mm])
+}
+geometry = profile.meta.sketch
+assert(profile.edge.end.at[0], isEqualTo = 5mm)

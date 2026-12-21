@@ -1,5 +1,8 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
+import { projectRoute } from '@src/lib/routePaths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  expectActiveFile,
   projectHistoryButtons,
   readEditorCode,
   expandFileTreeFolder,
@@ -7,12 +10,12 @@ import {
   holdModelingOpen,
   holdEditorWrites,
 } from '@e2e/playwright/lib/editorTestUtils'
+import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 import { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import { test as browserTest } from '@e2e/playwright/base-test'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -47,8 +50,14 @@ async function openExistingSketch(toolbar: ToolbarFixture, name: string) {
   await expect(toolbar.exitSketchBtn).toBeEnabled()
 }
 
+function editorHasPendingChanges(page: Page) {
+  return page.getByTestId('native-file-menu').evaluate((element) => {
+    const state = element.playwrightProject?.saveState()
+    return state && (state.dirty || state.saving)
+  })
+}
+
 async function flushEditorAndThumbnailSaves(page: Page) {
-  await page.evaluate(() => window.app.singletons.kclManager.flushWriteToFile())
   await installPausedClock(page)
   await page.clock.runFor(7_000)
   await page.clock.resume()
@@ -56,7 +65,7 @@ async function flushEditorAndThumbnailSaves(page: Page) {
     page
       .getByTestId('app-header')
       .getByRole('status')
-      .filter({ hasText: 'Saving...' })
+      .filter({ hasText: /Saving(?:…|\.\.\.)/ })
   ).not.toBeAttached()
 }
 
@@ -88,17 +97,11 @@ async function createThroughHome(
   await home.projectButtonNew.click()
   if (title !== undefined) await home.projectTextName.fill(title)
   await home.projectButtonContinue.click()
-  await expect(page).toHaveURL(/\/file\/.*main\.kcl$/)
-  await page.waitForFunction(() => {
-    const project = window.app.project
-    const editor = project?.executingEditor.peek()
-    return (
-      editor != null &&
-      editor.path === project?.projectIORefSignal.peek().default_file
-    )
-  })
+  await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
   await expect(page.locator('.cm-content').first()).toBeVisible()
-  const root = await page.evaluate(() => window.app.project?.path)
+  const root = await page
+    .getByTestId('project-sidebar-toggle')
+    .getAttribute('title')
   if (!root) throw new Error('Created project did not open')
   return root
 }
@@ -116,74 +119,80 @@ async function expectEditor(page: Page, code: string) {
   })
 }
 
-for (const localRenderer of [false, true]) {
-  test(
-    `frames the thumbnail after reopening with ${localRenderer ? 'local rendering' : 'streaming'}`,
-    {
-      tag: localRenderer ? '@web' : ['@web', '@streamRenderer'],
-    },
-    async ({ page, context }, testInfo) => {
-      const storage = await prepareStorage('cloud', page, context, testInfo, {
-        modeling: true,
-      })
-      const scene = new SceneFixture(page, localRenderer)
-      const title = 'Thumbnail framing'
-      const root = await storage.seed(title, solidCode)
-      await storage.refresh()
-      const cardThumbnail = storage.home.projectCard
-        .filter({ hasText: title })
-        .locator('img')
-      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1)
-      await applyTestSceneMode(page, localRenderer)
-      await storage.home.openProject(title)
-      const project = storage.remote.projects.find(({ id }) =>
-        root.endsWith(id)
-      )
-      if (!project) throw new Error('Missing project')
-      await scene.waitForModelReady()
-      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
-      await editThroughUI(page, editedCode)
-      await expect.poll(() => storage.read(root)).toBe(editedCode)
-      await flushEditorAndThumbnailSaves(page)
-      await expectStoredThumbnail(storage, root)
-      await storage.goHome()
-      const revisionBeforeReopening = project.revision
+test(
+  'reuses the saved thumbnail on reopen and frames it after editing',
+  { tag: '@web' },
+  async ({ page, context }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo, {
+      modeling: true,
+    })
+    const scene = new SceneFixture(page)
+    const title = 'Thumbnail framing'
+    const root = await storage.seed(title, solidCode)
+    await storage.refresh()
+    const cardThumbnail = storage.home.projectCard
+      .filter({ hasText: title })
+      .locator('img')
+    await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1)
+    await storage.home.openProject(title)
+    const project = storage.remote.projects.find(({ id }) => root.endsWith(id))
+    if (!project) throw new Error('Missing project')
+    await scene.waitForModelReady()
+    const initialCode = `${solidCode}appearance(body, color = "#00aaff")\n`
+    await editThroughUI(page, initialCode)
+    await expect.poll(() => storage.read(root)).toBe(initialCode)
+    await flushEditorAndThumbnailSaves(page)
+    await expectStoredThumbnail(storage, root)
+    await storage.goHome()
+    const uploadsBeforeReopening = storage.remote.uploads.length
+    const revisionBeforeReopening = project.revision
+    const thumbnailBeforeReopening = project.files['thumbnail.png']
 
-      // Exercise the same projection and isometric fit as a normal reopen.
-      // The fixture's usual zoom-only path fits the local camera synchronously.
-      await page.evaluate(
-        (key) => localStorage.removeItem(key),
-        IS_PLAYWRIGHT_KEY
-      )
-      await storage.home.openProject(title)
-      await scene.waitForModelReady()
-      await expect
-        .poll(() => project.revision, { timeout: 15_000 })
-        .not.toBe(revisionBeforeReopening)
-      await storage.goHome()
+    // Exercise the same projection and isometric fit as a normal reopen.
+    // The fixture's usual zoom-only path fits the local camera synchronously.
+    await page.evaluate(
+      (key) => localStorage.removeItem(key),
+      IS_PLAYWRIGHT_KEY
+    )
+    await storage.home.openProject(title)
+    // With Playwright mode off, the viewport no longer exposes its scene handle.
+    await scene.connectionEstablished()
+    await expect(scene.startEditSketchBtn).toBeEnabled()
+    await expect(page.getByTestId('local-renderer-loading')).toBeHidden()
+    await flushEditorAndThumbnailSaves(page)
+    expect(storage.remote.uploads).toHaveLength(uploadsBeforeReopening)
+    expect(project.revision).toBe(revisionBeforeReopening)
+    expect(project.files['thumbnail.png']).toEqual(thumbnailBeforeReopening)
 
-      const thumbnail = project.files['thumbnail.png']
-      if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing reopened PNG')
-      await expect(cardThumbnail).toHaveAttribute(
-        'src',
-        `data:image/png;base64,${thumbnail.toString('base64')}`
-      )
-      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1280)
-      const image = PNG.sync.read(thumbnail)
-      expect([image.width, image.height]).toEqual([1280, 720])
-      let bodyPixels = 0
-      for (let index = 0; index < image.data.length; index += 4) {
-        const red = image.data[index]
-        const green = image.data[index + 1]
-        const blue = image.data[index + 2]
-        const alpha = image.data[index + 3]
-        // Magenta identifies the solid through shading in either renderer.
-        if (alpha > 0 && red - green > 30 && blue - green > 30) bodyPixels++
-      }
-      expect(bodyPixels / (image.width * image.height)).toBeGreaterThan(0.08)
+    const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
+    await editThroughUI(page, editedCode)
+    await expect.poll(() => storage.read(root)).toBe(editedCode)
+    await expect
+      .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
+      .not.toEqual(thumbnailBeforeReopening)
+    await storage.goHome()
+
+    const thumbnail = project.files['thumbnail.png']
+    if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing updated PNG')
+    await expect(cardThumbnail).toHaveAttribute(
+      'src',
+      `data:image/png;base64,${thumbnail.toString('base64')}`
+    )
+    await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1280)
+    const image = PNG.sync.read(thumbnail)
+    expect([image.width, image.height]).toEqual([1280, 720])
+    let bodyPixels = 0
+    for (let index = 0; index < image.data.length; index += 4) {
+      const red = image.data[index]
+      const green = image.data[index + 1]
+      const blue = image.data[index + 2]
+      const alpha = image.data[index + 3]
+      // Magenta identifies the solid through its shading.
+      if (alpha > 0 && red - green > 30 && blue - green > 30) bodyPixels++
     }
-  )
-}
+    expect(bodyPixels / (image.width * image.height)).toBeGreaterThan(0.08)
+  }
+)
 
 for (const cached of [false, true]) {
   test(`waits for a seven-second project listing with ${cached ? 'cached cards' : 'an empty view'} @web`, async ({
@@ -261,12 +270,14 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
   })
   const root = await storage.seedAndOpen('Stable save status', solidCode)
   await new SceneFixture(page).settled()
-  await page.evaluate(() => window.app.singletons.kclManager.flushWriteToFile())
-  const stream = page.getByTestId('stream')
+  const viewport = page.getByTestId('stream')
   const header = page.getByTestId('app-header')
   const originalHeader = await header.boundingBox()
-  const originalStream = await stream.boundingBox()
-  const video = await page.locator('#video-stream').elementHandle()
+  const originalViewport = await viewport.boundingBox()
+  // Keep the local renderer canvas mounted throughout save status changes.
+  const canvas = await viewport.evaluateHandle(
+    (element) => element.playwrightScene!.sceneInfra!.renderer.domElement
+  )
   const editedCode = `${solidCode}// save status layout\n`
   const failedSaveResponse = Promise.withResolvers<undefined>()
   let editedUploadStarted = false
@@ -285,7 +296,7 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
     }
     await route.fallback()
   })
-  const retry = header.getByRole('button', { name: 'Save failed. Retry' })
+  const retry = header.getByRole('button', { name: 'Retry', exact: true })
   try {
     await editThroughUI(page, editedCode)
     await expect.poll(() => editedUploadStarted).toBe(true)
@@ -294,7 +305,7 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
     for (const state of ['saving', 'failed', 'saved'] as const) {
       if (state === 'saving')
         await expect(
-          header.getByRole('status').filter({ hasText: 'Saving...' })
+          header.getByRole('status').filter({ hasText: /Saving(?:…|\.\.\.)/ })
         ).toBeVisible()
       if (state === 'failed') {
         failedSaveResponse.resolve(undefined)
@@ -308,10 +319,13 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
         await expect(header.getByRole('status')).not.toBeAttached()
       }
       expect(await header.boundingBox(), state).toEqual(originalHeader)
-      expect(await stream.boundingBox(), state).toEqual(originalStream)
+      expect(await viewport.boundingBox(), state).toEqual(originalViewport)
       expect(
-        await video?.evaluate(
-          (node) => node === document.getElementById('video-stream')
+        await viewport.evaluate(
+          (element, node) =>
+            node.isConnected &&
+            element.playwrightScene?.sceneInfra?.renderer.domElement === node,
+          canvas
         ),
         state
       ).toBe(true)
@@ -654,36 +668,45 @@ for (const kind of storageKinds) {
         await expect(
           page.locator('[data-handle="sketch-point-handle"]')
         ).toHaveCount(2)
-        const pending = await page.evaluateHandle(() => {
-          const editor = window.app.singletons.kclManager
-          const rust = editor.rustContext
-          const exitSketch = rust.exitSketch.bind(rust)
-          const executeCode = editor.executeCode.bind(editor)
-          const exit = Promise.withResolvers<undefined>()
-          const execution = Promise.withResolvers<undefined>()
-          let exitCalls = 0
-          let executing = false
-          rust.exitSketch = async (...args) => {
-            exitCalls++
-            await exit.promise
-            return exitSketch.apply(rust, args)
+        const pending = await scene.streamWrapper.evaluateHandle(
+          async (element) => {
+            const rust =
+              await element.playwrightScene!.runtime.nativeContextHost.create()
+            const exitSketch = rust.exit_sketch.bind(rust)
+            const clone = rust.cloneWithExecuteCallbacks.bind(rust)
+            const exit = Promise.withResolvers<undefined>()
+            const execution = Promise.withResolvers<undefined>()
+            let exitCalls = 0
+            let executing = false
+            rust.exit_sketch = async (...args) => {
+              exitCalls++
+              await exit.promise
+              return exitSketch.apply(rust, args)
+            }
+            // Sketch cleanup uses the scene context, but the parent executes
+            // with a clone that streams live operation updates.
+            rust.cloneWithExecuteCallbacks = (...callbacks) => {
+              const context = clone(...callbacks)
+              const execute = context.execute.bind(context)
+              context.execute = async (...args) => {
+                executing = true
+                await execution.promise
+                return execute(...args)
+              }
+              return context
+            }
+            return {
+              exitCalls: () => exitCalls,
+              executing: () => executing,
+              releaseExit: () => exit.resolve(undefined),
+              releaseExecution: () => execution.resolve(undefined),
+              restore: () => {
+                rust.exit_sketch = exitSketch
+                rust.cloneWithExecuteCallbacks = clone
+              },
+            }
           }
-          editor.executeCode = async (...args) => {
-            executing = true
-            await execution.promise
-            return executeCode.apply(editor, args)
-          }
-          return {
-            exitCalls: () => exitCalls,
-            executing: () => executing,
-            releaseExit: () => exit.resolve(undefined),
-            releaseExecution: () => execution.resolve(undefined),
-            restore: () => {
-              rust.exitSketch = exitSketch
-              editor.executeCode = executeCode
-            },
-          }
-        })
+        )
         await page.clock.install()
         try {
           await toolbar.exitSketchBtn.click()
@@ -694,11 +717,7 @@ for (const kind of storageKinds) {
           await pauseAppClock(page)
           await page.clock.runFor(7_000)
           await expect(toolbar.exitSketchBtn).toBeDisabled()
-          expect(
-            await page.evaluate(
-              () => window.app.singletons.kclManager.isExecuting
-            )
-          ).toBe(false)
+          expect(await pending.evaluate((p) => p.executing())).toBe(false)
           await page.clock.resume()
           await pending.evaluate((p) => p.releaseExit())
           await expect
@@ -738,9 +757,6 @@ for (const kind of storageKinds) {
         const root = await storage.seedAndOpen('Circle live code', initialCode)
         await scene.settled()
         await openExistingSketch(toolbar, 'profile')
-        await page.evaluate(() =>
-          window.app.singletons.kclManager.flushWriteToFile()
-        )
         const before = await storage.read(root)
         const code = () => readEditorCode(page)
         const [center] = scene.makeMouseHelpers(0.35, 0.35, { format: 'ratio' })
@@ -798,12 +814,17 @@ for (const kind of storageKinds) {
         const initialCode = `${blankCode}profile = sketch(on = XY) {\n  line(start = [var 0mm, var 0mm], end = [var 2mm, var 2mm])\n}\n`
         const root = await storage.seedAndOpen(
           'Background sketch saves',
-          initialCode
+          initialCode.replace('2mm', '3mm')
         )
         await scene.settled()
-        await openExistingSketch(toolbar, 'profile')
+        // Opening an adopted cloud snapshot intentionally skips thumbnail uploads.
+        await scene.waitForExecutionDoneAfter(() =>
+          editThroughUI(page, initialCode)
+        )
+        await expect.poll(() => storage.read(root)).toBe(initialCode)
         await flushEditorAndThumbnailSaves(page)
         await expectStoredThumbnail(storage, root)
+        await openExistingSketch(toolbar, 'profile')
         const savedBefore = await storage.read(root)
         const uploadsBefore = storage.remote.uploads.length
         const revisionBefore = storage.remote.projects.find((project) =>
@@ -860,10 +881,8 @@ for (const kind of storageKinds) {
           expect(await storage.read(root)).toBe(savedBefore)
           await expect
             .poll(() =>
-              page.evaluate(
-                () =>
-                  window.app.singletons.kclManager.code.match(/point\(/g)
-                    ?.length ?? 0
+              readEditorCode(page).then(
+                (code) => code.match(/point\(/g)?.length ?? 0
               )
             )
             .toBe(3)
@@ -952,10 +971,8 @@ for (const kind of storageKinds) {
           .poll(async () => {
             // Continue moving while the first-click draft finishes solving.
             await previewRectangle()
-            return page.evaluate(
-              () =>
-                window.app.singletons.kclManager.code.match(/line\(/g)
-                  ?.length ?? 0
+            return readEditorCode(page).then(
+              (code) => code.match(/line\(/g)?.length ?? 0
             )
           })
           .toBe(5)
@@ -980,15 +997,21 @@ for (const kind of storageKinds) {
         test.setTimeout(180_000)
         const storage = await prepareStorage(kind, page, context, testInfo, {
           modeling: true,
+          notifyOnReplace: true,
         })
         const scene = new SceneFixture(page)
         const toolbar = new ToolbarFixture(page)
         const initialCode = `${blankCode}profile = sketch(on = XY) {\n  line(start = [var 0mm, var 0mm], end = [var 2mm, var 2mm])\n}\n`
         const root = await storage.seedAndOpen(
           'Updated open sketch',
-          initialCode
+          initialCode.replace('2mm', '3mm')
         )
         await scene.settled()
+        // Opening an adopted cloud snapshot intentionally skips thumbnail uploads.
+        await scene.waitForExecutionDoneAfter(() =>
+          editThroughUI(page, initialCode)
+        )
+        await expect.poll(() => storage.read(root)).toBe(initialCode)
         await flushEditorAndThumbnailSaves(page)
         // Prove thumbnail generation is working before asserting that a refresh skips it.
         await expectStoredThumbnail(storage, root)
@@ -1029,7 +1052,7 @@ for (const kind of storageKinds) {
           page
             .getByTestId('app-header')
             .getByRole('status')
-            .filter({ hasText: 'Saving...' })
+            .filter({ hasText: /Saving(?:…|\.\.\.)/ })
         ).not.toBeAttached()
         expect(storage.remote.uploads).toHaveLength(uploadsBefore)
         await page.clock.resume()
@@ -1046,6 +1069,7 @@ for (const kind of storageKinds) {
         }, testInfo) => {
           const storage = await prepareStorage(kind, page, context, testInfo, {
             modeling: true,
+            notifyOnReplace: removal === 'storage',
           })
           const scene = new SceneFixture(page)
           const toolbar = new ToolbarFixture(page)
@@ -1066,24 +1090,23 @@ for (const kind of storageKinds) {
           )
           await scene.settled()
           await openExistingSketch(toolbar, 'profile')
-          await page.evaluate(() =>
-            window.app.singletons.kclManager.flushWriteToFile()
-          )
           await page.getByTestId('point').click()
           if (removal === 'editor') {
             await editThroughUI(page, `${initialCode}unfinished = (`)
             await expect
               .poll(() =>
-                page.evaluate(() =>
-                  window.app.singletons.kclManager.hasParseErrors()
-                )
+                scene.streamWrapper.evaluate((element) => {
+                  const error =
+                    element.playwrightModeling?.viewExecution.state.value.error
+                  return !!error && 'diagnostics' in error
+                })
               )
               .toBe(true)
             expect(
-              await page.evaluate(() =>
-                window.app.singletons.kclManager.modelingState?.matches(
-                  'sketchSolveMode'
-                )
+              await scene.streamWrapper.evaluate(
+                (element) =>
+                  element.playwrightModeling?.interactions.active.value?.id ===
+                  'kcl.sketch'
               )
             ).toBe(true)
           }
@@ -1123,16 +1146,12 @@ for (const kind of storageKinds) {
                 })
             })
           await expectEditor(page, updatedCode)
-          if (removal.startsWith('editor'))
-            await page.evaluate(() =>
-              window.app.singletons.kclManager.flushPendingEditorExecution()
-            )
           await expect
             .poll(() =>
-              page.evaluate(() =>
-                window.app.singletons.kclManager.modelingState?.matches(
-                  'sketchSolveMode'
-                )
+              scene.streamWrapper.evaluate(
+                (element) =>
+                  element.playwrightModeling?.interactions.active.value?.id ===
+                  'kcl.sketch'
               )
             )
             .toBe(false)
@@ -1146,8 +1165,8 @@ for (const kind of storageKinds) {
             await expectEditor(page, blankCode + remainingSketch)
             await expect
               .poll(() =>
-                page.evaluate(
-                  () => window.app.singletons.kclManager.diagnostics
+                scene.streamWrapper.evaluate(
+                  (element) => element.playwrightScene?.runtime.logs.value
                 )
               )
               .toEqual([])
@@ -1181,9 +1200,6 @@ for (const kind of storageKinds) {
         await storage.refresh()
         await storage.home.openProject('Fresh sketch contents')
         await scene.settled()
-        await page.evaluate(() =>
-          window.app.project?.executingEditor.peek()?.unwatch()
-        )
         await storage.replace(
           root,
           `${blankCode}// before creating the sketch\nwidth = 2\n`
@@ -1200,15 +1216,10 @@ for (const kind of storageKinds) {
         ].entries()) {
           // This case changes an acknowledged file. Concurrent external edits
           // during an active save are covered by conflict/reconciliation tests.
-          await page.evaluate(() =>
-            window.app.singletons.kclManager.waitForFileSaves()
-          )
+          await expect.poll(() => editorHasPendingChanges(page)).toBe(false)
           const previous = await storage.read(root)
           if (!previous) throw new Error('Missing saved sketch')
           const marker = `// external edit ${index}\n`
-          await page.evaluate(() =>
-            window.app.project?.executingEditor.peek()?.unwatch()
-          )
           await storage.replace(root, marker + previous)
           const [click] = scene.makeMouseHelpers(position[0], position[1], {
             format: 'ratio',
@@ -1241,7 +1252,8 @@ for (const kind of storageKinds) {
           'healthy/two.kcl': code,
           'healthy/dependency.kcl': `${blankCode}export value = 23\n`,
         })
-        await new SceneFixture(page).settled()
+        const scene = new SceneFixture(page)
+        await scene.settled()
         await expectEditor(page, blankCode)
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const item = (name: string) =>
@@ -1252,31 +1264,36 @@ for (const kind of storageKinds) {
         await page.getByTestId('delete-confirmation').click()
         await expect(item('dependency.kcl')).not.toBeAttached()
         const diagnostics = () =>
-          page.evaluate(() =>
-            window.app.singletons.kclManager.diagnostics.map(
-              (diagnostic) => diagnostic.message
-            )
-          )
+          page.getByTestId('stream').evaluate((element) => {
+            const runtime = element.playwrightScene?.runtime
+            return runtime?.logs.value
+          })
         for (let visit = 0; visit < 2; visit++) {
           await expandFileTreeFolder(page, 'broken')
-          await item('one.kcl').click()
+          await scene.waitForExecutionDoneAfter(() => item('one.kcl').click())
+          await expectActiveFile(page, 'broken/one.kcl')
           await expectEditor(page, code)
           await expect
-            .poll(async () => (await diagnostics()).join('\n'))
+            .poll(async () => (await diagnostics())?.join('\n'))
             .toMatch(
-              /(?:could not find file|Unable to read-file).*dependency\.kcl/i
+              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl/i
             )
           await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
           await expandFileTreeFolder(page, 'healthy')
-          await item('two.kcl').click()
+          await scene.waitForExecutionDoneAfter(() => item('two.kcl').click())
+          await expectActiveFile(page, 'healthy/two.kcl')
           await expectEditor(page, code)
           await expect.poll(diagnostics).toEqual([])
           await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
           await expect
             .poll(() =>
-              page.evaluate(
-                () => window.app.singletons.kclManager.lastSuccessfulCode
-              )
+              page.getByTestId('stream').evaluate((element) => {
+                const snapshot = element.playwrightScene?.runtime.sources.value
+                return (
+                  snapshot &&
+                  new TextDecoder().decode(snapshot.files.get(snapshot.src))
+                )
+              })
             )
             .toBe(code)
         }
@@ -1299,9 +1316,13 @@ for (const kind of storageKinds) {
         await expectEditor(page, code)
         await expect
           .poll(() =>
-            page.evaluate(
-              () => window.app.singletons.kclManager.lastSuccessfulCode
-            )
+            page.getByTestId('stream').evaluate((element) => {
+              const snapshot = element.playwrightScene?.runtime.sources.value
+              return (
+                snapshot &&
+                new TextDecoder().decode(snapshot.files.get(snapshot.src))
+              )
+            })
           )
           .toBe(code)
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
@@ -1319,9 +1340,13 @@ for (const kind of storageKinds) {
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await expect
           .poll(() =>
-            page.evaluate(
-              () => window.app.singletons.kclManager.lastSuccessfulCode
-            )
+            page.getByTestId('stream').evaluate((element) => {
+              const snapshot = element.playwrightScene?.runtime.sources.value
+              return (
+                snapshot &&
+                new TextDecoder().decode(snapshot.files.get(snapshot.src))
+              )
+            })
           )
           .toBe(healthyCode)
       })
@@ -1339,7 +1364,8 @@ for (const kind of storageKinds) {
           'broken.kcl': brokenCode,
           'healthy.kcl': healthyCode,
         })
-        await new SceneFixture(page).settled()
+        const scene = new SceneFixture(page)
+        await scene.settled()
         await expectEditor(page, blankCode)
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const item = (name: string) =>
@@ -1355,12 +1381,18 @@ for (const kind of storageKinds) {
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await item('healthy.kcl').click()
         await expectEditor(page, healthyCode)
+        // The editor can switch files before the new scene has connected.
+        await scene.settled()
         await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
         await expect
           .poll(() =>
-            page.evaluate(
-              () => window.app.singletons.kclManager.lastSuccessfulCode
-            )
+            page.getByTestId('stream').evaluate((element) => {
+              const snapshot = element.playwrightScene?.runtime.sources.value
+              return (
+                snapshot &&
+                new TextDecoder().decode(snapshot.files.get(snapshot.src))
+              )
+            })
           )
           .toBe(healthyCode)
       })
@@ -1374,7 +1406,7 @@ for (const kind of storageKinds) {
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         const cmdBar = new CmdBarFixture(page)
         for (const folder of ['ball-bearing', 'ball-bearing-1']) {
-          await page.getByTestId('add-file-to-project-pane-button').click()
+          await selectProjectAction(page, 'Add file to project')
           await cmdBar.expectCommandName('Add file to project')
           await expect(page.getByTestId('cmd-bar-arg-name')).toHaveText(
             'source'
@@ -1387,7 +1419,13 @@ for (const kind of storageKinds) {
             .selectOption({ name: 'Ball Bearing', exact: true })
             .click()
           await expect
-            .poll(() => page.evaluate(() => window.app.project?.executingPath))
+            .poll(() =>
+              page
+                .getByTestId('native-file-menu')
+                .evaluate(
+                  (element) => element.playwrightProject?.editor?.src.value
+                )
+            )
             .toBe(await storage.fs.join(root, folder, 'main.kcl'))
           await expect(
             page
@@ -1397,7 +1435,14 @@ for (const kind of storageKinds) {
           await expect
             .poll(() => storage.read(root, `${folder}/main.kcl`))
             .toContain('@settings')
-          expect(await page.evaluate(() => window.app.project?.path)).toBe(root)
+          expect(
+            await page
+              .getByTestId('native-file-menu')
+              .evaluate(
+                (element) =>
+                  element.playwrightProject?.session.project.value.contents.path
+              )
+          ).toBe(root)
           expect(await storage.read(root)).toBe(blankCode)
         }
         await storage.refresh()
@@ -1498,20 +1543,16 @@ for (const kind of storageKinds) {
           }
         )
         await expectEditor(page, blankCode)
-        await page.evaluate(
-          async ({ root, pane }) => {
-            const app = window.app
-            const empty = window.fsZds.join(root, 'folder', 'empty')
-            await app.fileOperations.createDirectory(empty)
-            await app.projectSession.refreshProject()
-            app.layout.openPane(pane)
-            await app.projectSession.openFile(
-              window.fsZds.join(root, 'folder', 'active.kcl'),
-              { projectPath: root }
-            )
-          },
-          { root, pane: DefaultLayoutPaneID.Files }
-        )
+        await page.evaluate(async (root) => {
+          const empty = window.fsZds.join(root, 'folder', 'empty')
+          await window.app.fileOperations.createDirectory(empty)
+        }, root)
+        await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+        await expandFileTreeFolder(page, 'folder')
+        await page
+          .getByRole('treeitem', { name: 'active.kcl', exact: true })
+          .click()
         await expectEditor(page, code)
         const folder = page.getByRole('treeitem', {
           name: 'folder',
@@ -1545,15 +1586,7 @@ for (const kind of storageKinds) {
         await storage.refresh()
         await expectEditor(page, blankCode)
         // Only file contents survive reload; the session's undo history does not.
-        await expect
-          .poll(() =>
-            page.evaluate(
-              () =>
-                window.app.project?.executingEditor.peek()?.globalHistoryView
-                  .undoDepth
-            )
-          )
-          .toBe(0)
+        await expect(undo).toBeDisabled()
         await expect
           .poll(() => storage.read(root, 'folder/active.kcl'))
           .toBe(code)
@@ -1578,25 +1611,22 @@ for (const kind of storageKinds) {
           const code = `${blankCode}// local edit without internet\n`
           if (kind === 'cloud') {
             await expect(
-              page.getByText('Offline. Cloud project is view-only.', {
-                exact: true,
-              })
+              page.getByRole('status').filter({ hasText: 'Offline' })
             ).toBeVisible()
             await expect(page.locator('.cm-content').first()).toHaveAttribute(
               'contenteditable',
               'false'
             )
-            await expect(page.getByTestId('create-file-button')).toBeDisabled()
-            await expect(
-              page.getByTestId('create-folder-button')
-            ).toBeDisabled()
+            const fileTree = new FileTreeFixture(page)
+            await fileTree.openMenu()
+            await expect(fileTree.creationAction('file')).toBeDisabled()
+            await expect(fileTree.creationAction('folder')).toBeDisabled()
+            await page.keyboard.press('Escape')
             // A command must not bypass the disabled editor surface.
-            await page.evaluate(() => {
-              const editor = window.app.singletons.kclManager
-              editor.editorView.dispatch({
+            await page.getByTestId('native-file-menu').evaluate((element) => {
+              element.playwrightProject!.editor!.dispatch({
                 changes: { from: 0, insert: '// blocked\n' },
               })
-              editor.updateCodeEditor('// blocked command\n')
             })
             await expectEditor(page, blankCode)
           } else {
@@ -1698,31 +1728,35 @@ for (const kind of storageKinds) {
             await route.fallback()
           })
         // Inject at the local writer boundary; persistence after recovery is real.
-        const localFailure = await page.evaluateHandle((local) => {
-          const io = window.app.singletons.kclManager.textFileIO
-          const write = io.write.bind(io)
-          const gate = Promise.withResolvers<undefined>()
-          let started = false
-          if (local)
-            Object.assign(io, {
-              write: async () => {
-                started = true
-                await gate.promise
-                return Promise.reject(
-                  Object.assign(new Error('Disk unavailable'), {
-                    code: 'ENOSPC',
-                  })
-                )
+        const localFailure = await page.evaluateHandle(
+          (file) => {
+            const io = window.fsZds
+            const write = io.writeFile.bind(io)
+            const gate = Promise.withResolvers<undefined>()
+            let started = false
+            if (file)
+              Object.assign(io, {
+                writeFile: async (...args: Parameters<typeof write>) => {
+                  if (args[0] !== file) return write(...args)
+                  started = true
+                  await gate.promise
+                  return Promise.reject(
+                    Object.assign(new Error('Disk unavailable'), {
+                      code: 'ENOSPC',
+                    })
+                  )
+                },
+              })
+            return {
+              started: () => started,
+              release: () => gate.resolve(undefined),
+              restore: () => {
+                if (file) Object.assign(io, { writeFile: write })
               },
-            })
-          return {
-            started: () => started,
-            release: () => gate.resolve(undefined),
-            restore: () => {
-              Object.assign(io, { write })
-            },
-          }
-        }, kind === 'local')
+            }
+          },
+          kind === 'local' ? await storage.fs.join(root, 'main.kcl') : undefined
+        )
         try {
           await editThroughUI(page, code)
           await expect
@@ -1735,7 +1769,7 @@ for (const kind of storageKinds) {
           await installPausedClock(page)
           await page.clock.runFor(7_000)
           await expect(
-            page.getByRole('status').filter({ hasText: 'Saving...' })
+            page.getByRole('status').filter({ hasText: /Saving(?:…|\.\.\.)/ })
           ).toBeVisible()
           await expectEditor(page, code)
           expect(await storage.read(root)).toBe(blankCode)
@@ -1743,7 +1777,8 @@ for (const kind of storageKinds) {
           await localFailure.evaluate((f) => f.release())
           await page.clock.resume()
           const retry = page.getByTestId('app-header').getByRole('button', {
-            name: 'Save failed. Retry',
+            name: 'Retry',
+            exact: true,
           })
           await expect(retry).toBeVisible()
           await expectEditor(page, code)
@@ -1753,13 +1788,7 @@ for (const kind of storageKinds) {
           await retry.click()
           await expect.poll(() => storage.read(root)).toBe(code)
           await expect(retry).toBeHidden()
-          await expect
-            .poll(() =>
-              page.evaluate(() =>
-                window.app.singletons.kclManager.hasUnsavedLocalChanges()
-              )
-            )
-            .toBe(false)
+          await expect.poll(() => editorHasPendingChanges(page)).toBe(false)
         } finally {
           gate.resolve(undefined)
           await localFailure.evaluate((f) => {
@@ -1831,7 +1860,7 @@ for (const kind of storageKinds) {
         )
         await rename('Source.kcl')
         await expect(item('Source.kcl')).toBeVisible()
-        await expect(page).toHaveURL(/Source\.kcl$/)
+        await expectActiveFile(page, 'parts/Source.kcl')
         await expectEditor(page, nestedCode)
         await rename('cafe\u0301.kcl'.normalize('NFC'), 'Source.kcl')
         await expect(item('cafe\u0301.kcl'.normalize('NFC'))).toBeVisible()
@@ -1841,23 +1870,29 @@ for (const kind of storageKinds) {
         await rename('renamed.kcl', 'cafe\u0301.kcl')
         await expect(item('renamed.kcl')).toBeVisible()
         await expect(item('source.kcl')).toBeHidden()
-        await expect(page).toHaveURL(/renamed\.kcl$/)
+        await expectActiveFile(page, 'parts/renamed.kcl')
         await expectEditor(page, nestedCode)
         await expect
           .poll(() => storage.read(root, 'parts/renamed.kcl'))
           .toBe(nestedCode)
         await storage.refresh()
+        // Reload restores the published file. Deleting it should still
+        // fall back to the entrypoint.
+        await expectActiveFile(page, 'parts/renamed.kcl')
         await expectEditor(page, nestedCode)
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+        await expandFileTreeFolder(page, 'parts')
         await item('renamed.kcl').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         await page.getByTestId('delete-confirmation').click()
-        await expect(page).toHaveURL(/main\.kcl$/)
+        await expectActiveFile(page, 'main.kcl')
         await expectEditor(page, blankCode)
         await expect(item('renamed.kcl')).toBeHidden()
         await expect
           .poll(() => storage.read(root, 'unrelated/keep.kcl'))
           .toBe(`${blankCode}// Keep unrelated\n`)
         await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expectEditor(page, blankCode)
         await expect(item('renamed.kcl')).toBeHidden()
         await storage.assertStorage(root)
@@ -1876,36 +1911,53 @@ for (const kind of storageKinds) {
         const item = (name: string) =>
           page.getByRole('treeitem', { name, exact: true })
         await item('parts').click()
-        await page.getByTestId('create-file-button').click()
+        const fileTree = new FileTreeFixture(page)
+        await fileTree.startCreate('file')
         await page.getByTestId('file-rename-field').fill('created')
         await page.keyboard.press('Enter')
-        await expect(page).toHaveURL(/parts%2Fcreated\.kcl$/)
+        await expectActiveFile(page, 'parts/created.kcl')
         await expect(item('created.kcl')).toBeVisible()
         await expect
           .poll(() => storage.read(root, 'parts/created.kcl'))
           .toMatch(/^@settings\(/)
-        expect(await page.evaluate(() => window.app.project?.path)).toBe(root)
+        expect(
+          await page
+            .getByTestId('native-file-menu')
+            .evaluate(
+              (element) =>
+                element.playwrightProject?.session.project.value.contents.path
+            )
+        ).toBe(root)
         expect(await storage.read(root)).toBe(blankCode)
         await item('parts').click({ button: 'right' })
         await page.getByTestId('context-menu-rename').click()
         await page.getByTestId('file-rename-field').fill('components')
         await page.keyboard.press('Enter')
-        await expect(page).toHaveURL(/components%2Fcreated\.kcl$/)
+        await expectActiveFile(page, 'components/created.kcl')
         await expect(item('parts')).toBeHidden()
         await expect(item('components')).toBeVisible()
-        expect(await page.evaluate(() => window.app.project?.path)).toBe(root)
+        expect(
+          await page
+            .getByTestId('native-file-menu')
+            .evaluate(
+              (element) =>
+                element.playwrightProject?.session.project.value.contents.path
+            )
+        ).toBe(root)
         await expect
           .poll(() => storage.read(root, 'components/existing.kcl'))
           .toBe(blankCode)
         await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expect(item('components')).toBeVisible()
         await item('components').click({ button: 'right' })
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         await page.getByTestId('delete-confirmation').click()
-        await expect(page).toHaveURL(/main\.kcl$/)
+        await expectActiveFile(page, 'main.kcl')
         await expectEditor(page, blankCode)
         await expect(item('components')).toBeHidden()
         await storage.refresh()
+        await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expectEditor(page, blankCode)
         await expect(item('components')).toBeHidden()
         expect(await storage.read(root)).toBe(blankCode)
@@ -2160,10 +2212,7 @@ for (const kind of storageKinds) {
             cloudRevision,
           ])
           await storage.refresh()
-          await expectEditor(page, blankCode)
-          await page
-            .getByRole('treeitem', { name: 'note.md', exact: true })
-            .click()
+          await expectActiveFile(page, 'note.md')
           await expectEditor(page, '# Fresh note\n')
         })
         for (const outcome of ['same', 'different'] as const) {
@@ -2201,7 +2250,8 @@ for (const kind of storageKinds) {
             })
             await editThroughUI(page, code)
             const retry = page.getByRole('button', {
-              name: 'Save failed. Retry',
+              name: 'Retry',
+              exact: true,
             })
             await expect(retry).toBeVisible()
             const authoritative =
@@ -2214,13 +2264,7 @@ for (const kind of storageKinds) {
             await expect(retry).toBeHidden()
             await expectEditor(page, authoritative)
 
-            await expect
-              .poll(() =>
-                page.evaluate(() =>
-                  window.app.singletons.kclManager.hasUnsavedLocalChanges()
-                )
-              )
-              .toBe(false)
+            await expect.poll(() => editorHasPendingChanges(page)).toBe(false)
             expect(storage.remote.uploads).toEqual([
               ...beforeLoss,
               submittedRevision,
@@ -2274,11 +2318,12 @@ for (const kind of storageKinds) {
             await page.clock.resume()
           }
         }
-        await expect(page).toHaveURL(/\/file\/.*main\.kcl$/)
-        await expect(
-          page.getByRole('button', { name: `${title} / main.kcl caret down` })
-        ).toBeVisible()
-        const root = await page.evaluate(() => window.app.project!.path)
+        await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
+        const menu = page.getByTestId('project-sidebar-toggle')
+        await expect(menu).toContainText(title)
+        await expect(menu).toContainText('main.kcl')
+        const root = await menu.getAttribute('title')
+        if (!root) throw new Error('Created project did not open')
         await expect
           .poll(() => storage.read(root))
           .toMatch(/^@settings\([^)]*\)\s*$/)
@@ -2333,11 +2378,10 @@ for (const kind of storageKinds) {
             requested[index]
           )
           roots.push(root)
-          await expect(
-            page.getByRole('button', {
-              name: `${expected[index]} / main.kcl caret down`,
-            })
-          ).toBeVisible()
+          await expect(page.getByTestId('app-header-project-name')).toHaveText(
+            expected[index]
+          )
+          await expectActiveFile(page, 'main.kcl')
           const code = `${blankCode}// Project ${index}\n`
           await editThroughUI(page, code)
           await expect.poll(() => storage.read(root)).toBe(code)
@@ -2452,8 +2496,19 @@ for (const kind of storageKinds) {
             firstRoot,
             `${solidCode}// Direct project load\n`
           )
-          const main = await storage.fs.join(firstRoot, 'main.kcl')
-          await storage.navigate(`/file/${encodeURIComponent(main)}`)
+          const remote = storage.remote.projects.find(
+            ({ title }) => title === 'Rendered project'
+          )
+          if (kind === 'cloud' && !remote)
+            throw new Error('Missing seeded cloud project')
+          await storage.navigate(
+            projectRoute(
+              kind === 'cloud' && remote
+                ? { type: 'cloud', projectId: remote.id }
+                : { type: 'local', path: firstRoot }
+            )
+          )
+          await scene.settled()
           await expectEditor(page, `${solidCode}// Direct project load\n`)
           await expect
             .poll(() =>
@@ -2512,7 +2567,9 @@ for (const kind of storageKinds) {
         page,
         context,
       }, testInfo) => {
-        const storage = await prepareStorage(kind, page, context, testInfo)
+        const storage = await prepareStorage(kind, page, context, testInfo, {
+          modeling: true,
+        })
         const root = await storage.seed(
           'Switching project',
           `${blankCode}// Original buffer\n`,
@@ -2528,9 +2585,9 @@ for (const kind of storageKinds) {
           page,
           ...[DefaultLayoutPaneID.Code, DefaultLayoutPaneID.Files]
         )
-        const originalProject = await page.evaluateHandle(
-          () => window.app.project
-        )
+        const originalProject = await page
+          .getByTestId('native-file-menu')
+          .evaluateHandle((element) => element.playwrightProject!.session)
         const save = Promise.withResolvers<undefined>()
         let cloudSaveStarted = false
         if (kind === 'cloud') {
@@ -2561,7 +2618,10 @@ for (const kind of storageKinds) {
             page.getByRole('status', { name: 'Loading file' })
           ).toBeVisible()
           await expect(
-            page.locator('#code-mirror-override').locator('..')
+            page
+              .locator('.cm-content')
+              .first()
+              .locator('xpath=ancestor::*[@inert][1]')
           ).toHaveAttribute('inert', '')
           await installPausedClock(page)
           await page.clock.runFor(7_000)
@@ -2583,9 +2643,13 @@ for (const kind of storageKinds) {
             page.getByRole('status', { name: 'Loading file' })
           ).toBeHidden()
           expect(
-            await originalProject.evaluate(
-              (project) => window.app.project === project
-            )
+            await page
+              .getByTestId('native-file-menu')
+              .evaluate(
+                (element, project) =>
+                  element.playwrightProject!.session === project,
+                originalProject
+              )
           ).toBe(true)
           await editThroughUI(page, `${blankCode}// Target buffer edited\n`)
           await page

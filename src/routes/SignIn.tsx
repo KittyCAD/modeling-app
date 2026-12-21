@@ -132,9 +132,6 @@ const SignIn = () => {
 
     electron.createFallbackMenu().catch(reportRejection)
     // Disable these since they cannot be accessed within the sign in page.
-    electron
-      .disableMenu('Help.Replay onboarding tutorial')
-      .catch(reportRejection)
     electron.disableMenu('Help.Show all commands').catch(reportRejection)
   }, [])
 

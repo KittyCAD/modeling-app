@@ -163,14 +163,8 @@ export const settingsStatusBarItem = contribute(
       id: 'settings',
       element: 'link',
       icon: 'settings',
-      href: (location, { activeFileRoutePath } = {}) => {
-        const pathname = location.pathname
-        const routePath =
-          !pathname.includes(PATHS.SETTINGS) &&
-          pathname.includes(PATHS.FILE) &&
-          activeFileRoutePath
-            ? activeFileRoutePath
-            : pathname
+      href: (location) => {
+        const routePath = location.pathname
         const basePath = buildDialogReturnUrl(
           routePath,
           routePath.endsWith(PATHS.TELEMETRY)
@@ -178,12 +172,7 @@ export const settingsStatusBarItem = contribute(
             : PATHS.SETTINGS,
           ''
         )
-        return buildDialogUrl(
-          basePath,
-          PATHS.SETTINGS,
-          location.search,
-          basePath.startsWith(`${PATHS.FILE}/`) ? 'project' : undefined
-        )
+        return buildDialogUrl(basePath, PATHS.SETTINGS, location.search)
       },
       'data-testid': 'settings-link',
       order: 1,

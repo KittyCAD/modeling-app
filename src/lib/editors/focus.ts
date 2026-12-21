@@ -1,10 +1,10 @@
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 
 /** Resolve the innermost mounted presentation, including Code surfaces hosted without a pane. */
-export function editorViewForTarget(
-  views: readonly EditorViewInstance[],
+export function areaGroupForTarget(
+  views: readonly EditorAreaGroup[],
   target: EventTarget | null
-): EditorViewInstance | undefined {
+): EditorAreaGroup | undefined {
   if (!(target instanceof Node)) return
   for (let node: Node | null = target; node; node = node.parentNode) {
     const instance = views.find(

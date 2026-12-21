@@ -599,7 +599,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
           {!showActivity ? (
             <button
               type="button"
-              className={`${activityCardClass} w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
+              className={`${activityCardClass} mx-0 w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
               data-testid="zookeeper-activity-card"
               aria-expanded={false}
               onClick={onToggleActivity}

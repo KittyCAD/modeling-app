@@ -70,7 +70,7 @@ function CommandComboBox({
 
   return (
     <Combobox defaultValue={defaultOption} onChange={handleSelection}>
-      <div className="flex items-center gap-2 px-4 pb-2 border-solid border-0 border-b border-b-chalkboard-20 dark:border-b-chalkboard-80">
+      <div className="flex items-center gap-2 border-0 border-b border-solid border-b-chalkboard-20 pb-2 pl-4 pr-11 dark:border-b-chalkboard-80">
         <CustomIcon
           name="search"
           className="w-5 h-5 shrink-0 bg-primary/10 dark:bg-primary text-primary dark:text-inherit"
@@ -79,7 +79,7 @@ function CommandComboBox({
           {...noAutofillInputProps}
           data-testid="cmd-bar-search"
           onChange={(event) => setQuery(event.target.value)}
-          className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
+          className="min-h-7 w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
           onKeyDown={(event) => {
             if (
               (event.metaKey && event.key === 'k') ||

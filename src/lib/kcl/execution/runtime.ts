@@ -29,6 +29,7 @@ import {
   resultIsOk,
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { FILE_EXT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import {
   type KclSourceSnapshot,
@@ -50,6 +51,8 @@ type NativeEngine = Pick<
   | 'fireModelingCommandFromWasm'
   | 'startNewSession'
   | 'trackExecution'
+  | 'executionIsStale'
+  | 'rejectAllModelingCommands'
   | 'waitForAllModelingCommands'
 >
 
@@ -88,6 +91,11 @@ export async function createKclRuntime(
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
   const failed = signal(false)
   const events = new EventTarget()
+  const reportModelingResponse = () => {
+    if (executing.peek() && !disposed) {
+      events.dispatchEvent(new Event(SceneExecutionEvents.ModelingResponse))
+    }
+  }
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
@@ -102,7 +110,46 @@ export async function createKclRuntime(
       return JSON.stringify([...files.keys()])
     },
   }
-  const native = createNativeContext(wasm, engine, fileSystem)
+  // Most commands return their own response. Async commands such as STEP
+  // imports return immediately and Rust waits separately for the reply.
+  const native = createNativeContext(
+    wasm,
+    {
+      get engineSessionId() {
+        return engine.engineSessionId
+      },
+      get geometryOnly() {
+        return engine.geometryOnly
+      },
+      startNewSession: engine.startNewSession.bind(engine),
+      async sendModelingCommandFromWasm(
+        ...args: Parameters<NativeEngine['sendModelingCommandFromWasm']>
+      ) {
+        const response = await engine.sendModelingCommandFromWasm(...args)
+        reportModelingResponse()
+        return response
+      },
+      fireModelingCommandFromWasm(
+        id: string,
+        range: string,
+        command: string,
+        ranges: string
+      ) {
+        return engine.fireModelingCommandFromWasm(
+          id,
+          range,
+          command,
+          ranges,
+          (bytes) =>
+            nativeContextHost.deliverResponse(async () => {
+              reportModelingResponse()
+              await native.sendResponse(bytes)
+            })
+        )
+      },
+    },
+    fileSystem
+  )
   const settings = () => JSON.stringify(getSettings())
   // A rejected operation must not poison later runs. Only the caller receives
   // its rejection; `queue` settles so disposal and subsequent operations can proceed.
@@ -113,9 +160,12 @@ export async function createKclRuntime(
     queue = result.catch(() => undefined)
     return result
   }
-  let sketch:
-    | { configuration: string; invalidate: () => Promise<void> }
-    | undefined
+  interface ModelOwner {
+    configuration: string
+    invalidate: () => Promise<void>
+    incomplete?: { text: string; error: Error }
+  }
+  let sketch: ModelOwner | undefined
   const matchesSketch = (
     snapshot: KclSourceSnapshot,
     configuration: object
@@ -283,6 +333,7 @@ export async function createKclRuntime(
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
               if (!disposed) failed.value = !successful
+              engine.executionIsStale = false
               executing.value = false
               stopTracking()
               if (!disposed)
@@ -312,6 +363,14 @@ export async function createKclRuntime(
   // operation queue. This runtime retains ownership of native.free(); see
   // NativeContextHost for the migration rationale and replacement path.
   const nativeContextHost: NativeContextHost = {
+    projectSourceFiles: () => {
+      const decoder = new TextDecoder()
+      return [...files].flatMap(([path, bytes]) =>
+        path.toLowerCase().endsWith(FILE_EXT)
+          ? [{ path, text: decoder.decode(bytes) }]
+          : []
+      )
+    },
     create: async () => {
       if (disposed) return Promise.reject(new Error('The KCL scene closed'))
       return native
@@ -329,27 +388,56 @@ export async function createKclRuntime(
   }
   return {
     nativeContextHost,
+    // The native call must unwind before the queue advances. Reject only
+    // modeling RPCs so camera and scene commands remain usable.
+    interrupt: () => {
+      if (!executing.peek() || engine.executionIsStale) return
+      engine.executionIsStale = true
+      engine.rejectAllModelingCommands()
+    },
     /** The machine owns native edits until external source/settings changes require a full executor run. */
     borrowModel: (invalidate: () => Promise<void>) => {
       if (disposed || disposing || sketch)
         return new Error('The native model already has an editing owner')
-      const owner = {
+      const owner: ModelOwner = {
         configuration: executedConfiguration ?? settings(),
         invalidate,
       }
       sketch = owner
       const current = () => sketch === owner && !disposed
+      const source = (text: string, result?: ReturnType<typeof parse>) => {
+        if (!current() || !entrypoint) return
+        const parsed = result ?? parse(text, wasm)
+        owner.incomplete = undefined
+        files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
+        if (!isErr(parsed) && resultIsOk(parsed)) {
+          program.value = parsed.program
+          const annotation = getSettingsAnnotation(parsed.program, wasm)
+          if (!isErr(annotation)) fileSettings.value = annotation
+        }
+        sources.value = { src: entrypoint, files: new Map(files) }
+      }
       return {
-        source: (text: string) => {
-          if (!current() || !entrypoint) return
-          files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
-          const parsed = parse(text, wasm)
-          if (!isErr(parsed) && resultIsOk(parsed)) {
-            program.value = parsed.program
-            const annotation = getSettingsAnnotation(parsed.program, wasm)
-            if (!isErr(annotation)) fileSettings.value = annotation
+        source,
+        // A partial edit in Code cannot identify which sketch was removed.
+        // Keep the last native model until a complete program replaces it.
+        editSketchSource: (text: string): 'defer' | undefined => {
+          if (!current()) return 'defer'
+          const ast = parse(text, wasm)
+          if (!isErr(ast) && resultIsOk(ast)) {
+            source(text, ast)
+            return undefined
           }
-          sources.value = { src: entrypoint, files: new Map(files) }
+          const error =
+            ast instanceof KCLError
+              ? new KclParseFailure(kclErrorsToDiagnostics([ast], text))
+              : isErr(ast)
+                ? ast
+                : new KclParseFailure(
+                    compilationIssuesToDiagnostics(ast.errors, text)
+                  )
+          owner.incomplete = { text, error }
+          return 'defer'
         },
         publish: (output: ExecState) => {
           if (current()) state.value = output
@@ -359,7 +447,10 @@ export async function createKclRuntime(
           executionRevision.value++
           failed.value = !detail.successful
           events.dispatchEvent(
-            new CustomEvent(SceneExecutionEvents.ExecutionDone, { detail })
+            new CustomEvent<SceneExecutionDoneDetail>(
+              SceneExecutionEvents.ExecutionDone,
+              { detail }
+            )
           )
         },
         release: () => {
@@ -389,6 +480,14 @@ export async function createKclRuntime(
           fsZds.join(snapshot.src) === entrypoint
         )
           return state.peek()
+        const incomplete = sketch.incomplete
+        if (
+          incomplete &&
+          fsZds.join(snapshot.src) === entrypoint &&
+          new TextDecoder().decode(snapshot.files.get(entrypoint)) ===
+            incomplete.text
+        )
+          return Promise.reject(incomplete.error)
         await sketch.invalidate()
       }
       return execute(snapshot, configuration)
