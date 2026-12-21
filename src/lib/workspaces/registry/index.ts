@@ -135,7 +135,6 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Home',
       defaultScope: 'global',
       defaultVersion: 1,
-      optionalAreas: [area('manufacturing', 'global')],
       layout: home,
     },
   },

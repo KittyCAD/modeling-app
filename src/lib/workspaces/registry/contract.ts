@@ -3,7 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
-import type { Arrangement, AreaConfig } from '@src/lib/workspaces/layout'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
   createWorkspaceTabs,
@@ -17,14 +17,12 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type ProjectAreaProps = {
-  config?: AreaConfig
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: (path: string, newTab?: boolean) => void
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {
-  config?: AreaConfig
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
 }
 export type AreaContext =

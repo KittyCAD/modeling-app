@@ -535,3 +535,28 @@ it.each(['vertical', 'horizontal'] as const)(
     expect(screen.getByText('History')).toBeVisible()
   }
 )
+
+it('hides unavailable panes until their contribution returns', () => {
+  const layout: Layout = {
+    kind: 'split',
+    id: 'root',
+    direction: 'horizontal',
+    sizes: [40, 60],
+    children: [area('welcome', 'global'), area('usage', 'global')],
+  }
+  const host = (installed: AreaContribution[]) => (
+    <WorkspaceHost
+      layout={layout}
+      update={vi.fn()}
+      context={{ scope: 'global' }}
+      areas={installed}
+    />
+  )
+  const view = render(host(areas.slice(0, 1)))
+  expect(screen.getByText('Getting started')).toBeVisible()
+  expect(screen.queryByTestId('area-usage')).toBeNull()
+  view.rerender(host(areas))
+  expect(screen.getByText('API calls')).toBeVisible()
+  view.rerender(host([]))
+  expect(screen.getAllByText(/is unavailable/)).toHaveLength(2)
+})

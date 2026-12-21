@@ -19,7 +19,8 @@ import {
   type Layout,
 } from '@src/lib/workspaces/layout'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { tabAreaView } from '@src/lib/workspaces/tabArea'
+import { useSignals } from '@preact/signals-react/runtime'
+import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   homeComposerPrompts,
@@ -209,7 +210,7 @@ it('returns to Home and temporarily folds its tools for an empty inbox', async (
 })
 
 it.each(['visible', 'collapsed', 'missing'])(
-  'focuses a %s workspace prompt without navigation or saving',
+  'focuses a %s workspace prompt in place with at most one layout edit',
   async (state) => {
     const recent = area('recent', 'global', 'zookeeper.recent')
     const root: Layout =
@@ -227,7 +228,7 @@ it.each(['visible', 'collapsed', 'missing'])(
           }
     const tab = arrangement(root, 'design')
     active.value = tab
-    render(
+    const host = (
       <WorkspaceHost
         arrangement={tab}
         layout={tab.get()}
@@ -257,6 +258,11 @@ it.each(['visible', 'collapsed', 'missing'])(
         context={{ scope: 'global' }}
       />
     )
+    function Host() {
+      useSignals()
+      return cloneElement(host, { layout: tab.get() })
+    }
+    render(<Host />)
     const button = screen.getByRole('button', {
       name: 'New chat in this workspace',
     })
@@ -269,28 +275,18 @@ it.each(['visible', 'collapsed', 'missing'])(
     expect(prompt).toHaveFocus()
     expect(screen.getAllByLabelText('Ask Zookeeper')).toHaveLength(1)
     expect(navigate).not.toHaveBeenCalled()
-    expect(tab.savedLayout()).toEqual(root)
-    expect(tab.canUndo()).toBe(false)
-    if (state === 'missing') {
-      const view = tabAreaView(tab, root, tab.set)
-      expect(view.layout).toMatchObject({
-        kind: 'split',
-        direction: 'horizontal',
-        children: [root, { areaId: 'home.composer' }],
+    expect(
+      leaves(tab.savedLayout()).filter(
+        (item) => item.areaId === 'home.composer' && !item.collapsed
+      )
+    ).toHaveLength(1)
+    expect(tab.canUndo()).toBe(state !== 'visible')
+    if (state !== 'visible') {
+      act(() => {
+        tab.undo()
       })
-      expect(
-        tabAreaView(arrangement(root, 'design'), root, tab.set).layout
-      ).toBe(root)
-      if (view.layout.kind === 'split') {
-        view.update({ ...view.layout, sizes: [60, 40] })
-        expect(tab.savedLayout()).toEqual(root)
-        const replacement = area('recent', 'global', 'cad')
-        view.update({
-          ...view.layout,
-          children: [replacement, view.layout.children[1]],
-        })
-        expect(tab.savedLayout()).toEqual(replacement)
-      }
+      expect(tab.savedLayout()).toEqual(root)
+      expect(tab.canUndo()).toBe(false)
     }
   }
 )

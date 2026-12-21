@@ -257,6 +257,18 @@ it('filters hidden libraries in Projects and Libraries while keeping shared entr
   }
 })
 
+it('opens the registered Libraries workspace from the project filter', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Projects />
+    </MemoryRouter>
+  )
+  await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
+  await user.click(await screen.findByText('Manage Libraries...'))
+  expect(navigate).toHaveBeenCalledWith('/home?workspace=home.library')
+})
+
 it('filters by any checked library and keeps the controls available when all libraries are off', async () => {
   const user = userEvent.setup()
   entries.push({

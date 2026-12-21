@@ -33,7 +33,7 @@ import {
   type Editing,
 } from '@src/lib/workspaces/AreaControls'
 import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
-import type { Arrangement } from '@src/lib/workspaces/layout'
+import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
 import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -76,7 +76,6 @@ import {
   type Layout,
 } from '@src/lib/workspaces/layout'
 import { areaChoices } from '@src/lib/workspaces/matching'
-import { tabAreaView } from '@src/lib/workspaces/tabArea'
 
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 type Tabs = ReturnType<typeof createWorkspaceTabs>
@@ -131,7 +130,6 @@ function AreaContent({
   if (area.scope === 'global')
     return (
       <area.Component
-        config={layout.config}
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
@@ -151,8 +149,6 @@ function AreaContent({
   if (area.scope === 'project')
     return (
       <area.Component
-        config={layout.config}
-        sceneLifetime={context.sceneLifetime}
         opening={context.opening}
         openFile={context.openFile}
         active={context.active}
@@ -793,17 +789,13 @@ export function WorkspaceHost({
   context,
   areas,
   selection,
-  update: saveLayout,
   revealHeaders,
+  update,
   companions = [],
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const { layout, update } = tabAreaView(
-    arrangement,
-    areaVisibility(savedLayout, areas),
-    saveLayout
-  )
+  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -813,9 +805,11 @@ export function WorkspaceHost({
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
-  for (const { areaId, scope } of arrangement?.definition.optionalAreas ?? []) {
-    if (!areas.some((a) => a.id === areaId && a.scope === scope))
-      disabled.add(areaId)
+  // Preserve missing contributions in the document and expose them in Arrange.
+  if (!arranging) {
+    for (const item of leaves(layout)) {
+      if (!hasArea(item, areas)) disabled.add(item.areaId)
+    }
   }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
