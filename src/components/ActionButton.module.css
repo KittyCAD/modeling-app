@@ -90,6 +90,22 @@
   @apply bg-3 text-default;
 }
 
+.button.secondary.attention {
+  @apply bg-warn-10/60 text-amber-900;
+}
+
+.button.secondary.attention:hover {
+  @apply bg-warn-20/70;
+}
+
+:global(.dark) .button.secondary.attention {
+  @apply bg-warn-80/40 text-warn-10;
+}
+
+:global(.dark) .button.secondary.attention:hover {
+  @apply bg-warn-80/60;
+}
+
 .button:is(.destructive, .zookeeper):hover {
   filter: brightness(0.92);
 }
