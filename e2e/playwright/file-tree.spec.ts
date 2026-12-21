@@ -1408,7 +1408,7 @@ test.describe(
       page,
       fs,
       scene,
-      cmdBar,
+      homePage,
       fileTree: fileTreeFixture,
       editor: editorFixture,
     }, testInfo) => {
@@ -1430,13 +1430,12 @@ test.describe(
       page.on('console', console.log)
 
       // Constants and locators
-      const projectCard = page.getByText('testProject')
       const otherFile = fileTreeFixture.file('other.kcl')
 
       const code = editorFixture.codeContent
       const edit = 'redoMarker'
       await test.step('Edit the first file, undo, redo and undo again', async () => {
-        await projectCard.click()
+        await homePage.openProject('testProject')
         await scene.settled()
         await editorFixture.openPaneAndRevealCode()
         const original = await code.innerText()

@@ -1,3 +1,4 @@
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
@@ -82,11 +83,11 @@ test(
 test.describe('Command bar tests', { tag: '@desktop' }, () => {
   test('Mod+K from the code editor can change a setting through the composer', async ({
     page,
-    homePage,
     editor,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await createProject({ page, name: 'shortcut-test' })
+    await editor.openPaneAndRevealCode()
     await editor.codeContent.click()
     await expect(editor.codeContent).toBeFocused()
     await page.keyboard.press('ControlOrMeta+k')
