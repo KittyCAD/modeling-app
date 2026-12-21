@@ -17,17 +17,6 @@ export function getCommandArgumentKclValuesOnly(args: Record<string, unknown>) {
   )
 }
 
-export function isCommandSubmitPromise(
-  result: unknown
-): result is PromiseLike<unknown> {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    'then' in result &&
-    typeof result.then === 'function'
-  )
-}
-
 export interface CommandWithDisabledState {
   command: Command
   disabled: boolean

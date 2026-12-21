@@ -1,4 +1,9 @@
-import { runCommand } from '@src/lib/commands/operation'
+import { Effect } from 'effect'
+import { checkArguments, checkInput } from '@src/lib/commands/arguments'
+import {
+  runOperation,
+  type PreparedOperation,
+} from '@src/lib/commands/operation'
 import {
   batch,
   signal,
@@ -11,42 +16,17 @@ import type {
   CommandArgument,
   CommandArgumentWithName,
   CommandReviewValidationDetails,
-  KclCommandValue,
 } from '@src/lib/commandTypes'
 import {
   getCommandArgumentKclValuesOnly,
-  isCommandSubmitPromise,
   isModelingDialogCommand,
 } from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
-import { isErr } from '@src/lib/trap'
 import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import toast from 'react-hot-toast'
 function prepareSelectedCommand(command: Command): Command | undefined {
   return command.prepare ? command.prepare() : command
-}
-
-function handleCommandSubmitResult(commandName: string, result: unknown) {
-  if (!result) return
-
-  if (isCommandSubmitPromise(result)) {
-    Promise.resolve(result)
-      .then((resolved) => {
-        if (resolved instanceof Error) {
-          toast.error(resolved.message)
-        }
-      })
-      .catch((error: unknown) => {
-        reportRejection(error)
-        toast.error(`Failed to execute command: ${commandName}`)
-      })
-    return
-  }
-
-  if (result instanceof Error) {
-    toast.error(result.message)
-  }
 }
 
 export type CommandBarInput = {
@@ -215,202 +195,21 @@ function supplied(context: CommandBarContext, prefilled = false) {
     return value !== undefined && value !== null && value !== ''
   })
 }
-async function validateArgument(
+function resolveValues(
   context: CommandBarContext,
-  data: Record<string, unknown>
+  values: Record<string, unknown>
 ) {
-  const argName = context.currentArgument?.name
-  const selectedCommand = context?.selectedCommand
-  const machineContext = selectedCommand?.target?.peek()
-  const args = selectedCommand?.args
-  const argConfig = args && argName ? args[argName] : undefined
-  // Only do a validation check if the argument, selectedCommand, and the validation function are defined
-  if (
-    context.currentArgument &&
-    context.selectedCommand &&
-    (argConfig?.inputType === 'selection' ||
-      argConfig?.inputType === 'string' ||
-      argConfig?.inputType === 'text' ||
-      argConfig?.inputType === 'options') &&
-    argConfig?.validation
-  ) {
-    return argConfig.validation({ context, data, machineContext })
-  }
-  return true
-}
-async function validateArguments(input: CommandBarContext) {
-  for (const [argName, argConfig] of Object.entries(
-    input.selectedCommand!.args!
+  const args: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(
+    getCommandArgumentKclValuesOnly(values)
   )) {
-    let arg = input.argumentsToSubmit[argName]
-    let argValue = typeof arg === 'function' ? arg(input) : arg
-
-    try {
-      // Recheck supplied values when editing another argument. Missing
-      // values are handled below as input steps, without an error toast.
-      if (
-        !isModelingDialogCommand(input.selectedCommand) &&
-        (argConfig.inputType === 'text' ||
-          argConfig.inputType === 'string' ||
-          argConfig.inputType === 'options' ||
-          argConfig.inputType === 'number' ||
-          argConfig.inputType === 'color') &&
-        argConfig.validation &&
-        argValue !== undefined
-      ) {
-        const result = await argConfig.validation({
-          data: { [argName]: argValue },
-          context: input,
-          machineContext: input.selectedCommand?.target?.peek(),
-        })
-        if (result !== true) {
-          const message =
-            typeof result === 'string'
-              ? result
-              : `Unable to validate ${argName}.`
-
-          return Promise.reject({
-            message,
-            notify: true,
-            arg: { ...argConfig, name: argName },
-          })
-        }
-      }
-      const isRequired =
-        typeof argConfig.required === 'function'
-          ? argConfig.required(input)
-          : argConfig.required
-
-      const resolvedDefaultValue =
-        'defaultValue' in argConfig
-          ? typeof argConfig.defaultValue === 'function'
-            ? argConfig.defaultValue(
-                input,
-                argConfig.target?.peek(),
-                await input.wasmInstancePromise
-              )
-            : argConfig.defaultValue
-          : undefined
-
-      const hasMismatchedDefaultValueType =
-        isRequired &&
-        resolvedDefaultValue !== undefined &&
-        typeof argValue !== typeof resolvedDefaultValue &&
-        !(
-          argConfig.inputType === 'kcl' ||
-          argConfig.inputType === 'vector3d' ||
-          argConfig.inputType === 'vector2d' ||
-          argConfig.skip
-        )
-      const hasInvalidKclValue =
-        argConfig.inputType === 'kcl' &&
-        isRequired &&
-        !(argValue as Partial<KclCommandValue> | undefined)?.valueAst
-      const hasInvalidOptionsValue =
-        isRequired &&
-        'options' in argConfig &&
-        !(
-          typeof argConfig.options === 'function'
-            ? argConfig.options(input, argConfig.target?.peek())
-            : argConfig.options
-        ).some((o) => {
-          // Objects are only equal by reference in JavaScript, so we compare stringified values.
-          // GOTCHA: this means that JS class instances will behave badly as option arg values I believe.
-          if (typeof o.value === 'object' && typeof argValue === 'object') {
-            return JSON.stringify(o.value) === JSON.stringify(argValue)
-          } else {
-            return o.value === argValue
-          }
-        })
-
-      if (
-        hasMismatchedDefaultValueType ||
-        hasInvalidKclValue ||
-        hasInvalidOptionsValue
-      ) {
-        return Promise.reject({
-          message: 'Argument payload is of the wrong type',
-          arg: {
-            ...argConfig,
-            name: argName,
-          },
-        })
-      }
-
-      if (
-        (argConfig.inputType !== 'boolean' && argConfig.inputType !== 'options'
-          ? !argValue
-          : argValue === undefined) &&
-        isRequired &&
-        !(
-          argConfig.inputType === 'text' &&
-          argConfig.allowEmpty &&
-          argValue === ''
-        )
-      ) {
-        return Promise.reject({
-          message: 'Argument payload is falsy but is required',
-          arg: {
-            ...argConfig,
-            name: argName,
-          },
-        })
-      }
-      if (
-        isModelingDialogCommand(input.selectedCommand) &&
-        'validation' in argConfig &&
-        argConfig.validation &&
-        argValue !== undefined
-      ) {
-        const result = await argConfig.validation({
-          context: input,
-          data: argValue,
-          machineContext: argConfig.target?.peek(),
-        })
-        if (result !== true) {
-          return Promise.reject(
-            Object.assign(
-              new Error(
-                typeof result === 'string'
-                  ? result
-                  : `Unable to validate "${argName}".`
-              ),
-              { arg: { ...argConfig, name: argName } }
-            )
-          )
-        }
-      }
-    } catch (e) {
-      console.error('Error validating argument', input, e)
-      return Promise.reject(e)
-    }
+    args[name] = typeof value === 'function' ? value(context) : value
   }
-
-  let reviewValidationError: string | undefined
-  let reviewValidationDetails: CommandReviewValidationDetails | undefined
-  const command = input.selectedCommand
-  if (command?.needsReview && command.reviewValidation) {
-    try {
-      const result = await command.reviewValidation(input)
-      if (isErr(result)) {
-        reviewValidationError = result.message
-        reviewValidationDetails = result.reviewDetails
-      }
-    } catch (error) {
-      console.error('Error validating command for review', command.name, error)
-      reviewValidationError = `Unable to validate ${command.name}. Check your selection and inputs, then try again.`
-    }
-  }
-
-  return {
-    argumentsToSubmit: input.argumentsToSubmit,
-    reviewValidationError,
-    reviewValidationDetails,
-  }
+  return args
 }
 
-/** Registration can change during a command. Only interaction changes retire
- * pending validation, so a focus change cannot retarget an open dialog. */
+/** Only command interaction changes retire pending work. Registration updates
+ * and focus changes leave the current draft and its prepared operation alone. */
 export function createCommandBar(input: CommandBarInput): CommandBar {
   const empty = () => ({
     selectedCommand: undefined,
@@ -425,75 +224,115 @@ export function createCommandBar(input: CommandBarInput): CommandBar {
   const context = signal<CommandBarContext>({ ...services, ...empty() })
   const phase = signal<CommandPhase>('Closed')
   const opening = signal(0)
-  let revision = 0
+  let pending: AbortController | undefined
+  let prepared: PreparedOperation | undefined
   let disposed = false
   function patch(values: Partial<CommandBarContext>) {
     context.value = { ...context.peek(), ...values }
   }
   function move(next: CommandPhase, values: Partial<CommandBarContext> = {}) {
-    revision++
+    pending?.abort()
+    pending = undefined
+    prepared = undefined
     phase.value = next
     patch(values)
-    return revision
   }
-  function execute(event: CommandBarEvent, values?: Record<string, unknown>) {
-    const current = context.peek()
-    const command = current.selectedCommand
-    move('Closed', empty())
-    if (!command) return
-    const args: Record<string, unknown> = {}
-    if (values) {
-      for (const [name, value] of Object.entries(
-        getCommandArgumentKclValuesOnly(values)
-      )) {
-        args[name] = typeof value === 'function' ? value(current) : value
-      }
+
+  // A new draft interrupts the old fiber. Promise-based validators can still
+  // settle later, so only the active run may publish a result.
+  function runCheck<A, E extends Error>(
+    task: Effect.Effect<A, E>,
+    success: (value: A) => void,
+    failure: (error: E | Error) => void
+  ) {
+    const controller = new AbortController()
+    pending = controller
+    function finish(publish: () => void) {
+      if (pending !== controller) return
+      pending = undefined
+      batch(publish)
     }
-    handleCommandSubmitResult(
-      command.name,
-      runCommand(command, values ? args : { context: current, event })
-    )
+    void Effect.runPromise(Effect.either(task), controller)
+      .then(
+        (result) =>
+          finish(() =>
+            result._tag === 'Left'
+              ? failure(result.left)
+              : success(result.right)
+          ),
+        (cause) =>
+          finish(() =>
+            failure(new Error('Unable to validate command.', { cause }))
+          )
+      )
+      .catch(reportRejection)
   }
-  function check(event: CommandBarEvent, dialog = false) {
-    const ticket = move(
+
+  function execute(task: PreparedOperation) {
+    const command = context.peek().selectedCommand
+    if (!command) return
+    move('Closed', empty())
+    void runOperation(task)
+      .then((result) => {
+        if (result instanceof Error) toast.error(result.message)
+      })
+      .catch((error: unknown) => {
+        reportRejection(error)
+        toast.error(`Failed to execute command: ${command.name}`)
+      })
+  }
+
+  function check(dialog = false) {
+    move(
       dialog ? 'Checking Arguments for Dialog' : 'Checking Arguments',
       dialog ? { currentArgument: undefined } : {}
     )
     const current = context.peek()
-    void validateArguments(current)
-      .then(
-        (result) =>
-          batch(() => {
-            if (ticket !== revision) return
-            if (
-              dialog
-                ? !!result.reviewValidationError
-                : current.selectedCommand?.needsReview ||
-                  current.argumentsToSubmit.nodeToEdit !== undefined
-            ) {
-              move(dialog ? 'Gathering arguments' : 'Review', {
-                ...result,
-                currentArgument: undefined,
-              })
-            } else execute(event, result.argumentsToSubmit)
-          }),
-        (error) =>
-          batch(() => {
-            if (ticket !== revision) return
-            if (error?.notify) toast.error(error.message)
-            move(
-              'Gathering arguments',
-              dialog
-                ? {
-                    reviewValidationError:
-                      error?.message || 'Unable to validate command arguments.',
-                    reviewValidationDetails: undefined,
-                  }
-                : { currentArgument: firstArgument(current) }
-            )
-          })
+    const command = current.selectedCommand
+    if (!command) return
+    const task = Effect.gen(function* () {
+      const result = yield* checkArguments(current)
+      if (result.reviewValidationError) return { result, execution: undefined }
+      const execution = yield* command.operation.prepare(
+        resolveValues(current, result.argumentsToSubmit)
       )
-      .catch(reportRejection)
+      return { result, execution }
+    })
+    runCheck(
+      task,
+      ({ result, execution }) => {
+        if (
+          dialog
+            ? !!result.reviewValidationError
+            : command.needsReview ||
+              current.argumentsToSubmit.nodeToEdit !== undefined
+        ) {
+          move(dialog ? 'Gathering arguments' : 'Review', {
+            ...result,
+            currentArgument: undefined,
+          })
+          prepared = execution
+        } else if (execution) execute(execution)
+      },
+      (error) => {
+        if (!dialog && (!('notify' in error) || error.notify))
+          toast.error(error.message)
+        const argument = firstArgument(current)
+        if (!dialog && !argument) {
+          move('Closed', empty())
+          return
+        }
+        move(
+          'Gathering arguments',
+          dialog
+            ? {
+                reviewValidationError: error.message,
+                reviewValidationDetails: undefined,
+              }
+            : { currentArgument: argument }
+        )
+      }
+    )
   }
   function dispatch(event: CommandBarEvent) {
     const current = context.peek()
@@ -552,8 +391,11 @@ export function createCommandBar(input: CommandBarInput): CommandBar {
                 : undefined
         }
         patch({ ...empty(), selectedCommand: command, argumentsToSubmit: args })
-        if (!command.args || !Object.keys(command.args).length)
-          return execute(event)
+        if (!command.args || !Object.keys(command.args).length) {
+          if (command.needsReview) return check()
+          // Start while the palette still owns its launch target.
+          return execute(Effect.flatten(command.operation.prepare(args)))
+        }
         if (
           skippable(context.peek()) ||
           supplied(
@@ -561,7 +403,7 @@ export function createCommandBar(input: CommandBarInput): CommandBar {
             event.type === 'Select command' && event.data.submitIfComplete
           )
         )
-          return check(event)
+          return check()
         move('Gathering arguments', {
           currentArgument: firstArgument(context.peek()),
         })
@@ -578,7 +420,7 @@ export function createCommandBar(input: CommandBarInput): CommandBar {
               ...event.data.argumentsToSubmit,
             },
           })
-          check(event, true)
+          check(true)
         }
         return
       case 'Dialog draft changed':
@@ -606,43 +448,36 @@ export function createCommandBar(input: CommandBarInput): CommandBar {
       }
       case 'Submit argument': {
         if (step !== 'Gathering arguments') return
-        const ticket = move('Validating')
-        void validateArgument(current, event.data)
-          .then(
-            (result) =>
-              batch(() => {
-                if (ticket !== revision) return
-                if (result !== true) {
-                  toast.error(
-                    typeof result === 'string'
-                      ? result
-                      : 'Unable to validate ' +
-                          current.currentArgument?.name +
-                          '.'
-                  )
-                  move('Gathering arguments')
-                  return
-                }
-                const [name] = Object.keys(event.data)
-                const { [name]: _, ...argumentDrafts } = current.argumentDrafts
-                patch({
-                  argumentDrafts,
-                  argumentsToSubmit: {
-                    ...current.argumentsToSubmit,
-                    ...event.data,
-                  },
-                })
-                check(event)
-              }),
-            () => {
-              if (ticket === revision) batch(() => move('Gathering arguments'))
-            }
-          )
-          .catch(reportRejection)
+        move('Validating')
+        const arg = current.currentArgument
+        const validate =
+          arg &&
+          ['selection', 'string', 'text', 'options'].includes(arg.inputType)
+            ? checkInput(current, arg.name, arg, event.data)
+            : Effect.void
+        runCheck(
+          validate,
+          () => {
+            const [name] = Object.keys(event.data)
+            const { [name]: _, ...argumentDrafts } = current.argumentDrafts
+            patch({
+              argumentDrafts,
+              argumentsToSubmit: {
+                ...current.argumentsToSubmit,
+                ...event.data,
+              },
+            })
+            check()
+          },
+          (error) => {
+            toast.error(error.message)
+            move('Gathering arguments')
+          }
+        )
         return
       }
       case 'Submit command':
-        if (step === 'Review') execute(event, event.output.argumentsToSubmit)
+        if (step === 'Review' && prepared) execute(prepared)
         return
       case 'Add argument':
       case 'Edit argument':
@@ -660,6 +495,7 @@ export function createCommandBar(input: CommandBarInput): CommandBar {
         const { [name]: _, ...argumentsToSubmit } = current.argumentsToSubmit
         const { [name]: _draft, ...argumentDrafts } = current.argumentDrafts
         patch({ argumentsToSubmit, argumentDrafts })
+        check()
         return
       }
     }

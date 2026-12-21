@@ -113,5 +113,18 @@ read the originating view’s [input signal](../../lib/kcl/machine/dialogTarget.
 The [command service](../../lib/commands/commandBar.ts) assigns each opening a
 key. React retains a failed draft and resets it when the same command reopens.
 A dialog that acquires picks keeps that target while selection changes.
+
+Every command contributes an [operation](../../lib/commands/operation.ts).
+Preparation returns a lazy Effect. Commands with an encoded input schema
+decode it before review. The [editor tools](../../lib/editorTools/tools.ts)
+prepare a versioned edit and check its target again at commit. The command
+bar keeps the phase, draft and review messages in signals. Editing a field,
+closing the dialog or replacing the command interrupts pending validation and
+discards the prepared Effect. Confirming review runs the prepared Effect once.
+Submitted work can finish after the palette closes. Callers without a dialog
+can use `invoke` to compose decoding and execution in their own fiber.
+The [camera commands](../../lib/kcl/registry/cameraCommands.ts) expose the live
+scene identity so a caller can check the target between movements.
+
 Replacing the provider affects newly opened Areas. Existing Areas retain
 their original provider until disposal.

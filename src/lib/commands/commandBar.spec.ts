@@ -354,7 +354,7 @@ describe('createCommandBar', () => {
     }
   })
 
-  it('clears codemod review details when review is closed or submitted', async () => {
+  it('clears details on close and blocks submission after a failed codemod review', async () => {
     const reviewDetails = {
       type: 'codemod' as const,
       currentCode: 'x = 1',
@@ -418,9 +418,9 @@ describe('createCommandBar', () => {
         argumentsToSubmit: bar.context.peek().argumentsToSubmit,
       },
     })
-    expect(bar.context.peek().reviewValidationError).toBeUndefined()
-    expect(bar.context.peek().reviewValidationDetails).toBeUndefined()
-    expect(submit).toHaveBeenCalledOnce()
+    expect(submit).not.toHaveBeenCalled()
+    expect(bar.phase.peek()).toBe('Review')
+    expect(bar.context.peek().reviewValidationDetails).toEqual(reviewDetails)
 
     bar.dispose()
   })
