@@ -1,5 +1,5 @@
 import type { NavigateFunction } from 'react-router-dom'
-import { reportRejection } from '@src/lib/trap'
+import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 import { PATHS } from '@src/lib/routePaths'
 import {
   newWorkspaceTabHistory,
@@ -47,36 +47,15 @@ export async function transitionTab(
       ? !!id && !items.some((tab) => tab.id === id)
       : id === (destination === 'empty' ? undefined : destination.id)
 
-  let navigation: Promise<void> | undefined
-  const transition = document.startViewTransition({
-    types: [to > from ? 'tab-next' : 'tab-previous'],
-    async update() {
-      // The router can resolve before the destination's layout effect runs.
-      // Release the snapshot on slow loads without ending the navigation early.
-      const ready = Promise.withResolvers<boolean>()
-      const unsubscribe = tabs.activeId.subscribe((id) => {
-        if (id !== active) ready.resolve(arrived(id))
-      })
-      const timeout = setTimeout(() => ready.resolve(false), 150)
-      try {
-        navigation = Promise.resolve().then(navigate)
-        void navigation.catch(() => ready.resolve(false))
-        if (!(await ready.promise) || !arrived(tabs.activeId.peek()))
-          transition.skipTransition()
-      } finally {
-        clearTimeout(timeout)
-        unsubscribe()
-      }
-    },
-  })
-  // A skipped snapshot rejects ready even when navigation succeeds.
-  void transition.ready.catch((error: unknown) => {
-    if (!(error instanceof DOMException && error.name === 'AbortError'))
-      reportRejection(error)
-  })
-  // Callers such as closeTab must wait for navigation and see any failure.
-  await transition.updateCallbackDone
-  return navigation
+  return navigateWithTransition(
+    to > from ? 'tab-next' : 'tab-previous',
+    navigate,
+    (resolve) =>
+      tabs.activeId.subscribe((id) => {
+        if (id !== active) resolve(arrived(id))
+      }),
+    () => arrived(tabs.activeId.peek())
+  )
 }
 
 export function openNewTab(
