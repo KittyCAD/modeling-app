@@ -1,9 +1,13 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
+export function createProjectButton(page: Page) {
+  return page.getByRole('button', { name: /^Create project$/i })
+}
+
 export async function selectProjectAction(
   page: Page,
-  name: 'Export 3D model' | 'Add file to project'
+  name: 'Export 3D model' | 'Add file to project' | 'Project settings'
 ) {
   await page.getByTestId('app-header-project-name').click({ button: 'right' })
   const action = page
@@ -11,6 +15,8 @@ export async function selectProjectAction(
     .getByRole('button', { name })
   await expect(action).toBeEnabled()
   await action.click()
+  if (name !== 'Project settings')
+    await expect(page.locator('#option-input')).toBeFocused()
 }
 
 export async function createProject({
@@ -23,7 +29,7 @@ export async function createProject({
   returnHome?: boolean
 }) {
   await test.step(`Create project and navigate to it`, async () => {
-    await page.getByTestId('home-new-file').click()
+    await createProjectButton(page).click()
     await page.getByTestId('cmd-bar-arg-value').fill(name)
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByTestId('stream')).toBeVisible({ timeout: 10_000 })

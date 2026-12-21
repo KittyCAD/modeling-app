@@ -5,7 +5,10 @@ import {
   TEST_SETTINGS_DEFAULT_THEME,
   TEST_SETTINGS_KEY,
 } from '@e2e/playwright/storageStates'
-import { createProject } from '@e2e/playwright/lib/projectSupport'
+import {
+  createProject,
+  selectProjectAction,
+} from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
   settingsToToml,
@@ -166,7 +169,7 @@ test.describe(
       const settingInput = page.locator('#defaultUnit').getByRole('combobox')
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -256,7 +259,7 @@ test.describe(
         page.getByText(`${level}-level settings were reset`)
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -442,13 +445,10 @@ test.describe(
           await editorFixture.expectNormalizedCode(kclCylinder)
         })
 
-        const settingsOpenButton = page.getByRole('link', {
-          name: 'settings Settings',
-        })
         const settingsCloseButton = page.getByTestId('settings-close-button')
 
         await test.step('Open and close settings', async () => {
-          await settingsOpenButton.click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -473,7 +473,7 @@ test.describe(
         await test.step('Open settings, switch tabs and close', async () => {
           // In a file, this link opens settings with ?tab=project, and closing
           // drops the query again. Both used to reopen the project.
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -505,7 +505,7 @@ test.describe(
 
         await test.step('Open project settings', async () => {
           // In a file, this link opens settings with ?tab=project
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
           ).toBeChecked()
@@ -587,7 +587,7 @@ test.describe(
         }
 
         await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
