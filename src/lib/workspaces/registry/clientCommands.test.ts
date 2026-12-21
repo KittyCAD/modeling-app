@@ -500,7 +500,7 @@ it('authors a Global Workspace with file Areas or an explicit layout', async () 
     (
       await request('create', {
         ...args,
-        name: 'Pinned files',
+        name: 'Project browser',
         token: await inspect(),
       })
     ).status

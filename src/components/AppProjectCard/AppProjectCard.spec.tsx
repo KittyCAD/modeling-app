@@ -1318,7 +1318,7 @@ describe('ProjectCard', () => {
           path: '*',
           element: (
             <AppProjectCard
-              projectWorkspace="manufacture-project"
+              projectWorkspace="manufacture"
               project={cardProject('cloud')}
               projectActions={createProjectActions()}
               fileOperations={fileOperations}
@@ -1331,15 +1331,11 @@ describe('ProjectCard', () => {
     try {
       render(<RouterProvider router={router} />)
       const link = screen.getByTestId('project-link')
-      expect(link.getAttribute('href')).toContain(
-        '?workspace=manufacture-project'
-      )
+      expect(link.getAttribute('href')).toContain('?workspace=manufacture')
       expect(link).not.toHaveAttribute('aria-current')
       fireEvent.click(link)
       await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'))
-      expect(router.state.location.search).toBe(
-        '?workspace=manufacture-project'
-      )
+      expect(router.state.location.search).toBe('?workspace=manufacture')
     } finally {
       router.dispose()
     }

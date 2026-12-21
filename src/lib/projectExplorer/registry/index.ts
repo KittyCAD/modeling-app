@@ -49,18 +49,12 @@ export default factory({
     }),
   },
   create: ({ observed }) => {
-    function ProjectFiles({
-      opening,
-      active,
-      openFile,
-      pinned,
-    }: ProjectAreaProps) {
+    function ProjectFiles({ opening, active, openFile }: ProjectAreaProps) {
       useSignals()
       const wasm = observed.wasm.value
       if (!wasm) return null
       return createElement(Pane, {
         session: opening,
-        pinned,
         openFile,
         active,
         wasm,
@@ -98,7 +92,6 @@ export default factory({
         ),
         contribute(workspaceAreasFacet, () => ({
           id: 'files',
-          pinnable: true,
           Unbound: () =>
             createElement(
               'p',

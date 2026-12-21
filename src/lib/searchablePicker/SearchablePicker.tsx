@@ -46,7 +46,6 @@ export function SearchablePicker({
   value,
   options,
   groupOptions,
-  footer,
   onChange,
   onLabelPointerDown,
   placement = 'header',
@@ -57,16 +56,14 @@ export function SearchablePicker({
   value: string
   options: readonly PickerOption[]
   groupOptions?: GroupOptions
-  footer?: PickerGroup & { icon: CustomIconName; current?: string }
   placement?: PickerPlacement
   fallbackLabel?: string
-  onChange: ((id: string) => void) | ((id: string) => 'continue' | undefined)
+  onChange: (id: string) => void
   onLabelPointerDown?: PointerEventHandler<HTMLInputElement>
 }) {
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const openingMenu = useRef(false)
-  const continuePicking = useRef(false)
   const [query, setQuery] = useState<string>()
   const selected = options.find((option) => option.id === value)
   const compact = placement !== 'header'
@@ -86,9 +83,7 @@ export function SearchablePicker({
         // Headless UI selects the highlighted row on blur, even when opening the Area menu.
         if (openingMenu.current) return
         setQuery('')
-        if (onChange(id) === 'continue') {
-          continuePicking.current = true
-        }
+        onChange(id)
       }}
     >
       {({ open }) => (
@@ -153,12 +148,6 @@ export function SearchablePicker({
               }}
             />
           </div>
-          <ContinuePicking
-            open={open}
-            pending={continuePicking}
-            trigger={trigger}
-            input={input}
-          />
           {open && (
             <Options
               trigger={trigger}
@@ -167,40 +156,12 @@ export function SearchablePicker({
               options={options}
               filtered={filtered}
               groups={groupOptions?.(filtered)}
-              footer={
-                footer && {
-                  ...footer,
-                  options: footer.options.filter((option) =>
-                    option.label.toLowerCase().includes(search)
-                  ),
-                }
-              }
             />
           )}
         </>
       )}
     </Combobox>
   )
-}
-
-// Keyboard and pointer selections close at different times. Wait for the actual close.
-function ContinuePicking({
-  open,
-  pending,
-  trigger,
-  input,
-}: {
-  open: boolean
-  pending: RefObject<boolean>
-  trigger: RefObject<HTMLButtonElement | null>
-  input: RefObject<HTMLInputElement | null>
-}) {
-  useLayoutEffect(() => {
-    if (open || !pending.current) return
-    pending.current = false
-    if (document.activeElement === input.current) trigger.current?.click()
-  }, [open, pending, trigger, input])
-  return null
 }
 
 /** Split panels clip overflow, so anchor the list to the trigger in viewport coordinates. */
@@ -211,7 +172,6 @@ function Options({
   options,
   filtered,
   groups,
-  footer,
 }: {
   trigger: RefObject<HTMLButtonElement | null>
   placement: PickerPlacement
@@ -219,7 +179,6 @@ function Options({
   options: readonly PickerOption[]
   filtered: readonly PickerOption[]
   groups?: PickerGroup[]
-  footer?: PickerGroup & { icon: CustomIconName; current?: string }
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const wheeling = useRef(false)
@@ -301,7 +260,6 @@ function Options({
   }, [grouped, input])
 
   function renderOption(option: PickerOption) {
-    const current = option.id === footer?.current
     return (
       <Combobox.Option
         key={option.id}
@@ -319,7 +277,7 @@ function Options({
               />
             )}
             <span
-              className={`flex-1 truncate ${selected || current ? 'font-semibold' : ''}`}
+              className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
             >
               {option.label}
             </span>
@@ -332,7 +290,7 @@ function Options({
                   {option.scope}
                 </span>
               )}
-            {(selected || current) && (
+            {selected && (
               <CustomIcon
                 name="checkmark"
                 className="h-4 w-4 shrink-0 text-primary"
@@ -354,12 +312,7 @@ function Options({
       <Combobox.Options
         as="div"
         onMouseDown={(event) => {
-          // Keep focus on the input while choosing an option in the portal.
-          if (
-            event.target instanceof Element &&
-            event.target.closest('[role="option"]')
-          )
-            event.preventDefault()
+          if (wheeling.current) event.preventDefault()
         }}
         onPointerMove={() => {
           wheeling.current = false
@@ -381,57 +334,31 @@ function Options({
             active.click()
           }
         }}
-        className="flex min-h-0 flex-col"
+        className={
+          columns
+            ? 'grid grid-flow-col auto-cols-[min(14rem,100%)] min-h-0 overflow-auto overscroll-contain'
+            : 'min-h-0 overflow-y-auto'
+        }
       >
-        <div
-          className={
-            columns
-              ? 'grid grid-flow-col auto-cols-[min(14rem,100%)] min-h-0 overflow-auto overscroll-contain'
-              : 'min-h-0 overflow-y-auto'
-          }
-        >
-          {groups
-            ? groups.map((group) => (
+        {groups
+          ? groups.map((group) => (
+              <div
+                key={group.label}
+                role="group"
+                aria-label={group.label}
+                className="min-w-0 px-1"
+              >
                 <div
-                  key={group.label}
-                  role="group"
-                  aria-label={group.label}
-                  className="min-w-0 px-1"
+                  aria-hidden
+                  className="sticky top-0 z-10 mb-1 border-b b-4 bg-2 px-2 py-1.5 text-xs font-medium text-2"
                 >
-                  <div
-                    aria-hidden
-                    className="sticky top-0 z-10 mb-1 border-b b-4 bg-2 px-2 py-1.5 text-xs font-medium text-2"
-                  >
-                    {group.label}
-                  </div>
-                  {group.options.map(renderOption)}
+                  {group.label}
                 </div>
-              ))
-            : filtered.map(renderOption)}
-        </div>
-        {footer && footer.options.length > 0 && (
-          <div
-            role="group"
-            aria-label={footer.label}
-            className="mt-2 min-h-0 overflow-auto rounded-lg bg-primary/10 p-1"
-          >
-            <div
-              aria-hidden
-              className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium"
-            >
-              <CustomIcon
-                name={footer.icon}
-                className="h-4 w-4 text-primary dark:text-inherit"
-                aria-hidden
-              />
-              {footer.label}
-            </div>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(14rem,100%),1fr))]">
-              {footer.options.map(renderOption)}
-            </div>
-          </div>
-        )}
-        {!filtered.length && !footer?.options.length && (
+                {group.options.map(renderOption)}
+              </div>
+            ))
+          : filtered.map(renderOption)}
+        {!filtered.length && (
           <div role="status" className="px-2 py-2 text-2">
             No matches
           </div>

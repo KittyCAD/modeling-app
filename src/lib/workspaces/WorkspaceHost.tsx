@@ -51,7 +51,6 @@ import {
   PanelGroup,
   type ImperativePanelGroupHandle,
 } from 'react-resizable-panels'
-import Tooltip from '@src/components/Tooltip'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
   areaPickerGroups,
@@ -80,10 +79,7 @@ import { areaChoices } from '@src/lib/workspaces/matching'
 import { tabAreaView } from '@src/lib/workspaces/tabArea'
 
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import type { HeadlessSource } from '@src/lib/workspaces/pinProject'
 type Tabs = ReturnType<typeof createWorkspaceTabs>
-type TabSource = ReturnType<Tabs['areaSources']>[number]
-type Source = TabSource | HeadlessSource
 
 function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
   if (area.scope === 'global') return true
@@ -99,16 +95,6 @@ function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
   )
 }
 
-function compatible(source: Source, layout: LayoutLeaf) {
-  if (layout.scope === 'project') return true
-  return (
-    layout.scope === 'file' &&
-    source.active &&
-    source.editors
-      ?.areaState(source.active)
-      .value.available.some((a) => a.id === layout.areaId)
-  )
-}
 type Host = {
   tabs?: Tabs
   selection?: WorkspaceSelection
@@ -124,13 +110,6 @@ type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
   toggle: (item: LayoutLeaf) => void
   primary?: string
-  sources: TabSource[]
-  pinned: (layout: LayoutLeaf) => Source | undefined
-  bind: (
-    layout: LayoutLeaf,
-    binding: LayoutLeaf['binding'],
-    source?: TabSource
-  ) => void
   commandOwners: Set<string>
   duplicates: Set<string>
   edit: Editing
@@ -158,55 +137,14 @@ function AreaContent({
         }
       />
     )
-  const source = host.pinned(layout)
-  if (source) {
-    if (area.scope === 'project')
-      return (
-        <area.Component
-          config={layout.config}
-          pinned
-          opening={source.opening}
-          openFile={source.openFile}
-          active={source.active}
-          sceneLifetime={source.opening.signal}
-        />
-      )
-    if (source.active && source.editors && compatible(source, layout)) {
-      // A headless presentation has no tab surface of its own.
-      if ('primaryPlacement' in source && source.primaryPlacement === layout.id)
-        return (
-          <EditorArea
-            config={layout.config}
-            editors={source.editors}
-            instance={source.active}
-            workspaceRole="additional"
-            areaId={area.id}
-          />
-        )
-      return (
-        <AdditionalSurface
-          config={layout.config}
-          editors={source.editors}
-          instance={source.active}
-          workspaceRole="additional"
-          areaId={area.id}
-        />
-      )
-    }
-  }
-  if (
-    source ||
-    layout.binding === 'tab' ||
-    context.scope === 'global' ||
-    !hasWorkspaceBinding(context, area)
-  ) {
+  if (context.scope === 'global' || !hasWorkspaceBinding(context, area)) {
     return area.Unbound ? (
       <area.Unbound />
     ) : (
       <p className="m-auto p-4 text-center text-sm text-2">
         {area.scope === 'file'
-          ? 'No compatible file is bound.'
-          : 'No project is bound.'}
+          ? 'Select a compatible file.'
+          : 'Select a project.'}
       </p>
     )
   }
@@ -385,34 +323,6 @@ function AreaHeader({
   }, [])
   const options = host.areas.filter(showInAreaPicker)
   const area = host.areas.find((a) => a.id === layout.areaId)
-  function pinSources(candidate: AreaContribution) {
-    if (candidate.scope === 'global' || !candidate.pinnable) return []
-    return host.sources.filter((source) =>
-      compatible(source, {
-        ...layout,
-        scope: candidate.scope,
-        areaId: candidate.id,
-      })
-    )
-  }
-  const pins = (area ? pinSources(area) : []).map((source) => ({
-    id: 'source:' + source.id,
-    label: source.label,
-    source,
-  }))
-  const canBind =
-    host.arrangement && area && area.scope !== 'global' && area.pinnable
-  const actions = canBind
-    ? [
-        { id: 'binding:workspace', label: 'Follow workspace' },
-        { id: 'binding:selection', label: 'Follow project selection' },
-        { id: 'binding:tab', label: 'Pin to tab' },
-        ...pins,
-      ]
-    : []
-  const current =
-    pins.find((pin) => pin.source === host.pinned(layout))?.id ??
-    'binding:' + (layout.binding ?? 'workspace')
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
@@ -429,59 +339,22 @@ function AreaHeader({
         buttonLabel="Show area types"
         value={layout.areaId}
         options={options}
-        footer={
-          actions.length
-            ? {
-                label: `${label} source`,
-                icon: 'pin',
-                options: actions,
-                current,
-              }
-            : undefined
-        }
         fallbackLabel={label}
         placement="area"
         groupOptions={areaPickerGroups}
         onChange={(areaId) => {
-          if (
-            areaId === 'binding:workspace' ||
-            areaId === 'binding:selection'
-          ) {
-            host.bind(
-              layout,
-              areaId === 'binding:workspace' ? 'workspace' : 'selection'
-            )
-            return
-          }
-          const pin = pins.find((item) => item.id === areaId)
-          if (pin || areaId === 'binding:tab') {
-            const source =
-              pin?.source ?? (pins.length === 1 ? pins[0].source : undefined)
-            host.bind(layout, 'tab', source)
-            if (!source && pins.length) return 'continue'
-            return
-          }
           const selected = options.find((a) => a.id === areaId)
           if (!selected || areaId === layout.areaId) return
-          const next: LayoutLeaf = {
-            ...layout,
-            areaId,
-            scope: selected.scope,
-            binding: undefined,
-          }
-          const sources = hasWorkspaceBinding(host.context, selected)
-            ? []
-            : pinSources(selected)
-          host.bind(
-            next,
-            sources.length ? 'tab' : undefined,
-            sources.length === 1 ? sources[0] : undefined
+          host.edit.update(
+            changeType(host.edit.root, layout.id, {
+              areaId,
+              scope: selected.scope,
+            })
           )
-          if (sources.length > 1) return 'continue'
         }}
       />
       <div ref={menu} className="ml-auto flex shrink-0 items-center" />
-      {!host.pinned(layout) && <AreaIndicator host={host} layout={layout} />}
+      <AreaIndicator host={host} layout={layout} />
       <AreaControls
         ref={controls}
         edit={host.edit}
@@ -543,7 +416,6 @@ function revealScrollbar({ currentTarget, target }: UIEvent<HTMLElement>) {
 }
 
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
-  const pinned = host.pinned(layout)
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const area = host.areas.find(
     (a) => a.id === layout.areaId && a.scope === layout.scope
@@ -589,28 +461,6 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
-      {pinned && (
-        <div className="flex h-6 shrink-0 items-center gap-1.5 bg-primary/10 pl-2 pr-1 text-xs dark:bg-primary/20">
-          <CustomIcon
-            name="pin"
-            className="h-4 w-4 shrink-0 text-primary dark:text-inherit"
-            aria-hidden
-          />
-          <span className="truncate" title={pinned.label}>
-            <span className="sr-only">Pinned to </span>
-            {pinned.label}
-          </span>
-          <button
-            type="button"
-            className="relative m-0 ml-auto grid h-5 w-5 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-inherit hover:bg-primary/20 focus-visible:outline focus-visible:outline-primary"
-            aria-label={'Unpin ' + label}
-            onClick={() => host.bind(layout, 'workspace')}
-          >
-            <CustomIcon name="close" className="h-4 w-4" aria-hidden />
-            <Tooltip position="left">Unpin</Tooltip>
-          </button>
-        </div>
-      )}
       {host.edit.arranging && !host.edit.source && (
         <button
           type="button"
@@ -647,7 +497,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
           <Suspense fallback={null}>
             {area ? (
               <AreaContent
-                key={JSON.stringify([area.id, pinned?.id])}
+                key={area.id}
                 host={host}
                 layout={layout}
                 area={area}
@@ -970,27 +820,9 @@ export function WorkspaceHost({
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   useAreaReveal(arrangement, choices, context, tabs)
-  const sources = arrangement ? (tabs?.areaSources() ?? []) : []
-  const pins = arrangement?.pins.value
-  function pinned(layout: LayoutLeaf) {
-    if (
-      !choices.some(
-        (a) => a.id === layout.areaId && a.scope !== 'global' && a.pinnable
-      )
-    )
-      return
-    if (layout.binding === 'selection')
-      return arrangement?.projectSelection.value
-    if (layout.binding !== 'tab') return
-    const pin = pins?.get(layout.id)
-    if (!pin || pin.areaId !== layout.areaId) return
-    return sources.find(
-      (s) => s.identity === pin.source && compatible(s, layout)
-    )
-  }
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
-    items.filter((item) => !pinned(item)),
+    items,
     available,
     owners.current
   )
@@ -1071,22 +903,6 @@ export function WorkspaceHost({
     },
   }
   const host: TreeHost = {
-    sources,
-    pinned,
-    bind(layout, binding, source) {
-      const next = new Map(arrangement?.pins.peek())
-      if (source?.identity)
-        next.set(layout.id, { areaId: layout.areaId, source: source.identity })
-      else next.delete(layout.id)
-      if (arrangement) arrangement.pins.value = next
-      edit.update(
-        changeType(edit.root, layout.id, {
-          areaId: layout.areaId,
-          scope: layout.scope,
-          binding,
-        })
-      )
-    },
     context,
     arrangement,
     areas: choices,

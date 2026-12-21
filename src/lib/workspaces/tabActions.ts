@@ -1,8 +1,3 @@
-import {
-  createProjectPicker,
-  type ProjectInputs,
-} from '@src/lib/workspaces/projectPicker'
-import type { Workspace } from '@src/lib/workspaces/layout'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
@@ -27,30 +22,13 @@ export function showsWorkspaceTabs(path: string | undefined) {
   )
 }
 
-function projectWorkspace(active?: Workspace) {
-  if (!active) return
-  if (active.projectWorkspaceId) return active.projectWorkspaceId
-  if (active.defaultScope === 'project') return active.id
-  switch (active.id) {
-    case 'design':
-    case 'modeling':
-    case 'code':
-      return 'design'
-    case 'api':
-    case 'interface-file':
-      return 'interface-project'
-  }
-}
-
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
   store: ReturnType<typeof createWorkspaceTabs>,
   getRouter: () => RouterRegistryService | undefined,
   getEditors: () => EditorsService | undefined,
-  getSave: () => EditorSave | undefined,
-  inputs?: () => ProjectInputs
+  getSave: () => EditorSave | undefined
 ) {
-  const pick = createProjectPicker(store, inputs)
   let closing = false
   async function leaveTabs(
     targets: readonly WorkspaceTab[],
@@ -144,32 +122,20 @@ export function createTabActions(
   }
 
   return {
-    openProject: async (
-      entry: string | Parameters<typeof recentProjectHref>[0]
-    ) => {
+    // Opening and selecting have different destinations regardless of which Areas are visible.
+    openProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
+      const href = recentProjectHref(entry, 'design')
       const router = getRouter()
-      if (!router) return
-      const tab = store.items
-        .peek()
-        .find((item) => item.id === store.activeId.peek())
-      const selection = store.selection.peek()
-      const active = selection?.workspace
-      if (
-        selection?.arrangement.followsSelection.peek() &&
-        typeof entry !== 'string'
-      )
-        return pick(selection.arrangement, entry, (href) => {
-          void openNewTab(store, router.navigate, href)
-        })
-      const workspace = projectWorkspace(active)
-      const href =
-        typeof entry === 'string'
-          ? entry
-          : recentProjectHref(entry, workspace ?? 'design')
-      if (!href) return
-      if (tab && (typeof entry === 'string' || workspace))
-        return leaveTabs([tab], href)
-      return openNewTab(store, router.navigate, href)
+      if (href && router) await openNewTab(store, router.navigate, href)
+    },
+    selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
+      const active = store.selection.peek()
+      const destination = store.projectDestination
+      if (!active || !destination) return
+      const tab = store.items.peek().find((item) => item.id === active.tabId)
+      if (!tab || tab.id !== store.activeId.peek()) return
+      const href = recentProjectHref(entry, destination, true)
+      if (href) await leaveTabs([tab], href)
     },
     newTab: async () => {
       const router = getRouter()

@@ -53,6 +53,9 @@ function WorkspaceManager({
   const [editingId, edit] = useState<string>()
   const editing = definitions.find((w) => w.id === editingId)
   const workspace = definitions.find((w) => w.id === selection?.workspace.id)
+  const [browse, setBrowse] = useState(
+    !!selection?.workspace.scopes?.includes('file')
+  )
   const [label, setLabel] = useState('')
   const [rule, setRule] = useState('any')
   const [value, setValue] = useState('')
@@ -60,6 +63,7 @@ function WorkspaceManager({
   const [confirm, setConfirm] = useState<string>()
   function begin(item?: Workspace) {
     edit(item?.id)
+    setBrowse(!!(item ?? selection?.workspace)?.scopes?.includes('file'))
     setLabel(item?.label ?? '')
     const first = item?.fileRules?.[0]
     setRule(first?.kind ?? 'any')
@@ -86,6 +90,12 @@ function WorkspaceManager({
       id: editing?.id ?? 'user.' + scope + '.' + crypto.randomUUID(),
       label: name,
       defaultScope: scope,
+      scopes:
+        browse && scope !== 'file'
+          ? scope === 'global'
+            ? ['global', 'project', 'file']
+            : ['project', 'file']
+          : undefined,
       defaultVersion: editing?.defaultVersion ?? 1,
       layout: source.layout,
       statusBar: source.statusBar,
@@ -173,6 +183,16 @@ function WorkspaceManager({
             onChange={(e) => setLabel(e.target.value)}
             maxLength={80}
           />
+          {scope && scope !== 'file' && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={browse}
+                onChange={(event) => setBrowse(event.target.checked)}
+              />
+              Keep this Workspace when selecting projects and files
+            </label>
+          )}
           {scope === 'file' && (
             <div className="flex gap-2">
               <select

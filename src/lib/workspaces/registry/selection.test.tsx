@@ -107,10 +107,28 @@ it('edits the active Home layout through Settings without mounting a header or a
   const input = screen.getByLabelText('Edit Workspace')
   await user.clear(input)
   await user.type(input, 'Browsing')
+  const follow = screen.getByRole('checkbox', {
+    name: 'Keep this Workspace when selecting projects and files',
+  })
+  expect(follow).not.toBeChecked()
+  await user.click(follow)
   await user.click(screen.getByRole('button', { name: 'Update default' }))
   await user.click(screen.getByRole('button', { name: 'Save changes' }))
-  expect(field.user).toMatchObject([{ id, label: 'Browsing', layout: revised }])
+  expect(field.user).toMatchObject([
+    {
+      id,
+      label: 'Browsing',
+      layout: revised,
+      scopes: ['global', 'project', 'file'],
+    },
+  ])
   expect(tabs.selection.value?.arrangement).toBe(current.arrangement)
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(
+    screen.getByRole('checkbox', {
+      name: 'Keep this Workspace when selecting projects and files',
+    })
+  ).toBeChecked()
   cleanup()
   disconnect()
   expect(tabs.selection.value).toBeUndefined()
@@ -180,7 +198,6 @@ it('waits for a compatible contribution on the destination tab and consumes its 
     id: 'late',
     icon: 'folder' as const,
     label: 'Late',
-    pinnable: true,
     Unbound: () => <p>Choose a source</p>,
     Component: () => null,
   }))

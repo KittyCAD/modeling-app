@@ -1838,20 +1838,6 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
-  pin: (
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="pin"
-    >
-      <path
-        transform="rotate(45 10 10)"
-        d="M6 3.5h8M7.5 3.5v5L5 11v1h10v-1l-2.5-2.5v-5M10 12v6"
-        stroke="currentColor"
-      />
-    </svg>
-  ),
   plus: (
     <svg
       viewBox="0 0 20 20"

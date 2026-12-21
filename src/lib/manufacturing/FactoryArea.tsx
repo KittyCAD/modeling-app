@@ -47,7 +47,7 @@ function Request({
   const state = draft.value
   const binding =
     state.opening && state.opening !== source?.opening
-      ? { opening: state.opening, pinned: true, activePath: undefined }
+      ? { opening: state.opening, activePath: undefined }
       : source
   const { parts = [], projectRoot, order, receipt, picking } = state
   const pending = account?.pending.value
@@ -175,7 +175,7 @@ function Request({
                       scope: 'project',
                       project: { kind: 'cloud', id: part.project.id },
                     },
-                    'manufacture-project'
+                    'manufacture'
                   )}
                   state={newWorkspaceTabHistory}
                   variant="secondary"
@@ -465,13 +465,13 @@ function FactoryArea({ binding }: { binding?: Binding }) {
   )
 }
 
-function projectBinding({ opening, active, pinned }: ProjectAreaProps) {
+function projectBinding({ opening, active }: ProjectAreaProps) {
   const root = opening.project.value.contents.path
   const src = active?.editor.src.value
   const activePath = src
     ? getRelativePathIfContained(root, src)?.replaceAll('\\', '/')
     : undefined
-  return { opening, activePath, pinned }
+  return { opening, activePath }
 }
 
 export function ProjectFactoryArea(props: ProjectAreaProps) {
