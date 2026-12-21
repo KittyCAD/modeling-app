@@ -42,6 +42,7 @@ import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/registry/contracts/auth'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
+import { cameraBindingsExtension } from '@src/lib/kcl/registry/cameraBindings'
 import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { observeService } from '@src/registry/inputs'
@@ -269,5 +270,6 @@ export default [
   // The legacy file route needs these inputs even with project-shell editing off.
   kclExecutionSettingsExtension,
   selectionBindingsExtension,
+  cameraBindingsExtension,
   withProjectShellFeature(extension, 'kcl'),
 ]

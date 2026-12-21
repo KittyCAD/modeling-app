@@ -33,6 +33,7 @@ import {
   createUnbindBinding,
   getKeymapItemWhen,
   isClickChord,
+  isMouseDragChord,
   type KeymapArguments,
   type KeymapItem,
   type KeymapService,
@@ -40,8 +41,11 @@ import {
   keymapService,
   matchKeymapKeystrokes,
   normalizeEventKey,
+  normalizeKeymapChord,
   normalizePersistedKeymap,
   resolveKeymapItems,
+  mouseDragChord,
+  USER_KEYMAP_SOURCE,
 } from '@src/registry/contracts/keymap'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
@@ -87,6 +91,21 @@ const keymapExtension: Factory = defineFactory({
           persistedKeymap.value
         )
       )
+    )
+    const dragBindings = computed(() =>
+      keymapSignal.value.items.flatMap((item) => {
+        if (item.pointer?.kind !== 'drag') return []
+        const isOverride = item.source === USER_KEYMAP_SOURCE
+        return [
+          {
+            match: { command: item.command, isOverride },
+            chords: item.keystrokes.map(normalizeKeymapChord),
+            matchesDefault: isOverride
+              ? undefined
+              : item.pointer.matchesDefault,
+          },
+        ]
+      })
     )
     const activeScopes = signal<readonly string[]>([
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
@@ -305,7 +324,9 @@ const keymapExtension: Factory = defineFactory({
           commandsByKey.get(item.command)
         return (
           command !== undefined &&
-          !item.keystrokes.some(isClickChord) &&
+          !item.keystrokes.some(
+            (chord) => isClickChord(chord) || isMouseDragChord(chord)
+          ) &&
           (!owner || getKeymapItemWhen(item).includes(owner.scope)) &&
           isCommandAvailable(command, effectiveCommandScopes)
         )
@@ -414,6 +435,18 @@ const keymapExtension: Factory = defineFactory({
         }
       },
       handleKeyDown,
+      matchDrag: (event) => {
+        if (suspendListeningCount > 0) return []
+        const chord = mouseDragChord(event)
+        if (!chord) return []
+
+        return dragBindings.value.flatMap(
+          ({ match, chords, matchesDefault }) =>
+            (matchesDefault ? matchesDefault(event) : chords.includes(chord))
+              ? [match]
+              : []
+        )
+      },
       matchClick: (event, scopes, isItemAvailable) => {
         if (suspendListeningCount > 0) return undefined
         const chord = clickEventToKeymapChord(event)

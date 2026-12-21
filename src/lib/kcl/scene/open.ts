@@ -35,7 +35,7 @@ import { isRecord } from '@src/lib/utils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type { ReadClickBindings } from '@src/registry/contracts/keymap'
+import type { ReadPointerBindings } from '@src/registry/contracts/keymap'
 
 /**
  * Resources created by `openKclScene` for one connection attempt. `KclSession`
@@ -83,7 +83,7 @@ export async function openKclScene({
   preferences: ScenePresentationPreferences
   nativeSettings: SceneExecutionSettings
   kclVersion?: KclVersion
-  keymap?: ReadClickBindings
+  keymap?: ReadPointerBindings
   token: string | undefined
   size: { width: number; height: number }
   presentation: ScenePresentation
@@ -150,6 +150,7 @@ export async function openKclScene({
     }
     infra = new SceneInfra(manager, wasm, () => settings.current.peek())
     const sceneInfra = infra
+    sceneInfra.camControls.readPointerBindings = keymap
     const model = runtime
     // `SceneInfra.baseUnit` controls client-side coordinate conversion even
     // without a local model renderer. Unit changes do not replay camera preferences.

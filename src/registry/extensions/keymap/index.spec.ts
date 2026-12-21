@@ -5,7 +5,19 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { kclCommands } from '@src/lib/kclCommands'
+import {
+  getPointerBindingResetGroups,
+  removeKeymapOverrides,
+} from '@src/components/Settings/keybindingRows'
+import { resolveCameraDrag } from '@src/lib/cameraDragBindings'
+import { cameraBindingsExtension } from '@src/lib/kcl/registry/cameraBindings'
 import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  settingsService,
+  type SettingsRegistryService,
+} from '@src/registry/contracts/settings'
+import { signal } from '@preact/signals-core'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   type CommandSystemService,
@@ -26,11 +38,13 @@ import {
 import {
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
+  createUnbindBinding,
   EDITABLE_FOCUSED_KEYMAP_SCOPE,
   KEYMAP_SCHEMA_VERSION,
   MODE_MODELING_KEYMAP_SCOPE,
   keymapContract,
   keymapEventOwnersFacet,
+  keymapFacet,
   keymapScopesFacet,
   keymapService,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
@@ -261,6 +275,89 @@ describe('keymap extension', () => {
     expect(commandScopes.getCurrentScopes()).not.toContain('test.command-scope')
     await registry.dispose()
   })
+  it('keeps camera overrides across presets and restores the active preset on reset', async () => {
+    const settings = createSettings()
+    const registry = await createRegistryWithKeymapItems([], {
+      extraItems: [
+        cameraBindingsExtension,
+        [
+          provide(settingsService, {
+            current: signal(settings),
+          } as SettingsRegistryService),
+        ],
+      ],
+    })
+    const keymap = registry.required(keymapService)
+    const resolve = (init: MouseEventInit) =>
+      resolveCameraDrag(
+        keymap.matchDrag(new MouseEvent('mousemove', { button: -1, ...init })),
+        {
+          pan: true,
+          rotate: true,
+          zoom: true,
+        }
+      )
+    const reset = (command?: string) => {
+      const persisted = keymap.persistedKeymap.value
+      const groups = getPointerBindingResetGroups(
+        registry.get(keymapFacet).items
+      )
+      const camera = groups.get('camera-drag')
+      if (!camera) throw new Error('Missing camera reset group')
+      return keymap.savePersistedKeymap({
+        ...persisted,
+        bindings: removeKeymapOverrides(
+          persisted.bindings,
+          command ? new Set([command]) : camera.commands
+        ),
+      })
+    }
+    try {
+      expect(resolve({ buttons: 4 })).toBe('pan')
+      expect(resolve({ buttons: 2, shiftKey: true })).toBe('pan')
+      await keymap.addUserBinding({
+        command: 'zds.camera.zoomDrag',
+        keystrokes: ['alt+right-drag'],
+      })
+      await keymap.addUserBinding({
+        command: 'zds.camera.zoomDrag',
+        keystrokes: ['middle-drag', 'alt+left-drag'],
+      })
+      const clickOverride = {
+        command: 'zds.selection.toggle',
+        keystrokes: ['shift+click'],
+      }
+      await keymap.addUserBinding(clickOverride)
+      expect(resolve({ buttons: 4 })).toBe('zoom')
+      expect(resolve({ buttons: 1, altKey: true })).toBe('zoom')
+
+      settings.modeling.mouseControls.user = 'AutoCAD'
+      expect(resolve({ buttons: 4 })).toBe('zoom')
+      expect(resolve({ buttons: 4, shiftKey: true })).toBe('rotate')
+      expect(
+        keymap.keymap.value.items.find(
+          (item) => item.command === 'zds.camera.orbitDrag'
+        )?.keystrokes
+      ).toEqual(['shift+middle-drag'])
+
+      await reset('zds.camera.zoomDrag')
+      expect(resolve({ buttons: 4 })).toBe('pan')
+      expect(resolve({ buttons: 2, altKey: true })).toBe('none')
+      const pan = keymap.keymap.value.items.find(
+        (item) => item.command === 'zds.camera.panDrag'
+      )!
+      await keymap.addUserBinding(createUnbindBinding(pan))
+      settings.modeling.mouseControls.user = 'Creo'
+      expect(resolve({ buttons: 1, ctrlKey: true })).toBe('none')
+      expect(resolve({ buttons: 3, ctrlKey: true })).toBe('rotate')
+      await reset()
+      expect(resolve({ buttons: 1, ctrlKey: true })).toBe('pan')
+      expect(keymap.persistedKeymap.value.bindings).toEqual([clickOverride])
+    } finally {
+      await registry.dispose()
+    }
+  })
+
   it('matches primary, middle, and secondary clicks for the actions offered by the caller', async () => {
     const chords = ['ctrl+click', 'ctrl+middle-click', 'ctrl+right-click']
     const registry = await createRegistryWithKeymapItems(
