@@ -70,3 +70,31 @@ These declarations control activation only. A provider must be installed and
 running. A match grants no permissions and exposes no callable methods.
 ZDS never downloads missing code. A plugin ID is a local name, not proof of
 publisher identity.
+
+## Checking interface changes
+
+For TypeScript plugins, declare the methods you provide or use in a top-level
+exported interface. Each quoted key must also appear in metadata under
+`provides` or `requires`.
+
+```ts
+export interface PluginContracts {
+  'fasteners/catalog': {
+    find: (query: { diameter: number }) => { length: number }[]
+  }
+}
+```
+
+ZDS checks the consumer's declared methods against the provider before
+activation and replacement. A provider can add an optional input or return
+extra fields. Requiring a new input or removing a promised output blocks the
+update for affected consumers. The host saves a normalized declaration so
+the comparison survives restarts. Reinstall after changing a development
+plugin's interface.
+
+Use one inline object parameter and inline data types. Supported values are
+strings, numbers, booleans, records with required or optional properties,
+and arrays. Use simple ASCII identifiers for fields and methods. References
+to other types, unions, overloads and generics are unsupported. Untyped
+requirements continue to check availability alone. Matching data shapes
+cannot establish units or the order in which a facet combines contributions.

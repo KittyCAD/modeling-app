@@ -86,7 +86,9 @@ it('rejects impersonated providers and self-dependencies', async () => {
 it('keeps one provider across releases and blocks updates that strand either consumer', async () => {
   const h = open()
   requireSuccess(await h.manager.restore())
-  expect((await h.install('sheet', [], [prices]))?.message).toContain(prices)
+  expect((await h.install('sheet', [], [prices]))?.message).toContain(
+    'Install the “fasteners” plugin first'
+  )
   expect(h.fixture.contents).toBeUndefined()
   requireSuccess(await h.install('fasteners', [catalog, prices], [], '2.4.0'))
   requireSuccess(await h.install('furniture', [furniture], [catalog]))
@@ -97,7 +99,7 @@ it('keeps one provider across releases and blocks updates that strand either con
   ).toContain('furniture')
   expect(
     (await h.install('fasteners', [catalog, prices], [furniture]))?.message
-  ).toMatch(/Circular/)
+  ).toMatch(/wait for each other/)
   expect(h.fixture.contents).toBe(saved)
   expect(h.active()).toEqual(['fasteners', 'furniture', 'sheet'])
   requireSuccess(await h.install('fasteners', [catalog, prices], [], '3.0.1'))
@@ -144,7 +146,9 @@ it('keeps a consumer blocked when its provider cannot start and recovers on retr
   requireSuccess(await restarted.manager.restore())
   await restarted.manager.settled()
   expect(restarted.active()).toEqual([])
-  expect(restarted.entry('furniture').status.value).toContain(catalog)
+  expect(restarted.entry('furniture').status.value).toContain(
+    'Waiting for fasteners'
+  )
   h.fixture.files.set(path, saved)
   requireSuccess(await restarted.manager.retry(provider.id))
   await restarted.manager.settled()
@@ -168,7 +172,7 @@ it('matches the named capability and keeps the provider’s grants private', asy
     )
   )
   expect((await h.install('furniture', [], [catalog]))?.message).toContain(
-    catalog
+    'Fasteners does not provide'
   )
   requireSuccess(await h.install('sheet', [], [prices]))
   expect(h.entry('sheet').granted.value).toEqual([])
@@ -177,4 +181,94 @@ it('matches the named capability and keeps the provider’s grants private', asy
   )
   await h.manager.settled()
   expect(h.active()).toEqual([])
+})
+
+it('checks each consumer of one catalog against the fields it uses', async () => {
+  const h = open()
+  requireSuccess(await h.manager.restore())
+  async function install(id: string, fields: string) {
+    const declaration = id === 'fasteners' ? 'provides' : 'requires'
+    const plugin = requireSuccess(
+      await compilePlugin(`
+      export interface PluginContracts {
+        'fasteners/catalog': { find: (q: { diameter: number }) => { ${fields} }[] }
+      }
+      export default {
+        metadata: { id: '${id}', name: '${id}', apiVersion: 1, permissions: [],
+          ${declaration}: ['fasteners/catalog'] },
+        activate() {}
+      }`)
+    )
+    return h.manager.install(plugin, { kind: 'snapshot' }, new Set())
+  }
+
+  requireSuccess(await install('fasteners', 'length: number; price: number'))
+  requireSuccess(await install('furniture', 'length: number'))
+  requireSuccess(await install('estimator', 'price: number'))
+  const saved = h.fixture.contents
+  expect((await install('fasteners', 'length: number'))?.message).toContain(
+    'would stop estimator'
+  )
+  expect((await install('fasteners', 'price: number'))?.message).toContain(
+    'would stop furniture'
+  )
+  expect(h.fixture.contents).toBe(saved)
+  expect(h.active()).toEqual(['estimator', 'fasteners', 'furniture'])
+})
+
+it('protects an installed consumer after restart even when the provider keeps its name and version', async () => {
+  const h = open()
+  requireSuccess(await h.manager.restore())
+  async function typed(id: string, method: string) {
+    const key = id === 'fasteners' ? 'provides' : 'requires'
+    return requireSuccess(
+      await compilePlugin(`export interface PluginContracts { "fasteners/catalog": { find: ${method} } }
+ export default { metadata: { id:"${id}", name:"${id}", apiVersion:1, permissions:[], ${key}:["fasteners/catalog"] }, activate(){} }`)
+    )
+  }
+  const original = '(query:{diameter:number})=>{length:number}[]'
+  const add = (
+    app: ReturnType<typeof open>,
+    plugin: Awaited<ReturnType<typeof typed>>
+  ) => app.manager.install(plugin, { kind: 'snapshot' }, new Set())
+  requireSuccess(await add(h, await typed('fasteners', original)))
+  requireSuccess(await add(h, await typed('furniture', original)))
+  await h.manager.dispose()
+  const restarted = open(h.fixture)
+  requireSuccess(await restarted.manager.restore())
+  await restarted.manager.settled()
+  const before = h.fixture.contents
+  for (const changed of [
+    '(q:{diameter:number;material:string})=>{length:number}[]',
+    '(q:{diameter:number})=>{length?:number}[]',
+    '(q:{diameter:string})=>{length:number}[]',
+  ]) {
+    const error = await add(restarted, await typed('fasteners', changed))
+    expect(error?.message).toContain('would stop furniture')
+    expect(h.fixture.contents).toBe(before)
+  }
+  requireSuccess(
+    await add(
+      restarted,
+      await typed(
+        'fasteners',
+        '(q:{material?:string;diameter:number})=>{length:number;id:string}[]'
+      )
+    )
+  )
+  await restarted.manager.settled()
+  expect(restarted.active()).toEqual(['fasteners', 'furniture'])
+})
+
+it.each([
+  'any',
+  'unknown',
+  'Promise<number>',
+  'string | number',
+  '{ [key:string]:number }',
+])('rejects an unsupported declared return type %s', async (type) => {
+  expect(
+    await compilePlugin(`export interface PluginContracts { "fasteners/catalog": { find: (q:{}) => ${type} } }
+ export default { metadata: { id:"fasteners",name:"Fasteners",apiVersion:1,permissions:[],provides:["fasteners/catalog"] },activate(){} }`)
+  ).toBeInstanceOf(Error)
 })
