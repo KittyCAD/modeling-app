@@ -74,6 +74,7 @@ export interface ModelingViewContext {
   readonly geometryMode?: {
     preferred: ReadonlySignal<GeometryMode>
     active: () => GeometryMode | undefined
+    hasNativeHandoff?: () => boolean
     switchTo: (mode: GeometryMode) => void
   }
   /** This view can inspect geometry while Zookeeper still edits the shared document. */

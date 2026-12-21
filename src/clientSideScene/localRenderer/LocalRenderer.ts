@@ -324,7 +324,7 @@ export class LocalRenderer {
   private backgroundNativeNotice: HTMLDivElement | null = null
   private backgroundNativeView: {
     scene: Group
-    payload: BackgroundNativePreview
+    payload: Extract<BackgroundNativePreview, { kind: 'visual' }>
     visibility: Map<Object3D, boolean>
   } | null = null
   private selectionGlbToken: string | null = null
@@ -1402,6 +1402,18 @@ export class LocalRenderer {
     )
   }
 
+  isNativeModelReady() {
+    return (
+      !this.disposed &&
+      this.gpu !== null &&
+      !this.isImplicit &&
+      this.currentModel !== null &&
+      this.isLoadedSceneCurrent() &&
+      !this.pickingSuspendedForPreview &&
+      this.targetsByEntityId.size > 0
+    )
+  }
+
   setTheme(theme: ResolvedTheme) {
     if (this.settings.theme === theme) return
     this.settings.theme = theme
@@ -1563,6 +1575,9 @@ export class LocalRenderer {
   }
 
   private readonly handleInitializationError = (error: unknown) => {
+    this.host.initialNativeModel?.settle(
+      error instanceof Error ? error : new Error(String(error))
+    )
     if (this.disposed) return
     this.initializationFailed = true
     console.error('[LocalRenderer] initialization failed', error)
@@ -1581,6 +1596,7 @@ export class LocalRenderer {
   }
 
   private readonly handleDeviceLost = (info: DeviceLostInfo) => {
+    this.host.initialNativeModel?.settle(new Error(info.message))
     // three.js ignores the loss that dispose() causes, but the scene may be gone.
     if (this.disposed) return
     console.error('[LocalRenderer] GPU device lost', info)
@@ -2590,6 +2606,21 @@ export class LocalRenderer {
     pending: ReturnType<LocalRenderer['beginBackgroundNativePreview']>
   ) {
     const payload = await pending
+    if (payload?.kind === 'editable') {
+      if (field !== this.appliedImplicitField || this.disposed) return
+      try {
+        if (!(await payload.promote()) && field === this.appliedImplicitField)
+          this.container.dataset.backgroundNativePreview = 'superseded'
+      } catch (error) {
+        if (field !== this.appliedImplicitField || this.disposed) return
+        this.container.dataset.backgroundNativePreview = 'failed'
+        this.showBackgroundNativeNotice(
+          'Native preview failed · showing implicit preview',
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+      return
+    }
     const { gpu, implicitModel } = this
     const current = () =>
       !this.disposed &&
@@ -3440,15 +3471,18 @@ export class LocalRenderer {
     }
     this.rebuildSelectionTargets()
     if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
+    const initial = this.host.initialNativeModel
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        // UUIDs link the exported geometry to the artifact graph.
-        extras: ['geometry_uuids', 'sketches', 'regions'],
-      })
+      const files = initial
+        ? [{ name: 'initial.glb', contents: initial.bytes }]
+        : await this.host.exportModel({
+            type: 'gltf',
+            storage: 'binary',
+            presentation: 'compact',
+            tessellation: { mode: 'visual' },
+            // UUIDs link the exported geometry to the artifact graph.
+            extras: ['geometry_uuids', 'sketches', 'regions'],
+          })
       if (!isCurrent()) return
 
       const file = files?.find((file) => file.name.endsWith('.glb'))
@@ -3497,9 +3531,23 @@ export class LocalRenderer {
       // A newer execution settles its own load.
       if (isCurrent()) {
         this.settle(framed)
+        if (initial) {
+          this.host.initialNativeModel = undefined
+          initial.settle(
+            this.isNativeModelReady()
+              ? true
+              : new Error('Native handoff has no matching picker targets')
+          )
+        }
       }
     } catch (error) {
-      if (isCurrent()) this.handleModelLoadError(error)
+      if (isCurrent()) {
+        if (initial)
+          initial.settle(
+            error instanceof Error ? error : new Error(String(error))
+          )
+        else this.handleModelLoadError(error)
+      }
     }
   }
 

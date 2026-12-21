@@ -28,6 +28,7 @@ export function KclScene({
   const container = useRef<HTMLDivElement>(null)
   const { session, attachScene, attachCameraViewport } = context
   const resource = session.resource.value
+  const stagedScene = session.stagedScene.value
   useEffect(() => {
     const element = viewport.current
     if (!element || !resource || !isPlaywright()) return
@@ -91,25 +92,40 @@ export function KclScene({
         className="relative min-h-0 flex-1 overflow-hidden"
       >
         <div ref={container} className="absolute inset-0" />
-        {resource?.localHost && preferences && (
-          <LocalWebGPUSceneView
-            host={resource.localHost}
-            theme={preferences.theme}
-            enableSSAO={preferences.enableSSAO}
-            viewportRendering={preferences.viewportRendering}
-            shouldHighlightEdges={preferences.highlightEdges}
-            fixedSizeGrid={preferences.fixedSizeGrid}
-            backfaceColor={preferences.backfaceColor}
-            pickingEnabled={
-              behavior
-                ? behavior.pickingEnabled.value
-                : (selection?.pickingEnabled.value ?? false)
-            }
-            defaultPlaneVisibility={
-              context.interactions.active.value?.defaultPlanes.value ??
-              hiddenPlanes
-            }
-          />
+        {[resource, stagedScene].map(
+          (scene) =>
+            scene?.localHost &&
+            preferences && (
+              <div
+                key={scene.viewControls?.id ?? 'local'}
+                className={
+                  scene === resource
+                    ? 'pointer-events-none absolute inset-0'
+                    : 'pointer-events-none absolute inset-0 opacity-0'
+                }
+                aria-hidden={scene !== resource}
+              >
+                <LocalWebGPUSceneView
+                  host={scene.localHost}
+                  theme={preferences.theme}
+                  enableSSAO={preferences.enableSSAO}
+                  viewportRendering={preferences.viewportRendering}
+                  shouldHighlightEdges={preferences.highlightEdges}
+                  fixedSizeGrid={preferences.fixedSizeGrid}
+                  backfaceColor={preferences.backfaceColor}
+                  pickingEnabled={
+                    scene === resource &&
+                    (behavior
+                      ? behavior.pickingEnabled.value
+                      : (selection?.pickingEnabled.value ?? false))
+                  }
+                  defaultPlaneVisibility={
+                    context.interactions.active.value?.defaultPlanes.value ??
+                    hiddenPlanes
+                  }
+                />
+              </div>
+            )
         )}
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />

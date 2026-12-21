@@ -52,6 +52,12 @@ command connection, picker and artifacts still need a scene-owner handoff
 before the native result can support editing or export in this mode. Omit
 `ZDS_GALLERY_BACKGROUND_ENGINE_PORT` to run the gallery with preview only.
 
+Set `ZDS_GALLERY_EDITABLE_NATIVE=1` with the background port to test an
+editable handoff. ZDS stages a second local viewport and mounts it as the
+active scene only after the matching GLB and native picker are installed.
+The **B-rep (handoff)** indicator means that subsequent edits use the same
+live native session. Choose **Implicit** to start a fresh preview.
+
 ## Live single-file KCL experiment (6B.1a)
 
 Use the same Vite server and KCL sources as above. Start a fresh output directory for each run. On Unix, point IMPLICIT_ENGINE at the release example (or a local wrapper that sets up its required library environment). The runner starts the example with `--preview-worker`. Set CHROME_BIN and ZDS_URL as above if required.

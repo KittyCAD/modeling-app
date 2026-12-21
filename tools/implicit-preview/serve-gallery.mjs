@@ -6,6 +6,7 @@ const port = Number(process.env.ZDS_GALLERY_PORT ?? 15289),
   mode = 'implicit'
 const progressive = process.env.ZDS_GALLERY_PROGRESSIVE !== '0'
 const nativePort = Number(process.env.ZDS_GALLERY_BACKGROUND_ENGINE_PORT ?? 0)
+const editableNative = process.env.ZDS_GALLERY_EDITABLE_NATIVE === '1'
 if (
   ![port, engine].every(
     (value) => Number.isInteger(value) && value > 0 && value <= 65535
@@ -24,6 +25,8 @@ if (
 ) {
   throw Error('Background native preview requires a separate local Engine port')
 }
+if (editableNative && nativePort === 0)
+  throw Error('Editable native handoff requires a background Engine port')
 const origin = `http://127.0.0.1:${port}`
 Object.assign(process.env, {
   VITE_ZOO_API_TOKEN: 'localhost',
@@ -37,6 +40,7 @@ Object.assign(process.env, {
   VITE_ZOO_IMPLICIT_FIELD: mode === 'implicit' ? '1' : '0',
   VITE_ZOO_IMPLICIT_SELECTION: '1',
   VITE_ZOO_BACKGROUND_NATIVE_PORT: String(nativePort),
+  VITE_ZOO_EDITABLE_NATIVE_HANDOFF: editableNative ? '1' : '0',
 })
 const server = await createServer({
   open: false,

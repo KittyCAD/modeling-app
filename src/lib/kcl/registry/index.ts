@@ -92,7 +92,10 @@ import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
-import { createKclSession } from '@src/lib/kcl/modeling/session'
+import {
+  createKclSession,
+  type KclSession,
+} from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
@@ -244,7 +247,7 @@ export const kclEditorsExtension = factory({
       )
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
-      const session = createKclSession(
+      const session: KclSession = createKclSession(
         async (size, signal, onDisconnect, connectionPolicy, forceNative) => {
           const wasm = getWasm()
           const renderer = presentation.peek()
@@ -267,6 +270,26 @@ export const kclEditorsExtension = factory({
             signal,
             connectionPolicy,
             forceNative: forceNative || geometryMode.peek() === 'brep',
+            stageNative:
+              import.meta.env.DEV &&
+              import.meta.env.VITE_ZOO_EDITABLE_NATIVE_HANDOFF === '1'
+                ? (sources, request, eligible, prepare) =>
+                    session.stageNativeScene(
+                      request,
+                      () =>
+                        eligible() &&
+                        context.interactions.active.peek()?.id !==
+                          'kcl.sketch' &&
+                        !context.interactions.busy.peek() &&
+                        !session.resource.peek()?.selection.dialogOpen.peek(),
+                      prepare,
+                      (scene) =>
+                        viewExecution?.adoptNativeResult(
+                          sources,
+                          scene.runtime.state.peek()
+                        ) ?? false
+                    )
+                : undefined,
             onDisconnect: (error) => {
               if (
                 !(
@@ -418,6 +441,7 @@ export const kclEditorsExtension = factory({
         geometryMode: canChooseGeometry
           ? {
               preferred: geometryMode,
+              hasNativeHandoff: session.hasNativeHandoff,
               active: () => {
                 const scene = session.resource.value
                 if (scene?.presentation !== 'local' || !scene.machineInput) {

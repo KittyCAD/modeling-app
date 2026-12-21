@@ -1,5 +1,5 @@
 import type { CameraViewState } from '@kittycad/lib'
-import { effect, signal } from '@preact/signals-core'
+import { batch, effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import {
@@ -78,11 +78,14 @@ export function createKclSession<
   })
   const state = signal<KclConnectionState>({ type: 'preparing' })
   const resource = signal<Resource | undefined>(undefined)
+  const stagedScene = signal<KclSceneResource | undefined>(undefined)
+  let discardStagedScene: (() => void) | undefined
   let attempt = opening<Resource>()
   const observers = new Set<ResizeObserver>()
   const detachments = new Set<() => void>()
   let started = false
   let forceNative = false
+  let nativeHandoff = false
   let sourceEpoch = 0
   let disposed = false
   let queue: Promise<unknown> = Promise.resolve()
@@ -148,6 +151,7 @@ export function createKclSession<
   // Hide the failed resource immediately, but retain its disposal promise so
   // opening a replacement waits for pending native work to finish.
   const retire = (disposition: ConnectionDisposition = 'drop') => {
+    discardStagedScene?.()
     stopSettings?.()
     stopSettings = undefined
     const active = resource.peek()
@@ -181,6 +185,21 @@ export function createKclSession<
     )
       retry(!requested)
   }
+  const trackSettings = (scene: KclSceneResource, owner: typeof attempt) =>
+    effect(() => {
+      void scene.preferences.camera.value
+      void scene.preferences.appearance.value
+      void enqueue(async () => {
+        if (current(owner)) await scene.applySettings()
+      }).catch((cause) =>
+        fail(
+          isErr(cause)
+            ? cause
+            : new Error('Unable to apply scene settings', { cause }),
+          owner
+        )
+      )
+    })
   // Wait for the previous runtime to release its native resources before opening
   // a replacement. A result that arrives after cancellation still needs disposal.
   const openAndAttachScene = async (
@@ -221,20 +240,7 @@ export function createKclSession<
       lastInput = Date.now()
       owner.ready.resolve(opened)
       if (opened.presentation === 'geometry-only') return
-      stopSettings = effect(() => {
-        void opened.preferences.camera.value
-        void opened.preferences.appearance.value
-        void enqueue(async () => {
-          if (current(owner)) await opened.applySettings()
-        }).catch((cause) =>
-          fail(
-            isErr(cause)
-              ? cause
-              : new Error('Unable to apply scene settings', { cause }),
-            owner
-          )
-        )
-      })
+      stopSettings = trackSettings(opened, owner)
       await opened.resize(size)
       if (current(owner)) opened.resume()
     } catch (cause) {
@@ -367,10 +373,153 @@ export function createKclSession<
   return {
     state,
     resource,
+    stagedScene,
     element,
     isParked: () => parked,
+    hasNativeHandoff: () => nativeHandoff,
     noteSourceEdit: () => {
       sourceEpoch++
+      discardStagedScene?.()
+    },
+    /**
+     * Mount a native candidate without publishing it to interaction consumers.
+     * The session takes ownership only once its renderer and execution agree.
+     */
+    stageNativeScene: async (
+      request: AbortSignal,
+      eligible: () => boolean,
+      prepare: (
+        size: { width: number; height: number },
+        lifetime: AbortSignal,
+        disconnect: (error: Error) => void
+      ) => Promise<{
+        scene: Resource
+        ready: Promise<true | Error>
+        isReady?: () => boolean
+      }>,
+      adopt: (scene: Resource) => boolean
+    ): Promise<(() => Promise<boolean>) | undefined> => {
+      const previous = attempt
+      const active = resource.peek()
+      const container = element.parentElement
+      const epoch = sourceEpoch
+      if (
+        active?.presentation !== 'local' ||
+        !container ||
+        discardStagedScene ||
+        request.aborted ||
+        !eligible()
+      )
+        return
+      const owner = opening<Resource>()
+      let candidate: Resource | undefined
+      let disconnected: Error | undefined
+      let promoted = false
+      const discard = () => {
+        if (discardStagedScene !== discard) return
+        discardStagedScene = undefined
+        request.removeEventListener('abort', discard)
+        owner.lifetime.abort()
+        stagedScene.value = undefined
+        void candidate?.dispose().catch(reportRejection)
+      }
+      discardStagedScene = discard
+      request.addEventListener('abort', discard, { once: true })
+      const valid = () =>
+        discardStagedScene === discard &&
+        current(previous) &&
+        resource.peek() === active &&
+        sourceEpoch === epoch &&
+        eligible() &&
+        !request.aborted &&
+        !disconnected
+      const size = () => ({
+        width: container.clientWidth,
+        height: container.clientHeight,
+      })
+      try {
+        const prepared = await prepare(
+          size(),
+          owner.lifetime.signal,
+          (error) => {
+            if (promoted) fail(error, owner)
+            else {
+              disconnected = error
+              discard()
+            }
+          }
+        )
+        candidate = prepared.scene
+        const next = candidate
+        if (!valid() || next.presentation !== 'local' || !next.isConnected()) {
+          if (discardStagedScene === discard) discard()
+          else void next.dispose().catch(reportRejection)
+          if (disconnected) throw disconnected
+          return
+        }
+        await next.applySettings()
+        await next.restoreCamera(active.snapshotCamera())
+        if (!valid()) {
+          discard()
+          return
+        }
+        stagedScene.value = next
+        const cancelled = Promise.withResolvers<Error>()
+        const cancelReady = () =>
+          cancelled.resolve(
+            disconnected ?? new Error('Native handoff was cancelled')
+          )
+        owner.lifetime.signal.addEventListener('abort', cancelReady, {
+          once: true,
+        })
+        const ready = await Promise.race([
+          prepared.ready,
+          cancelled.promise,
+        ]).finally(() =>
+          owner.lifetime.signal.removeEventListener('abort', cancelReady)
+        )
+        if (ready !== true) throw ready
+        return async () => {
+          try {
+            if (disconnected) throw disconnected
+            if (!valid() || !next.isConnected()) return false
+            // Use the latest pose. The user could orbit during replay or GLB load.
+            await next.restoreCamera(active.snapshotCamera())
+            if (!valid() || !next.isConnected() || isBusy()) return false
+            if (prepared.isReady?.() === false)
+              throw new Error('The staged native picker is no longer ready')
+            return batch(() => {
+              if (!adopt(next)) return false
+              promoted = true
+              request.removeEventListener('abort', discard)
+              discardStagedScene = undefined
+              stopSettings?.()
+              attempt = owner
+              owner.framed = true
+              owner.ready.resolve(next)
+              previous.lifetime.abort()
+              previous.closed.resolve(
+                new Error('The implicit scene was replaced')
+              )
+              element.appendChild(next.element)
+              forceNative = true
+              nativeHandoff = true
+              resource.value = next
+              stagedScene.value = undefined
+              stopSettings = trackSettings(next, owner)
+              retired = active.dispose().catch(reportRejection)
+              next.resume()
+              return true
+            })
+          } finally {
+            if (!promoted) discard()
+          }
+        }
+      } catch (error) {
+        discard()
+        if (request.aborted) return
+        throw disconnected ?? error
+      }
     },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: (options?: { retryImplicit: boolean }) => {
@@ -378,6 +527,7 @@ export function createKclSession<
       // mode change must allow the next connection to negotiate again.
       if (options?.retryImplicit) {
         forceNative = false
+        nativeHandoff = false
       }
       retryCount = 0
       replaceScene('snapshot')

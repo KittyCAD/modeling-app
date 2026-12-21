@@ -126,7 +126,9 @@ export function GeometryModeItem({
   if (!control || !active) {
     return null
   }
-  const fallback = active === 'brep' && control.preferred.value === 'implicit'
+  const handedOff = active === 'brep' && control.hasNativeHandoff?.()
+  const fallback =
+    active === 'brep' && control.preferred.value === 'implicit' && !handedOff
   const disabled =
     context.viewExecution.state.value.running ||
     context.session.resource.value?.runtime.executing.value ||
@@ -136,16 +138,18 @@ export function GeometryModeItem({
     <select
       aria-label="Geometry execution mode"
       title={
-        fallback
-          ? 'Implicit execution was unavailable. The engine is using B-rep. Choose Implicit to retry.'
-          : 'Switch geometry engine and rerun this file. New files in this tab use your choice.'
+        handedOff
+          ? 'This view is editing the B-rep result from background execution. Choose Implicit to start a new preview.'
+          : fallback
+            ? 'Implicit execution was unavailable. The engine is using B-rep. Choose Implicit to retry.'
+            : 'Switch geometry engine and rerun this file. New files in this tab use your choice.'
       }
       className={
         defaultStatusBarItemClassNames +
         ' bg-transparent cursor-pointer disabled:cursor-default'
       }
       disabled={disabled}
-      value={fallback ? 'fallback' : active}
+      value={handedOff ? 'handoff' : fallback ? 'fallback' : active}
       onChange={(event) => {
         const value = event.currentTarget.value
         if (value === 'implicit' || value === 'brep') {
@@ -153,6 +157,11 @@ export function GeometryModeItem({
         }
       }}
     >
+      {handedOff && (
+        <option disabled value="handoff">
+          B-rep (handoff)
+        </option>
+      )}
       {fallback && (
         <option disabled value="fallback">
           B-rep (fallback)

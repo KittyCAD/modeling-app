@@ -38,6 +38,8 @@ import {
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
+import type { KclSession } from '@src/lib/kcl/modeling/session'
+import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 import { KCLError } from '@src/lang/errors'
 import { isRecord } from '@src/lib/utils'
@@ -104,6 +106,8 @@ export async function openKclScene({
   kclVersion,
   connectionPolicy,
   forceNative = false,
+  devGeometryPort,
+  stageNative,
 }: {
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
@@ -117,6 +121,13 @@ export async function openKclScene({
   onDisconnect: (error: Error) => void
   connectionPolicy?: SceneConnectionPolicy
   forceNative?: boolean
+  devGeometryPort?: number
+  stageNative?: (
+    sources: KclSourceSnapshot,
+    request: AbortSignal,
+    eligible: () => boolean,
+    prepare: Parameters<KclSession['stageNativeScene']>[2]
+  ) => ReturnType<KclSession['stageNativeScene']>
 }): Promise<KclSceneResource | Error> {
   let lease: SceneTransportLease | undefined
   let runtime: KclRuntime | undefined
@@ -167,6 +178,7 @@ export async function openKclScene({
       const manager = new ConnectionManager({
         settingsActor: settings.actor,
         allowImplicitField: isolatedLocalField && !forceNative,
+        devGeometryPort,
       })
       const connection = await connectScene({
         manager,
@@ -296,6 +308,88 @@ export async function openKclScene({
         ) {
           const captured = captureNativeReplay(model, tokenOfField)
           if (!captured || request.aborted) return
+          const current = () => {
+            const latest = captureNativeReplay(model, tokenOfField)
+            return (
+              !disposed &&
+              latest?.sources === captured.sources &&
+              latest?.revision === captured.revision
+            )
+          }
+          const formatError = (error: unknown) => {
+            if (!(error instanceof KCLError)) return error
+            const [start, end, module] = error.sourceRange
+            const file = error.filenames[module]
+            const path =
+              file?.type === 'Local' ? file.value : captured.sources.src
+            return new Error(`${path} [${start}–${end}]: ${error.msg}`, {
+              cause: error,
+            })
+          }
+          if (stageNative) {
+            const promote = await stageNative(
+              captured.sources,
+              AbortSignal.any([request, signal, AbortSignal.timeout(45_000)]),
+              current,
+              async (size, lifetime, onDisconnect) => {
+                const scene = await openKclScene({
+                  wasm,
+                  settings,
+                  preferences,
+                  nativeSettings,
+                  token: 'localhost',
+                  size,
+                  presentation: 'local',
+                  signal: lifetime,
+                  onDisconnect,
+                  kclVersion,
+                  devGeometryPort: replayPort,
+                  forceNative: true,
+                })
+                if (isErr(scene)) throw scene
+                try {
+                  lifetime.throwIfAborted()
+                  await scene.runtime.execute(
+                    captured.sources,
+                    captured.configuration
+                  )
+                  lifetime.throwIfAborted()
+                  const bytes = await exportBackgroundGlb(scene.runtime)
+                  lifetime.throwIfAborted()
+                  if (
+                    !scene.localHost ||
+                    scene.runtime.state.peek().engineSceneGeneration === null
+                  )
+                    throw new Error(
+                      'Native handoff requires a completed local scene'
+                    )
+                  const ready = Promise.withResolvers<true | Error>()
+                  scene.localHost.initialNativeModel = {
+                    bytes,
+                    settle: ready.resolve,
+                  }
+                  return {
+                    scene,
+                    ready: ready.promise,
+                    isReady: () => {
+                      const renderer = scene.sceneInfra?.localRenderer
+                      // Submit the staged viewport with the latest restored
+                      // camera before it replaces the visible field view.
+                      return (
+                        renderer?.isNativeModelReady() === true &&
+                        renderer.readFrame(() => true) === true
+                      )
+                    },
+                  }
+                } catch (error) {
+                  void scene.dispose().catch(console.error)
+                  throw formatError(error)
+                }
+              }
+            )
+            if (promote) return { kind: 'editable' as const, promote }
+            return
+          }
           const disconnected = new AbortController()
           const replaySignal = AbortSignal.any([
             request,
@@ -316,14 +410,6 @@ export async function openKclScene({
             executionConfiguration: captured.configuration,
           })
           if (isErr(detached)) throw detached
-          const current = () => {
-            const latest = captureNativeReplay(model, tokenOfField)
-            return (
-              !disposed &&
-              latest?.sources === captured.sources &&
-              latest?.revision === captured.revision
-            )
-          }
           try {
             replaySignal.throwIfAborted()
             if (!current()) return
@@ -333,36 +419,17 @@ export async function openKclScene({
             )
             replaySignal.throwIfAborted()
             if (!current()) return
-            const files = await detached.runtime.exportModel({
-              type: 'gltf',
-              storage: 'binary',
-              presentation: 'compact',
-              tessellation: { mode: 'visual' },
-              extras: ['geometry_uuids', 'sketches', 'regions'],
-            })
+            const glb = await exportBackgroundGlb(detached.runtime)
             replaySignal.throwIfAborted()
             if (!current()) return
-            const glb = files?.find((file) =>
-              file.name.endsWith('.glb')
-            )?.contents
-            if (!glb?.byteLength)
-              throw new Error('Native replay returned no GLB')
             return {
+              kind: 'visual' as const,
               glb,
               state,
               isCurrent: current,
             }
           } catch (error) {
-            if (error instanceof KCLError) {
-              const [start, end, module] = error.sourceRange
-              const file = error.filenames[module]
-              const path =
-                file?.type === 'Local' ? file.value : captured.sources.src
-              throw new Error(`${path} [${start}–${end}]: ${error.msg}`, {
-                cause: error,
-              })
-            }
-            throw error
+            throw formatError(error)
           } finally {
             await detached.dispose()
           }
@@ -437,6 +504,19 @@ export async function openKclScene({
       ? cause
       : new Error('Unable to open the KCL scene', { cause })
   }
+}
+
+async function exportBackgroundGlb(runtime: KclRuntime) {
+  const files = await runtime.exportModel({
+    type: 'gltf',
+    storage: 'binary',
+    presentation: 'compact',
+    tessellation: { mode: 'visual' },
+    extras: ['geometry_uuids', 'sketches', 'regions'],
+  })
+  const glb = files?.find((file) => file.name.endsWith('.glb'))?.contents
+  if (!glb?.byteLength) throw new Error('Native replay returned no GLB')
+  return glb
 }
 
 export async function captureDetachedKclThumbnail({

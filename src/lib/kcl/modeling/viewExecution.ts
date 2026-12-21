@@ -10,7 +10,10 @@ import type {
 } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  sourceCapture,
+  type KclSourceSnapshot,
+} from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 
 /** Native results and failures belong to one scene; their entity IDs cannot be used by a sibling connection. */
@@ -159,6 +162,24 @@ export function createKclViewExecution(
       controller?.abort()
       retained = published
       state.value = { running: false, result: state.peek().result }
+      return true
+    },
+    /** Publish the same input's result from the session's newly adopted owner. */
+    adoptNativeResult: (sources: KclSourceSnapshot, result: ExecState) => {
+      const latest = executor.result(capability).peek()
+      if (
+        disposed ||
+        state.peek().running ||
+        latest.running ||
+        latest.stale ||
+        state.peek().error ||
+        !published ||
+        published !== retained ||
+        sourceCapture(published.sources) !== sourceCapture(sources) ||
+        !Object.is(completedRevision, readRevision())
+      )
+        return false
+      state.value = { running: false, result }
       return true
     },
     run: (sources: KclSourceSnapshot) => {

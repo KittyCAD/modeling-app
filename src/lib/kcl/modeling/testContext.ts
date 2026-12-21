@@ -66,8 +66,11 @@ export function modelingTestContext(
   const session = {
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
+    stagedScene: signal(undefined),
+    stageNativeScene: vi.fn(),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
     isParked: () => false,
+    hasNativeHandoff: () => false,
     noteSourceEdit: vi.fn(),
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
@@ -107,6 +110,7 @@ export function modelingTestContext(
     viewExecution: {
       state: areaState,
       cancelPending: vi.fn(() => false),
+      adoptNativeResult: vi.fn(() => false),
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),

@@ -14,11 +14,17 @@ export type ImplicitFieldView =
   | { kind: 'failed' }
   | { kind: 'ready'; token: string; field: PackedFieldScene | null }
 
-export interface BackgroundNativePreview {
-  readonly glb: Uint8Array
-  readonly state: ExecState
-  readonly isCurrent: () => boolean
-}
+export type BackgroundNativePreview =
+  | {
+      readonly kind: 'visual'
+      readonly glb: Uint8Array
+      readonly state: ExecState
+      readonly isCurrent: () => boolean
+    }
+  | {
+      readonly kind: 'editable'
+      readonly promote: () => Promise<boolean>
+    }
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
@@ -41,6 +47,11 @@ export interface LocalRendererHost {
     token: string,
     signal: AbortSignal
   ) => Promise<BackgroundNativePreview | undefined>
+  /** One prefetched GLB produced by this host's own native connection. */
+  initialNativeModel?: {
+    readonly bytes: Uint8Array
+    readonly settle: (result: true | Error) => void
+  }
   readonly loadImplicitSelection?: (
     token: string
   ) => Promise<ImplicitSelectionResult | null>

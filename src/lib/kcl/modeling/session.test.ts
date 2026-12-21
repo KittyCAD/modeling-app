@@ -83,6 +83,162 @@ it('retires the field owner and retries the captured input once natively', async
   }
 })
 
+it('keeps the field scene active until a ready native scene is promoted with the latest camera', async () => {
+  const field = scene('local')
+  const native = scene('local')
+  const rendered = Promise.withResolvers<true>()
+  const open = vi.fn<OpenKclScene>().mockResolvedValue(field)
+  const session = createKclSession(open)
+  const request = new AbortController()
+  session.attach(container())
+  try {
+    await session.execute(snapshot, runSignal())
+    const initialCamera = field.snapshotCamera()
+    const latestCamera = {
+      ...initialCamera,
+      pivot_position: { x: 5, y: -9, z: 12 },
+      eye_offset: 175,
+    }
+    const prepare = vi.fn(async (_size: { width: number; height: number }) => ({
+      scene: native,
+      ready: rendered.promise,
+    }))
+    const adopt = vi.fn(() => true)
+    const staged = session.stageNativeScene(
+      request.signal,
+      () => true,
+      prepare,
+      adopt
+    )
+
+    await vi.waitFor(() => expect(session.stagedScene.peek()).toBe(native))
+    expect(prepare.mock.calls[0][0]).toEqual({ width: 200, height: 150 })
+    expect(native.restoreCamera).toHaveBeenCalledExactlyOnceWith(initialCamera)
+    expect(session.resource.peek()).toBe(field)
+    expect(adopt).not.toHaveBeenCalled()
+    expect(field.dispose).not.toHaveBeenCalled()
+    expect(native.resume).not.toHaveBeenCalled()
+
+    rendered.resolve(true)
+    const promote = await staged
+    expect(session.resource.peek()).toBe(field)
+    vi.mocked(field.snapshotCamera).mockReturnValue(latestCamera)
+    expect(await promote?.()).toBe(true)
+    expect(adopt).toHaveBeenCalledExactlyOnceWith(native)
+    expect(native.restoreCamera).toHaveBeenLastCalledWith(latestCamera)
+    expect(session.resource.peek()).toBe(native)
+    expect(session.stagedScene.peek()).toBeUndefined()
+    expect(session.element.contains(native.element)).toBe(true)
+    expect(field.dispose).toHaveBeenCalledOnce()
+    expect(native.resume).toHaveBeenCalledOnce()
+    request.abort()
+    expect(native.dispose).not.toHaveBeenCalled()
+
+    const edited = {
+      ...snapshot,
+      files: new Map([['main.kcl', new Uint8Array([42])]]),
+    }
+    expect(await session.execute(edited, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    expect(open).toHaveBeenCalledOnce()
+    expect(field.runtime.execute).toHaveBeenCalledOnce()
+    expect(native.runtime.execute).toHaveBeenCalledExactlyOnceWith(
+      edited,
+      undefined
+    )
+  } finally {
+    session.dispose()
+  }
+})
+
+it.each(['source edit', 'disconnected candidate'] as const)(
+  'preserves the active field scene when a %s invalidates promotion during camera restoration',
+  async (reason) => {
+    const field = scene('local')
+    const native = scene('local')
+    const restoring = Promise.withResolvers<void>()
+    const restored = Promise.withResolvers<void>()
+    const disconnected = Promise.withResolvers<(error: Error) => void>()
+    const session = createKclSession(async () => field)
+    const adopt = vi.fn(() => true)
+    session.attach(container())
+    try {
+      await session.execute(snapshot, runSignal())
+      const promote = await session.stageNativeScene(
+        runSignal(),
+        () => true,
+        async (_size, _lifetime, onDisconnect) => {
+          disconnected.resolve(onDisconnect)
+          return { scene: native, ready: Promise.resolve(true) }
+        },
+        adopt
+      )
+      vi.mocked(native.restoreCamera).mockImplementationOnce(async () => {
+        restoring.resolve()
+        await restored.promise
+      })
+      if (!promote) throw new Error('Expected a staged promotion')
+      const promoting = promote()
+      await restoring.promise
+
+      if (reason === 'source edit') session.noteSourceEdit()
+      else (await disconnected.promise)(new Error('Background socket closed'))
+      restored.resolve()
+      expect(await promoting).toBe(false)
+      expect(adopt).not.toHaveBeenCalled()
+      expect(session.resource.peek()).toBe(field)
+      expect(session.stagedScene.peek()).toBeUndefined()
+      expect(session.state.peek().type).toBe('ready')
+      expect(native.dispose).toHaveBeenCalledOnce()
+      expect(field.dispose).not.toHaveBeenCalled()
+      expect(native.resume).not.toHaveBeenCalled()
+    } finally {
+      restored.resolve()
+      session.dispose()
+    }
+  }
+)
+
+it('allows a fresh native candidate after the staged renderer fails', async () => {
+  const field = scene('local')
+  const failed = scene('local')
+  const recovered = scene('local')
+  const error = new Error('Could not install native picker')
+  const adopt = vi.fn(() => true)
+  const session = createKclSession(async () => field)
+  session.attach(container())
+  try {
+    await session.execute(snapshot, runSignal())
+    await expect(
+      session.stageNativeScene(
+        runSignal(),
+        () => true,
+        async () => ({ scene: failed, ready: Promise.resolve(error) }),
+        adopt
+      )
+    ).rejects.toBe(error)
+    expect(failed.dispose).toHaveBeenCalledOnce()
+    expect(session.stagedScene.peek()).toBeUndefined()
+    expect(session.resource.peek()).toBe(field)
+    expect(session.state.peek().type).toBe('ready')
+    expect(adopt).not.toHaveBeenCalled()
+
+    const promote = await session.stageNativeScene(
+      runSignal(),
+      () => true,
+      async () => ({ scene: recovered, ready: Promise.resolve(true) }),
+      adopt
+    )
+    expect(await promote?.()).toBe(true)
+    expect(adopt).toHaveBeenCalledExactlyOnceWith(recovered)
+    expect(session.resource.peek()).toBe(recovered)
+    expect(failed.dispose).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
+})
+
 it('waits for a visible size and retains the scene across presentation attachments', async () => {
   const resource = scene()
   const open = vi.fn<OpenKclScene>().mockResolvedValue(resource)
