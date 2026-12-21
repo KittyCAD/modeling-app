@@ -1,4 +1,3 @@
-import { supportsScope } from '@src/lib/workspaces/matching'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
@@ -131,10 +130,11 @@ export function createTabActions(
     },
     selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
       const active = store.selection.peek()
-      if (!active || !supportsScope(active.workspace, 'project')) return
+      const destination = store.projectDestination
+      if (!active || !destination) return
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
-      const href = recentProjectHref(entry, active.workspace.id, true)
+      const href = recentProjectHref(entry, destination, true)
       if (href) await leaveTabs([tab], href)
     },
     newTab: async () => {

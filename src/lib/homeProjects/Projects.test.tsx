@@ -120,14 +120,16 @@ beforeEach(async () => {
       watchConfiguredLibraries: vi.fn(() => () => {}),
       invalidate,
     }),
-    provide(workspaceTabsService, {
-      ...createWorkspaceTabs(),
-      openProject,
-      selectProject,
-      newTab: vi.fn(),
-      closeTab: vi.fn(),
-      closeAll: vi.fn(),
-    }),
+    provide(
+      workspaceTabsService,
+      Object.assign(createWorkspaceTabs(), {
+        openProject,
+        selectProject,
+        newTab: vi.fn(),
+        closeTab: vi.fn(),
+        closeAll: vi.fn(),
+      })
+    ),
     provide(
       homeProjectActionsService,
       withHomeProjectActionStatus({

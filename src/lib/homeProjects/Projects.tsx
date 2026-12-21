@@ -1,5 +1,5 @@
 import { projectRowState } from '@src/lib/homeProjects/projectRowState'
-import { supportsScope } from '@src/lib/workspaces/matching'
+
 import {
   projectDetails,
   editedLabel,
@@ -269,8 +269,7 @@ function ProjectRow({
   }
 
   const tabs = registry.optional(workspaceTabsService)
-  const workspace = tabs?.selection.value?.workspace
-  const canSelect = workspace && supportsScope(workspace, 'project')
+  const canSelect = tabs?.projectDestination
   async function openProject(select = false) {
     if (
       opening ||

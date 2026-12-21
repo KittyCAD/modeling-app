@@ -1,3 +1,7 @@
+import {
+  supportsScope,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
 import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
@@ -147,7 +151,10 @@ export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
   return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
 }
 
-export function createWorkspaceTabs(location?: () => Location | undefined) {
+export function createWorkspaceTabs(
+  location?: () => Location | undefined,
+  definitions?: () => readonly WorkspaceCandidate[]
+) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
@@ -228,6 +235,19 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       items.value = next
     },
     activeId,
+    // Multi-scope layouts keep their identity. A family of distinct presets
+    // can instead supply its own project layout (e.g. Design).
+    get projectDestination() {
+      const active = selection.value?.workspace
+      if (!active) return
+      if (supportsScope(active, 'project')) return active.id
+      if (!active.globalId) return
+      return definitions?.().find(
+        ({ workspace }) =>
+          workspace.globalId === active.globalId &&
+          workspace.defaultScope === 'project'
+      )?.workspace.id
+    },
     get selection(): WorkspaceSelection {
       return selection
     },

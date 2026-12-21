@@ -201,7 +201,8 @@ export default [
         () => projects.current.value?.currentSession.value
       )
       const store = createWorkspaceTabs(
-        () => router.current.value?.location.value
+        () => router.current.value?.location.value,
+        () => definitions.value
       )
       const actions = createTabActions(
         store,

@@ -1,4 +1,3 @@
-import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -17,7 +16,7 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import { type HTMLProps, useRef, useEffect } from 'react'
+import type { HTMLProps } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -41,7 +40,6 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
-  selectLibrary?: (id?: string) => void
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -69,7 +67,6 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
-  selectLibrary,
   library,
   projects,
   query,
@@ -83,7 +80,6 @@ export function ProjectLibraryPreviewRow({
   const libraryRoute = {
     pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
   }
-  const openLibrary = libraryLink(selectLibrary, library.id)
   const previewProjects =
     query.length > 0
       ? projects
@@ -112,7 +108,6 @@ export function ProjectLibraryPreviewRow({
       >
         <Link
           to={libraryRoute}
-          onClick={openLibrary}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
         >
@@ -140,7 +135,6 @@ export function ProjectLibraryPreviewRow({
         </Link>
         <Link
           to={libraryRoute}
-          onClick={openLibrary}
           data-library-count
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
@@ -152,7 +146,6 @@ export function ProjectLibraryPreviewRow({
         />
         <Link
           to={libraryRoute}
-          onClick={openLibrary}
           aria-label={`Open ${library.title} library`}
           className="flex flex-none !no-underline"
         >
@@ -195,7 +188,6 @@ export function ProjectLibraryPreviewRow({
 }
 
 interface ProjectCardListProps {
-  focusProjectId?: string
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
@@ -207,7 +199,6 @@ interface ProjectCardListProps {
 }
 
 export function ProjectCardList({
-  focusProjectId,
   projects,
   projectStatuses,
   projectActions,
@@ -217,20 +208,8 @@ export function ProjectCardList({
   density = 'default',
   className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
-  const list = useRef<HTMLUListElement>(null)
-  const focused = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (!focusProjectId || focused.current === focusProjectId) return
-    const link = list.current?.querySelector<HTMLAnchorElement>(
-      '[data-focus-project] > a'
-    )
-    if (!link) return
-    focused.current = focusProjectId
-    link.focus({ preventScroll: true })
-    link.scrollIntoView({ block: 'center' })
-  }, [focusProjectId, projects])
   return (
-    <ul ref={list} data-project-cards className={className}>
+    <ul data-project-cards className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
@@ -239,7 +218,6 @@ export function ProjectCardList({
           <AppProjectCard
             list
             key={project.id}
-            data-focus-project={project.id === focusProjectId || undefined}
             project={project}
             projectActions={projectActions}
             fileOperations={fileOperations}

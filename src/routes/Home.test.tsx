@@ -82,14 +82,10 @@ function renderHomeHeader({
   )
 }
 
-function renderProjectLibraryPreviewRow(
-  library: ProjectLibrary,
-  selectLibrary?: (id?: string) => void
-) {
+function renderProjectLibraryPreviewRow(library: ProjectLibrary) {
   render(
     <MemoryRouter>
       <ProjectLibraryPreviewRow
-        selectLibrary={selectLibrary}
         library={library}
         projects={[]}
         query=""
@@ -207,17 +203,6 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
-  it('selects a library inside the Area and preserves modified link clicks', () => {
-    const selectLibrary = vi.fn()
-    renderProjectLibraryPreviewRow(cloudLibrary, selectLibrary)
-    const link = screen.getByTestId('project-library-link')
-    expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
-    fireEvent.click(link, { ctrlKey: true })
-    expect(selectLibrary).not.toHaveBeenCalled()
-    fireEvent.click(link)
-    expect(selectLibrary).toHaveBeenCalledWith(cloudLibrary.id)
-  })
-
   it.each([
     { owner: 'organization', organizationId: 'org', icon: 'shared cloud' },
     { owner: 'personal', organizationId: undefined, icon: 'cloud' },
