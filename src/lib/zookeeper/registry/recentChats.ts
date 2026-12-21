@@ -126,7 +126,7 @@ export const recentChatsArea = factory({
       id: 'zookeeper.recent',
       zookeeper: { placement: 'left' },
       scope: 'global',
-      label: 'Recent Chats',
+      label: 'Chats',
       icon: 'chat',
       empty: autoCollapsed,
       badge: computed(() => unread.value.size),

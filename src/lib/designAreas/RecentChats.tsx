@@ -1,7 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ListSearch } from '@src/lib/homeProjects/ListSearch'
 import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
-import { useEffect, useRef, useState } from 'react'
+import ms from 'ms'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
@@ -11,7 +12,11 @@ import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { filterChats, type RecentChat } from '@src/lib/zookeeper/recentChats'
+import {
+  chatsByProject,
+  filterChats,
+  type RecentChat,
+} from '@src/lib/zookeeper/recentChats'
 import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import chatStyles from './RecentChats.module.css'
@@ -34,26 +39,41 @@ function statusColor(status: RecentChat['status'], unread: boolean) {
   return 'text-2'
 }
 
+function UnreadDot() {
+  return (
+    <span
+      role="img"
+      aria-label="Unread"
+      className={`${chatStyles.unreadDot} size-2 shrink-0 rounded-full bg-chat`}
+    />
+  )
+}
+
 function ChatRow({
   row,
   active,
   unread,
+  grouped,
+  now,
   onOpen,
 }: {
   row: RecentChat
   active: boolean
   unread: boolean
+  grouped: boolean
+  now: number
   onOpen: () => void
 }) {
   const { text, attachments } = useComposerDraft(row.key)
   const draft = !row.id || !!text || attachments.length > 0
   const status = statusLabels[row.status]
+  const updated = row.updatedAt > 0 ? new Date(row.updatedAt) : undefined
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
-      className={`m-0 flex w-full items-center gap-2 rounded-md border-none px-2 py-2 text-left text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-3/80 hover:bg-3' : 'bg-transparent hover:bg-2'}`}
+      className={`m-0 flex w-full items-center gap-2 rounded-md border-none text-left text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-3/80 hover:bg-3' : 'bg-transparent hover:bg-2'}`}
     >
       {row.id && (
         <span
@@ -76,30 +96,98 @@ function ChatRow({
           role="img"
           aria-label="Unsent draft"
           title="Unsent draft"
-          className="text-2"
+          className="shrink-0 text-2"
         >
           <CustomIcon name="sketch" className="size-4" />
         </span>
       )}
       <span className="min-w-0 grow">
         <span
-          className={`block truncate text-sm ${unread ? 'font-bold' : 'font-medium'}`}
-          title={row.projectName}
+          className={`block truncate text-sm ${unread ? 'font-bold' : active ? 'font-medium' : 'font-normal'}`}
+          title={row.label}
         >
-          {row.projectName}
-        </span>
-        <span className="block truncate text-xs text-2" title={row.label}>
           {row.label}
         </span>
+        {grouped ? (
+          <span className="sr-only">{row.projectName}</span>
+        ) : (
+          <span
+            className="flex items-center gap-1 text-xs text-2"
+            title={row.projectName}
+          >
+            <CustomIcon
+              name="model"
+              aria-hidden="true"
+              className="size-4 shrink-0"
+            />
+            <span className="truncate">{row.projectName}</span>
+          </span>
+        )}
       </span>
-      {unread && (
-        <span
-          role="img"
-          aria-label="Unread"
-          className={`${chatStyles.unreadDot} size-2 shrink-0 rounded-full bg-chat`}
-        />
+      {updated && (
+        <time
+          className={`${chatStyles.age} shrink-0 text-xs tabular-nums text-2`}
+          dateTime={updated.toISOString()}
+          title={updated.toLocaleString()}
+        >
+          {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
+        </time>
       )}
+      {unread && <UnreadDot />}
     </button>
+  )
+}
+
+function groupCount(count: number, searching: boolean, hasMore: boolean) {
+  if (searching) return `${count} ${count === 1 ? 'match' : 'matches'}`
+  if (hasMore) return `${count} loaded`
+  return `${count} ${count === 1 ? 'chat' : 'chats'}`
+}
+
+function ProjectGroup({
+  name,
+  count,
+  unread,
+  initiallyOpen,
+  children,
+}: {
+  name: string
+  count: string
+  unread: boolean
+  initiallyOpen: boolean
+  children: ReactNode
+}) {
+  const [expanded, setExpanded] = useState(initiallyOpen)
+  return (
+    <li className={chatStyles.project}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="m-0 w-full items-center gap-1 rounded-md border-none bg-transparent text-left text-sm font-medium text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      >
+        <CustomIcon
+          name="caretDown"
+          aria-hidden="true"
+          className={`size-3 shrink-0 text-2 ${expanded ? '' : '-rotate-90'}`}
+        />
+        <CustomIcon
+          name="model"
+          aria-hidden="true"
+          className="size-4 shrink-0 text-2"
+        />
+        <span className="grow truncate" title={name}>
+          {name}
+        </span>
+        <span className="shrink-0 text-xs font-normal text-2">{count}</span>
+        {!expanded && unread && <UnreadDot />}
+      </button>
+      {expanded && (
+        <ul aria-label={name} className="m-0 list-none p-0 pl-5">
+          {children}
+        </ul>
+      )}
+    </li>
   )
 }
 
@@ -148,11 +236,34 @@ export function RecentChats() {
     ? undefined
     : registry.optional(zookeeperHomeService)?.history
   const [query, setQuery] = useState('')
+  const [view, setView] = useState('Recent')
+  const byProject = view === 'By project'
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
   const chats = previewEmpty ? [] : inbox.rows.value
-  const empty =
-    !chats.length && !history?.hasMore.value && !history?.loading.value
+  const hasMore = history?.hasMore.value ?? false
+  const empty = !chats.length && !hasMore && !history?.loading.value
   const rows = filterChats(chats, query)
+  const searching = !!query.trim()
   const unread = inbox.unread.value
+  function renderChat(row: RecentChat) {
+    return (
+      <li key={row.key} className="min-w-0">
+        <ChatRow
+          row={row}
+          active={row.key === activeKey}
+          unread={unread.has(row.key)}
+          grouped={byProject}
+          now={now}
+          onOpen={() => void open(row.project, row.id)}
+        />
+      </li>
+    )
+  }
+
   return (
     <div ref={body} className={`${styles.body} bg-default text-default`}>
       {import.meta.env.DEV && (
@@ -189,39 +300,69 @@ export function RecentChats() {
         </div>
       ) : (
         <div
-          className={`${styles.content} ${styles.compact} ${styles.listArea}`}
+          className={`${styles.content} ${styles.compact} ${styles.listArea} ${chatStyles.list}`}
         >
-          {chats.length > 0 && (
-            <div className={`${styles.heading} ${styles.toolbar}`}>
-              <ListSearch
-                label="Search recent chats"
-                query={query}
-                onChange={setQuery}
-              />
-              <NewChatButton inList onClick={focusPrompt} />
-            </div>
-          )}
-          <ul key={query} className={`${styles.history} overflow-y-auto`}>
-            {rows.map((row) => (
-              <li key={row.key} className="min-w-0">
-                <ChatRow
-                  row={row}
-                  active={row.key === activeKey}
-                  unread={unread.has(row.key)}
-                  onOpen={() => {
-                    void open(row.project, row.id)
-                  }}
-                />
-              </li>
-            ))}
-            {!rows.length && (chats.length > 0 || !history?.hasMore.value) && (
+          <div>
+            {chats.length > 0 && (
+              <>
+                <div className={`${styles.heading} ${styles.toolbar}`}>
+                  <ListSearch
+                    label="Search chats"
+                    placeholder="Search chats…"
+                    query={query}
+                    onChange={setQuery}
+                  />
+                  <NewChatButton inList onClick={focusPrompt} />
+                </div>
+                <div
+                  role="group"
+                  aria-label="Chat view"
+                  className="mt-1 flex gap-3 border-0 border-b border-solid b-4/50"
+                >
+                  {['Recent', 'By project'].map((label) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={label === view}
+                      onClick={() => setView(label)}
+                      className={chatStyles.view}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+          <ul
+            key={view + query}
+            className={`${styles.history} overflow-y-auto`}
+          >
+            {byProject
+              ? Array.from(chatsByProject(rows), ([key, group], index) => (
+                  <ProjectGroup
+                    key={key}
+                    name={group[0].projectName}
+                    count={groupCount(group.length, searching, hasMore)}
+                    unread={group.some((row) => unread.has(row.key))}
+                    initiallyOpen={
+                      searching ||
+                      index < 2 ||
+                      group.some((row) => row.key === activeKey)
+                    }
+                  >
+                    {group.map(renderChat)}
+                  </ProjectGroup>
+                ))
+              : rows.map(renderChat)}
+            {!rows.length && (chats.length > 0 || !hasMore) && (
               <li>
                 <p role="status" className="p-2 text-xs text-2">
                   {chats.length ? 'No matching chats' : 'Loading…'}
                 </p>
               </li>
             )}
-            {(!chats.length || !query.trim()) && history?.hasMore.value && (
+            {(!chats.length || !searching) && history && hasMore && (
               <li>
                 <button
                   type="button"

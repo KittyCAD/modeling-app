@@ -342,7 +342,7 @@ test(
     await expect(page.getByLabel('Project locked')).toBeVisible()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    // With Recent Chats collapsed, the project Area is 240 x 220.
+    // With Chats collapsed, the project Area is 240 x 220.
     await page.setViewportSize({ width: 1020, height: 340 })
     await expect(page.getByRole('button', { name: 'Zoodle' })).toBeInViewport({
       ratio: 1,
@@ -355,7 +355,7 @@ test(
     const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
     await expect(queue).toBeEnabled()
     await prompt.fill('Round the edges.')
-    // Recent Chats opens above the composer, leaving 196 x 280 and 196 x 215.
+    // Chats opens above the composer, leaving 196 x 280 and 196 x 215.
     for (const height of [495, 400]) {
       await page.setViewportSize({ width: 840, height })
       await expect(queue).toBeInViewport({ ratio: 1 })
@@ -434,7 +434,7 @@ test(
     const send = page.getByRole('button', { name: 'Send', exact: true })
     const title = page.getByTestId('cmd-bar-arg-value')
     await expect(
-      page.getByRole('region', { name: 'Recent Chats' })
+      page.getByRole('region', { name: 'Chats', exact: true })
     ).toHaveCount(0)
     await prompt.fill('Design a bracket with two holes')
     await send.click()
@@ -501,7 +501,7 @@ test(
 )
 
 test(
-  'Recent Chats focuses the current project prompt and preserves the draft',
+  'The Chats Area focuses the current project prompt and preserves the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -510,28 +510,28 @@ test(
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveValue('Cloud memory model')
     await prompt.fill('Make a bracket')
-    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
-    const newChat = recent.getByRole('button', {
+    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const newChat = chats.getByRole('button', {
       name: 'New chat in this workspace',
     })
     await expect(newChat.locator('svg')).toBeVisible()
-    const draft = recent.getByRole('button', {
-      name: /Cloud memory model.*Make a bracket/,
+    const draft = chats.getByRole('button', {
+      name: /Make a bracket.*Cloud memory model/,
     })
     await expect(draft).toBeVisible()
-    const search = await recent.getByRole('searchbox').boundingBox()
+    const search = await chats.getByRole('searchbox').boundingBox()
     const action = await newChat.boundingBox()
     const firstChat = await draft.boundingBox()
     if (!search || !action || !firstChat)
-      throw new Error('Expected Recent Chats')
+      throw new Error('Expected the Chats Area')
     expect(action.y + action.height / 2).toBeCloseTo(
       search.y + search.height / 2,
       0
     )
     expect(action.x).toBeGreaterThanOrEqual(search.x + search.width)
     expect(action.y + action.height).toBeLessThanOrEqual(firstChat.y)
-    const filter = recent.getByRole('searchbox')
+    const filter = chats.getByRole('searchbox')
     await filter.fill('no matching entry')
     await expect(draft).toHaveCount(0)
     await filter.fill('BRACKET')
@@ -896,20 +896,14 @@ test(
     expect(await prompt.boundingBox()).toEqual(before)
 
     // Keep the first draft still while typing. Once we switch projects,
-    // the draft must be reachable from Recent Chats.
-    await expect(
-      page.getByRole('region', { name: 'Recent Chats' })
-    ).toHaveCount(0)
+    // the draft must be reachable from Chats.
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    await expect(chats).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
-    await expect(
-      page.getByRole('searchbox', { name: 'Search recent chats' })
-    ).toBeVisible()
-    await expect(page.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
-    await page
-      .getByRole('region', { name: 'Recent Chats' })
-      .getByText('ne', { exact: true })
-      .click()
+    await expect(chats.getByRole('searchbox')).toBeVisible()
+    await expect(chats.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
+    await chats.getByText('ne', { exact: true }).click()
     await expect(prompt).toHaveValue('ne')
   }
 )
@@ -922,7 +916,7 @@ test(
     // Keep more space above the prompt even when it shrinks to one line.
     await page.setViewportSize({ width: 1280, height: 380 })
     await expect(
-      page.getByRole('region', { name: 'Recent Chats' })
+      page.getByRole('region', { name: 'Chats', exact: true })
     ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
@@ -967,7 +961,7 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 800 })
     await expect(
-      page.getByRole('region', { name: 'Recent Chats' })
+      page.getByRole('region', { name: 'Chats', exact: true })
     ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })

@@ -74,6 +74,18 @@ export function filterChats(rows: readonly RecentChat[], search: string) {
   )
 }
 
+export function chatsByProject(rows: readonly RecentChat[]) {
+  const groups = new Map<string, RecentChat[]>()
+  for (const row of rows) {
+    const path = row.project ? conversationProjectPath(row.project) : undefined
+    const key = firstPromptKey(path)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return groups
+}
+
 // Historical responses are a baseline, including replays that resolve an unknown status.
 export function trackUnread() {
   let previous = new Map<string, RecentChat>()

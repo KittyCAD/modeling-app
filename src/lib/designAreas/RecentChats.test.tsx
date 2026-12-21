@@ -113,6 +113,58 @@ it('keeps questions accented and tones down finished chats once read', () => {
   )
 })
 
+it('keeps unread chats discoverable in collapsed projects and in search', () => {
+  const project = { localProjectPath: '/Gear' }
+  const entries = ['Adjust teeth', 'Check clearance'].map((label) => ({
+    key: label,
+    id: label,
+    label,
+    project,
+    projectName: 'Gear',
+    status: 'complete',
+  }))
+  rows.value = entries
+  unread.value = new Set(['Check clearance'])
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  const group = screen.getByRole('button', { name: 'Gear 2 loaded' })
+  fireEvent.click(group)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  expect(group).toHaveAccessibleName('Gear 2 loaded Unread')
+  expect(screen.queryByText('Check clearance')).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'clearance' },
+  })
+  expect(screen.getByRole('button', { name: 'Gear 1 match' })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
+  expect(
+    screen.getByRole('button', { name: /Check clearance Gear .*Unread/ })
+  ).toBeVisible()
+  expect(screen.queryByText('Adjust teeth')).toBeNull()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('keeps the view and search local to each Chats Area', () => {
+  render(
+    <>
+      <RecentChats />
+      <RecentChats />
+    </>
+  )
+  fireEvent.click(screen.getAllByRole('button', { name: 'By project' })[0])
+  expect(
+    screen.getAllByRole('button', { name: 'Recent', pressed: true })
+  ).toHaveLength(1)
+  fireEvent.change(screen.getAllByRole('searchbox')[0], {
+    target: { value: 'missing' },
+  })
+  expect(screen.getByText('No matching chats')).toBeVisible()
+  expect(screen.getByText('Adjust teeth')).toBeVisible()
+  expect(screen.getByText('Load older chats')).toBeVisible()
+})
+
 it('previews an empty inbox in just one Area and restores its chats', () => {
   render(
     <>
@@ -237,7 +289,7 @@ it.each(['visible', 'collapsed', 'missing'])(
           {
             scope: 'global',
             id: 'zookeeper.recent',
-            label: 'Recent Chats',
+            label: 'Chats',
             icon: 'chat',
             Component: RecentChats,
           },

@@ -464,7 +464,7 @@ test(
 )
 
 test(
-  'switching between completed chats in Recent Chats shows the latest reply',
+  'switching between completed chats in both Chats views shows the latest reply',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context)
@@ -509,7 +509,7 @@ test(
     await page.goto(`/project/${project.id}`)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
     const lastLine = transcript.getByText('Checks complete.')
     async function ask(question: string) {
       await prompt.fill(question)
@@ -522,8 +522,8 @@ test(
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
-    const bracket = recent.getByRole('button', { name: /Check the bracket/ })
-    const plate = recent.getByRole('button', { name: /Check the base plate/ })
+    const bracket = chats.getByRole('button', { name: /Check the bracket/ })
+    const plate = chats.getByRole('button', { name: /Check the base plate/ })
     async function checkSelection(selected: Locator, inactive: Locator) {
       await page.mouse.move(0, 0)
       const transparent = 'rgba(0, 0, 0, 0)'
@@ -537,11 +537,19 @@ test(
         )
       ).toBe('none')
     }
+    await expect(
+      chats.getByRole('button', { name: 'Recent', pressed: true })
+    ).toBeVisible()
     await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
     await expect(lastLine).toBeInViewport()
     await checkSelection(bracket, plate)
 
+    await chats.getByRole('button', { name: 'By project' }).click()
+    await expect(
+      chats.getByRole('button', { name: project.title, expanded: true })
+    ).toBeVisible()
+    await expect(bracket).toHaveAttribute('aria-current', 'true')
     await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
     await plate.click()
     await expect(transcript).toContainText('Check the base plate')

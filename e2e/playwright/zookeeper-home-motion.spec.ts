@@ -35,7 +35,7 @@ test(
     await page.goto('/home')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const welcome = page.getByTestId('ml-ephant-conversation-welcome')
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
     const newChat = page.getByRole('button', { name: 'New chat', exact: true })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
     const tools = page
@@ -147,7 +147,7 @@ test(
       down: false,
       welcomeFades: true,
     })
-    const chat = recent.getByRole('button', { name: /Check the bracket/ })
+    const chat = chats.getByRole('button', { name: /Check the bracket/ })
     const reopen = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')

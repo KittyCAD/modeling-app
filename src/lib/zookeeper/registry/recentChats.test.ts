@@ -61,7 +61,8 @@ it('tracks completion and read state while no chat list is mounted and releases 
   ])
   const contribution = registry
     .get(workspaceAreasFacet)
-    .find((a) => a.label === 'Recent Chats')
+    .find((a) => a.id === 'zookeeper.recent')
+  expect(contribution?.label).toBe('Chats')
   if (contribution?.scope !== 'global')
     throw new Error('Expected a global chat list')
   expect(contribution.empty?.value).toBe(false)

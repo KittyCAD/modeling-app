@@ -12,7 +12,7 @@ On Home, keep a new project focused on the conversation. Open Modeling when ther
 
 Inspect the layout before changing it. Use Area placement hints and available space. Prefer side-by-side views on wide screens and a focused view on small screens. Keep unrelated Areas in place. If space is tight, choose a layout within the user's permissions or ask which view to prioritize.
 
-When switching Workspaces, keep Recent Chats on the left and stack the Zookeeper Area (Composer) directly below it in the same column. Reuse existing Areas in the destination Workspace and respect the user's custom placements.
+When switching Workspaces, keep Chats on the left and stack the Zookeeper Area (Composer) directly below it in the same column. Reuse existing Areas in the destination Workspace and respect the user's custom placements.
 
 You can reopen a closed Area. Leave manually collapsed Areas collapsed and respect Undo for the rest of this conversation until the user asks otherwise or reverses that action. Avoid unnecessary layout changes.
 

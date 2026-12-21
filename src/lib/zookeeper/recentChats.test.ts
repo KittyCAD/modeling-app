@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   chatRows,
+  chatsByProject,
   trackUnread,
   filterChats,
 } from '@src/lib/zookeeper/recentChats'
@@ -63,6 +64,24 @@ it('combines duplicate conversations and first prompts across projects in activi
     'Frame',
   ])
   expect(filterChats(rows, 'clips')).toHaveLength(0)
+})
+
+it('keeps activity order, separate projects with the same name and untargeted drafts', () => {
+  const secondKit = { ...kit, id: 'other', localProjectPath: '/other/Kit' }
+  const rows = chatRows(
+    [kit, secondKit],
+    (p) =>
+      p === kit ? [chat('Hub', 12), chat('Wheel', 3)] : [chat('Bolt', 15)],
+    [
+      { projectPath: '/Kit', text: 'Pedals', updatedAt: 16 },
+      { text: 'New design', updatedAt: 8 },
+    ]
+  )
+  expect(
+    [...chatsByProject(rows).values()].map((group) =>
+      group.map((row) => row.label)
+    )
+  ).toEqual([['Pedals', 'Hub', 'Wheel'], ['Bolt'], ['New design']])
 })
 
 it('only counts new background outcomes once per conversation and clears on open', () => {

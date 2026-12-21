@@ -104,7 +104,7 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 ## Start a chat on Home
 
-Home places Recent Chats and Zookeeper above Design, Manufacturing and
+Home places Chats and Zookeeper above Design, Manufacturing and
 Interface. The first time the empty composer opens, the Zoo logo draws in
 before the Zookeeper welcome appears. Focus the prompt to skip the intro.
 **Reduce motion** skips it automatically.
@@ -166,7 +166,12 @@ projects with text in the composer moves that draft and replaces the destination
 draft. With an empty composer, the picker restores the destination draft.
 After the first send, unsent replies stay with their conversation.
 
-## Recent Chats
+## Chats
+
+**Recent** lists conversations by latest activity, with the project below each
+prompt. Choose **By project** to see a project's conversations together.
+Expand or collapse a project by selecting its name. Counts reflect loaded
+chats or, during a search, matching chats.
 
 Choose **New chat in this workspace** beside search to keep working in this tab.
 It starts a fresh chat in the current project and focuses the prompt, expanding
@@ -174,13 +179,13 @@ Zookeeper if needed. Unsent replies stay with their original conversations.
 If there is no Zookeeper Area, Workspace adds one. Use Workspace Undo to reverse either layout change.
 When the list is empty, **New Chat** opens Home with its tools collapsed.
 
-Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded
+Move **Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
 On Home, opening a chat switches the preview in place. In Modeling it focuses
 an existing tab for the project or opens a new one, leaving the previous tab
 open. Background agents keep working.
 
-Recent Chats starts open on the Home dashboard. In a project preview or
+Chats starts open on the Home dashboard. In a project preview or
 Modeling, it starts collapsed when empty. After a manual collapse, a badge
 counts chats with unread responses, questions, or errors. A chat stays unread
 while Zookeeper is hidden. Showing the chat clears its dot and bold title.
@@ -261,7 +266,7 @@ may be stored with the conversation. Keep secrets out of your instructions.
 
 The full 5,000 characters are available for your message. Zookeeper calls
 `workspaces.inspect` to get the current layout, active tools and available
-Area actions. The composer, conversation replay and Recent Chats show your
+Area actions. The composer, conversation replay and Chats show your
 original prompt.
 
 ## Control Zookeeper's actions

@@ -90,7 +90,7 @@ async function mockSavedCloudChat(
 }
 
 test(
-  'Recent Chats shows another project’s saved chat when opening a project URL and after reload',
+  'The Chats Area shows another project’s saved chat when opening a project URL and after reload',
   { tag: ['@web', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     await mockSavedCloudChat(context, page, testInfo)
@@ -104,8 +104,8 @@ test(
       ).toBeVisible({ timeout: 45_000 })
       await expect(
         page
-          .getByRole('region', { name: 'Recent Chats' })
-          .getByRole('button', { name: /Gear rack.*Add relief holes/ })
+          .getByRole('region', { name: 'Chats', exact: true })
+          .getByRole('button', { name: /Add relief holes.*Gear rack/ })
       ).toBeVisible({ timeout: 15_000 })
       const cards = page
         .getByRole('region', { name: 'Libraries', exact: true })
