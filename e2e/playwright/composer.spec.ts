@@ -640,6 +640,7 @@ test(
     expect(icon.y + icon.height).toBeLessThan(box.y)
     await prompt.fill('Unsent reply')
     const url = page.url()
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await page
       .getByRole('button', { name: 'New chat in this workspace' })
       .click()
