@@ -635,16 +635,6 @@ code,
   display: inline-block;
 }
 
-.zk-chat-edge::before {
-  content: "";
-  @apply pointer-events-none absolute inset-y-3 w-0.5 rounded-full;
-  background-color: color-mix(
-    in srgb,
-    var(--chat-activity) 67%,
-    oklch(var(--_foreground-default))
-  );
-}
-
 @keyframes zk-activity-pulse {
   50% {
     opacity: 0;

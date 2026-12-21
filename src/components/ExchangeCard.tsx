@@ -218,7 +218,7 @@ export const ChatBubble = (props: {
   const surface = props.plain
     ? ''
     : props.side === 'right'
-      ? 'zk-chat-edge relative before:right-1 rounded-xl bg-3/60 pl-3.5 pr-[1.125rem]'
+      ? 'rounded-[0.625rem] bg-3/60 px-3'
       : 'rounded-t-md rounded-br-md bg-2 px-4'
   const width = props.side === 'right' ? 'max-w-[min(85%,30rem)]' : 'max-w-full'
   const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 ${width} select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
@@ -257,7 +257,7 @@ export const RequestCard = (props: RequestCardProps) => {
       <ChatBubble
         side={'right'}
         dataTestId="ml-request-chat-bubble"
-        className="py-2.5 leading-5"
+        className="py-1.5 leading-5"
       >
         {props.content}
       </ChatBubble>
@@ -619,11 +619,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
                   <span>{latestWarning}</span>
                 </span>
               )}
-              <span className="flex items-center justify-between gap-2 [&:not(:first-child)]:mt-2">
+              <span
+                className={`flex items-center gap-2 [&:not(:first-child)]:mt-2 ${compactActivity ? 'justify-start' : 'justify-between'}`}
+              >
                 <span>{durationText}</span>
-                {compactActivity && (
-                  <span aria-hidden="true" className="grow border-t b-4" />
-                )}
+                {compactActivity && <span aria-hidden="true">·</span>}
                 <span
                   className={
                     compactActivity
@@ -733,10 +733,12 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
 
   return (
     <div
-      className={`flex min-w-0 flex-col py-2 text-sm ${compactActivity ? 'gap-3' : 'gap-6'}`}
+      className={`flex min-w-0 flex-col py-2 text-sm ${compactActivity ? 'gap-2' : 'gap-6'}`}
     >
       <div data-zookeeper-request className="flex min-w-0 flex-col gap-2">
-        <div className="py-1 text-center text-xs text-2">
+        <div
+          className={`text-xs text-2 ${userRequest ? 'text-right' : 'py-1 text-center'}`}
+        >
           {ms(Date.now() - startedAt.getTime(), { long: true })} ago
         </div>
         {userRequest && (
