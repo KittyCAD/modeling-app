@@ -1,4 +1,3 @@
-import { effect } from '@preact/signals-core'
 import { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
 import { addConversationReplayCandidates } from '@src/lib/zookeeper/registry/projectConversations'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -89,43 +88,36 @@ it('does not add a page from a previous account after switching accounts', async
   expect(catalog.hasMore.value).toBe(false)
 })
 
-it('finds the Home replay candidate when an older thread was updated more recently', async () => {
+it('prioritizes an older chat with a newer update once its page is loaded', async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(page('newer chat', 'page-2'))
-    .mockResolvedValueOnce(page('another project', 'page-3'))
     .mockResolvedValueOnce(
-      page('reopened chat', 'page-4', '2026-12-02T00:00:00Z')
+      page('reopened chat', 'page-3', '2026-12-02T00:00:00Z')
     )
   vi.stubGlobal('fetch', fetch)
   const catalog = createConversationCatalog()
-  const savedIds = ['reopened chat', 'newer chat']
+  const latest = () => {
+    const candidates = new Map<string, number>()
+    addConversationReplayCandidates(
+      candidates,
+      {
+        path: '/projects/bracket',
+        savedIds: ['reopened chat', 'newer chat'],
+        catalog: catalog.entries.peek(),
+        preparingPrompts: new Map(),
+      },
+      1,
+      false
+    )
+    return [...candidates.keys()]
+  }
 
   await catalog.load('token')
+  expect(latest()).toEqual(['newer chat'])
   expect(fetch).toHaveBeenCalledTimes(1)
-
-  const stop = effect(() => {
-    void catalog.loadMoreFor(savedIds)
-  })
-  try {
-    await vi.waitFor(() => {
-      const candidates = new Map<string, number>()
-      addConversationReplayCandidates(
-        candidates,
-        {
-          path: '/projects/bracket',
-          savedIds,
-          catalog: catalog.entries.peek(),
-          preparingPrompts: new Map(),
-        },
-        1,
-        true
-      )
-      expect([...candidates.keys()]).toEqual(['reopened chat'])
-    })
-    expect(fetch).toHaveBeenCalledTimes(3)
-    expect(catalog.hasMore.value).toBe(true)
-  } finally {
-    stop()
-  }
+  await catalog.loadMore()
+  expect(latest()).toEqual(['reopened chat'])
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(catalog.hasMore.value).toBe(true)
 })

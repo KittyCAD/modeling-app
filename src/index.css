@@ -56,6 +56,7 @@ select {
 }
 
 .dark select {
+  color-scheme: dark;
   @apply bg-chalkboard-90;
 }
 
@@ -98,6 +99,11 @@ textarea,
 .scrollbar-hide::-webkit-scrollbar-track,
 .scrollbar-hide::-webkit-scrollbar-thumb {
   display: none !important;
+}
+
+button,
+a.action-button {
+  @apply select-none;
 }
 
 button {
@@ -448,6 +454,14 @@ code,
     }
   }
 
+  .dark .workspaceDropdown .menuButton {
+    @apply bg-transparent ui-active:bg-3;
+  }
+
+  .dark .workspaceDropdown .action-button:not(:disabled) {
+    @apply bg-transparent hover:bg-3 focus-visible:bg-3;
+  }
+
   .headerItem {
     @apply h-7 flex items-center justify-center gap-1.5 px-1.5 py-0 m-0 border border-transparent rounded-sm;
     @apply bg-transparent text-xs whitespace-nowrap text-chalkboard-90 dark:text-chalkboard-40;
@@ -566,11 +580,13 @@ code,
 }
 
 .animate-shimmer {
-  animation-duration: 1s;
-  animation-iteration-count: infinite;
-  animation-name: loading-shimmer;
-  mask: linear-gradient(90deg, #000 30%, #0001, #000 70%) right / 350% 100%;
   display: inline-block;
+}
+
+@keyframes zk-activity-pulse {
+  50% {
+    opacity: 0;
+  }
 }
 
 @property --zk-activity-border-angle {
@@ -583,18 +599,24 @@ code,
   position: relative;
 }
 
-.zk-activity-card-running::before {
+.zk-activity-card-running::before,
+:root[data-chat-color-scheme="blue"] .zk-activity-card-running::after {
   content: "";
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1px;
-  background: conic-gradient(
+  pointer-events: none;
+  --activity-trail: conic-gradient(
     from var(--zk-activity-border-angle),
     transparent 0deg 300deg,
-    #34d399 330deg,
+    var(--chat-activity) 330deg,
     transparent 360deg
   );
+}
+
+.zk-activity-card-running::before {
+  padding: 1px;
+  background: var(--activity-trail);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -603,19 +625,37 @@ code,
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  pointer-events: none;
-  animation: zk-activity-border-chase 3s linear infinite;
+}
+
+.zk-activity-card-running::after {
+  mask:
+    var(--activity-trail) center / calc(100% + 16px) calc(100% + 16px) no-repeat
+    no-clip;
+  box-shadow:
+    0 0 6px var(--chat-activity),
+    inset 0 0 5px var(--chat-activity);
+  opacity: 0.42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .animate-shimmer {
+    animation: loading-shimmer 1s infinite;
+    mask: linear-gradient(90deg, #000 30%, #0001, #000 70%) right / 350% 100%;
+  }
+
+  :root:not([data-reduce-motion]) .zk-activity-pulse {
+    animation: zk-activity-pulse 1.6s ease-in-out infinite;
+  }
+
+  :root:not([data-reduce-motion]) .zk-activity-card-running::before,
+  :root:not([data-reduce-motion]) .zk-activity-card-running::after {
+    animation: zk-activity-border-chase 3s linear infinite;
+  }
 }
 
 @keyframes zk-activity-border-chase {
   to {
     --zk-activity-border-angle: 360deg;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .zk-activity-card-running::before {
-    animation: none;
   }
 }
 
@@ -641,6 +681,7 @@ code,
 }
 
 .bg-img-mel {
-  background-image: url("/mleyphun.jpg");
+  @apply bg-chat;
+  background-image: url("/mleyphun.png");
   background-size: cover;
 }

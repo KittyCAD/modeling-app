@@ -10,6 +10,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { homeTools, homePreview } from '@src/lib/workspaces/presets'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
@@ -70,7 +71,6 @@ export function ProjectZookeeperConnection({
       ? request
       : undefined
   const document = chat?.document
-  const composerOrigin = chat?.composerOrigin
   const commands = inputs.projectClientCommands?.value
   const connections = inputs.connections.value
   const projects = inputs.projects.value
@@ -241,12 +241,14 @@ export function ProjectZookeeperConnection({
         homePrompts?.fail(selection)
         return
       }
-      if (composerOrigin && initial === null)
-        composerOrigin.current = selection?.composerTop
       output.value = controller
+      const tabs = registry.optional(workspaceTabsService)
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
+        const layout = tabs?.selection.value?.arrangement
+        if (layout?.definition.id === homePreview.id && !layout.arranging.value)
+          layout.collapseTemporarily(started ? homeTools : undefined)
         const id = started ? controller.currentConversationId.value : undefined
         homePrompts.setActiveKey(conversationKey(path, id))
       })
@@ -269,7 +271,6 @@ export function ProjectZookeeperConnection({
   }, [
     registry,
     homePrompts,
-    composerOrigin,
     selection,
     auth,
     billing,
@@ -362,7 +363,6 @@ export function ProjectZookeeperPane({
             ) : undefined,
         }}
         renderFrame={autoFocus ? (_menu, content) => content : undefined}
-        userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
         onMlCopilotModeChange={(mode) => {
           if (preview && sessions) return sessions.setReasoning(mode)

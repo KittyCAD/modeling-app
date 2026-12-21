@@ -1,10 +1,7 @@
-import { Libraries, useLibrarySelection } from '@src/lib/home/Libraries'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
-import { ActionButton } from '@src/components/ActionButton'
-import { Announcements } from '@src/components/Announcements'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
@@ -20,15 +17,11 @@ import { BillingTransition } from '@src/lib/billing'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import {
@@ -38,17 +31,9 @@ import {
 } from '@src/lib/statusBar/registry/contract'
 import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import {
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
-  useNavigate,
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useParams).
-  useParams,
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useSearchParams).
-  useSearchParams,
-} from 'react-router-dom'
-
-// This route only opens in the desktop context for now,
-// as defined in Router.tsx, so we can use the desktop APIs and types.
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
+import { useNavigate } from 'react-router-dom'
+import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 const Home = () => {
   useSignals()
   const app = useApp()
@@ -68,26 +53,16 @@ const Home = () => {
   const navigate = useNavigate()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
-  const userId = auth.useUser()?.id
-  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
-  const [searchParams, setSearchParams] = useSearchParams()
   const session = registry.required(projectSession)
-  const { libraryId } = useParams()
-  const selection = useLibrarySelection(libraryId)
   const {
-    projectLibraries,
     selectedProjectLibrary,
-    canCreateInLibrary,
     openCreateProjectCommand,
-  } = selection
+    openImportProjectCommand,
+  } = useHomeLibraries()
   const selectedProjectLibraryId = selectedProjectLibrary?.id
   const home = useMemo(() => homeWorkspaceFor(registry), [registry])
   const tabs = home.tabs.value
   const workspaceSelection = tabs?.selection.value
-  const { query, setQuery } = home
-  const sort = searchParams.get('sort_by') ?? 'modified:desc'
-  const sidebarButtonClasses =
-    'flex items-center p-2 gap-2 leading-tight border-transparent dark:border-transparent enabled:dark:border-transparent enabled:hover:border-primary/50 enabled:dark:hover:border-inherit active:border-primary dark:bg-transparent hover:bg-transparent'
   useEffect(() => {
     session.setCurrentProjectLibraryId(selectedProjectLibraryId)
     return () => {
@@ -197,14 +172,6 @@ const Home = () => {
       })
     }
   }
-  const openImportProjectCommand = () =>
-    selectCommand(commands, {
-      ...IMPORT_PROJECT_COMMAND,
-      argDefaultValues:
-        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
-          ? { libraryId: selectedProjectLibrary.id }
-          : undefined,
-    })
   useMenuListener(cb)
 
   useEffect(() => {
@@ -222,142 +189,7 @@ const Home = () => {
       <HomeWorkspace
         controller={home}
         header={<HomeAppHeader registry={registry} />}
-        welcome={
-          <aside
-            data-testid="home-sidebar"
-            className="flex min-h-full flex-col justify-between gap-6"
-          >
-            <ul className="flex flex-col">
-              <li className="contents">
-                <ActionButton
-                  Element="button"
-                  onClick={openCreateProjectCommand}
-                  className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'plus',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
-                  data-testid="home-new-file"
-                >
-                  Create project
-                </ActionButton>
-              </li>
-              {projectLibraries.some(canCreateInLibrary) && (
-                <li className="contents">
-                  <ActionButton
-                    Element="button"
-                    tabIndex={0}
-                    onClick={openImportProjectCommand}
-                    className={sidebarButtonClasses}
-                    iconStart={{
-                      icon: 'importFolder',
-                      bgClassName: '!bg-transparent rounded-sm',
-                    }}
-                  >
-                    Import project
-                  </ActionButton>
-                </li>
-              )}
-              <li className="contents">
-                <ActionButton
-                  Element="button"
-                  onClick={() =>
-                    selectCommand(commands, {
-                      groupId: 'application',
-                      name: 'create-a-sample',
-                      argDefaultValues: {
-                        source: 'kcl-samples',
-                        ...(selectedProjectLibrary
-                          ? {
-                              libraryId: selectedProjectLibrary.id,
-                            }
-                          : {}),
-                      },
-                    })
-                  }
-                  className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'importFile',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
-                  data-testid="home-create-from-sample"
-                >
-                  Create from a sample
-                </ActionButton>
-              </li>
-            </ul>
-            <ul className="flex flex-col">
-              <li className="contents">
-                <Announcements
-                  token={apiToken}
-                  suspendShortcuts={keymap?.suspendListening}
-                  popupUserId={
-                    location.pathname === PATHS.HOME &&
-                    !query &&
-                    commands.actor.getSnapshot().matches('Closed')
-                      ? userId
-                      : undefined
-                  }
-                />
-              </li>
-              {homeSidebarItems
-                .filter((item) => item.isVisible?.() ?? true)
-                .map(({ id, Component }) => (
-                  <li key={id} className="contents">
-                    <Component className={sidebarButtonClasses} />
-                  </li>
-                ))}
-              <li className="contents">
-                <ActionButton
-                  Element="externalLink"
-                  to={withSiteBaseURL('/account')}
-                  onClick={openExternalBrowserIfDesktop(
-                    withSiteBaseURL('/account')
-                  )}
-                  className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'person',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
-                  data-testid="home-account"
-                >
-                  View your account
-                </ActionButton>
-              </li>
-              <li className="contents">
-                <ActionButton
-                  Element="externalLink"
-                  to={withSiteBaseURL('/blog')}
-                  onClick={openExternalBrowserIfDesktop(
-                    withSiteBaseURL('/blog')
-                  )}
-                  className={sidebarButtonClasses}
-                  iconStart={{
-                    icon: 'glasses',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
-                  data-testid="home-blog"
-                >
-                  Read the Zoo blog
-                </ActionButton>
-              </li>
-            </ul>
-          </aside>
-        }
-      >
-        <Libraries
-          selection={selection}
-          sort={sort}
-          query={query}
-          setQuery={setQuery}
-          setSearchParams={(params) => {
-            const next = new URLSearchParams(searchParams)
-            for (const [key, value] of Object.entries(params))
-              next.set(key, value)
-            setSearchParams(next)
-          }}
-        />
-      </HomeWorkspace>
+      />
       <StatusBar
         workspace={
           workspaceSelection?.arrangement

@@ -3,7 +3,10 @@ import { render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Registry, provide, slot } from 'plankton'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import projects from '@src/lib/designAreas/registry'
+import { projectAreas as projects } from '@src/lib/designAreas/registry'
+import { librarySearch } from '@src/lib/home/librarySearch'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import { contribute } from 'plankton'
 import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import home from '@src/lib/home/registry'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
@@ -60,6 +63,7 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
   })
   await registry.configure([
     workspaces,
+    contribute(workspaceAreasFacet, () => homeComposerArea),
     home,
     projects,
     provide(routerService, router),
@@ -69,8 +73,9 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
   onTestFinished(disconnect)
   const tabs = registry.required(workspaceTabsService)
   const original = tabs.items.peek()[0]
-  expect(tabs.selection.peek()?.workspace.id).toBe('home')
-  controller.setQuery('Gear')
+  expect(tabs.selection.peek()?.workspace.id).toBe('home.dashboard')
+  const search = librarySearch(registry)
+  search.setQuery('Gear')
   const layout = area('cad', 'global')
   tabs.selection.peek()?.arrangement.set(layout)
 
@@ -92,11 +97,11 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
   expect(
     tabs.selection.peek()?.options.filter(({ label }) => label === 'Libraries')
   ).toHaveLength(1)
-  expect(controller.query).toBe('')
+  expect(search.query).toBe('')
   await router.navigate(original.href, { state: historyForTab(original) })
   expect(tabs.activeId.peek()).toBe(original.id)
-  expect(tabs.selection.peek()?.workspace.id).toBe('home')
+  expect(tabs.selection.peek()?.workspace.id).toBe('home.dashboard')
   expect(tabs.selection.peek()?.arrangement.get()).toEqual(layout)
-  expect(controller.query).toBe('Gear')
+  expect(search.query).toBe('Gear')
   expect(tabs.items.peek()).toHaveLength(2)
 })

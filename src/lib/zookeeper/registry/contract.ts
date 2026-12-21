@@ -38,11 +38,9 @@ export interface ZookeeperHomeService {
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
   }
-  watchProject: (path: string) => () => void
   conversationsFor(
     project: HomeProjectEntry
   ): readonly ProjectConversationSummary[]
-  isPreviewLoading(project: HomeProjectEntry): boolean
   cancelConversation(
     project: HomeProjectEntry,
     conversationId: string
@@ -72,7 +70,6 @@ export interface HomePrompt {
   text: string
   mode?: string
   attachments: File[]
-  composerTop?: number
 }
 
 export const zookeeperQuickPromptService = service<{

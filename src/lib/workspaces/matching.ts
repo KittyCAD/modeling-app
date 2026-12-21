@@ -30,10 +30,24 @@ export interface WorkspaceCandidate {
   readonly priority?: number
 }
 
+const globalOrder = [
+  'home.dashboard',
+  'design',
+  'manufacture',
+  'api',
+  'account',
+]
+
 export function globalWorkspaceOptions(
   candidates: readonly WorkspaceCandidate[]
 ) {
-  return candidates.map(({ workspace }) => workspace)
+  const rank = (workspace: Workspace) => {
+    const index = globalOrder.indexOf(workspace.id)
+    return index < 0 ? globalOrder.length : index
+  }
+  return candidates
+    .map(({ workspace }) => workspace)
+    .sort((a, b) => rank(a) - rank(b))
 }
 
 export function supportsScope(
@@ -124,7 +138,15 @@ export function workspaceAreas(
 ) {
   return workspaceId === 'home.preview'
     ? areas.filter((area) =>
-        ['ttc', 'zookeeper.recent', 'kcl.modeling', 'docs'].includes(area.id)
+        [
+          'ttc',
+          'zookeeper.recent',
+          'kcl.modeling',
+          'cad',
+          'manufacturing',
+          'interface',
+          'docs',
+        ].includes(area.id)
       )
     : areas
 }

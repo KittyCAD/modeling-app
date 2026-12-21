@@ -144,16 +144,12 @@ describe('engineScene extension', () => {
       'selection-filter',
       'units',
       'experimental-features',
+      'capture-screenshot',
     ])
     expect(
       registry.get(statusBarLocalItemsFacet).map((item) => item.scopes)
-    ).toEqual([['file'], ['file'], ['file'], ['file'], ['file'], ['file']])
-    expect(registry.get(statusBarGlobalItemsFacet)).toMatchObject([
-      {
-        id: 'capture-screenshot',
-        scopes: ['file'],
-      },
-    ])
+    ).toEqual(Array(7).fill(['file']))
+    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
   })
   it('updates the selection status item when its label changes', async () => {
     const registry = new Registry()
@@ -286,6 +282,7 @@ describe('engineScene extension', () => {
       'selection',
       'selection-filter',
       'units',
+      'capture-screenshot',
     ])
 
     showExperimentalFeaturesStatusBarItem.value = true
@@ -299,6 +296,7 @@ describe('engineScene extension', () => {
       'selection-filter',
       'units',
       'experimental-features',
+      'capture-screenshot',
     ])
   })
   it('contributes engine scene view extensions by zone', async () => {

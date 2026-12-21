@@ -1,10 +1,13 @@
-import { supportsScope } from '@src/lib/workspaces/matching'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
+
 import {
   projectDetails,
   editedLabel,
 } from '@src/lib/designAreas/projectDetails'
 import { ActionButton } from '@src/components/ActionButton'
 import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { Menu, Portal } from '@headlessui/react'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { ProjectCardRenameForm } from '@src/components/AppProjectCard/ProjectCardRenameForm'
@@ -13,18 +16,18 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
-  selectedProject,
-  newWorkspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
+  headerMenuItemClassName,
+  headerMenuPanelClassName,
+} from '@src/lib/appHeader/HeaderMenu'
+import { PATHS } from '@src/lib/routePaths'
+import { openNewTab } from '@src/lib/workspaces/tabNavigation'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import {
@@ -39,7 +42,11 @@ import {
 } from '@src/lib/homeProjects/visibility'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
-import { recentProjectHref } from '@src/lib/homeProjects/openTarget'
+import {
+  recentProjectHref,
+  selectedProject,
+  workspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
   homeProjectActionsService,
@@ -134,16 +141,86 @@ function matchesProject(project: HomeProjectEntry, search: string) {
   ].some((field) => field.toLocaleLowerCase().includes(search))
 }
 
+const expansionId = 'project-expansion'
+
+// Keep a moving row under the pointer until the click completes.
+function pauseProjectRows(list: HTMLUListElement) {
+  const moving = list
+    .getAnimations?.({ subtree: true })
+    .filter(
+      (animation) =>
+        animation.id === expansionId && animation.playState === 'running'
+    )
+  if (!moving?.length) return
+  for (const animation of moving) {
+    const time = animation.currentTime
+    animation.pause()
+    animation.currentTime = time
+  }
+  const controller = new AbortController()
+  const resume = () => {
+    controller.abort()
+    for (const animation of moving) {
+      if (animation.playState === 'paused') animation.play()
+    }
+  }
+  for (const type of ['pointerup', 'pointercancel', 'blur']) {
+    window.addEventListener(type, resume, {
+      capture: type !== 'blur',
+      signal: controller.signal,
+    })
+  }
+}
+
+function transitionProjectList(
+  row: HTMLLIElement,
+  update: () => void,
+  reducedMotion: boolean
+) {
+  const reveal = () =>
+    row
+      .querySelector(`.${styles.projectActionBar}`)
+      ?.scrollIntoView?.({ block: 'nearest' })
+  if (reducedMotion || !row.animate) {
+    flushSync(update)
+    reveal()
+    return
+  }
+  const previous = row.parentElement?.querySelector<HTMLLIElement>(
+    '[data-expanded="true"]'
+  )
+  const rows = previous && previous !== row ? [previous, row] : [row]
+  const heights = rows.map((item) => item.getBoundingClientRect().height)
+  for (const item of rows) {
+    for (const animation of item.getAnimations()) {
+      if (animation.id === expansionId) animation.cancel()
+    }
+  }
+
+  flushSync(update)
+
+  const targets = rows.map((item) => item.getBoundingClientRect().height)
+  rows.forEach((item, index) => {
+    const animation = item.animate(
+      [{ height: `${heights[index]}px` }, { height: `${targets[index]}px` }],
+      { id: expansionId, duration: 140, easing: 'ease-out' }
+    )
+    if (item === row) animation.onfinish = reveal
+  })
+}
+
 function ProjectRow({
   project,
   active,
+  libraryId,
   expanded,
   onToggle,
 }: {
   project: HomeProjectEntry
   active: boolean
+  libraryId: string | undefined
   expanded: boolean
-  onToggle: (open: () => void) => void
+  onToggle: (open: () => void, row: HTMLLIElement | null) => void
 }) {
   useSignals()
   const { registry, fileOperations, commands } = useApp()
@@ -151,17 +228,20 @@ function ProjectRow({
   const watch = actions.watchRemoteThumbnail
   const row = useRef<HTMLLIElement>(null)
   const labelId = useId()
+  const anchorName =
+    '--project-actions-' + labelId.replace(/[^a-zA-Z0-9_-]/g, '')
   const [editing, setEditing] = useState(false)
   const renameInput = useRef<HTMLInputElement>(null)
-  const renameButton = useRef<HTMLButtonElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!expanded) setEditing(false)
     else if (editing) {
-      renameInput.current?.focus()
-      renameInput.current?.select()
+      queueMicrotask(() => {
+        renameInput.current?.focus()
+        renameInput.current?.select()
+      })
     }
   }, [expanded, editing])
-  const actionBar = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     if (!row.current) return
@@ -174,9 +254,6 @@ function ProjectRow({
     observer.observe(row.current)
     return () => observer.disconnect()
   }, [])
-  useEffect(() => {
-    if (expanded) actionBar.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [expanded])
   const image = useProjectThumbnailUrl(
     visible ? project.thumbnail : undefined,
     visible ? (project.localProjectPath ?? project.projectPath) : undefined,
@@ -234,8 +311,7 @@ function ProjectRow({
   function dismissRename() {
     setEditing(false)
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body)
-        renameButton.current?.focus()
+      if (document.activeElement === document.body) menuButton.current?.focus()
     })
   }
 
@@ -268,13 +344,25 @@ function ProjectRow({
     })
   }
 
+  function manageInLibraries() {
+    if (!libraryId) return
+    const router = registry.required(routerService)
+    void Promise.resolve(
+      router.navigate(PATHS.LIBRARY + '/' + encodeURIComponent(libraryId), {
+        state: {
+          ...workspaceTabHistory('home:' + crypto.randomUUID()),
+          focusProjectId: project.id,
+        },
+      })
+    ).catch(reportRejection)
+  }
+
   function handleOpen() {
     if (row.current) void openProject().catch(reportRejection)
   }
 
   const tabs = registry.optional(workspaceTabsService)
-  const workspace = tabs?.selection.value?.workspace
-  const canSelect = workspace && supportsScope(workspace, 'project')
+  const canSelect = tabs?.projectDestination
   async function openProject(select = false) {
     if (
       opening ||
@@ -285,15 +373,12 @@ function ProjectRow({
       return
     setOpening(true)
     try {
-      if (select) await tabs?.selectProject(project)
-      else if (tabs) {
-        const target = !canSelect && registry.get(libraryProjectWorkspaceFacet)
-        if (target) await tabs.openProject(project, target)
-        else await tabs.openProject(project)
+      if (select) {
+        await tabs?.selectProject(project)
+      } else if (tabs) {
+        await tabs.openProject(project)
       } else {
-        await registry
-          .required(routerService)
-          .navigate(href, { state: newWorkspaceTabHistory })
+        await openNewTab(registry.required(routerService).navigate, href)
       }
     } finally {
       setOpening(false)
@@ -304,7 +389,7 @@ function ProjectRow({
     <li
       ref={row}
       aria-busy={state.isBusy}
-      className={styles.entry}
+      className={`${styles.entry} ${styles.projectEntry}`}
       data-expanded={expanded}
     >
       <div className={styles.row}>
@@ -348,7 +433,7 @@ function ProjectRow({
               aria-expanded={expanded}
               title={description ?? name}
               onClick={() => {
-                onToggle(handleOpen)
+                onToggle(handleOpen, row.current)
                 if (canSelect && !active && !openDisabledReason)
                   void openProject(true).catch(reportRejection)
               }}
@@ -356,24 +441,6 @@ function ProjectRow({
             >
               {name}
             </button>
-            {expanded && (
-              <span className="relative shrink-0" title={renameDisabledReason}>
-                <ActionButton
-                  ref={renameButton}
-                  Element="button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Rename project"
-                  title={renameDisabledReason ?? 'Rename project'}
-                  disabled={!!renameDisabledReason}
-                  onClick={() => setEditing(true)}
-                >
-                  <CustomIcon name="sketch" aria-hidden="true" />
-                </ActionButton>
-              </span>
-            )}
           </div>
         )}
         <span
@@ -405,27 +472,86 @@ function ProjectRow({
       </div>
       {expanded && (
         <div
-          ref={actionBar}
-          className="flex flex-wrap items-end gap-2 p-2 pt-1"
+          className={`${styles.projectActionBar} flex flex-wrap items-center justify-end gap-2 p-2 pt-1`}
         >
-          <span title={deleteDisabledReason}>
-            <ActionButton
-              Element="button"
+          <Menu as="div" className="flex">
+            <Menu.Button
+              ref={menuButton}
               type="button"
-              variant="destructive"
-              size="sm"
-              title={deleteDisabledReason}
-              disabled={!!deleteDisabledReason}
-              onClick={() => setConfirmingDelete(true)}
+              aria-label="More project actions"
+              title="More project actions"
+              className={getActionButtonClasses({
+                variant: 'secondary',
+                size: 'sm',
+                iconOnly: true,
+                className: 'ui-open:!bg-3',
+              })}
+              style={{ anchorName }}
             >
-              <CustomIcon
-                name="trash"
-                aria-hidden="true"
-                className="w-4 shrink-0"
-              />
-              Delete Project
-            </ActionButton>
-          </span>
+              <CustomIcon name="three-dots" aria-hidden />
+            </Menu.Button>
+            <Portal>
+              <Menu.Items
+                className={
+                  headerMenuPanelClassName +
+                  ' !fixed !z-50 max-w-[calc(100vw-1rem)]'
+                }
+                style={{
+                  positionAnchor: anchorName,
+                  left: 'clamp(0.5rem, anchor(left), 100vw - 14.5rem)',
+                  top: 'anchor(bottom)',
+                  positionTryFallbacks: 'flip-block',
+                }}
+              >
+                {(
+                  [
+                    {
+                      label: 'Rename Project',
+                      icon: 'sketch',
+                      reason: renameDisabledReason,
+                      run: () => setEditing(true),
+                    },
+                    {
+                      label: 'Manage in Libraries...',
+                      icon: 'library',
+                      reason: libraryId ? undefined : 'No library available.',
+                      run: manageInLibraries,
+                    },
+                    {
+                      label: 'Delete Project',
+                      icon: 'trash',
+                      reason: deleteDisabledReason,
+                      run: () => setConfirmingDelete(true),
+                    },
+                  ] as const
+                ).map(({ label, icon, reason, run }) => (
+                  <Menu.Item key={label} disabled={!!reason}>
+                    <button
+                      type="button"
+                      className={
+                        headerMenuItemClassName +
+                        ' m-0 ui-active:bg-3 disabled:opacity-50'
+                      }
+                      title={reason}
+                      disabled={!!reason}
+                      onClick={run}
+                    >
+                      <CustomIcon
+                        name={icon}
+                        aria-hidden
+                        className={
+                          icon === 'trash'
+                            ? 'size-4 shrink-0 text-destroy-80 dark:text-destroy-40'
+                            : 'size-4 shrink-0'
+                        }
+                      />
+                      {label}
+                    </button>
+                  </Menu.Item>
+                ))}
+              </Menu.Items>
+            </Portal>
+          </Menu>
           {confirmingDelete && (
             <ProjectDeleteDialog
               project={project}
@@ -435,50 +561,49 @@ function ProjectRow({
               onDismiss={() => setConfirmingDelete(false)}
             />
           )}
-          <div className="flex min-w-0 grow basis-36 flex-wrap items-center justify-end gap-2">
-            <span title={duplicateDisabledReason}>
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={!!duplicateDisabledReason}
-                title={duplicateDisabledReason}
-                onClick={duplicateProject}
-              >
-                <CustomIcon
-                  name="clone"
-                  aria-hidden="true"
-                  className="w-4 shrink-0"
-                />
-                Duplicate Project
-              </ActionButton>
-            </span>
-            <span title={openDisabledReason}>
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={!!openDisabledReason}
-                title={openDisabledReason}
-                onClick={handleOpen}
-              >
-                {canSelect ? 'Open in new tab' : 'Open Project'}
-              </ActionButton>
-            </span>
-          </div>
+          <span title={duplicateDisabledReason}>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!!duplicateDisabledReason}
+              title={duplicateDisabledReason}
+              onClick={duplicateProject}
+            >
+              <CustomIcon
+                name="clone"
+                aria-hidden="true"
+                className="w-4 shrink-0"
+              />
+              Duplicate Project
+            </ActionButton>
+          </span>
+          <span title={openDisabledReason}>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={!!openDisabledReason}
+              title={openDisabledReason}
+              onClick={handleOpen}
+            >
+              Open in new tab
+            </ActionButton>
+          </span>
         </div>
       )}
     </li>
   )
 }
 
-export default function Design() {
+export default function Projects() {
   useSignals()
   const { registry, commands } = useApp()
   const projectSearchRef = useProjectSearchFocus()
   const [previewEmpty, setPreviewEmpty] = useState(false)
+  const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
@@ -617,6 +742,10 @@ export default function Design() {
             <ul
               ref={list}
               className="overflow-y-auto"
+              onPointerDownCapture={(event) => {
+                if (event.isPrimary && event.button === 0)
+                  pauseProjectRows(event.currentTarget)
+              }}
               onClickCapture={(event) => {
                 // Expanding a row can scroll an action button under the pointer.
                 const open = openOnSecondClick.current
@@ -631,13 +760,17 @@ export default function Design() {
                 <ProjectRow
                   key={project.id}
                   project={project}
+                  libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}
-                  onToggle={(open) => {
+                  onToggle={(open, row) => {
                     openOnSecondClick.current = open
-                    setExpandedId(
-                      expandedId === project.id ? undefined : project.id
-                    )
+                    const toggle = () =>
+                      setExpandedId(
+                        expandedId === project.id ? undefined : project.id
+                      )
+                    if (!row) return toggle()
+                    transitionProjectList(row, toggle, reducedMotion)
                   }}
                 />
               ))}

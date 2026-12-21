@@ -1,3 +1,4 @@
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
@@ -113,7 +114,9 @@ export function ProjectView({
             : { session, activeEditor: active?.editor, hasValidModel }
         }
       >
-        <AppHeader items={inputs.header} appearance="project-shell" />
+        <WorkspaceSelectionContext.Provider value={selected}>
+          <AppHeader items={inputs.header} appearance="project-shell" />
+        </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <HomePreviewContext.Provider value={homePreview}>
         <ProjectConversationProvider
@@ -141,12 +144,14 @@ export function ProjectView({
           </main>
         </ProjectConversationProvider>
       </HomePreviewContext.Provider>
-      <ProjectStatusBar
-        editor={active?.editor}
-        session={session}
-        inputs={inputs}
-        modelingStatus={modelingStatus}
-      />
+      <WorkspaceSelectionContext.Provider value={selected}>
+        <ProjectStatusBar
+          editor={active?.editor}
+          session={session}
+          inputs={inputs}
+          modelingStatus={modelingStatus}
+        />
+      </WorkspaceSelectionContext.Provider>
     </div>
   )
 }

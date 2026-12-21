@@ -383,6 +383,7 @@ contextBridge.exposeInMainWorld('electron', {
   getPath,
   packageJson,
   arch: process.arch,
+  isFirstWindow: process.argv.includes('--zoo-first-window'),
   platform: process.platform,
   version: process.version,
   path: path,

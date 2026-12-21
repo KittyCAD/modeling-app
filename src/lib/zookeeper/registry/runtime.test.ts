@@ -910,7 +910,7 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
     ),
 }))
 
-it('reveals the current chat locally and waits for the destination controller when switching projects from the Workspace drawer', async () => {
+it('reveals the current chat locally and waits for the destination controller when switching projects from the sidebar', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
   const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
@@ -960,11 +960,14 @@ it('reveals the current chat locally and waits for the destination controller wh
       layout: area('chat', 'project', 'ttc', true),
     })
     registry.required(workspaceVisibilityService).attach(arrangement)
-    const drawer = registry
-      .get(workspaceAreasFacet)
-      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
-    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
-    render(createElement(drawer.Component))
+    expect(registry.get(workspaceAreasFacet)).not.toContainEqual(
+      expect.objectContaining({ id: ZOOKEEPER_PROJECT_DRAWER })
+    )
+    const Drawer = registry
+      .get(layoutPaneToolbarsFacet)
+      .get(ZOOKEEPER_PROJECT_DRAWER)
+    if (!Drawer) throw new Error('Missing sidebar drawer')
+    render(createElement(Drawer))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     expect(bracket.openConversation).toHaveBeenCalledExactlyOnceWith('bracket')
     expect(arrangement.get()).toMatchObject({
@@ -1021,7 +1024,7 @@ it('reads saved chat metadata for other projects when the shell opens directly',
   }
 })
 
-it('opens a project from the Global drawer and reveals a missing chat Area once', async () => {
+it('switches projects from the sidebar and reveals a missing chat Area once', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
   router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
@@ -1032,10 +1035,10 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
       state: options?.state,
     })
   })
-  const currentProject = signal<{
-    contents: { path: string }
-    metadata: object
-  }>()
+  const currentProject = signal({
+    contents: { path: '/housing' },
+    metadata: {},
+  })
   try {
     await registry.configure([
       workspaceVisibility,
@@ -1052,11 +1055,11 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
         }),
       } as unknown as HomeProjectActionsService),
     ])
-    const drawer = registry
-      .get(workspaceAreasFacet)
-      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
-    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
-    render(createElement(drawer.Component))
+    const Drawer = registry
+      .get(layoutPaneToolbarsFacet)
+      .get(ZOOKEEPER_PROJECT_DRAWER)
+    if (!Drawer) throw new Error('Missing sidebar drawer')
+    render(createElement(Drawer))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     await waitFor(() =>
       expect(router.getLocation().pathname).toBe('/local/%2Fbracket')
@@ -1064,11 +1067,11 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
     currentProject.value = { contents: { path: '/bracket' }, metadata: {} }
     const arrangement = createArrangement(
       {
-        id: 'drawer-only',
+        id: 'files-only',
         defaultScope: 'project',
         defaultVersion: 1,
-        label: 'Drawer',
-        layout: area('drawer', 'global', ZOOKEEPER_PROJECT_DRAWER),
+        label: 'Files',
+        layout: area('files', 'project'),
       },
       undefined,
       { getItem: () => null, setItem: vi.fn() }
@@ -1085,7 +1088,7 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
     fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
     expect(arrangement.get()).toMatchObject({
       children: [
-        { id: 'drawer' },
+        { id: 'files' },
         { areaId: 'ttc', scope: 'project', collapsed: false },
       ],
     })

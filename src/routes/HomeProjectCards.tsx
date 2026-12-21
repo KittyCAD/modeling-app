@@ -1,8 +1,4 @@
-import { useApp } from '@src/lib/boot'
-import { useSignals } from '@preact/signals-react/runtime'
-import { libraryView } from '@src/lib/home/libraryView'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { useLibraryLink } from '@src/lib/home/LibraryNavigation'
+import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -21,7 +17,7 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
-import type { HTMLProps } from 'react'
+import { type HTMLProps, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -45,6 +41,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  selectLibrary?: (id?: string) => void
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -72,6 +69,7 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
+  selectLibrary,
   library,
   projects,
   query,
@@ -82,18 +80,10 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
-  useSignals()
-  const { registry } = useApp()
-  const workspace =
-    registry.optional(workspaceTabsService)?.selection.value?.workspace
   const libraryRoute = {
-    search:
-      workspace?.id === libraryView.id
-        ? '?workspace=' + libraryView.id
-        : undefined,
     pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
   }
-  const openLibrary = useLibraryLink(library.id)
+  const openLibrary = libraryLink(selectLibrary, library.id)
   const previewProjects =
     query.length > 0
       ? projects
@@ -205,6 +195,7 @@ export function ProjectLibraryPreviewRow({
 }
 
 interface ProjectCardListProps {
+  focusProjectId?: string
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
@@ -216,6 +207,7 @@ interface ProjectCardListProps {
 }
 
 export function ProjectCardList({
+  focusProjectId,
   projects,
   projectStatuses,
   projectActions,
@@ -225,15 +217,29 @@ export function ProjectCardList({
   density = 'default',
   className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
+  const list = useRef<HTMLUListElement>(null)
+  const focused = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!focusProjectId || focused.current === focusProjectId) return
+    const link = list.current?.querySelector<HTMLAnchorElement>(
+      '[data-focus-project] > a'
+    )
+    if (!link) return
+    focused.current = focusProjectId
+    link.focus({ preventScroll: true })
+    link.scrollIntoView({ block: 'center' })
+  }, [focusProjectId, projects])
   return (
-    <ul data-project-cards className={className}>
+    <ul ref={list} data-project-cards className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
 
         return (
           <AppProjectCard
+            list
             key={project.id}
+            data-focus-project={project.id === focusProjectId || undefined}
             project={project}
             projectActions={projectActions}
             fileOperations={fileOperations}

@@ -462,6 +462,14 @@ function mergeSettingsSectionMaps(
 // plugin-owned settings bundles as well.
 const USER_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
+    defineStringAppOnlyField(
+      { category: 'app', field: 'shininess' },
+      'shininess'
+    ),
+    defineStringAppOnlyField(
+      { category: 'app', field: 'chatColorScheme' },
+      'chat_color_scheme'
+    ),
     defineBooleanAppOnlyField(
       { category: 'app', field: 'reduceMotion' },
       'reduce_motion'

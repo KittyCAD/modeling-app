@@ -85,10 +85,14 @@ function renderHomeHeader({
   )
 }
 
-function renderProjectLibraryPreviewRow(library: ProjectLibrary) {
+function renderProjectLibraryPreviewRow(
+  library: ProjectLibrary,
+  selectLibrary?: (id?: string) => void
+) {
   render(
     <MemoryRouter>
       <ProjectLibraryPreviewRow
+        selectLibrary={selectLibrary}
         library={library}
         projects={[]}
         query=""
@@ -194,7 +198,7 @@ describe('HomeHeader', () => {
       screen.getByRole('link', { name: '/projects/work' })
     ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
     const backLink = screen.getByRole('link', { name: 'All libraries' })
-    expect(backLink).toHaveAttribute('href', '/home?workspace=home')
+    expect(backLink).toHaveAttribute('href', '/home')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     const detailsIcon = screen.getByTestId('project-library-details-icon')
@@ -206,6 +210,17 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
+  it('selects a library inside the Area and preserves modified link clicks', () => {
+    const selectLibrary = vi.fn()
+    renderProjectLibraryPreviewRow(cloudLibrary, selectLibrary)
+    const link = screen.getByTestId('project-library-link')
+    expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
+    fireEvent.click(link, { ctrlKey: true })
+    expect(selectLibrary).not.toHaveBeenCalled()
+    fireEvent.click(link)
+    expect(selectLibrary).toHaveBeenCalledWith(cloudLibrary.id)
+  })
+
   it.each([
     { owner: 'organization', organizationId: 'org', icon: 'shared cloud' },
     { owner: 'personal', organizationId: undefined, icon: 'cloud' },
