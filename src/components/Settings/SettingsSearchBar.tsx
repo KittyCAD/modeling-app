@@ -28,7 +28,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
-type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
+type ExtendedSettingsLevel = SettingsLevel | 'keybindings' | 'plugins'
 
 interface SettingsSearchBarProps {
   keybinding?: string
@@ -99,7 +99,7 @@ export function SettingsSearchBar({
                 name: settingName,
                 description: s.description ?? '',
                 displayName: s.title ?? formatSettingsLabel(settingName),
-                level: l,
+                level: category === 'plugins' ? ('plugins' as const) : l,
               }))
           })
       ),
@@ -160,13 +160,14 @@ export function SettingsSearchBar({
 
   return (
     <Combobox onChange={handleSelection}>
-      <div className="relative group">
+      <div className="relative">
         <div className="flex items-center gap-2 py-0.5 pr-1 pl-2 rounded border-solid border border-primary/10 dark:border-chalkboard-80 focus-within:border-primary dark:focus-within:border-chalkboard-30">
           <Combobox.Input
             {...noAutofillInputProps}
             ref={inputRef}
             onChange={(event) => setQuery(event.target.value)}
-            className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
+            aria-label="Search settings"
+            className="min-w-0 w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
             placeholder={
               keybinding ? `Search settings (${keybinding})` : 'Search settings'
             }
@@ -174,7 +175,7 @@ export function SettingsSearchBar({
           />
           <CustomIcon
             name="search"
-            className="w-5 h-5 rounded-sm bg-primary/10 text-primary group-focus-within:bg-primary group-focus-within:text-chalkboard-10"
+            className="w-5 h-5 shrink-0 rounded-sm bg-primary text-white"
           />
         </div>
         <Combobox.Options className="absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer bg-chalkboard-10 dark:bg-chalkboard-100 border border-solid border-primary dark:border-chalkboard-30 rounded">
@@ -185,7 +186,9 @@ export function SettingsSearchBar({
               className="flex flex-col items-start gap-2 px-4 py-2 ui-active:bg-primary/10 dark:ui-active:bg-chalkboard-90"
             >
               <p className="flex-grow text-base capitalize m-0 leading-none">
-                {option.level} · {option.category} · {option.displayName}
+                {option.level} ·{' '}
+                {option.level !== 'plugins' && `${option.category} · `}
+                {option.displayName}
               </p>
               {option.description && (
                 <p className="text-xs leading-tight text-chalkboard-70 dark:text-chalkboard-50">

@@ -104,13 +104,13 @@ function InvoiceList({ token, scope }: { token: string; scope: Scope }) {
                   {new Date(invoice.created_at).toLocaleDateString()}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs capitalize text-2">
+              <div className={styles.invoiceActions}>
+                <span
+                  className={styles.status}
+                  data-status={invoice.refund_status || invoice.status}
+                >
                   {invoice.refund_status?.replaceAll('_', ' ') ||
                     invoice.status}
-                </span>
-                <span className="font-medium tabular-nums">
-                  {money(invoice.total, invoice.currency)}
                 </span>
                 {invoice.url && (
                   <Link to={invoice.url}>
@@ -118,6 +118,9 @@ function InvoiceList({ token, scope }: { token: string; scope: Scope }) {
                   </Link>
                 )}
                 {invoice.pdf && <Link to={invoice.pdf}>PDF</Link>}
+                <span className="font-medium tabular-nums">
+                  {money(invoice.total, invoice.currency)}
+                </span>
               </div>
             </li>
           ))}
@@ -173,7 +176,7 @@ function FactoryInvoices({ token, scope }: { token: string; scope: Scope }) {
             <span className="text-2 text-xs tabular-nums">
               {new Date(invoice.issued_at).toLocaleDateString()}
             </span>
-            <span className="tabular-nums">
+            <span className="ml-auto font-medium tabular-nums">
               {money(invoice.total_cents / 100, invoice.currency)}
             </span>
           </li>
