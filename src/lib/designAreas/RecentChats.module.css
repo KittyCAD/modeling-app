@@ -1,0 +1,19 @@
+:global(:root:not([data-chat-color-scheme="blue"])) .newChat {
+  background-color: var(--chat-action-bg);
+  color: var(--chat-accent);
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .question {
+  border-radius: 50%;
+  background-color: var(--chat-action-bg);
+  line-height: 1rem;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark))
+  .unreadCheck {
+  color: var(--chat-unread-check);
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .unreadDot {
+  box-shadow: inset 0 0 0 2px var(--chat-action-bg);
+}

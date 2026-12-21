@@ -14,6 +14,7 @@ import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecent
 import { filterChats, type RecentChat } from '@src/lib/zookeeper/recentChats'
 import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
+import chatStyles from './RecentChats.module.css'
 
 const statusLabels = {
   working: 'Working',
@@ -23,6 +24,14 @@ const statusLabels = {
   interrupted: 'Interrupted',
   idle: 'Idle',
   unknown: 'Status unavailable',
+}
+
+function statusColor(status: RecentChat['status'], unread: boolean) {
+  if (status === 'error') return 'text-destroy'
+  if (status === 'question') return `text-chat ${chatStyles.question}`
+  if (status === 'complete' && unread)
+    return `text-chat ${chatStyles.unreadCheck}`
+  return 'text-2'
 }
 
 function ChatRow({
@@ -39,10 +48,6 @@ function ChatRow({
   const { text, attachments } = useComposerDraft(row.key)
   const draft = !row.id || !!text || attachments.length > 0
   const status = statusLabels[row.status]
-  const accent =
-    row.status === 'question' || (row.status === 'complete' && unread)
-  const statusColor =
-    row.status === 'error' ? 'text-destroy' : accent ? 'text-chat' : 'text-2'
   return (
     <button
       type="button"
@@ -55,7 +60,7 @@ function ChatRow({
           role="img"
           aria-label={status}
           title={status}
-          className={`grid size-4 shrink-0 place-items-center ${statusColor}`}
+          className={`grid size-4 shrink-0 place-items-center ${statusColor(row.status, unread)}`}
         >
           <ConversationStatusMark
             status={row.status}
@@ -91,7 +96,7 @@ function ChatRow({
         <span
           role="img"
           aria-label="Unread"
-          className="size-2 shrink-0 rounded-full bg-chat"
+          className={`${chatStyles.unreadDot} size-2 shrink-0 rounded-full bg-chat`}
         />
       )}
     </button>
@@ -175,6 +180,7 @@ export function RecentChats() {
             type="button"
             variant="zookeeper"
             size="md"
+            className={chatStyles.newChat}
             onClick={() => void openFocusedHomeChat()}
           >
             <CustomIcon name="newConversation" aria-hidden="true" />

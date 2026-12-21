@@ -65,6 +65,11 @@
   );
 }
 
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .badge {
+  background-color: var(--chat-action-bg);
+  color: var(--chat-accent);
+}
+
 @container (height < 26rem) or (width < 17rem) {
   .mascot {
     width: 3.375rem;

@@ -87,6 +87,27 @@
   );
 }
 
+:global(:root:not([data-chat-color-scheme="blue"]))
+  .send:enabled:not([aria-disabled="true"]) {
+  background-color: var(--chat-action-bg);
+  color: var(--chat-accent);
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) .dark)
+  .send:enabled:not([aria-disabled="true"]):hover {
+  background-color: var(--chat-send-hover);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--chat-send-edge);
+  filter: none;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark))
+  .dropTarget {
+  background-color: var(--chat-drop-bg);
+  color: var(--chat-drop-text);
+  box-shadow: inset 0 0 0 2px var(--chat-accent);
+}
+
 .draft {
   display: flex;
   flex-direction: column;

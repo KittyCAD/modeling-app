@@ -21,15 +21,15 @@ const combinedDateLabel = 'Submitted and updated'
 const tones = {
   pending: {
     icon: 'stopwatch',
-    statusColor: 'bg-warn-30/15 text-amber-800 dark:text-warn-20',
+    statusColor: 'status-slate',
   },
   active: {
     icon: 'gear',
-    statusColor: 'bg-blue-500/10 text-blue-800 dark:text-blue-300',
+    statusColor: 'status-production',
   },
   complete: {
     icon: 'exportModel',
-    statusColor: 'bg-succeed-40/10 text-green-800 dark:text-succeed-20',
+    statusColor: 'status-pine',
   },
 } as const
 
@@ -41,9 +41,10 @@ export function JobStatus({
   inList?: boolean
 }) {
   const { icon, statusColor } = tones[job.tone ?? 'active']
+  const color = job.status === 'New' ? 'status-iris' : statusColor
   return (
     <span
-      className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${statusColor} ${inList ? styles.jobStatus : ''}`}
+      className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${color} ${inList ? styles.jobStatus : ''}`}
     >
       {inList && (
         <CustomIcon name={icon} className="w-4 shrink-0" aria-hidden="true" />

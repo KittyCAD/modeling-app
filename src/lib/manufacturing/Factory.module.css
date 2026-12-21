@@ -250,7 +250,7 @@
   @apply mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-3;
 }
 .secondary {
-  @apply inline-flex max-w-full shrink-0 items-center justify-center gap-2 self-start rounded-md text-xs font-medium text-primary no-underline hover:underline;
+  @apply inline-flex max-w-full shrink-0 items-center justify-center gap-2 self-start rounded-md text-xs font-medium text-link no-underline hover:underline;
 }
 .project {
   @apply flex min-w-0 flex-col gap-1 rounded-md bg-2 px-3 pb-3 pt-1 text-sm;

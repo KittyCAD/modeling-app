@@ -111,6 +111,12 @@
   visibility: hidden;
 }
 
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .spinner {
+  background-color: var(--chat-action-bg);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--chat-action-bg);
+}
+
 .intro + .conversation {
   transform: translateY(100cqb);
 }
