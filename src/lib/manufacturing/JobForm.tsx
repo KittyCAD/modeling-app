@@ -2,19 +2,8 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import type {
-  FactoryAccount,
-  FactoryDraft,
-} from '@src/lib/manufacturing/account'
-import type {
-  Catalog,
-  Delivery,
-  Order,
-  Outcome,
-} from '@src/lib/manufacturing/api'
-import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
+import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import type { Catalog, Delivery, Order } from '@src/lib/manufacturing/api'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
 import type { Binding } from '@src/lib/manufacturing/PartPicker'
 import { PartsStep } from '@src/lib/manufacturing/PartsStep'
@@ -22,41 +11,25 @@ import { ModelError } from '@src/lib/manufacturing/Portal'
 import {
   type Drawing,
   type ModelFile,
-  needsCloudLibrary,
   type Part,
 } from '@src/lib/manufacturing/part'
-import {
-  type LibraryChoice,
-  type LocalCopy,
-  moveReviewedProject,
-  resolveCloudOrder,
-  resolveLocalOrder,
-  reviewCopy,
-  reviewDestination,
-  saveCopy,
-} from '@src/lib/manufacturing/project'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
-import {
-  type OpenProjectSession,
-  projectSessionService,
-} from '@src/lib/projectSession/next/contract'
-import { editorSaveService } from '@src/lib/save/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
+import type { CloudReview, Submission } from './submission'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
-import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
   type DeliveryField,
   type DraftPart,
   defaultRevision,
   type PartFields,
-  reviewOrder,
 } from './draft'
 import styles from './Factory.module.css'
 
@@ -213,47 +186,29 @@ function DeliveryFields({ catalog, input }: DetailProps) {
   )
 }
 
-type CloudReview = {
-  draft: FactoryDraft
-  order: Order
-  opening: OpenProjectSession
-  choice: LibraryChoice | LocalCopy
-  fileCount: number
-  tab?: WorkspaceTab
-}
-
 export function JobForm({
   parts,
   account,
   change,
   binding,
   order,
-  review,
-  finish,
 }: {
   parts: DraftPart[]
   account: FactoryAccount
   change: (index: number) => void
   binding?: Binding
   order?: Order
-  review: (order?: Order) => void
-  finish: (result: Extract<Outcome, { kind: 'submitted' }>) => void
 }) {
   useSignals()
   const [cloudReview, setCloudReview] = useState<CloudReview>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [error, setError] = useState<string | Error>('')
   const [attempt, reload] = useState(0)
-  const copyHandoff = useRef<{
-    opening: OpenProjectSession
-    tab: WorkspaceTab
-    id: string
-  }>(null)
   const app = useApp()
   const pending = account.pending.value
   const draft = account.draft.value
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
-  const source = parts[0]?.project
+  const submission = account.submission(app, draft, binding?.opening)
   const addingParts = !draft.jobId && !draft.shipping && !order
 
   function showStep(shipping: boolean) {
@@ -277,40 +232,6 @@ export function JobForm({
   )
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
-
-  function activeTab() {
-    return tabs?.items.value.find((tab) => tab.id === tabs.activeId.value)
-  }
-
-  function isCurrentOpening(opening: OpenProjectSession) {
-    return (
-      !opening.signal.aborted &&
-      app.registry.optional(projectSessionService) === sessions &&
-      (draft.opening ?? sessions?.currentSession.value) === opening
-    )
-  }
-
-  function copyProblem(opening: OpenProjectSession, tab?: WorkspaceTab) {
-    if (
-      !isCurrentOpening(opening) ||
-      !tabs ||
-      app.registry.optional(workspaceTabsService) !== tabs ||
-      !tab ||
-      activeTab() !== tab
-    )
-      return 'Return to the original local project tab and review the job again.'
-    const editors = app.registry.optional(editorsService)
-    const save = app.registry.optional(editorSaveService)
-    if (!editors || !save)
-      return 'Could not check for unsaved edits. Reopen the local project and try again.'
-    const unsaved = editors.editors.value.some((editor) => {
-      if (editors.openingFor(editor) !== opening) return false
-      const state = save.state(editor).value
-      return state.dirty || state.saving
-    })
-    if (unsaved)
-      return 'Save your local changes and wait for saving to finish before continuing.'
-  }
 
   async function openCloudProject(id: string) {
     const href = projectWorkspaceHref(
@@ -353,301 +274,23 @@ export function JobForm({
     return () => controller.abort()
   }, [account, attempt, draft.jobId])
 
-  async function prepareReview(result: Order) {
-    if (
-      account.lifetime.aborted ||
-      account.pending.peek() ||
-      account.draft.peek() !== draft ||
-      drawingPending
-    )
-      return
-    if (!result.jobId) {
-      review(result)
-      return
-    }
-    account.pending.value = true
-    try {
-      const helpers = await checkBodies(
-        app,
-        account.clientFor(account.lifetime),
-        parts,
-        account.lifetime
-      )
-      if (account.lifetime.aborted || account.draft.peek() !== draft) return
-      if (isErr(helpers)) {
-        setError(helpers)
-        return
-      }
-      review({ ...result, helpers })
-    } finally {
-      account.pending.value = false
-    }
-  }
-
-  async function prepareSubmission() {
-    if (
-      !order ||
-      order.jobId ||
-      !source ||
-      drawingPending ||
-      account.pending.peek() ||
-      account.lifetime.aborted ||
-      account.draft.peek() !== draft
-    )
-      return
+  async function run(action: ReturnType<Submission['confirm']>) {
     setError('')
-    const opening = binding?.opening ?? sessions?.currentSession.peek()
-    const tab = activeTab()
-    const current = () =>
-      !account.lifetime.aborted && account.draft.peek() === draft
-    const sourceMatches = () =>
-      opening &&
-      isCurrentOpening(opening) &&
-      ((opening.project.peek().contents.path === source.root &&
-        opening.project.peek().storage?.projectId === source.id) ||
-        canRetryCopy())
-    const originalProject =
-      'Return to the original project and review the job again.'
-    if (!opening || !sourceMatches()) {
-      setError(originalProject)
+    const result = await action
+    if (!result) return
+    if (isErr(result)) {
+      setError(result)
       return
     }
-    if (source.id) {
-      // Check for pending edits here. The server supplies the revision to submit.
-      if (
-        !canRetryCopy() &&
-        !app.registry.optional(cloudStorageService)?.savedRevision(source.id)
-      ) {
-        setError(
-          'Save your changes and wait for Zoo Cloud to finish saving before submitting.'
+    if ('openCopy' in result) {
+      try {
+        await tabs?.selectProject({ remoteProjectId: result.openCopy })
+      } catch {
+        toast.error(
+          'The quote was requested. Open the cloud project from the job receipt.'
         )
-        return
       }
-    } else {
-      const issue = copyProblem(opening, tab)
-      if (issue) {
-        setError(issue)
-        return
-      }
-    }
-
-    account.pending.value = true
-    let snapshot: Order
-    try {
-      const client = account.clientFor(account.lifetime)
-      const copy = source.id
-        ? undefined
-        : await reviewCopy(
-            app,
-            client,
-            account.orgId,
-            parts,
-            source.root,
-            opening
-          )
-      if (!current()) return
-      if (isErr(copy)) {
-        setError(copy.message)
-        return
-      }
-      const saved = copy
-        ? resolveLocalOrder(order, copy)
-        : await resolveCloudOrder(client, account.orgId, order)
-      if (!current()) return
-      if (isErr(saved)) {
-        setError(saved.message)
-        return
-      }
-      if (!sourceMatches()) {
-        setError(originalProject)
-        return
-      }
-      const helpers = await checkBodies(
-        app,
-        client,
-        saved.lines.map(({ part }) => part),
-        account.lifetime,
-        copy?.files
-      )
-      if (!current()) return
-      if (isErr(helpers)) {
-        setError(helpers)
-        return
-      }
-      snapshot = { ...saved, helpers }
-      const first = snapshot.lines[0].part
-      const choice =
-        copy ??
-        (needsCloudLibrary(first)
-          ? await reviewDestination(client, account.orgId)
-          : undefined)
-      if (!current()) return
-      if (isErr(choice)) {
-        setError(choice.message)
-        return
-      }
-      if (!sourceMatches()) {
-        setError(originalProject)
-        return
-      }
-      if (choice) {
-        const issue = copy && copyProblem(opening, tab)
-        if (issue) {
-          setError(issue)
-          return
-        }
-        const fileCount = first.project.fileCount
-        if (!fileCount) {
-          setError('Reopen the project to check the files before submitting.')
-          return
-        }
-        setCloudReview({
-          draft,
-          order: snapshot,
-          choice,
-          opening,
-          fileCount,
-          tab,
-        })
-        return
-      }
-    } catch {
-      if (current())
-        setError(
-          'Could not read the saved project and Zoo Cloud libraries. Check your files and try again.'
-        )
-      return
-    } finally {
-      account.pending.value = false
-    }
-    if (!current()) return
-    review(snapshot)
-    await submitPrepared(account.draft.peek().order!)
-  }
-
-  async function submitCloudQuote(libraryId?: string) {
-    if (!quote || !order || account.pending.peek() || account.lifetime.aborted)
-      return
-    const { choice, opening, tab, order: snapshot } = quote
-    const current = () =>
-      !account.lifetime.aborted && account.draft.peek() === quote.draft
-    if (!current() || !isCurrentOpening(opening)) {
-      setError('Return to the original project and review the job again.')
-      return
-    }
-    if ('files' in choice) {
-      const issue = copyProblem(opening, tab)
-      if (issue) {
-        setError(issue)
-        return
-      }
-    }
-    if (
-      account.org &&
-      !choice.libraries.some((library) => library.id === libraryId)
-    ) {
-      setError('Choose an organization library.')
-      return
-    }
-
-    setError('')
-    account.pending.value = true
-    let saved: Order | Error | 'uncertain'
-    try {
-      saved =
-        'files' in choice
-          ? await saveCopy(
-              app,
-              account.clientFor(account.lifetime),
-              account.orgId,
-              snapshot,
-              { ...choice, libraryId },
-              opening,
-              () => current() && !copyProblem(opening, tab)
-            )
-          : await moveReviewedProject(
-              app,
-              account,
-              snapshot,
-              { ...choice, libraryId },
-              () => current() && isCurrentOpening(opening)
-            )
-    } catch {
-      setError(
-        'Could not verify the project and library. No job was submitted.'
-      )
-      return
-    } finally {
-      account.pending.value = false
-    }
-    if (!current()) return
-    if (saved === 'uncertain') {
-      account.draft.value = { ...quote.draft, copyUncertain: true }
-      return
-    }
-    if (isErr(saved)) {
-      setError(saved.message)
-      return
-    }
-
-    // A job retry uses the acknowledged project without repeating the copy or move.
-    review(saved)
-    setCloudReview(undefined)
-    const id = saved.lines[0].part.project.id
-    if ('files' in choice && id && tab)
-      copyHandoff.current = { opening, tab, id }
-    if (
-      !isCurrentOpening(opening) ||
-      ('files' in choice && copyProblem(opening, tab))
-    ) {
-      setError(
-        'Your project is in Zoo Cloud. Open it to finish submitting your job.'
-      )
-      return
-    }
-    await submitPrepared(account.draft.peek().order!)
-  }
-
-  async function submitPrepared(snapshot: Order) {
-    setError('')
-    if (
-      account.draft.peek().order !== snapshot ||
-      account.pending.peek() ||
-      account.lifetime.aborted
-    )
-      return
-    const result = await account.submit(snapshot)
-    if (account.lifetime.aborted || account.draft.peek().order !== snapshot)
-      return
-    if (result.kind === 'submitted') {
-      finish(result)
-      const copy = copyHandoff.current
-      if (copy && snapshot.lines[0].part.project.id === copy.id) {
-        // Never replace an unrelated tab with the submitted cloud copy.
-        if (
-          copy.tab.scope === 'global' ||
-          copy.tab.opening !== copy.opening ||
-          copyProblem(copy.opening, copy.tab)
-        )
-          return
-        try {
-          await tabs?.selectProject({ remoteProjectId: copy.id })
-        } catch {
-          toast.error(
-            'The quote was requested. Open the cloud project from the job receipt.'
-          )
-        }
-      }
-    }
-    if (result.kind === 'rejected') {
-      // Reuse a one-time destination if only the job request was rejected.
-      if (result.revision && snapshot.delivery)
-        review({
-          ...snapshot,
-          delivery: { ...snapshot.delivery, revision_id: result.revision },
-        })
-      setError(result.message)
-    }
+    } else setCloudReview(result)
   }
 
   const destination = order?.lines[0].part.project
@@ -661,13 +304,7 @@ export function JobForm({
       session.project.value.storage?.projectId === targetId
     )
   }
-  function canRetryCopy() {
-    const copy = copyHandoff.current
-    return (
-      !!copy && copy.id === targetId && !copyProblem(copy.opening, copy.tab)
-    )
-  }
-  const needsOpen = !!targetId && !preparedProjectIsOpen() && !canRetryCopy()
+  const needsOpen = !!targetId && !preparedProjectIsOpen() && !draft.copiedFrom
 
   return (
     <div className={styles.sections}>
@@ -698,13 +335,7 @@ export function JobForm({
           onSubmit={(event) => {
             event.preventDefault()
             if (!catalog) return
-            const result = reviewOrder(draft, catalog)
-            if (isErr(result)) {
-              setError(result.message)
-              return
-            }
-            setError('')
-            void prepareReview(result)
+            void run(submission.review(catalog))
           }}
         >
           <fieldset className={styles.formFields} disabled={pending}>
@@ -961,7 +592,7 @@ export function JobForm({
               onClick={() => {
                 if (!order.jobId) return showStep(true)
                 setError('')
-                review()
+                showStep(false)
               }}
             >
               {order.jobId ? 'Edit details' : 'Back'}
@@ -972,15 +603,11 @@ export function JobForm({
               variant="primary"
               disabled={pending || drawingPending}
               onClick={() => {
-                if (targetId && !preparedProjectIsOpen() && !canRetryCopy()) {
+                if (targetId && needsOpen) {
                   void openCloudProject(targetId)
                   return
                 }
-                if (!order.jobId) {
-                  void prepareSubmission()
-                  return
-                }
-                void submitPrepared(order)
+                void run(submission.confirm())
               }}
             >
               {needsOpen
@@ -1008,7 +635,9 @@ export function JobForm({
             setError('')
             setCloudReview(undefined)
           }}
-          onConfirm={(libraryId) => void submitCloudQuote(libraryId)}
+          onConfirm={(libraryId) =>
+            void run(submission.approve(quote, libraryId))
+          }
         />
       ) : (
         error && <ModelError issue={error} />

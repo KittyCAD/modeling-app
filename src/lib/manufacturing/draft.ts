@@ -49,6 +49,8 @@ export interface FactoryDraft {
   // All panes edit one submission. Keep row changes separate until Save part.
   editing?: { part: DraftPart; specs: PartSpecs }
   shipping?: boolean
+  // Retain only the identity needed for safe post-submit navigation.
+  copiedFrom?: { tabId: string; signal: AbortSignal }
   copyUncertain?: boolean
   picking?: number
   jobId?: string

@@ -31,7 +31,7 @@ import type {
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { PartPicker, type Binding } from '@src/lib/manufacturing/PartPicker'
 import styles from './Factory.module.css'
-import { emptySpecs, reviewedDraft } from './draft'
+import { emptySpecs } from './draft'
 
 function Request({
   account,
@@ -385,19 +385,6 @@ function Request({
                   draft.value = { ...state, picking: index }
                 }}
                 order={order}
-                review={(order) => {
-                  const current = draft.peek()
-                  draft.value = order
-                    ? reviewedDraft(current, order)
-                    : { ...current, order: undefined }
-                }}
-                finish={(receipt) => {
-                  draft.value = {
-                    parts: draft.peek().parts,
-                    receipt,
-                    jobId: state.jobId,
-                  }
-                }}
               />
             ) : (
               <div className={styles.stack}>

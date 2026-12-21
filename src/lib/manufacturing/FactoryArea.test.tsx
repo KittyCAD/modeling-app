@@ -1,3 +1,4 @@
+import type { App } from '@src/lib/app'
 import projectAreas from '@src/lib/homeProjects/registry'
 import { posix } from '@chainner/node-path'
 import noopfs from '@src/lib/fs-zds/noopfs'
@@ -2561,6 +2562,64 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
       { path: 'pin.kcl' },
     ],
   })
+})
+
+it('resumes an acknowledged cloud copy in a fresh Area after the local source closes', async () => {
+  const { account, approve, createJob, jobs, closeProject, navigate } =
+    await prepareProjectSubmission({ local: true })
+  createJob.mockResolvedValueOnce(
+    Response.json({ message: 'Review quantity' }, { status: 422 })
+  )
+  await approve()
+  await screen.findByRole('alert')
+  cleanup()
+  closeProject()
+  render(
+    <MemoryRouter>
+      <GlobalFactoryArea />
+    </MemoryRouter>
+  )
+  clickButton('Confirm and submit')
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(jobs()).toHaveLength(2)
+  expect(uploadProject).toHaveBeenCalledOnce()
+  expect(account.draft.peek().receipt?.id).toBe('job-5')
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('prepares, saves and retries a quote with no mounted Manufacturing Areas', async () => {
+  const { account, draft, createJob, jobs, writes, copyRevision } =
+    await prepareProjectSubmission({ local: true, browseElsewhere: true })
+  cleanup()
+  const app = { registry } as App
+  checkBodies.mockClear()
+  const submission = account.submission(app, draft)
+  const quote = await submission.confirm()
+  if (!quote || quote instanceof Error || !('choice' in quote))
+    throw new Error('Expected consent for local copy')
+  createJob.mockResolvedValueOnce(
+    Response.json({ message: 'Retry quote' }, { status: 422 })
+  )
+  expect(await submission.approve(quote, 'shared')).toBeInstanceOf(Error)
+  const rejected = account.draft.peek()
+  expect(rejected.opening).toBeUndefined()
+  expect(rejected.order?.lines[0].part.project.id).toBe('copy')
+  expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
+  await submission.approve(quote, 'shared')
+  expect(jobs()).toHaveLength(1)
+  await account.submission(app, rejected).confirm()
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+  expect(account.draft.peek().receipt?.id).toBe('job-5')
+  expect(jobs()).toHaveLength(2)
+  expect(await submittedParts(jobs().slice(1))).toMatchObject({
+    project_id: 'copy',
+    parts: [
+      { project_version_id: copyRevision },
+      { project_version_id: copyRevision },
+    ],
+  })
+  expect(writes()).toHaveLength(3)
+  expect(uploadProject).toHaveBeenCalledOnce()
 })
 
 it.each(['copy', 'move'])(

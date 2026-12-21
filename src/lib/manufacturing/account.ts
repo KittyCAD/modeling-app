@@ -1,3 +1,6 @@
+import type { App } from '@src/lib/app'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { createSubmission, type Submission } from './submission'
 import { type FactoryCustomerJobSummary, factory } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
@@ -120,7 +123,14 @@ export function createFactoryAccount(
       ? factory.get_org_factory_job(params)
       : factory.get_user_factory_job(params)
   }
-  return {
+  const account = {
+    submission(
+      app: App,
+      expected: FactoryDraft,
+      opening?: OpenProjectSession
+    ): Submission {
+      return createSubmission(app, account, draft, expected, opening)
+    },
     get owner() {
       return typeof owner === 'string' ? owner : owner()
     },
@@ -236,5 +246,6 @@ export function createFactoryAccount(
       }
     },
   }
+  return account
 }
 export type FactoryAccount = ReturnType<typeof createFactoryAccount>
