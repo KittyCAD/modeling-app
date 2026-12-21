@@ -14,7 +14,7 @@ import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
-import { removeArea } from '@src/lib/workspaces/layoutEdits'
+import { changeType, removeArea } from '@src/lib/workspaces/layoutEdits'
 import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
@@ -2061,6 +2061,19 @@ describe('project screen', () => {
     expect(screen.queryByTestId('area-manufacturing')).toBeNull()
     expect(screen.getAllByTestId('area-factory.part')).toHaveLength(1)
     expect(tabs.activeId.peek()).toBe(id)
+    const layout = tabs.selection.peek()?.arrangement
+    if (!layout) throw new Error('Missing Manufacture layout')
+    const prior = layout.get()
+    act(() =>
+      layout.set(
+        changeType(prior, 'cad', { areaId: 'manufacturing', scope: 'global' })
+      )
+    )
+    expect(await screen.findByTestId('area-manufacturing')).toHaveAttribute(
+      'data-area-id',
+      'cad'
+    )
+    act(() => layout.set(prior))
     fireEvent.click(await visibleForm())
     await act(() => router.navigate(-1))
     await act(() => router.navigate(1))

@@ -517,7 +517,7 @@ export function createArrangement(
   const cover = signal<{
     placementId: string
     areaId: string
-    hidden: string
+    hidden: LayoutLeaf
   }>()
   const dropPreview = signal<
     { placement: StatusPlacement; to: Destination } | undefined

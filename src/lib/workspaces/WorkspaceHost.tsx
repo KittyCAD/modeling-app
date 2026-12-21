@@ -109,7 +109,7 @@ type TreeHost = Omit<Host, 'update'> & {
   commandOwners: Set<string>
   duplicates: Set<string>
   edit: Editing
-  disabled: Set<string>
+  visible: (item: LayoutLeaf) => boolean
   placement: ReturnType<typeof createAreaPlacement>
 }
 
@@ -582,7 +582,7 @@ function Rail({
 }
 
 function present(node: Layout, host: TreeHost) {
-  return leaves(node).filter((a) => !host.disabled.has(a.areaId))
+  return leaves(node).filter(host.visible)
 }
 function Tree({ node, host }: { node: Layout; host: TreeHost }) {
   if (node.kind === 'area')
@@ -728,16 +728,20 @@ export function WorkspaceHost({
   const { choices, disabled } = areaChoices(areas, context.scope, available)
   // Preserve missing contributions in the document and expose them in Arrange.
   if (!arranging) {
-    const cover = arrangement?.cover.value
-    if (cover && choices.some((area) => area.id === cover.areaId)) {
-      disabled.add(cover.hidden)
-    }
     for (const item of leaves(layout)) {
       if (!hasArea(item, areas)) disabled.add(item.areaId)
     }
   }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
-  const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
+  const cover = !arranging && arrangement?.cover.value
+  const hidden =
+    cover && choices.some((area) => area.id === cover.areaId)
+      ? cover.hidden
+      : undefined
+  const visible = (item: LayoutLeaf) =>
+    !disabled.has(item.areaId) &&
+    !(item.id === hidden?.id && item.areaId === hidden.areaId)
+  const items = leaves(layout).filter(visible)
   useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
@@ -824,7 +828,7 @@ export function WorkspaceHost({
     context,
     arrangement,
     areas: choices,
-    disabled,
+    visible,
     edit,
     placement,
     commandOwners,
