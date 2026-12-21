@@ -1,4 +1,5 @@
 import type { NavigateFunction } from 'react-router-dom'
+import { reportRejection } from '@src/lib/trap'
 import { PATHS } from '@src/lib/routePaths'
 import {
   newWorkspaceTabHistory,
@@ -29,13 +30,14 @@ export async function transitionTab(
 
   const items = tabs.items.peek()
   const active = tabs.activeId.peek()
-  const from = items.findIndex((tab) => tab.id === active)
+  const groups = tabs.groups.peek()
+  const from = groups.findIndex(({ tab }) => tab.id === active)
   const to =
     destination === 'new'
-      ? items.length
+      ? groups.length
       : destination === 'empty'
         ? -1
-        : items.indexOf(destination)
+        : groups.findIndex(({ members }) => members.includes(destination))
   if (from === to || (typeof destination !== 'string' && to < 0))
     return navigate()
 
@@ -66,6 +68,11 @@ export async function transitionTab(
         unsubscribe()
       }
     },
+  })
+  // A skipped snapshot rejects ready even when navigation succeeds.
+  void transition.ready.catch((error: unknown) => {
+    if (!(error instanceof DOMException && error.name === 'AbortError'))
+      reportRejection(error)
   })
   // Callers such as closeTab must wait for navigation and see any failure.
   await transition.updateCallbackDone

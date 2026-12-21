@@ -158,12 +158,10 @@ export function createTabActions(
         })
       )
     },
-    closeGroup: (id: string) =>
+    closeTab: (id = store.activeId.peek()) =>
       leaveTabs(
         store.groups.peek().find((group) => group.tab.id === id)?.members ?? []
       ),
-    closeTab: (id = store.activeId.peek()) =>
-      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
     closeAll: () => leaveTabs(store.items.peek()),
   }
 }

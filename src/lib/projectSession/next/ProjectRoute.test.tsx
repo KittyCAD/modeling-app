@@ -2622,6 +2622,7 @@ describe('project screen', () => {
         const updateCallbackDone = Promise.resolve().then(update)
         return {
           updateCallbackDone,
+          ready: updateCallbackDone,
           finished: updateCallbackDone,
           skipTransition,
         }
