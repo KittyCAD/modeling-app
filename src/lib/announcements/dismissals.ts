@@ -1,5 +1,19 @@
 import { signal } from '@preact/signals-core'
-import type { ResourceDirectory } from '@src/lib/resources/directory'
+import {
+  parseResourceName,
+  type ResourceDirectory,
+  type ResourceName,
+} from '@src/lib/resources/directory'
+
+export type DismissalMarker = {
+  readonly id: string
+  readonly name: ResourceName
+}
+
+export function dismissalMarker(id: string): DismissalMarker | Error {
+  const name = parseResourceName(id + '.dismissed')
+  return name instanceof Error ? name : { id, name }
+}
 
 /** One marker per popup lets two windows dismiss different announcements independently. */
 export function createDismissals({
@@ -18,9 +32,9 @@ export function createDismissals({
     if (!dismissed.peek().has(id))
       dismissed.value = new Set([...dismissed.peek(), id])
   }
-  async function save(id: string) {
+  async function save(name: ResourceName) {
     try {
-      await directory.create(id + '.dismissed', 'true')
+      await directory.create(name, 'true')
       return true
     } catch (error) {
       console.warn('Could not save announcement dismissal', error)
@@ -43,16 +57,15 @@ export function createDismissals({
       }
     },
     dismissed: (id: string) => dismissed.value.has(id),
-    async shouldShow(id: string) {
+    async shouldShow({ id, name }: DismissalMarker) {
       if (dismissed.peek().has(id)) return false
       try {
-        if ((await directory.read(id + '.dismissed')) !== undefined)
-          return false
+        if ((await directory.read(name)) !== undefined) return false
         // Released versions stored dismissals by account and popup ID.
         const legacy = 'zoo.popup.dismissed.' + accountId + '.' + id
         if (localStorage.getItem(legacy) === 'true') {
           remember(id)
-          if (await save(id)) localStorage.removeItem(legacy)
+          if (await save(name)) localStorage.removeItem(legacy)
           return false
         }
         return !dismissed.peek().has(id)
@@ -61,10 +74,10 @@ export function createDismissals({
         return false
       }
     },
-    dismiss(id: string) {
+    dismiss({ id, name }: DismissalMarker) {
       remember(id)
       channel?.postMessage(id)
-      return save(id)
+      return save(name)
     },
   }
 }

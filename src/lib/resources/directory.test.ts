@@ -1,6 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { expect, expectTypeOf, it, vi } from 'vitest'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
-import { personalDirectory } from '@src/lib/resources/directory'
+import {
+  parseResourceName,
+  personalDirectory,
+  type ResourceName,
+} from '@src/lib/resources/directory'
 
 vi.mock('@src/lib/desktop', () => ({
   getAppSettingsFilePath: async () => '/user/settings.toml',
@@ -12,6 +16,12 @@ vi.mock('@src/lib/fs-zds', () => ({
       parts.reduce((left, right) => left + '/' + right),
   },
 }))
+
+function resource(input: string) {
+  const name = parseResourceName(input)
+  if (name instanceof Error) throw name
+  return name
+}
 
 function setup() {
   const directories = new Set<string>()
@@ -49,18 +59,20 @@ function setup() {
   }
   return {
     files,
-    resources: personalDirectory(files, 'example.notes', 'zoo.dev', 'user-id'),
+    resources: personalDirectory(
+      files,
+      resource('example.notes'),
+      resource('zoo.dev'),
+      resource('user-id')
+    ),
   }
 }
 
-it('creates directories only on first write and refuses paths outside the collection', async () => {
+it('creates directories only on first write', async () => {
   const { files, resources } = setup()
   expect(await resources.list()).toEqual([])
   expect(files.createDirectory).not.toHaveBeenCalled()
-  for (const name of ['..', '../notes', 'a/b', 'a\\b', 'CON.txt', 'x.']) {
-    await expect(resources.write(name, 'test')).rejects.toThrow()
-  }
-  await resources.write('a.md', 'test')
+  await resources.write(resource('a.md'), 'test')
   expect(files.writeFile.mock.calls).toEqual([
     [
       '/user/resources/example.notes/zoo.dev/user-id/a.md',
@@ -72,24 +84,25 @@ it('creates directories only on first write and refuses paths outside the collec
   })
 })
 
-it('checks the extension and account boundary before touching the filesystem', async () => {
-  const { files } = setup()
-  for (const [namespace, host, user] of [
-    ['../notes', 'zoo.dev', 'alex'],
-    ['notes', '..', 'alex'],
-    ['notes', 'zoo.dev', 'a/b'],
-  ]) {
-    const resources = personalDirectory(files, namespace, host, user)
-    await expect(resources.create('entry', 'value')).rejects.toThrow(
-      'Invalid resource namespace'
-    )
+it.each(['', '..', '../notes', 'a/b', 'a\\b', 'CON.txt', 'x.'])(
+  'rejects invalid resource name %s at the boundary',
+  (input) => {
+    expect(parseResourceName(input)).toBeInstanceOf(Error)
   }
-  expect(files.stat).not.toHaveBeenCalled()
+)
+
+it('keeps parsed names across directory operations', () => {
+  type Directory = ReturnType<typeof personalDirectory>
+  type Operation = Directory['read' | 'write' | 'create' | 'remove']
+  expectTypeOf<Parameters<Operation>[0]>().toEqualTypeOf<ResourceName>()
+  expectTypeOf<Directory['list']>().returns.resolves.toEqualTypeOf<
+    readonly ResourceName[]
+  >()
 })
 
 it('passes long names to the filesystem and filters reserved names from listings', async () => {
   const { files, resources } = setup()
-  const name = 'a'.repeat(161) + '.md'
+  const name = resource('a'.repeat(161) + '.md')
   await resources.write(name, 'text')
   expect(files.writeFile).toHaveBeenCalledWith(
     '/user/resources/example.notes/zoo.dev/user-id/' + name,

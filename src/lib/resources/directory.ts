@@ -28,11 +28,15 @@ export function isResourceName(name: string): name is ResourceName {
   )
 }
 
+export function parseResourceName(input: string): ResourceName | Error {
+  return isResourceName(input) ? input : new Error('Invalid resource name')
+}
+
 export function personalDirectory(
   files: Files,
-  namespace: string,
-  environment: string,
-  accountId: string
+  namespace: ResourceName,
+  environment: ResourceName,
+  accountId: ResourceName
 ) {
   const components = ['resources', namespace, environment, accountId]
   async function base() {
@@ -48,8 +52,6 @@ export function personalDirectory(
     }
   }
   async function directory(create: boolean) {
-    if (!components.every(isResourceName))
-      return Promise.reject(new Error('Invalid resource namespace'))
     let path = await base()
     for (const part of components) {
       path = fsZds.join(path, part)
@@ -68,9 +70,7 @@ export function personalDirectory(
     }
     return path
   }
-  async function locate(name: string, write = false) {
-    if (!isResourceName(name))
-      return Promise.reject(new Error('Invalid resource name'))
+  async function locate(name: ResourceName, write = false) {
     const root = await directory(write)
     if (!root) return
     const path = fsZds.join(root, name)
@@ -80,20 +80,20 @@ export function personalDirectory(
     return type || write ? path : undefined
   }
   return {
-    async list() {
+    async list(): Promise<readonly ResourceName[]> {
       const root = await directory(false)
       return root
         ? (await files.readDirectory(root)).filter(isResourceName)
         : []
     },
-    async read(name: string) {
+    async read(name: ResourceName) {
       const path = await locate(name)
       return path
         ? new TextDecoder().decode(await files.readFile(path))
         : undefined
     },
     /** Exclusive creation keeps concurrent requests from replacing a personal document. */
-    async create(name: string, text: string): Promise<boolean> {
+    async create(name: ResourceName, text: string): Promise<boolean> {
       const path = await locate(name, true)
       if (!path)
         return Promise.reject(new Error('Resource directory unavailable'))
@@ -105,13 +105,13 @@ export function personalDirectory(
         return Promise.reject(error)
       }
     },
-    async write(name: string, text: string): Promise<void> {
+    async write(name: ResourceName, text: string): Promise<void> {
       const path = await locate(name, true)
       if (!path)
         return Promise.reject(new Error('Resource directory unavailable'))
       await files.writeFile(path, new TextEncoder().encode(text))
     },
-    async remove(name: string) {
+    async remove(name: ResourceName) {
       const path = await locate(name)
       if (path) await files.remove(path)
     },

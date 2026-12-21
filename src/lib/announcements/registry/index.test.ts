@@ -11,7 +11,16 @@ import noop from '@src/lib/fs-zds/noopfs'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import announcements from '@src/lib/announcements/registry'
 import { announcementDismissals } from '@src/lib/announcements/registry/contract'
-import { createDismissals } from '@src/lib/announcements/dismissals'
+import {
+  createDismissals,
+  dismissalMarker,
+} from '@src/lib/announcements/dismissals'
+
+function marker(id: string) {
+  const parsed = dismissalMarker(id)
+  if (parsed instanceof Error) throw parsed
+  return parsed
+}
 
 const environment = vi.hoisted(() => ({
   name: 'zoo.dev',
@@ -59,23 +68,31 @@ it('keeps markers across reloads and scopes them to the current account, environ
     const current = registry.required(announcementDismissals)
     expect(current.value).toBeUndefined()
     await registry.replace(files, [createFileOperationsExtension(disk)])
+    user.value = { id: '../alex', name: 'Alex' }
+    expect(current.value).toBeUndefined()
+    user.value = { id: 'alex', name: 'Alex' }
+    environment.name = '..'
+    for (const update of environment.listeners) update()
+    expect(current.value).toBeUndefined()
+    environment.name = 'zoo.dev'
+    for (const update of environment.listeners) update()
     const alex = current.value
     if (!alex) throw new Error('No active collection')
-    expect(await alex.shouldShow('old')).toBe(false)
+    expect(await alex.shouldShow(marker('old'))).toBe(false)
     expect(
       disk.peekText('/user/resources/announcements/zoo.dev/alex/old.dismissed')
     ).toBe('true')
     expect(localStorage.getItem(key)).toBeNull()
-    expect(await alex.shouldShow('launch')).toBe(true)
-    await alex.dismiss('launch')
+    expect(await alex.shouldShow(marker('launch'))).toBe(true)
+    await alex.dismiss(marker('launch'))
     user.value = { ...user.value, name: 'Updated' }
     expect(current.value).toBe(alex)
     user.value = { id: 'sam', name: 'Sam' }
-    expect(await current.value?.shouldShow('launch')).toBe(true)
+    expect(await current.value?.shouldShow(marker('launch'))).toBe(true)
     user.value = { id: 'alex', name: 'Alex' }
     environment.name = 'dev.zoo.dev'
     for (const update of environment.listeners) update()
-    expect(await current.value?.shouldShow('launch')).toBe(true)
+    expect(await current.value?.shouldShow(marker('launch'))).toBe(true)
     isLoggedIn.value = false
     expect(current.value).toBeUndefined()
     environment.name = 'zoo.dev'
@@ -84,9 +101,9 @@ it('keeps markers across reloads and scopes them to the current account, environ
     await registry.replace(files, [])
     expect(current.value).toBeUndefined()
     await registry.replace(files, [createFileOperationsExtension(disk)])
-    expect(await current.value?.shouldShow('launch')).toBe(false)
-    expect(await current.value?.shouldShow('old')).toBe(false)
-    expect(await current.value?.shouldShow('next')).toBe(true)
+    expect(await current.value?.shouldShow(marker('launch'))).toBe(false)
+    expect(await current.value?.shouldShow(marker('old'))).toBe(false)
+    expect(await current.value?.shouldShow(marker('next'))).toBe(true)
   } finally {
     await registry.dispose()
   }
@@ -105,8 +122,8 @@ it('keeps another window’s dismissal while an older read finishes', async () =
   const stopFirst = first.start()
   const stopSecond = second.start()
   try {
-    const show = second.shouldShow('release')
-    await first.dismiss('release')
+    const show = second.shouldShow(marker('release'))
+    await first.dismiss(marker('release'))
     await vi.waitFor(() => expect(second.dismissed('release')).toBe(true))
     pending.resolve(undefined)
     expect(await show).toBe(false)
@@ -128,9 +145,9 @@ it('retains a released dismissal if the marker cannot be written', async () => {
       create: async () => Promise.reject(new Error('Storage full')),
     },
   })
-  expect(await dismissals.shouldShow('release')).toBe(false)
+  expect(await dismissals.shouldShow(marker('release'))).toBe(false)
   expect(warn).toHaveBeenCalledOnce()
   expect(localStorage.getItem(legacy)).toBe('true')
-  await dismissals.dismiss('next')
-  expect(await dismissals.shouldShow('next')).toBe(false)
+  await dismissals.dismiss(marker('next'))
+  expect(await dismissals.shouldShow(marker('next'))).toBe(false)
 })

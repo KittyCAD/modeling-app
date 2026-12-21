@@ -1,11 +1,15 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import { announcementDismissals } from '@src/lib/announcements/registry/contract'
-import type { Dismissals } from '@src/lib/announcements/dismissals'
+import {
+  dismissalMarker,
+  type DismissalMarker,
+  type Dismissals,
+} from '@src/lib/announcements/dismissals'
 import { Dialog } from '@headlessui/react'
 import type { Announcement } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 // The SDK pager preserves the API's optional media fields even on SDK versions
 // whose generated Announcement type doesn't include them yet.
@@ -29,17 +33,23 @@ export function AnnouncementPopup({
   suspendShortcuts?: () => () => void
 }) {
   useSignals()
+  const marker = useMemo(
+    () => dismissalMarker(announcement.id),
+    [announcement.id]
+  )
   const dismissals = useApp().registry.optional(announcementDismissals)?.value
   if (
+    marker instanceof Error ||
     !dismissals ||
     dismissals.accountId !== userId ||
-    dismissals.dismissed(announcement.id)
+    dismissals.dismissed(marker.id)
   )
     return null
   return (
     <Popup
       key={dismissals.key}
       announcement={announcement}
+      marker={marker}
       dismissals={dismissals}
       suspendShortcuts={suspendShortcuts}
     />
@@ -49,13 +59,15 @@ export function AnnouncementPopup({
 function Popup({
   announcement,
   dismissals,
+  marker,
   suspendShortcuts,
 }: {
   announcement: PopupAnnouncement
+  marker: DismissalMarker
   dismissals: Dismissals
   suspendShortcuts?: () => () => void
 }) {
-  const { id, title, body, video } = announcement
+  const { title, body, video } = announcement
   const [ready, setReady] = useState<Dismissals>()
   const open = ready === dismissals
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -65,7 +77,7 @@ function Popup({
 
   useEffect(() => {
     let active = true
-    void dismissals.shouldShow(id).then((show) => {
+    void dismissals.shouldShow(marker).then((show) => {
       if (
         active &&
         show &&
@@ -76,14 +88,14 @@ function Popup({
     return () => {
       active = false
     }
-  }, [dismissals, id])
+  }, [dismissals, marker])
 
   useEffect(() => {
     if (open) return suspendShortcuts?.()
   }, [open, suspendShortcuts])
 
   function dismiss() {
-    void dismissals.dismiss(id)
+    void dismissals.dismiss(marker)
   }
 
   function toggleSound() {

@@ -43,6 +43,15 @@ afterEach(() => {
 })
 
 describe('Home announcements', () => {
+  it('skips an invalid popup marker without losing banners', async () => {
+    respondWith({ ...popup, id: '../outside' }, banner)
+    const read = vi.spyOn(current.value, 'shouldShow')
+    render(<Announcements popupUserId="alex" />)
+    await screen.findByText(banner.title)
+    expect(read).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('opens a modal with on-demand video and keeps banners separate', async () => {
     const resume = vi.fn()
     const suspend = vi.fn(() => resume)
