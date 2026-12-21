@@ -1,4 +1,3 @@
-import { libraryLink } from '@src/lib/home/libraryLink'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -22,7 +21,6 @@ type ReadWriteProjectState = {
 }
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
-  selectLibrary?: (id?: string) => void
   title: string
   onRefresh?: () => void
   isRefreshing?: boolean
@@ -40,7 +38,6 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
 }
 
 export function HomeHeader({
-  selectLibrary,
   title,
   onRefresh,
   isRefreshing = false,
@@ -78,7 +75,6 @@ export function HomeHeader({
             {library && showLibraryBackLink && (
               <Link
                 to={PATHS.HOME + '?workspace=home'}
-                onClick={libraryLink(selectLibrary)}
                 className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
               >
                 <CustomIcon

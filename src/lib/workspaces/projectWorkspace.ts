@@ -153,7 +153,9 @@ export function createProjectWorkspace(
             (candidate) =>
               matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
               !options.some(
-                (item) => item.globalId === candidate.workspace.id
+                (item) =>
+                  item.id === candidate.workspace.id ||
+                  item.globalId === candidate.workspace.id
               ) &&
               candidate.workspace.id !== 'home.composer' &&
               candidate.workspace.id !== 'api'
