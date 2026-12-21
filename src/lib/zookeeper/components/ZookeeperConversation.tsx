@@ -98,6 +98,7 @@ export interface ZookeeperConversationProps {
     home?: boolean
     onIntroSweepEnd?: () => void
     existingChat?: boolean
+    onFirstPrompt?: () => void
     projectPicker?: ReactNode
     homeMode?: MlCopilotModeId
   }
@@ -106,7 +107,7 @@ export interface ZookeeperConversationProps {
   contexts: ZookeeperManagerPromptContext[]
   // Callers can provide a local component today, then swap to a remotely
   // authored source later without changing the conversation layout below.
-  welcomeMessage?: ReactNode
+  welcomeMessage?: ReactNode | ((prompt: ComposerPrompt) => ReactNode)
   onProcess: (
     request: string,
     mode: MlCopilotModeId | undefined,
@@ -1087,6 +1088,8 @@ export const ZookeeperConversationInput = (
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const prompt = useComposerPrompt(props.draftKey)
   const refScroll = useRef<HTMLDivElement>(null)
+  const scrollbarTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(scrollbarTimer.current), [])
   const shouldFollowActivityRef = useRef(true)
   const atBottom = useRef(true)
   const previousSpace = useRef(0)
@@ -1441,6 +1444,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onPointerDown={stop}
               onScroll={(event) => {
                 const element = event.currentTarget
+                element.dataset.scrolling = ''
+                window.clearTimeout(scrollbarTimer.current)
+                scrollbarTimer.current = window.setTimeout(() => {
+                  delete element.dataset.scrolling
+                }, 600)
                 if (
                   active.current &&
                   Math.abs(element.scrollTop - active.current.top) <= 1
@@ -1477,7 +1485,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 <>
                   {shouldShowWelcomeMessage && (
                     <div data-testid="ml-ephant-conversation-welcome-section">
-                      {props.welcomeMessage}
+                      {typeof props.welcomeMessage === 'function'
+                        ? props.welcomeMessage(prompt)
+                        : props.welcomeMessage}
                     </div>
                   )}
                   {(props.canLoadOlderMessages || props.olderMessagesError) && (
@@ -1652,7 +1662,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   <ZookeeperGreeting home heading={heading} />
                 </div>
                 <div className={homeStyles.welcome}>
-                  <ZookeeperAnnouncements home heading={heading} />
+                  <ZookeeperAnnouncements
+                    home
+                    heading={heading}
+                    prompt={prompt}
+                  />
                 </div>
               </div>
             )}

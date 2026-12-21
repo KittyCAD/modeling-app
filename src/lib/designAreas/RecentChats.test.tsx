@@ -12,7 +12,7 @@ import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZo
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { RecentChats } from '@src/lib/designAreas/RecentChats'
 import { computed, signal } from '@preact/signals-core'
-import { area, home, homeTools } from '@src/lib/workspaces/presets'
+import { area, home } from '@src/lib/workspaces/presets'
 import {
   createArrangement,
   leaves,
@@ -113,64 +113,6 @@ it('keeps questions accented and tones down finished chats once read', () => {
   )
 })
 
-it('previews an empty inbox in just one Area and restores its chats', () => {
-  render(
-    <>
-      <RecentChats />
-      <RecentChats />
-    </>
-  )
-  fireEvent.change(screen.getAllByRole('searchbox')[0], {
-    target: { value: 'missing' },
-  })
-  expect(screen.getByText('No matching chats')).toBeVisible()
-  fireEvent.click(screen.getAllByText('Show empty state')[0])
-  expect(screen.getByText('No recent chats')).toBeVisible()
-  expect(screen.getAllByRole('searchbox')).toHaveLength(1)
-  expect(screen.getByText('Gear')).toBeVisible()
-  expect(screen.getByText('Load older chats')).toBeVisible()
-  fireEvent.click(screen.getByText('Show chats'))
-  expect(screen.getAllByText('Gear')).toHaveLength(2)
-  expect(screen.getAllByText('Load older chats')).toHaveLength(2)
-})
-
-it.each(['visible', 'collapsed', 'removed'])(
-  'opens and requests focus for a %s Zookeeper Area',
-  async (state) => {
-    rows.value = []
-    history.hasMore.value = false
-    let layout: Layout = area('recent', 'global', 'zookeeper.recent')
-    if (state !== 'removed') {
-      layout = {
-        kind: 'split',
-        id: 'home',
-        direction: 'horizontal',
-        sizes: [1, 2],
-        children: [
-          layout,
-          area('composer', 'global', 'home.composer', state === 'collapsed'),
-        ],
-      }
-    }
-    active.value = arrangement(layout)
-    render(<RecentChats />)
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(
-      screen.getByRole('heading', { name: 'No recent chats' })
-    ).toBeVisible()
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'New Chat' }))
-    })
-    expect(
-      leaves(active.value.get()).map((item) => [item.areaId, item.collapsed])
-    ).toEqual([
-      ['zookeeper.recent', false],
-      ['home.composer', false],
-    ])
-    expect(sessions.homeChat.value.focus).toBe(true)
-  }
-)
-
 it('keeps older history accessible when there are no local chats', () => {
   rows.value = []
   render(<RecentChats />)
@@ -187,31 +129,13 @@ it('waits for history before showing an empty inbox', () => {
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
-it('returns to Home and temporarily folds its tools for an empty inbox', async () => {
-  const dashboard = active.value
-  active.value = arrangement(area('other', 'global', 'cad'), 'design')
-  navigate.mockImplementationOnce(() => {
-    active.value = dashboard
-  })
-  rows.value = []
-  history.hasMore.value = false
-  render(<RecentChats />)
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'New Chat' }))
-  })
-  expect(navigate).toHaveBeenCalledWith('/home', expect.anything())
-  expect(homeTools(dashboard.get()).map((item) => item.collapsed)).toEqual([
-    true,
-    true,
-    true,
-  ])
-  expect(dashboard.savedLayout()).toEqual(home)
-  expect(sessions.homeChat.value.focus).toBe(true)
-})
-
 it.each(['visible', 'collapsed', 'missing'])(
   'focuses a %s workspace prompt in place with at most one layout edit',
   async (state) => {
+    if (state === 'collapsed') {
+      rows.value = []
+      history.hasMore.value = false
+    }
     const recent = area('recent', 'global', 'zookeeper.recent')
     const root: Layout =
       state === 'missing'
@@ -276,7 +200,7 @@ it.each(['visible', 'collapsed', 'missing'])(
     expect(screen.getAllByLabelText('Ask Zookeeper')).toHaveLength(1)
     expect(navigate).not.toHaveBeenCalled()
     expect(
-      leaves(tab.savedLayout()).filter(
+      leaves(tab.get()).filter(
         (item) => item.areaId === 'home.composer' && !item.collapsed
       )
     ).toHaveLength(1)
@@ -285,7 +209,7 @@ it.each(['visible', 'collapsed', 'missing'])(
       act(() => {
         tab.undo()
       })
-      expect(tab.savedLayout()).toEqual(root)
+      expect(tab.get()).toEqual(root)
       expect(tab.canUndo()).toBe(false)
     }
   }
@@ -294,6 +218,10 @@ it.each(['visible', 'collapsed', 'missing'])(
 it.each(['local', 'cloud'])(
   'starts a fresh %s project chat and focuses the replacement prompt',
   async (kind) => {
+    if (kind === 'local') {
+      rows.value = []
+      history.hasMore.value = false
+    }
     const path = '/Gear'
     const project = {
       contents: { path },
@@ -350,6 +278,6 @@ it.each(['local', 'cloud'])(
     fireEvent.click(button)
     expect(sessions.selection.peek()).toBe(request)
     expect(navigate).not.toHaveBeenCalled()
-    expect(active.value.savedLayout()).toEqual(root)
+    expect(active.value.get()).toEqual(root)
   }
 )

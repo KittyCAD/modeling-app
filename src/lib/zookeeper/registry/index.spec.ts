@@ -1,3 +1,4 @@
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { type Signal, signal } from '@preact/signals-core'
 import { LayoutRootNode } from '@src/lib/layout/components'
 import {
@@ -77,7 +78,7 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
   return [provide(layoutService, testLayoutService)]
 }
 
-describe('zookeeper plugin', () => {
+describe('Zookeeper extension', () => {
   it('shows the project drawer when the layout names it, even with the pane closed', async () => {
     const { default: zookeeper } = await import('.')
     await using registry = new Registry()
@@ -126,17 +127,12 @@ describe('zookeeper plugin', () => {
   it('contributes the conversation pane, running indicator, and credits', async () => {
     const { default: zookeeper } = await import('.')
     const layoutSignal = signal<Layout>(zookeeperPaneLayout())
-    const registry = new Registry()
+    await using registry = new Registry()
     await registry.configure([
       zookeeper,
       createTestLayoutServiceRegistryItem(layoutSignal),
     ])
 
-    const plugin = registry
-      .get(plugins)
-      .find((candidate) => candidate.id === 'zookeeper')
-
-    expect(plugin).toBeDefined()
     const zookeeperArea = registry.get(layoutAreaLibraryFacet)[
       AreaType.Zookeeper
     ]
@@ -171,33 +167,13 @@ describe('zookeeper plugin', () => {
     ).toBeUndefined()
   })
 
-  it('removes and restores zookeeper contributions when toggled', async () => {
+  it('provides Home and project chat without a plugin toggle', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal<Layout>(zookeeperPaneLayout())
-    const registry = new Registry()
-    await registry.configure([
-      zookeeper,
-      createTestLayoutServiceRegistryItem(layoutSignal),
-    ])
-
-    const plugin = registry
-      .get(plugins)
-      .find((candidate) => candidate.id === 'zookeeper')
-
-    expect(plugin).toBeDefined()
-    if (!plugin) {
-      throw new Error('Expected zookeeper plugin')
-    }
-    await registry.required(plugin.service).disable()
-    expect(registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]).toBe(
-      undefined
+    await using registry = new Registry()
+    await registry.configure([zookeeper])
+    expect(registry.get(plugins).map(({ id }) => id)).not.toContain('zookeeper')
+    expect(registry.get(workspaceAreasFacet).map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['home.composer', 'ttc', 'zookeeper.recent'])
     )
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).not.toContain('zookeeper-credits')
-    await registry.required(plugin.service).enable()
-    expect(
-      registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]
-    ).toBeDefined()
   })
 })

@@ -41,28 +41,18 @@ function dashboard(top: Layout): Layout {
         children: [
           area('cad', 'global'),
           area('manufacturing', 'global'),
-          area('interface', 'global'),
+          { ...area('interface', 'global'), config: { intro: true } },
         ],
       },
     ],
   }
 }
-/** Only fold the original dashboard placements, leaving moved or replaced Areas alone. */
-export function homeTools(root: Layout): LayoutLeaf[] {
-  if (root.kind === 'area') return []
-  if (root.id !== 'home-tools') return root.children.flatMap(homeTools)
-  return root.children.filter(
-    (item): item is LayoutLeaf =>
-      item.kind === 'area' &&
-      item.id === item.areaId &&
-      ['cad', 'manufacturing', 'interface'].includes(item.areaId)
-  )
-}
-
-export const recentChats = {
-  ...area('recent-chats', 'global', 'zookeeper.recent', true),
-  autoCollapse: true,
-}
+export const recentChats = area(
+  'recent-chats',
+  'global',
+  'zookeeper.recent',
+  true
+)
 
 export const home = dashboard({
   kind: 'split',

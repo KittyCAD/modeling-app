@@ -34,7 +34,7 @@ export interface RecentJob {
   status: string
   createdAt?: string
   updatedAt?: string
-  tone?: 'active' | 'pending' | 'complete'
+  tone?: 'new' | 'active' | 'pending' | 'complete'
   projectId?: string
   partCount?: number
   jobVersionId?: string
@@ -56,11 +56,14 @@ export function summary(
     jobVersionId: job.current_version_id,
     title: 'Job ' + job.id.slice(0, 8),
     status: status.charAt(0).toUpperCase() + status.slice(1),
-    tone: /complete|deliver|shipped/i.test(status)
-      ? 'complete'
-      : /new|quoting|pending/i.test(status)
-        ? 'pending'
-        : 'active',
+    tone:
+      job.status === 'new'
+        ? 'new'
+        : /complete|deliver|shipped/i.test(status)
+          ? 'complete'
+          : /quoting|pending/i.test(status)
+            ? 'pending'
+            : 'active',
   }
 }
 

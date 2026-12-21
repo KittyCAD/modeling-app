@@ -1,3 +1,4 @@
+import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
@@ -391,11 +392,8 @@ test.describe('when using the file tree to', { tag: '@desktop' }, () => {
     })
 
     await test.step('Postcondition: opening and closing settings works', async () => {
-      const settingsOpenButton = page.getByRole('link', {
-        name: 'settings Settings',
-      })
       const settingsCloseButton = page.getByTestId('settings-close-button')
-      await settingsOpenButton.click()
+      await openUserSettings(page)
       await settingsCloseButton.click()
     })
   })

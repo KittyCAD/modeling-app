@@ -68,7 +68,6 @@ import {
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import {
-  areaVisibility,
   leaves,
   updateLayout,
   type LayoutLeaf,
@@ -128,6 +127,7 @@ function AreaContent({
   if (area.scope === 'global')
     return (
       <area.Component
+        config={layout.config}
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
@@ -661,16 +661,6 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       {children.map((c) => {
         const { child, index, items } = c
         const position = visible.indexOf(c)
-        // Only the automatic Home placement disappears. Keep the rail for
-        // manual collapses and in Arrange so the user can always reveal it.
-        if (
-          position < 0 &&
-          child.kind === 'area' &&
-          child.autoCollapse &&
-          host.arrangement?.definition.id === 'home.dashboard' &&
-          !host.edit.arranging
-        )
-          return null
         if (position < 0 && child.kind === 'area' && !horizontal)
           return <AreaHeader key={child.id} host={host} layout={child} />
         if (position < 0)
@@ -718,7 +708,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 
 export function WorkspaceHost({
   tabs,
-  layout: savedLayout,
+  layout,
   context,
   areas,
   selection,
@@ -727,7 +717,6 @@ export function WorkspaceHost({
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -841,7 +830,6 @@ export function WorkspaceHost({
       update(
         updateLayout(layout, item.id, () => ({
           ...item,
-          autoCollapse: undefined,
           collapsed: !item.collapsed,
         }))
       ),

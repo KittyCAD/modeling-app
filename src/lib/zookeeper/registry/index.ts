@@ -19,8 +19,12 @@ import {
   nullableStatusBarItem,
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { factory as defineFactory, contribute, type Factory } from 'plankton'
+import {
+  factory as defineFactory,
+  contribute,
+  type Extension,
+  type Factory,
+} from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 
@@ -64,24 +68,18 @@ const zookeeperCreditsStatusBarItem = defineFactory({
     }
   },
 }) satisfies Factory
-const zookeeper = createZdsPlugin({
-  id: 'zookeeper',
-  title: 'Zookeeper',
-  description: 'AI-assisted modeling conversation and project editing tools.',
-  items: [
-    zookeeperRuntimeRegistryItem,
-    zookeeperCreditsStatusBarItem,
-    [
-      contribute(workspaceAreasFacet, () => zookeeperArea),
-      contribute(workspaceAreasFacet, () => homeComposerArea),
-      composerDrafts,
-      recentChatsArea,
-      zookeeperDocking,
-      composerLauncher,
-      homeComposerHandoff,
-    ],
-  ],
-  defaultSetting: 'core',
-})
+
+// Home and project workspaces depend on these areas throughout the app lifetime.
+const zookeeper = [
+  zookeeperRuntimeRegistryItem,
+  zookeeperCreditsStatusBarItem,
+  contribute(workspaceAreasFacet, () => zookeeperArea),
+  contribute(workspaceAreasFacet, () => homeComposerArea),
+  composerDrafts,
+  recentChatsArea,
+  zookeeperDocking,
+  composerLauncher,
+  homeComposerHandoff,
+] satisfies Extension
 
 export default zookeeper

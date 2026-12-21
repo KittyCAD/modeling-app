@@ -152,7 +152,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .area > header::before,
-  :global(:root:not([data-reduce-motion])) .area > header [data-collapse],
   :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
       opacity 140ms ease-out,

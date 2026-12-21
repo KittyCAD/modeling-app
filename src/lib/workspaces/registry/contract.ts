@@ -3,7 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
-import type { Arrangement } from '@src/lib/workspaces/layout'
+import type { Arrangement, AreaConfig } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
   createWorkspaceTabs,
@@ -24,6 +24,7 @@ export type ProjectAreaProps = AreaActions & {
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {
+  config?: AreaConfig
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
 }
 export type AreaContext =
@@ -51,7 +52,6 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
-      empty?: ReadonlySignal<boolean>
       badge?: ReadonlySignal<number>
     }
 export type ProjectDestination = {

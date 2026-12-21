@@ -1,4 +1,3 @@
-import { settingsService } from '@src/registry/contracts/settings'
 import {
   workspaceTabsService,
   workspaceAreasFacet,
@@ -411,11 +410,9 @@ function History({
   account,
   initial,
   inWorkspace,
-  debug,
 }: {
   account: FactoryAccount
   initial?: string
-  debug: boolean
   inWorkspace: boolean
 }) {
   useSignals()
@@ -466,7 +463,6 @@ function History({
 
   return (
     <Manufacturing
-      debug={debug}
       inWorkspace={inWorkspace}
       notice={
         loading
@@ -531,9 +527,6 @@ export default function ManufacturingJobs() {
   const params = new URLSearchParams(
     registry.optional(routerService)?.location.value.search
   )
-  const debug =
-    registry.optional(settingsService)?.current.value.debug.showPanel
-      .currentSignal.value ?? false
   const workspace =
     registry.optional(workspaceTabsService)?.selection.value?.workspace.id ??
     params.get('workspace')
@@ -543,16 +536,11 @@ export default function ManufacturingJobs() {
   return 'account' in state ? (
     <History
       key={JSON.stringify([state.generation, initial])}
-      debug={debug}
       account={state.account}
       initial={initial}
       inWorkspace={inWorkspace}
     />
   ) : (
-    <Manufacturing
-      inWorkspace={inWorkspace}
-      debug={debug}
-      notice={state.message}
-    />
+    <Manufacturing inWorkspace={inWorkspace} notice={state.message} />
   )
 }

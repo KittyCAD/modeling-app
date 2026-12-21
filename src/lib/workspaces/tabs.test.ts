@@ -140,11 +140,24 @@ it.each(['close', 'switch'])(
       contents: { name: 'Part', path: '/part', children: [] },
       metadata: { title: 'Part', readWriteAccess: true },
     })
-    tabs.visitProject(
-      { scope: 'project', project: { kind: 'local', path: '/part' } },
-      opening,
-      projects.retain
-    )
+    const project = { kind: 'local', path: '/part' } as const
+    if (action === 'close') {
+      // Closing the visible tab must also save the background file.
+      for (const path of ['main.kcl', 'other.kcl']) {
+        tabs.visitProject(
+          { scope: 'file', file: { project, path } },
+          opening,
+          projects.retain
+        )
+      }
+      expect(
+        tabs.groups
+          .peek()
+          .find((group) => group.tab.id === tabs.activeId.peek())?.members
+      ).toHaveLength(2)
+    } else {
+      tabs.visitProject({ scope: 'project', project }, opening, projects.retain)
+    }
     const editor = requireSuccess(
       editors.openEditor('/part/main.kcl', 'original')
     )
@@ -206,6 +219,53 @@ it.each(['close', 'switch'])(
       })
     }
     expect(opening.signal.aborted).toBe(true)
+  }
+)
+
+it('does not reopen a closed Home tab when its route publishes before the next tab mounts', () => {
+  const tabs = createWorkspaceTabs()
+  tabs.visitHome('/home', 'home', 'first')
+  tabs.visitHome('/home', 'home:second', 'second')
+  tabs.close('home:second')
+  tabs.visitHome('/home', 'home:second', 'second')
+  tabs.visitHome('/home', 'home', 'first')
+  expect(tabs.items.peek().map((tab) => tab.id)).toEqual(['home'])
+  // A later history navigation can still return to the same entry.
+  tabs.visitHome('/home', 'home:second', 'second')
+  expect(tabs.activeId.peek()).toBe('home:second')
+  tabs.dispose()
+})
+
+it.each([false, true])(
+  'closes a revisited Account tab only if its destination is unchanged (rebound: %s)',
+  async (rebound) => {
+    const tabs = createWorkspaceTabs()
+    const router = createRouterRegistryService()
+    const actions = createTabActions(
+      tabs,
+      () => router,
+      () => undefined,
+      () => undefined
+    )
+    tabs.visitHome('/home', 'home')
+    const account = '/home?workspace=account'
+    tabs.visitHome(account, 'home:second', 'account', 'Account')
+    router.setNavigate(() => {
+      // The outgoing route can publish again while the neighbor is mounting.
+      tabs.visitHome(
+        rebound ? '/home?workspace=design' : account,
+        'home:second',
+        'account',
+        rebound ? 'Design' : 'Account'
+      )
+      tabs.visitHome('/home', 'home')
+    })
+    await actions.closeTab()
+    expect(tabs.activeId.peek()).toBe('home')
+    expect(tabs.items.peek().map((tab) => tab.id)).toEqual(
+      rebound ? ['home', 'home:second'] : ['home']
+    )
+    tabs.dispose()
   }
 )
 
@@ -293,7 +353,7 @@ it('keeps files together when reordering and closing projects with matching file
   expect(lamp.tab).toMatchObject({ file: 'main.kcl' })
   tabs.reorder(paper.tab.id, 2)
   expect(tabs.items.peek()).toEqual([home.tab, lamp.tab, ...paper.members])
-  await actions.closeGroup(paper.tab.id)
+  await actions.closeTab(paper.tab.id)
   expect(navigate).not.toHaveBeenCalled()
   expect(first.opening.signal.aborted).toBe(true)
   expect(second.opening.signal.aborted).toBe(false)

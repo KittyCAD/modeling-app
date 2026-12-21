@@ -4,7 +4,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import { reportRejection } from '@src/lib/trap'
-import { saveViewportScreenshot } from './saveViewportScreenshot'
+import { saveViewportScreenshot } from '@src/lib/viewportScreenshot/saveViewportScreenshot'
 
 export function ScreenshotStatusBarItemView({
   fileOperations,

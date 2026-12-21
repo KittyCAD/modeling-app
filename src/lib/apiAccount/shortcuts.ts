@@ -4,39 +4,40 @@ import {
   matchesWorkspace,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
-const destinations = {
-  Design: ['design'],
-  Manufacture: ['manufacture'],
-  Extend: ['extend'],
-  Interface: ['interface', 'api'],
-  Account: ['account'],
-}
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
-export type Section = keyof typeof destinations
-
-export type InterfaceTarget = {
-  area:
-    | 'api.playground'
-    | 'api.tokens'
-    | 'api.usage'
-    | 'api.integrations'
-    | 'account.profile'
-    | 'account.billing'
-  action?: 'new-token'
-  guide?: SetupGuide
-}
+type InterfaceTarget =
+  | { area: 'api.tokens'; action?: 'new-token' }
+  | { area: 'api.integrations'; guide: SetupGuide }
+  | {
+      area:
+        | 'api.playground'
+        | 'api.usage'
+        | 'api.analytics'
+        | 'account.profile'
+        | 'account.billing'
+    }
 
 export function destinationFor(
-  section: Section,
-  candidates: readonly WorkspaceCandidate[]
+  { area }: InterfaceTarget,
+  candidates: readonly WorkspaceCandidate[],
+  types: readonly AreaContribution[]
 ) {
-  return destinations[section].find((id) =>
+  if (!types.some((type) => type.scope === 'global' && type.id === area)) return
+  const ids = area.startsWith('account.') ? ['account'] : ['interface', 'api']
+  return ids.find((id) =>
     candidates.some(
       (candidate) =>
         candidate.workspace.id === id &&
         matchesWorkspace(candidate, { tab: { scope: 'global' } })
     )
   )
+}
+
+export type InterfaceTool = {
+  label: string
+  icon: CustomIconName
+  open: () => Promise<void>
 }
 
 interface Shortcut {
@@ -90,6 +91,12 @@ export const interfaceShortcuts: readonly Shortcut[] = [
     target: { area: 'api.usage' },
   },
   {
+    label: 'Analytics',
+    icon: 'scales',
+    command: 'View API analytics',
+    target: { area: 'api.analytics' },
+  },
+  {
     label: 'Account Settings',
     icon: 'person',
     command: 'Open account settings',
@@ -102,7 +109,3 @@ export const interfaceShortcuts: readonly Shortcut[] = [
     target: { area: 'account.billing' },
   },
 ]
-
-export function shortcutSection(target: InterfaceTarget) {
-  return target.area.startsWith('account.') ? 'Account' : 'Interface'
-}

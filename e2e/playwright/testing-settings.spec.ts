@@ -1,3 +1,4 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   TEST_SETTINGS,
@@ -5,7 +6,10 @@ import {
   TEST_SETTINGS_DEFAULT_THEME,
   TEST_SETTINGS_KEY,
 } from '@e2e/playwright/storageStates'
-import { createProject } from '@e2e/playwright/lib/projectSupport'
+import {
+  createProject,
+  selectProjectAction,
+} from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
   settingsToToml,
@@ -166,7 +170,7 @@ test.describe(
       const settingInput = page.locator('#defaultUnit').getByRole('combobox')
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -256,7 +260,7 @@ test.describe(
         page.getByText(`${level}-level settings were reset`)
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -399,6 +403,7 @@ test.describe(
       async (
         {
           page,
+          homePage,
           folderSetupFn,
           scene: sceneFixture,
           editor: editorFixture,
@@ -431,8 +436,7 @@ test.describe(
         page.on('console', console.log)
 
         await test.step('Precondition: Open to second project file', async () => {
-          await expect(page.getByTestId('home-section')).toBeVisible()
-          await page.getByText('project-000').click()
+          await homePage.openProject('project-000')
           await sceneFixture.waitForSketchButtonEnabled()
           await editorFixture.openPaneAndRevealCode()
           await fileTreeFixture.openPane()
@@ -442,13 +446,10 @@ test.describe(
           await editorFixture.expectNormalizedCode(kclCylinder)
         })
 
-        const settingsOpenButton = page.getByRole('link', {
-          name: 'settings Settings',
-        })
         const settingsCloseButton = page.getByTestId('settings-close-button')
 
         await test.step('Open and close settings', async () => {
-          await settingsOpenButton.click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -473,7 +474,7 @@ test.describe(
         await test.step('Open settings, switch tabs and close', async () => {
           // In a file, this link opens settings with ?tab=project, and closing
           // drops the query again. Both used to reopen the project.
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -505,7 +506,7 @@ test.describe(
 
         await test.step('Open project settings', async () => {
           // In a file, this link opens settings with ?tab=project
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
           ).toBeChecked()
@@ -517,7 +518,7 @@ test.describe(
           await page.evaluate(() => {
             window.location.hash = '#/home'
           })
-          await expect(page.getByTestId('home-section')).toBeVisible()
+          await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')
           ).not.toBeVisible()
@@ -587,7 +588,7 @@ test.describe(
         }
 
         await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -658,8 +659,8 @@ test.describe(
         await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
         // Selectors and constants
-        const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const darkBackgroundCss = 'oklch(0.26 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         // Sample the clear canvas. Plane coverage varies with pane width.
         const backgroundPixelIsColor = (color: [number, number, number]) =>
           sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
@@ -709,7 +710,7 @@ test.describe(
           },
         })
 
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const backgroundPixelIsLight = () =>
           scene.getGreatestPixDiff({ x: 1180, y: 20 }, [250, 250, 250])

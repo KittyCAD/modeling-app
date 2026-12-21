@@ -197,7 +197,6 @@ export function openLayout(
   if (collapsed)
     return updateLayout(root, collapsed.id, () => ({
       ...collapsed,
-      autoCollapse: undefined,
       collapsed: false,
     }))
   const item = area(crypto.randomUUID(), choice.scope, choice.id)

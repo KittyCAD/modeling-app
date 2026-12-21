@@ -25,7 +25,7 @@
   @apply flex max-w-full flex-wrap justify-center gap-3;
 }
 
-@container (height < 16rem) {
+@container designArea (height < 16rem) {
   .intro {
     @apply gap-2 pb-4 pt-2;
   }

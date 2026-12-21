@@ -1,3 +1,4 @@
+import api from '@src/lib/apiAccount/registry'
 import files from '@src/lib/projectExplorer/registry'
 import viewer from '@src/lib/viewer/registry'
 import manufacture from '@src/lib/manufacturing/registry'
@@ -23,7 +24,6 @@ it('offers the design Areas on Home, project and file tabs', async () => {
         '3D Viewer',
         'Project Files',
         'Projects',
-        'Interface',
       ])
     }
   } finally {
@@ -33,8 +33,9 @@ it('offers the design Areas on Home, project and file tabs', async () => {
 
 it('keeps one Projects and Manufacturing choice in each workspace when both plugins load', async () => {
   await using registry = new Registry()
-  await registry.configure([home, designAreas, manufacture, files, viewer])
+  await registry.configure([home, api, designAreas, manufacture, files, viewer])
   const areas = registry.get(workspaceAreasFacet)
+  expect(areas.filter((area) => area.id === 'interface')).toHaveLength(1)
   expect(new Set(areas.map((area) => area.id)).size).toBe(areas.length)
   for (const workspace of ['home.dashboard', 'manufacture']) {
     const { choices } = areaChoices(

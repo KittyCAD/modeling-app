@@ -1,12 +1,15 @@
+import { SimulationExamples } from '@src/lib/zookeeper/components/SimulationStarters'
 import { type RefObject, useId, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 import { useApp } from '@src/lib/boot'
 import mascot from '@src/lib/zookeeper/components/mel.png'
+import type { ComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
 import styles from './ZookeeperConversationWelcome.module.css'
 
 type WelcomeProps = {
+  prompt?: ComposerPrompt
   announcement?: 'simulations' | 'feed'
 }
 
@@ -60,6 +63,7 @@ export function ZookeeperGreeting({ home, heading }: GreetingProps) {
 export function ZookeeperAnnouncements({
   home,
   heading,
+  prompt,
   announcement = 'simulations',
 }: GreetingProps & WelcomeProps) {
   const titleId = useId()
@@ -98,7 +102,11 @@ export function ZookeeperAnnouncements({
           }}
         />
       </div>
-      {announcement === 'feed' && <AnnouncementFeed />}
+      {announcement === 'feed' ? (
+        <AnnouncementFeed />
+      ) : (
+        prompt && <SimulationExamples prompt={prompt} />
+      )}
     </section>
   )
 }

@@ -136,16 +136,16 @@ it('defaults Activity to the start and remembers when a user moves it to the end
   expect(open().statusBar.value).toEqual(moved)
 })
 
-it('keeps an explicitly revealed placement open when it would automatically collapse', () => {
+it('reveals a collapsed placement in the saved layout', () => {
   const current = createArrangement(
     {
       ...definition,
-      layout: { ...first, collapsed: false, autoCollapse: true },
+      layout: { ...first, collapsed: true },
     },
     undefined,
     memory()
   )
   current.revealPlacement(first.id)
-  expect(leaves(current.get())[0].autoCollapse).toBeUndefined()
+  expect(leaves(current.get())[0].collapsed).toBe(false)
   expect(current.reveal.peek()?.placementId).toBe(first.id)
 })

@@ -242,17 +242,37 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project announcement only offers dismissal and leaves the draft intact', () => {
+  test('simulation examples replace each other without sending or losing the draft', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
-      welcomeMessage: <ZookeeperConversationWelcome />,
+      welcomeMessage: (model) => (
+        <ZookeeperConversationWelcome prompt={model} />
+      ),
     })
     expect(prompt).toHaveAttribute('placeholder', 'Describe your design...')
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
-    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
     fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
+    const choose = (name: RegExp) => {
+      fireEvent.click(
+        within(announcement).getByRole('button', { name: 'Try an example' })
+      )
+      const panel = screen.getByRole('group', { name: 'Simulation examples' })
+      expect(within(panel).getAllByRole('button')).toHaveLength(3)
+      fireEvent.click(within(panel).getByRole('button', { name }))
+      expect(panel).not.toBeInTheDocument()
+      expect(prompt).toHaveFocus()
+    }
+    choose(/bend/)
+    expect(prompt).toHaveValue(
+      'How far will this part bend under a static load? Show the maximum displacement and where stress peaks.\nUse aluminum.'
+    )
+    choose(/drag/)
+    expect(prompt).toHaveValue(
+      'How much drag will this part create? Show the drag force and the flow in its wake.\nUse aluminum.'
+    )
+    choose(/drag/)
     fireEvent.click(
       within(announcement).getByRole('button', {
         name: 'Dismiss announcements',

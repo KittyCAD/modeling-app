@@ -595,7 +595,7 @@ sketch001 = sketch(on = XY) {
     const less = viewer.getByRole('button', { name: 'Less', exact: true })
     const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
     await expect(extrude).toBeHidden()
-    await more.click()
+    await more.press('Enter')
     await expect(extrude).toBeVisible()
     await expect(extrude).toBeEnabled()
     await expect(less).toHaveAttribute('aria-expanded', 'true')
@@ -841,18 +841,19 @@ for (const { project, reduceMotion } of [
       })
       await page.goto('/home')
       if (reduceMotion === 'app') {
-        await openUserSettings(page)
-        const motion = page.getByTestId('reduceMotion')
-        await motion.getByText('On', { exact: true }).click()
-        await expect(motion.getByRole('checkbox')).toBeChecked()
+        await page.waitForFunction(() =>
+          window.app?.settings.actor.getSnapshot().matches('idle')
+        )
+        await page.evaluate(() => {
+          window.app.settings.actor.send({
+            type: 'set.app.reduceMotion',
+            data: { level: 'user', value: true },
+          })
+        })
         await expect(page.locator('html')).toHaveAttribute(
           'data-reduce-motion',
           ''
         )
-        await page
-          .getByRole('dialog')
-          .getByRole('button', { name: 'close' })
-          .click()
       }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })

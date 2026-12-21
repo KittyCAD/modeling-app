@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
@@ -49,17 +50,18 @@ test.beforeEach(async ({ context, page }, info) => {
     reload: false,
     useDefaultWorkspace: true,
   })
-  if (info.tags.includes('@cold-start')) {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-  }
+})
+
+async function openHome(page: Page) {
   await page.goto('/home')
   await page.getByRole('textbox', { name: 'Ask Zookeeper' }).waitFor()
-})
+}
 
 test(
   'Reduce motion shows the entire composer immediately and stays on after reload',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const toggle = page.getByTestId('reduceMotion').getByRole('checkbox')
     const close = page
       .getByRole('dialog')
@@ -137,6 +139,7 @@ test(
   'Reduce motion switches off tab transitions and Area feedback without changing the system preference',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const design = page.locator('[data-area-type="cad"]')
     const entry = design
@@ -201,8 +204,10 @@ test(
 
 test(
   'Home centers Zoo alone before sliding the full welcome up from below',
-  { tag: ['@web', '@zookeeper', '@cold-start'] },
+  { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await openHome(page)
     const intro = page.getByTestId('composer-intro')
     const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
@@ -266,6 +271,7 @@ test(
   'Short Zookeeper Areas keep Send in view when the prompt controls wrap',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
@@ -295,6 +301,7 @@ test(
   'Narrow Home keeps the picker above the prompt and the New badge intact',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
     const effort = page.getByRole('button', { name: 'Reasoning effort' })
@@ -335,6 +342,7 @@ test(
   'Short project Areas keep Send, Queue and Cancel in view as the draft grows',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page
       .getByRole('region', { name: 'Projects' })
       .getByText('Cloud memory model', { exact: true })
@@ -355,7 +363,7 @@ test(
     const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
     await expect(queue).toBeEnabled()
     await prompt.fill('Round the edges.')
-    // Recent Chats opens above the composer, leaving 196 x 280 and 196 x 215.
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     for (const height of [495, 400]) {
       await page.setViewportSize({ width: 840, height })
       await expect(queue).toBeInViewport({ ratio: 1 })
@@ -374,6 +382,7 @@ test(
   'Dismissing the announcement keeps the greeting and prompt in place',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const welcome = page.locator('[data-zookeeper-welcome]')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -381,10 +390,15 @@ test(
       name: 'New Simulations are available on Pro and up.',
     })
     await expect(panel).toBeVisible()
-    await expect(panel.getByRole('button')).toHaveCount(1)
-    await expect(
-      page.getByRole('group', { name: 'Simulation prompts' })
-    ).toHaveCount(0)
+    const examples = panel.getByRole('button', { name: 'Try an example' })
+    await examples.click()
+    const cards = page.getByRole('group', { name: 'Simulation examples' })
+    await expect(cards.locator('svg')).toHaveCount(3)
+    await cards.getByRole('button', { name: /bend/ }).click()
+    await expect(cards).toBeHidden()
+    await expect(prompt).toHaveValue(/How far will this part bend/)
+    await expect(prompt).toBeFocused()
+    await prompt.fill('')
     const before = await welcome.boundingBox()
     const field = await prompt.boundingBox()
     const banner = await panel.boundingBox()
@@ -410,8 +424,10 @@ test(
 
 test(
   'Typing during the intro immediately enables the controls and preserves the draft',
-  { tag: ['@web', '@zookeeper', '@cold-start'] },
+  { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await openHome(page)
     const intro = page.getByTestId('composer-intro')
     await expect(intro).toBeVisible()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -428,6 +444,7 @@ test(
   'New project asks for a title before sending and preserves the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -504,6 +521,7 @@ test(
   'Recent Chats focuses the current project prompt and preserves the draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await project.click()
@@ -551,6 +569,7 @@ test(
   'the chat scrollbar fades after scrolling without shifting messages',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill('Design a bracket with two mounting holes. '.repeat(90))
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -578,6 +597,7 @@ test(
   'Home keeps the picker after sending and Design locks the active project',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await project.click()
@@ -586,6 +606,10 @@ test(
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(prompt).toHaveValue('')
+    await expect(
+      page.getByRole('button', { name: 'Expand Manufacturing' })
+    ).toBeVisible()
+    await expect(page.locator('[data-area-type="kcl.modeling"]')).toBeVisible()
     await expect(project).toHaveValue('Cloud memory model')
     await project.click()
     await expect(
@@ -619,6 +643,7 @@ test(
     expect(icon.y + icon.height).toBeLessThan(box.y)
     await prompt.fill('Unsent reply')
     const url = page.url()
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await page
       .getByRole('button', { name: 'New chat in this workspace' })
       .click()
@@ -633,6 +658,7 @@ test(
   'the Cancel icon stays centered beside Queue at wide and narrow widths',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page
       .getByRole('textbox', { name: 'Ask Zookeeper' })
       .fill('Make a plate')
@@ -672,6 +698,7 @@ test(
   'the paperclip stays inside the prompt as attachments wrap',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.setViewportSize({ width: 360, height: 760 })
     const filename = 'Early design and assembly notes.txt'
     const secondFilename = 'Dimensions and material specifications.txt'
@@ -724,6 +751,7 @@ test(
   'New chat uses the Zookeeper header and focuses the current draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const newChat = page.getByRole('button', { name: 'New chat', exact: true })
     await prompt.fill('Design a bracket')
@@ -743,6 +771,7 @@ test(
   'a Home prompt starts at two lines, grows to four and scrolls on the fifth',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const size = () =>
       prompt.evaluate((field) => {
@@ -776,6 +805,7 @@ test(
   'every prompt focus pulses and fades without changing the field',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -809,6 +839,7 @@ test(
   'Home places Activity beside Environment and Capture screenshot beside Help',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const left = page.locator('#statusbar-globals')
     const right = page.locator('#statusbar-locals')
     const activity = left.locator('[title^="Activity tray"]')
@@ -840,6 +871,7 @@ test(
   'Home keeps Design, Manufacturing and Interface below the chat and preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const bounds = async (id: string) => {
       const pane = page.locator('[data-area-type="' + id + '"]')
       await expect(pane).toBeVisible()
@@ -869,6 +901,7 @@ test(
   'Home shows command completions below the composer without moving it',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
@@ -902,6 +935,8 @@ test(
     ).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await expect(
       page.getByRole('searchbox', { name: 'Search recent chats' })
     ).toBeVisible()
@@ -918,6 +953,7 @@ test(
   'completions and the command dialog open above a prompt near the bottom of the window',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     // Keep more space above the prompt even when it shrinks to one line.
     await page.setViewportSize({ width: 1280, height: 380 })
@@ -964,6 +1000,7 @@ test(
   'a command replaces its completions in a split workspace and restores the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 800 })
     await expect(
@@ -1024,6 +1061,7 @@ test(
   'Polished Area headers follow Light, Dark and System settings',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page.emulateMedia({ colorScheme: 'dark' })
     const header = page.locator('[data-area-type="cad"] header').first()
     await openUserSettings(page)
