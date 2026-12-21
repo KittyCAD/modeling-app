@@ -1,3 +1,4 @@
+import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
@@ -1434,6 +1435,7 @@ test.describe(
 
       const code = editorFixture.codeContent
       const edit = 'redoMarker'
+      const { undo, redo } = projectHistoryButtons(page)
       await test.step('Edit the first file, undo, redo and undo again', async () => {
         await homePage.openProject('testProject')
         await scene.settled()
@@ -1444,12 +1446,17 @@ test.describe(
         await expect(code).toContainText(edit)
         const edited = await code.innerText()
 
-        await page.keyboard.press('ControlOrMeta+z')
+        await expect(undo).toBeEnabled()
+        await page.keyboard.press('ControlOrMeta+KeyZ')
         await expect(code).toHaveText(original, { useInnerText: true })
-        await page.keyboard.press('ControlOrMeta+Shift+z')
+        // The document changes before the history operation finishes.
+        await expect(redo).toBeEnabled()
+        await page.keyboard.press('ControlOrMeta+Shift+KeyZ')
         await expect(code).toHaveText(edited, { useInnerText: true })
-        await page.keyboard.press('ControlOrMeta+z')
+        await expect(undo).toBeEnabled()
+        await page.keyboard.press('ControlOrMeta+KeyZ')
         await expect(code).toHaveText(original, { useInnerText: true })
+        await expect(redo).toBeEnabled()
       })
 
       await test.step('navigate to other.kcl', async () => {
@@ -1467,7 +1474,7 @@ test.describe(
       await test.step('hit redo', async () => {
         const original = await code.innerText()
         await code.focus()
-        await page.keyboard.press('ControlOrMeta+Shift+z')
+        await page.keyboard.press('ControlOrMeta+Shift+KeyZ')
         await expect(code).toHaveText(original, { useInnerText: true })
         await expect(code).not.toContainText(edit)
       })
