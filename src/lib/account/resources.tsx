@@ -1,3 +1,4 @@
+import { ToggleTrack } from '@src/components/Toggle/Toggle'
 import styles from './Account.module.css'
 import {
   ApiError,
@@ -98,12 +99,8 @@ export function LoadStatus({
 
 export function SwitchFace({ enabled }: { enabled: boolean }) {
   return (
-    <span
-      className={styles.switchFace}
-      aria-hidden="true"
-      data-enabled={enabled}
-    >
-      Off <span /> On
+    <span className={styles.switchFace} aria-hidden="true">
+      Off <ToggleTrack checked={enabled} /> On
     </span>
   )
 }

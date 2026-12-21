@@ -38,12 +38,19 @@ export const Toggle = ({
         onChange={onChange}
         disabled={disabled}
       />
-      <span></span>
+      <ToggleTrack checked={checked} />
       <p
         className={!checked ? 'text-chalkboard-70 dark:text-chalkboard-50' : ''}
       >
         {onLabel}
       </p>
     </label>
+  )
+}
+
+/** Visual indicator shared by checkbox and confirmation-based switches. */
+export function ToggleTrack({ checked }: { checked: boolean }) {
+  return (
+    <span aria-hidden="true" className={styles.track} data-checked={checked} />
   )
 }
