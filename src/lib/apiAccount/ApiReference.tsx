@@ -10,6 +10,7 @@ import {
   platformTopics,
   developerDocs,
   bundledEndpoints,
+  endpointKey,
   schemaEndpoints,
   type APIWorkflow,
 } from '@src/lib/apiAccount/apiCatalog'
@@ -51,7 +52,7 @@ export function ApiReference() {
   const [topic, setTopic] = useState('')
   const [query, setQuery] = useState('')
   const [workflow, setWorkflow] = useState<APIWorkflow>()
-  const terms = query.toLowerCase().trim().split(/\s+/)
+  const terms = query.toLowerCase().trim().split(/\s+/).map(endpointKey)
   const filtered = endpoints.filter((item) => {
     if (topic && topic !== item.topic) return false
     const text = [item.call, item.title, item.topic].join(' ').toLowerCase()
