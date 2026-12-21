@@ -91,6 +91,7 @@ import type { Artifact } from '@src/lang/wasm'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
+  animationFrameId: number
   capturePreviewFrame(): HTMLCanvasElement | undefined
   initialize(): Promise<void>
   scheduleRender(): void
@@ -147,6 +148,7 @@ function fakeGpu() {
     sketchLineRenderer: lines(),
     planeRenderer: new PlaneRenderer(Themes.Light),
     integerIdPicker: {
+      addBodyEdges: vi.fn(),
       pick: vi.fn<() => Promise<{ target: Mesh | null; stale: boolean }>>(),
       invalidate: vi.fn(),
       setTargets: vi.fn(),
@@ -155,6 +157,7 @@ function fakeGpu() {
       dispose: vi.fn(),
     },
     selectionHighlightRenderer: {
+      addTargets: vi.fn(),
       beginFrame: vi.fn(() => false),
       render: vi.fn(),
       setTargets: vi.fn(),
@@ -961,6 +964,103 @@ describe('local GLB loading', () => {
     await details.promise
     expect(getLocalSceneMeasurementState(f.manager).value?.generation).toBe(2)
     expect(f.manager.engineCommandManager.localVisibility).toBeUndefined()
+    f.renderer.dispose()
+  })
+
+  function progressiveFixture(edges = 1000, elapsed = 20) {
+    const f = fixture()
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.mocked(applyFaceDepthBias).mockImplementationOnce(() => {
+      now += elapsed
+    })
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    )
+    f.manager.rustContext.export.mockResolvedValueOnce([
+      triangleGlb(false, undefined, edges),
+    ])
+    f.manager.execState.engineSceneGeneration = 1
+    f.done()
+    return { ...f, frames }
+  }
+
+  it('makes faces pickable before edges and waits for annotations before settling', async () => {
+    const f = progressiveFixture()
+    try {
+      await vi.waitFor(() => expect(f.frames).toHaveLength(1), { interval: 1 })
+      expect(f.state.drawnFaces?.faces).toHaveLength(1)
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toBeDefined()
+      expect(f.gpu.edgeRenderer.buildEdges).not.toHaveBeenCalled()
+      expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+      const pickerCalls = f.gpu.integerIdPicker.setTargets.mock.calls.length
+      f.manager.sceneInfra.camControls.isDragging = true
+      f.frames.shift()!(20)
+      expect(f.frames).toHaveLength(1)
+      f.manager.sceneInfra.camControls.isDragging = false
+      f.renderer.setEdgeHighlighting(true)
+      f.state.animationFrameId = 42
+      f.gpu.mbdRenderer.update.mockImplementation(
+        async (...args: unknown[]) => {
+          const beforeLayout = args[2] as () => Promise<boolean>
+          expect(await beforeLayout()).toBe(true)
+        }
+      )
+      f.frames.shift()!(36)
+      await vi.waitFor(() => expect(f.frames).toHaveLength(1), { interval: 1 })
+      expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+      f.frames.shift()!(52)
+      await f.renderer.modelLoadSettled
+      expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledOnce()
+      expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledBefore(
+        f.gpu.mbdRenderer.update
+      )
+      expect(f.gpu.mbdRenderer.update).toHaveBeenCalledBefore(
+        f.onModelLoadSettled
+      )
+      expect(f.gpu.integerIdPicker.setTargets).toHaveBeenCalledTimes(
+        pickerCalls
+      )
+      expect(f.gpu.selectionHighlightRenderer.addTargets).toHaveBeenCalledOnce()
+      expect(buildDrawnFaces).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it.each([
+    [12, 25],
+    [1200, 4],
+  ])('keeps a cheap load in one pass (%i edges, %i ms)', async (edges, ms) => {
+    const f = progressiveFixture(edges, ms)
+    await f.renderer.modelLoadSettled
+    expect(f.frames).toHaveLength(0)
+    expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
+  it('cancels deferred edges and reloads an unfinished scene on a cache hit', async () => {
+    const f = progressiveFixture()
+    await vi.waitFor(() => expect(f.frames).toHaveLength(1), { interval: 1 })
+    const old = f.renderer.modelLoadSettled
+    f.manager.isExecutingSignal.value = true
+    await old
+    expect(f.gpu.edgeRenderer.buildEdges).not.toHaveBeenCalled()
+    expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+    f.done(true, false)
+    await f.renderer.modelLoadSettled
+    expect(f.manager.rustContext.export).toHaveBeenCalledTimes(2)
+    expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
+
+  it('finishes when frames stop arriving', async () => {
+    const f = progressiveFixture()
+    await f.renderer.modelLoadSettled
+    expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledOnce()
+    expect(f.onModelLoadSettled).toHaveBeenCalledOnce()
     f.renderer.dispose()
   })
 
@@ -2404,7 +2504,11 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(withHiddenBody = false, bodyId?: string): ModelingAppFile {
+function triangleGlb(
+  withHiddenBody = false,
+  bodyId?: string,
+  edgeCount = 0
+): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
@@ -2414,6 +2518,9 @@ function triangleGlb(withHiddenBody = false, bodyId?: string): ModelingAppFile {
     extensions: {
       KITTYCAD_boundary_representation: {
         curves3D: [],
+        edges: edgeCount
+          ? Array.from({ length: edgeCount }, () => ({}))
+          : undefined,
         solids: bodyId
           ? [{ mesh: 0, shells: [], extras: { KITTYCAD: { uuid: bodyId } } }]
           : undefined,

@@ -195,6 +195,19 @@ describe('IntegerIdPicker', () => {
     expect(render).toHaveBeenCalledTimes(1)
     expect(readRenderTargetPixelsAsync).toHaveBeenCalledTimes(3)
 
+    // A staged load appends lines to a face-only buffer. It must invalidate
+    // the cached readback without changing the original face's ID.
+    picker.setEdgesVisible(true)
+    picker.setTargets([face], null)
+    expect((await picker.pick(cursor))?.target).toBe(face)
+    grownId = 2 | selectionTypeTag(EdgeTargetType.BodyEdge)
+    picker.addBodyEdges({
+      source: edge,
+      targets: [{ object: edge, ranges: [] }],
+    })
+    expect((await picker.pick(cursor))?.target).toBe(edge)
+    picker.setEdgesVisible(false)
+    expect((await picker.pick(cursor))?.target).toBe(face)
     picker.dispose()
     geometry.dispose()
     material.dispose()

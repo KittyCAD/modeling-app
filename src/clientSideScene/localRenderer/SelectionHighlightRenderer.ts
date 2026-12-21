@@ -209,6 +209,10 @@ export class SelectionHighlightRenderer {
   // Prepares highlights, creates one overlay for each target: sharing geometry.
   setTargets(targets: Mesh[]) {
     this.clearModel()
+    this.addTargets(targets)
+  }
+
+  addTargets(targets: Mesh[]) {
     for (const mesh of targets) {
       const overlay =
         mesh instanceof LineSegments2

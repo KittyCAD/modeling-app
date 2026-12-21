@@ -227,14 +227,18 @@ export class IntegerIdPicker {
         }
       })
     }
-    if (edges) {
-      this.edgeObject = this.addLines(edges, EdgeTargetType.BodyEdge)
-      if (this.edgeObject) {
-        this.edgeObject.visible = this.edgesVisible
-      }
-    }
+    if (edges) this.addBodyEdges(edges)
     if (sketchLines) {
       this.addLines(sketchLines, EdgeTargetType.SketchLine)
+    }
+  }
+
+  // Append once, after a faces-only frame. Existing face IDs stay valid.
+  addBodyEdges(edges: LineTargets) {
+    this.edgeObject = this.addLines(edges, EdgeTargetType.BodyEdge)
+    if (this.edgeObject) {
+      this.edgeObject.visible = this.edgesVisible
+      this.invalidate()
     }
   }
 

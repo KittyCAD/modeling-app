@@ -146,7 +146,8 @@ export class MbdRenderer {
   // build the meshes. Never rejects, so annotations can't fail a model load.
   async update(
     artifacts: ArtifactGraph,
-    defaultView: Record<string, boolean>
+    defaultView: Record<string, boolean>,
+    beforeLayout?: () => Promise<boolean>
   ): Promise<void> {
     const version = ++this.version
     const annotations = getAnnotationsToDraw(artifacts, defaultView)
@@ -161,6 +162,8 @@ export class MbdRenderer {
       reportRejection(error)
       return
     }
+    if (version !== this.version || (beforeLayout && !(await beforeLayout())))
+      return
     if (version === this.version) {
       this.removeAnnotations()
       // One annotation that can't be drawn doesn't stop the others.

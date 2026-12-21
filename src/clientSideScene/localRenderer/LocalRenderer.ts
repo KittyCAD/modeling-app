@@ -365,6 +365,7 @@ export class LocalRenderer {
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
   private modelLoad: Promise<void> | undefined
+  private resumeViewport?: () => void
   private cameraFraming: CameraFraming = {
     phase: 'initial-load',
     reset: 'host-policy',
@@ -667,6 +668,29 @@ export class LocalRenderer {
     this.updateSelection()
   }
 
+  private addEdgeTargets() {
+    const gpu = this.gpu
+    if (!gpu) return
+    // Keep the usual ID order when sketch lines are also pickable.
+    if (gpu.sketchLineRenderer.getSelectionTargets().length) {
+      this.rebuildSelectionTargets()
+      return
+    }
+    const targets = gpu.edgeRenderer.getSelectionTargets()
+    if (this.host.selectionFilter.peek().includes('edge')) {
+      gpu.integerIdPicker.addBodyEdges({
+        source: gpu.edgeRenderer.lines,
+        targets,
+      })
+    }
+    const objects = targets.map(({ object }) => object)
+    for (const object of objects) {
+      addToGroup(this.targetsByEntityId, object.userData.edgeUuid, object)
+    }
+    gpu.selectionHighlightRenderer.addTargets(objects)
+    if (this.selectedEntityIds.length) this.updateSelection()
+  }
+
   // Decides if the target can be selected by the currently set filter.
   // Edges and sketch lines are handled in rebuildSelectionTargets.
   private isSelectable(target: Mesh, filter: readonly EntityType[]) {
@@ -961,14 +985,19 @@ export class LocalRenderer {
     })
   }
 
+  private get edgesVisible() {
+    return (
+      this.settings.shouldHighlightEdges ||
+      this.settings.viewportRendering !== 'default'
+    )
+  }
+
   // Edges always show in the stylized modes, which draw them in their own color.
   private applyEdgeStyle() {
-    const { viewportRendering, shouldHighlightEdges } = this.settings
+    const { viewportRendering } = this.settings
     const edgeRenderer = this.gpu?.edgeRenderer
     if (!edgeRenderer) return
-    edgeRenderer.setVisible(
-      shouldHighlightEdges || viewportRendering !== 'default'
-    )
+    edgeRenderer.setVisible(this.edgesVisible)
     edgeRenderer.setColor(
       viewportRendering === 'retrocad'
         ? RETRO_CAD_EDGE_COLOR
@@ -1608,6 +1637,31 @@ export class LocalRenderer {
     })
   }
 
+  // Run after the scheduled frame, outside its animation callback. While
+  // orbiting, give camera updates priority, but never wait on a hidden tab.
+  private afterViewportFrame() {
+    return new Promise<void>((resolve) => {
+      let frame: number
+      const finish = () => {
+        clearTimeout(timeout)
+        cancelAnimationFrame(frame)
+        this.resumeViewport = undefined
+        resolve()
+      }
+      const next = () => {
+        if (this.host.sceneInfra.camControls.isDragging) {
+          frame = requestAnimationFrame(next)
+        } else {
+          clearTimeout(timeout)
+          timeout = setTimeout(finish, 0)
+        }
+      }
+      this.resumeViewport = finish
+      let timeout = setTimeout(finish, 100)
+      frame = requestAnimationFrame(next)
+    })
+  }
+
   private invalidateBaseRender() {
     this.baseRenderDirty = true
     this.depthDirty = true
@@ -2168,6 +2222,7 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.resumeViewport?.()
     this.removeVisibilityHandler?.()
     this.removeVisibilityHandler = undefined
     this.disposeLocalMeasurements?.()
@@ -2423,6 +2478,11 @@ export class LocalRenderer {
     // A new execution invalidates exports, GLB parses, picks and engine
     // queries still in flight.
     this.cancelDeferredPreview()
+    if (this.resumeViewport) {
+      // A cache hit must not reuse a model whose edges never finished.
+      this.loadedSceneGeneration = null
+      this.resumeViewport()
+    }
     this.failedPreviewVersion = null
     this.nativeFinalExportFailed = false
     this.pickingSuspendedForPreview = false
@@ -2589,6 +2649,18 @@ export class LocalRenderer {
     this.rebuildSelectionTargets()
     if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
     try {
+      // Set progressiveViewport=0 (baseline) or 1 (adaptive) to record User Timing.
+      const experiment = new URLSearchParams(window.location.search).get(
+        'progressiveViewport'
+      )
+      const started = performance.now()
+      const measure = (stage: string) => {
+        if (experiment !== null)
+          performance.measure(`viewport:${stage}`, {
+            start: started,
+            detail: { sceneGeneration },
+          })
+      }
       const files = await this.host.exportModel(viewportFormat())
       if (!isCurrent()) return
 
@@ -2600,6 +2672,8 @@ export class LocalRenderer {
         return
       }
 
+      const parseStarted = performance.now()
+      measure('glb-received')
       const bytes = file.contents
       const gltf = (await this.gltfLoader.parseAsync(
         bytes.byteLength === bytes.buffer.byteLength
@@ -2641,8 +2715,20 @@ export class LocalRenderer {
       }
       gpu?.scene.add(drawnModel)
 
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(drawnModel)
+      const edges = getBodyEdges(gltf)
+      const addEdges = () => {
+        gpu?.edgeRenderer.buildEdges(gltf, edges)
+        gpu?.edgeRenderer.addTo(drawnModel)
+      }
+      // In the wheel and cooler samples, building 1,000+ edges cost 20–47 ms.
+      // Split only once this load has already spent a frame on geometry.
+      const progressive =
+        experiment !== '0' &&
+        !document.hidden &&
+        edges.length >= 1000 &&
+        performance.now() - parseStarted >= 16 &&
+        gltf.scene.children.length > 0
+      if (!progressive) addEdges()
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
       gpu?.sketchLineRenderer.addTo(drawnModel)
       if (LOCAL_WEBGPU_BATCH_FACES) {
@@ -2666,9 +2752,38 @@ export class LocalRenderer {
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
       this.startPreviewCrossfade(previewFrame)
+      if (experiment !== null) {
+        const unsubscribe = this.subscribeFrames(() => {
+          unsubscribe()
+          if (isCurrent()) measure('first-frame-submitted')
+        })
+      }
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      this.nativeFinalModelVersion = version
+      const framing = this.frameLoadedModel(sceneGeneration, isCurrent)
+      if (experiment !== null) {
+        void framing.then(() => {
+          if (isCurrent()) measure('interactive')
+        })
+      }
+      if (progressive) {
+        await this.afterViewportFrame()
+        if (!isCurrent() || this.currentModel !== gltf.scene) return
+        addEdges()
+        if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES)
+          drawnModel.updateMatrixWorld(true)
+        this.modelBounds.expandByObject(drawnModel)
+        if (!this.modelBounds.equals(bounds)) {
+          this.updateAmbientOcclusionScale(this.modelBounds)
+        }
+        this.addEdgeTargets()
+        if (this.edgesVisible) {
+          this.invalidateBaseRender()
+        }
+      }
+      measure('edges-ready')
       if (file.details) {
         void this.installViewportData(
           gltf,
@@ -2678,15 +2793,22 @@ export class LocalRenderer {
       } else {
         this.publishMeasurements(sceneGeneration, gltf)
       }
-      this.nativeFinalModelVersion = version
-      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+      const framed = await framing
       if (!isCurrent()) return
       const model = gltf.scene
       // Read the annotations, find their anchors in that lookup, lay them out
       // and build the meshes. Awaited so the project thumbnail includes them.
       await gpu?.mbdRenderer.update(
         this.host.artifacts(),
-        this.host.defaultView()
+        this.host.defaultView(),
+        progressive && this.edgesVisible
+          ? async () => {
+              // Loading the font may already have yielded past the edge frame.
+              if (!isCurrent() || this.animationFrameId === -1) return true
+              await this.afterViewportFrame()
+              return isCurrent() && this.currentModel === model
+            }
+          : undefined
       )
       // The annotations' label rectangles are pick targets. A cache hit since
       // this load started keeps the model, so check the model instead of the
@@ -2701,6 +2823,7 @@ export class LocalRenderer {
       }
       // A newer execution settles its own load.
       if (isCurrent()) {
+        measure('model-ready')
         this.settle(framed)
       }
     } catch (error) {
