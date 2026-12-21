@@ -289,3 +289,35 @@ it('refreshes open physical analysis when the visible bodies change', async () =
   expect(await screen.findByText('15')).toBeVisible()
   expect(screen.queryByText('37')).not.toBeInTheDocument()
 })
+
+it.each([true, false])(
+  'marks only locally computed edge results as approximate (local result %s)',
+  async (localResult) => {
+    const host: SceneToolsHost = {
+      selections: {
+        graphSelections: [
+          { entityRef: { type: 'solid2d_edge', edge_id: 'edge' } },
+        ],
+        otherSelections: [],
+      },
+      artifactGraph: new Map(),
+      idle: true,
+      executing: false,
+      unit: 'mm',
+      executionKey: 'test',
+      localMeasurements: true,
+      liveExactMeasurement: true,
+      sendModelingCommand: async () =>
+        response(
+          'edge_get_length',
+          localResult ? { length: 42, approximate: true } : { length: 42 }
+        ),
+      container: null,
+      measurement: createMeasurementToolService(),
+      physicalAnalysis: createPhysicalAnalysisService(),
+    }
+    render(<MeasurementStatusBarItemView host={host} />)
+    const button = await screen.findByRole('button', { name: /Measure:.*42/ })
+    expect(button.textContent?.includes('≈')).toBe(localResult)
+  }
+)

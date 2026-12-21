@@ -66,6 +66,7 @@ type MeasurementStatus = 'idle' | 'measuring'
 type MeasurementResult =
   | {
       type: 'distance'
+      approximate: boolean
       min: number
       max: number
       unit: UnitLength
@@ -74,6 +75,7 @@ type MeasurementResult =
     }
   | {
       type: 'edgeLength'
+      approximate: boolean
       length: number
       entityIdsKey: string
       unit: UnitLength
@@ -259,6 +261,7 @@ async function requestMeasurement({
 
     return {
       type: 'distance',
+      approximate: 'approximate' in data && data.approximate === true,
       min: convertLengthFromMm(data.min_distance, unit),
       max: convertLengthFromMm(data.max_distance, unit),
       unit,
@@ -291,6 +294,7 @@ async function requestMeasurement({
 
     return {
       type: 'edgeLength',
+      approximate: 'approximate' in data && data.approximate === true,
       length: convertLengthFromMm(data.length, unit),
       entityIdsKey: selectedEntityIdsKey,
       unit,
@@ -567,9 +571,9 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     Math.abs(matchingResult.max - matchingResult.min) > 1e-9
   const showDistanceModes = measurementTarget?.type === 'distance'
   const approximate =
-    host.localMeasurements &&
-    ((matchingResult?.type === 'distance' && distanceMode !== 'euclidean') ||
-      matchingResult?.type === 'edgeLength')
+    matchingResult &&
+    'approximate' in matchingResult &&
+    matchingResult.approximate
 
   return (
     <div className="flex min-w-64 flex-col gap-2 p-2 text-chalkboard-100 dark:text-chalkboard-10">
@@ -839,10 +843,9 @@ export function MeasurementStatusBarItemView({
       ? result
       : null
   const approximate =
-    host.localMeasurements &&
-    ((matchingResult?.type === 'distance' &&
-      defaultStatusDistanceMode !== 'euclidean') ||
-      matchingResult?.type === 'edgeLength')
+    matchingResult &&
+    'approximate' in matchingResult &&
+    matchingResult.approximate
   const summary = matchingResult
     ? `${approximate ? '≈ ' : ''}${getMeasurementResultSummary(matchingResult)}`
     : null

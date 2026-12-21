@@ -1,4 +1,4 @@
-import { publishLocalSceneMeasurements } from '@src/registry/extensions/engineScene/localSceneMeasurements'
+import { publishLocalSceneMeasurements } from '@src/lib/kcl/scene/localSceneMeasurements'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,

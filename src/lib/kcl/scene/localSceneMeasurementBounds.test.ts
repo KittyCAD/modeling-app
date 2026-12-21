@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest'
 import {
   getLocalSceneMeasurementState,
   publishLocalSceneMeasurements,
-} from './localSceneMeasurements'
+} from '@src/lib/kcl/scene/localSceneMeasurements'
 
 it('measures the full axis extent of a face split across multiple meshes', async () => {
   const scene = new Group()
@@ -53,7 +53,10 @@ it('measures the full axis extent of a face split across multiple meshes', async
     })
     expect(
       getModelingData(result, 'entity_get_distance', 'Measurement failed')
-    ).toEqual({ type: 'data', data: { min_distance: 125, max_distance: 625 } })
+    ).toMatchObject({
+      type: 'data',
+      data: { min_distance: 125, max_distance: 625 },
+    })
     expect(send).not.toHaveBeenCalled()
   } finally {
     dispose()

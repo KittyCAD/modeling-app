@@ -10,11 +10,11 @@ import type {
 } from '@kittycad/lib'
 import { Box3, Mesh, Vector3 } from 'three'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
-import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
+import { measureEdge, toEnginePoint } from '@src/lib/kcl/scene/measureEdge'
 import { getModelingData } from '@src/lib/engineConnection/utils'
 import { isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
-import { convertMaterialDensity } from './physicalAnalysis/physicalAnalysisUtils'
+import { convertMaterialDensity } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisUtils'
 
 type SendCommand = (command: ModelingCmd) => Promise<unknown>
 type BodyProperties = { volume: number; area: number; center: Point3d }
@@ -78,15 +78,54 @@ const kilogramsPerUnit: Record<UnitMass, number> = {
   lb: 0.45359237,
 }
 
-function toEnginePoint(point: Vector3): Vector3 {
-  return new Vector3(point.x * 1000, -point.z * 1000, point.y * 1000)
-}
-
 function toEngineBounds(bounds: Box3): Box3 {
   return new Box3(
     toEnginePoint(new Vector3(bounds.min.x, bounds.min.y, bounds.max.z)),
     toEnginePoint(new Vector3(bounds.max.x, bounds.max.y, bounds.min.z))
   )
+}
+
+function nativeMeasurements(gltf: KITTYCAD_GLTF | undefined) {
+  const lengths = new Map<string, number>()
+  const bounds = new Map<string, Box3>()
+  function addBounds(id: string, pair: unknown) {
+    if (!isArray(pair) || pair.length !== 2) return
+    const [min, max] = pair
+    if (
+      !isArray(min) ||
+      !isArray(max) ||
+      min.length !== 3 ||
+      max.length !== 3 ||
+      !min.every(
+        (v): v is number => typeof v === 'number' && Number.isFinite(v)
+      ) ||
+      !max.every(
+        (v): v is number => typeof v === 'number' && Number.isFinite(v)
+      )
+    )
+      return
+    const box = new Box3(new Vector3(...min), new Vector3(...max))
+    if (!box.isEmpty()) bounds.set(id, box)
+  }
+  for (const body of gltf?.userData.KITTYCAD?.selectionTopology ?? []) {
+    const { faces, edges, faceBoundsMm, edgeBoundsMm, edgeLengthsMm } = body
+    // A partial array could shift native indices. Only null entries denote missing values.
+    if (faceBoundsMm && faceBoundsMm.length === faces?.length)
+      faces.forEach((id, i) => addBounds(id, faceBoundsMm[i]))
+    if (edgeBoundsMm && edgeBoundsMm.length === edges.length)
+      edges.forEach(([id], i) => addBounds(id, edgeBoundsMm[i]))
+    if (edgeLengthsMm && edgeLengthsMm.length === edges.length)
+      edges.forEach(([id], i) => {
+        const length = edgeLengthsMm[i]
+        if (
+          typeof length === 'number' &&
+          Number.isFinite(length) &&
+          length >= 0
+        )
+          lengths.set(id, length)
+      })
+  }
+  return { lengths, bounds }
 }
 
 function buildGeometry(gltf: KITTYCAD_GLTF | undefined) {
@@ -137,14 +176,8 @@ function buildGeometry(gltf: KITTYCAD_GLTF | undefined) {
     if (!id || !curve) return
     edges.set(id, () => {
       edges.delete(id)
-      const sampled = sampleEdge(edge, curve, brep.vertices)
-      if (sampled instanceof Error || sampled.length < 2) return undefined
-      const points = sampled.map(toEnginePoint)
-      const length = points
-        .slice(1)
-        .reduce((sum, point, i) => sum + point.distanceTo(points[i]), 0)
-      const measured = { bounds: new Box3().setFromPoints(points), length }
-      geometry.set(id, measured)
+      const measured = measureEdge(edge, curve, brep.vertices)
+      if (measured) geometry.set(id, measured)
       return measured
     })
   })
@@ -285,9 +318,25 @@ export function publishLocalSceneMeasurements(
     }
   }
 
+  let native: ReturnType<typeof nativeMeasurements> | undefined
+  const measurements = () => (native ??= nativeMeasurements(gltf))
   let geometry: ReturnType<typeof buildGeometry> | undefined
   const getGeometry = (id: string) => (geometry ??= buildGeometry(gltf))(id)
-  const bodyProperties = new Map<string, BodyProperties>()
+  const knownBodies = new Set(bodyIds)
+  const bodyProperties = new Map<string, Promise<BodyProperties | Error>>()
+  // Share in-flight work across the status bar, the panel and background prefetch.
+  function propertiesFor(id: string) {
+    let pending = bodyProperties.get(id)
+    if (!pending) {
+      pending = readBodyProperties(id, send).catch((error: unknown) =>
+        error instanceof Error
+          ? error
+          : new Error('Physical properties are unavailable.')
+      )
+      bodyProperties.set(id, pending)
+    }
+    return pending
+  }
   let failure: Error | undefined
   const current = () =>
     state.peek()?.sendModelingCommand === sendLocal && isCurrent()
@@ -307,35 +356,52 @@ export function publishLocalSceneMeasurements(
       return new Error('This measurement is unavailable from the loaded model.')
     }
     switch (command.type) {
-      case 'solid3d_get_edge_uuid':
-        return send(command)
+      case 'solid3d_get_edge_uuid': {
+        // Native indices are body-local. GLB edge order can differ after splitting.
+        const topology = gltf?.userData.KITTYCAD?.selectionTopology?.find(
+          (body) => body.bodyId === command.object_id
+        )
+        const edge_id = topology?.edges[command.edge_index]?.[0]
+        if (edge_id) return response(command.type, { edge_id })
+        return liveFallback
+          ? send(command)
+          : new Error('Edge topology is unavailable.')
+      }
       case 'edge_get_length': {
+        const exact = measurements().lengths.get(command.edge_id)
+        if (exact !== undefined)
+          return response(command.type, { length: exact })
         const length = getGeometry(command.edge_id)?.length
         return length === undefined
           ? liveFallback
             ? send(command)
             : new Error('Edge geometry is unavailable.')
-          : response(command.type, { length })
+          : response(command.type, { length, approximate: true })
       }
       case 'entity_get_distance': {
-        const first = getGeometry(command.entity_id1)?.bounds
-        const second = getGeometry(command.entity_id2)?.bounds
-        if (
-          liveFallback &&
-          (!first || !second || command.distance_type?.type !== 'on_axis')
-        )
-          return send(command)
-        if (!first || !second)
-          return new Error('The selected geometry is unavailable.')
-        if (command.distance_type?.type === 'on_axis') {
-          return response(
-            command.type,
-            localDistance(first, second, command.distance_type.axis)
-          )
+        if (command.distance_type?.type !== 'on_axis') {
+          return liveFallback
+            ? send(command)
+            : new Error(
+                'Select X, Y, or Z distance to measure the loaded geometry.'
+              )
         }
-        return new Error(
-          'Select X, Y, or Z distance to measure the loaded geometry.'
-        )
+        const { bounds } = measurements()
+        const first =
+          bounds.get(command.entity_id1) ??
+          getGeometry(command.entity_id1)?.bounds
+        const second =
+          bounds.get(command.entity_id2) ??
+          getGeometry(command.entity_id2)?.bounds
+        if (!first || !second)
+          return liveFallback
+            ? send(command)
+            : new Error('The selected geometry is unavailable.')
+        return response(command.type, {
+          ...localDistance(first, second, command.distance_type.axis),
+          approximate:
+            !bounds.has(command.entity_id1) || !bounds.has(command.entity_id2),
+        })
       }
       case 'volume':
       case 'surface_area':
@@ -344,7 +410,12 @@ export function publishLocalSceneMeasurements(
         // Legacy GLBs do not track later Studio visibility changes.
         if (liveFallback && !hiddenOverrides && command.entity_ids.length === 0)
           return send(command)
-        const properties = await ready
+        if (command.entity_ids.some((id) => !knownBodies.has(id))) {
+          return liveFallback
+            ? send(command)
+            : new Error('The selected body is unavailable.')
+        }
+        if (!command.entity_ids.length) await ready
         if (!current())
           return new Error(
             'The model changed before physical analysis finished.'
@@ -352,14 +423,18 @@ export function publishLocalSceneMeasurements(
         const ids = command.entity_ids.length
           ? command.entity_ids
           : visibleBodyIds
-        const bodies = ids.map((id) => properties.get(id))
+        const bodies = await Promise.all(ids.map(propertiesFor))
+        if (!current())
+          return new Error(
+            'The model changed before physical analysis finished.'
+          )
         if (
-          !bodies.every((body): body is BodyProperties => body !== undefined) ||
+          !bodies.every((body): body is BodyProperties => !isErr(body)) ||
           bodies.length === 0
         ) {
           if (liveFallback) return send(command)
           return (
-            failure ??
+            bodies.find(isErr) ??
             new Error(
               'Physical properties are unavailable for the selected bodies.'
             )
@@ -413,24 +488,15 @@ export function publishLocalSceneMeasurements(
       })
     }
     for (const id of bodyIds) {
-      if (!current()) return bodyProperties
-      try {
-        const properties = await readBodyProperties(id, send)
-        if (isErr(properties)) failure = properties
-        else bodyProperties.set(id, properties)
-      } catch (error) {
-        failure =
-          error instanceof Error
-            ? error
-            : new Error('Physical properties are unavailable.')
-      }
+      if (!current()) return
+      const properties = await propertiesFor(id)
+      if (isErr(properties)) failure = properties
     }
     if (current())
       state.value = {
         ...state.peek()!,
         status: failure ? 'failed' : 'ready',
       }
-    return bodyProperties
   })
   state.value = {
     generation,
