@@ -136,6 +136,7 @@ import {
   phosphorOutput,
 } from '@src/clientSideScene/localRenderer/viewportStyles'
 import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
+import type { StudioScene } from '@src/lib/studio/scene'
 
 const ENGINE_MILLIMETERS_TO_GLTF_METERS = 1 / 1000
 // About how many Retro CAD grid cells span the model's largest dimension.
@@ -229,13 +230,10 @@ type AmbientOcclusionPipeline = {
 }
 /** What three.js reports for a lost WebGPU device or WebGL context. */
 type DeviceLostInfo = Parameters<WebGPURenderer['onDeviceLost']>[0]
-type DisposableGpuDevice = {
-  destroy: () => void
-}
 /** Created together by initialize(), once the renderer is ready. */
 type GpuResources = {
   renderer: WebGPURenderer
-  device: DisposableGpuDevice | null
+  device?: GPUDevice
   scene: Scene
   envMapLoader: EnvMapLoader
   edgeRenderer: EdgeRenderer
@@ -330,6 +328,7 @@ export class LocalRenderer {
    */
   private drawnModel: Group | null = null
   private drawnFaces: DrawnFaces | null = null
+  private studioScene: StudioScene | null = null
   private readonly modelBounds = new Box3()
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
@@ -500,11 +499,17 @@ export class LocalRenderer {
   setPickingEnabled(enabled: boolean) {
     this.settings.pickingEnabled = enabled
     this.gpu?.integerIdPicker.invalidate()
-    if (!enabled) this.clearHover()
+    if (!enabled) {
+      // Sketch editing needs the overlay canvas above the model again.
+      this.setStudioScene(null)
+      this.clearHover()
+    }
   }
 
   setDefaultPlaneVisibility(visibility: PlaneVisibilityMap) {
+    const wasVisible = this.hasVisibleDefaultPlanes
     this.settings.defaultPlaneVisibility = { ...visibility }
+    if (!wasVisible && this.hasVisibleDefaultPlanes) this.setStudioScene(null)
     this.gpu?.planeRenderer.setDefaultVisibility(visibility)
     this.gpu?.integerIdPicker.invalidate()
     this.clearHover()
@@ -978,6 +983,42 @@ export class LocalRenderer {
     this.invalidateBaseRender()
   }
 
+  getStudioView() {
+    const { clientWidth: width, clientHeight: height } = this.container
+    if (
+      !this.gpu ||
+      !this.camera ||
+      !this.isModelSettled ||
+      !this.isLoadedSceneCurrent() ||
+      this.executionPreviewModel ||
+      this.pickingSuspendedForPreview ||
+      !this.drawnFaces?.objects.length ||
+      !width ||
+      !height
+    ) {
+      return null
+    }
+    return {
+      renderer: this.gpu.renderer,
+      device: this.gpu.device,
+      container: this.container,
+      faces: this.drawnFaces.objects,
+      sourceFaces: this.drawnFaces.faces,
+      exportModel: this.host.exportModel,
+      camera: this.camera,
+      width,
+      height,
+    }
+  }
+
+  setStudioScene(scene: StudioScene | null) {
+    if (this.studioScene === scene) return
+    this.studioScene?.dispose()
+    this.studioScene = scene
+    this.disposeAmbientOcclusionPipeline()
+    this.invalidateBaseRender()
+  }
+
   /**
    * Whether the loaded model is the scene of the last finished execution.
    * The host can finish execution before publishing the artifact graph, so prefer
@@ -1034,6 +1075,7 @@ export class LocalRenderer {
     }
 
     this.disposed = true
+    this.setStudioScene(null)
     this.lifetime.abort()
     this.frameListeners.clear()
     for (const dispose of this.disposers.splice(0)) {
@@ -1189,13 +1231,14 @@ export class LocalRenderer {
 
   private configureAmbientOcclusion(
     aoPass: GTAONode,
-    denoisePass?: DenoiseNode | null
+    denoisePass: DenoiseNode | null,
+    studio = this.studioScene
   ) {
-    aoPass.radius.value = this.ambientOcclusionRadius
+    aoPass.radius.value = this.ambientOcclusionRadius * (studio ? 0.7 : 1)
     aoPass.thickness.value = this.ambientOcclusionRadius * 3
     //aoPass.distanceFallOff.value = 0.5
-    aoPass.scale.value = 1
-    aoPass.samples.value = LOCAL_WEBGPU_GTAO_SAMPLES
+    aoPass.scale.value = studio ? 2 : 1
+    aoPass.samples.value = studio ? 40 : LOCAL_WEBGPU_GTAO_SAMPLES
     if (denoisePass) {
       denoisePass.depthPhi.value = this.ambientOcclusionRadius * 3
     }
@@ -1240,7 +1283,7 @@ export class LocalRenderer {
   }
 
   // Before drawing or picking.
-  private prepareDepth() {
+  private prepareDepth(studio = this.studioScene) {
     const { camera, gpu } = this
     if (camera && gpu) {
       // Before the depth range is fitted, which includes the annotations
@@ -1258,6 +1301,8 @@ export class LocalRenderer {
     const depthBounds = this.executionPreviewModel
       ? new Box3().setFromObject(this.executionPreviewModel)
       : this.modelBounds.clone()
+    // Leave room behind the model for the Studio floor's contact shadow.
+    if (studio) depthBounds.expandByScalar(this.ambientOcclusionRadius)
     // Reference planes change size with zoom. Include their actual drawn
     // bounds (and labels), while keeping model bounds cached across frames.
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
@@ -1269,12 +1314,13 @@ export class LocalRenderer {
   }
 
   // Draws at the viewport's size, or at the given size in device pixels.
-  private render(size?: FrameSize) {
+  private render(size?: FrameSize, studio = size ? null : this.studioScene) {
     const { camera, gpu } = this
     if (!camera || !gpu) {
       return
     }
-    const { renderer, scene, selectionHighlightRenderer } = gpu
+    const { renderer, selectionHighlightRenderer } = gpu
+    const scene = studio ?? gpu.scene
     const width = size?.width ?? this.container.clientWidth
     const height = size?.height ?? this.container.clientHeight
     if (width === 0 || height === 0) {
@@ -1289,12 +1335,9 @@ export class LocalRenderer {
       renderer.setDrawingBufferSize(width, height, pixelRatio)
     }
 
-    this.prepareDepth()
+    this.prepareDepth(studio)
 
-    const baseRendered = selectionHighlightRenderer.beginFrame(
-      this.baseRenderDirty
-    )
-    if (baseRendered) {
+    if (studio || selectionHighlightRenderer.beginFrame(this.baseRenderDirty)) {
       if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
         gpu.planeRenderer.updateMatrixWorld()
       }
@@ -1311,7 +1354,9 @@ export class LocalRenderer {
       // private renderer._nodes which felt wrong to call.
       // Simplest solution: draw thumbnails without SSAO. If this becomes a problem
       // revisit the above options.
-      const { viewportRendering } = this.settings
+      const viewportRendering = studio
+        ? 'default'
+        : this.settings.viewportRendering
       if (viewportRendering === 'phosphor' && !size) {
         if (this.phosphorPipeline?.camera !== camera) {
           this.disposePhosphorPipeline()
@@ -1323,8 +1368,7 @@ export class LocalRenderer {
         }
         this.phosphorPipeline.pipeline.render()
       } else if (
-        !this.settings.enableSSAO ||
-        size ||
+        (!studio && (!this.settings.enableSSAO || size)) ||
         viewportRendering !== 'default'
       ) {
         renderer.render(scene, camera)
@@ -1334,10 +1378,13 @@ export class LocalRenderer {
 
           // GTAO expects a regular depth texture. The renderer itself can keep
           // using MSAA, but this intermediate pass must be single-sampled.
-          const scenePass = pass(scene, camera, {
-            samples: 0,
-          })
-          if (LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT) {
+          const exporting = studio && size
+          const scenePass = exporting
+            ? studio.exportPass(camera)
+            : pass(scene, camera, { samples: 0 })
+          // Reconstruct normals from depth when accumulating color samples.
+          const useNormals = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT && !exporting
+          if (useNormals) {
             scenePass.setMRT(
               mrt({
                 output,
@@ -1345,10 +1392,10 @@ export class LocalRenderer {
               })
             )
           }
-          const scenePassColor = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT
+          const scenePassColor = useNormals
             ? scenePass.getTextureNode('output')
             : scenePass.getTextureNode()
-          const scenePassNormal = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT
+          const scenePassNormal = useNormals
             ? scenePass.getTextureNode('normal')
             : null
           const scenePassDepth = scenePass.getTextureNode('depth')
@@ -1369,7 +1416,8 @@ export class LocalRenderer {
           const denoiseNoiseTexture = denoisePass
             ? (denoisePass.noiseNode as unknown as { value: Texture }).value
             : null
-          this.configureAmbientOcclusion(aoPass, denoisePass)
+          this.configureAmbientOcclusion(aoPass, denoisePass, studio)
+          if (exporting) aoPass.samples.value = 96
 
           const pipeline = new RenderPipeline(renderer)
           pipeline.outputColorTransform = false
@@ -1381,9 +1429,10 @@ export class LocalRenderer {
           // Preserve some indirect light even at maximum occlusion while leaving
           // enough contrast to make the setting visibly effective.
           const ambientOcclusion = aoOutput.r.mul(0.8).add(0.2)
-          pipeline.outputNode = scenePassColor.mul(
-            vec4(vec3(ambientOcclusion), 1)
-          )
+          const lit = scenePassColor.mul(vec4(vec3(ambientOcclusion), 1))
+          pipeline.outputNode = studio
+            ? studio.output(renderer, lit, !!size)
+            : lit
 
           this.ambientOcclusionPipeline = {
             camera,
@@ -1397,6 +1446,7 @@ export class LocalRenderer {
 
         this.ambientOcclusionPipeline.pipeline.render()
       }
+      if (studio) return
       selectionHighlightRenderer.cacheBaseFrame()
       this.baseRenderDirty = false
     }
@@ -1562,16 +1612,34 @@ export class LocalRenderer {
    * With a size, the frame has that many pixels and shows at least what the
    * viewport shows. The viewport is drawn again before the browser paints.
    */
-  readFrame<T>(read: (canvas: HTMLCanvasElement) => T, size?: FrameSize) {
+  readFrame<T>(
+    read: (canvas: HTMLCanvasElement) => T,
+    size?: FrameSize,
+    studio?: {
+      scene: StudioScene
+      camera: PerspectiveCamera | OrthographicCamera
+    }
+  ) {
     const { camera, gpu } = this
     if (!gpu || !camera) return undefined
     if (size) {
-      widenCameraToAspect(camera, size.width / size.height)
       this.baseRenderDirty = true
       try {
-        this.render(size)
+        this.camera = studio?.camera ?? camera
+        widenCameraToAspect(this.camera, size.width / size.height)
+        // Give a Studio export fresh AO passes at its own resolution, even
+        // when the viewport was already drawn in this animation frame.
+        if (studio) {
+          this.depthDirty = true
+          this.disposeAmbientOcclusionPipeline()
+        }
+        this.render(size, studio?.scene)
         return read(gpu.renderer.domElement)
       } finally {
+        if (studio) {
+          this.camera = camera
+          this.disposeAmbientOcclusionPipeline()
+        }
         // Copies the shared camera again, which also marks the base dirty.
         this.updateLocalCamera()
         this.render()
@@ -1967,6 +2035,7 @@ export class LocalRenderer {
     this.clearExecutionPreview()
     this.executionPreviewModel = model
     this.container.dataset.executionPreview = 'true'
+    this.setStudioScene(null)
     if (this.currentModel) this.currentModel.visible = false
     if (this.drawnModel) this.drawnModel.visible = false
     this.gpu?.mbdRenderer.setVisible(false)
@@ -2005,6 +2074,7 @@ export class LocalRenderer {
 
   private clearModel() {
     this.clearExecutionPreview()
+    this.studioScene?.setFaces([])
     const { gpu } = this
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
@@ -2058,6 +2128,7 @@ export class LocalRenderer {
       // Such as running out of memory on a huge model. The faces are drawn
       // one by one instead, but can't be picked.
       reportRejection(error)
+      this.setStudioScene(null)
       gpu?.scene.add(currentModel)
       return
     }
@@ -2065,6 +2136,7 @@ export class LocalRenderer {
     for (const object of drawnFaces.objects) {
       drawnModel.add(object)
     }
+    this.studioScene?.setFaces(drawnFaces.objects, this.camera)
   }
 
   private async initialize() {
@@ -2163,7 +2235,7 @@ export class LocalRenderer {
     mbdRenderer.addTo(scene)
     this.gpu = {
       renderer,
-      device: device ?? null,
+      device,
       scene,
       envMapLoader,
       edgeRenderer: new EdgeRenderer(shouldHighlightEdges),
@@ -2273,6 +2345,7 @@ export class LocalRenderer {
 
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
+    this.setStudioScene(null)
     this.activeFilePath = this.host.filePath?.()
     this.previousSceneGeneration = this.host.currentSceneGeneration()
     this.host.sceneInfra.camControls.cancelZoomToFit()
@@ -2296,6 +2369,7 @@ export class LocalRenderer {
   private settleFailedPreview() {
     if (this.failedPreviewVersion !== this.executionVersion || this.disposed)
       return
+    this.setStudioScene(null)
     this.pickingSuspendedForPreview = true
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
@@ -2871,9 +2945,12 @@ export function assignFaceUuids(gltf: KITTYCAD_GLTF) {
     // Each solid has its own glTF mesh, so this groups the faces by body.
     object.userData.bodyMeshIndex = meshIndex
     // Faces without triangles have no primitive, so primitives can't be matched to faces by order.
+    const primitive =
+      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]
+    // Keep the source material identity before coplanar faces get depth-biased copies.
+    object.userData.materialIndex = primitive?.material
     const faceIndex: number | null | undefined =
-      gltf.parser.json.meshes?.[meshIndex]?.primitives?.[primitiveIndex]?.extras
-        ?.KITTYCAD?.faceIndex
+      primitive?.extras?.KITTYCAD?.faceIndex
     const face =
       typeof faceIndex === 'number' ? brep.faces[faceIndex] : undefined
     const uuid = face?.extras?.KITTYCAD?.uuid

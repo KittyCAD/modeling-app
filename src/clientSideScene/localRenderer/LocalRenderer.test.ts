@@ -20,6 +20,7 @@ import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import { Signal } from '@src/lib/signal'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
+import type { StudioScene } from '@src/lib/studio/scene'
 import { Themes } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -137,7 +138,6 @@ function fakeGpu() {
       domElement: document.createElement('canvas'),
       getPixelRatio: vi.fn(() => 1),
     },
-    device: null,
     scene: new Scene(),
     envMapLoader: { dispose: vi.fn() },
     edgeRenderer: lines(),
@@ -610,6 +610,19 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('releases the Studio preview for plane picking and sketch editing', () => {
+    const { renderer } = planeFixture()
+    renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+    const dispose = vi.fn()
+    renderer.setStudioScene({ dispose } as unknown as StudioScene)
+    renderer.setDefaultPlaneVisibility({ xy: true, xz: true, yz: true })
+    expect(dispose).toHaveBeenCalledOnce()
+    renderer.setStudioScene({ dispose } as unknown as StudioScene)
+    renderer.setPickingEnabled(false)
+    expect(dispose).toHaveBeenCalledTimes(2)
+    renderer.dispose()
+  })
 
   it('does not pick while dragging, in sketch editing, or outside the canvas', async () => {
     const f = planeFixture()
@@ -1117,6 +1130,23 @@ describe('local GLB loading', () => {
     cmd_id: 'extrude',
     cmd: { type: 'extrude', target: 'profile', distance: 5 },
   }
+
+  it('releases the previous render when an execution preview hides its model', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const dispose = vi.fn()
+    f.renderer.setStudioScene({ dispose } as unknown as StudioScene)
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+    expect(f.state.executionPreviewModel).not.toBeNull()
+    expect(dispose).toHaveBeenCalledOnce()
+    f.renderer.dispose()
+  })
 
   it('ignores tessellation from a replaced connection and accepts its successor', async () => {
     const worker = stubPreviewWorker()

@@ -294,11 +294,17 @@ export const kclEditorsExtension = factory({
           }
           return () => {
             unregister()
-            detach()
+            // A workspace switch can move this scene to another viewport in
+            // the same React commit. Let it reattach before parking the engine.
+            if (lifetime && !container.isConnected) queueMicrotask(detach)
+            else detach()
           }
         },
         viewExecution,
         render: requestRender,
+        get localRenderer() {
+          return session.resource.value?.sceneInfra?.localRenderer
+        },
         attachCameraViewport: camera.attach,
         cameraShortcuts: camera.shortcuts,
         get wasm() {

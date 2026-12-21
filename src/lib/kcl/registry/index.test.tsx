@@ -452,12 +452,13 @@ it.each([false, true])(
       const next = editors.areaState(third).peek().binding
       if (next.type !== 'ready')
         return expect.fail('New Modeling view did not bind')
+      const lifetime = new AbortController().signal
       const thirdMounted = render(
         <next.Component
           editor={editor}
           instance={third}
           active
-          presentationLifetime={new AbortController().signal}
+          presentationLifetime={lifetime}
         />
       )
       await vi.waitFor(() => expect(resources).toHaveLength(3))
@@ -477,6 +478,19 @@ it.each([false, true])(
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
         expect(fresh.runtime.execute).toHaveBeenCalledOnce()
       })
+      // A workspace change remounts the viewport in the same tab.
+      thirdMounted.rerender(
+        <next.Component
+          key="another-workspace"
+          editor={editor}
+          instance={third}
+          active
+          presentationLifetime={lifetime}
+        />
+      )
+      await Promise.resolve()
+      expect(fresh.dispose).not.toHaveBeenCalled()
+      expect(resources).toHaveLength(3)
       thirdMounted.unmount()
       await vi.waitFor(() =>
         expect(fresh.dispose).toHaveBeenCalledWith('handoff')
