@@ -4,8 +4,9 @@ const VERSION = 1
 const MAX_FIELD_BYTES = 512 * 1024
 const MAX_FIELD_ENVELOPE_CHARS = 1024 * 1024
 const MAX_SELECTION_BYTES = 4 * 1024 * 1024
+const MAX_OMITTED_BODIES = 128
 const MAX_SELECTION_ENVELOPE_CHARS =
-  Math.ceil(MAX_SELECTION_BYTES / 3) * 4 + 1024
+  Math.ceil(MAX_SELECTION_BYTES / 3) * 4 + 1024 + MAX_OMITTED_BODIES * 40
 const NEGOTIATION_TIMEOUT_MS = 1_500
 const SNAPSHOT_TIMEOUT_MS = 10_000
 
@@ -49,6 +50,7 @@ interface PendingSnapshot extends SnapshotIdentity {
 }
 
 export interface ImplicitSelectionGlb {
+  omittedBodyIds?: string[]
   decode: () => Uint8Array<ArrayBuffer> | null
   buildMs: number
 }
@@ -316,9 +318,19 @@ export class ImplicitFieldTransport {
       this.finishSelection(null)
       return
     }
+    const omitted = message.omitted_body_ids ?? []
+    if (
+      !Array.isArray(omitted) ||
+      omitted.length > MAX_OMITTED_BODIES ||
+      !omitted.every((id) => typeof id === 'string' && id.length === 36)
+    ) {
+      this.finishSelection(null)
+      return
+    }
     const { glb, bytes: byteLength, build_ms: buildMs } = message
     this.finishSelection({
       buildMs,
+      omittedBodyIds: omitted,
       decode: () => {
         try {
           const binary = atob(glb)

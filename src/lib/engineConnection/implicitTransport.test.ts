@@ -205,6 +205,7 @@ it('loads selection only after field success and discards an obsolete GLB', asyn
       version: 1,
       bytes: 4,
       glb: 'Z2xURg==',
+      omitted_body_ids: ['00000000-0000-0000-0000-000000000001'],
       build_ms: 1,
       native_solids: 0,
     })
@@ -218,7 +219,10 @@ it('loads selection only after field success and discards an obsolete GLB', asyn
   field.receive(glb(sent[1]))
   field.receive(glb(sent[3]))
   const response = await current
-  expect(response).toMatchObject({ buildMs: 1 })
+  expect(response).toMatchObject({
+    buildMs: 1,
+    omittedBodyIds: ['00000000-0000-0000-0000-000000000001'],
+  })
   expect(response && 'decode' in response && response.decode()).toEqual(
     Uint8Array.of(103, 108, 84, 70)
   )

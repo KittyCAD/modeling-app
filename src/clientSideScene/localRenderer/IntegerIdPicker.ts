@@ -63,7 +63,11 @@ const NO_TARGET_ID = 0
 
 type LineTargets = { source: LineSegments2; targets: EdgeSelectionTarget[] }
 /** Faces drawn in batches. Every face gets an ID, but only targets are picked. */
-type FaceTargets = { drawn: DrawnFaces; isTarget: (face: Mesh) => boolean }
+type FaceTargets = {
+  blockers?: Mesh[]
+  drawn: DrawnFaces
+  isTarget: (face: Mesh) => boolean
+}
 
 export type IntegerIdPickResult = {
   target: Mesh | null
@@ -128,10 +132,10 @@ export class IntegerIdPicker {
     const pickId = uniform(0, 'uint').onObjectUpdate(
       ({ object }) => object?.userData.pickId
     )
-    const byField = new Map<Node<'vec4'>, NodeMaterial>()
+    const byField = new Map<Node<'vec4'> | undefined, NodeMaterial>()
     for (const [index, body] of bodies.entries()) {
       const hit = fieldMarchHit(body)
-      if (!hit) {
+      if (!hit && !body.userData.implicitSurfaceMesh) {
         // An incomplete set would allow picks through omitted geometry.
         this.clearModel()
         return
@@ -139,14 +143,22 @@ export class IntegerIdPicker {
       let material = byField.get(hit)
       if (!material) {
         material = new NodeMaterial()
-        material.side = BackSide
         material.blending = NoBlending
         material.toneMapped = false
-        const exhausted = hit.w.lessThan(0)
-        // March misses discard. An exhausted ray blocks at the near end of the
-        // reversed depth buffer because its nearest hit is unknown.
-        material.depthNode = exhausted.select(1, hit.w)
-        material.fragmentNode = this.idOutput(exhausted.select(uint(0), pickId))
+        if (hit) {
+          material.side = BackSide
+          const exhausted = hit.w.lessThan(0)
+          // March misses discard. Exhausted rays block at the near end of
+          // the reversed depth buffer because the nearest hit is unknown.
+          material.depthNode = exhausted.select(1, hit.w)
+          material.fragmentNode = this.idOutput(
+            exhausted.select(uint(0), pickId)
+          )
+        } else {
+          // A tessellated field has ordinary depth and one owner per body.
+          material.side = DoubleSide
+          material.fragmentNode = this.idOutput(pickId)
+        }
         this.materials.add(material)
         byField.set(hit, material)
       }
@@ -237,6 +249,10 @@ export class IntegerIdPicker {
       addMesh(target, this.targetById.push(target) - 1)
     }
     if (faces) {
+      // Missing CAD topology still occludes faces behind the visible mesh.
+      for (const blocker of faces.blockers ?? []) {
+        addMesh(blocker, NO_TARGET_ID)
+      }
       // Faces that aren't targets still get IDs, which map to null like
       // NO_TARGET_ID, so they block picks behind them.
       const faceIdBase = this.targetById.length

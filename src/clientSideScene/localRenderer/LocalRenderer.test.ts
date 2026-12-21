@@ -452,7 +452,12 @@ it('resolves a unique implicit edge by adjacent faces and leaves ambiguous match
             },
             { edges: [[2, -1]] },
           ],
-          faces: [face('cap', 0), face('wall', 1), face('rim-wall', 2)],
+          faces: [
+            face('cap', 0),
+            face('wall', 1),
+            face('rim-wall', 2),
+            { extras: { KITTYCAD: { uuid: 'cap-without-trim-edges' } } },
+          ],
         },
       },
     },

@@ -50,10 +50,12 @@ export function getImplicitBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
   if (!brep) return edges
 
   const facesByEdge = new Map<number, Set<string>>()
-  for (const face of brep.faces) {
+  for (const face of brep.faces ?? []) {
     const id = face.extras?.KITTYCAD?.uuid
     if (!id) continue
-    for (const [loop] of face.loops) {
+    // A solved cap can retain its face ID without any known edge pairs.
+    // The GLB writer omits empty arrays.
+    for (const [loop] of face.loops ?? []) {
       for (const [index] of brep.loops[loop]?.edges ?? []) {
         const incident = facesByEdge.get(index) ?? new Set<string>()
         incident.add(id)
@@ -104,7 +106,7 @@ export function getBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
     return []
   }
   const sketchEdges = getSketchEdgeIndices(gltf, brep)
-  return brep.edges.flatMap((edge, index) =>
+  return (brep.edges ?? []).flatMap((edge, index) =>
     sketchEdges.has(index) ? [] : [{ index, uuid: edge.extras?.KITTYCAD?.uuid }]
   )
 }

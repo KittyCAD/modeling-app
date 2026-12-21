@@ -310,6 +310,8 @@ export class LocalRenderer {
   private currentModel: Object3D | null = null
   private appliedImplicitField: ImplicitFieldView | null = null
   private implicitModel: {
+    progressive?: 'building' | 'complete'
+    omittedBodyIds?: Set<string>
     token: string
     root: Object3D
     firstDraw: PromiseWithResolvers<boolean>
@@ -764,6 +766,15 @@ export class LocalRenderer {
       drawnFaces
         ? {
             drawn: drawnFaces,
+            blockers: this.implicitModel?.omittedBodyIds
+              ? this.implicitModel.root.children.filter(
+                  (part): part is Mesh =>
+                    part instanceof Mesh &&
+                    !!this.implicitModel?.omittedBodyIds?.has(
+                      part.userData.implicitBodyId
+                    )
+                )
+              : undefined,
             isTarget: (face) =>
               this.meshSelectionId(face) !== undefined && isSelectable(face),
           }
@@ -1275,6 +1286,11 @@ export class LocalRenderer {
   }
 
   private syncSectionVisibility() {
+    if (this.implicitModel?.progressive) {
+      this.implicitModel.root.visible =
+        this.appliedImplicitField?.kind === 'ready'
+      return
+    }
     if (!this.sectionControl) return
     const ready = this.appliedImplicitField?.kind === 'ready'
     const showGlb = ready && !this.sectionActive
@@ -2519,6 +2535,8 @@ export class LocalRenderer {
     if (
       field?.kind === 'ready' &&
       field.token === this.selectionGlbToken &&
+      // A pending execution cancels any unfinished refinement jobs.
+      this.implicitModel?.progressive !== 'building' &&
       this.isLoadedSceneCurrent()
     ) {
       if (this.currentModel) this.currentModel.visible = true
@@ -2611,6 +2629,9 @@ export class LocalRenderer {
       return
     }
     this.drawnFaces = drawnFaces
+    // Keep the CAD face batches for ID picking. Only the progressive surface
+    // and the GLB's edge and sketch overlays belong in the visible scene.
+    if (this.implicitModel?.progressive) return
     for (const object of drawnFaces.objects) {
       drawnModel.add(object)
     }
@@ -3077,6 +3098,9 @@ export class LocalRenderer {
     if (drawnModel !== gltf.scene) {
       bounds.union(new Box3().setFromObject(drawnModel))
     }
+    if (this.implicitModel?.progressive) {
+      bounds.setFromObject(this.implicitModel.root)
+    }
     this.modelBounds.copy(bounds)
     this.updateAmbientOcclusionScale(bounds)
   }
@@ -3135,10 +3159,17 @@ export class LocalRenderer {
         attempt.stage = 'unavailable'
         return
       }
-      if ('unsupported' in result) {
+      const omitted =
+        'unsupported' in result ? undefined : result.omittedBodyIds
+      // A partial proxy must never replace the visible assembly. Only
+      // progressive meshes can supply depth for the missing bodies.
+      if (
+        'unsupported' in result ||
+        (omitted?.length && !this.implicitModel?.progressive)
+      ) {
         if (!(await firstDraw) || !isCurrent()) return
         attempt.stage = 'field-bodies'
-        if (result.annularCaps)
+        if ('unsupported' in result && result.annularCaps)
           attempt.annularCaps = new Map(
             result.annularCaps.map((body) => [body.body_id, body])
           )
@@ -3165,7 +3196,13 @@ export class LocalRenderer {
       attempt.stage = 'parsed'
       const parsedAt = performance.now()
       // Keep the field available for clipping in the opt-in viewport.
-      this.clearModel(true, this.sectionControl !== undefined)
+      this.clearModel(
+        true,
+        this.sectionControl !== undefined || !!this.implicitModel?.progressive
+      )
+      if (omitted?.length && this.implicitModel) {
+        this.implicitModel.omittedBodyIds = new Set(omitted)
+      }
       this.selectionGlbToken = token
       this.loadedSceneGeneration = generation
       this.installModel(gltf)

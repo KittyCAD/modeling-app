@@ -27,75 +27,83 @@ import {
 } from '@src/clientSideScene/localRenderer/selectionId'
 
 describe('IntegerIdPicker', () => {
-  it('only returns field owners agreed by both depth passes and the current revision', async () => {
-    const body = fieldMesh({
-      version: 1,
-      revision: 0,
-      body: 'body',
-      bounds: [
-        [-2, -2, 0],
-        [2, 2, 4],
-      ],
-      nodes: [
-        {
-          op: 'base',
-          origin: [0, 0, 0],
-          x: [1, 0, 0],
-          y: [0, 1, 0],
-          normal: [0, 0, 1],
-          length: 4,
-          curves: [['circle', [0, 0], 2]],
-        },
-      ],
-    })
-    const occluder = body.clone()
-    const orders: number[][] = []
-    const read = vi.fn<WebGPURenderer['readRenderTargetPixelsAsync']>()
-    const renderer = {
-      getDrawingBufferSize: (size: Vector2) => size.set(10, 10),
-      getRenderTarget: () => null,
-      setRenderTarget: vi.fn(),
-      render: (scene: Scene) =>
-        orders.push(scene.children.map((child) => child.renderOrder)),
-      readRenderTargetPixelsAsync: read,
-    } as unknown as WebGPURenderer
-    const picker = new IntegerIdPicker(renderer)
-    picker.setFieldBodies([body, occluder], (target) => target === body)
-    const input = {
-      x: 5,
-      y: 5,
-      streamWidth: 10,
-      streamHeight: 10,
-      camera: new PerspectiveCamera(),
+  it.each(['field', 'surface'])(
+    'only returns %s owners agreed by both depth passes and the current revision',
+    async (mode) => {
+      const body = fieldMesh({
+        version: 1,
+        revision: 0,
+        body: 'body',
+        bounds: [
+          [-2, -2, 0],
+          [2, 2, 4],
+        ],
+        nodes: [
+          {
+            op: 'base',
+            origin: [0, 0, 0],
+            x: [1, 0, 0],
+            y: [0, 1, 0],
+            normal: [0, 0, 1],
+            length: 4,
+            curves: [['circle', [0, 0], 2]],
+          },
+        ],
+      })
+      if (mode === 'surface') {
+        body.material.dispose()
+        body.material = new MeshStandardNodeMaterial()
+        body.userData.implicitSurfaceMesh = true
+      }
+      const occluder = body.clone()
+      const orders: number[][] = []
+      const read = vi.fn<WebGPURenderer['readRenderTargetPixelsAsync']>()
+      const renderer = {
+        getDrawingBufferSize: (size: Vector2) => size.set(10, 10),
+        getRenderTarget: () => null,
+        setRenderTarget: vi.fn(),
+        render: (scene: Scene) =>
+          orders.push(scene.children.map((child) => child.renderOrder)),
+        readRenderTargetPixelsAsync: read,
+      } as unknown as WebGPURenderer
+      const picker = new IntegerIdPicker(renderer)
+      picker.setFieldBodies([body, occluder], (target) => target === body)
+      const input = {
+        x: 5,
+        y: 5,
+        streamWidth: 10,
+        streamHeight: 10,
+        camera: new PerspectiveCamera(),
+      }
+      read
+        .mockResolvedValueOnce(new Uint32Array([1]))
+        .mockResolvedValueOnce(new Uint32Array([1]))
+      expect(await picker.pick(input)).toEqual({
+        target: body,
+        stale: false,
+        fieldPixelNdc: [expect.closeTo(0.1), expect.closeTo(-0.1)],
+      })
+      expect(orders).toEqual([
+        [1, 2],
+        [-1, -2],
+      ])
+      read.mockResolvedValueOnce(new Uint32Array([2]))
+      expect(await picker.pick(input)).toEqual({ target: null, stale: false })
+      read
+        .mockResolvedValueOnce(new Uint32Array([1]))
+        .mockResolvedValueOnce(new Uint32Array([2]))
+      expect(await picker.pick(input)).toEqual({ target: null, stale: false })
+      const pending = Promise.withResolvers<Uint32Array>()
+      read.mockReturnValueOnce(pending.promise)
+      const stale = picker.pick(input)
+      picker.clearModel()
+      pending.resolve(new Uint32Array([1]))
+      expect(await stale).toEqual({ target: null, stale: true })
+      picker.dispose()
+      body.geometry.dispose()
+      body.material.dispose()
     }
-    read
-      .mockResolvedValueOnce(new Uint32Array([1]))
-      .mockResolvedValueOnce(new Uint32Array([1]))
-    expect(await picker.pick(input)).toEqual({
-      target: body,
-      stale: false,
-      fieldPixelNdc: [expect.closeTo(0.1), expect.closeTo(-0.1)],
-    })
-    expect(orders).toEqual([
-      [1, 2],
-      [-1, -2],
-    ])
-    read.mockResolvedValueOnce(new Uint32Array([2]))
-    expect(await picker.pick(input)).toEqual({ target: null, stale: false })
-    read
-      .mockResolvedValueOnce(new Uint32Array([1]))
-      .mockResolvedValueOnce(new Uint32Array([2]))
-    expect(await picker.pick(input)).toEqual({ target: null, stale: false })
-    const pending = Promise.withResolvers<Uint32Array>()
-    read.mockReturnValueOnce(pending.promise)
-    const stale = picker.pick(input)
-    picker.clearModel()
-    pending.resolve(new Uint32Array([1]))
-    expect(await stale).toEqual({ target: null, stale: true })
-    picker.dispose()
-    body.geometry.dispose()
-    body.material.dispose()
-  })
+  )
 
   it('preserves visible body priority for targets and filtered occluders', async () => {
     const front = new Mesh(undefined, new MeshStandardNodeMaterial())
@@ -358,6 +366,20 @@ describe('IntegerIdPicker', () => {
       : proxy.material
     expect(proxyMaterial.polygonOffsetUnits).toBe(16)
     expect(proxyMaterial.polygonOffsetFactor).toBe(1 / 256)
+
+    // A visible body omitted from a partial GLB writes depth but consumes no face ID.
+    const omitted = new Mesh(triangle(), material)
+    picker.setTargets([], null, undefined, undefined, {
+      drawn,
+      blockers: [omitted],
+      isTarget: () => true,
+    })
+    expect(await pickId(0)).toBeNull()
+    expect(await pickId(1)).toBe(faces[0])
+    expect(scene.children).toHaveLength(2)
+    expect(scene.children[0]).toMatchObject({ userData: { pickId: 0 } })
+    expect((scene.children[0] as Mesh).geometry).toBe(omitted.geometry)
     picker.dispose()
+    omitted.geometry.dispose()
   })
 })

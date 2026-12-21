@@ -3,7 +3,7 @@
 ## Click-through gallery
 
 Use sibling checkouts of `modeling-app` on `kurt-implicit-mesh-benchmark` and `engine` on `spike/implicit-hybrid`.
-For all 32 demos, also check out `KittyCAD/kcl-corpus` alongside them
+For all 33 demos, also check out `KittyCAD/kcl-corpus` alongside them
 (tested at `77edb66c782851f64fd8889bb3a711de3f391d5f`). Without it, six
 extra models including the tractor are skipped.
 
@@ -23,10 +23,10 @@ In a second terminal at the modeling-app root run
 node tools/implicit-preview/serve-gallery.mjs
 ```
 
-Expect 85 KCL files including imported parts. In one Chrome tab in a fresh
+Expect 93 KCL files including imported parts. In one Chrome tab in a fresh
 profile, open http://127.0.0.1:15289/demo. The engine accepts one connected
 editor at a time. The gallery launcher uses browser-local project storage,
-enables implicit execution, builds progressive meshes and sets demo camera angles.
+enables implicit execution, builds progressive meshes and requests CAD selection data.
 Revisiting /demo adds missing files and preserves existing files and settings.
 Edits live in that browser profile on that origin. Export a copy before
 clearing site data. Cloud services and ZooKeeper are outside this demo.
@@ -35,11 +35,39 @@ Start with the ball bearing in main.kcl, then open 03 Tractor/01-tractor.kcl
 for a visual example. Open 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
 Open 09 Heart/01-artificial-heart.kcl for the full assembly. Allow the
 32 and 64 cell previews to refine before inspecting the vessel walls.
-Thin tubes use a wall-based minimum in every pass. The third pass targets
-those tubes (up to 256 cells) and translucent parts
-(up to 128). The wheel retains its 256 cell pass for large parts.
-The mesh gallery is for visual review. Use the separate editor setup
-below for picking and section tests.
+The gallery queues one mesh job per unique body across up to three Web Workers.
+Repeated instances share geometry. Standalone circular sweeps use rings along
+the path, with separate inner and outer walls and flat end faces. Unsupported
+sweeps fall back to the grid with a wall-based target (up to 256 cells).
+The gallery estimates detail from each prototype's longest dimension relative
+to the full assembly bounds. The fit-view target is roughly two pixels per
+cell on a 1024-pixel viewport, rounded to 64, 128 or 256 cells. More than
+eight instances of a prototype cap its grid at 128 to limit draw cost.
+Direct tubes always refine their rings. The footer reports the nominal pass,
+so smaller parts can stay coarser. This estimate does not react to zoom or
+measure surface error.
+Open **10 CPU Cooler/01-cpu-cooler-preview.kcl** for the 92-body preview.
+It uses the original assembly, fans, parameters, wires, motors and sticker.
+The housing uses four separate extrusions with the airflow openings in the
+plate sketch. The base uses paired halves. Bracket end rounds and countersunk
+holes are omitted. The original sample files remain unchanged.
+
+Every gallery model requests a selection GLB from the same implicit execution.
+Face IDs belong to that execution. A fresh run can issue different IDs for
+the same KCL, so consumers must match the current execution token.
+Visible meshes stay in place during refinement. Hover and editing rely on
+engine face IDs and boundary edges where available. Bodies omitted from a
+partial GLB still block picks through their visible mesh. A whole-body ID
+alone cannot identify a trimmed face. Use the separate editor setup below
+for section tests.
+To audit every entry, build the Engine example with
+`cargo build --release --example implicit` and run
+`node tools/implicit-preview/gallery-coverage.mjs` in modeling-app with the
+same SDK environment. The table counts bodies represented in the selection
+GLB, bodies with at least one identified face, distinct face IDs and unique
+adjacent face pairs. These counts measure available references. Verify actual
+hover and code edits separately in Chrome.
+
 The numbered walkthrough below uses separate test ports.
 
 Start the [local services](#local-services) first. Run the browser checks one at a time from the modeling-app checkout, using fresh output directories. Set `CHROME_BIN` to your Chrome executable if needed.

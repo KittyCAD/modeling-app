@@ -15,7 +15,7 @@ Object.assign(process.env, {
   VITE_ZOO_SITE_APP_URL: origin,
   VITE_WASM_URL: '',
   VITE_ZOO_IMPLICIT_FIELD: mode === 'implicit' ? '1' : '0',
-  VITE_ZOO_IMPLICIT_SELECTION: '0',
+  VITE_ZOO_IMPLICIT_SELECTION: '1',
 })
 const server = await createServer({
   open: false,
@@ -90,6 +90,7 @@ const server = await createServer({
       this.modelBounds.setFromObject(root)
       const model = {
         token: field.token,
+        progressive: 'building',
         root,
         firstDraw: Promise.withResolvers<boolean>(),
         selectionSettled: Promise.withResolvers<void>(),
@@ -101,6 +102,7 @@ const server = await createServer({
         this.frameCamera(false).catch(reportRejection)
       }
       this.invalidateBaseRender()
+      this.requestImplicitSelection()
       const isCurrentModel = () => isCurrent() && this.implicitModel === model
       const presented = []
       const waitForFrame = async (detail) => {
@@ -133,10 +135,12 @@ const server = await createServer({
           model.root = refined
           model.firstDraw = Promise.withResolvers<boolean>()
           this.container.dataset.implicitMeshDetail = String(detail)
+          if (this.implicitBodySelectionToken || model.omittedBodyIds?.size) this.rebuildSelectionTargets()
           disposeObject3D(previous)
           this.invalidateBaseRender()
           if (!(await waitForFrame(detail))) return
         }
+        model.progressive = 'complete'
       } catch (error) {
         if (isCurrentModel()) console.warn('Mesh preview refinement failed', error)
       }
