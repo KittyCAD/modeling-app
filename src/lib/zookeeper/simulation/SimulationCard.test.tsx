@@ -1,3 +1,13 @@
+import { signal } from '@preact/signals-core'
+import { Registry } from 'plankton'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
+import { SimulationCard } from '@src/lib/zookeeper/simulation/SimulationCard'
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -156,4 +166,73 @@ it('only displays complete outlet fractions and matching solver units on a verif
   ).toBeUndefined()
   report.ports.north.outlet_flow_fraction = 0.2
   expect(readSummary(summary, job)?.outlets).toEqual([])
+})
+
+it('browses an earlier diagnostic and restores the result in this message on close', async ({
+  onTestFinished,
+}) => {
+  await moduleFsViaModuleImport({ type: StorageName.OPFS, options: {} })
+  const source = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(source)
+  const projects = createProjectSessionService(scheduler.operations)
+  const registry = new Registry()
+  vi.stubGlobal('IntersectionObserver', undefined)
+  onTestFinished(async () => {
+    vi.unstubAllGlobals()
+    projects.closeProject()
+    await scheduler.dispose()
+    await registry.dispose()
+  })
+  const path = '/Manifold'
+  const previous = directory.replace('1797619106095', '1797619106094')
+  source.replaceDirectory(path, [
+    {
+      path: path + '/' + directory + '/report.md',
+      data: new TextEncoder().encode('# Pressure test'),
+    },
+    {
+      path: path + '/' + previous + '/report.md',
+      data: new TextEncoder().encode(
+        '# Analysis incomplete\n\n## Limits\nNo mesh produced'
+      ),
+    },
+  ])
+  const opening = projects.openProject({
+    metadata: { title: 'Manifold', readWriteAccess: true },
+    contents: await getProjectContents(scheduler.operations, path),
+  })
+  render(
+    <ProjectZookeeperContext.Provider
+      value={{
+        ...projectConversationInputs(registry),
+        opening,
+        files: signal(scheduler.operations),
+        composerOrigin: { current: 0 },
+        controller: signal(),
+        editor: signal(),
+        document: signal(),
+      }}
+    >
+      <SimulationCard run={{ directory, job, files: [] }} />
+    </ProjectZookeeperContext.Provider>
+  )
+  const dialog = screen.getByRole('dialog')
+  Object.assign(dialog, { showModal: vi.fn(), show: vi.fn(), close: vi.fn() })
+  expect(screen.queryByRole('navigation')).toBeNull()
+  fireEvent.click(await screen.findByText('View project runs'))
+  const older = await screen.findByRole('button', {
+    name: /Analysis incomplete/,
+  })
+  expect(
+    screen.getByRole('button', { name: /In this message/ })
+  ).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(older)
+  expect(older).toHaveAttribute('aria-pressed', 'true')
+  expect(await screen.findByText('No mesh produced')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Close expanded view' }))
+  expect(screen.queryByText('No mesh produced')).toBeNull()
+  fireEvent.click(screen.getByText('View project runs'))
+  expect(
+    await screen.findByRole('button', { name: /Pressure test/ })
+  ).toHaveAttribute('aria-pressed', 'true')
 })

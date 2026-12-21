@@ -79,7 +79,8 @@ function resultGeometry(surface: Surface, range: Range) {
 
 export function createResultView(
   canvas: HTMLCanvasElement,
-  probe: (sample?: number) => void
+  probe: (sample?: number, pinned?: boolean) => void,
+  expand: () => boolean
 ) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -131,13 +132,16 @@ export function createResultView(
   const start = (e: PointerEvent) => {
     down = new Vector2(e.clientX, e.clientY)
   }
-  const pick = (e: PointerEvent) => {
-    if (
-      !current ||
-      !down ||
-      down.distanceTo(new Vector2(e.clientX, e.clientY)) > 4
-    )
-      return
+  let pinned = false
+  let hoverFrame = 0
+  const clear = () => {
+    pinned = false
+    marker.visible = false
+    probe()
+    draw()
+  }
+  const sample = (e: PointerEvent, pin: boolean) => {
+    if (!current) return
     const box = canvas.getBoundingClientRect()
     const ray = new Raycaster()
     ray.setFromCamera(
@@ -149,9 +153,7 @@ export function createResultView(
     )
     const hit = ray.intersectObject(mesh, false)[0]
     if (!hit?.face) {
-      marker.visible = false
-      probe()
-      draw()
+      clear()
       return
     }
     if (!hit.barycoord) return
@@ -159,9 +161,41 @@ export function createResultView(
     const { x, y, z } = hit.barycoord
     marker.position.copy(hit.point)
     marker.visible = true
-    probe(current.values[a] * x + current.values[b] * y + current.values[c] * z)
+    pinned = pin
+    probe(
+      current.values[a] * x + current.values[b] * y + current.values[c] * z,
+      pin
+    )
     draw()
   }
+  const move = (e: PointerEvent) => {
+    if (e.buttons || pinned || !current || e.pointerType === 'touch') return
+    cancelAnimationFrame(hoverFrame)
+    hoverFrame = requestAnimationFrame(() => sample(e, false))
+  }
+  const leave = () => {
+    cancelAnimationFrame(hoverFrame)
+    if (!pinned) clear()
+  }
+  const pick = (e: PointerEvent) => {
+    const from = down
+    down = undefined
+    if (
+      e.button !== 0 ||
+      !from ||
+      from.distanceTo(new Vector2(e.clientX, e.clientY)) > 4
+    )
+      return
+    cancelAnimationFrame(hoverFrame)
+    if (expand()) {
+      clear()
+      return
+    }
+    if (pinned) clear()
+    else sample(e, true)
+  }
+  canvas.addEventListener('pointermove', move)
+  canvas.addEventListener('pointerleave', leave)
   canvas.addEventListener('pointerdown', start)
   canvas.addEventListener('pointerup', pick)
   return {
@@ -185,6 +219,7 @@ export function createResultView(
         .copy(frame ? new Vector3(...frame.center) : bounds.center)
         .multiplyScalar(-scale)
       mesh.geometry.dispose()
+      pinned = false
       marker.visible = false
       shape.computeBoundingBox()
       const size = shape.boundingBox?.getSize(new Vector3())
@@ -206,12 +241,13 @@ export function createResultView(
     },
     reset() {
       controls.reset()
-      marker.visible = false
-      probe()
-      draw()
+      clear()
     },
     dispose() {
       observer.disconnect()
+      cancelAnimationFrame(hoverFrame)
+      canvas.removeEventListener('pointermove', move)
+      canvas.removeEventListener('pointerleave', leave)
       canvas.removeEventListener('pointerdown', start)
       canvas.removeEventListener('pointerup', pick)
       controls.removeEventListener('change', draw)

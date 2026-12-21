@@ -14,6 +14,7 @@ import {
   type Asset,
   chatAsset,
   projectAssets,
+  savedRuns,
 } from '@src/lib/zookeeper/simulation/assets'
 import {
   fields,
@@ -28,6 +29,12 @@ import {
   getZookeeperAttachmentKey,
   type ZookeeperAttachmentFetchState,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import {
+  RunHistory,
+  useVisible,
+  useReport,
+  savedAt,
+} from '@src/lib/zookeeper/simulation/RunHistory'
 import styles from './SimulationCard.module.css'
 
 const FieldView = lazy(() => import('@src/lib/zookeeper/simulation/FieldView'))
@@ -56,7 +63,16 @@ function Split({ outlets }: { outlets: Outlet[] }) {
   )
 }
 
-function Plot({ asset }: { asset: Asset }) {
+function Plot({ asset, onExpand }: { asset: Asset; onExpand?: () => void }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [zoom, setZoom] = useState(1)
+  useEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    if (onExpand) setZoom(1)
+    box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2
+    box.scrollTop = (box.scrollHeight - box.clientHeight) / 2
+  }, [zoom, onExpand])
   const [url, setUrl] = useState<string>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -84,7 +100,54 @@ function Plot({ asset }: { asset: Asset }) {
       {failed ? (
         'Image unavailable'
       ) : url ? (
-        <img alt={asset.name} src={url} onError={() => setFailed(true)} />
+        <>
+          <div className={styles.plot} ref={scroller}>
+            <img
+              alt={asset.name}
+              src={url}
+              onError={() => setFailed(true)}
+              style={
+                !onExpand
+                  ? { width: zoom * 100 + '%', height: zoom * 100 + '%' }
+                  : undefined
+              }
+            />
+          </div>
+          {onExpand ? (
+            <button
+              type="button"
+              className={styles.openPlot}
+              aria-label="Expand plot"
+              onClick={onExpand}
+            />
+          ) : (
+            <div className={styles.zoom}>
+              <button
+                type="button"
+                aria-label="Zoom in"
+                disabled={zoom >= 4}
+                onClick={() => setZoom(zoom + 0.5)}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom out"
+                disabled={zoom <= 1}
+                onClick={() => setZoom(zoom - 0.5)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                aria-label="Reset view"
+                onClick={() => setZoom(1)}
+              >
+                Fit
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         'Loading plot…'
       )}
@@ -114,24 +177,97 @@ function resolvedFile(
   return state?.status === 'loaded' ? state.file : file
 }
 
-export function SimulationCard({
-  run,
-  attachmentFetches,
-  onFetchAttachment,
-}: Props) {
+export function SimulationCard(props: Props) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
   const files = chat?.files?.value
   const contents = opening?.project.value.contents
-  const { directory, job } = run
+  const { ref, visible } = useVisible<HTMLElement>()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [selection, setSelection] = useState<string>()
+  const original = props.run
   const saved = useMemo(
     () =>
-      opening && files && directory && contents
-        ? projectAssets(opening, files, directory)
+      opening && files && contents && original.directory
+        ? projectAssets(opening, files, original.directory)
         : [],
-    [opening, files, contents, directory]
+    [opening, files, contents, original.directory]
   )
+  const runs = useMemo(
+    () =>
+      expanded && opening && files && contents ? savedRuns(opening, files) : [],
+    [expanded, opening, files, contents]
+  )
+  const directory = selection ?? original.directory
+  const match = runs.find((r) => r.directory === directory)
+  const historical =
+    match && match.directory !== original.directory ? match : undefined
+  const run = historical
+    ? { job: historical.job, directory: historical.directory, files: [] }
+    : original
+  function toggle() {
+    const el = dialog.current
+    if (!el) return
+    el.close()
+    if (expanded) {
+      el.show()
+      setSelection(undefined)
+    } else el.showModal()
+    setExpanded(!expanded)
+  }
+  return (
+    <article className={styles.card} ref={ref} aria-label="Simulation result">
+      <dialog
+        open
+        ref={dialog}
+        aria-label="Inspect simulation"
+        onCancel={(e) => {
+          e.preventDefault()
+          toggle()
+        }}
+      >
+        {expanded && runs.length > 0 && (
+          <RunHistory
+            runs={runs}
+            current={original}
+            selected={run}
+            select={setSelection}
+          />
+        )}
+        <Inspection
+          key={run.directory ?? run.job}
+          {...props}
+          run={run}
+          saved={historical?.assets ?? saved}
+          expanded={expanded}
+          visible={visible || expanded}
+          toggle={toggle}
+          time={match?.time}
+        />
+      </dialog>
+    </article>
+  )
+}
+
+function Inspection({
+  run,
+  saved,
+  expanded,
+  visible,
+  toggle,
+  time,
+  attachmentFetches,
+  onFetchAttachment,
+}: Props & {
+  saved: Asset[]
+  expanded: boolean
+  visible: boolean
+  toggle: () => void
+  time?: number
+}) {
+  const { directory, job } = run
   const { entries, pending } = useMemo(() => {
     const entries = new Map(saved.map((a) => [a.name, a]))
     const pending: MlCopilotFile[] = []
@@ -156,61 +292,17 @@ export function SimulationCard({
     }
     return { entries, pending }
   }, [run.files, saved, attachmentFetches])
-  const container = useRef<HTMLElement>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [expanded, setExpanded] = useState(false)
-  const [visible, setVisible] = useState(false)
   const [failed, setFailed] = useState('')
   const [metrics, setMetrics] = useState<{
     source: Asset
     summary: ReturnType<typeof readSummary>
-  }>()
-  const [report, setReport] = useState<{
-    source: Asset
-    limits: string
-    incomplete: boolean
   }>()
   const [field, setField] = useState('')
   const [view, setView] = useState<'plot' | '3d'>()
   const summaryFile = entries.get('summary.json')
   const reportFile = entries.get('report.md')
   const summary = metrics?.source === summaryFile ? metrics?.summary : undefined
-  const details = report?.source === reportFile ? report : undefined
-  useEffect(() => {
-    if (!visible || !reportFile) return
-    let active = true
-    void reportFile
-      .read()
-      .then((bytes) => {
-        if (!active) return
-        const text = new TextDecoder().decode(bytes)
-        const incomplete = /^# Analysis incomplete(?:\r?\n|$)/.test(text)
-        const limits =
-          text
-            .split(/^## Limits\s*$/m)[1]
-            ?.split(/^## /m)[0]
-            .trim() ?? ''
-        setReport({ source: reportFile, limits, incomplete })
-      })
-      .catch(() => {
-        if (active) setReport(undefined)
-      })
-    return () => {
-      active = false
-    }
-  }, [visible, reportFile])
-  useEffect(() => {
-    if (!container.current || !window.IntersectionObserver) {
-      setVisible(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => setVisible(entry.isIntersecting),
-      { rootMargin: '120px' }
-    )
-    observer.observe(container.current)
-    return () => observer.disconnect()
-  }, [])
+  const details = useReport(visible ? reportFile : undefined)
   useEffect(() => {
     if (!visible || !summaryFile) return
     let active = true
@@ -274,37 +366,55 @@ export function SimulationCard({
       (!view && volume && volume.size < 2 * 1024 * 1024))
   const label = (name: string) =>
     isField(name) ? fields[name].label : name.replaceAll('_', ' ')
-  const toggle = () => {
-    const el = dialog.current
-    if (!el) return
-    el.close()
-    if (expanded) el.show()
-    else el.showModal()
-    setExpanded(!expanded)
-  }
   const count = entries.size + pending.length
   return (
-    <article
-      className={styles.card}
-      ref={container}
-      aria-label="Simulation result"
-    >
-      <header>
-        <strong>
-          {details?.incomplete
-            ? 'Simulation incomplete'
-            : summary?.outlets.length
-              ? 'Outlet flow'
-              : 'Simulation'}
-        </strong>
-        <span>
-          {saved.length
-            ? 'Project files'
-            : run.files.length
-              ? 'Chat files'
-              : 'Files unavailable'}
-        </span>
-      </header>
+    <section className={styles.inspection}>
+      {expanded && (
+        <div className={styles.top}>
+          <div>
+            <strong>{details?.title || 'Simulation result'}</strong>
+            {directory && <span>{savedAt(time)}</span>}
+            {!!summary?.outlets.length && !details?.incomplete && (
+              <span>Outlet flow</span>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Close expanded view"
+            onClick={toggle}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden
+            >
+              <path d="M3 3l10 10M13 3L3 13" />
+            </svg>
+          </button>
+        </div>
+      )}
+      {!expanded && (
+        <header>
+          <strong>
+            {details?.incomplete
+              ? 'Simulation incomplete'
+              : summary?.outlets.length
+                ? 'Outlet flow'
+                : 'Simulation'}
+          </strong>
+          <span>
+            {saved.length
+              ? 'Project files'
+              : run.files.length
+                ? 'Chat files'
+                : 'Files unavailable'}
+          </span>
+        </header>
+      )}
       {summary &&
         !details?.incomplete &&
         (summary.outlets.length ? (
@@ -331,15 +441,7 @@ export function SimulationCard({
         </p>
       )}
       {(selected || discover) && (
-        <dialog
-          open
-          ref={dialog}
-          aria-label="Inspect simulation"
-          onCancel={(e) => {
-            e.preventDefault()
-            toggle()
-          }}
-        >
+        <>
           <div className={styles.toolbar}>
             {available.size > 2 ? (
               <select
@@ -374,7 +476,7 @@ export function SimulationCard({
                   aria-pressed={!inspect}
                   onClick={() => setView('plot')}
                 >
-                  Image
+                  2D
                 </button>
                 <button
                   type="button"
@@ -385,29 +487,26 @@ export function SimulationCard({
                 </button>
               </div>
             )}
-            <button
-              type="button"
-              aria-label={expanded ? 'Close expanded view' : 'Expand result'}
-              onClick={toggle}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                aria-hidden
+            {!expanded && (
+              <button
+                type="button"
+                aria-label="Expand result"
+                title="Inspect results and project runs"
+                onClick={toggle}
               >
-                <path
-                  d={
-                    expanded
-                      ? 'M3 3l10 10M13 3L3 13'
-                      : 'M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4'
-                  }
-                />
-              </svg>
-            </button>
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  aria-hidden
+                >
+                  <path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4" />
+                </svg>
+              </button>
+            )}
           </div>
           {deferred ? (
             <div className={styles.viewport}>
@@ -424,6 +523,7 @@ export function SimulationCard({
               >
                 <FieldView
                   viewport={styles.viewport}
+                  onExpand={expanded ? undefined : toggle}
                   volume={volume}
                   mesh={mesh}
                   field={isField(selected) ? selected : undefined}
@@ -431,12 +531,26 @@ export function SimulationCard({
                 />
               </Suspense>
             ) : plot ? (
-              <Plot key={plot.name} asset={plot} />
+              <Plot
+                key={plot.name}
+                asset={plot}
+                onExpand={expanded ? undefined : toggle}
+              />
             ) : null
           ) : (
             <div className={styles.viewport} />
           )}
-        </dialog>
+        </>
+      )}
+      {!selected && !discover && !expanded && saved.length > 0 && (
+        <button type="button" onClick={toggle}>
+          View project runs
+        </button>
+      )}
+      {!selected && !discover && expanded && !details?.incomplete && (
+        <p className={styles.metrics}>
+          No field previews available for this run.
+        </p>
       )}
       {count > 0 && (
         <details>
@@ -487,6 +601,6 @@ export function SimulationCard({
           })}
         </details>
       )}
-    </article>
+    </section>
   )
 }

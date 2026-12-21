@@ -93,13 +93,22 @@
   margin: 0;
 }
 .card dialog:modal {
-  width: min(90vw, 1150px);
+  display: flex;
+  width: min(94vw, 1480px);
+  height: min(90dvh, 1000px);
+  max-width: 100vw;
+  max-height: 100dvh;
+  overflow: hidden;
+  box-shadow: 0 24px 80px #0007;
+  font: inherit;
+  text-align: left;
   border: 1px solid var(--line);
   border-radius: 12px;
   margin: auto;
 }
 .card dialog::backdrop {
-  background: #080b10ae;
+  background: #060910be;
+  backdrop-filter: blur(7px);
 }
 .card button,
 .card select {
@@ -143,7 +152,7 @@
   padding: 5px;
 }
 .viewport {
-  height: clamp(210px, 68cqw, 350px);
+  height: clamp(162px, min(64cqw, 25dvh), 320px);
   display: grid;
   place-items: center;
   background: radial-gradient(ellipse at 50% 40%, #202831, #13161c);
@@ -152,9 +161,17 @@
   overflow: hidden;
 }
 .card dialog:modal .viewport {
-  height: min(74vh, calc(92vh - 150px));
+  height: auto;
+  flex: 1;
+  min-height: 180px;
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    #273342 0%,
+    #181e28 56%,
+    #13171e 100%
+  );
 }
-.viewport img,
+.plot,
 .viewport canvas {
   position: absolute;
   width: 100%;
@@ -162,8 +179,32 @@
   inset: 0;
   object-fit: contain;
 }
-.viewport img {
+.plot {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.plot img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain;
   background: white;
+}
+.zoom {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  display: grid;
+  padding: 2px;
+  background: #1a1f27ed;
+  border-radius: 6px;
+}
+.zoom button {
+  color: #dae0eb;
+}
+.zoom button:hover {
+  background: #414856;
+  color: white;
 }
 .viewport canvas {
   cursor: grab;
@@ -216,4 +257,102 @@
   color: var(--ink);
   font-size: 12px;
   margin: 6px 0;
+}
+
+.inspection {
+  min-width: 0;
+  flex: 1;
+}
+.card dialog:modal .inspection {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  min-height: 0;
+}
+.card dialog:modal nav {
+  width: clamp(244px, 22vw, 320px);
+}
+.card dialog:modal .split {
+  padding: 0 20px 14px;
+}
+.card dialog:modal .split strong {
+  font-size: 23px;
+}
+.card dialog:modal .toolbar {
+  font-size: 13px;
+  padding: 10px 18px;
+}
+.card dialog:modal .toolbar button {
+  padding: 6px 12px;
+}
+.card dialog:modal details {
+  padding: 10px 20px;
+}
+.card dialog:modal details[open] {
+  max-height: 24vh;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.card dialog:modal .metrics {
+  padding: 0 20px 14px;
+  gap: 12px 24px;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 16px 12px 20px;
+  gap: 10px;
+}
+.top > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.top strong {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.top span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.top button {
+  padding: 7px;
+}
+.card .openPlot,
+.card .openPlot:hover {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+  background: transparent;
+}
+@media (max-width: 780px) {
+  .card dialog:modal {
+    flex-direction: column;
+    width: 97vw;
+    height: 95dvh;
+  }
+  .card dialog:modal nav {
+    width: 100%;
+    flex-shrink: 0;
+  }
+  .card dialog:modal .toolbar {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .card dialog:modal .toolbar button {
+    padding: 5px 7px;
+  }
+  .top {
+    padding: 8px 10px;
+  }
+  .top > div {
+    gap: 2px 6px;
+  }
+  .top strong {
+    font-size: 14px;
+  }
 }

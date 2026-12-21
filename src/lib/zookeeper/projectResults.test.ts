@@ -1,4 +1,4 @@
-import { projectAssets } from '@src/lib/zookeeper/simulation/assets'
+import { projectAssets, savedRuns } from '@src/lib/zookeeper/simulation/assets'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { signal } from '@preact/signals-core'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -145,6 +145,52 @@ async function setup(
     },
   }
 }
+
+it('lists completed saves of the same job by directory without loading field data', async (ctx) => {
+  const { root, projects, opening, files } = await setup(ctx)
+  const previous = run.replace('1797619106095', '1797619106094')
+  const partial = run.replace('1797619106095', '1797619106096')
+  const legacy = 'analysis/' + crypto.randomUUID()
+  for (const dir of [
+    run,
+    previous,
+    partial,
+    legacy,
+    'scratch/' + run,
+    'analysis/other/' + crypto.randomUUID(),
+  ]) {
+    const folder = join(root, dir)
+    await mkdir(folder, { recursive: true })
+    if (dir !== partial)
+      await writeFile(join(folder, 'report.md'), '# Water manifold')
+    await writeFile(join(folder, 'fields.vtu'), 'volume')
+  }
+  await symlink(
+    join(root, run),
+    join(root, 'analysis', crypto.randomUUID()),
+    'junction'
+  )
+  projects.updateProject(opening, {
+    ...opening.project.peek(),
+    contents: await getProjectContents(files, root),
+  })
+  const read = vi.spyOn(files, 'readFile')
+  const history = savedRuns(opening, files)
+  expect(read).not.toHaveBeenCalled()
+  expect(history).toHaveLength(3)
+  expect(
+    history.map((r) => r.directory).filter((dir) => dir !== legacy)
+  ).toEqual([run, previous])
+  expect(history.find((r) => r.directory === legacy)?.time).toBeTypeOf('number')
+  const volume = history
+    .find((r) => r.directory === run)
+    ?.assets.find((a) => a.name === 'fields.vtu')
+  await expect(volume?.read(2)).rejects.toBeDefined()
+  expect(read).not.toHaveBeenCalled()
+  projects.closeProject()
+  expect(savedRuns(opening, files)).toEqual([])
+  await expect(volume?.read()).rejects.toBeDefined()
+})
 
 it('rejects generic tool calls even if they name the internal command', async (ctx) => {
   const { root, submit, chunk, socket } = await setup(ctx)

@@ -14,12 +14,14 @@ function display(n: number) {
 
 export default function FieldView({
   viewport,
+  onExpand,
   volume,
   mesh,
   field,
   onFields,
 }: {
   viewport: string
+  onExpand?: () => void
   volume?: Asset
   mesh?: Asset
   field?: Field
@@ -28,6 +30,11 @@ export default function FieldView({
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<ReturnType<typeof createResultView>>(undefined)
   const [sample, probe] = useState<number>()
+  const [pinned, setPinned] = useState(false)
+  const open = useRef(onExpand)
+  useEffect(() => {
+    open.current = onExpand
+  }, [onExpand])
   const [axis, setAxis] = useState(2)
   const [position, setPosition] = useState(
     field === 'velocity' || !field ? 50 : 100
@@ -46,7 +53,18 @@ export default function FieldView({
   useEffect(() => {
     if (!canvas.current) return
     try {
-      const current = createResultView(canvas.current, probe)
+      const current = createResultView(
+        canvas.current,
+        (value, pin) => {
+          probe(value)
+          setPinned(!!pin)
+        },
+        () => {
+          if (!open.current) return false
+          open.current()
+          return true
+        }
+      )
       viewer.current = current
       return () => {
         viewer.current = undefined
@@ -142,7 +160,8 @@ export default function FieldView({
           }}
           aria-label={
             (field ? fields[field].label : 'Volume') +
-            ' in 3D. Drag to rotate, scroll to zoom, click to inspect.'
+            ' in 3D. Drag to rotate, scroll to zoom. ' +
+            (onExpand ? 'Click to expand.' : 'Click to pin a reading.')
           }
         />
         {error || !ready || grid === undefined ? (
@@ -176,10 +195,15 @@ export default function FieldView({
             </div>
             <span className={styles.hint} aria-live="polite">
               {sample !== undefined
-                ? 'Interpolated · ' + display(sample) + ' ' + unit
-                : value
-                  ? 'Drag to rotate · Click to inspect'
-                  : 'Surface colors only · Drag to rotate'}
+                ? (pinned ? 'Pinned · ' : 'Interpolated · ') +
+                  display(sample) +
+                  ' ' +
+                  unit
+                : onExpand
+                  ? 'Drag to rotate · Click to expand'
+                  : value
+                    ? 'Hover to inspect · Click to pin'
+                    : 'Surface colors only · Drag to rotate'}
             </span>
           </>
         )}

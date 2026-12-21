@@ -61,3 +61,38 @@
 .section button {
   width: 44px;
 }
+
+.viewTools {
+  border: 1px solid #ffffff24;
+  box-shadow: 0 2px 10px #0002;
+}
+.viewTools button {
+  min-width: 26px;
+  min-height: 25px;
+}
+.hint {
+  border: 1px solid #ffffff18;
+  padding: 4px 8px;
+}
+dialog:modal .viewTools {
+  right: 17px;
+  top: 17px;
+}
+dialog:modal .viewTools button {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+dialog:modal .hint {
+  bottom: 15px;
+  font-size: 12px;
+}
+dialog:modal .legend,
+dialog:modal .section {
+  gap: 12px;
+  padding: 14px 20px 0;
+  font-size: 12px;
+}
+dialog:modal .section {
+  padding-block: 8px 12px;
+}

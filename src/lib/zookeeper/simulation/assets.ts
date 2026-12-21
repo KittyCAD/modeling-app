@@ -1,3 +1,4 @@
+import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { FileOperationUnsupported } from '@src/lib/fileSystem/fileOperations'
 import type { MlCopilotFile } from '@kittycad/lib'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
@@ -10,8 +11,61 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 export type Asset = {
   name: string
   size: number
-  read: () => Promise<Uint8Array>
+  read: (limit?: number) => Promise<Uint8Array>
 }
+export type SavedRun = {
+  directory: string
+  job: string
+  time?: number
+  report: Asset
+  assets: Asset[]
+}
+
+// Read only analysis/<job> (legacy) and analysis/run-<time>-<uuid>/<job>.
+// The directory, not the solver ID, distinguishes separate saves of a job.
+export function savedRuns(
+  opening: OpenProjectSession,
+  operations: FileOperationsRegistryService
+): SavedRun[] {
+  if (opening.signal.aborted) return []
+  const folders = opening.project.value.contents.children.find(
+    (e) => e.name === 'analysis' && e.metadata?.type !== 'symlink'
+  )?.children
+  const runs: SavedRun[] = []
+  function add(job: FileEntry, directory: string, time?: number) {
+    if (
+      !REGEXP_UUIDV4.test(job.name) ||
+      !job.children ||
+      job.metadata?.type === 'symlink'
+    )
+      return
+    const assets = folderAssets(opening, operations, directory, job)
+    const report = assets.find((a) => a.name === 'report.md')
+    if (!report) return
+    const meta = job.children.find((e) => e.name === 'report.md')?.metadata
+    runs.push({
+      directory,
+      job: job.name,
+      assets,
+      report,
+      time: time ?? meta?.created ?? meta?.modified ?? undefined,
+    })
+  }
+  for (const folder of folders ?? []) {
+    if (folder.metadata?.type === 'symlink' || !folder.children) continue
+    const path = 'analysis/' + folder.name
+    if (REGEXP_UUIDV4.test(folder.name)) add(folder, path)
+    else if (folder.name.startsWith('run-')) {
+      for (const child of folder.children) {
+        const directory = path + '/' + child.name
+        if (runJob(directory))
+          add(child, directory, Number(folder.name.slice(4, 17)))
+      }
+    }
+  }
+  return runs.sort((a, b) => (b.time ?? 0) - (a.time ?? 0))
+}
+
 export function projectAssets(
   opening: OpenProjectSession,
   operations: FileOperationsRegistryService,
@@ -25,8 +79,18 @@ export function projectAssets(
       (e) => e.name === name && e.metadata?.type !== 'symlink'
     )
   }
+  return node ? folderAssets(opening, operations, directory, node) : []
+}
+
+function folderAssets(
+  opening: OpenProjectSession,
+  operations: FileOperationsRegistryService,
+  directory: string,
+  node: FileEntry
+) {
+  const root = opening.project.peek().contents
   const files =
-    node?.children?.filter(
+    node.children?.filter(
       (e) => !e.children && e.metadata?.type !== 'symlink'
     ) ?? []
   if (!files.some((e) => e.name === 'report.md')) return []
@@ -42,13 +106,22 @@ export function projectAssets(
     .map(({ name, metadata }) => ({
       name,
       size: metadata?.size ?? Infinity,
-      async read() {
+      async read(limit = Infinity) {
         const path = fsZds.join(root.path, directory, name)
         const maxBytes =
-          (name === 'fields.vtu' ? 64 : name === 'summary.json' ? 2 : 32) *
+          (name === 'fields.vtu'
+            ? 64
+            : name === 'summary.json' || name === 'report.md'
+              ? 2
+              : 32) *
           1024 *
           1024
-        return readResultFile(opening, operations, path, maxBytes)
+        return readResultFile(
+          opening,
+          operations,
+          path,
+          Math.min(maxBytes, limit)
+        )
       },
     }))
 }
