@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -312,7 +313,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'workspaces',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: arrange,
+          operation: deferOperation(arrange),
         },
       ])
       expect(prompt).toHaveFocus()
@@ -355,7 +356,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'projects',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => creation.promise,
+          operation: deferOperation(() => creation.promise),
         },
       ])
       fireEvent.change(prompt, { target: { value: 'create project' } })

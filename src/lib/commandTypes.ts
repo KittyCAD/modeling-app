@@ -1,3 +1,4 @@
+import type { Operation } from '@src/lib/commands/operation'
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
@@ -146,7 +147,7 @@ export type Command<
   prepare?: () => Command | undefined
   /** Place this invocation's argument and review panels next to its launcher. */
   commandBarAnchor?: RefObject<HTMLElement | null>
-  onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
+  operation: Operation<CommandSchema | undefined>
   onCancel?: () => void
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgument<CommandSchema[ArgName], T>
@@ -175,7 +176,7 @@ export type CommandConfig<
   Command<T, CommandName, CommandSchema>,
   | 'name'
   | 'groupId'
-  | 'onSubmit'
+  | 'operation'
   | 'onCancel'
   | 'args'
   | 'needsReview'

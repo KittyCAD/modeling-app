@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import {
   useCallback,
   useId,
@@ -13,7 +14,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { Command } from '@src/lib/commandTypes'
-import { isCommandSubmitPromise } from '@src/lib/commandUtils'
 import { matchComposerCommands } from '@src/lib/zookeeper/components/composerCommands'
 import {
   commandKey,
@@ -102,15 +102,17 @@ export function useComposerCompletions(
         ...selected,
         prepare: undefined,
         commandBarAnchor: anchor,
-        onSubmit(...args) {
-          const result = selected.onSubmit(...args)
-          onSubmit?.()
-          // The palette closes at submission, before asynchronous work finishes.
-          if (isCommandSubmitPromise(result)) {
-            setExecuting(true)
-            return Promise.resolve(result).finally(() => setExecuting(false))
-          }
-          return result
+        operation: {
+          prepare: (input) =>
+            Effect.map(selected.operation.prepare(input), (task) =>
+              Effect.gen(function* () {
+                onSubmit?.()
+                setExecuting(true)
+                return yield* task.pipe(
+                  Effect.ensuring(Effect.sync(() => setExecuting(false)))
+                )
+              })
+            ),
         },
       }
       setCommandPrompt(prompt)

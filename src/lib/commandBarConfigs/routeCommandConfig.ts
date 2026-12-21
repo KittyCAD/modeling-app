@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { NavigateFunction } from 'react-router-dom'
 
 import type { Command } from '@src/lib/commandTypes'
@@ -15,10 +16,10 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
+    operation: deferOperation((_data) => {
       const path = webSafeJoin([PATHS.HOME, PATHS.TELEMETRY])
       void navigate(path)
-    },
+    }),
   }
 
   const RouteHomeCommand: Command = {
@@ -29,9 +30,9 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
+    operation: deferOperation((_data) => {
       void navigate(PATHS.HOME)
-    },
+    }),
   }
 
   const RouteSettingsCommand: Command = {
@@ -42,9 +43,9 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
+    operation: deferOperation((_data) => {
       void navigate(PATHS.HOME_SETTINGS)
-    },
+    }),
   }
 
   return {

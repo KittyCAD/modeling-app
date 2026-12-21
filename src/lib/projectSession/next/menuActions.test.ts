@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import * as samples from '@src/lib/kclSamples'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -87,7 +88,7 @@ describe('session project imports', () => {
       'sample',
       'files',
     ])
-    await command.onSubmit({ source: 'local', files: source })
+    await runCommand(command, { source: 'local', files: source })
     expect(new TextDecoder().decode(await files.readFile(source))).toBe(
       '// imported text'
     )
@@ -135,7 +136,7 @@ describe('session project imports', () => {
         },
       },
     })
-    await command.onSubmit({
+    await runCommand(command, {
       source: 'kcl-samples',
       sample: 'example/main.kcl',
     })
@@ -164,7 +165,7 @@ describe('session project imports', () => {
         },
       },
     })
-    await command.onSubmit({ source: 'local', files: source })
+    await runCommand(command, { source: 'local', files: source })
     expect(session.project.value.contents.children).toHaveLength(2)
     expect(openFile).not.toHaveBeenCalled()
   })
@@ -175,7 +176,7 @@ describe('session project imports', () => {
       ...setupResult,
       files,
     })
-    const result = await command.onSubmit({
+    const result = await runCommand(command, {
       source: 'local',
       files: '/missing.kcl',
     })
@@ -204,7 +205,7 @@ describe('session project imports', () => {
         },
       },
     })
-    const importResult = command.onSubmit({ source: 'local', files: source })
+    const importResult = runCommand(command, { source: 'local', files: source })
     await writeStarted.promise
     const replacement = projects.openProject({
       contents: { name: 'other', path: '/other', children: [] },

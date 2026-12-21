@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { getSelectedSketchTarget, resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
 import fsZds from '@src/lib/fs-zds'
@@ -81,7 +82,7 @@ export function modelingSelectionActions(
         return
       const currentCommand = enterSketch()
       if (!currentCommand || currentCommand.disabled) return
-      currentCommand.onSubmit({
+      void runCommand(currentCommand, {
         forceNewSketch: true,
         keepDefaultPlaneVisibility: true,
       })

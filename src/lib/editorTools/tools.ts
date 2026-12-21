@@ -1,0 +1,278 @@
+import { Effect } from 'effect'
+import {
+  asError,
+  runOperation,
+  type Operation,
+  type PreparedOperation,
+} from '@src/lib/commands/operation'
+import { createEditorDialogs } from '@src/lib/editorDialogs/dialogs'
+import type {
+  CollectDialog,
+  EditorDialogView,
+} from '@src/lib/editorDialogs/registry/contract'
+import { rewriteAction } from '@src/lib/editorTools/codeAction'
+import type { EditorSelection } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
+import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
+import { documentChanges } from '@src/lib/editors/changes'
+import type { Editor } from '@src/lib/editors/registry/contract'
+
+/** One invocation sees a snapshot, never a writable editor or a focus lookup. */
+export interface ToolSnapshot {
+  readonly areaId: symbol
+  readonly editorId: symbol
+  readonly source: string
+  readonly src?: string
+  readonly version: number
+  readonly signal: AbortSignal
+}
+
+export interface EditorTool {
+  id: string
+  title: string
+  area: string
+  needsExecution?: boolean
+  refactoring: string
+  collect: (
+    snapshot: ToolSnapshot,
+    input: unknown,
+    dialog: CollectDialog
+  ) => unknown
+}
+
+export interface Refactoring {
+  id: string
+  plan: (
+    snapshot: ToolSnapshot,
+    args: unknown
+  ) => Promise<string | { source: string; selection?: EditorSelection } | Error>
+}
+
+export interface ToolCatalog {
+  dialogViews?: ReadonlySignal<readonly EditorDialogView[]>
+  tools: ReadonlySignal<readonly EditorTool[]>
+  refactorings: ReadonlySignal<readonly Refactoring[]>
+}
+
+/** A preview can only commit against the Area and document revision that produced it. */
+export interface ToolPreview extends ReturnType<typeof rewriteAction> {
+  version: number
+  before: string
+  after: string
+  apply: PreparedOperation<undefined>
+  cancel: () => void
+}
+
+export type AreaTools = ReturnType<typeof createAreaTools>
+
+export function createAreaTools(
+  catalog: ToolCatalog,
+  {
+    area,
+    areaId,
+    editor,
+    selection,
+    execution,
+    reveal,
+    afterEdit,
+    previewOnly,
+  }: {
+    area: string
+    areaId: symbol
+    editor: Editor
+    selection: ReadonlySignal<unknown>
+    execution?: ReadonlySignal<object | null | undefined>
+    reveal?: (selection: EditorSelection) => void
+    previewOnly?: ReadonlySignal<boolean>
+    afterEdit?: () => Promise<void>
+  }
+) {
+  const dialogs = createEditorDialogs(catalog.dialogViews)
+  const available = computed(() =>
+    catalog.tools.value.filter((tool) => tool.area === area)
+  )
+  // The local document version is independent of any remote language server.
+  const uri = 'zds-tool:/' + crypto.randomUUID()
+  let version = 0
+  let closed = false
+  let cancel: (() => void) | undefined
+  const unsubscribe = editor.subscribe((update) => {
+    if (update.docChanged) {
+      version++
+      cancel?.()
+    }
+  })
+  function dispose() {
+    closed = true
+    dialogs.dispose()
+    cancel?.()
+    unsubscribe()
+    editor.signal.removeEventListener('abort', dispose)
+  }
+  editor.signal.addEventListener('abort', dispose, { once: true })
+
+  async function preview(
+    id: string,
+    input?: unknown,
+    signal?: AbortSignal
+  ): Promise<ToolPreview | Error> {
+    const matches = available.peek().filter((tool) => tool.id === id)
+    if (matches.length !== 1) return new Error('Tool unavailable or ambiguous.')
+    const tool = matches[0]
+    const providers = catalog.refactorings
+      .peek()
+      .filter((item) => item.id === tool.refactoring)
+    if (providers.length !== 1)
+      return new Error('Refactoring unavailable or ambiguous.')
+    const provider = providers[0]
+    if (
+      closed ||
+      editor.signal.aborted ||
+      editor.readOnly.peek() ||
+      previewOnly?.peek()
+    )
+      return new Error('The editor is closed or read-only.')
+    const model = tool.needsExecution ? execution?.peek() : undefined
+    if (tool.needsExecution && !model)
+      return new Error('Wait for the model to finish running.')
+    cancel?.()
+    const controller = new AbortController()
+    signal?.addEventListener('abort', finish, {
+      once: true,
+      signal: controller.signal,
+    })
+    const snapshot: ToolSnapshot = Object.freeze({
+      areaId,
+      editorId: editor.id,
+      version,
+      source: editor.contents.peek(),
+      src: editor.src.peek(),
+      signal: controller.signal,
+    })
+    const picked = selection.peek()
+    const current = () =>
+      !closed &&
+      !editor.signal.aborted &&
+      !controller.signal.aborted &&
+      version === snapshot.version &&
+      !editor.readOnly.value &&
+      !previewOnly?.value &&
+      editor.src.value === snapshot.src &&
+      editor.contents.value === snapshot.source &&
+      selection.value === picked &&
+      (!tool.needsExecution || execution?.value === model) &&
+      available.value.filter((item) => item.id === id).length === 1 &&
+      available.value.includes(tool) &&
+      catalog.refactorings.value.filter((item) => item.id === tool.refactoring)
+        .length === 1 &&
+      catalog.refactorings.value.includes(provider)
+    const stale = new Error(
+      'The tool was cancelled or its target changed. Try again.'
+    )
+    let stop: (() => void) | undefined
+    function finish() {
+      if (cancel === finish) cancel = undefined
+      stop?.()
+      controller.abort()
+    }
+    cancel = finish
+    stop = effect(() => {
+      if (!current()) finish()
+    })
+    async function plan() {
+      const args = await tool.collect(
+        snapshot,
+        input,
+        dialogs.forInvocation(controller.signal)
+      )
+      if (!current()) return stale
+      if (args instanceof Error) return args
+      return provider.plan(snapshot, args)
+    }
+    try {
+      const cancelled = new Promise<Error>((resolve) => {
+        controller.signal.addEventListener('abort', () => resolve(stale), {
+          once: true,
+        })
+      })
+      const edit = await Promise.race([cancelled, plan()])
+      if (!current() || edit instanceof Error) {
+        finish()
+        return edit instanceof Error ? edit : stale
+      }
+      const after = typeof edit === 'string' ? edit : edit.source
+      const doc = editor.state.doc
+      const changes = documentChanges(doc, after)
+      return {
+        ...rewriteAction(
+          tool.title,
+          { uri, version: snapshot.version },
+          doc,
+          changes
+        ),
+        version: snapshot.version,
+        before: snapshot.source,
+        after,
+        cancel: finish,
+        apply: Effect.tryPromise({
+          try: async () => {
+            if (!current()) return Promise.reject(stale)
+            // Detach before dispatch. Abort listeners may synchronously edit the document.
+            stop?.()
+            cancel = undefined
+            try {
+              if (!changes.empty)
+                editor.dispatch({
+                  changes,
+                  annotations: isolateHistory.of('full'),
+                })
+            } finally {
+              controller.abort()
+            }
+            if (!closed && !changes.empty) {
+              if (
+                typeof edit !== 'string' &&
+                edit.selection &&
+                editor.contents.peek() === after
+              )
+                reveal?.(edit.selection)
+              await afterEdit?.()
+            }
+            return undefined
+          },
+          catch: asError,
+        }),
+      }
+    } catch (cause) {
+      finish()
+      return asError(cause)
+    }
+  }
+  // Planning captures the document revision. Only the prepared effect can
+  // dispatch the edit, after rechecking the captured view and selection.
+  function operation(id: string): Operation<unknown, undefined> {
+    return {
+      prepare: (input) =>
+        Effect.tryPromise({
+          try: async (signal) => {
+            const proposal = await preview(id, input, signal)
+            if (proposal instanceof Error) return Promise.reject(proposal)
+            return proposal.apply
+          },
+          catch: asError,
+        }),
+    }
+  }
+  return {
+    operation,
+    areaId,
+    dialogs,
+    available,
+    preview,
+    dispose,
+    cancel: () => cancel?.(),
+    run(id: string, input?: unknown) {
+      return runOperation(Effect.flatten(operation(id).prepare(input)))
+    },
+  }
+}

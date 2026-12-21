@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import { beforeAll, expect, it } from 'vitest'
 import { Registry, provide } from 'plankton'
@@ -126,7 +127,7 @@ it('contributes session-bound import commands and supports remapping and unbindi
       metadata: { title: 'Other', readWriteAccess: true },
     })
     expect(
-      await command.onSubmit({ source: 'local', files: '/ignored.kcl' })
+      await runCommand(command, { source: 'local', files: '/ignored.kcl' })
     ).toEqual(new Error('The project is closed.'))
   } finally {
     await registry.dispose()
@@ -196,7 +197,7 @@ it('does not let a Home preview import, rename or manually save files in a writa
   ]) {
     expect(command(id).disabled).toBe(true)
   }
-  expect(await add.onSubmit({})).toEqual(new Error('Project is read-only'))
+  expect(await runCommand(add, {})).toEqual(new Error('Project is read-only'))
   disconnect()
   expect(command(PROJECT_IMPORT_COMMAND.id).disabled).toBe(false)
 })

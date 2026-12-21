@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import { matchComposerCommands } from '@src/lib/zookeeper/components/composerCommands'
 import { expect, it } from 'vitest'
@@ -10,7 +11,7 @@ function command(name: string, displayName?: string): Command {
     scopes: ['global'],
     needsReview: false,
     description: 'Arrange something',
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
   }
 }
 

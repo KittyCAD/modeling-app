@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type {
   Command,
@@ -187,15 +188,15 @@ export const commandBarMachine = setup({
           resolvedArgs[argName] =
             typeof argValue === 'function' ? argValue(context) : argValue
         }
-        const result = selectedCommand?.onSubmit(resolvedArgs)
-        if (result) {
-          handleCommandSubmitResult(selectedCommand.name, result)
-        }
+        handleCommandSubmitResult(
+          selectedCommand.name,
+          runCommand(selectedCommand, resolvedArgs)
+        )
       } else {
-        const result = selectedCommand?.onSubmit({ context, event })
-        if (result) {
-          handleCommandSubmitResult(selectedCommand.name, result)
-        }
+        handleCommandSubmitResult(
+          selectedCommand.name,
+          runCommand(selectedCommand, { context, event })
+        )
       }
     },
     'Set review validation error': assign({

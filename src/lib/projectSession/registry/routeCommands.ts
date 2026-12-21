@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
@@ -39,7 +40,7 @@ export function projectRouteCommands(projects: ProjectSessionService) {
             needsReview: false,
             disabled: !session,
             hideFromSearch: !session,
-            onSubmit: () => {
+            operation: deferOperation(() => {
               if (
                 !session ||
                 session.signal.aborted ||
@@ -62,7 +63,7 @@ export function projectRouteCommands(projects: ProjectSessionService) {
               const { pathname, search } = navigation.location.value
               if (destination === pathname + search) return
               return navigation.navigate(destination)
-            },
+            }),
           } satisfies InputOf<typeof commandsFacet>
         })
       ),

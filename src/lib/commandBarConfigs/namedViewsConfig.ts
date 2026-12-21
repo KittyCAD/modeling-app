@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   CameraViewState,
   Point3d,
@@ -116,7 +117,7 @@ export function createNamedViewsCommand(
     groupId: 'namedViews',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const invokeAndForgetCreateNamedView = async () => {
         if (!isCurrent()) return
         if (!data) {
@@ -157,7 +158,7 @@ export function createNamedViewsCommand(
         })
       }
       invokeAndForgetCreateNamedView().catch(reportRejection)
-    },
+    }),
     args: {
       name: {
         required: true,
@@ -177,7 +178,7 @@ export function createNamedViewsCommand(
     groupId: 'namedViews',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (!isCurrent()) return
       if (!data) {
         return toast.error('Unable to delete named view, missing name.')
@@ -208,7 +209,7 @@ export function createNamedViewsCommand(
       } else {
         toast.error(`Unable to delete, could not find the named view.`)
       }
-    },
+    }),
     args: {
       name: {
         required: true,
@@ -243,7 +244,7 @@ export function createNamedViewsCommand(
     groupId: 'namedViews',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const invokeAndForgetLoadNamedView = async () => {
         if (!isCurrent()) return
         if (!data) {
@@ -287,7 +288,7 @@ export function createNamedViewsCommand(
         }
       }
       invokeAndForgetLoadNamedView().catch(reportRejection)
-    },
+    }),
     args: {
       name: {
         required: true,

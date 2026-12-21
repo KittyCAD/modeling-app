@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { getApiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
@@ -156,7 +157,7 @@ export function createCloudProjectLibraryChangeCommand({
         },
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       const project = findProject(data?.project)
       if (!project || !data?.destination)
         return new Error('Select a project and destination library.')
@@ -177,6 +178,6 @@ export function createCloudProjectLibraryChangeCommand({
         return Promise.reject(error)
       }
       toast.success('Project moved.')
-    },
+    }),
   }
 }

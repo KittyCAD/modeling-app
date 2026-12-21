@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   ProjectLibraryResponse,
   ProjectLibraryScope,
@@ -78,7 +79,7 @@ export function createCloudLibraryCommand({
         ],
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       const name = data?.name?.trim() ?? ''
       const scope = data?.scope ?? 'personal'
       if (!enabled() || !name || name.length > 255)
@@ -96,7 +97,7 @@ export function createCloudLibraryCommand({
         return Promise.reject(error)
       }
       toast.success(`Created library "${name}".`)
-    },
+    }),
   }
 }
 
@@ -165,7 +166,7 @@ export function createCloudLibraryRenameCommand({
           validName(String(data.name ?? '').trim()) || validationMessage,
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!enabled())
         return new Error(
           'Sign in and connect to the internet to rename a library.'
@@ -181,7 +182,7 @@ export function createCloudLibraryRenameCommand({
       })
       if (error) return error
       toast.success('Library renamed.')
-    },
+    }),
   }
 }
 
@@ -216,7 +217,7 @@ export function createCloudLibraryDescriptionCommand({
           getLibrary(argumentsToSubmit.library)?.description ?? '',
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!enabled())
         return new Error('Sign in and connect to edit a library description.')
       const library = getLibrary(data?.library)
@@ -234,6 +235,6 @@ export function createCloudLibraryDescriptionCommand({
           ? 'Library description saved.'
           : 'Library description cleared.'
       )
-    },
+    }),
   }
 }

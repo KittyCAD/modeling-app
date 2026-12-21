@@ -6,13 +6,13 @@ import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/com
 
 /** Both project shells use the same import arguments; each supplies its own destination and completion policy. */
 export function createAddFileToProjectCommand({
-  onSubmit,
+  operation,
   destinationArgs,
   description = 'Add a KCL file, Zoo sample, or 3D model to this project.',
   isAvailable = () => true,
 }: {
   isAvailable?: () => boolean
-  onSubmit: Command['onSubmit']
+  operation: Command['operation']
   destinationArgs?: NonNullable<Command['args']>
   description?: string
 }): Command {
@@ -24,7 +24,7 @@ export function createAddFileToProjectCommand({
     needsReview: false,
     icon: 'importFile',
     groupId: 'application',
-    onSubmit,
+    operation,
     get disabled() {
       return !isAvailable()
     },

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { FuseResult } from 'fuse.js'
 
 import {
@@ -18,7 +19,7 @@ function command(name: string, overrides: Partial<Command> = {}): Command {
     name,
     groupId: 'test',
     needsReview: false,
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
     ...overrides,
     scopes: overrides.scopes ?? GLOBAL_COMMAND_SCOPES,
   }
