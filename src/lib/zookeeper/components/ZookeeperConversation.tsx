@@ -1065,6 +1065,8 @@ export const ZookeeperConversationInput = (
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const prompt = useComposerPrompt(props.draftKey)
   const refScroll = useRef<HTMLDivElement>(null)
+  const scrollbarTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(scrollbarTimer.current), [])
   const shouldFollowActivityRef = useRef(true)
   const previousSpace = useRef(0)
   const { active, follow, stop } = useConversationMotion()
@@ -1394,6 +1396,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onPointerDown={stop}
               onScroll={(event) => {
                 const element = event.currentTarget
+                element.dataset.scrolling = ''
+                window.clearTimeout(scrollbarTimer.current)
+                scrollbarTimer.current = window.setTimeout(() => {
+                  delete element.dataset.scrolling
+                }, 600)
                 if (
                   active.current &&
                   Math.abs(element.scrollTop - active.current.top) <= 1
