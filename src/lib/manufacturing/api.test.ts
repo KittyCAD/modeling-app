@@ -244,6 +244,48 @@ it('creates an order-only org address at confirmation and stops before upload on
   expect(account.history.value).toEqual([])
 })
 
+it('holds the acknowledged delivery address if membership verification begins before the job post', async () => {
+  let verified = true
+  const account = createFactoryAccount(
+    'token',
+    true,
+    'Workshop',
+    'workshop',
+    () => verified
+  )
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementationOnce(async () => {
+      verified = false
+      return Response.json(
+        { id: 'card', revision_id: 'one-time' },
+        { status: 201 }
+      )
+    })
+    .mockResolvedValueOnce(
+      Response.json({ id: 'job-1', status: 'new' }, { status: 201 })
+    )
+  vi.stubGlobal('fetch', request)
+  const result = await account.submit({
+    ...order,
+    delivery: { ...order.delivery!, revision_id: undefined },
+  })
+  expect(result).toMatchObject({ kind: 'rejected', revision: 'one-time' })
+  expect(request).toHaveBeenCalledOnce()
+  if (result.kind !== 'rejected') throw new Error('Expected a rejected job')
+  verified = true
+  const retry = await account.submit({
+    ...order,
+    delivery: { ...order.delivery!, revision_id: result.revision },
+  })
+  expect(retry.kind).toBe('submitted')
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(await readBody(request.mock.calls[1][1])).toMatchObject({
+    shipping_address_revision_id: 'one-time',
+  })
+  account.dispose()
+})
+
 it('lets the user correct a rejected job, but prevents a second submit during an upload or after an ambiguous response', async () => {
   const request = vi
     .fn<typeof fetch>()

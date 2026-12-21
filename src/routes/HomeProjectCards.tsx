@@ -1,3 +1,8 @@
+import { useApp } from '@src/lib/boot'
+import { useSignals } from '@preact/signals-react/runtime'
+import { libraryView } from '@src/lib/home/libraryView'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { useLibraryLink } from '@src/lib/home/LibraryNavigation'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -29,7 +34,7 @@ export type ProjectCardDragProps = Pick<
 export type ProjectLibraryDropTargetProps = Pick<
   HTMLProps<HTMLElement>,
   'onDragOver' | 'onDragLeave' | 'onDrop'
->
+> & { 'data-project-drag-target'?: boolean }
 
 export interface ProjectLibraryDragController {
   getProjectCardDragProps: (project: HomeProjectEntry) => ProjectCardDragProps
@@ -77,9 +82,18 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
+  useSignals()
+  const { registry } = useApp()
+  const workspace =
+    registry.optional(workspaceTabsService)?.selection.value?.workspace
   const libraryRoute = {
+    search:
+      workspace?.id === libraryView.id
+        ? '?workspace=' + libraryView.id
+        : undefined,
     pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
   }
+  const openLibrary = useLibraryLink(library.id)
   const previewProjects =
     query.length > 0
       ? projects
@@ -108,6 +122,7 @@ export function ProjectLibraryPreviewRow({
       >
         <Link
           to={libraryRoute}
+          onClick={openLibrary}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
         >
@@ -135,6 +150,7 @@ export function ProjectLibraryPreviewRow({
         </Link>
         <Link
           to={libraryRoute}
+          onClick={openLibrary}
           data-library-count
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
@@ -146,6 +162,7 @@ export function ProjectLibraryPreviewRow({
         />
         <Link
           to={libraryRoute}
+          onClick={openLibrary}
           aria-label={`Open ${library.title} library`}
           className="flex flex-none !no-underline"
         >
@@ -216,7 +233,6 @@ export function ProjectCardList({
 
         return (
           <AppProjectCard
-            list
             key={project.id}
             project={project}
             projectActions={projectActions}

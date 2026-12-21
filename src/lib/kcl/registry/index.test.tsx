@@ -39,7 +39,10 @@ import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -1138,7 +1141,7 @@ it.each([false, true])(
       ])
       const editors = registry.required(editorsService)
       const editor = requireSuccess(
-        editors.openEditor('/A/' + name, 'unused text')
+        editors.openEditor('/A/' + name, 'ISO-10303-21;')
       )
       expect(editor.readOnly.value).toBe(true)
       projects.openProject({
@@ -1146,9 +1149,13 @@ it.each([false, true])(
         metadata: { title: 'B', readWriteAccess: true },
       })
       const active = requireSuccess(editors.createAreaGroup(editor, 'viewer'))
+      const preview = registry
+        .get(workspaceDefinitionsFacet)
+        .find(({ workspace }) => workspace.id === 'step.preview')
+      if (!preview) throw new Error('Missing STEP workspace')
       const mounted = render(
         <WorkspaceHost
-          layout={area('viewer', 'file')}
+          layout={preview.workspace.layout}
           context={{ scope: 'file', opening, editors, active }}
           areas={registry.get(workspaceAreasFacet)}
           update={() => {}}
@@ -1157,6 +1164,9 @@ it.each([false, true])(
       try {
         await vi.waitFor(() =>
           expect(scene.runtime.execute).toHaveBeenCalledOnce()
+        )
+        expect(await screen.findByRole('textbox')).toHaveTextContent(
+          'ISO-10303-21;'
         )
         expect(read).toHaveBeenCalledWith(name)
         expect(openKclScene).toHaveBeenCalledWith(

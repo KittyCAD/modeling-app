@@ -1,5 +1,6 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
+import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
   expectActiveFile,
   projectHistoryButtons,
@@ -532,7 +533,7 @@ test(
     await page.clock.install()
     await page.clock.pauseAt(new Date())
     remote.project.title = 'Changed elsewhere'
-    await page.getByTestId('home-sort-by-name').click()
+    await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {
       window.dispatchEvent(new Event('focus'))
       window.dispatchEvent(new Event('online'))

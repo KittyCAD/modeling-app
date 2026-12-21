@@ -2471,21 +2471,29 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     await screen.findByRole('region', { name: 'Project Files' })
-    const draft = {
-      opening: projects.currentSession.peek(),
-      projectRoot: bracket.contents.path,
-      parts: [
+    act(() => {
+      account.chooseCandidate(
+        account.draft.peek(),
         {
           project: { root: bracket.contents.path, pdfs: [] },
           source: 'Bracket',
           entry: 'main.kcl',
           files: [{ path: 'main.kcl', data: new Blob(['// main']) }],
         },
-      ],
-    }
-    act(() => {
-      account.draft.value = draft
+        projects.currentSession.peek()
+      )
+      const draft = account.draft.peek()
+      if (!draft.candidate) throw new Error('Missing quote part')
+      account.savePart(draft, {
+        ...draft.candidate,
+        specs: {
+          ...draft.candidate.specs,
+          material: 'Aluminum',
+          finish: 'Anodized',
+        },
+      })
     })
+    const draft = account.draft.peek()
     const tabId = tabs.activeId.peek()
     if (!tabId) throw new Error('Missing project tab')
     const opening = projects.currentSession.peek()
@@ -2527,7 +2535,7 @@ describe('project screen', () => {
     expect(projects.currentSession.peek()).not.toBe(opening)
     expect(opening?.signal.aborted).toBe(false)
     act(() => {
-      account.draft.value = {}
+      account.discard(draft)
     })
     expect(opening?.signal.aborted).toBe(true)
   })
@@ -2536,6 +2544,8 @@ describe('project screen', () => {
     'replace save provider',
     'finish normally',
     'open project',
+    'switch after rebind',
+    'switch with new edits',
   ])(
     'checks the tab being closed or replaced after an asynchronous save (%s)',
     async (change) => {
@@ -2594,17 +2604,18 @@ describe('project screen', () => {
       const replacement =
         '/local/%2Fprojects%2FPlate?workspace=manufacture&scope=project'
       const navigation =
-        change === 'open project'
+        change === 'open project' || change.startsWith('switch')
           ? tabs.selectProject({ localProjectPath: '/projects/Plate' })
           : tabs.closeTab()
       expect(save).toHaveBeenCalledWith(editor)
       expect(navigate).not.toHaveBeenCalled()
-      if (change === 'rebind') visit('other.kcl', id)
+      if (change === 'rebind' || change === 'switch after rebind')
+        visit('other.kcl', id)
       if (change === 'replace save provider')
         await services.replace(saving, [
           provide(editorSaveService, { ...provider }),
         ])
-      state.value = { dirty: false, saving: false }
+      state.value = { dirty: change === 'switch with new edits', saving: false }
       pending.resolve(undefined)
       await navigation
       disconnect()

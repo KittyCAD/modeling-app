@@ -1,14 +1,19 @@
+import {
+  LibraryListContext,
+  LibraryNavigation,
+} from '@src/lib/home/LibraryNavigation'
+import { useContext } from 'react'
 import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/routePaths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   libraryListStyles,
   listProjectCardClassNames,
-} from '@src/lib/homeProjects/libraryListStyles'
+} from '@src/lib/designAreas/libraryListStyles'
 import {
   editedLabel,
   projectDetails,
-} from '@src/lib/homeProjects/projectDetails'
+} from '@src/lib/designAreas/projectDetails'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
@@ -30,7 +35,7 @@ import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { projectRowState } from '@src/lib/homeProjects/projectRowState'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
@@ -82,8 +87,8 @@ function getDisplayedTime(dateTimeMs: number) {
 }
 
 function AppProjectCard({
-  list = false,
-  projectWorkspace,
+  list: listProp,
+  projectWorkspace: target,
   project,
   projectActions,
   fileOperations,
@@ -94,6 +99,10 @@ function AppProjectCard({
 }: AppProjectCardProps) {
   useSignals()
   const app = useApp()
+  const listContext = useContext(LibraryListContext)
+  const list = listProp ?? listContext
+  const navigation = useContext(LibraryNavigation)
+  const projectWorkspace = target ?? navigation?.projectWorkspace
   const cardRef = useRef<HTMLLIElement>(null)
   const [isInView, setIsInView] = useState(false)
   const remoteProjectId = project.remoteProjectId
@@ -137,7 +146,12 @@ function AppProjectCard({
     hasCloudSyncFailure,
     hasDuplicateProjectId,
     hasDuplicateRealizations,
-  } = projectRowState(project, projectActions, !!workspaceHref, isOpening)
+  } = getHomeProjectOpenState(
+    project,
+    projectActions,
+    !!(workspaceHref || project.defaultFile || project.remoteProjectId),
+    isOpening
+  )
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
   const [isReviewingDuplicates, setIsReviewingDuplicates] = useState(false)
   const [isSeparatingProjectCopies, setIsSeparatingProjectCopies] =
@@ -502,6 +516,7 @@ function AppProjectCard({
         }
         if (
           newTab ||
+          (navigation && !requestedWorkspace) ||
           (activeTab && activeTab.scope !== 'global' && !requestedWorkspace)
         ) {
           await openNewTab(tabs, navigate, workspaceHref)

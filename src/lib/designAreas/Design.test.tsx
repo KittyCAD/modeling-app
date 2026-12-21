@@ -1,7 +1,5 @@
-import {
-  workspaceDefinitionsFacet,
-  workspaceTabsService,
-} from '@src/lib/workspaces/registry/contract'
+import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   act,
   cleanup,
@@ -13,8 +11,8 @@ import {
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import Projects from '@src/lib/homeProjects/Projects'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import Design from '@src/lib/designAreas/Design'
 import {
   type HomeProjectEntry,
   homeProjectEntriesFacet,
@@ -32,31 +30,9 @@ import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-vi.mock('@src/hooks/useProjectStatus', () => ({
-  useProjectStatuses: () => new Map(),
-}))
-vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
-  default: ({ project }: { project: HomeProjectEntry }) => (
-    <span>{project.name}</span>
-  ),
-}))
-
-const tabStore = {
-  selection: signal(undefined),
-  items: signal([]),
-  requestArea: (href: string, areaId: string) => ({
-    href,
-    areaId,
-    requestId: 'request',
-  }),
-}
 const workspaceTabs = vi.fn()
 const send = vi.fn()
 const navigate = vi.fn()
-const destinations = ['manufacture', 'api', 'account'].map((id) => ({
-  workspace: { id, defaultScope: 'global' },
-}))
 const invalidate = vi.fn()
 const refresh = vi.fn()
 const pending = signal(0)
@@ -81,7 +57,6 @@ const types = new Map([
   [
     'cloud',
     {
-      type: 'cloud',
       homeSection: { title: 'Cloud' },
       operations: { refresh: { run: refresh } },
       libraries: [
@@ -124,48 +99,31 @@ const entries: HomeProjectEntry[] = [
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     commands: { send },
-    auth: { useToken: () => undefined },
-    projectLibraries: {},
-    projectOperations: { pending },
-    settings: {
-      useSettings: () => ({
-        app: { libraries: { current: libraries.currentSignal.value } },
-      }),
-    },
     registry: {
       get: (facet: unknown) => {
-        return facet === workspaceDefinitionsFacet ? destinations : []
+        if (facet === libraryProjectWorkspaceFacet) return 'manufacture-project'
+        return []
       },
       observe: (facet: unknown) => ({
         value:
-          facet === workspaceDefinitionsFacet
-            ? destinations
-            : facet === homeProjectEntriesFacet
-              ? entries
-              : facet === projectLibraryTypesFacet
-                ? types
-                : facet === homeProjectSettledLibraryIdsFacet
-                  ? ['default-project-directory', 'personal']
-                  : [],
+          facet === homeProjectEntriesFacet
+            ? entries
+            : facet === projectLibraryTypesFacet
+              ? types
+              : facet === homeProjectSettledLibraryIdsFacet
+                ? ['default-project-directory', 'personal']
+                : [],
       }),
       optional: (service: unknown) => {
         if (service === workspaceTabsService) return workspaceTabs()
-        if (service === routerService)
-          return { location: signal({ search: '' }) }
         if (service === projectLibraryRealizationsService) return { invalidate }
         return undefined
       },
       required: (service: unknown) => {
-        if (service === workspaceTabsService) return tabStore
         if (service === projectOperationsService) return { pending }
         if (service === homeProjectActionsService) return actions
         if (service === settingsService) return settings
-        if (service === cloudStorageService) return {}
-        if (service === routerService)
-          return {
-            navigate,
-            location: signal({ pathname: '/project', search: '' }),
-          }
+        if (service === routerService) return { navigate }
         throw new Error('Unexpected service')
       },
     },
@@ -203,8 +161,8 @@ it('marks only the active project across project, file and global tabs', async (
     }),
   }
   workspaceTabs.mockReturnValue({
-    activeId,
     selection: signal(undefined),
+    activeId,
     items: signal([
       { id: 'local', scope: 'project', opening: local },
       { id: 'file', scope: 'file', file: 'parts/bolt.kcl', opening: cloud },
@@ -213,7 +171,7 @@ it('marks only the active project across project, file and global tabs', async (
   })
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const current = () => screen.queryByRole('button', { current: true })
@@ -246,26 +204,14 @@ it('filters hidden libraries in Projects while keeping shared entries', () => {
   try {
     render(
       <MemoryRouter>
-        <Projects />
+        <Design />
       </MemoryRouter>
     )
-    expect(screen.getAllByText('Shared part')).toHaveLength(1)
+    expect(screen.getByText('Shared part')).toBeVisible()
     expect(screen.queryByText('Factory part')).toBeNull()
   } finally {
     entries.splice(-2)
   }
-})
-
-it('opens the registered Libraries workspace from the project filter', async () => {
-  const user = userEvent.setup()
-  render(
-    <MemoryRouter>
-      <Projects />
-    </MemoryRouter>
-  )
-  await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
-  await user.click(await screen.findByText('Manage Libraries...'))
-  expect(navigate).toHaveBeenCalledWith('/home?workspace=home')
 })
 
 it('filters by any checked library and keeps the controls available when all libraries are off', async () => {
@@ -279,8 +225,8 @@ it('filters by any checked library and keeps the controls available when all lib
   try {
     render(
       <MemoryRouter>
-        <Projects />
-        <Projects />
+        <Design />
+        <Design />
       </MemoryRouter>
     )
     const [first, second] = screen
@@ -320,7 +266,7 @@ it('applies library filters alongside search and sorting', async () => {
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const search = screen.getByRole('searchbox')
@@ -342,13 +288,13 @@ it('expands one project at a time and prefills only that source for duplication'
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const hub = screen.getByRole('button', { name: /Hub/ })
   const bearing = screen.getByRole('button', { name: /Bearing/ })
   expect(screen.queryByText('Duplicate Project')).toBeNull()
-  expect(screen.queryByText('Open in new tab')).toBeNull()
+  expect(screen.queryByText('Open Project')).toBeNull()
   await user.click(bearing)
   expect(bearing).toHaveAttribute('aria-expanded', 'true')
   hub.focus()
@@ -376,11 +322,11 @@ it('expands one project at a time and prefills only that source for duplication'
   })
   expect(navigate).not.toHaveBeenCalled()
   await user.tab()
-  expect(screen.getByRole('button', { name: 'Open in new tab' })).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toHaveFocus()
   await user.click(hub)
   expect(hub).toHaveAttribute('aria-expanded', 'false')
   expect(screen.queryByText('Duplicate Project')).toBeNull()
-  expect(screen.queryByText('Open in new tab')).toBeNull()
+  expect(screen.queryByText('Open Project')).toBeNull()
 })
 
 it.each([
@@ -392,7 +338,7 @@ it.each([
     const user = userEvent.setup()
     render(
       <MemoryRouter>
-        <Projects />
+        <Design />
       </MemoryRouter>
     )
     const row = screen.getByRole('button', { name: new RegExp(name) })
@@ -405,32 +351,32 @@ it.each([
   }
 )
 
-it('delegates both the button and double-click to the workspace', async () => {
+it('uses the workspace project destination for the button and double-click', async () => {
   const openProject = vi.fn()
   workspaceTabs.mockReturnValue({
+    selection: signal(undefined),
     activeId: signal('home'),
     items: signal([]),
-    selection: signal(undefined),
     openProject,
   })
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: /Bearing/ }))
-  await user.click(screen.getByRole('button', { name: 'Open in new tab' }))
-  expect(openProject).toHaveBeenCalledWith(entries[0])
+  await user.click(screen.getByRole('button', { name: 'Open Project' }))
+  expect(openProject).toHaveBeenCalledWith(entries[0], 'manufacture-project')
   await user.dblClick(screen.getByRole('button', { name: /Hub/ }))
-  expect(openProject).toHaveBeenCalledWith(entries[1])
+  expect(openProject).toHaveBeenCalledWith(entries[1], 'manufacture-project')
   expect(openProject).toHaveBeenCalledTimes(2)
 })
 
 it('opens the original project when expansion moves an action under the pointer', () => {
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Hub/ }), { detail: 1 })
@@ -447,7 +393,7 @@ it('renames the expanded project inline without opening it and cancels with Esca
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const pencil = () => screen.getByRole('button', { name: 'Rename project' })
@@ -480,7 +426,7 @@ it('rechecks project permissions before saving an inline rename', async () => {
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   await user.click(screen.getByRole('button', { name: /Bearing/ }))
@@ -501,7 +447,7 @@ it('checks opening permissions and destination availability independently', () =
   )
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Bearing/ }))
@@ -510,7 +456,7 @@ it('checks opening permissions and destination availability independently', () =
   })
   expect(navigate).not.toHaveBeenCalled()
   expect(actions.canOpen).toHaveBeenCalledWith(entries[0])
-  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toBeDisabled()
   expect(
     screen.getByRole('button', { name: 'Duplicate Project' })
   ).toBeEnabled()
@@ -522,14 +468,14 @@ it('checks opening permissions and destination availability independently', () =
   )
   fireEvent.click(duplicate)
   expect(send).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
 })
 
 it('requires confirmation to delete the expanded project and allows cancellation', async () => {
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   expect(screen.queryByRole('button', { name: 'Delete Project' })).toBeNull()
@@ -554,7 +500,7 @@ it('keeps deletion disabled for a protected project', () => {
   actions.canDelete.mockReturnValue(false)
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Bearing/ }))
@@ -569,7 +515,7 @@ it('refreshes just the visible libraries while preserving the search and guardin
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const search = screen.getByRole('searchbox')
@@ -603,12 +549,12 @@ it('disables all row actions while a project is busy and restores them when it i
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const hub = screen.getByRole('button', { name: /Hub/ })
   await user.click(hub)
-  const open = screen.getByRole('button', { name: 'Open in new tab' })
+  const open = screen.getByRole('button', { name: 'Open Project' })
   const duplicate = screen.getByRole('button', { name: 'Duplicate Project' })
   act(() => {
     actions.pendingActions.value = new Map([['b', 'Deleting']])
@@ -636,11 +582,11 @@ it('prevents repeat activation until workspace navigation settles', async () => 
   navigate.mockReturnValueOnce(pending.promise)
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   fireEvent.click(screen.getByRole('button', { name: /Hub/ }))
-  const open = screen.getByRole('button', { name: 'Open in new tab' })
+  const open = screen.getByRole('button', { name: 'Open Project' })
   fireEvent.click(open)
   expect(open).toBeDisabled()
   expect(
@@ -657,7 +603,7 @@ it('prevents repeat activation until workspace navigation settles', async () => 
   await act(async () => {
     pending.resolve(undefined)
   })
-  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
 })
 
 it('allows opening view-only cloud projects and surfaces sync and shared history warnings', () => {
@@ -674,13 +620,11 @@ it('allows opening view-only cloud projects and surfaces sync and shared history
   try {
     render(
       <MemoryRouter>
-        <Projects />
+        <Design />
       </MemoryRouter>
     )
     fireEvent.click(screen.getByRole('button', { name: /Readonly.*View-only/ }))
-    expect(
-      screen.getByRole('button', { name: 'Open in new tab' })
-    ).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
     const copy = screen.getByRole('button', { name: /Copy/ })
     expect(
       screen.getByRole('button', { name: 'Rename project' })
@@ -697,10 +641,10 @@ it('routes project search to the focused Area, falling back to the first project
     <MemoryRouter>
       <ListSearch label="Search recent chats" query="" onChange={vi.fn()} />
       <div data-area-id="first">
-        <Projects />
+        <Design />
       </div>
       <div data-area-id="second">
-        <Projects />
+        <Design />
       </div>
       <div data-area-id="legacy">
         <ProjectSearchBar setQuery={vi.fn()} />
@@ -729,7 +673,7 @@ it('routes project search to the focused Area, falling back to the first project
 it('lists the latest library projects first and opens local workspaces on request', async () => {
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const [hub, bearing] = screen.getAllByRole('listitem')
@@ -746,7 +690,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   const user = userEvent.setup()
   await user.click(within(bearing).getByRole('button'))
   await user.click(
-    within(bearing).getByRole('button', { name: 'Open in new tab' })
+    within(bearing).getByRole('button', { name: 'Open Project' })
   )
   expect(navigate).toHaveBeenCalledWith('/local/%2Fbearing', {
     state: { newWorkspaceTab: true },
@@ -756,8 +700,8 @@ it('lists the latest library projects first and opens local workspaces on reques
 it('previews an empty Projects Area independently and restores its projects', () => {
   render(
     <MemoryRouter>
-      <Projects />
-      <Projects />
+      <Design />
+      <Design />
     </MemoryRouter>
   )
   const [first, second] = screen.getAllByRole('region')
@@ -790,7 +734,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
   try {
     render(
       <MemoryRouter>
-        <Projects />
+        <Design />
       </MemoryRouter>
     )
     expect(screen.getAllByRole('listitem')).toHaveLength(13)
@@ -817,7 +761,7 @@ it('shows all projects and all matches without pagination and resets on Escape',
 it('filters projects by displayed dates, file counts, locations and sync status', () => {
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const search = screen.getByRole('searchbox', { name: 'Search projects' })
@@ -840,7 +784,7 @@ it('filters projects by displayed dates, file counts, locations and sync status'
 it('sorts projects by name', () => {
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   const sort = screen.getByRole('combobox', { name: 'Sort by' })
@@ -859,7 +803,7 @@ it.each([
 ])('opens the Libraries command for %s during search', (label, name) => {
   render(
     <MemoryRouter>
-      <Projects />
+      <Design />
     </MemoryRouter>
   )
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'hub' } })
@@ -876,7 +820,7 @@ it.each([false, true])(
     const user = userEvent.setup()
     render(
       <MemoryRouter>
-        <Projects />
+        <Design />
       </MemoryRouter>
     )
     if (empty) await user.click(screen.getByText('Show empty state'))

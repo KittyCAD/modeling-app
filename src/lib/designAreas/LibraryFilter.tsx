@@ -4,9 +4,10 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { useApp } from '@src/lib/boot'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-
+import { libraryView } from '@src/lib/home/libraryView'
+import { PATHS } from '@src/lib/routePaths'
+import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 
 export function LibraryFilter({
@@ -89,7 +90,9 @@ export function LibraryFilter({
                 void Promise.resolve(
                   registry
                     .required(routerService)
-                    .navigate(`${PATHS.HOME}?workspace=home`)
+                    .navigate(PATHS.HOME + '?workspace=' + libraryView.id, {
+                      state: workspaceTabHistory('home:' + crypto.randomUUID()),
+                    })
                 ).catch(reportRejection)
               }}
             >
