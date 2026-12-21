@@ -91,7 +91,7 @@ function setup(local = false) {
     getEntries: () => [entry],
     token: 'test-token',
     navigate: vi.fn(async () => {}),
-    willCloneProjectToCloud: local,
+    cloudProjectId: local ? undefined : 'original-cloud',
     isCurrent: vi.fn(() => true),
     fileOperations: {
       ...testFileOperations,
@@ -175,6 +175,8 @@ it('publishes and refreshes the cloud copy without changing the directory source
       remoteProjectId: 'cloud-copy',
     })
   )
+  expect(d.cloud.publishCurrentProject).toHaveBeenCalledBefore(d.navigate)
+  expect(d.navigate).toHaveBeenCalledWith('/project/cloud-copy')
   expect(d.actions.rename).not.toHaveBeenCalled()
   expect(d.project.path).toBe('/projects/bracket')
 })

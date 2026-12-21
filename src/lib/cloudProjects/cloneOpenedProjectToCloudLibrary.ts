@@ -3,20 +3,17 @@ import {
   findHomeProjectByPath,
   getHomeProjectDisplayName,
 } from '@src/lib/homeProjects'
-import { projectRoute } from '@src/lib/routePaths'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import type { NavigateFunction } from 'react-router-dom'
 
-/** Create a cloud project without changing the source, then open the new project. */
+/** Create a cloud project without changing the source. */
 export async function cloneOpenedProjectToCloudLibrary({
   actions,
   entries,
   projectPath,
-  navigate,
   title,
 }: {
   actions:
@@ -27,7 +24,6 @@ export async function cloneOpenedProjectToCloudLibrary({
     | undefined
   entries: readonly HomeProjectEntry[]
   projectPath: string
-  navigate: NavigateFunction
   title: string
 }): Promise<{ defaultFile: string; projectPath: string } | Error> {
   const homeProject = findHomeProjectByPath(entries, projectPath)
@@ -55,7 +51,6 @@ export async function cloneOpenedProjectToCloudLibrary({
 
     const projectPath =
       created.localProjectPath ?? fsZds.dirname(created.defaultFile)
-    await navigate(projectRoute(created.address))
     return {
       defaultFile: created.defaultFile,
       projectPath,

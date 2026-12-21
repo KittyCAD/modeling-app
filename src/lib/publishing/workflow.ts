@@ -3,7 +3,7 @@ import type {
   ProjectPublishSubmission,
   PublishedProject,
 } from '@src/lib/publishing/publication'
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 
 /** A prepared publication owns its target even if the user navigates elsewhere. */
 export interface PublicationTarget {
@@ -36,8 +36,10 @@ function publicationError(error: unknown): Error {
 export function createPublicationWorkflow({
   loadDetails,
   prepare,
+  openPublishedCopy,
 }: {
   loadDetails: PublicationWorkflow['loadDetails']
+  openPublishedCopy?: (projectId: string) => Promise<void>
   prepare: (
     submission: ProjectPublishSubmission
   ) => Promise<PublicationTarget | false | Error>
@@ -50,6 +52,9 @@ export function createPublicationWorkflow({
         if (!target || isErr(target)) return target
         const published = await target.publish()
         if (!published || isErr(published)) return published
+        await openPublishedCopy?.(published.remoteProjectId).catch(
+          reportRejection
+        )
         const details = await target
           .loadDetails(published.remoteProjectId)
           .catch(publicationError)
