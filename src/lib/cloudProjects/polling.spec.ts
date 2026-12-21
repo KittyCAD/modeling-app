@@ -8,6 +8,7 @@ import * as cloudProjects from '@src/lib/cloudProjects/service'
 import { cloudProjectsExtension } from '@src/lib/cloudProjects/registry/extension'
 import { cloudProjectPollingExtension } from '@src/lib/cloudProjects/registry/polling'
 import type { ZDSProject } from '@src/lib/projectSession'
+import userEventsExtension from '@src/lib/userEvents/registry'
 import {
   fileOperationsService,
   type FileOperationsRegistryService,
@@ -38,6 +39,7 @@ afterEach(() => {
 
 it('shares one stream with the open project and stays idle across reconnects', async () => {
   vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0)
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const streams: ReadableStreamDefaultController<Uint8Array>[] = []
   const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
@@ -86,6 +88,7 @@ it('shares one stream with the open project and stays idle across reconnects', a
   const registry = new Registry()
   try {
     await registry.configure([
+      userEventsExtension,
       cloudProjectsExtension,
       cloudProjectPollingExtension,
       provide(authService, {
@@ -106,7 +109,7 @@ it('shares one stream with the open project and stays idle across reconnects', a
     ])
 
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL(API_URL + '/user/events'),
+      API_URL + '/user/events',
       expect.objectContaining({
         credentials: 'omit',
         headers: {
@@ -128,6 +131,9 @@ it('shares one stream with the open project and stays idle across reconnects', a
       const data = JSON.stringify({
         type: 'project_changed',
         project_id: projectId,
+        id: 'event-id',
+        created_at: '2026-12-18T00:00:00Z',
+        revision: '2',
       })
       streams[0].enqueue(
         encoder.encode('event: project_changed\ndata: ' + data + '\n\n')
@@ -161,7 +167,7 @@ it('shares one stream with the open project and stays idle across reconnects', a
     expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true)
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(fetch.mock.calls[2][0]).toEqual(
-      new URL('https://api.dev.zoo.dev/user/events')
+      'https://api.dev.zoo.dev/user/events'
     )
     await vi.advanceTimersByTimeAsync(1)
     expect(checkForUpdates).not.toHaveBeenCalled()

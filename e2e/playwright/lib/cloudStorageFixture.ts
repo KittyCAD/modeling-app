@@ -42,17 +42,22 @@ export async function mockProjectEvents(page: Page) {
     }
   })
   return (projectId: string) =>
-    page.evaluate((id) => {
-      window.dispatchEvent(
-        new CustomEvent('test-project-change', {
-          detail: {
-            type: 'project_changed',
-            project_id: id,
-            revision: 'an older notification',
-          },
-        })
-      )
-    }, projectId)
+    page.evaluate(
+      ({ projectId, eventId }) => {
+        window.dispatchEvent(
+          new CustomEvent('test-project-change', {
+            detail: {
+              type: 'project_changed',
+              project_id: projectId,
+              id: eventId,
+              created_at: new Date().toISOString(),
+              revision: 'an older notification',
+            },
+          })
+        )
+      },
+      { projectId, eventId: randomUUID() }
+    )
 }
 
 export async function uploadedProject(route: Route) {
