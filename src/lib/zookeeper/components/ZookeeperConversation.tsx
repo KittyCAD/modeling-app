@@ -1,5 +1,5 @@
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
-import { createContext, useContext } from 'react'
+import { createContext, type MouseEvent, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
@@ -94,7 +94,7 @@ export interface ZookeeperConversationProps {
   composer?: {
     autoFocus: boolean
     onCommand?: () => void
-    onNewChat?: () => void
+    onNewChat?: (event?: MouseEvent<HTMLButtonElement>) => void
     home?: boolean
     onIntroSweepEnd?: () => void
     existingChat?: boolean
@@ -847,9 +847,10 @@ export const ZookeeperConversationInput = (
       {newChat && (
         <AreaMenu>
           <NewChatButton
-            onClick={() => {
-              newChat()
-              refDiv.current?.focus()
+            onClick={(event) => {
+              newChat(event)
+              if (!event.currentTarget.closest('[data-layout-surface]'))
+                refDiv.current?.focus()
             }}
           />
         </AreaMenu>

@@ -1,6 +1,7 @@
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import { setProjectIdInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { randomUUID } from 'node:crypto'
 import { decode } from '@msgpack/msgpack'
 import { isRecord } from '@src/lib/utils'
@@ -10,18 +11,27 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await page.setViewportSize({ width: 1500, height: 1240 })
-    await mockCloudStorage(context)
-    const conversationId = randomUUID()
+    const { project } = await mockCloudStorage(context)
+    const settings = setProjectIdInProjectTomlContents(
+      project.files['project.toml'].toString(),
+      randomUUID()
+    )
+    if (settings instanceof Error) throw settings
+    project.files['project.toml'] = settings
     const answer = { end_of_stream: { whole_response: 'Checks complete.' } }
-    const messages: number[][] = []
+    const conversations = new Map<string, number[][]>()
     await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+      const conversationId =
+        new URL(socket.url()).searchParams.get('conversation_id') ??
+        randomUUID()
       socket.onMessage((frame) => {
         const message: unknown =
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
         if (message.type === 'headers') {
           // The conversation ID completes setup with the replay received so far.
-          if (messages.length)
+          const messages = conversations.get(conversationId)
+          if (messages)
             socket.send(
               JSON.stringify({
                 replay_page: { conversation_id: conversationId, messages },
@@ -35,14 +45,13 @@ test(
         }
         if (message.type === 'user') {
           // Reopening a recent chat starts a new socket and replays the turn.
-          for (const frame of [
+          const messages = [
             { type: 'user', content: message.content },
             answer,
-          ]) {
-            messages.push(
-              Array.from(new TextEncoder().encode(JSON.stringify(frame)))
-            )
-          }
+          ].map((frame) =>
+            Array.from(new TextEncoder().encode(JSON.stringify(frame)))
+          )
+          conversations.set(conversationId, messages)
           socket.send(JSON.stringify(answer))
         }
       })
@@ -53,7 +62,7 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const welcome = page.getByTestId('ml-ephant-conversation-welcome')
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
-    const newChat = page.getByRole('button', { name: 'New chat', exact: true })
+    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
     const tools = page
       .getByRole('toolbar', { name: 'Collapsed areas' })
@@ -64,7 +73,7 @@ test(
       name: 'Collapse Projects',
       exact: true,
     })
-    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(
       page.getByRole('region', { name: 'Modeling', exact: true })
@@ -151,9 +160,11 @@ test(
     await tools.getByRole('button', { name: 'Expand Projects' }).click()
     await expect(projects).toBeVisible()
     await expect(transcript).toContainText('Checks complete.')
+    await picker.click()
     const back = await observeMove()
-    await newChat.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(welcome).toBeVisible()
+    await expect(picker).toHaveValue('New project')
     await expect(projects).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
@@ -164,6 +175,8 @@ test(
       down: false,
       welcomeFades: true,
     })
+    const expandChats = page.getByRole('button', { name: 'Expand Chats' })
+    await expandChats.click()
     const chat = chats.getByRole('button', { name: /Check the bracket/ })
     const reopen = await observeMove()
     await chat.click()
@@ -171,9 +184,19 @@ test(
     expect(await reopen.evaluate((finish) => finish())).toEqual(unfolding)
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await newChat.click()
+    const url = page.url()
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', {
+        name: `New chat in ${project.title}`,
+        exact: true,
+      })
+      .click()
     await expect(welcome).toBeVisible()
     await expect(prompt).toBeFocused()
+    await expect(picker).toHaveValue(project.title)
+    await expect(page).toHaveURL(url)
+    await expandChats.click()
     const instant = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')

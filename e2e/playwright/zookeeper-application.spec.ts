@@ -510,6 +510,7 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    await page.getByRole('button', { name: 'Expand Chats' }).click()
     const lastLine = transcript.getByText('Checks complete.')
     async function ask(question: string) {
       await prompt.fill(question)
@@ -518,7 +519,18 @@ test(
       await expect(transcript).toContainText('Checks complete.')
     }
     await ask('Check the bracket')
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    const url = page.url()
+    await prompt.fill('Unsent reply')
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', {
+        name: `New chat in ${project.title}`,
+        exact: true,
+      })
+      .click()
+    await expect(prompt).toHaveValue('')
+    await expect(prompt).toBeFocused()
+    await expect(page).toHaveURL(url)
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
@@ -542,6 +554,7 @@ test(
     ).toBeVisible()
     await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
+    await expect(prompt).toHaveValue('Unsent reply')
     await expect(lastLine).toBeInViewport()
     await checkSelection(bracket, plate)
 
@@ -684,7 +697,8 @@ test(
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await picker.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(picker).toHaveValue('New project')
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()

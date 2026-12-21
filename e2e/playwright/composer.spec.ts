@@ -510,7 +510,8 @@ test(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
     await expect(prompt).toHaveValue('')
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await project.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(project).toHaveValue('New project')
     await expect(prompt).toHaveValue('')
     await expect(logo).toBeVisible()
@@ -518,7 +519,7 @@ test(
 )
 
 test(
-  'The Chats Area focuses the current project prompt and preserves the draft',
+  'Empty and populated Chats focus the same project prompt and preserve its draft',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
@@ -527,19 +528,34 @@ test(
     await project.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveValue('Cloud memory model')
-    await prompt.fill('Make a bracket')
     await page.getByRole('button', { name: 'Expand Chats' }).click()
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
-    const newChat = chats.getByRole('button', {
-      name: 'New chat in this workspace',
+    const url = page.url()
+    await expect(
+      chats.getByRole('heading', { name: 'No recent chats' })
+    ).toBeVisible()
+    await chats
+      .getByRole('button', {
+        name: 'New chat in Cloud memory model',
+        exact: true,
+      })
+      .click()
+    await expect(prompt).toBeFocused()
+    await expect(project).toHaveValue('Cloud memory model')
+    await expect(page).toHaveURL(url)
+
+    await prompt.fill('Make a bracket')
+    const resume = chats.getByRole('button', {
+      name: 'Resume draft in Cloud memory model',
+      exact: true,
     })
-    await expect(newChat.locator('svg')).toBeVisible()
+    await expect(resume.locator('svg')).toBeVisible()
     const draft = chats.getByRole('button', {
       name: /Make a bracket.*Cloud memory model/,
     })
     await expect(draft).toBeVisible()
     const search = await chats.getByRole('searchbox').boundingBox()
-    const action = await newChat.boundingBox()
+    const action = await resume.boundingBox()
     const firstChat = await draft.boundingBox()
     if (!search || !action || !firstChat)
       throw new Error('Expected the Chats Area')
@@ -556,8 +572,7 @@ test(
     await expect(draft).toBeVisible()
     await filter.press('Escape')
     await expect(filter).toHaveValue('')
-    const url = page.url()
-    await newChat.click()
+    await resume.click()
     await expect(prompt).toBeFocused()
     await expect(project).toHaveValue('Cloud memory model')
     await expect(prompt).toHaveValue('Make a bracket')
@@ -610,6 +625,18 @@ test(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
     await expect(page.locator('[data-area-type="kcl.modeling"]')).toBeVisible()
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', {
+        name: 'New chat in Cloud memory model',
+        exact: true,
+      })
+      .click()
+    await expect(
+      page.getByText(
+        'Wait for Zookeeper to finish or stop the current response first.'
+      )
+    ).toBeVisible()
     await expect(project).toHaveValue('Cloud memory model')
     await project.click()
     await expect(
@@ -641,14 +668,27 @@ test(
     const box = await field.boundingBox()
     if (!icon || !box) throw new Error('Expected the project lock and prompt')
     expect(icon.y + icon.height).toBeLessThan(box.y)
+    await prompt.fill('Round the corners')
+    await page.getByRole('button', { name: 'Queue', exact: true }).click()
+    const queued = page.getByRole('button', { name: 'Remove queued message 1' })
+    await expect(queued).toBeVisible()
     await prompt.fill('Unsent reply')
     const url = page.url()
     await page.getByRole('button', { name: 'Expand Chats' }).click()
     await page
-      .getByRole('button', { name: 'New chat in this workspace' })
+      .getByRole('region', { name: 'Chats', exact: true })
+      .getByRole('button', {
+        name: 'New chat in Cloud memory model',
+        exact: true,
+      })
       .click()
-    await expect(prompt).toHaveValue('')
-    await expect(prompt).toBeFocused()
+    await expect(
+      page.getByText(
+        'Finish or remove queued messages before starting a new chat.'
+      )
+    ).toBeVisible()
+    await expect(queued).toBeVisible()
+    await expect(prompt).toHaveValue('Unsent reply')
     await expect(page).toHaveURL(url)
     await expect(lock).toBeVisible()
   }
@@ -753,15 +793,17 @@ test(
   async ({ page }) => {
     await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const newChat = page.getByRole('button', { name: 'New chat', exact: true })
-    await prompt.fill('Design a bracket')
-    await expect(newChat.locator('svg')).toBeVisible()
+    const header = page.locator('[data-area-type="home.composer"] > header')
     await expect(
-      page
-        .locator('[data-area-type="home.composer"] > header')
-        .getByRole('button', { name: 'New chat', exact: true })
+      header.getByRole('button', { name: 'New chat', exact: true })
     ).toBeVisible()
-    await newChat.click()
+    await prompt.fill('Design a bracket')
+    const resume = header.getByRole('button', {
+      name: 'Resume draft',
+      exact: true,
+    })
+    await expect(resume.locator('svg')).toBeVisible()
+    await resume.click()
     await expect(prompt).toBeFocused()
     await expect(prompt).toHaveValue('Design a bracket')
   }

@@ -34,11 +34,6 @@
   min-height: 8rem;
 }
 
-:global(:root:not([data-chat-color-scheme="blue"])) .newChat {
-  background-color: var(--chat-action-bg);
-  color: var(--chat-accent);
-}
-
 :global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .question {
   border-radius: 50%;
   background-color: var(--chat-action-bg);

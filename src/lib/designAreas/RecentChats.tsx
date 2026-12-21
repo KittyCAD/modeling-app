@@ -3,8 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import styles from './DesignAreas.module.css'
 import ms from 'ms'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { ActionButton } from '@src/components/ActionButton'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
@@ -195,41 +194,7 @@ function ProjectGroup({
 export function RecentChats() {
   useSignals()
   const { registry } = useApp()
-  const { open, workspacePrompt, activeKey } = useRecentChatNavigation()
-  const body = useRef<HTMLDivElement>(null)
-  const pending = useRef<(() => void) | undefined>(undefined)
-  useEffect(() => () => pending.current?.(), [])
-  function focusPrompt() {
-    pending.current?.()
-    const surface = body.current?.closest('[data-layout-surface]')
-    const id = workspacePrompt()
-    if (!surface || !id) return
-    // Wait for the first-prompt field when the previous conversation unmounts.
-    const selector = `[data-area-id="${CSS.escape(id)}"] textarea[data-zookeeper-composer]:not([data-follow-up])`
-    const focus = () => {
-      const field = surface.querySelector<HTMLTextAreaElement>(selector)
-      if (!field || field.matches(':disabled')) return false
-      field.focus()
-      return document.activeElement === field
-    }
-    if (focus()) return
-    // The composer may still be loading in the newly mounted Area.
-    const observer = new MutationObserver(() => {
-      if (focus()) stop()
-    })
-    const stop = () => {
-      observer.disconnect()
-      clearTimeout(timer)
-      pending.current = undefined
-    }
-    const timer = setTimeout(stop, 5000)
-    pending.current = stop
-    observer.observe(surface, {
-      childList: true,
-      subtree: true,
-      attributeFilter: ['disabled', 'data-follow-up'],
-    })
-  }
+  const { open, newChat, activeKey } = useRecentChatNavigation()
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
   const [query, setQuery] = useState('')
@@ -265,22 +230,12 @@ export function RecentChats() {
   }
 
   return (
-    <div ref={body} className={`${styles.body} bg-default text-default`}>
+    <div className={`${styles.body} bg-default text-default`}>
       {empty ? (
         <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
           <CustomIcon name="chat" aria-hidden="true" className="w-10 text-2" />
           <h2 className="text-sm font-medium">No recent chats</h2>
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="zookeeper"
-            size="md"
-            className={chatStyles.newChat}
-            onClick={focusPrompt}
-          >
-            <CustomIcon name="newConversation" aria-hidden="true" />
-            <span>New chat in this workspace</span>
-          </ActionButton>
+          <NewChatButton location="empty" onClick={newChat} />
         </div>
       ) : (
         <div
@@ -296,7 +251,7 @@ export function RecentChats() {
                     query={query}
                     onChange={setQuery}
                   />
-                  <NewChatButton inList onClick={focusPrompt} />
+                  <NewChatButton location="list" onClick={newChat} />
                 </div>
                 <div
                   role="group"

@@ -136,8 +136,8 @@ and six in a conversation before scrolling.
 
 When the conversation starts on Home, Design, Manufacturing and Interface
 collapse into a horizontal strip to give the chat and preview more room.
-Select a tab to expand that Area. Starting a new chat brings back the
-dashboard with its saved layout.
+Select a tab to expand that Area. Use the project picker to choose
+**New project** and return to the Home dashboard.
 
 The composer slides to the bottom when the conversation starts.
 Messages and reasoning stay within the same column above it. With **Reduce
@@ -156,8 +156,8 @@ Review the draft and choose **Send** when you're ready.
 If the selected library becomes unavailable, choose another destination
 and try again.
 
-Choose **New chat** in the Zookeeper header to return to **New project** on Home.
-In Modeling, the project is locked and **New chat** starts a chat in that project.
+**New chat** keeps the current tab and project on both Home and Modeling.
+In Modeling, the project is locked.
 Each project has one first draft shared across Workspaces. **New project** has
 its own draft.
 
@@ -175,11 +175,14 @@ open Home or another project. Two open Chats Areas can still use different views
 Expand or collapse a project by selecting its name. Counts reflect loaded
 chats or, during a search, matching chats.
 
-Choose **New chat in this workspace** beside search to keep working in this tab.
-It starts a fresh chat in the current project and focuses the prompt, expanding
-Zookeeper if needed. Unsent replies stay with their original conversations.
-If there is no Zookeeper Area, Workspace adds one. Use Workspace Undo to reverse either layout change.
-When the list is empty, **New Chat** opens Home with its tools collapsed.
+Choose **New chat** beside search, in the empty Chats list or in the Zookeeper
+header. Each opens the first prompt for the current project. If you already
+have an unsent first prompt, **Resume draft** brings back its text and
+attachments. Unsent replies stay with their original conversations.
+Finish or stop work and resolve queued messages before starting another chat.
+
+Chats expands Zookeeper if needed or adds it if missing. Workspace Undo
+reverses either layout change.
 
 Move **Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.

@@ -9,6 +9,14 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ContextType } from 'react'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import {
+  createComposerDrafts,
+  firstPromptKey,
+} from '@src/lib/zookeeper/composerDrafts'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { RecentChats } from '@src/lib/designAreas/RecentChats'
 import { createChatViewPreference } from '@src/lib/zookeeper/recentChats'
@@ -30,6 +38,7 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 
 const sessions = createComposerSessions()
+const drafts = signal(createComposerDrafts().drafts)
 function arrangement(layout: Layout, id = 'home.dashboard') {
   return createArrangement(
     { id, label: 'Home', defaultScope: 'global', defaultVersion: 1, layout },
@@ -65,6 +74,7 @@ vi.mock('@src/lib/boot', () => ({
             activeId: signal(undefined),
           }
         if (service === homeComposerPrompts) return sessions
+        if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return { navigate }
         return { history }
       },
@@ -72,11 +82,8 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
-vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
-  useComposerDraft: () => ({ text: '', attachments: [] }),
-}))
-
 beforeEach(() => {
+  drafts.value = createComposerDrafts().drafts
   viewPreference.value = createChatViewPreference()
   unread.value = new Set()
   rows.value = chats
@@ -243,9 +250,7 @@ it.each(['visible', 'collapsed', 'missing'])(
       return cloneElement(host, { layout: tab.get() })
     }
     render(<Host />)
-    const button = screen.getByRole('button', {
-      name: 'New chat in this workspace',
-    })
+    const button = screen.getByRole('button', { name: 'New chat' })
     fireEvent.click(button)
     const prompt = await screen.findByLabelText('Ask Zookeeper')
     await waitFor(() => expect(prompt).toHaveFocus())
@@ -271,20 +276,83 @@ it.each(['visible', 'collapsed', 'missing'])(
   }
 )
 
-it.each(['local', 'cloud'])(
-  'starts a fresh %s project chat and focuses the replacement prompt',
-  async (kind) => {
+it('resumes an attachment-only draft in an existing unbound Zookeeper Area', () => {
+  const root = area('starter', 'project', 'ttc')
+  active.value = arrangement(root)
+  const draft = drafts.value.get(firstPromptKey())
+  const file = new File(['bracket'], 'bracket.kcl')
+  draft.setAttachments([{ file, isPastedText: false }])
+  render(
+    <div data-layout-surface="">
+      <RecentChats />
+      <section data-area-id="starter">
+        <textarea data-zookeeper-composer="" aria-label="Ask Zookeeper" />
+      </section>
+    </div>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Resume draft' }))
+  expect(screen.getByLabelText('Ask Zookeeper')).toHaveFocus()
+  expect(draft.attachments()[0].file).toBe(file)
+  expect(active.value.get()).toEqual(root)
+  expect(active.value.canUndo()).toBe(false)
+})
+
+it.each(['trigger', 'search'])(
+  'respects focus on the %s while Zookeeper loads',
+  async (destination) => {
+    active.value = arrangement(area('starter', 'global', 'home.composer'))
+    const workspace = (ready: boolean) => (
+      <div data-layout-surface="">
+        <RecentChats />
+        <section data-area-id="starter">
+          {ready && (
+            <textarea data-zookeeper-composer="" aria-label="Ask Zookeeper" />
+          )}
+        </section>
+      </div>
+    )
+    const view = render(workspace(false))
+    const button = screen.getByRole('button', { name: 'New chat' })
+    fireEvent.click(button)
+    const search = screen.getByRole('searchbox')
+    button.focus()
+    if (destination === 'search') search.focus()
+    await act(async () => view.rerender(workspace(true)))
+    expect(
+      destination === 'search' ? search : screen.getByLabelText('Ask Zookeeper')
+    ).toHaveFocus()
+  }
+)
+
+function ProjectHeader() {
+  const { newChat } = useRecentChatNavigation()
+  return <NewChatButton onClick={newChat} />
+}
+
+it.each([
+  { kind: 'local', preview: false, header: false },
+  { kind: 'cloud', preview: false, header: false },
+  { kind: 'local', preview: false, header: true },
+  { kind: 'cloud', preview: true, header: true },
+  { kind: 'cloud', preview: true, header: false },
+])(
+  'keeps the $kind project and focuses its first draft (Home preview $preview, header $header)',
+  async ({ kind, preview, header }) => {
     if (kind === 'local') {
       rows.value = []
       history.hasMore.value = false
     }
     const path = '/Gear'
     const project = {
+      metadata: { title: 'Gear' },
       contents: { path },
       storage: kind === 'cloud' ? { projectId: 'gear-id' } : undefined,
     }
+    const queue = signal([{ preparationFailed: true }])
+    const hasPendingWork = signal(false)
     const chat = {
       opening: { project: signal(project) },
+      controller: signal({ projectPath: path, queue, hasPendingWork }),
     } as unknown as ContextType<typeof ProjectZookeeperContext>
     const root: Layout = {
       kind: 'split',
@@ -296,28 +364,40 @@ it.each(['local', 'cloud'])(
         area('chat', 'project', 'ttc'),
       ],
     }
-    active.value = arrangement(root, 'modeling')
+    active.value = arrangement(root, preview ? 'home.preview' : 'modeling')
     sessions.setActiveKey(conversationKey(path, 'previous'))
+    const draft = drafts.value.get(firstPromptKey(path))
+    draft.setText('Keep the pitch')
     const workspace = (followUp: boolean) => (
       <ProjectZookeeperContext.Provider value={chat}>
-        <div data-layout-surface="">
-          <RecentChats />
-          <section data-area-id="chat">
-            <textarea
-              key={String(followUp)}
-              data-zookeeper-composer=""
-              data-follow-up={followUp || undefined}
-              aria-label="Ask Zookeeper"
-              defaultValue={followUp ? 'Unsent reply' : ''}
-            />
-          </section>
-        </div>
+        <HomePreviewContext.Provider value={preview}>
+          <div data-layout-surface="">
+            {!header && <RecentChats />}
+            <section data-area-id="chat" data-area-type="ttc">
+              {header && <ProjectHeader />}
+              <textarea
+                key={String(followUp)}
+                data-zookeeper-composer=""
+                data-follow-up={followUp || undefined}
+                aria-label="Ask Zookeeper"
+                defaultValue={followUp ? 'Unsent reply' : draft.text()}
+              />
+            </section>
+          </div>
+        </HomePreviewContext.Provider>
       </ProjectZookeeperContext.Provider>
     )
     const view = render(workspace(true))
     const button = screen.getByRole('button', {
-      name: 'New chat in this workspace',
+      name: 'Resume draft in Gear',
     })
+    fireEvent.click(button)
+    expect(sessions.selection.peek()).toBeUndefined()
+    hasPendingWork.value = true
+    queue.value = []
+    fireEvent.click(button)
+    expect(sessions.selection.peek()).toBeUndefined()
+    hasPendingWork.value = false
     fireEvent.click(button)
     const request = sessions.selection.peek()
     expect(request).toEqual({
@@ -330,9 +410,11 @@ it.each(['local', 'cloud'])(
     view.rerender(workspace(false))
     const fresh = screen.getByLabelText('Ask Zookeeper')
     await waitFor(() => expect(fresh).toHaveFocus())
-    expect(fresh).toHaveValue('')
+    expect(fresh).toHaveValue('Keep the pitch')
     fireEvent.click(button)
     expect(sessions.selection.peek()).toBe(request)
+    act(() => draft.setText(''))
+    expect(button).toHaveAccessibleName('New chat in Gear')
     expect(navigate).not.toHaveBeenCalled()
     expect(active.value.get()).toEqual(root)
   }

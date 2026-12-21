@@ -1,5 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext } from 'react'
+import { type MouseEvent, useContext, useEffect, useRef } from 'react'
+import toast from 'react-hot-toast'
 import {
   prepareHomeChatTransition,
   returnToHomeChat,
@@ -37,6 +38,8 @@ export function useRecentChatNavigation() {
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
+  const pending = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => pending.current?.(), [])
   function focusConversation() {
     const arrangement = tabs?.selection.peek()?.arrangement
     if (!arrangement) return
@@ -134,49 +137,103 @@ export function useRecentChatNavigation() {
       return false
     })
   }
-  function startProjectChat() {
-    if (!chat) return
-    const project = chat.opening.project.peek()
-    sessions?.select(
-      project.storage
-        ? { kind: 'cloud', id: project.storage.projectId }
-        : { kind: 'local', path: project.contents.path }
-    )
-  }
-  function newChat() {
-    if (!chat || preview) {
-      void open()
-      return
-    }
-    startProjectChat()
-    reveal('ttc')
-  }
-  function workspacePrompt() {
+  function newChat(event?: MouseEvent<HTMLButtonElement>) {
+    pending.current?.()
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
+    const source = event?.currentTarget
+    const surface = source?.closest('[data-layout-surface]')
+    const current = source?.closest<HTMLElement>('[data-area-id]')
+    // Without a bound project, both Area types host the Home composer.
     const composers = leaves(active.get()).filter(
-      (item) => item.areaId === 'home.composer' || item.areaId === 'ttc'
+      (item) =>
+        item.areaId === 'ttc' || (!chat && item.areaId === 'home.composer')
     )
-    const existing = composers.find((item) => !item.collapsed) ?? composers[0]
-    const id = existing?.areaId ?? (chat ? 'ttc' : 'home.composer')
-    const target = openAndRevealArea(active, {
-      id,
-      scope: id === 'ttc' ? 'project' : 'global',
-      label: 'Zookeeper',
+    let id = composers.find((item) => item.id === current?.dataset.areaId)?.id
+    if (surface && !id) {
+      const existing = composers.find((item) => !item.collapsed) ?? composers[0]
+      const type = existing?.areaId ?? (chat ? 'ttc' : 'home.composer')
+      const target = openAndRevealArea(active, {
+        id: type,
+        scope: type === 'ttc' ? 'project' : 'global',
+        label: 'Zookeeper',
+      })
+      if (isErr(target)) {
+        reportRejection(target)
+        return
+      }
+      id = target
+    }
+    if (chat) {
+      const project = chat.opening.project.peek()
+      const controller = chat.controller.peek()
+      if (!controller || controller.projectPath !== project.contents.path)
+        return
+      const queued = controller.queue.peek().length > 0
+      if (queued || controller.hasPendingWork.peek()) {
+        toast(
+          queued
+            ? 'Finish or remove queued messages before starting a new chat.'
+            : 'Wait for Zookeeper to finish or stop the current response first.',
+          { id: 'zookeeper-new-chat' }
+        )
+        return
+      }
+      if (
+        sessions?.activeKey.peek() !== conversationKey(project.contents.path)
+      ) {
+        if (preview) prepareHomeChatTransition(registry, 'welcome')
+        sessions?.select(
+          project.storage
+            ? { kind: 'cloud', id: project.storage.projectId }
+            : { kind: 'local', path: project.contents.path }
+        )
+      }
+    }
+    if (source && surface && id) focusFirstPrompt(surface, id, source)
+  }
+  function focusFirstPrompt(
+    surface: Element,
+    id: string,
+    source: HTMLButtonElement
+  ) {
+    // Wait for the first-prompt field when the previous conversation unmounts.
+    const selector = `[data-area-id="${CSS.escape(id)}"] textarea[data-zookeeper-composer]:not([data-follow-up])`
+    const focus = () => {
+      const field = surface.querySelector<HTMLTextAreaElement>(selector)
+      if (!field || field.matches(':disabled')) return false
+      field.focus()
+      return document.activeElement === field
+    }
+    if (focus()) return
+    // The composer may still be loading in the newly mounted Area.
+    const observer = new MutationObserver(() => {
+      if (focus()) stop()
     })
-    if (isErr(target)) {
-      reportRejection(target)
-      return
+    // Workspace can refocus the trigger and the Area as it expands.
+    // Stop waiting if the user moves on to Search or another control.
+    const onFocus = ({ target }: FocusEvent) => {
+      if (target === source) return
+      if (target instanceof HTMLElement && target.dataset.areaId === id) return
+      stop()
     }
-    if (id === 'ttc' && chat) {
-      const draft = conversationKey(chat.opening.project.peek().contents.path)
-      if (sessions?.activeKey.peek() !== draft) startProjectChat()
+    const stop = () => {
+      observer.disconnect()
+      document.removeEventListener('focusin', onFocus)
+      clearTimeout(timer)
+      pending.current = undefined
     }
-    return target
+    const timer = setTimeout(stop, 5000)
+    pending.current = stop
+    document.addEventListener('focusin', onFocus)
+    observer.observe(surface, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['disabled', 'data-follow-up'],
+    })
   }
   return {
     open,
-    workspacePrompt,
     focusConversation,
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>

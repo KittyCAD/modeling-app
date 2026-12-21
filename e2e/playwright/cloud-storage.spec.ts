@@ -129,6 +129,7 @@ test.describe(
         'page',
         { timeout: 45_000 }
       )
+      await page.getByRole('button', { name: 'Expand Chats' }).click()
       await expect(savedChat(page)).toBeVisible({ timeout: 15_000 })
       const cards = page
         .getByRole('region', { name: 'Libraries', exact: true })
