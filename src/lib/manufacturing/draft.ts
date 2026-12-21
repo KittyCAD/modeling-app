@@ -172,6 +172,7 @@ export type FactoryDraft = Readonly<
     copiedFrom?: { tabId: string; signal: AbortSignal }
     copyUncertain?: boolean
     delivery?: Readonly<Partial<Record<DeliveryField, string>>>
+    createdDelivery?: Delivery
   } & (Editable | Shipping | Review | Receipt)
 >
 
@@ -290,6 +291,16 @@ export function defaultRevision(catalog: Catalog) {
   )
 }
 
+// A previously selected card can be archived while Review is unmounted.
+// Don't silently replace it with the new default or hide manual entry.
+export function shippingRevision(draft: FactoryDraft, catalog: Catalog) {
+  const selected = draft.delivery?.revision
+  if (selected === undefined) return defaultRevision(catalog)
+  return catalog.addresses.some((item) => item.revision_id === selected)
+    ? selected
+    : ''
+}
+
 type ReviewedParts = Pick<Order, 'helpers' | 'expedited'> & {
   parts: [ConfiguredPart, ...ConfiguredPart[]]
 }
@@ -323,8 +334,8 @@ export function reviewOrder(
       expedited: false,
     }
   const field = (key: DeliveryField) => draft.delivery?.[key]?.trim() ?? ''
-  const revision = draft.delivery?.revision ?? defaultRevision(catalog)
-  const delivery = revision
+  const revision = shippingRevision(draft, catalog)
+  const delivery: Delivery | undefined = revision
     ? catalog.addresses.find((item) => item.revision_id === revision)
     : {
         saveAddress: field('saveAddress') === 'on',
@@ -344,9 +355,16 @@ export function reviewOrder(
       }
   if (!delivery || !completeAddress(delivery))
     return new Error('Enter the delivery address, recipient and phone number.')
+  const created = draft.createdDelivery
+  const reuse =
+    !revision &&
+    created?.revision_id &&
+    created.saveAddress === delivery.saveAddress &&
+    isEqual(created.contact, delivery.contact) &&
+    isEqual(created.postal, delivery.postal)
   return {
     parts: [first, ...rest],
-    delivery,
+    delivery: reuse ? created : delivery,
     expedited: field('expedited') === 'on',
   }
 }
@@ -377,7 +395,13 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
     // Pin an implicit default too. A later catalog refresh may change it.
     delivery:
       draft.shipping && order.delivery
-        ? { ...delivery, revision: order.delivery.revision_id ?? '' }
+        ? {
+            ...delivery,
+            revision:
+              delivery?.revision === ''
+                ? ''
+                : (order.delivery.revision_id ?? ''),
+          }
         : delivery,
     order,
   }
@@ -461,6 +485,11 @@ export function draftActions(
       order: undefined,
       parts: partsOf(draft),
       reviewedDelivery: draft.order?.delivery,
+      // A rejected job may already have saved the manually entered address.
+      createdDelivery:
+        draft.delivery?.revision === '' && draft.order?.delivery?.revision_id
+          ? draft.order.delivery
+          : draft.createdDelivery,
       editing: undefined,
       shipping: false,
     }

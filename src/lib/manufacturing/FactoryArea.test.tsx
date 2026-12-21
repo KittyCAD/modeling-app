@@ -3564,42 +3564,121 @@ it('returns directly to Review with updated parts and the verified delivery', as
   expect(verify).toHaveBeenCalledTimes(2)
 })
 
-it('requires Shipping again when the reviewed saved destination disappears', async () => {
-  const account = await projectQuote()
-  const delivery = {
-    revision_id: 'retired',
-    contact: { recipient: 'Person', phone: '2025550100' },
-    postal: {
-      street1: '100 Sample Street',
-      street2: '',
-      city: 'Example',
-      state: 'CA',
-      zip: '90001',
-      country: 'US' as const,
-    },
+it.each([
+  { action: 'Edit shipping details', replacement: false },
+  { action: 'Back', replacement: true },
+  { action: 'Edit part details', replacement: false },
+])(
+  'allows manual entry via $action when the reviewed saved destination disappears',
+  async ({ action, replacement }) => {
+    const account = await projectQuote()
+    const delivery: Awaited<
+      ReturnType<typeof account.catalog>
+    >['addresses'][number] = {
+      id: 'card',
+      revision_id: 'retired',
+      label: 'Workshop',
+      created_at: '2026-12-12',
+      updated_at: '2026-12-12',
+      can_manage: true,
+      is_billing: false,
+      is_default_shipping: true,
+      is_saved: true,
+      contact: { recipient: 'Person', phone: '2025550100' },
+      postal: {
+        street1: '100 Sample Street',
+        street2: '',
+        city: 'Example',
+        state: 'CA',
+        zip: '90001',
+        country: 'US',
+      },
+    }
+    const catalog = { materials: ['Aluminum'], finishes: ['Anodized'] }
+    vi.mocked(account.catalog)
+      .mockResolvedValueOnce({ ...catalog, addresses: [delivery] })
+      .mockResolvedValue({
+        ...catalog,
+        addresses: replacement ? [{ ...delivery, revision_id: 'other' }] : [],
+      })
+    seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+    const view = render(<GlobalFactoryArea />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Next: Shipping' })
+    )
+    clickButton('Next: Review')
+    await screen.findByRole('button', { name: 'Edit shipping details' })
+    if (action === 'Edit part details') {
+      clickButton(action)
+      expect(
+        screen.getByRole('button', { name: 'Return to Review' })
+      ).toBeEnabled()
+    }
+    view.unmount()
+    render(<GlobalFactoryArea />)
+    if (action === 'Edit part details') await advanceToShipping()
+    else fireEvent.click(await screen.findByRole('button', { name: action }))
+    expect(await screen.findByLabelText('Recipient')).toBeVisible()
+    expect(
+      screen.queryByLabelText('Shipping address', { selector: 'select' })
+    ).toBeNull()
+    fillFactoryShipping()
+    clickButton('Next: Review')
+    await screen.findByRole('button', { name: 'Confirm and submit' })
+    expect(account.draft.peek().order?.delivery?.revision_id).toBeUndefined()
   }
-  vi.mocked(account.catalog).mockResolvedValueOnce({
-    materials: ['Aluminum'],
-    finishes: ['Anodized'],
-    addresses: [
-      delivery as Awaited<
-        ReturnType<typeof account.catalog>
-      >['addresses'][number],
-    ],
-  })
-  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
-  const view = render(<GlobalFactoryArea />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
-  clickButton('Next: Review')
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Edit part details' })
-  )
-  expect(screen.getByRole('button', { name: 'Return to Review' })).toBeEnabled()
-  view.unmount()
-  render(<GlobalFactoryArea />)
-  expect(await advanceToShipping()).toBeVisible()
-  expect(account.draft.peek().order).toBeUndefined()
-})
+)
+
+it.each(['expedited', 'recipient', 'city'])(
+  'reuses a created address on retry only for unchanged delivery: $0',
+  async (field) => {
+    const projects = testProjects()
+    const account = await projectQuote(projects, () => 'save')
+    const project = () => assemblyResponse(['pin.kcl'])
+    const { request } = mockCloudQuote(project)
+    seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+    render(openAssembly(projects)('pin.kcl'))
+    await advanceToShipping()
+    fillFactoryShipping()
+    fireEvent.click(screen.getByLabelText('Save this address for future jobs'))
+    clickButton('Next: Review')
+    request
+      .mockResolvedValueOnce(project())
+      .mockResolvedValueOnce(
+        Response.json({ id: 'saved', revision_id: 'created' }, { status: 201 })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ message: 'Please retry' }, { status: 422 })
+      )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm and submit' })
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please retry')
+    clickButton('Edit shipping details')
+    if (field === 'expedited')
+      fireEvent.click(screen.getByLabelText('Request expedited shipping'))
+    else fillField(field === 'recipient' ? 'Recipient' : 'City', 'Changed')
+    clickButton('Next: Review')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm and submit' })
+    )
+    await screen.findByText('Quote requested')
+    const writes = request.mock.calls.filter(([url]) =>
+      String(url).endsWith('/user/addresses')
+    )
+    expect(writes).toHaveLength(field === 'expedited' ? 1 : 2)
+    expect(
+      await submittedParts(
+        request.mock.calls
+          .filter(([url]) => String(url).endsWith('/factory/jobs'))
+          .slice(1)
+      )
+    ).toMatchObject({
+      shipping_address_revision_id:
+        field === 'expedited' ? 'created' : 'saved-address',
+    })
+  }
+)
 
 it('blocks unverified addresses and allows a retry without submitting a job', async () => {
   const account = await projectQuote()

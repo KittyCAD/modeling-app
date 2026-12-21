@@ -19,6 +19,7 @@ import {
   type DeliveryField,
   type DraftPart,
   defaultRevision,
+  shippingRevision,
   partFields,
   pendingDrawings,
 } from '@src/lib/manufacturing/draft'
@@ -90,7 +91,7 @@ function DeliveryFields({
 }) {
   const draft = account.draft.value
   const saved = defaultRevision(catalog)
-  const revision = draft.delivery?.revision ?? saved
+  const revision = shippingRevision(draft, catalog)
   const input = (name: DeliveryField) => ({
     name,
     value: draft.delivery?.[name] ?? '',
