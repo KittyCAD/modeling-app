@@ -52,13 +52,16 @@ export function SettingsFieldInput({
       : []
   }, [setting, settingsLevel, context])
   const inputType = getSettingInputType(setting)
+  const override = setting[settingsLevel]
+  const effectiveValue =
+    override === undefined ? setting.getFallback(settingsLevel) : override
 
   switch (inputType) {
     case 'component':
       return (
         setting.Component && (
           <setting.Component
-            value={setting[settingsLevel] || setting.getFallback(settingsLevel)}
+            value={effectiveValue}
             updateValue={(newValue) => {
               send({
                 type: `set.${category}.${settingName}`,
@@ -90,11 +93,7 @@ export function SettingsFieldInput({
               },
             } as SetEventTypes)
           }
-          checked={Boolean(
-            setting[settingsLevel] !== undefined
-              ? setting[settingsLevel]
-              : setting.getFallback(settingsLevel)
-          )}
+          checked={Boolean(effectiveValue)}
           name={`${category}-${settingName}`}
           data-testid={`${category}-${settingName}`}
           disabled={!setting.isEnabled(context)}
@@ -102,9 +101,7 @@ export function SettingsFieldInput({
       )
     case 'options': {
       const name = `${category}-${settingName}`
-      const value = String(
-        setting[settingsLevel] || setting.getFallback(settingsLevel)
-      )
+      const value = String(effectiveValue)
       const disabled = !setting.isEnabled(context)
       const changeOption = (next: string) =>
         send({
@@ -162,10 +159,6 @@ export function SettingsFieldInput({
       )
     }
     case 'string': {
-      const effectiveValue =
-        setting[settingsLevel] !== undefined
-          ? setting[settingsLevel]
-          : setting.getFallback(settingsLevel)
       return (
         <input
           {...noAutofillInputProps}
@@ -180,11 +173,7 @@ export function SettingsFieldInput({
           className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-sm"
           defaultValue={String(effectiveValue)}
           onBlur={(e) => {
-            if (
-              setting[settingsLevel] === undefined
-                ? setting.getFallback(settingsLevel) !== e.target.value
-                : setting[settingsLevel] !== e.target.value
-            ) {
+            if (effectiveValue !== e.target.value) {
               send({
                 type: `set.${category}.${settingName}`,
                 data: {
@@ -198,10 +187,6 @@ export function SettingsFieldInput({
       )
     }
     case 'number': {
-      const effectiveValue =
-        setting[settingsLevel] !== undefined
-          ? setting[settingsLevel]
-          : setting.getFallback(settingsLevel)
       const min =
         setting.commandConfig && 'min' in setting.commandConfig
           ? setting.commandConfig.min

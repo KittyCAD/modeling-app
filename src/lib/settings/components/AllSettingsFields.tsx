@@ -101,7 +101,6 @@ export const AllSettingsFields = forwardRef(
       visibleCategories.find(({ name }) => name === selected)?.fields ?? []
 
     function renderSetting([settingName, setting]: [string, Setting<unknown>]) {
-      const parentValue = setting[setting.getParentLevel(searchParamTab)]
       return (
         <SettingsSection
           stacked
@@ -114,20 +113,14 @@ export const AllSettingsFields = forwardRef(
           }
           key={`${selected}-${settingName}-${searchParamTab}`}
           description={setting.description}
-          settingHasChanged={
-            setting[searchParamTab] !== undefined &&
-            setting[searchParamTab] !== setting.getFallback(searchParamTab)
-          }
+          settingHasChanged={setting[searchParamTab] !== undefined}
           parentLevel={setting.getParentLevel(searchParamTab)}
           onFallback={() =>
             settings.send({
               type: `set.${selected}.${settingName}`,
               data: {
                 level: searchParamTab,
-                value:
-                  parentValue !== undefined
-                    ? parentValue
-                    : setting.getFallback(searchParamTab),
+                value: undefined,
               },
             } as SetEventTypes)
           }

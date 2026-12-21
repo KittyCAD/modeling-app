@@ -4,6 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, test, vi } from 'vitest'
 
+const send = vi.fn()
+const unit = new Setting<string>({ defaultValue: 'mm', validate: () => true })
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     auth: {
@@ -13,6 +15,7 @@ vi.mock('@src/lib/boot', () => ({
     },
     registry: { optional: () => undefined, get: () => [] },
     settings: {
+      send,
       useSettings: () => ({
         app: {
           theme: new Setting({
@@ -44,10 +47,7 @@ vi.mock('@src/lib/boot', () => ({
             defaultValue: true,
             validate: () => true,
           }),
-          defaultUnit: new Setting({
-            defaultValue: 'mm',
-            validate: () => true,
-          }),
+          defaultUnit: unit,
         },
       }),
     },
@@ -133,4 +133,26 @@ test('groups visible Modeling settings and keeps linked settings in their subsec
   expect(screen.getByRole('region', { name: 'Rendering' })).toContainElement(
     screen.getByTestId('enableSSAO')
   )
+})
+
+test('reset clears a project override even when it matches the user setting', () => {
+  unit.user = 'in'
+  unit.project = 'in'
+  try {
+    render(
+      <MemoryRouter initialEntries={['/settings?tab=project#defaultUnit']}>
+        <AllSettingsFields searchParamTab="project" projectPath="/project" />
+      </MemoryRouter>
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: /reset to user preference/i })
+    )
+    expect(send).toHaveBeenCalledWith({
+      type: 'set.modeling.defaultUnit',
+      data: { level: 'project', value: undefined },
+    })
+  } finally {
+    unit.user = undefined
+    unit.project = undefined
+  }
 })
