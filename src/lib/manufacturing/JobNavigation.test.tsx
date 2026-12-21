@@ -197,3 +197,39 @@ it('opens the job in the URL, follows its revision, and links the next job', asy
   fireEvent.click(screen.getByText('All jobs'))
   expect(location.peek().search).toBe('?workspace=manufacture')
 })
+
+it('shows notes for every submitted part and marks blank notes as None', async () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  location.value = {
+    ...location.peek(),
+    search: '?workspace=manufacture&job=' + id,
+  }
+  const description = '  Deburr edges.\nLeave faces as machined.  '
+  detail.mockResolvedValue({
+    job: { id, status: 'new', current_version_id: 'one' },
+    project_id: '75869391-7e44-41a5-9064-16cfb0d6147a',
+    current_version: {
+      id: 'one',
+      submitted_inputs: {
+        parts: [undefined, '', ' \n\t', description].map((notes, index) => ({
+          path: `part-${index}.kcl`,
+          project_version_id: 'v1',
+          quantity: 1,
+          notes,
+        })),
+      },
+    },
+  })
+  render(
+    <MemoryRouter>
+      <Manufacturing />
+    </MemoryRouter>
+  )
+  const labels = await screen.findAllByText('Notes')
+  expect(labels.map((label) => label.nextElementSibling?.textContent)).toEqual([
+    'None',
+    'None',
+    'None',
+    description,
+  ])
+})

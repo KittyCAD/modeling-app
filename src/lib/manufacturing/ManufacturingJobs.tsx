@@ -347,12 +347,8 @@ function JobDetail({
               <dd>{item.finish}</dd>
               <dt>Quantity</dt>
               <dd>{item.quantity}</dd>
-              {item.notes && (
-                <>
-                  <dt>Notes</dt>
-                  <dd>{item.notes}</dd>
-                </>
-              )}
+              <dt>Notes</dt>
+              <dd>{item.notes?.trim() ? item.notes : 'None'}</dd>
               {item.supporting_files?.map((d) => (
                 <Fragment key={d.path + d.project_version_id}>
                   <dt>PDF</dt>
