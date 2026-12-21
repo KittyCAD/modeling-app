@@ -19,7 +19,8 @@ import {
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { Client, type ProjectAccessResponse } from '@kittycad/lib'
+import type * as KittyCAD from '@kittycad/lib'
+import { addresses, Client, type ProjectAccessResponse } from '@kittycad/lib'
 import { signal, type Signal } from '@preact/signals-core'
 import {
   act,
@@ -107,6 +108,22 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   createRemoteProject: uploadProject,
   listRemoteProjects: listCloudProjects,
 }))
+vi.mock('@kittycad/lib', async (original) => {
+  const sdk = await original<typeof KittyCAD>()
+  return {
+    ...sdk,
+    addresses: {
+      ...sdk.addresses,
+      verify_user_address: vi.fn<typeof addresses.verify_user_address>(
+        async ({ body }) => ({
+          status: 'verified' as const,
+          postal: body.postal,
+        })
+      ),
+    },
+  }
+})
+const verify = vi.mocked(addresses.verify_user_address)
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
 vi.mock('@src/lib/fs-zds', async () => ({
@@ -126,6 +143,7 @@ afterEach(async () => {
   cleanup()
   await registry?.dispose()
   checkBodies.mockReset()
+  verify.mockReset()
   vi.unstubAllGlobals()
 })
 
@@ -2491,7 +2509,9 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   clickButton('Update Part')
   await advanceToShipping()
   clickButton('Next: Review')
-  clickButton('Confirm and submit')
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Confirm and submit' })
+  )
   expect(await screen.findByText('Quote requested')).toBeVisible()
   expect(jobs()).toHaveLength(2)
   expect(transferProjectToOrganization).toHaveBeenCalledTimes(1)
@@ -3428,7 +3448,9 @@ it('offers saved and one-time addresses and saves a personal address only on req
   expect(save).not.toBeChecked()
   fireEvent.click(save)
   clickButton('Next: Review')
-  clickButton('Confirm and submit')
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Confirm and submit' })
+  )
   await screen.findByText('Quote requested')
   const address = request.mock.calls.find(([url]) =>
     String(url).endsWith('/user/addresses')
@@ -3437,4 +3459,116 @@ it('offers saved and one-time addresses and saves a personal address only on req
     is_saved: true,
     postal: { state: 'CA' },
   })
+})
+
+it('blocks unverified addresses and allows a retry without submitting a job', async () => {
+  const account = await projectQuote()
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  render(<GlobalFactoryArea />)
+  await advanceToShipping()
+  fillFactoryShipping()
+  verify.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({
+    status: 'invalid',
+    code: 'invalid',
+    message: 'Check the street.',
+    errors: [],
+  })
+  for (const message of [/temporarily unavailable/, /Check the street/]) {
+    clickButton('Next: Review')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(message)
+    expect(alert).toHaveFocus()
+    expect(account.draft.peek().order).toBeUndefined()
+  }
+  clickButton('Next: Review')
+  expect(
+    await screen.findByRole('button', { name: 'Confirm and submit' })
+  ).toBeEnabled()
+  expect(verify).toHaveBeenCalledTimes(3)
+})
+
+it('checks saved addresses and only reviews an explicitly accepted correction without its old revision', async () => {
+  const account = await projectQuote()
+  const contact = { recipient: 'Person', phone: '2025550100' }
+  const postal = {
+    street1: '100 Sample Street',
+    street2: '',
+    city: 'Example',
+    state: 'CA',
+    zip: '90001',
+    country: 'US' as const,
+  }
+  vi.mocked(account.catalog).mockResolvedValue({
+    materials: ['Aluminum'],
+    finishes: ['Anodized'],
+    addresses: [
+      {
+        revision_id: 'saved',
+        contact,
+        postal,
+      } as Awaited<ReturnType<typeof account.catalog>>['addresses'][number],
+    ],
+  })
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  render(<GlobalFactoryArea />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
+  const suggested = { ...postal, street1: '100 SAMPLE ST' }
+  verify.mockResolvedValue({ status: 'verified', postal: suggested })
+  clickButton('Next: Review')
+  expect(await screen.findByRole('dialog')).toHaveTextContent('100 SAMPLE ST')
+  expect(account.draft.peek().order).toBeUndefined()
+  clickButton('Edit address')
+  expect(await screen.findByLabelText('Street address')).toHaveValue(
+    postal.street1
+  )
+  fireEvent.click(screen.getByRole('radio', { name: 'Use a saved address' }))
+  clickButton('Next: Review')
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use suggested address' })
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Confirm and submit' })
+  ).toBeEnabled()
+  const delivery = account.draft.peek().order?.delivery
+  expect(delivery).toMatchObject({ contact, postal: suggested })
+  expect(delivery?.revision_id).toBeUndefined()
+  expect(delivery?.saveAddress).not.toBe(true)
+  clickButton('Edit shipping')
+  expect(await screen.findByLabelText('Street address')).toHaveValue(
+    suggested.street1
+  )
+})
+
+it('shares one verification request and ignores a late answer after replacing the draft', async () => {
+  const account = await projectQuote()
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  render(<GlobalFactoryArea />)
+  await advanceToShipping()
+  fillFactoryShipping()
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof verify>>>()
+  verify.mockReturnValueOnce(pending.promise)
+  const second = within(render(<GlobalFactoryArea />).container)
+  const buttons = await screen.findAllByRole('button', { name: 'Next: Review' })
+  await second.findByRole('button', { name: 'Next: Review' })
+  fireEvent.click(buttons[0])
+  const blocked = second.getByRole('button', { name: 'Verifying address…' })
+  expect(blocked).toBeDisabled()
+  fireEvent.click(blocked)
+  expect(verify).toHaveBeenCalledOnce()
+  act(() => seedDraft(account, {}))
+  await act(async () =>
+    pending.resolve({
+      status: 'verified',
+      postal: {
+        country: 'US',
+        street1: 'Corrected',
+        city: 'Example',
+        state: 'CA',
+        zip: '90210',
+      },
+    })
+  )
+  expect(account.draft.peek()).toEqual({})
+  expect(account.pending.peek()).toBe(false)
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

@@ -117,6 +117,61 @@ export function completeAddress({ contact, postal }: Delivery) {
   )
 }
 
+export async function verifyDelivery(
+  client: Client,
+  delivery: Delivery
+): Promise<Delivery | Error> {
+  const unavailable =
+    'Address verification is temporarily unavailable. Please try again.'
+  const { contact, postal } = delivery
+  try {
+    const result = await addresses.verify_user_address({
+      client,
+      body: { contact, postal: { ...postal, country: 'US' } },
+    })
+    if (result.status === 'invalid') {
+      const messages = [
+        result.message,
+        ...result.errors.map((error) => error.message),
+      ]
+      return new Error(
+        [...new Set(messages.filter(Boolean))].join(' ') ||
+          'Check the delivery address and try again.'
+      )
+    }
+    if (result.status !== 'verified') return new Error(unavailable)
+    const { country, street1, street2 = '', city, state, zip } = result.postal
+    if (country !== 'US' || !street1 || !city || !state || !zip)
+      return new Error(unavailable)
+    const corrected = { country, street1, street2, city, state, zip }
+    const suggested = {
+      contact,
+      postal: corrected,
+      saveAddress: delivery.saveAddress,
+    }
+    if (!completeAddress(suggested))
+      return new Error(
+        'Select a valid US delivery address in the 50 states or Washington, DC.'
+      )
+    if (
+      street1 === postal.street1 &&
+      street2 === postal.street2 &&
+      city === postal.city &&
+      state === postal.state &&
+      zip === postal.zip
+    )
+      return delivery
+    // A saved address revision identifies the original postal data only.
+    return suggested
+  } catch (error) {
+    return new Error(
+      error instanceof ApiError && error.status === 400 && error.message
+        ? error.message
+        : unavailable
+    )
+  }
+}
+
 export interface FactoryOptions {
   materials: string[]
   finishes: string[]

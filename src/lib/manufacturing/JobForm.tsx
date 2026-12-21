@@ -12,6 +12,7 @@ import {
   deliveryFieldError,
   type Order,
 } from '@src/lib/manufacturing/api'
+import { AddressConfirmation } from '@src/lib/manufacturing/AddressConfirmation'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
 import {
   type DeliveryField,
@@ -32,7 +33,11 @@ import {
 import { savedDrawings } from '@src/lib/manufacturing/project'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
-import type { CloudReview, Submission } from '@src/lib/manufacturing/submission'
+import type {
+  AddressSuggestion,
+  CloudReview,
+  Submission,
+} from '@src/lib/manufacturing/submission'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -231,6 +236,7 @@ export function JobForm({
   order?: Order
 }) {
   useSignals()
+  const [suggestion, setSuggestion] = useState<AddressSuggestion>()
   const [cloudReview, setCloudReview] = useState<CloudReview>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [localError, setError] = useState<
@@ -343,7 +349,7 @@ export function JobForm({
     return () => controller.abort()
   }, [account, attempt, draft.jobId])
 
-  async function run(action: ReturnType<Submission['confirm']>) {
+  async function run(action: ReturnType<Submission['confirm' | 'review']>) {
     setError('')
     const result = await action
     if (!result) return
@@ -351,6 +357,10 @@ export function JobForm({
       const latest = account.draft.peek()
       if (!latest.order || latest.rejection !== result)
         setError({ draft: latest, issue: result })
+      return
+    }
+    if ('suggested' in result) {
+      setSuggestion(result)
       return
     }
     if ('openCopy' in result) {
@@ -521,7 +531,13 @@ export function JobForm({
                 }
                 disabled={pending || drawingPending}
               >
-                {pending ? 'Preparing…' : draft.jobId ? 'Review job' : 'Next'}
+                {pending
+                  ? draft.jobId
+                    ? 'Preparing…'
+                    : 'Verifying address…'
+                  : draft.jobId
+                    ? 'Review job'
+                    : 'Next'}
               </ActionButton>
             </div>
           )}
@@ -665,6 +681,9 @@ export function JobForm({
           </div>
         </>
       )}
+      {suggestion?.draft === draft && (
+        <AddressConfirmation suggestion={suggestion} />
+      )}
       {quote ? (
         <CloudQuoteDialog
           owner={account.owner}
@@ -684,7 +703,20 @@ export function JobForm({
           }
         />
       ) : (
-        error && <ModelError issue={error} />
+        error &&
+        (draft.shipping && catalog ? (
+          <div
+            role="alert"
+            tabIndex={-1}
+            ref={(element) => {
+              element?.focus()
+            }}
+          >
+            {isErr(error) ? error.message : error}
+          </div>
+        ) : (
+          <ModelError issue={error} />
+        ))
       )}
     </div>
   )

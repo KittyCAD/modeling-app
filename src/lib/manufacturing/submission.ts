@@ -3,7 +3,11 @@ import type { App } from '@src/lib/app'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import type { FactoryAccount } from '@src/lib/manufacturing/account'
-import type { Catalog } from '@src/lib/manufacturing/api'
+import {
+  type Catalog,
+  type Delivery,
+  verifyDelivery,
+} from '@src/lib/manufacturing/api'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
@@ -43,9 +47,16 @@ export type CloudReview = {
   tab?: WorkspaceTab
 }
 
+export interface AddressSuggestion {
+  draft: FactoryDraft
+  entered: Delivery
+  suggested: Delivery
+  choose: (choice: 'edit' | 'suggested') => void
+}
+
 type SubmissionResult = CloudReview | Error | { openCopy: string } | undefined
 export interface Submission {
-  review(catalog: Catalog): Promise<Error | undefined>
+  review(catalog: Catalog): Promise<AddressSuggestion | Error | undefined>
   confirm(): Promise<SubmissionResult>
   approve(quote: CloudReview, libraryId?: string): Promise<SubmissionResult>
 }
@@ -103,12 +114,49 @@ export function createSubmission(
     if (!ready()) return
     const result = reviewOrder(draft, catalog)
     if (isErr(result)) return result
-    if (!result.jobId) {
-      state.value = reviewedDraft(draft, result)
-      return
-    }
     account.pending.value = true
     try {
+      if (result.jobId === undefined) {
+        const signal = AbortSignal.any([
+          account.lifetime,
+          AbortSignal.timeout(15000),
+        ])
+        const entered = result.delivery
+        const verified = await verifyDelivery(
+          account.clientFor(signal),
+          entered
+        )
+        if (!current()) return
+        if (isErr(verified)) return verified
+        if (verified === entered) {
+          state.value = reviewedDraft(draft, result)
+          return
+        }
+        return {
+          draft,
+          entered,
+          suggested: verified,
+          choose(choice: 'edit' | 'suggested') {
+            if (!ready()) return
+            const delivery = choice === 'edit' ? entered : verified
+            // Editing a saved suggestion starts a one-off delivery, never an address book edit.
+            const editable = {
+              ...draft,
+              delivery: {
+                ...delivery.contact,
+                ...delivery.postal,
+                revision: '',
+                saveAddress: delivery.saveAddress ? 'on' : '',
+                expedited: result.expedited ? 'on' : '',
+              },
+            }
+            state.value =
+              choice === 'edit'
+                ? editable
+                : reviewedDraft(editable, { ...result, delivery })
+          },
+        }
+      }
       const helpers = await checkBodies(
         app,
         account.clientFor(account.lifetime),
