@@ -2,7 +2,7 @@ import { supportsScope } from '@src/lib/workspaces/matching'
 import {
   projectDetails,
   editedLabel,
-} from '@src/lib/homeProjects/projectDetails'
+} from '@src/lib/designAreas/projectDetails'
 import { ActionButton } from '@src/components/ActionButton'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Menu, Portal } from '@headlessui/react'
@@ -12,13 +12,19 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  selectedProject,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import {
@@ -26,26 +32,21 @@ import {
   refreshProjectLibraries,
 } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
-import { LibraryFilter } from '@src/lib/homeProjects/LibraryFilter'
+import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import {
   projectsInLibraries,
   visibleHomeProjects,
 } from '@src/lib/homeProjects/visibility'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import { useListSort } from '@src/lib/homeProjects/ListSort'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import { useListSort } from '@src/lib/designAreas/ListSort'
+import { recentProjectHref } from '@src/lib/homeProjects/openTarget'
 import {
-  selectedProject,
-  recentProjectHref,
-  newWorkspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
-import {
-  type HomeProjectActionsService,
   type HomeProjectEntry,
   homeProjectActionsService,
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
-import styles from './Lists.module.css'
+import styles from './DesignAreas.module.css'
 
 function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
   const { commands } = useApp()
@@ -188,7 +189,7 @@ function ProjectRow({
   const href = recentProjectHref(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const state = projectRowState(project, actions, !!href, opening)
+  const state = getHomeProjectOpenState(project, actions, !!href, opening)
   const openDisabledReason =
     state.openDisabledReason ??
     (!href ? 'No project location available.' : undefined)
@@ -284,10 +285,11 @@ function ProjectRow({
       return
     setOpening(true)
     try {
-      if (select) {
-        await tabs?.selectProject(project)
-      } else if (tabs) {
-        await tabs.openProject(project)
+      if (select) await tabs?.selectProject(project)
+      else if (tabs) {
+        const target = !canSelect && registry.get(libraryProjectWorkspaceFacet)
+        if (target) await tabs.openProject(project, target)
+        else await tabs.openProject(project)
       } else {
         await registry
           .required(routerService)
@@ -462,7 +464,7 @@ function ProjectRow({
                 title={openDisabledReason}
                 onClick={handleOpen}
               >
-                Open in new tab
+                {canSelect ? 'Open in new tab' : 'Open Project'}
               </ActionButton>
             </span>
           </div>
@@ -472,7 +474,7 @@ function ProjectRow({
   )
 }
 
-export default function Projects() {
+export default function Design() {
   useSignals()
   const { registry, commands } = useApp()
   const projectSearchRef = useProjectSearchFocus()
@@ -653,46 +655,4 @@ export default function Projects() {
       )}
     </section>
   )
-}
-
-function projectRowState(
-  project: HomeProjectEntry,
-  actions: HomeProjectActionsService,
-  hasWorkspaceHref: boolean,
-  opening = false
-) {
-  const pendingAction =
-    actions.pendingActions.value.get(project.id) ??
-    (opening ? 'Opening' : undefined)
-  const isBusy = pendingAction !== undefined
-  const canOpen =
-    actions.canOpen(project) &&
-    !!(hasWorkspaceHref || project.defaultFile || project.remoteProjectId)
-  const busyReason = isBusy
-    ? 'Wait for the current project action to finish.'
-    : undefined
-  const openDisabledReason =
-    busyReason ??
-    (!canOpen
-      ? !project.readWriteAccess
-        ? 'You need access to open this project.'
-        : !project.defaultFile && !project.remoteProjectId
-          ? 'This project has no file to open.'
-          : 'This project cannot be opened from this library.'
-      : undefined)
-  const readOnlyProjectDescription =
-    project.source === 'remote' && !project.readWriteAccess
-      ? 'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
-      : undefined
-  return {
-    isBusy,
-    pendingAction,
-    busyReason,
-    openDisabledReason,
-    readOnlyProjectDescription,
-    hasCloudConflict: Boolean(project.conflict && project.localProjectPath),
-    hasCloudSyncFailure: Boolean(project.syncFailure),
-    hasDuplicateProjectId: Boolean(project.duplicateProjectIdPaths?.length),
-    hasDuplicateRealizations: Boolean(project.duplicateRealizations?.length),
-  }
 }

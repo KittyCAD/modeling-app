@@ -14,6 +14,9 @@ vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
   default: () => null,
 }))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry: { optional: () => undefined } }),
+}))
 
 const cloudLibrary = {
   id: 'cloud-personal',
@@ -230,6 +233,7 @@ describe('ProjectLibraryPreviewRow', () => {
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
+    expect(libraryLink).toHaveAttribute('href', '/library/cloud-personal')
     expect(libraryLink.querySelector('svg')).toHaveAttribute(
       'aria-label',
       'cloud'
