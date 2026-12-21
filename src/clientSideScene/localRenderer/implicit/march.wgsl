@@ -131,13 +131,14 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         }
         let tube=z.w==9.0;
         let turn=z.w>=2.0 && !tube;
+        let subtractTurn=turn && y.w<0.0;
         var q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
         if turn { q.x=length(cross(v,y.xyz)); }
         var profile=1e10;
         // On a turn, radial and axial travel are separately bounded. A
         // parallel ray can skip a long shaft without tiny near-wall steps.
         let speed=max(vec2f(length(cross(ray,y.xyz)),abs(dot(ray,y.xyz))),vec2f(1e-6));
-        let advancing=turn && !rolling && any(ray!=vec3f(0.0));
+        let advancing=turn && !subtractTurn && !rolling && any(ray!=vec3f(0.0));
         if z.w==1.0 || z.w==3.0 {
             for(var j=0;j<i32(x.w);j++){
                 let c=textureLoad(rows,vec2i(4+j,i),0);
@@ -202,7 +203,7 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             if base.w == 1.0 {
                 return max(profile, max(dot(v,x.xyz), dot(v,z.xyz)));
             }
-            result=profile;
+            result=select(profile,max(result,-profile),subtractTurn);
             continue;
         }
         let h=abs(dot(v,z.xyz)-0.5*base.w)-0.5*abs(base.w);

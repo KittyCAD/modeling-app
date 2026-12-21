@@ -3,7 +3,12 @@ import { chromium } from '@playwright/test'
 
 // A fourth coordinate of zero selects an ordinary field probe. One
 // returns the height of the first hit on the downward axial ray.
-export async function measureField(snapshot, points, { meshResolution } = {}) {
+// Points are in the selected body's tape coordinates, before instance placement.
+export async function measureField(
+  snapshot,
+  points,
+  { bodyId, meshResolution } = {}
+) {
   const address = new URL(process.env.ZDS_URL || 'http://127.0.0.1:15196')
   assert(
     address.protocol === 'http:' &&
@@ -24,11 +29,16 @@ export async function measureField(snapshot, points, { meshResolution } = {}) {
     )
     await page.goto(address.origin + '/__field-numerics')
     return await page.evaluate(
-      async ({ snapshot, points, meshResolution }) => {
+      async ({ snapshot, points, bodyId, meshResolution }) => {
         const base = '/src/clientSideScene/localRenderer/implicit'
         const { packFieldScene } = await import(base + '/field.ts')
         const { default: shader } = await import(base + '/march.wgsl?raw')
-        const [packed] = packFieldScene(snapshot).bodies
+        const { bodies } = packFieldScene(snapshot)
+        const body = bodyId
+          ? bodies.find((item) => item.body === bodyId)
+          : bodies[0]
+        if (!body) throw Error('Field probe body is missing')
+        const packed = body.prototype ?? body
         const { data, width } = packed
         const adapter = await navigator.gpu.requestAdapter()
         if (!adapter) throw Error('WebGPU is unavailable')
@@ -193,7 +203,7 @@ fn probe(@builtin(global_invocation_id) id: vec3u) {
           device.destroy()
         }
       },
-      { snapshot, points, meshResolution }
+      { snapshot, points, bodyId, meshResolution }
     )
   } finally {
     await browser.close()

@@ -57,6 +57,7 @@ type Tube = {
 }
 type Turn =
   | { op: 'revolve'; axis: XYZ }
+  | { op: 'subtractRevolve'; axis: XYZ }
   | { op: 'sector'; axis: XYZ; caps: [XYZ, XYZ] }
 type Rim = {
   op: 'rim'
@@ -190,6 +191,17 @@ function validateBody(s: FieldBody) {
     s.nodes.length > MAX_BODY_ROWS
   ) {
     throw Error('Invalid field body')
+  }
+  if (
+    s.nodes.some((node) => node?.op === 'subtractRevolve') &&
+    (s.nodes[0]?.op !== 'base' ||
+      s.nodes
+        .slice(1)
+        .some(
+          (node) => node?.op !== 'subtract' && node?.op !== 'subtractRevolve'
+        ))
+  ) {
+    throw Error('Invalid subtractive revolution order')
   }
   for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
@@ -372,13 +384,15 @@ function validateBody(s: FieldBody) {
     ) {
       throw Error('Invalid circular sweep')
     }
-    const turn = n.op === 'revolve' || n.op === 'sector'
+    const turn =
+      n.op === 'revolve' || n.op === 'sector' || n.op === 'subtractRevolve'
     if (
       turn &&
-      (index !== 0 ||
+      ((n.op === 'subtractRevolve' ? index === 0 : index !== 0) ||
         (n.op === 'sector'
           ? s.nodes.length !== 1
-          : s.nodes[2]?.op !== 'rollingTrace' &&
+          : n.op === 'revolve' &&
+            s.nodes[2]?.op !== 'rollingTrace' &&
             !(s.nodes.length === 2 && s.nodes[1]?.op === 'intersect') &&
             s.nodes.slice(1).some((node) => node?.op !== 'subtract')) ||
         !vector(n.axis) ||
@@ -403,6 +417,21 @@ function validateBody(s: FieldBody) {
       n.curves.length > MAX_CURVES
     ) {
       throw Error('Invalid field node')
+    }
+    if (
+      n.op === 'subtractRevolve' &&
+      (n.curves.length !== 3 ||
+        !n.curves.every(
+          (c) =>
+            isArray(c) &&
+            c[0] === 'line' &&
+            vector(c[1], 2) &&
+            vector(c[2], 2) &&
+            Math.min(c[1][0], c[2][0]) >= 0 &&
+            Math.max(c[1][0], c[2][0]) > 0
+        ))
+    ) {
+      throw Error('Invalid countersink meridian')
     }
     if (
       n.op === 'sector' &&
@@ -589,10 +618,15 @@ function packBody(input: FieldBody) {
       node.caps.forEach(([end, normal], k) => {
         data.set([...end, ...normal], row + 16 + 8 * curves.length + 4 * k)
       })
-    } else if (op === 'revolve' || op === 'sector') {
+    } else if (
+      op === 'revolve' ||
+      op === 'sector' ||
+      op === 'subtractRevolve'
+    ) {
       data.set(origin, row)
       data[row + 7] = curves.length
       data.set(node.axis, row + 8)
+      data[row + 11] = op === 'subtractRevolve' ? -1 : 0
       data[row + 15] = 2
       if (op === 'sector') {
         data[row + 3] = 1

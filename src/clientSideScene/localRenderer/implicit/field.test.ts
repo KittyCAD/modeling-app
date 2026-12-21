@@ -519,6 +519,41 @@ it('packs both angular caps of a circular sector without changing the meridian',
   expect(() => pack({ ...sector, caps: [] })).toThrow()
 })
 
+it('packs a countersink as a subtractive turn and rejects invalid use', () => {
+  const scene = fixture()
+  const [base] = scene.nodes
+  const countersink = {
+    op: 'subtractRevolve',
+    origin: [5, 0, 0],
+    axis: [0.6, 0, 0.8],
+    curves: [
+      ['line', [0, -2], [1.5, -2]],
+      ['line', [1.5, -2], [3.5, 0]],
+      ['line', [3.5, 0], [0, 0]],
+    ],
+  }
+  const pack = (nodes: unknown[]) => packField({ ...scene, nodes })
+  const { data, width } = pack([base, { ...base, op: 'subtract' }, countersink])
+  const row = width * 4 * 2
+  expect(data.slice(row + 8, row + 12)).toEqual(
+    new Float32Array([0.6, 0, 0.8, -1])
+  )
+  expect(data[row + 15]).toBe(2)
+  expect([...data.slice(row + 24, row + 28)]).toEqual([1.5, -2, 3.5, 0])
+  expect(() => pack([countersink])).toThrow()
+  expect(() => pack([base, countersink, { ...base, op: 'union' }])).toThrow()
+  expect(() => pack([base, { ...countersink, axis: [0, 0, 2] }])).toThrow()
+  expect(() =>
+    pack([
+      base,
+      {
+        ...countersink,
+        curves: [...countersink.curves.slice(0, 2), ['line', [0, 0], [0, -2]]],
+      },
+    ])
+  ).toThrow()
+})
+
 describe('rolling joins', () => {
   it('packs the three offset planes without overwriting the cap height', () => {
     const source = fixture()
