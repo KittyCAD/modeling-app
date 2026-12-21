@@ -465,7 +465,7 @@ test(
 test(
   'when code with error first loads you get errors in console',
   {
-    tag: '@desktop',
+    tag: '@web',
   },
   async (
     { context, page, editor, fs, folderSetupFn, homePage, scene, cmdBar },
