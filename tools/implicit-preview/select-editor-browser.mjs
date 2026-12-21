@@ -136,6 +136,16 @@ export async function attachSelectionObservations(observeStartup) {
         fieldSubmission: renderer.implicitFieldSubmission ?? null,
         selectionToken: renderer.implicitSelectionToken ?? null,
         selectionTiming: renderer.implicitSelectionTiming ?? null,
+        progressiveMesh: renderer.implicitModel?.progressive
+          ? {
+              token: renderer.implicitModel.token,
+              stage: renderer.implicitModel.progressive,
+              frames:
+                renderer.container.dataset.implicitMeshFrames
+                  ?.split(',')
+                  .map(Number) ?? [],
+            }
+          : null,
         rendererReadiness: {
           loadedGeneration: renderer.loadedSceneGeneration ?? null,
           executionVersion: renderer.executionVersion ?? null,

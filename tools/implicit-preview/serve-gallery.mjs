@@ -1,9 +1,17 @@
 import { gallery } from './gallery.mjs'
 import { createServer } from 'vite'
 const files = gallery()
-const port = 15289,
-  engine = 18289,
+const port = Number(process.env.ZDS_GALLERY_PORT ?? 15289),
+  engine = Number(process.env.ZDS_GALLERY_ENGINE_PORT ?? 18289),
   mode = 'implicit'
+const progressive = process.env.ZDS_GALLERY_PROGRESSIVE !== '0'
+if (
+  ![port, engine].every(
+    (value) => Number.isInteger(value) && value > 0 && value <= 65535
+  )
+) {
+  throw Error('Invalid local gallery port')
+}
 const origin = `http://127.0.0.1:${port}`
 Object.assign(process.env, {
   VITE_ZOO_API_TOKEN: 'localhost',
@@ -50,7 +58,7 @@ const server = await createServer({
             'const captureThumbnail = undefined'
           )
         }
-        if (id.endsWith('/localRenderer/LocalRenderer.ts')) {
+        if (progressive && id.endsWith('/localRenderer/LocalRenderer.ts')) {
           return code
             .replace(
               "import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'",
@@ -205,4 +213,4 @@ const server = await createServer({
 })
 await server.listen()
 server.printUrls()
-console.log('Open http://127.0.0.1:15289/demo', files.length, 'KCL files')
+console.log(`Open ${origin}/demo`, files.length, 'KCL files')

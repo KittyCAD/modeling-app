@@ -42,10 +42,17 @@ assert.ok(
         (mode === 'native' && chamferInteraction === 'replay')))
 )
 const rollingField = process.env.EDITOR_ROLLING_FIELD
+const r4PointAndClick = process.env.EDITOR_R4_POINT_AND_CLICK === '1'
+assert.ok(!r4PointAndClick || (rollingField === 'r4' && mode === 'implicit'))
 const rollingReplay =
   process.env.EDITOR_ROLLING_REPLAY === '1' || Boolean(rollingField)
 const radiusPattern = /radius = ([0-9.]+)/
-const fieldRadii = { r2: ['1', '0.5'], r3: ['2', '1'], r4: ['4', '2'] }
+const fieldRadii = {
+  r1: ['2', '1'],
+  r2: ['1', '0.5'],
+  r3: ['2', '1'],
+  r4: ['4', '2'],
+}
 const coldOnly = process.env.EDITOR_COLD_ONLY === '1'
 const coldTrace = process.env.EDITOR_COLD_TRACE
 const shaderCache = process.env.EDITOR_SHADER_CACHE
@@ -162,6 +169,7 @@ assert.ok(
 const status = {
   chamferInteraction,
   rollingReplay,
+  r4PointAndClick,
   mode,
   authorImplicit,
   controlledStale,
@@ -1678,7 +1686,179 @@ cloud-sync = false
     }
   }
 
-  if (rollingReplay) {
+  async function awaitCornerMesh(previousToken = null) {
+    await page.waitForFunction(
+      (previous) => {
+        const s = window.selectionEvidence?.state()
+        return (
+          s?.implicitToken &&
+          s.implicitToken !== previous &&
+          s.progressiveMesh?.token === s.implicitToken &&
+          s.progressiveMesh.frames.some((detail) => detail > 32)
+        )
+      },
+      previousToken,
+      { timeout: waitMs }
+    )
+    const current = await state()
+    const geometry = await recordedFrame(
+      (frame) =>
+        frame.direction === 'framereceived' &&
+        frame.type === 'implicit_snapshot_result' &&
+        frame.token === current.implicitToken,
+      'The refined model has no matching field packet'
+    )
+    assert.equal(geometry.nativeSolids, 0)
+    assert.equal(status.sockets.length, 1)
+    const selection = await recordedFrame(
+      (frame) =>
+        frame.direction === 'framereceived' &&
+        frame.token === current.implicitToken &&
+        [
+          'implicit_selection_glb_result',
+          'implicit_selection_glb_error',
+        ].includes(frame.type),
+      'The refined model has no matching selection response'
+    )
+    if (selection.type === 'implicit_selection_glb_result') {
+      return { view: await verifyReady(-1, previousToken), selection }
+    }
+    return { view: current, selection }
+  }
+
+  async function probeUnavailableCornerPicker(name, mesh) {
+    assert.equal(mesh.selection.selectionError, 'unsupported')
+    const point = [-5, -5, 20]
+    await page.evaluate((p) => window.selectionEvidence.focusTop(p, 31), point)
+    const clicked = await clickWorld(point)
+    const menu = await clickWorld(point, 'right')
+    const view = await state()
+    const sketchAction = page.getByText('Start sketch on selection', {
+      exact: true,
+    })
+    const enabled =
+      (await sketchAction.isVisible()) && (await sketchAction.isEnabled())
+    await checkpoint(name, {
+      clicked,
+      menu,
+      enabled,
+      selection: mesh.selection,
+    })
+    assert.equal(view.selectionToken, null)
+    assert.ok(
+      view.references.every(
+        ({ reference }) =>
+          reference.type !== 'face' && reference.type !== 'edge'
+      )
+    )
+    assert.equal(enabled, false)
+    await page.keyboard.press('Escape')
+  }
+
+  function verifyCsgCorner(view, radiusMm, withBoss) {
+    const nodes = rollingNodes.get(view.implicitToken)
+    assert.deepEqual(
+      nodes.map(({ op }) => op),
+      withBoss ? ['base', 'csgCorner', 'union'] : ['base', 'csgCorner']
+    )
+    assert.equal(nodes[1].radius, radiusMm)
+  }
+
+  async function pickCornerRail(name, radiusMm) {
+    const world = [10 - radiusMm, 0, 20]
+    await page.evaluate(
+      (point) => window.selectionEvidence.focusTop(point, 29),
+      world
+    )
+    const pick = await clickWorld(world)
+    await page.waitForFunction(
+      () =>
+        window.selectionEvidence
+          .state()
+          ?.references.some(
+            ({ reference }) =>
+              reference.type === 'edge' && reference.side_faces.length === 2
+          ),
+      null,
+      { timeout: 8500 }
+    )
+    const selected = (await state()).references.find(
+      ({ reference }) => reference.type === 'edge'
+    )
+    const supports = await page.evaluate(
+      (ids) => window.selectionEvidence.artifactKinds(ids),
+      selected.reference.side_faces
+    )
+    await checkpoint(name, { pick, selected, supports })
+    assert.deepEqual(supports.map(({ kind }) => kind).sort(), [
+      'cap',
+      'edgeCut',
+    ])
+  }
+
+  async function runCsgCornerEditor() {
+    await navigateScene()
+    await attachScene()
+    const initial = await awaitCornerMesh()
+    verifyCsgCorner(initial.view, 4, false)
+    await checkpoint('r4-refined', { selection: initial.selection })
+    if (initial.selection.type === 'implicit_selection_glb_error') {
+      await probeUnavailableCornerPicker('r4-cap-picker-unavailable', initial)
+      await editLiteral(radiusPattern, '4', '2')
+      const edited = await awaitCornerMesh(initial.view.implicitToken)
+      verifyCsgCorner(edited.view, 2, false)
+      await probeUnavailableCornerPicker('r4-edited-picker-unavailable', edited)
+      await writeFile(`${output}/r4-radius-edited.kcl`, await source())
+      throw Error('Engine refused R4 CAD selection after both refinements')
+    }
+    await attempt('r4-cap-rail-original', () =>
+      pickCornerRail('r4-cap-rail-original', 4)
+    )
+    const cap = [-5, -5, 20]
+    await page.evaluate(
+      (point) => window.selectionEvidence.focusTop(point, 31),
+      cap
+    )
+    const beforeSketch = await requestSketch('r4-cap', cap)
+    await waitForSketch(beforeSketch)
+    assert.match(
+      await source(),
+      /faceOf\(\s*(rounded|block)\s*,\s*face\s*=\s*END/
+    )
+    await checkpoint('r4-sketch-started')
+    await drawRectangle('r4-sketch', [-7, -7, 20], [-3, -3, 20])
+    await extrudeRectangle('r4-boss', cap, 3)
+    const { view: boss, selection: bossSelection } = await awaitCornerMesh(
+      initial.view.implicitToken
+    )
+    assert.equal(bossSelection.type, 'implicit_selection_glb_result')
+    verifyCsgCorner(boss, 4, true)
+    await checkpoint('r4-boss-refined')
+    await editLiteral(radiusPattern, '4', '2')
+    const { view: edited, selection: editedSelection } = await awaitCornerMesh(
+      boss.implicitToken
+    )
+    assert.equal(editedSelection.type, 'implicit_selection_glb_result')
+    verifyCsgCorner(edited, 2, true)
+    assert.ok(
+      edited.references.length === 0,
+      'A prior pick survived a new token'
+    )
+    await checkpoint('r4-radius-edited')
+    await attempt('r4-cap-rail-edited', () =>
+      pickCornerRail('r4-cap-rail-edited', 2)
+    )
+    await page.evaluate(() =>
+      window.selectionEvidence.focusTop([-5, -5, 23], 31)
+    )
+    await pickCap('r4-edited-boss', [-5, -5, 23])
+    await writeFile(`${output}/r4-radius-edited.kcl`, await source())
+    assert.equal(status.sockets.length, 1)
+  }
+
+  if (r4PointAndClick) {
+    await attempt('r4-point-and-click', runCsgCornerEditor)
+  } else if (rollingReplay) {
     const [original, changed] = rollingField
       ? fieldRadii[rollingField]
       : ['2', '1']
@@ -1704,9 +1884,12 @@ cloud-sync = false
           const last = nodes.at(-1)
           assert.equal(
             last.op,
-            { r2: 'rollingTrace', r3: 'rollingBore', r4: 'rollingCorner' }[
-              rollingField
-            ]
+            {
+              r1: 'rim',
+              r2: 'rollingTrace',
+              r3: 'rollingBore',
+              r4: 'rollingCorner',
+            }[rollingField]
           )
           assert.equal(Math.abs(last.offset ?? last.radius), Number(to))
           if (name === 'restored') {
@@ -1717,6 +1900,8 @@ cloud-sync = false
           }
           await page.evaluate(async (id) => {
             const scene = window.selectionEvidence
+            if (id === 'r1')
+              await scene.focusFace([0, 0, 5], [0.3, 0.75, 0.59], 46)
             if (id === 'r2')
               await scene.focusFace([0, 2, 14], [0.4, -0.8, 0.45], 34)
             if (id === 'r3')
