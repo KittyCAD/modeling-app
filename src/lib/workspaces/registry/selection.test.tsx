@@ -180,7 +180,6 @@ it('waits for a compatible contribution on the destination tab and consumes its 
     id: 'late',
     icon: 'folder' as const,
     label: 'Late',
-    pinnable: true,
     Unbound: () => <p>Choose a source</p>,
     Component: () => null,
   }))

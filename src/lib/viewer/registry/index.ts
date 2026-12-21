@@ -29,7 +29,6 @@ export const viewerExtension = factory({
           id: 'viewer',
           label: '3D Viewer',
           icon: 'model',
-          pinnable: true,
           independentSurface: true,
           priority: -1,
           matches: (input) => available.some((source) => source.matches(input)),

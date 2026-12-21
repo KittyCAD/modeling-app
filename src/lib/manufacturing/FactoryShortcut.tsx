@@ -10,9 +10,7 @@ export function FactoryShortcut() {
   useSignals()
   const selection =
     useApp().registry.optional(workspaceTabsService)?.selection.value
-  const target = selection?.options.find(
-    (item) => item.id === 'manufacture-kcl'
-  )
+  const target = selection?.options.find((item) => item.id === 'manufacture')
   if (!selection || !target || selection.workspace?.id === target.id)
     return null
   return (
