@@ -29,6 +29,47 @@ const plate: Part = {
   },
 }
 
+it.each(['material', 'finish'] as const)(
+  'requires notes on the part with a custom %s, including an unchanged revision line',
+  (key) => {
+    const other = 'Other (please specify in notes below)'
+    const options = {
+      ...catalog,
+      materials: ['Aluminum', other],
+      finishes: ['Plain', other],
+    }
+    const specs = { ...fields, [key]: other, notes: '   ' }
+    const state = signal<FactoryDraft>({})
+    const actions = draftActions(state, () => true)
+    actions.chooseCandidate(state.value, plate)
+    actions.changeSpecs(state.value, { fields: specs, pdfs: [] })
+    expect(actions.savePart(state.value, options)).toMatchObject({
+      message: expect.stringContaining('notes'),
+    })
+
+    const revision: FactoryDraft = {
+      jobId: 'job',
+      jobVersionId: 'version',
+      parts: [
+        { ...plate, specs: { ...specs, quantity: 1 } },
+        { ...plate, entry: 'pin.kcl', specs: fields },
+      ],
+    }
+    expect(reviewOrder(revision, options)).toMatchObject({
+      message: expect.stringMatching(/plate.kcl: .*notes/),
+    })
+    expect(
+      reviewOrder(
+        {
+          ...revision,
+          parts: [{ ...plate, specs: { ...specs, notes: 'Custom' } }],
+        },
+        options
+      )
+    ).not.toBeInstanceOf(Error)
+  }
+)
+
 it('only commits valid specifications and project drawings, even without a form', () => {
   const state = signal<FactoryDraft>({})
   const actions = draftActions(state, () => true)

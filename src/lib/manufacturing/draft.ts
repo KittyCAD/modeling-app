@@ -62,6 +62,14 @@ function isConfigured(part: DraftPart): part is ConfiguredPart {
   return typeof part.specs.quantity === 'number'
 }
 
+export function requiresNotes({
+  material,
+  finish,
+}: Pick<PartFields, 'material' | 'finish'>) {
+  const other = /^other\b/i
+  return other.test(material) || other.test(finish)
+}
+
 function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
   const { material, finish, notes, quantity: input } = part.specs
   if (
@@ -70,6 +78,10 @@ function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
   )
     return new Error(
       'Select a material and finish from the Zoo Manufacturing catalog.'
+    )
+  if (requiresNotes(part.specs) && !notes.trim())
+    return new Error(
+      'Describe the custom material or finish in the part notes.'
     )
   // Only the editor and historical inputs supply strings. Saved rows
   // already carry parsed specifications, but the catalog can change.
