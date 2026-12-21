@@ -33,6 +33,7 @@ import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
 } from '@src/lib/projectLibraries'
+import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
   selectedProject,
@@ -418,7 +419,26 @@ function History({
   inWorkspace: boolean
 }) {
   useSignals()
-  const [selected, select] = useState(initial)
+  const { registry } = useApp()
+  const [selected, setSelected] = useState(initial)
+  function select(id?: string) {
+    const router = registry.optional(routerService)
+    const location = router?.location.peek()
+    if (!router || location?.pathname !== PATHS.HOME) {
+      setSelected(id)
+      return
+    }
+    const params = new URLSearchParams(location.search)
+    params.delete('action')
+    if (id) params.set('job', id)
+    else params.delete('job')
+    void Promise.resolve(
+      router.navigate(PATHS.HOME + '?' + params.toString(), {
+        replace: true,
+        state: location.state,
+      })
+    ).catch(reportRejection)
+  }
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
@@ -435,6 +455,7 @@ function History({
       <div className={styles.area}>
         <div className={styles.history}>
           <JobDetail
+            key={jobs.find((job) => job.id === selected)?.jobVersionId}
             id={selected}
             account={account}
             back={() => select(undefined)}

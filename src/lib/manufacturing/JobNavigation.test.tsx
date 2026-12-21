@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signal } from '@preact/signals-core'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -17,22 +18,33 @@ const tabStore = {
 }
 
 const navigate = vi.fn()
-const liveJobs: RecentJob[] = []
+const location = signal({ pathname: '/home', search: '', state: null })
+const detail = vi.fn()
+const startRevision = vi.fn()
+const jobs = signal<RecentJob[]>([])
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry: {
       optional: (service: unknown) => {
         if (service === workspaceTabsService) return tabStore
-        if (service === routerService)
-          return { location: signal({ search: '' }) }
+        if (service === routerService) return { location, navigate }
       },
+      get: () => [],
+      observe: () => signal(new Map()),
       required: (service: unknown) => {
         if (service === workspaceTabsService) return tabStore
         if (service === factoryService)
           return signal({
             generation: 1,
             account: {
-              history: signal(liveJobs),
+              history: jobs,
+              detail,
+              startRevision,
+              rememberSubmission: vi.fn(),
+              pending: signal(false),
+              readingPart: signal(undefined),
+              uncertain: signal(false),
+              lifetime: new AbortController().signal,
               loading: signal(false),
               failed: signal(false),
               nextPage: signal(undefined),
@@ -50,7 +62,10 @@ vi.mock('@src/lib/boot', () => ({
 }))
 afterEach(() => {
   cleanup()
-  liveJobs.length = 0
+  jobs.value = []
+  location.value = { pathname: '/home', search: '', state: null }
+  detail.mockReset()
+  startRevision.mockReset()
   navigate.mockReset()
 })
 it('opens a new global Manufacturing workspace tab from either job state', () => {
@@ -71,12 +86,14 @@ it('opens a new global Manufacturing workspace tab from either job state', () =>
 
 it('opens real jobs and new quotes from the dashboard, keeping previews separate', () => {
   const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
-  liveJobs.push({
-    id,
-    title: 'Clamp plate',
-    status: 'Quoting',
-    tone: 'pending',
-  })
+  jobs.value = [
+    {
+      id,
+      title: 'Clamp plate',
+      status: 'Quoting',
+      tone: 'pending',
+    },
+  ]
   render(<Manufacturing />)
   expect(screen.queryByText('Fan housing')).toBeNull()
   fireEvent.change(screen.getByRole('searchbox'), {
@@ -111,4 +128,62 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
       },
     }
   )
+})
+
+it('opens the job in the URL, follows its revision, and links the next job', async () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  const other = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
+  const row = { id, title: 'Plate', status: 'New', jobVersionId: 'one' }
+  jobs.value = [row, { ...row, id: other, title: 'Bracket' }]
+  location.value = {
+    ...location.peek(),
+    search: '?workspace=manufacture&job=' + id,
+  }
+  navigate.mockImplementation((href: string) => {
+    location.value = {
+      ...location.peek(),
+      search: new URL(href, 'https://test.invalid').search,
+    }
+  })
+  detail.mockImplementation(async (jobId: string) => {
+    const version = jobs.peek().find((job) => job.id === jobId)?.jobVersionId
+    return {
+      job: { id: jobId, current_version_id: version, status: 'new' },
+      project_id: '75869391-7e44-41a5-9064-16cfb0d6147a',
+      current_version: {
+        id: version,
+        submitted_inputs: {
+          parts: [
+            {
+              path: 'pin.kcl',
+              project_version_id: 'v1',
+              quantity: version === 'one' ? 2 : 6,
+            },
+          ],
+        },
+      },
+    }
+  })
+  render(
+    <MemoryRouter>
+      <Manufacturing />
+    </MemoryRouter>
+  )
+  expect(await screen.findByText('2')).toBeVisible()
+  act(() => {
+    jobs.value = [{ ...row, jobVersionId: 'two' }, jobs.peek()[1]]
+  })
+  expect(await screen.findByText('6')).toBeVisible()
+  fireEvent.click(screen.getByText('Revise job'))
+  expect(startRevision).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ jobVersionId: 'two' })
+  )
+  expect(location.peek().search).toBe('?workspace=manufacture')
+  fireEvent.click(screen.getByText('Bracket'))
+  fireEvent.click(screen.getByText('View Job Details'))
+  expect(location.peek().search).toBe('?workspace=manufacture&job=' + other)
+  expect(await screen.findByText('2')).toBeVisible()
+  fireEvent.click(screen.getByText('All jobs'))
+  expect(location.peek().search).toBe('?workspace=manufacture')
 })
