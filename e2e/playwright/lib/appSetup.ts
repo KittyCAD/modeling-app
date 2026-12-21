@@ -143,10 +143,14 @@ export function homeComposerPrompt(page: Page) {
     .getByRole('textbox', { name: 'Ask Zookeeper' })
 }
 
+export function homeWorkspace(page: Page) {
+  return page
+    .getByRole('main', { name: 'Home', exact: true })
+    .locator('[data-workspace-canvas]')
+}
+
 export async function waitForAppLoad(page: Page) {
-  const home = page
-    .getByTestId('home-section')
-    .or(page.locator('[data-area-type="cad"]'))
+  const home = homeWorkspace(page)
   // Code and Project Workspaces can load without a Modeling Area.
   const project = page
     .getByRole('main', { name: 'Editor views' })

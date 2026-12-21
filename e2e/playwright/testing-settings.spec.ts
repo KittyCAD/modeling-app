@@ -1,3 +1,4 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   TEST_SETTINGS,
@@ -402,6 +403,7 @@ test.describe(
       async (
         {
           page,
+          homePage,
           folderSetupFn,
           scene: sceneFixture,
           editor: editorFixture,
@@ -434,8 +436,7 @@ test.describe(
         page.on('console', console.log)
 
         await test.step('Precondition: Open to second project file', async () => {
-          await expect(page.getByTestId('home-section')).toBeVisible()
-          await page.getByText('project-000').click()
+          await homePage.openProject('project-000')
           await sceneFixture.waitForSketchButtonEnabled()
           await editorFixture.openPaneAndRevealCode()
           await fileTreeFixture.openPane()
@@ -517,7 +518,7 @@ test.describe(
           await page.evaluate(() => {
             window.location.hash = '#/home'
           })
-          await expect(page.getByTestId('home-section')).toBeVisible()
+          await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')
           ).not.toBeVisible()

@@ -25,7 +25,6 @@ interface HomePageState {
 export class HomePageFixture {
   public page: Page
 
-  projectSection!: Locator
   projectCard!: Locator
   projectCardTitle!: Locator
   projectCardFile!: Locator
@@ -42,8 +41,6 @@ export class HomePageFixture {
     private readonly scene = new SceneFixture(page)
   ) {
     this.page = page
-
-    this.projectSection = this.page.getByTestId('home-section')
 
     this.projectCard = this.page.getByTestId('project-link')
     this.projectCardTitle = this.page.getByTestId('project-title')
