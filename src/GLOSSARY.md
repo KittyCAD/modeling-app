@@ -282,4 +282,4 @@ A user's approval for a preview or installation to perform a particular operatio
 An optional author-assigned label such as `2.4.0`. The snapshot digest identifies the reviewed bytes. The release label carries no authority.
 
 **Plugin capability contract:**
-A named interface at a specific major version. A provider can support several majors at once. A plugin's `apiVersion` separately selects the ZDS authoring API.
+A capability identified by a provider ID and name, such as `fasteners/catalog`. ZDS checks the interface when a consumer declares one. A plugin's `apiVersion` separately selects the ZDS authoring API.
