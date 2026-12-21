@@ -609,7 +609,7 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         if (isErr(size) || 'errors' in size) throw new Error('Invalid size')
         const context = {
           ast,
-          kclManager: world.kclManager,
+          model: world.kclManager,
           wasmInstance: world.instance,
         }
         const result =
@@ -1179,7 +1179,7 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         }
         const result = await modelingCommandCodemods['GDT Distance'].run({
           ast: assertParse(code, instance),
-          kclManager,
+          model: kclManager,
           wasmInstance: instance,
           args: {
             objects: { graphSelections: [], otherSelections: [] },

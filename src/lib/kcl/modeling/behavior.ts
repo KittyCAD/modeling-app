@@ -1,3 +1,4 @@
+import type { AreaTools } from '@src/lib/editorTools/tools'
 import type { SourceRange } from '@src/lang/wasm'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
@@ -19,6 +20,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   preview?: ReadonlySignal<boolean>
+  tools: AreaTools
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>

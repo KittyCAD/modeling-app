@@ -1,23 +1,46 @@
-# Reuse modelingMachine while moving Modeling into editor views
+# Separate Modeling Area edits from the interaction machine
 
-Moving the file route's execution and scene ownership into independent editor views is already a substantial architecture change. For now, we're going to reuse a view-owned instance of `modelingMachine`, its sketch child actors, and the existing toolbar and dialogs for the initial transition. That lets us preserve the interaction flows as they exist today (aside from making them dependency-injection-based), and only review ownership changes without also having to review how all those classes and machines interact.
+## Decision
 
-The new instance-able editor system remains the authority for source text, undo history, and persistence. Each Modeling view owns its engine connection, native model, manager through KclManager, and actors like modelingMachine. Those subsystems can continue to be "puppeted" by the new system so that we can migrate everything around them while leaving their complicated interlocking dependencies between each other intact as-is. After we get this new architecture out to users as the new base of the app, then we'll disintangle this subsystem.
+The [initial scene design](0001-app-owned-scene-host.md) moved ownership of
+execution and the scene into each editor view. Reusing the file route’s
+interaction machine let the new views open existing dialogs and sketches
+during that move. [Issue 16073](https://github.com/KittyCAD/modeling-app/issues/16073)
+continues the separation by giving each Area its own tool invocations.
 
-While this ADR is meant to cut down migration scope by reusing our existing modeling systems as they are, I want to point to the future architecture I (@franknoirot) would like to see implemented:
-1. `modelingMachine` should be decommissioned and replaced with independently-contributed tool definitions.
-2. `sketchSolveMachine` should similarly be decommissioned. It can be a contributed "interaction mode" that has its own independently-contributed tool definitions by making "modeling" mode explicit in the same manner.
-3. The modeling dialogs are spiritually very similar to the "editor views" of the broader layout and editor system, so I'd like to model them the same way. Dialogs have contributed editor views, with a base Code view, and the field form editor we have today is another contributed editor view. A mode switcher can be added to the bottom of the dialog, and future user-authored extensions can customize the editor view for dialogs as they want.
+The Editor owns source text, history and persistence. The Area resolves a
+tool and a refactoring through [two facets](../../lib/editorTools/registry/contract.ts).
+The tool collects input. The refactoring plans a versioned local code action.
+Only the Editor applies the change. A change to the source, required execution
+or installed contributions invalidates an outstanding proposal.
 
- I have draft branches for these three items, as follow-ups that are not blocking shipping the new architecture to users.
+## Current boundaries
 
-This refines the proof-of-concept scope in [ADR 0001](0001-app-owned-scene-host.md): the initial consumer reuses the broader legacy tool system instead of individually porting every tool.
+- **Modeling Area.** The [dialog adapter](../../lib/kcl/machine/host.ts)
+  submits every shared modeling codemod through the
+  [geometry catalog](../../lib/kcl/registry/geometryTools.ts). The transform
+  reads execution facts and can query the engine for annotation placement.
+  File units and experimental feature settings use source-only tools.
+- **File route.** Existing callers send machine events and query command
+  availability. One [legacy invocation](../../lib/kcl/machine/legacyCodemods.ts)
+  runs the same transforms for that route.
+- **Interaction lifetime.** Each Area captures its provider when it opens.
+  The [installed provider](../../lib/kcl/registry/machineBehavior.ts) still
+  creates a KclManager and modelingMachine. They supply dialog arguments,
+  review, toolbar state and sketch actors. Sketch owns live pointer input,
+  inference, constraints and native checkpoints. The
+  [point collector](../../lib/kcl/sketch/pointTool.ts) is an isolated experiment.
 
-## External changes during an interaction
+## Consequences
 
-For this migration, edits from another view and changes to imports or execution
-settings retire the editing owner before executing again. An active sketch or
-dialog can therefore close. The legacy file route can keep a sketch open during
-some of these changes; preserving that behavior in independent views is a
-separate follow-up. Native work must still finish before the retired owner
-releases its model, regardless of whether interaction continuity is added.
+Exiting Sketch keeps the current execution available. External edits, changed
+imports or new execution settings can instead retire the editing session and
+close the active sketch or dialog. Native work drains before model release.
+A dialog that survives a future execution change must keep its own draft,
+resolve picks against the new model and request another pick when the source
+location is ambiguous.
+
+The remaining migration includes independent dialog views for form and code
+input, tool-local sketch workflows, and moving execution and editing duties
+out of KclManager. Replacing the provider affects newly opened Areas. Existing
+Areas retain their original provider until disposal.

@@ -1,3 +1,6 @@
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import { createAreaTools } from '@src/lib/editorTools/tools'
+import { fileTools } from '@src/lib/kcl/registry/fileTools'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -89,8 +92,33 @@ export function modelingTestContext(
     result: resource.runtime.state.peek(),
   })
   const preview = signal(false)
+  const areaId = Symbol('modeling')
+  const catalog = fileTools(() => context.wasm)
   const context: ModelingViewContext = {
     preview,
+    tools: createAreaTools(
+      {
+        tools: signal([
+          ...catalog.tools,
+          ...geometryTools.map((item) => item.tool),
+        ]),
+        refactorings: signal([
+          ...catalog.refactorings,
+          ...geometryTools.map((item) => item.refactoring),
+        ]),
+      },
+      {
+        area: 'kcl.modeling',
+        areaId,
+        previewOnly: preview,
+        editor,
+        selection: computed(() => context.selection.items.value),
+        execution: computed(
+          () => session.resource.value?.selection.model.value
+        ),
+        afterEdit: () => context.render(),
+      }
+    ),
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
     get behaviorError() {
@@ -148,6 +176,7 @@ export function modelingTestContext(
     editor,
     areaState,
     dispose: () => {
+      context.tools.dispose()
       stopContext()
       preferences.dispose()
       context.interactions.dispose()
@@ -164,8 +193,9 @@ export function modelingBehaviorTestContext(context: ModelingViewContext) {
   return {
     editor: context.executor.editor,
     preview: context.preview,
+    tools: context.tools,
     view: {
-      id: Symbol(),
+      id: context.tools.areaId,
       editor: context.executor.editor,
       element: signal<HTMLElement | undefined>(),
       codeView: signal<undefined>(),

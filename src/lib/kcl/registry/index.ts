@@ -1,3 +1,11 @@
+import { createAreaTools } from '@src/lib/editorTools/tools'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import {
+  editorTools,
+  editorRefactorings,
+  toolInputs,
+} from '@src/lib/editorTools/registry/contract'
+import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
 import {
   trackProjectThumbnail,
   type ProjectThumbnailState,
@@ -117,6 +125,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
+    toolInputs,
     correspondence: correspondenceExtension,
     namedViews: namedViewsArea,
     modelExportActions: modelingViewActions,
@@ -135,6 +144,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
+    toolInputs,
     correspondence,
     namedViews,
     modelExportActions,
@@ -398,8 +408,39 @@ export const kclEditorsExtension = factory({
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
+      const selection = createActiveSelection(
+        () => context.interactions.active.value?.selection
+      )
+      const preview = signal(false)
+      const tools = createAreaTools(toolInputs, {
+        previewOnly: preview,
+        area: 'kcl.modeling',
+        areaId: instance.id,
+        editor,
+        selection: selection.items,
+        reveal(selection) {
+          const code = instance.codeView.peek()
+          if (code?.state.doc.eq(editor.state.doc))
+            code.dispatch({ selection, scrollIntoView: true })
+        },
+        afterEdit: requestRender,
+        execution: computed(() => {
+          const scene = session.resource.value
+          const state = viewExecution.state.value
+          if (
+            state.running ||
+            state.stale ||
+            scene?.runtime.executing.value ||
+            scene?.runtime.failed.value
+          )
+            return null
+          return scene?.selection.model.value
+        }),
+      })
+      onDispose(tools.dispose)
       const context: ModelingViewRuntime = {
-        preview: signal(false),
+        preview,
+        tools,
         settings,
         get behavior() {
           return behavior
@@ -407,9 +448,7 @@ export const kclEditorsExtension = factory({
         get behaviorError() {
           return behavior.error
         },
-        selection: createActiveSelection(
-          () => context.interactions.active.value?.selection
-        ),
+        selection,
         interactions: createModelingInteractions(
           () => context,
           modelingInput.modelingInteractionViewsFacet
@@ -463,6 +502,7 @@ export const kclEditorsExtension = factory({
           editor,
           view: instance,
           preview: context.preview,
+          tools,
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),
@@ -605,6 +645,11 @@ export const kclEditorsExtension = factory({
     return {
       dispose: handoffs.dispose,
       items: [
+        ...fileToolContributions(getWasm),
+        ...geometryTools.map(({ tool, refactoring }) => [
+          contribute(editorTools, () => tool),
+          contribute(editorRefactorings, () => refactoring),
+        ]),
         provide(modelingViewContextsService, contexts),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(

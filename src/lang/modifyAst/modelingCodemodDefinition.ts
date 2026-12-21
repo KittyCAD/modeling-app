@@ -1,12 +1,30 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type RustContext from '@src/lib/rustContext'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
+import { isArray } from '@src/lib/utils'
 import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
-import type { PathToNode, Program } from '@src/lang/wasm'
+import type {
+  ArtifactGraph,
+  VariableMap,
+  PathToNode,
+  Program,
+} from '@src/lang/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+/** Facts from one execution and the engine queries needed for annotation placement. */
+export interface CodemodModel {
+  readonly code: string
+  readonly artifactGraph: ArtifactGraph
+  readonly variables: VariableMap
+  readonly fileSettings: KclSettingsAnnotation
+  readonly engineCommandManager: ConnectionManager
+  readonly rustContext: RustContext
+}
+
 type ModelingCodemodRunContext<CommandArgs> = {
   args: CommandArgs
   ast: Node<Program>
-  kclManager: KclManager
+  model: CodemodModel
   wasmInstance: ModuleType
 }
 
@@ -62,4 +80,22 @@ export function prepareModelingCodemodAst<Args>({
     !experimentalFeaturesAllowed
     ? setExperimentalFeatures(source.code, { type: 'Allow' }, wasmInstance)
     : source.ast
+}
+
+export const normalizeFocusPath = <CommandArgs>(
+  codemod: ModelingCodemod<CommandArgs>,
+  result: ModelingCodemodSuccess,
+  commandArgs: CommandArgs
+): PathToNode[] | undefined => {
+  if (codemod.focusPath === false) {
+    return undefined
+  }
+
+  if (typeof codemod.focusPath === 'function') {
+    return codemod.focusPath(result, commandArgs)
+  }
+
+  return isArray(result.pathToNode[0]?.[0])
+    ? (result.pathToNode as PathToNode[])
+    : [result.pathToNode as PathToNode]
 }

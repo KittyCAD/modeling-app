@@ -1,4 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import { type Artifact, assertParse } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
@@ -947,6 +948,20 @@ describe('stdlib command arg derivation', () => {
 })
 
 describe('modeling command stdlib drift', () => {
+  it('gives every shared edit one Area tool and a distinct refactoring', () => {
+    expect(geometryTools.map(({ name }) => name).sort()).toEqual(
+      Object.keys(modelingCommandCodemods).sort()
+    )
+    expect(new Set(geometryTools.map(({ tool }) => tool.id)).size).toBe(
+      geometryTools.length
+    )
+    expect(
+      new Set(geometryTools.map(({ refactoring }) => refactoring.id)).size
+    ).toBe(geometryTools.length)
+    for (const { tool, refactoring } of geometryTools)
+      expect(tool.refactoring).toBe(refactoring.id)
+  })
+
   it('covers every shared modeling codemod', () => {
     expect(Object.keys(modelingCommandStdLibDriftConfig).sort()).toEqual(
       Object.keys(modelingCommandCodemods).sort()
