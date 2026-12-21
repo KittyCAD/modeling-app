@@ -70,6 +70,11 @@ export function PartsStep({
   const { entries, chooseProjectPart, project, busy, isStep, error } =
     usePartPicker({
       binding,
+      onReadError(entry) {
+        if (!candidate || account.draft.peek() !== draft) return
+        account.clearCandidate(draft, 'rejected')
+        setRequest({ entry, draft: account.draft.peek() })
+      },
       select(part) {
         const issue = account.chooseCandidate(draft, part, binding?.opening)
         if (issue) {
@@ -155,7 +160,7 @@ export function PartsStep({
   function clearSelection(focus: 'picker' | 'next' = 'picker') {
     if (!canEdit()) return
     setAdding(false)
-    if (candidate) account.clearCandidate(draft)
+    if (candidate) account.clearCandidate(draft, 'canceled')
     setRequest(undefined)
     setProblem('')
     if (focus === 'next' && parts.length) nextButton.current?.focus()

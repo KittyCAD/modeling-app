@@ -452,9 +452,13 @@ export function draftActions(
         candidate: { ...selected[0], specs: emptySpecs },
       })
     },
-    clearCandidate(draft: FactoryDraft) {
+    clearCandidate(draft: FactoryDraft, reason: 'canceled' | 'rejected') {
       update(draft, {
-        opening: draft.parts?.length ? draft.opening : undefined,
+        // An unbound pane needs the same project to show the error and retry.
+        opening:
+          reason === 'rejected' || draft.parts?.length
+            ? draft.opening
+            : undefined,
         candidate: undefined,
       })
     },

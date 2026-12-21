@@ -42,6 +42,7 @@ interface PickerProps {
   binding?: Binding
   revision?: boolean
   select: (part: Part) => void
+  onReadError?: (entry: string) => void
 }
 
 function projectFiles(root: string, files: readonly FileEntry[]) {
@@ -75,6 +76,7 @@ export function usePartPicker({
   binding,
   revision = false,
   select,
+  onReadError,
 }: PickerProps) {
   useSignals()
   const app = useApp()
@@ -254,8 +256,11 @@ export function usePartPicker({
         'Could not read the part. Check your files and reopen the project.'
     } finally {
       signal.removeEventListener('abort', release)
-      if (!signal.aborted && error) setStatus({ scope, error })
       release()
+      if (!signal.aborted && error) {
+        setStatus({ scope, error })
+        onReadError?.(entry)
+      }
     }
   }
 

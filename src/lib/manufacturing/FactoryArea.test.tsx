@@ -1117,6 +1117,49 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   )
 })
 
+it.each([false, true])(
+  'clears an unadded model when its replacement is rejected (existing part: %s)',
+  async (hasPart) => {
+    const files = ['pin.kcl', 'main.kcl', 'pair.kcl']
+    const projects = testProjects()
+    const account = await projectQuote(projects)
+    if (hasPart)
+      seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+    mockCloudQuote(() => assemblyResponse(files))
+    const project = within(
+      render(openAssembly(projects, { files })('main.kcl')).container
+    )
+    const other = within(render(<GlobalFactoryArea />).container)
+    if (hasPart) {
+      fireEvent.click(await project.findByRole('button', { name: 'Add part' }))
+    }
+    await chooseModel('main.kcl', project)
+    expect(await other.findByLabelText('Material')).toBeEnabled()
+
+    checkBodies.mockImplementationOnce(
+      async (_, __, parts) => new MultipleSolidsError(parts[0])
+    )
+    await chooseModel('pair.kcl', other)
+    expect(await other.findByRole('alert')).toHaveTextContent(
+      'pair.kcl contains multiple solid bodies'
+    )
+    expect(other.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+      ''
+    )
+    expect(screen.queryAllByLabelText('Material')).toHaveLength(0)
+    expect(other.queryByRole('button', { name: 'Add part' })).toBeNull()
+    if (hasPart) {
+      expect(
+        other.getByRole('button', { name: 'Edit pin.kcl' }).closest('li')
+      ).toHaveTextContent('Qty 3')
+    }
+
+    await chooseModel('main.kcl', other)
+    expect(await project.findByLabelText('Material')).toBeEnabled()
+    expect(other.queryByRole('alert')).toBeNull()
+  }
+)
+
 it('rejects a multi-solid model before showing specs and lets a corrected save be picked', async () => {
   const projects = testProjects()
   const visible = signal(false)
