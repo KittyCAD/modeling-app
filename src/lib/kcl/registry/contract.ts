@@ -48,6 +48,7 @@ export type ModelingSceneAccess = Pick<
   KclSceneResource,
   'element' | 'presentation' | 'captureScreenshot' | 'commands' | 'isConnected'
 > & {
+  readonly localHost?: { readonly meshPass?: ReadonlySignal<number | null> }
   runtime: ModelingRuntimeState
   selection: Pick<
     KclSceneResource['selection'],

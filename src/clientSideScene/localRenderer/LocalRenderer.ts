@@ -1418,6 +1418,7 @@ export class LocalRenderer {
     }
 
     this.disposed = true
+    if (this.host.meshPass) this.host.meshPass.value = null
     this.lifetime.abort()
     this.frameListeners.clear()
     for (const dispose of this.disposers.splice(0)) {
@@ -2498,6 +2499,7 @@ export class LocalRenderer {
     if (this.disposed || (!field && !this.appliedImplicitField)) return
     const entering = field !== null && this.appliedImplicitField === null
     this.appliedImplicitField = field
+    if (this.host.meshPass) this.host.meshPass.value = null
     if (
       field?.kind === 'pending' &&
       (this.selectionGlbToken || (this.sectionControl && this.implicitModel))

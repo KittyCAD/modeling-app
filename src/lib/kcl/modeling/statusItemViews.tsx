@@ -136,6 +136,23 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
         <span className="truncate">{error.message}</span>
       </span>
     )
+  const pass = scene?.localHost?.meshPass?.value
+  if (pass != null) {
+    return (
+      <StatusBarTextItem
+        id="implicit-meshing"
+        data-testid="implicit-meshing-status"
+        element="text"
+        icon="loading"
+        label={`Meshing · ${pass}`}
+        className="tabular-nums whitespace-nowrap"
+        toolTip={{
+          children: `Building the ${pass}-cell preview. Resolution varies by part.`,
+        }}
+        tooltipPosition="top-right"
+      />
+    )
+  }
   const item = engineExecutionStatusItem(
     scene && {
       isExecuting: scene.runtime.executing,

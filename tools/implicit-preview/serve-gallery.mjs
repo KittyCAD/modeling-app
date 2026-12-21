@@ -23,7 +23,6 @@ const server = await createServer({
     {
       name: 'local-demo',
       enforce: 'pre',
-      // File navigation drops the developer query flag. Keep section controls on this origin.
       transform(code, id) {
         // This demo has a geometry server only. Use the browser's directory
         // library for both the seeded gallery and projects created from Home.
@@ -55,39 +54,31 @@ const server = await createServer({
           return code
             .replace(
               "import { meshFromPackedFieldScene } from '@src/clientSideScene/localRenderer/implicit/field'",
-              "import { buildMesh } from '/tools/implicit-preview/mesh-comparison-browser.js'"
+              "import { buildMesh, warmMeshWorkers } from '/tools/implicit-preview/mesh-comparison-browser.js'\nimport { meshDetailPlan } from '/tools/implicit-preview/mesh-detail.js'"
+            )
+            .replace(
+              '    this.appliedImplicitField = field',
+              "    this.appliedImplicitField = field\n    if (field?.kind === 'pending') warmMeshWorkers()"
             )
             .replace(
               "new URLSearchParams(window.location.search).get('implicitSection') === '1'",
               'false'
             )
             .replace(
-              '    const model = this.implicitModel\n    if (!model) return\n    const { token, firstDraw } = model',
-              '    const model = this.implicitModel\n    if (model) { model.selectionSettled.resolve(); return }\n    if (!model) return\n    const { token, firstDraw } = model'
-            )
-            .replace(
               /    const root = meshFromPackedFieldScene\([\s\S]*?\n    this\.requestImplicitSelection\(\)/,
               `    const isCurrent = () => !this.disposed && this.gpu === gpu && this.appliedImplicitField === field
+    const cancel = new AbortController()
+    const signal = AbortSignal.any([this.lifetime.signal, cancel.signal])
+    const unsubscribe = this.host.implicitField?.subscribe(current => {
+      if (current !== field) cancel.abort()
+    })
     const packed = field.field
     delete this.container.dataset.implicitMeshDetail
     delete this.container.dataset.implicitMeshFrames
-    this.showImplicitNotice('Building mesh preview…')
-    const hasTubes = packed.bodies.some(body => (body.prototype ?? body).wallThickness)
-    const transparent = new Set(packed.bodies.filter(body => body.material?.opacity < 1).map(body => body.prototype ?? body))
-    const isWheel = new URLSearchParams(location.search).get('file')?.startsWith('01 Wheel/')
-    // A coarse grid can miss an annulus completely. Keep the pitch
-    // smaller than the wall even on the first pass, only for thin sweeps.
-    const detailFor = (detail) => (source) => {
-      const {low, high, wallThickness} = source
-      const span = Math.max(...high.map((v,i) => v - low[i]))
-      if (hasTubes && wallThickness) {
-        const samples = detail === 32 ? 1.15 : detail === 64 ? 1.5 : 2
-        return Math.min(256, Math.max(Math.min(64, detail), Math.ceil(samples * span / wallThickness)))
-      }
-      if (hasTubes && transparent.has(source)) return Math.min(detail, 128)
-      return detail === 32 || span > 200 ? detail : 64
-    }
-    void buildMesh(gpu.device, packed, 'gpu', 32, false, { isCurrent, detailFor: detailFor(32) }).then(async ({model: root}) => {
+    const meshPass = this.host.meshPass
+    if (meshPass) meshPass.value = 32
+    const {passes, detailFor} = meshDetailPlan(packed)
+    void buildMesh(gpu.device, packed, 'gpu', 32, false, { isCurrent, signal, parallel: true, detailFor: detailFor(32) }).then(async ({model: root}) => {
       if (!isCurrent()) {
         disposeObject3D(root)
         return
@@ -125,9 +116,10 @@ const server = await createServer({
       }
       try {
         if (!(await waitForFrame(32))) return
-        for (const detail of isWheel || hasTubes ? [64, 256] : [64]) {
-          const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', 64, false, {
-            isCurrent: isCurrentModel, smooth: true,
+        for (const detail of passes) {
+          if (meshPass) meshPass.value = detail
+          const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', detail, false, {
+            isCurrent: isCurrentModel, signal, parallel: true, smooth: true,
             detailFor: detailFor(detail),
           })
           if (!isCurrentModel()) {
@@ -153,23 +145,10 @@ const server = await createServer({
       this.implicitNotice?.remove()
       this.showImplicitNotice('Mesh preview could not be built')
       console.error(error)
+    }).finally(() => {
+      unsubscribe?.()
+      if (meshPass && isCurrent()) meshPass.value = null
     })`
-            )
-            .replace(
-              /await this\.resetCamera\(\);?\s*\}\s*finally\s*\{/,
-              `const shot = initial && this.implicitModel && location.pathname.includes('Implicit%20CAD%20Demo') && ({
-          '04-gear-rack.kcl': [0,6,-2.5, 16,60,151],
-          '09-chamfer-start.kcl': [36,21,17, 29,29,6],
-          '10-chamfer-boss.kcl': [36,21,17, 10,31,10],
-          '12-cone-cylinder.kcl': [0,2,14, 17,-33,18],
-          '13-stopped-fillet.kcl': [0,0,5, 14,30,26],
-          '14-three-edge-corner.kcl': [0,0,10, 32,38,32],
-        })[new URLSearchParams(location.search).get('file')?.split('/').pop()]
-        if (shot) {
-          const [x,y,z,dx,dy,dz] = shot
-          await controls.lookAt({center:{x,y,z},vantage:{x:x+dx,y:y+dy,z:z+dz},up:{x:0,y:0,z:1}})
-        } else await this.resetCamera()
-      } finally {`
             )
         }
       },
@@ -196,7 +175,7 @@ const server = await createServer({
           for(const p of parts)parent=await parent.getDirectoryHandle(p,{create:true})
           await create(parent,base,text)
         }
-        location.replace('/local/'+encodeURIComponent('/documents/'+name)+'?implicitSection=1')
+        location.replace('/local/'+encodeURIComponent('/documents/'+name))
       }catch(e){document.body.textContent=e.message}
       </script>`)
         })

@@ -279,6 +279,34 @@ it('keeps displayed selection and analysis available when the model is out of da
   }
 })
 
+it('shows the active mesh pass in the footer until presentation finishes', async () => {
+  const view = modelingTestContext()
+  const meshPass = signal<number | null>(null)
+  Object.assign(view.resource, { localHost: { meshPass } })
+  try {
+    render(<KclScene context={view.context} />)
+    const footer = within(
+      await screen.findByRole('contentinfo', { name: 'Modeling view status' })
+    )
+    await footer.findByTestId('engine-executing-status')
+    for (const pass of [32, 64, 256]) {
+      await act(async () => {
+        meshPass.value = pass
+      })
+      const status = footer.getByTestId('implicit-meshing-status')
+      expect(status).toHaveTextContent(`Meshing · ${pass}`)
+      expect(within(status).getByLabelText('loading')).toBeVisible()
+    }
+    await act(async () => {
+      meshPass.value = null
+    })
+    expect(footer.queryByTestId('implicit-meshing-status')).toBeNull()
+    expect(footer.getByTestId('engine-executing-status')).toBeVisible()
+  } finally {
+    view.dispose()
+  }
+})
+
 it('shows the engine spinner only during native execution', async () => {
   const view = modelingTestContext()
   try {

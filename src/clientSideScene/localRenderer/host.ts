@@ -28,6 +28,8 @@ export interface LocalRendererHost {
   /** Published together with the artifact graph, after execution finishes. */
   readonly sceneGeneration: ReadonlySignal<number | null>
   /** Null uses the ordinary native presentation. A ready null field is empty. */
+  /** Active progressive mesh pass, cleared after the frame is presented. */
+  readonly meshPass?: Signal<number | null>
   readonly implicitField?: ReadonlySignal<ImplicitFieldView | null>
   readonly loadImplicitSelection?: (
     token: string
