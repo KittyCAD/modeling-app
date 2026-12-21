@@ -58,7 +58,7 @@ module.exports = {
         ...themeColors,
       },
       backgroundColor: surfaces,
-      textColor: foregrounds,
+      textColor: { ...foregrounds, link: 'var(--link-text)' },
       borderColor: { bg: surfaces },
       fontFamily: {
         sans: `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',

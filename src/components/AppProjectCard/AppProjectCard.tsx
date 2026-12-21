@@ -285,7 +285,7 @@ function AppProjectCard({
       )}
       {hasCloudConflict && (
         <span
-          className="rounded bg-warn-20 px-1.5 py-0.5 text-[10px] font-medium text-warn-90 dark:bg-warn-80 dark:text-warn-10"
+          className="status-iris rounded px-1.5 py-0.5 text-[10px] font-medium"
           data-testid="cloud-conflict-badge"
         >
           Cloud conflict
@@ -293,7 +293,7 @@ function AppProjectCard({
       )}
       {hasCloudSyncFailure && (
         <span
-          className="rounded bg-destroy-10 px-1.5 py-0.5 text-[10px] font-medium text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10"
+          className="status-rose rounded px-1.5 py-0.5 text-[10px] font-medium"
           data-testid="cloud-sync-blocked-badge"
         >
           Cloud sync blocked
@@ -316,7 +316,7 @@ function AppProjectCard({
       )}
       {hasDuplicateProjectId && (
         <span
-          className="pointer-events-auto rounded bg-warn-20 px-1.5 py-0.5 text-[10px] font-medium text-warn-90 dark:bg-warn-80 dark:text-warn-10"
+          className="pointer-events-auto status-iris rounded px-1.5 py-0.5 text-[10px] font-medium"
           data-testid="project-duplicate-id-badge"
         >
           Shared history

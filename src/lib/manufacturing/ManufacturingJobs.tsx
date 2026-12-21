@@ -290,7 +290,7 @@ function JobDetail({
   return (
     <div className={styles.stack}>
       <button
-        className="m-0 inline-flex items-center gap-1 self-start border-0 bg-transparent p-0 text-sm text-primary hover:underline"
+        className="m-0 inline-flex items-center gap-1 self-start border-0 bg-transparent p-0 text-sm text-link hover:underline"
         type="button"
         onClick={back}
       >

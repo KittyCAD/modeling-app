@@ -864,10 +864,10 @@ export const ZookeeperConversationInput = (
         onDrop={handleDrop}
       >
         {isDraggingOver && (
-          <div className="absolute inset-0 bg-chat/10 flex items-center justify-center pointer-events-none z-10 rounded">
-            <span className="text-sm text-chat font-medium">
-              Drop files to attach
-            </span>
+          <div
+            className={`${styles.dropTarget} absolute inset-0 bg-chat/10 text-chat flex items-center justify-center pointer-events-none z-10 rounded`}
+          >
+            <span className="text-sm font-medium">Drop files to attach</span>
           </div>
         )}
         <input

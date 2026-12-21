@@ -187,10 +187,14 @@
 :global(.dark) .status[data-status="paid"] {
   @apply text-succeed-20;
 }
-.status:is([data-status="open"], [data-status="pending"]) {
+.status[data-status="open"] {
+  background-color: var(--status-slate-bg);
+  color: var(--status-slate);
+}
+.status[data-status="pending"] {
   @apply bg-warn-30/15 text-amber-800;
 }
-:global(.dark) .status:is([data-status="open"], [data-status="pending"]) {
+:global(.dark) .status[data-status="pending"] {
   @apply text-warn-20;
 }
 .status:is([data-status="uncollectible"], [data-status="failed"]) {

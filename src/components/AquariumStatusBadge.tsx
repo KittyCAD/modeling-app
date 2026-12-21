@@ -11,27 +11,23 @@ const aquariumStatusBadges = {
   draft: undefined,
   pending_review: {
     label: 'Pending Review',
-    className:
-      'bg-river-20 text-chalkboard-100 ring-river-60/40 dark:bg-river-80 dark:text-chalkboard-10 dark:ring-river-30/40',
+    className: 'status-blue',
     testId: 'pending-review-badge',
   },
   published: {
     label: 'Published',
-    className:
-      'bg-succeed-20 text-chalkboard-100 ring-succeed-60/40 dark:bg-succeed-80 dark:text-chalkboard-10 dark:ring-succeed-30/40',
+    className: 'status-mint',
     testId: 'published-badge',
   },
   rejected: {
     label: 'Rejected',
-    className:
-      'bg-destroy-20 text-chalkboard-100 ring-destroy-60/40 dark:bg-destroy-80 dark:text-chalkboard-10 dark:ring-destroy-30/40',
+    className: 'status-rose',
     testId: 'rejected-badge',
   },
   deleted: undefined,
   changes_requested: {
     label: 'Changes requested',
-    className:
-      'bg-warn-20 text-chalkboard-100 ring-warn-60/40 dark:bg-warn-80 dark:text-chalkboard-10 dark:ring-warn-30/40',
+    className: 'status-iris',
     testId: 'changes-requested-badge',
   },
 } satisfies Record<
@@ -64,7 +60,7 @@ export function AquariumStatusBadge({
     return null
   }
 
-  const badgeClassName = `${className ?? ''} ${badge.className}`
+  const badgeClassName = `${className ?? ''} ${badge.className} ring-[color-mix(in_srgb,currentColor_21%,transparent)]`
 
   return (
     <span className={badgeClassName} data-testid={dataTestId ?? badge.testId}>
