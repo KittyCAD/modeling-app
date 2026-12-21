@@ -145,7 +145,6 @@ use std::future::Future;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use kcl_api::ObjectId;
 
 use super::block::BlockLanguage;
 use super::block::BlockScope;
@@ -161,8 +160,8 @@ use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
 use crate::execution::KclVersion;
 use crate::execution::Metadata;
-use crate::execution::SketchSurface;
 use crate::execution::cad_op::Operation;
+use crate::execution::exec_ast::PreparedSketch;
 use crate::execution::exec_ast::Property;
 use crate::execution::fn_call::Arg;
 use crate::execution::fn_call::Args;
@@ -618,8 +617,7 @@ struct SketchArgsState {
 #[derive(Debug)]
 struct SketchBodyState {
     node: Arc<Node<CallExpressionKw>>,
-    sketch_id: ObjectId,
-    sketch_surface: SketchSurface,
+    sketch: PreparedSketch,
     sketch_block_artifact_id: ArtifactId,
     saved_sketch_block: Option<SketchBlockState>,
     saved_sketch_mode: bool,
@@ -2613,14 +2611,14 @@ pub(crate) async fn execute_sketch(
     let origin = &value.origin;
     check_sketch_nesting(exec_state, args.source_range)?;
     validate_sketch_bindings(origin, exec_state)?;
-    let surface = match origin.prepare_sketch_surface(&args, exec_state).await {
-        Ok(surface) => surface,
+    let sketch = match origin.prepare_sketch_surface(&args, exec_state).await {
+        Ok(sketch) => sketch,
         Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(cf),
         Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
     };
 
     let direct = origin.sketch_block().is_some() && origin.as_source_range() == args.source_range;
-    let finish = prepare_sketch_body(origin.clone(), surface, direct, exec_state)?;
+    let finish = prepare_sketch_body(origin.clone(), sketch, direct, exec_state)?;
     run_captured_block(*value, &SKETCH_LANGUAGE, finish, exec_state, &args.ctx).await
 }
 
@@ -2695,12 +2693,12 @@ async fn start_sketch_block(
     check_sketch_nesting(exec_state, node.as_source_range())?;
 
     if exec_state.sketch_mode() {
-        let surface = match node.arguments_from_cache(exec_state) {
-            Ok(x) => x,
+        let sketch = match node.arguments_from_cache(exec_state) {
+            Ok(sketch) => sketch,
             Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
             Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
         };
-        return start_direct_sketch_body(node, surface, konts, exec_state, ctx).await;
+        return start_direct_sketch_body(node, sketch, konts, exec_state, ctx).await;
     }
 
     // Evaluate arguments (engine execution creates planes/faces here).
@@ -2771,39 +2769,39 @@ async fn sketch_args_finish(
     );
     args.labeled = labeled;
     node.check_for_unexpected_arguments(&args, exec_state)?;
-    let surface = match node.prepare_sketch_surface(&args, exec_state).await {
-        Ok(x) => x,
+    let sketch = match node.prepare_sketch_surface(&args, exec_state).await {
+        Ok(sketch) => sketch,
         Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
         Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
     };
-    start_direct_sketch_body(node, surface, konts, exec_state, ctx).await
+    start_direct_sketch_body(node, sketch, konts, exec_state, ctx).await
 }
 
 /// Legacy sketches and sketch-mode edits run on the caller's machine so a
 /// KCL 3 return can still reach the enclosing function.
 async fn start_direct_sketch_body(
     node: Arc<Node<CallExpressionKw>>,
-    surface: (ObjectId, SketchSurface),
+    sketch: PreparedSketch,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
     let parent = exec_state.mut_stack().snapshot()?;
-    konts.push(prepare_sketch_body(node.clone(), surface, true, exec_state)?);
+    konts.push(prepare_sketch_body(node.clone(), sketch, true, exec_state)?);
     start_scoped_block(&node, parent, &SKETCH_LANGUAGE, konts, exec_state, ctx).await
 }
 
 fn prepare_sketch_body(
     node: Arc<Node<CallExpressionKw>>,
-    (sketch_id, sketch_surface): (ObjectId, SketchSurface),
+    sketch: PreparedSketch,
     direct: bool,
     exec_state: &mut ExecState,
 ) -> Result<Kont, KclError> {
-    let sketch_block_artifact_id = node.scene_setup(direct, sketch_id, &sketch_surface, exec_state)?;
+    let sketch_block_artifact_id = node.scene_setup(direct, &sketch, exec_state)?;
 
     // Track that we're executing a sketch block.
     let initial_sketch_block_state = SketchBlockState {
-        sketch_id: Some(sketch_id),
+        sketch_id: Some(sketch.id),
         ..Default::default()
     };
     let saved_sketch_block = exec_state.mod_local.sketch_block.replace(initial_sketch_block_state);
@@ -2813,8 +2811,7 @@ fn prepare_sketch_body(
 
     Ok(Kont::SketchBody(Box::new(SketchBodyState {
         node,
-        sketch_id,
-        sketch_surface,
+        sketch,
         sketch_block_artifact_id,
         saved_sketch_block,
         saved_sketch_mode,
@@ -2845,8 +2842,7 @@ async fn sketch_body_finish(
 
     let return_value = node
         .finalize_sketch_block(
-            state.sketch_id,
-            &state.sketch_surface,
+            &state.sketch,
             state.sketch_block_artifact_id,
             variables,
             sketch_block_state,
