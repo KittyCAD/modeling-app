@@ -31,6 +31,7 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 import {
   homeComposerPrompts,
   createComposerSessions,
@@ -53,6 +54,7 @@ const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
 const history = { hasMore: signal(true), loading: signal(false) }
 const active = signal(arrangement(home))
+const tabs = signal<WorkspaceTab[]>([])
 const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
@@ -72,8 +74,9 @@ vi.mock('@src/lib/boot', () => ({
         if (service === workspaceTabsService)
           return {
             selection,
-            items: signal([]),
+            items: tabs,
             activeId: signal(undefined),
+            requestArea: vi.fn(),
           }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
@@ -95,6 +98,7 @@ beforeEach(() => {
   sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
+  tabs.value = []
 })
 afterEach(cleanup)
 
@@ -368,6 +372,114 @@ function ProjectHeader() {
   return <NewChatButton onClick={newChat} />
 }
 
+function gearChat(cloud = false, readWriteAccess = true) {
+  const path = '/Gear'
+  const project = {
+    metadata: { title: 'Gear', readWriteAccess },
+    contents: { path },
+    storage: cloud ? { projectId: 'gear-id' } : undefined,
+  }
+  const queue = signal([{ preparationFailed: true }])
+  const hasPendingWork = signal(false)
+  const chat = {
+    opening: { project: signal(project) },
+    controller: signal(
+      readWriteAccess ? { projectPath: path, queue, hasPendingWork } : undefined
+    ),
+  } as unknown as ContextType<typeof ProjectZookeeperContext>
+  return { path, chat, queue, hasPendingWork }
+}
+
+it('offers a saved new-project prompt from a view-only project without a controller', () => {
+  const { chat } = gearChat(true, false)
+  drafts.value.get(firstPromptKey()).setText('A separate Home idea')
+  render(
+    <ProjectZookeeperContext.Provider value={chat}>
+      <RecentChats />
+    </ProjectZookeeperContext.Provider>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+  expect(
+    screen.getByRole('menuitem', { name: 'In Gear View-only project' })
+  ).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Resumes draft in Design',
+    })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    '/home?workspace=design',
+    expect.anything()
+  )
+})
+
+it('offers a separate Design draft and reuses its tab when one is open', async () => {
+  const { chat, path, queue } = gearChat()
+  const draft = drafts.value.get(firstPromptKey(path))
+  draft.setText('Keep the pitch')
+  render(
+    <ProjectZookeeperContext.Provider value={chat}>
+      <RecentChats />
+    </ProjectZookeeperContext.Provider>
+  )
+  const button = screen.getByRole('button', { name: 'New chat' })
+  fireEvent.click(button)
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  expect(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Opens a new Design tab',
+    })
+  ).toBeVisible()
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  await waitFor(() => expect(button).toHaveFocus())
+  expect(navigate).not.toHaveBeenCalled()
+  expect(sessions.draftRequest.peek()).toBeUndefined()
+
+  const href = '/home?workspace=design'
+  queue.value = []
+  fireEvent.click(button)
+  fireEvent.click(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Opens a new Design tab',
+    })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    href,
+    expect.objectContaining({
+      state: expect.objectContaining({ designDraft: true }),
+    })
+  )
+  act(() => {
+    tabs.value = [
+      {
+        id: 'draft',
+        scope: 'global',
+        label: 'Design',
+        href,
+        query: signal(''),
+        designDraft: true,
+      },
+    ]
+  })
+  fireEvent.click(button)
+  fireEvent.click(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Resumes draft in Design',
+    })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    href,
+    expect.objectContaining({
+      state: expect.objectContaining({
+        workspaceTabId: 'draft',
+        designDraft: true,
+      }),
+    })
+  )
+  expect(draft.text()).toBe('Keep the pitch')
+})
+
 it.each([
   { kind: 'local', preview: false, header: false },
   { kind: 'cloud', preview: false, header: false },
@@ -381,18 +493,7 @@ it.each([
       rows.value = []
       history.hasMore.value = false
     }
-    const path = '/Gear'
-    const project = {
-      metadata: { title: 'Gear' },
-      contents: { path },
-      storage: kind === 'cloud' ? { projectId: 'gear-id' } : undefined,
-    }
-    const queue = signal([{ preparationFailed: true }])
-    const hasPendingWork = signal(false)
-    const chat = {
-      opening: { project: signal(project) },
-      controller: signal({ projectPath: path, queue, hasPendingWork }),
-    } as unknown as ContextType<typeof ProjectZookeeperContext>
+    const { chat, path, queue, hasPendingWork } = gearChat(kind === 'cloud')
     const root: Layout = {
       kind: 'split',
       id: 'project',
@@ -427,17 +528,23 @@ it.each([
       </ProjectZookeeperContext.Provider>
     )
     const view = render(workspace(true))
-    const button = screen.getByRole('button', {
-      name: 'Resume draft in Gear',
-    })
-    fireEvent.click(button)
+    const button = screen.getByRole('button', { name: 'New chat' })
+    const resumeDraft = () => {
+      fireEvent.click(button)
+      fireEvent.click(
+        screen.getByRole('menuitem', {
+          name: 'Resume draft in Gear Current project',
+        })
+      )
+    }
+    resumeDraft()
     expect(sessions.selection.peek()).toBeUndefined()
     hasPendingWork.value = true
     queue.value = []
-    fireEvent.click(button)
+    resumeDraft()
     expect(sessions.selection.peek()).toBeUndefined()
     hasPendingWork.value = false
-    fireEvent.click(button)
+    resumeDraft()
     const request = sessions.selection.peek()
     expect(request).toEqual({
       project: kind === 'cloud' ? { kind, id: 'gear-id' } : { kind, path },
@@ -450,10 +557,13 @@ it.each([
     const fresh = screen.getByLabelText('Ask Zookeeper')
     await waitFor(() => expect(fresh).toHaveFocus())
     expect(fresh).toHaveValue('Keep the pitch')
-    fireEvent.click(button)
+    resumeDraft()
     expect(sessions.selection.peek()).toBe(request)
     act(() => draft.setText(''))
-    expect(button).toHaveAccessibleName('New chat in Gear')
+    fireEvent.click(button)
+    expect(
+      screen.getByRole('menuitem', { name: 'In Gear Current project' })
+    ).toBeVisible()
     expect(navigate).not.toHaveBeenCalled()
     expect(active.value.get()).toEqual(root)
   }

@@ -523,11 +523,9 @@ test(
     await prompt.fill('Unsent reply')
     await page
       .getByRole('region', { name: 'Zookeeper', exact: true })
-      .getByRole('button', {
-        name: `New chat in ${project.title}`,
-        exact: true,
-      })
+      .getByRole('button', { name: 'New chat', exact: true })
       .click()
+    await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
     await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
     await expect(page).toHaveURL(url)

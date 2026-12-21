@@ -29,6 +29,7 @@ export type WorkspaceTab =
       readonly id: string
       readonly href: string
       readonly scope: 'global'
+      readonly designDraft?: boolean
       readonly label: string
       readonly query: Signal<string>
       readonly preferred?: never
@@ -50,7 +51,15 @@ export function isHomePreview(tab: WorkspaceTab) {
   )
 }
 
-function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
+export function isDesignDraft(tab: WorkspaceTab) {
+  return tab.scope === 'global' && tab.designDraft === true
+}
+
+function homeTab(
+  id: string,
+  href: string,
+  label = 'Home'
+): Extract<WorkspaceTab, { scope: 'global' }> {
   return { id, href, label, scope: 'global', query: signal('') }
 }
 export function recentProjectHref(
@@ -115,7 +124,8 @@ export function workspaceHistory(
 
 export function historyForTab(tab: WorkspaceTab) {
   const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
-  return workspaceHistory(tab.id, workspace, tab.preferred)
+  const history = workspaceHistory(tab.id, workspace, tab.preferred)
+  return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true }
 
@@ -410,7 +420,8 @@ export function createWorkspaceTabs(
       href: string,
       requestedId?: string,
       locationKey?: string,
-      label = 'Home'
+      label = 'Home',
+      designDraft = false
     ) {
       const current = items.peek()
       const entry = locationKey ? homeEntries.get(locationKey) : undefined
@@ -418,7 +429,11 @@ export function createWorkspaceTabs(
         requestedId === 'home' || requestedId?.startsWith('home:')
           ? requestedId
           : undefined
+      // A Back entry or a second click may still request a different id for
+      // the single unassigned prompt. Keep its Design tab if it is open.
+      const draft = designDraft ? current.find(isDesignDraft) : undefined
       const candidate =
+        draft?.id ??
         entry ??
         requested ??
         current.find(
@@ -437,8 +452,8 @@ export function createWorkspaceTabs(
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
       const destination =
         previous?.scope === 'global'
-          ? { ...previous, href, label }
-          : homeTab(id, href, label)
+          ? { ...previous, href, label, designDraft }
+          : { ...homeTab(id, href, label), designDraft }
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)

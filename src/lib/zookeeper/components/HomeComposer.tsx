@@ -75,10 +75,16 @@ function HomeComposerContent() {
   }, [launcher, reducedMotion, skipIntro])
   const navigation = useRecentChatNavigation()
   const sessions = app.registry.optional(homeComposerPrompts)
-  useLayoutEffect(
-    () => sessions?.attachHome(firstPromptKey(), discardDictation),
-    [sessions]
-  )
+  useLayoutEffect(() => {
+    if (!sessions) return
+    const leave = sessions.attachHome(firstPromptKey(), discardDictation)
+    // The previous tab releases its blank draft when its composer unmounts.
+    if (navigation.inDesignDraft) {
+      sessions.startHomeChat()
+      sessions.startDraft()
+    }
+    return leave
+  }, [sessions, navigation.inDesignDraft])
   const layout = app.registry
     .optional(workspaceTabsService)
     ?.selection.value?.arrangement.get()

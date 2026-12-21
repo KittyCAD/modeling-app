@@ -17,11 +17,12 @@
   color: var(--chat-accent);
 }
 
-@container workspaceArea (width < 26rem) {
-  .header .project,
-  .list .project {
-    display: none;
-  }
+.destination {
+  @apply m-0 flex items-center gap-2.5 border-none bg-transparent p-2 text-left text-sm font-medium hover:bg-3/60;
+}
+
+.caret {
+  --button-icon: 0.75rem;
 }
 
 @container workspaceArea (width < 21rem) {

@@ -534,11 +534,12 @@ test(
     await expect(
       chats.getByRole('heading', { name: 'No recent chats' })
     ).toBeVisible()
-    const newChat = chats.getByRole('button', {
-      name: 'New chat in Cloud memory model',
-      exact: true,
+    const newChat = chats.getByRole('button', { name: 'New chat', exact: true })
+    const current = page.getByRole('menuitem', {
+      name: /^In Cloud memory model/,
     })
     await newChat.click()
+    await current.click()
     await expect(prompt).toBeFocused()
     await expect(project).toHaveValue('Cloud memory model')
     await expect(page).toHaveURL(url)
@@ -547,21 +548,18 @@ test(
     })
     await expect(blank).toHaveAttribute('aria-current', 'true')
     await newChat.click()
+    await current.click()
     await expect(blank).toHaveCount(1)
 
     await prompt.fill('Make a bracket')
-    const resume = chats.getByRole('button', {
-      name: 'Resume draft in Cloud memory model',
-      exact: true,
-    })
-    await expect(resume.locator('svg')).toBeVisible()
+    await expect(newChat.locator('svg').first()).toBeVisible()
     const draft = chats.getByRole('button', {
       name: /Make a bracket.*Cloud memory model.*Draft/,
     })
     await expect(draft).toHaveAttribute('aria-current', 'true')
     await expect(blank).toHaveCount(0)
     const search = await chats.getByRole('searchbox').boundingBox()
-    const action = await resume.boundingBox()
+    const action = await newChat.boundingBox()
     const firstChat = await draft.boundingBox()
     if (!search || !action || !firstChat)
       throw new Error('Expected the Chats Area')
@@ -578,11 +576,84 @@ test(
     await expect(draft).toBeVisible()
     await filter.press('Escape')
     await expect(filter).toHaveValue('')
-    await resume.click()
+    await newChat.click()
+    await page
+      .getByRole('menuitem', { name: /^Resume draft in Cloud memory model/ })
+      .click()
     await expect(prompt).toBeFocused()
     await expect(project).toHaveValue('Cloud memory model')
     await expect(prompt).toHaveValue('Make a bracket')
     await expect(page).toHaveURL(url)
+  }
+)
+
+test(
+  'New chat opens a separate Design tab and creates the project after confirmation',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    await page
+      .getByRole('region', { name: 'Projects' })
+      .getByText('Cloud memory model', { exact: true })
+      .dblclick()
+    await expect(page.getByLabel('Project locked')).toBeVisible()
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const links = tabs.getByRole('link')
+    const original = tabs.getByRole('link', {
+      name: 'Cloud memory model',
+      exact: true,
+    })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await prompt.fill('Keep this draft')
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', { name: 'New chat', exact: true })
+      .click()
+    await page.getByRole('menuitem', { name: /^In a new project/ }).click()
+    await expect(page).toHaveURL(/\/home\?workspace=design/)
+    await expect(links).toHaveCount(3)
+    await expect(prompt).toBeFocused()
+    await expect(prompt).toHaveValue('')
+    await expect(
+      chats.getByRole('button', { name: /New chat.*New project.*Draft/ })
+    ).toHaveAttribute('aria-current', 'true')
+
+    await prompt.fill('Design a motor mount')
+    await send.click()
+    const title = page.getByTestId('cmd-bar-arg-value')
+    await title.press('Escape')
+    await expect(title).toBeHidden()
+    await expect(prompt).toHaveValue('Design a motor mount')
+
+    await original.click()
+    await expect(prompt).toHaveValue('Keep this draft')
+    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await chats.getByRole('button', { name: 'New chat', exact: true }).click()
+    await page
+      .getByRole('menuitem', {
+        name: /In a new project.*Resumes draft in Design/,
+      })
+      .click()
+    await expect(links).toHaveCount(3)
+    await expect(prompt).toBeFocused()
+    await expect(prompt).toHaveValue('Design a motor mount')
+
+    await send.click()
+    await title.fill('Motor mount')
+    await title.press('Enter')
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await expect(links).toHaveCount(3)
+    await expect(
+      tabs.getByRole('link', { name: 'Motor mount', exact: true })
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await expect(
+      page.getByTestId('zookeeper-conversation-scroll')
+    ).toContainText('Design a motor mount')
+    await original.click()
+    await expect(prompt).toHaveValue('Keep this draft')
   }
 )
 
@@ -637,13 +708,14 @@ test(
     ).toHaveAttribute('aria-current', 'true')
     await expect(chats.getByText('Draft', { exact: true })).toHaveCount(0)
     await expect(page.locator('[data-area-type="kcl.modeling"]')).toBeVisible()
+    const current = page.getByRole('menuitem', {
+      name: /^In Cloud memory model/,
+    })
     await page
       .getByRole('region', { name: 'Zookeeper', exact: true })
-      .getByRole('button', {
-        name: 'New chat in Cloud memory model',
-        exact: true,
-      })
+      .getByRole('button', { name: 'New chat', exact: true })
       .click()
+    await current.click()
     await expect(
       page.getByText(
         'Wait for Zookeeper to finish or stop the current response first.'
@@ -687,13 +759,8 @@ test(
     await prompt.fill('Unsent reply')
     const url = page.url()
     await page.getByRole('button', { name: 'Expand Chats' }).click()
-    await page
-      .getByRole('region', { name: 'Chats', exact: true })
-      .getByRole('button', {
-        name: 'New chat in Cloud memory model',
-        exact: true,
-      })
-      .click()
+    await chats.getByRole('button', { name: 'New chat', exact: true }).click()
+    await current.click()
     await expect(
       page.getByText(
         'Finish or remove queued messages before starting a new chat.'

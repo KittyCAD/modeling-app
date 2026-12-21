@@ -24,6 +24,7 @@ import {
 } from '@src/registry/contracts/homeProjects'
 
 const open = vi.fn()
+let inDesignDraft = false
 const entries: HomeProjectEntry[] = [
   {
     id: 'pin',
@@ -64,6 +65,7 @@ const projects = signal(entries)
 const loading = signal<string[]>([])
 const settled = signal<string[]>([])
 beforeEach(async () => {
+  inDesignDraft = false
   registry = new Registry()
   projects.value = entries
   loading.value = []
@@ -85,7 +87,7 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry }),
 }))
 vi.mock('@src/lib/zookeeper/components/useRecentChatNavigation', () => ({
-  useRecentChatNavigation: () => ({ open }),
+  useRecentChatNavigation: () => ({ open, inDesignDraft }),
 }))
 
 it('keeps the chooser during discovery and hides it when the library is empty', () => {
@@ -150,6 +152,30 @@ it('searches writable projects and keeps the draft visible until the destination
   })
   expect(result.current.home.text).toBe('')
   expect(result.current.box.text).toBe('Build an enclosure')
+})
+
+it('keeps both prompts when returning from a Design draft to an unfinished project draft', async () => {
+  inDesignDraft = true
+  open.mockResolvedValue(true)
+  const { result } = renderHook(() => ({
+    design: useComposerDraft(firstPromptKey()),
+    box: useComposerDraft(firstPromptKey('/box')),
+  }))
+  const file = new File(['box'], 'box.kcl')
+  act(() => {
+    result.current.design.draft.setText('New idea')
+    result.current.box.draft.setAttachments([{ file, isPastedText: false }])
+  })
+  render(<HomeProjectPicker />)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+  const box = await screen.findByRole('option', { name: 'Box' })
+  await act(async () => {
+    fireEvent.click(box)
+  })
+  expect(open).toHaveBeenLastCalledWith(entries[1])
+  expect(result.current.design.text).toBe('New idea')
+  expect(result.current.box.draft.attachments()[0].file).toBe(file)
+  expect(result.current.box.text).toBe('')
 })
 
 it('switches away from a started Home chat without moving its project’s separate first draft', async () => {

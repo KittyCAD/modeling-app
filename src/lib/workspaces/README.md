@@ -156,10 +156,15 @@ Review the draft and choose **Send** when you're ready.
 If the selected library becomes unavailable, choose another destination
 and try again.
 
-**New chat** keeps the current tab and project on both Home and Modeling.
-In Modeling, the project is locked.
-Each project has one first draft shared across Workspaces. **New project** has
-its own draft.
+With a project selected, **New chat** in Chats and Zookeeper offers two choices.
+Choose the current project to start or resume a draft in the same tab.
+Choose **In a new project** to open a separate Design tab with a draft selected
+in Chats. Choosing it again returns to that draft. **Send** opens the same
+**Create project** form. Cancel keeps the draft. Confirming creates the project
+in that Design tab and sends the first prompt.
+
+Without a selected project, **New chat** opens the draft directly. Each project
+has one first draft shared across Workspaces. **New project** has its own draft.
 
 On Home, you can change projects at any time. Before the first send, changing
 projects with text in the composer moves that draft and replaces the destination

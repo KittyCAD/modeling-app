@@ -190,11 +190,9 @@ test(
     const url = page.url()
     await page
       .getByRole('region', { name: 'Zookeeper', exact: true })
-      .getByRole('button', {
-        name: `New chat in ${project.title}`,
-        exact: true,
-      })
+      .getByRole('button', { name: 'New chat', exact: true })
       .click()
+    await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
     await expect(welcome).toBeVisible()
     await expect(prompt).toBeFocused()
     await expect(picker).toHaveValue(project.title)
