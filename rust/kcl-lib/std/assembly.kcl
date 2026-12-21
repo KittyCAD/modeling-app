@@ -6,8 +6,9 @@
 @settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 import Solid from "std::types"
 
-/// An abstract part definition.
-/// Not likely to be specific to Assemblies.
+/// An abstract definition of a Part for use in one or more Assemblies.
+/// A Part cannot be modified after it is defined. This guarantees that all PartInstances of the same Part remain identical to each other.
+/// To alter the topology of a Part, edit the source Solid prior to defining the Part.
 @(impl = std_rust, added_in = "4.0")
 export type Part
 
