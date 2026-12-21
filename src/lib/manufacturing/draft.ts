@@ -168,6 +168,7 @@ type Receipt = Committed & {
 
 export type FactoryDraft = Readonly<
   Request & {
+    submittedParts?: readonly DraftPart[]
     opening?: OpenProjectSession
     copiedFrom?: { tabId: string; signal: AbortSignal }
     copyUncertain?: boolean
@@ -221,7 +222,12 @@ export function revisionFor(detail: FactoryCustomerJobDetail) {
     'revision'
   )
   if (isErr(parts)) return
-  return { jobId: job.id, jobVersionId: version.id, parts }
+  return {
+    jobId: job.id,
+    jobVersionId: version.id,
+    parts,
+    submittedParts: parts,
+  }
 }
 
 // Compare what gets submitted, ignoring the source label and available PDFs.
@@ -233,7 +239,8 @@ export function sameRevisionParts(
     return {
       path: part.entry,
       version: part.project.version,
-      ...partFields(part),
+      ...part.specs,
+      quantity: Number(part.specs.quantity),
       notes: part.specs.notes.trim(),
       drawings: (part.drawings ?? [])
         .map(({ path, version }) => JSON.stringify([path, version]))
@@ -390,6 +397,7 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
       : {}
   return {
     ...request,
+    submittedParts: draft.submittedParts,
     opening,
     copiedFrom,
     // Pin an implicit default too. A later catalog refresh may change it.

@@ -2869,6 +2869,8 @@ it.each([
                       {
                         ...model,
                         path: entry,
+                        quantity:
+                          checking && base === 'unchanged' ? 4 : model.quantity,
                         project_version_id:
                           summary.current_version_id === 'job-save'
                             ? 'model-2'
@@ -2929,11 +2931,29 @@ it.each([
     expect(
       screen.getByText(/saving your project doesn’t update the job/i)
     ).toBeVisible()
+    const review = screen.getByRole('button', { name: 'Review job' })
+    expect(review).toBeDisabled()
     if (base === 'unchanged') {
+      const quantity = () => screen.getAllByLabelText('Quantity')[0]
+      expect(review).toHaveAccessibleDescription(
+        /Change part.*Project Files.*Use this model/i
+      )
+      fireEvent.change(quantity(), { target: { value: '4' } })
+      expect(review).toBeEnabled()
       clickButton('Review job')
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Submit revision' })
+        await screen.findByRole('button', { name: 'Edit details' })
       )
+      fireEvent.change(quantity(), { target: { value: '1' } })
+      expect(screen.getByRole('button', { name: 'Review job' })).toBeDisabled()
+      fireEvent.change(quantity(), { target: { value: '4' } })
+      clickButton('Review job')
+      const submit = await screen.findByRole('button', {
+        name: 'Submit revision',
+      })
+      // The final API preflight still checks the freshly fetched inputs.
+      checking = true
+      fireEvent.click(submit)
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'Nothing changed'
       )
@@ -2962,6 +2982,7 @@ it.each([
     view.rerender(area('pin.kcl'))
     clickButton('Use this model')
     await screen.findByText('Saved version model-3')
+    expect(screen.getByRole('button', { name: 'Review job' })).toBeEnabled()
     fireEvent.change((await screen.findAllByLabelText('Quantity'))[1], {
       target: { value: '3' },
     })

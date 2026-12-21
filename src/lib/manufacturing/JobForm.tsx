@@ -22,6 +22,7 @@ import {
   shippingRevision,
   partFields,
   pendingDrawings,
+  sameRevisionParts,
 } from '@src/lib/manufacturing/draft'
 import type { Binding } from '@src/lib/manufacturing/PartPicker'
 import { PartsStep } from '@src/lib/manufacturing/PartsStep'
@@ -49,7 +50,7 @@ import {
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
-import { type ChangeEvent, useEffect, useState } from 'react'
+import { type ChangeEvent, useEffect, useId, useState } from 'react'
 import toast from 'react-hot-toast'
 import styles from './Factory.module.css'
 
@@ -285,6 +286,11 @@ export function JobForm({
     return account.showDetails(draft, shipping, catalog)
   }
   const drawingPending = pendingDrawings(parts)
+  const guidanceId = useId()
+  const unchanged =
+    !!draft.submittedParts &&
+    !order &&
+    sameRevisionParts(draft.submittedParts, parts)
   // Submitted lines have a model pin but no project listing. Read it once
   // for the entire revision without changing the model or existing drawings.
   const drawingProject =
@@ -418,7 +424,7 @@ export function JobForm({
           className={styles.detailsForm}
           onSubmit={(event) => {
             event.preventDefault()
-            if (!catalog) return
+            if (!catalog || unchanged) return
             void run(submission.review(catalog))
           }}
         >
@@ -512,6 +518,21 @@ export function JobForm({
               </p>
             )}
           </fieldset>
+          {unchanged && (
+            <div
+              id={guidanceId}
+              role="status"
+              className="rounded-md border border-primary bg-primary/15 p-3 text-sm text-default"
+            >
+              <strong className="mb-1 block font-semibold">
+                Make a change to review this revision.
+              </strong>
+              Edit a part’s specifications or drawings. To update a model, click{' '}
+              <strong>Change part</strong>, select the saved KCL file in{' '}
+              <strong>Project Files</strong>, then click{' '}
+              <strong>Use this model</strong>.
+            </div>
+          )}
           {catalog && (
             <div className={draft.jobId ? styles.actions : styles.stepActions}>
               {!draft.jobId && (
@@ -532,7 +553,8 @@ export function JobForm({
                 aria-label={
                   !draft.jobId && !pending ? 'Next: Review' : undefined
                 }
-                disabled={pending || drawingPending}
+                aria-describedby={unchanged ? guidanceId : undefined}
+                disabled={pending || drawingPending || unchanged}
               >
                 {pending
                   ? draft.jobId
