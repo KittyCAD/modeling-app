@@ -16,7 +16,7 @@ import { getObjectSelectionIds } from '@src/machines/sketchSolve/sketchSolveSele
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import type { Object3D, SpriteMaterial, Texture } from 'three'
 import { Sprite, Vector3 } from 'three'
-import type { SnapshotFrom, StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 export const CONSTRAINT_TYPE = 'CONSTRAINT'
 
@@ -815,7 +815,7 @@ export function isConstraintWithSource(obj: ApiObject) {
 
 export function calculateDimensionLabelScreenPosition(
   constraintId: number,
-  modelingState: StateFrom<typeof modelingMachine>,
+  modelingState: SnapshotFrom<typeof modelingMachine>,
   sceneInfra: SceneInfra
 ): [number, number] | undefined {
   const constraintObject = getConstraintObject(constraintId, modelingState)
@@ -855,7 +855,7 @@ export function calculateDimensionLabelScreenPosition(
 
 export function getConstraintObject(
   constraintId: number,
-  modelingState: StateFrom<typeof modelingMachine>
+  modelingState: SnapshotFrom<typeof modelingMachine>
 ): ApiObject | undefined {
   const snapshot = getSketchSolveSnapshot(modelingState)
   const objects =
@@ -867,15 +867,13 @@ export function getConstraintObject(
 }
 
 export function getSketchSolveSnapshot(
-  modelingState: StateFrom<typeof modelingMachine>
+  modelingState: SnapshotFrom<typeof modelingMachine>
 ): SnapshotFrom<typeof sketchSolveMachine> | undefined {
-  return modelingState.children.sketchSolveMachine?.getSnapshot() as
-    | SnapshotFrom<typeof sketchSolveMachine>
-    | undefined
+  return modelingState.children.sketchSolveMachine?.getSnapshot()
 }
 
 export function getSelectedTangentConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
+  modelingState: SnapshotFrom<typeof modelingMachine>
 ) {
   const snapshot = getSketchSolveSnapshot(modelingState)
   const selectedIds = snapshot?.context.selectedIds || []
@@ -889,7 +887,7 @@ export function getSelectedTangentConstraintInput(
 }
 
 export function getSelectedSymmetricConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
+  modelingState: SnapshotFrom<typeof modelingMachine>
 ) {
   const snapshot = getSketchSolveSnapshot(modelingState)
   const selectedIds = snapshot?.context.selectedIds || []
@@ -903,7 +901,7 @@ export function getSelectedSymmetricConstraintInput(
 }
 
 export function getSelectedEqualLengthConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
+  modelingState: SnapshotFrom<typeof modelingMachine>
 ) {
   const snapshot = getSketchSolveSnapshot(modelingState)
   const selectedIds = snapshot?.context.selectedIds || []
@@ -917,7 +915,7 @@ export function getSelectedEqualLengthConstraintInput(
 }
 
 export function getSelectedFixedConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
+  modelingState: SnapshotFrom<typeof modelingMachine>
 ) {
   const snapshot = getSketchSolveSnapshot(modelingState)
   const selectedIds = snapshot?.context.selectedIds || []

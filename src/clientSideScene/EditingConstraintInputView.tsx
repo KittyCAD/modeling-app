@@ -14,7 +14,7 @@ import {
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { useSelector } from '@xstate/react'
 import { use, useCallback, useEffect, useState } from 'react'
-import type { SnapshotFrom, StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 export const EditingConstraintInputView = ({
   kclManager,
@@ -122,7 +122,7 @@ function isSketchSolveSnapshot(
 
 function getInitialDimension(
   editingConstraintId: number,
-  state: StateFrom<typeof modelingMachine>
+  state: SnapshotFrom<typeof modelingMachine>
 ) {
   let initialDimension = ''
   const constraintObject = getConstraintObject(editingConstraintId, state)

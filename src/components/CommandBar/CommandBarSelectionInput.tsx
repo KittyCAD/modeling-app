@@ -1,6 +1,6 @@
 import { useSelector } from '@xstate/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { StateFrom } from 'xstate'
+import type { SnapshotFrom } from 'xstate'
 
 import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
 import type { KclManager } from '@src/lang/KclManager'
@@ -18,7 +18,7 @@ import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { Marked } from '@ts-stack/markdown'
 
-const selectionSelector = (snapshot?: StateFrom<typeof modelingMachine>) =>
+const selectionSelector = (snapshot?: SnapshotFrom<typeof modelingMachine>) =>
   snapshot?.context.selectionRanges
 
 function CommandBarSelectionInput({

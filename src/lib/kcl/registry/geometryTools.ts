@@ -52,9 +52,9 @@ export const geometryTools = [
   geometryTool('Blend'),
 ]
 
-export function isGeometrySubmission(
-  event: ModelingMachineEvent
-): event is Extract<
+export function isGeometrySubmission(event: {
+  type: string
+}): event is Extract<
   ModelingMachineEvent,
   { type: (typeof geometryTools)[number]['name'] }
 > {

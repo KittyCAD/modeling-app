@@ -14,7 +14,7 @@ import {
   ModelingMachineToolbar,
   type ModelingMachineToolbarHost,
 } from '@src/components/Toolbar/ModelingMachineToolbar'
-import { modelingMachine } from '@src/machines/modelingMachine'
+import { createModelingLogic } from '@src/machines/modelingMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 import { buildToolbarConfig } from '@src/lib/toolbar'
 import { createEmptyAst } from '@src/editor/plugins/ast'
@@ -23,20 +23,12 @@ import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
 
 async function fixture() {
   const input = await buildModelingMachineInput()
-  const machine = modelingMachine.provide({
-    guards: {
-      'Selection is sketchBlock': () => false,
-      'Artifact graph is empty': () => false,
-    },
-    actions: {
-      'set modeling idle double-click callback': () => {},
-      'restore modeling camera controls': () => {},
-      'reset client scene mouse handlers': () => {},
-      'hide default planes': () => {},
-      'show planes sketch no face': () => {},
-      'set selection filter to faces only': () => {},
-      'set selection filter to defaults': () => {},
-      'stop scene infra': () => {},
+  const machine = createModelingLogic({
+    controls: {
+      restoreScene: () => {},
+      setPlanes: () => {},
+      filter: () => {},
+      stop: () => {},
     },
   })
   const actor = createActor(machine, { input }).start()

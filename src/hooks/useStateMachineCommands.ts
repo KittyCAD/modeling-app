@@ -1,6 +1,6 @@
 import { useAppState } from '@src/AppState'
 import { useEffect } from 'react'
-import type { Actor, AnyStateMachine, EventFrom, StateFrom } from 'xstate'
+import type { Actor, EventFromLogic } from 'xstate'
 
 import { useSignals } from '@preact/signals-react/runtime'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
@@ -9,6 +9,7 @@ import { shouldDisableModelingForUnrenderedChanges } from '@src/lib/automaticRen
 import { useApp, useSingletons } from '@src/lib/boot'
 import type {
   Command,
+  CommandSource,
   StateMachineCommandSetConfig,
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
@@ -16,15 +17,17 @@ import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { registerMachineCommands } from '@src/lib/registerMachineCommands'
 
 interface UseStateMachineCommandsArgs<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 > {
   machineId: T['id']
-  state: StateFrom<T>
-  send: (event: EventFrom<T>) => void
+  state: ReturnType<T['transition']>
+  send: (event: EventFromLogic<T>) => void
   actor: Actor<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
-  getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+  getDefaultDescription?: (
+    type: EventFromLogic<T>['type']
+  ) => string | undefined
   scopes: Command['scopes']
   isExecuting: boolean
   onCancel?: () => void
@@ -32,7 +35,7 @@ interface UseStateMachineCommandsArgs<
 
 /** Supplies legacy readiness checks to `registerMachineCommands`; other hosts can supply their own checks and command service. */
 export default function useStateMachineCommands<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >({
   machineId,

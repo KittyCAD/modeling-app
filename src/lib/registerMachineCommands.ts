@@ -1,6 +1,7 @@
-import type { Actor, AnyStateMachine, EventFrom, StateFrom } from 'xstate'
+import type { Actor, EventFromLogic } from 'xstate'
 import type {
   Command,
+  CommandSource,
   StateMachineCommandSetConfig,
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
@@ -9,17 +10,19 @@ import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 
 /** Register the existing machine command definitions against a supplied command actor, with readiness supplied by its owner. */
 export function registerMachineCommands<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >(
   commands: Pick<CommandBarActorType, 'send'>,
   input: {
     machineId: T['id']
-    state: StateFrom<T>
-    send: (event: EventFrom<T>) => void
+    state: ReturnType<T['transition']>
+    send: (event: EventFromLogic<T>) => void
     actor: Actor<T>
     commandBarConfig?: StateMachineCommandSetConfig<T, S>
-    getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+    getDefaultDescription?: (
+      type: EventFromLogic<T>['type']
+    ) => string | undefined
     scopes: Command['scopes']
     onCancel?: () => void
     forceDisable: boolean
@@ -33,15 +36,17 @@ export function registerMachineCommands<
 }
 
 export function createMachineCommands<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >(input: {
   machineId: T['id']
-  state: StateFrom<T>
-  send: (event: EventFrom<T>) => unknown
+  state: ReturnType<T['transition']>
+  send: (event: EventFromLogic<T>) => unknown
   actor: Actor<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
-  getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+  getDefaultDescription?: (
+    type: EventFromLogic<T>['type']
+  ) => string | undefined
   scopes: Command['scopes']
   onCancel?: () => void
   forceDisable: boolean
@@ -51,7 +56,7 @@ export function createMachineCommands<
     .flatMap((type) =>
       createMachineCommand<T, S>({
         groupId: input.machineId,
-        type: type as EventFrom<T>['type'],
+        type,
         state: input.state,
         send: input.send,
         actor: input.actor,

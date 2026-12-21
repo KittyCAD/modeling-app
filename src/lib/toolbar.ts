@@ -39,7 +39,7 @@ import {
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
-import type { EventFrom, StateFrom } from 'xstate'
+import type { EventFromLogic, SnapshotFrom } from 'xstate'
 
 export type ToolbarModeName = 'modeling' | 'sketchSolve' | 'onlyCancel'
 
@@ -50,14 +50,14 @@ export const toolbarModeNameToKeymapScope: Record<ToolbarModeName, string> = {
 }
 
 type ToolbarMode = {
-  check: (state: StateFrom<typeof modelingMachine>) => boolean
+  check: (state: SnapshotFrom<typeof modelingMachine>) => boolean
   items: (ToolbarItem | ToolbarDropdown | 'break')[]
 }
 
 // Load bearing logic for determining the items in the toolbar
 // Based on the state of the modeling machine determine what toolbar should be rendered
 export const modelingMachineStateToToolbarModeName = (
-  state: StateFrom<typeof modelingMachine>
+  state: SnapshotFrom<typeof modelingMachine>
 ): ToolbarModeName => {
   let toolbarConfigurationName: ToolbarModeName = 'modeling'
   if (state.matches('Sketch no face')) {
@@ -74,7 +74,7 @@ export const modelingMachineStateToToolbarModeName = (
 }
 
 export const isSketchToolbarTransitioning = (
-  state: StateFrom<typeof modelingMachine>
+  state: SnapshotFrom<typeof modelingMachine>
 ): boolean =>
   state.matches('animating to sketch solve mode') ||
   state.matches('animating to existing sketch solve') ||
@@ -89,8 +89,8 @@ export type ToolbarDropdown = {
 }
 
 export interface ToolbarItemCallbackProps {
-  modelingState: StateFrom<typeof modelingMachine>
-  modelingSend: (event: EventFrom<typeof modelingMachine>) => void
+  modelingState: SnapshotFrom<typeof modelingMachine>
+  modelingSend: (event: EventFromLogic<typeof modelingMachine>) => void
   cursorSketch?: string
   sketchPathId: string | false
   editorHasFocus: boolean | undefined
@@ -107,7 +107,7 @@ export type ToolbarItem = {
   iconColor?: string | ((props: ToolbarItemCallbackProps) => string | undefined)
   status: 'available' | 'unavailable' | 'kcl-only' | 'experimental'
   disabled?: (
-    state: StateFrom<typeof modelingMachine>,
+    state: SnapshotFrom<typeof modelingMachine>,
     wasmInstance: ModuleType,
     props?: ToolbarItemCallbackProps
   ) => boolean
@@ -117,11 +117,11 @@ export type ToolbarItem = {
   description?: string
   extraInfo?: string
   links: { label: string; url: string }[]
-  isActive?: (state: StateFrom<typeof modelingMachine>) => boolean
+  isActive?: (state: SnapshotFrom<typeof modelingMachine>) => boolean
   disabledReason?:
     | string
     | ((
-        state: StateFrom<typeof modelingMachine>,
+        state: SnapshotFrom<typeof modelingMachine>,
         props?: ToolbarItemCallbackProps
       ) => string | undefined)
 }
@@ -262,7 +262,7 @@ export function getConstraintToolbarToggleEvent(
   isActive: boolean,
   toolName: ConstraintToolName,
   keepSelection = false
-): EventFrom<typeof modelingMachine> {
+): EventFromLogic<typeof modelingMachine> {
   return isActive
     ? { type: 'unequip tool' }
     : {

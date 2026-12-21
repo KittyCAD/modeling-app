@@ -311,13 +311,9 @@ export async function openMachineModelingOwner(
           if (ref) scene.localHost?.claimInitialCameraFrame?.()
           stopSketchSubscription?.()
           sketchActor = ref
-          sketchSnapshot.value = ref?.getSnapshot() as
-            | SnapshotFrom<typeof sketchSolveMachine>
-            | undefined
+          sketchSnapshot.value = ref?.getSnapshot()
           const sub = ref?.subscribe((snapshot) => {
-            sketchSnapshot.value = snapshot as SnapshotFrom<
-              typeof sketchSolveMachine
-            >
+            sketchSnapshot.value = snapshot
           })
           stopSketchSubscription = () => sub?.unsubscribe()
         }

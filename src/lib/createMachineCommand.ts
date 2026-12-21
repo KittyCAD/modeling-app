@@ -1,14 +1,10 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type {
-  Actor,
-  AnyStateMachine,
-  ContextFrom,
-  EventFrom,
-  StateFrom,
-} from 'xstate'
+import type { Actor, EventFromLogic } from 'xstate'
 
 import type {
   Command,
+  CommandSource,
+  CommandContext,
   CommandArgument,
   CommandArgumentConfig,
   CommandConfig,
@@ -19,16 +15,18 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 
 interface CreateMachineCommandProps<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 > {
-  type: EventFrom<T>['type']
+  type: EventFromLogic<T>['type']
   groupId: T['id']
-  state: StateFrom<T>
+  state: ReturnType<T['transition']>
   send: Function
   actor: Actor<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
-  getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+  getDefaultDescription?: (
+    type: EventFromLogic<T>['type']
+  ) => string | undefined
   defaultScopes: Command['scopes']
   onCancel?: () => void
   forceDisable?: boolean
@@ -38,7 +36,7 @@ interface CreateMachineCommandProps<
 // Creates a command with subcommands, ready for use in the CommandBar component,
 // from a more terse Command Bar Meta definition.
 export function createMachineCommand<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >({
   groupId,
@@ -160,11 +158,11 @@ export function createMachineCommand<
 // a finalized CommandArgument object for each one,
 // bundled together into the args for a Command.
 function buildCommandArguments<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
-  CommandName extends EventFrom<T>['type'] = EventFrom<T>['type'],
+  CommandName extends EventFromLogic<T>['type'] = EventFromLogic<T>['type'],
 >(
-  state: StateFrom<T>,
+  state: ReturnType<T['transition']>,
   args: CommandConfig<T, CommandName, S>['args'],
   machineActor: Actor<T>,
   showExperimentalCommands: boolean
@@ -187,11 +185,11 @@ function buildCommandArguments<
 }
 
 export function buildCommandArgument<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   O extends StateMachineCommandSetSchema<T> = StateMachineCommandSetSchema<T>,
 >(
   arg: CommandArgumentConfig<O, T>,
-  context: ContextFrom<T>,
+  context: CommandContext<T>,
   machineActor: Actor<T>,
   showExperimentalCommands = false
 ): CommandArgument<O, T> & { inputType: typeof arg.inputType } {

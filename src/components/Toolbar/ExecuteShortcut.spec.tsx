@@ -46,7 +46,7 @@ import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
-import { modelingMachine } from '@src/machines/modelingMachine'
+import { createModelingLogic } from '@src/machines/modelingMachine'
 import {
   DEFAULT_COMMAND_SCOPES,
   MODE_MODELING_COMMAND_SCOPE,
@@ -77,12 +77,12 @@ let environment: Awaited<ReturnType<typeof setup>>
 async function setup() {
   const input = await buildModelingMachineInput()
   const actor = createActor(
-    modelingMachine.provide({
-      actions: {
-        'set modeling idle double-click callback': () => {},
-        'restore modeling camera controls': () => {},
-        'reset client scene mouse handlers': () => {},
-        'hide default planes': () => {},
+    createModelingLogic({
+      controls: {
+        restoreScene: () => {},
+        setPlanes: () => {},
+        filter: () => {},
+        stop: () => {},
       },
     }),
     { input }

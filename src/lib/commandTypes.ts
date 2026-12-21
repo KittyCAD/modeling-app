@@ -6,9 +6,10 @@ import type { ReactNode, RefObject } from 'react'
 import type {
   Actor,
   ActorRefFrom,
+  AnyActorLogic,
   AnyStateMachine,
   ContextFrom,
-  EventFrom,
+  EventFromLogic,
 } from 'xstate'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
@@ -22,6 +23,13 @@ import type {
   CommandBarContext,
   commandBarMachine,
 } from '@src/machines/commandBarMachine'
+
+/** A dialog needs an event target with a readable snapshot. Its owner can
+ * supply a statechart or an independent view controller. */
+export type CommandSource = AnyActorLogic & { id: string }
+export type CommandContext<T extends CommandSource> = ReturnType<
+  T['transition']
+>['context']
 
 type Icon = CustomIconName
 const _TARGETS = ['both', 'web', 'desktop'] as const
@@ -96,8 +104,8 @@ export type FiltersConfig = FileFilter[]
 
 export type CommandScopes = readonly [string, ...string[]]
 
-export type StateMachineCommandSetSchema<T extends AnyStateMachine> = Partial<{
-  [EventType in EventFrom<T>['type']]: Record<string, any>
+export type StateMachineCommandSetSchema<T extends CommandSource> = Partial<{
+  [EventType in EventFromLogic<T>['type']]: Record<string, any>
 }>
 
 /**
@@ -107,12 +115,12 @@ export type StateMachineCommandSetSchema<T extends AnyStateMachine> = Partial<{
  * @param Schema The schema for the command set, defined by the developer.
  */
 export type StateMachineCommandSetConfig<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   Schema extends StateMachineCommandSetSchema<T>,
 > = Partial<{
-  [EventType in EventFrom<T>['type']]:
-    | CommandConfig<T, EventFrom<T>['type'], Schema[EventType]>
-    | CommandConfig<T, EventFrom<T>['type'], Schema[EventType]>[]
+  [EventType in EventFromLogic<T>['type']]:
+    | CommandConfig<T, EventFromLogic<T>['type'], Schema[EventType]>
+    | CommandConfig<T, EventFromLogic<T>['type'], Schema[EventType]>[]
 }>
 
 export type CommandReviewValidationDetails = {
@@ -126,8 +134,8 @@ export type CommandReviewValidationError = Error & {
 }
 
 export type Command<
-  T extends AnyStateMachine = AnyStateMachine,
-  CommandName extends EventFrom<T>['type'] = EventFrom<T>['type'],
+  T extends CommandSource = CommandSource,
+  CommandName extends EventFromLogic<T>['type'] = EventFromLogic<T>['type'],
   CommandSchema extends
     StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
 > = {
@@ -168,8 +176,8 @@ export type Command<
 }
 
 export type CommandConfig<
-  T extends AnyStateMachine = AnyStateMachine,
-  CommandName extends EventFrom<T>['type'] = EventFrom<T>['type'],
+  T extends CommandSource = CommandSource,
+  CommandName extends EventFromLogic<T>['type'] = EventFromLogic<T>['type'],
   CommandSchema extends
     StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
 > = Omit<
@@ -184,14 +192,14 @@ export type CommandConfig<
   | 'useModelingDialog'
 > & {
   /** Whether to offer this command in the current machine context. */
-  available?: (context: ContextFrom<T>) => boolean
+  available?: (context: CommandContext<T>) => boolean
   needsReview?: boolean
   status?: CommandStatus
   scopes?: CommandScopes
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgumentConfig<
       CommandSchema[ArgName],
-      ContextFrom<T>
+      CommandContext<T>
     >
   }
 }
@@ -392,7 +400,7 @@ export interface CommandExpressionContext {
 
 export type CommandArgument<
   OutputType,
-  T extends AnyStateMachine = AnyStateMachine,
+  T extends CommandSource = CommandSource,
 > = {
   displayName?: string
   description?: string
@@ -404,14 +412,14 @@ export type CommandArgument<
     | boolean
     | ((
         commandBarContext: { argumentsToSubmit: Record<string, unknown> }, // Should be the commandbarMachine's context, but it creates a circular dependency
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       ) => boolean)
   /** If `true`, arg is used as passed-through data, never for user input */
   hidden?:
     | boolean
     | ((
         commandBarContext: { argumentsToSubmit: Record<string, unknown> }, // Should be the commandbarMachine's context, but it creates a circular dependency
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       ) => boolean)
   /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
   prepopulate?: boolean
@@ -432,19 +440,19 @@ export type CommandArgument<
             commandBarContext: {
               argumentsToSubmit: Record<string, unknown>
             }, // Should be the commandbarMachine's context, but it creates a circular dependency
-            machineContext?: ContextFrom<T>
+            machineContext?: CommandContext<T>
           ) => ReadonlyArray<CommandArgumentOption<OutputType>>)
       defaultValue?:
         | OutputType
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
     }
   | {
@@ -457,7 +465,7 @@ export type CommandArgument<
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
     }
   | {
@@ -473,13 +481,13 @@ export type CommandArgument<
         | string
         | ((
             commandBarContext: { argumentsToSubmit: Record<string, unknown> },
-            machineContext?: ContextFrom<T>
+            machineContext?: CommandContext<T>
           ) => string)
       defaultValue?:
         | string
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => string)
     }
@@ -489,13 +497,13 @@ export type CommandArgument<
         | OutputType
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
     }
   | {
@@ -505,7 +513,7 @@ export type CommandArgument<
         | OutputType
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
       filters: FiltersConfig
@@ -521,13 +529,13 @@ export type CommandArgument<
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
       defaultValue?:
         | OutputType
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
     }
@@ -537,7 +545,7 @@ export type CommandArgument<
         | OutputType
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
     }
@@ -547,13 +555,13 @@ export type CommandArgument<
         | OutputType
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => OutputType)
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
     }
   | {
@@ -562,13 +570,13 @@ export type CommandArgument<
         | string
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => string)
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
     }
   | {
@@ -577,20 +585,20 @@ export type CommandArgument<
         | string
         | ((
             commandBarContext: ContextFrom<typeof commandBarMachine>,
-            machineContext?: ContextFrom<T>,
+            machineContext?: CommandContext<T>,
             wasmInstance?: ModuleType
           ) => string)
       validation?: (props: {
         data: any
         context: CommandBarContext
-        machineContext?: ContextFrom<T>
+        machineContext?: CommandContext<T>
       }) => Promise<boolean | string>
     }
 )
 
 export type CommandArgumentWithName<
   OutputType,
-  T extends AnyStateMachine = AnyStateMachine,
+  T extends CommandSource = CommandSource,
 > = CommandArgument<OutputType, T> & {
   name: string
 }
