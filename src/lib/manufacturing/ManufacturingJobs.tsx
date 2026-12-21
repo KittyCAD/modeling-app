@@ -23,7 +23,7 @@ import {
 import { submittedModels } from '@src/lib/manufacturing/api'
 import {
   DiscardActions,
-  discardQuestion,
+  discardCopy,
 } from '@src/lib/manufacturing/DiscardActions'
 import {
   PartRevisionCard,
@@ -285,7 +285,7 @@ function JobDetail({
     detail && detail.job.id === id ? revisionFor(detail) : undefined
   const draft = account.draft.value
   const [replacing, setReplacing] = useState<FactoryDraft>()
-  const confirming = replacing === draft
+  const confirming = replacing === draft ? discardCopy(draft) : undefined
   const blocked =
     account.pending.value ||
     !!account.readingPart.value ||
@@ -339,9 +339,11 @@ function JobDetail({
               {confirming ? (
                 <>
                   <p role="status" className="m-0 w-full">
-                    {discardQuestion}
+                    <strong>{confirming.title}</strong> {confirming.description}{' '}
+                    Discard it to continue with the revision for Job {id}.
                   </p>
                   <DiscardActions
+                    action={confirming.action}
                     disabled={blocked}
                     keep={() => setReplacing(undefined)}
                     discard={revise}

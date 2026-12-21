@@ -1,7 +1,9 @@
 import { useApp } from '@src/lib/boot'
 import { hasSubmissionChanges } from '@src/lib/manufacturing/account'
-import { confirmDiscard } from '@src/lib/manufacturing/DiscardActions'
-import { partsOf } from '@src/lib/manufacturing/draft'
+import {
+  confirmDiscard,
+  discardCopy,
+} from '@src/lib/manufacturing/DiscardActions'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
@@ -29,7 +31,7 @@ export function useOpenManufacture() {
             .peek()
             .find((item) => item.id === tab?.tabId)
           const accepted = await confirmDiscard({
-            source: (partsOf(draft)[0] ?? draft.candidate)?.source,
+            copy: discardCopy(draft),
             project:
               active && active.scope !== 'global'
                 ? active.opening.project.peek().metadata.title

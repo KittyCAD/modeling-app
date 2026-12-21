@@ -7,6 +7,7 @@ import type {
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { discardCopy } from '@src/lib/manufacturing/DiscardActions'
 import { partsOf, draftActions } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
@@ -63,6 +64,7 @@ function Request({
     binding?.opening.project.value.storage?.projectId !== part.project.id
   const [problem, setProblem] = useState('')
   const [canceling, setCanceling] = useState<FactoryDraft>()
+  const confirmation = canceling === state ? discardCopy(state) : undefined
   const reset = () => {
     if (account?.pending.peek() || draft.peek() !== state) return
     setCanceling(undefined)
@@ -280,17 +282,16 @@ function Request({
                     Open linked project
                   </ActionButton>
                 )}
-                {canceling === state && (
+                {confirmation && (
                   <DeleteConfirmationDialog
-                    title="Discard all changes to this job?"
-                    dismissButtonText="Keep editing"
-                    confirmButtonText="Discard all changes"
+                    title={confirmation.title}
+                    dismissButtonText="Go back"
+                    confirmButtonText={confirmation.action}
                     confirmDisabled={pending}
                     onDismiss={() => setCanceling(undefined)}
                     onConfirm={close}
                   >
-                    Your previously submitted job will remain unchanged. All
-                    edits made during this revision will be lost.
+                    {confirmation.description}
                   </DeleteConfirmationDialog>
                 )}
               </div>

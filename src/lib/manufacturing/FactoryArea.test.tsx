@@ -1145,13 +1145,21 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     const start = async () => {
       clickButton('Submit a New Job')
       return screen.findByRole('dialog', {
-        name: 'Discard your unfinished manufacturing submission?',
+        name:
+          kind === 'revision'
+            ? 'Discard this revision?'
+            : 'Discard this unfinished job?',
       })
     }
     const reads = request.mock.calls.length
     const dialog = await start()
     expect(dialog).toHaveTextContent('Assembly')
-    expect(dialog).toHaveTextContent('Fixture')
+    expect(dialog).toHaveTextContent('start a new job in Fixture')
+    expect(dialog).toHaveTextContent(
+      kind === 'revision'
+        ? 'Your original job will not be removed. This only discards the current revision in progress.'
+        : 'Your project files and submitted jobs won’t change.'
+    )
     expect(select).not.toHaveBeenCalled()
     expect(account.draft.peek()).toBe(draft)
     expect(
@@ -1163,7 +1171,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     expect(account.catalog).toHaveBeenCalledTimes(1)
     expect(select).not.toHaveBeenCalled()
     await start()
-    clickButton('Discard and continue')
+    clickButton(kind === 'revision' ? 'Discard revision' : 'Discard job')
     await waitFor(() =>
       expect(select).toHaveBeenCalledWith('manufacture', 'factory.part')
     )
@@ -1188,7 +1196,7 @@ it('ignores a stale discard after the shared submission changes', async () => {
   act(() => {
     seedDraft(account, changed)
   })
-  clickButton('Discard and continue')
+  clickButton('Discard job')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(account.draft.peek()).toBe(changed)
   expect(select).not.toHaveBeenCalled()
@@ -2831,20 +2839,20 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   const start = () => clickButton('Revise job')
   await screen.findByText('model-save')
   start()
-  expect(
-    screen.getByText('Discard your unfinished manufacturing submission?')
-  ).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Go back' })).toHaveFocus()
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Discard and continue' }),
-    { detail: 2 }
+  expect(screen.getByText('Discard this unfinished job?')).toBeVisible()
+  expect(screen.getByText(/continue with the revision for/)).toHaveTextContent(
+    jobId
   )
+  expect(screen.getByRole('button', { name: 'Go back' })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard job' }), {
+    detail: 2,
+  })
   expect(account.draft.peek()).toBe(unfinished)
   clickButton('Go back')
   expect(account.draft.peek()).toBe(unfinished)
   start()
   expect(account.draft.peek()).toBe(unfinished)
-  clickButton('Discard and continue')
+  clickButton('Discard job')
   expect(account.draft.peek()).toMatchObject({
     jobId,
     parts: [{ entry: 'main.kcl' }],
@@ -2854,17 +2862,17 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   await screen.findByRole('button', { name: 'Edit main.kcl' })
   clickButton('Discard job revision')
   const dialog = await screen.findByRole('dialog', {
-    name: 'Discard all changes to this job?',
+    name: 'Discard this revision?',
   })
   expect(dialog).toHaveTextContent(
-    'Your previously submitted job will remain unchanged. All edits made during this revision will be lost.'
+    'Your original job will not be removed. This only discards the current revision in progress.'
   )
-  const keep = within(dialog).getByRole('button', { name: 'Keep editing' })
+  const keep = within(dialog).getByRole('button', { name: 'Go back' })
   await waitFor(() => expect(keep).toHaveFocus())
   fireEvent.click(keep)
   expect(account.draft.peek()).toBe(revision)
   clickButton('Discard job revision')
-  clickButton('Discard all changes')
+  clickButton('Discard revision')
   expect(account.draft.peek().parts).toBeUndefined()
 })
 
