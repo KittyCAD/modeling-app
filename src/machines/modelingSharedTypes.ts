@@ -1,3 +1,4 @@
+import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type {
   EntityReference as SdkEntityReference,
   EntityType,
@@ -221,6 +222,7 @@ export type MoveDesc = { line: number; snippet: string }
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  sketchTools?: SketchCatalog
   /** The machine can outlive the scene while it finishes native sketch cleanup. */
   isSceneCurrent?: () => boolean
   kclManager: KclManager

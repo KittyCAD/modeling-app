@@ -107,11 +107,83 @@ against that final program and converts ranges to UTF-16 for the Code view.
 Delete and Named View leave focus alone. Annotation placement can query the
 engine asynchronously, so the planner rechecks the model after the query.
 
-[The line input experiment](sketch/pointTool.ts) keeps the first point in a
-generator. The scene supplies a snapped point for each prompt and must release
-its preview and listeners on abort. A coincident end point repeats only the
-second prompt. This experiment has no live scene binding yet. A binding must
-also account for inference, constraints, continuous drawing and checkpoint undo.
+### Contributing a sketch workflow
+
+Contribute a [SketchTool](sketch/workflow.ts) to `sketchToolsFacet`. Choose a
+unique ID beginning with `sketch.` and supply command metadata and an Effect
+program. Plankton discovers contributions. The [view binding](machine/sketchWorkflow.ts)
+provides the active [SketchSession](sketch/interaction.ts) to each invocation.
+The file route uses the [built-in definitions](registry/sketchTools.ts).
+
+For example, a tool that reads a point can start with this program.
+
+```ts
+import * as Effect from 'effect/Effect'
+import { SketchSession } from '@src/lib/kcl/sketch/interaction'
+
+const run = Effect.gen(function* () {
+  const session = yield* SketchSession
+  const pick = yield* session.pick({ kind: 'point' })
+  if (pick.type !== 'add point') return
+  // Use pick.data and pick.snapTarget here.
+})
+```
+
+The pick kind determines the possible results. Escape and unequip are
+ordinary inputs, so a tool can back up one stage on Escape. Removing the
+active contribution requests unequip. Closing the view interrupts the fiber.
+Register cleanup with `Effect.addFinalizer` inside `Effect.scoped` to cover
+interruption as well as normal completion.
+
+The [scene adapter](sketch/scenePicks.ts) releases listeners and drains pending
+previews before the program receives a pick. Use `yield* nativeEdit(() => …)`
+for a native edit. The runtime waits for it to settle before releasing the
+model. Use `yield* session.discardDraft` to finish deleting a draft before
+another pick or tool can reuse its IDs.
+
+[Point](sketch/point.ts) and [Line](sketch/line.ts) show the single-pick and
+multi-pick cases. Line records drafts separately from committed geometry.
+Moving the pointer previews the endpoint. Confirming it publishes a checkpoint.
+A subsequent move can start a connected line. Escape discards the current
+draft first and leaves the tool on a second press. The
+[controller](sketch/controller.ts) coordinates switching tools, selection
+and sketch exit.
+
+[Center Circle](sketch/circle.ts) and [Rectangle](sketch/rectangle.ts) use a
+`preview` pick. Supply the draft IDs to exclude from snapping and a `move`
+function that edits the draft. While the solver is busy the scene keeps the
+latest pointer position. A click or cancellation discards queued moves and
+waits for the current edit to finish. The tool commits the snapped click
+coordinates even when the pointer never moved. Angled Rectangle keeps its
+second point in a local variable while waiting for the third pick.
+
+[Center Arc](sketch/centerArc.ts) filters grid snaps during its fixed-radius
+sweep with `acceptsSnap`. [Three-Point Arc](sketch/threePointArc.ts) uses the
+view’s WebAssembly module to calculate the circle through its three picks.
+[Tangential Arc](sketch/tangentialArc.ts) begins with an `existingPoint` pick.
+The same predicate controls hover feedback and click eligibility. The pick
+returns the point ID and the scene graph that supplied it, so the tool can
+resolve the tangent from the selected endpoint’s owner.
+
+[Spline](sketch/spline.ts) previews the first two control points with a
+temporary line. Moving after the second pick creates a draft curve.
+Confirming a control point checkpoints the curve. Cancelling removes the
+unconfirmed point or discards the draft if too few points remain.
+Spline stays experimental.
+The tool edits control points and does not add solver support for spline
+geometry.
+
+[Trim](sketch/trim.ts) collects a `stroke` in scene coordinates, spacing
+samples in screen pixels. [Dimension](sketch/dimension.ts) and the
+[constraint tools](sketch/constraints.ts) use the session’s selection
+service. For custom input, yield an `interaction` stage. Its listener
+receives a confirmation callback and an abort signal. Return a cleanup
+function that releases scene callbacks and waits for any pending preview.
+
+Declare `pickSegment` or `pickConstraint` to let the hover picker equip a
+tool. Only Center Arc claims `pickSegment: 'Arc'`. The picker ignores
+ambiguous matches and uses the current catalog, so removing a contribution
+also removes its claim.
 
 ### Local actions and the language server
 
