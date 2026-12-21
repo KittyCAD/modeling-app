@@ -131,7 +131,7 @@ test.describe('Local Drive picker', () => {
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await toolbar.openPane(DefaultLayoutPaneID.Files)
 
-      await page.keyboard.press('ControlOrMeta+k')
+      await cmdBar.openCmdBar()
       await cmdBar.chooseCommand('Add file to project')
       await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()
       await tronApp.electron.evaluate(({ dialog }, selectedPath) => {

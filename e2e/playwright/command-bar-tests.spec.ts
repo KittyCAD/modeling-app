@@ -80,36 +80,28 @@ test(
 )
 
 test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Command bar keybinding works from code editor and can change a setting', async ({
+  test('Mod+K from the code editor can change a setting through the composer', async ({
     page,
     homePage,
-
-    cmdBar,
+    editor,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
+    await editor.codeContent.click()
+    await expect(editor.codeContent).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+k')
 
-    // Put the cursor in the code editor
-    await page.locator('.cm-content').click()
-
-    // Now try the same, but with the keyboard shortcut, check focus
-    await page.keyboard.press('ControlOrMeta+K')
-
-    let cmdSearchBar = page.getByPlaceholder('Search commands')
-    await expect(cmdSearchBar).toBeVisible()
-    await expect(cmdSearchBar).toBeFocused()
-
-    // Try typing in the command bar
-    await cmdSearchBar.fill('theme')
-    const themeOption = page.getByRole('option', {
-      name: 'Settings · app · theme',
-    })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await expect(prompt).toBeFocused()
+    await prompt.fill('theme')
+    const themeOption = page
+      .getByRole('listbox', { name: 'Command completions' })
+      .getByRole('option', { name: /theme/i })
     await expect(themeOption).toBeVisible()
     await themeOption.click()
     const themeInput = page.getByPlaceholder('dark')
     await expect(themeInput).toBeVisible()
     await expect(themeInput).toBeFocused()
-    // Select dark theme
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
@@ -123,8 +115,9 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(
       page.getByText(`Set theme to "system" as a user default`)
     ).toBeVisible()
-    // Check that the theme changed
-    await expect(page.locator('body')).not.toHaveClass(`body-bg dark`)
+    await expect
+      .poll(() => page.evaluate(() => window.app.settings.get().app.theme.user))
+      .toBe('system')
   })
 
   test(`Reacts to query param to open "import from URL" command`, async ({
