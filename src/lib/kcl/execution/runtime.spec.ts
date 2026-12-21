@@ -1,7 +1,7 @@
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { encode } from '@msgpack/msgpack'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   createKclRuntime,
   evaluateVariables,
@@ -28,10 +28,10 @@ afterEach(async () => {
 })
 function snapshot(code: string, imports: Record<string, string> = {}) {
   return {
-    src: '/model/main.kcl',
+    src: fsZds.join('/model/main.kcl'),
     files: new Map(
       Object.entries({ '/model/main.kcl': code, ...imports }).map(
-        ([path, value]) => [path, new TextEncoder().encode(value)]
+        ([path, value]) => [fsZds.join(path), new TextEncoder().encode(value)]
       )
     ),
   }
@@ -243,6 +243,13 @@ it('serializes native exports with execution and waits for borrowed memory befor
   await expect(model.execute(snapshot('answer = 1'))).rejects.toBeInstanceOf(
     Error
   )
+})
+
+it('records progress when WASM receives a modeling reply', async () => {
+  const model = await runtime()
+  const started = performance.now()
+  await model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 42'))
+  expect(model.lastModelingResponseAt).toBeGreaterThanOrEqual(started)
 })
 
 it('updates streamed edge visibility when settings change with unchanged KCL', async () => {
@@ -557,7 +564,7 @@ it('evaluates Variables from captured imports without exposing a native context'
   if (first instanceof Error) return expect.fail(first.message)
   expect(first.variables.answer).toMatchObject({ type: 'Number', value: 42 })
   input.files.set(
-    '/model/dimensions.kcl',
+    fsZds.join('/model/dimensions.kcl'),
     new TextEncoder().encode('@settings(kclVersion = 3.0)\nexport width = 22')
   )
   const second = await evaluate()
@@ -703,7 +710,7 @@ it('skips acknowledged machine edits but waits for their owner before executing 
     lease.source('stale source')
     expect(
       new TextDecoder().decode(
-        model.sources.peek()?.files.get('/model/main.kcl')
+        model.sources.peek()?.files.get(fsZds.join('/model/main.kcl'))
       )
     ).toBe(edited)
   } finally {

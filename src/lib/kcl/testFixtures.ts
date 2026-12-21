@@ -68,6 +68,7 @@ export function createTestKclRuntime() {
     fileSettings: signal<KclRuntime['fileSettings']['value']>({}),
     executionRevision: signal(0),
     executionElapsedMs: signal<number | null>(null),
+    lastModelingResponseAt: 0,
     events: new EventTarget(),
     state: signal(emptyExecState()),
     executing: signal(false),

@@ -88,6 +88,7 @@ export async function createKclRuntime(
   const fileSettings = signal<KclSettingsAnnotation>({})
   const executionRevision = signal(0)
   const executionElapsedMs = signal<number | null>(null)
+  let lastModelingResponseAt = 0
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
   const failed = signal(false)
   const events = new EventTarget()
@@ -117,8 +118,13 @@ export async function createKclRuntime(
         return engine.geometryOnly
       },
       startNewSession: engine.startNewSession.bind(engine),
-      sendModelingCommandFromWasm:
-        engine.sendModelingCommandFromWasm.bind(engine),
+      async sendModelingCommandFromWasm(
+        ...args: Parameters<NativeEngine['sendModelingCommandFromWasm']>
+      ) {
+        const response = await engine.sendModelingCommandFromWasm(...args)
+        lastModelingResponseAt = performance.now()
+        return response
+      },
       fireModelingCommandFromWasm(
         id: string,
         range: string,
@@ -132,6 +138,7 @@ export async function createKclRuntime(
           ranges,
           (bytes) =>
             nativeContextHost.deliverResponse(async () => {
+              lastModelingResponseAt = performance.now()
               await native.sendResponse(bytes)
             })
         )
@@ -453,6 +460,9 @@ export async function createKclRuntime(
     sources,
     executionRevision,
     executionElapsedMs,
+    get lastModelingResponseAt() {
+      return lastModelingResponseAt
+    },
     executing,
     logs,
     failed,

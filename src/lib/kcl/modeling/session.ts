@@ -487,16 +487,26 @@ export function createKclSession<
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
-        const timer = setTimeout(
-          () =>
-            fail(
-              new Error(
-                'KCL execution timed out. Return to this view to reconnect.'
-              ),
-              owner
+        // Large local assemblies can take minutes. Only modeling replies
+        // count as progress, so camera input can't keep a stalled run alive.
+        const timeoutMs = 60_000
+        const checkTimeout = () => {
+          if (scene.presentation === 'local' && !signal.aborted) {
+            const idleMs =
+              performance.now() - scene.runtime.lastModelingResponseAt
+            if (idleMs < timeoutMs) {
+              timer = setTimeout(checkTimeout, timeoutMs - idleMs)
+              return
+            }
+          }
+          fail(
+            new Error(
+              'KCL execution timed out. Return to this view to reconnect.'
             ),
-          60_000
-        )
+            owner
+          )
+        }
+        let timer = setTimeout(checkTimeout, timeoutMs)
         try {
           const work = async () => {
             const result = await scene.runtime.execute(sources, configuration)
