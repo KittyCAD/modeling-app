@@ -122,8 +122,6 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
-  /** Allow this Area to take its file from a tab or a workspace-owned opening. */
-  pinnable?: boolean
   /** Rendered when no compatible project or file is bound. */
   Unbound?: ComponentType
   /** A compact action that stays available when the primary Area collapses. */

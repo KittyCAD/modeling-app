@@ -71,7 +71,6 @@ import {
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
-  navigationFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
@@ -134,7 +133,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('installs removable Manufacture workspaces for Home and KCL without taking over other files', async () => {
+it('installs one removable Manufacture workspace without taking over file links', async () => {
   registry = new Registry()
   const extensions = slot([])
   await registry.configure([projectAreas, extensions])
@@ -167,11 +166,15 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       tab: { scope: 'global' },
     })
     expect(home?.id).toBe('manufacture')
-    const projectWorkspace = resolveWorkspace(definitions.value, {
-      tab: { scope: 'project', project },
-    })
-    expect(projectWorkspace?.id).toBe('manufacture-project')
-    const expectedLayout = (viewer: string, scope: 'global' | 'project') => ({
+    const projectWorkspace = resolveWorkspace(
+      definitions.value,
+      {
+        tab: { scope: 'project', project },
+      },
+      'manufacture'
+    )
+    expect(projectWorkspace).toBe(home)
+    const expectedLayout = {
       direction: 'horizontal',
       sizes: [70, 30],
       children: [
@@ -190,7 +193,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
                 },
               ],
             },
-            { areaId: viewer },
+            { areaId: 'viewer' },
             {
               direction: 'vertical',
               sizes: [50, 50],
@@ -205,56 +208,23 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
           ],
         },
         {
-          areaId: scope === 'global' ? 'home.composer' : 'ttc',
-          scope,
+          areaId: 'ttc',
+          scope: 'project',
           collapsed: true,
         },
       ],
-    })
-    expect(home?.layout).toMatchObject(expectedLayout('viewer', 'global'))
-    expect(projectWorkspace?.layout).toMatchObject(
-      expectedLayout('viewer', 'project')
-    )
-    for (const { workspace } of definitions.value) {
-      const areaIds = areaChoices(areas.value, 'global', []).choices.map(
-        ({ id }) => id
-      )
-      expect(areaIds).toContain('cad')
-      expect(areaIds).toContain('factory.part')
-      expect(workspace.projectWorkspaceId).toBe('manufacture-project')
-      expect(workspace.globalId).toBe('manufacture')
-      expect(
-        leaves(workspace.layout)
-          .filter((item) => item.binding === 'selection')
-          .map((item) => item.id)
-      ).toEqual(['files', 'viewer', 'job'])
-      expect(validLayout(workspace.layout)).toBe(true)
     }
-    const match = (path: string) =>
-      resolveWorkspace(definitions.value, {
-        tab: { scope: 'file', file: { path, project } },
-      })
-    expect(match('main.kcl')?.id).toBe('manufacture-kcl')
-    expect(match('main.kcl')?.layout).toMatchObject(
-      expectedLayout('viewer', 'project')
-    )
-    expect(match('README.md')).toBeUndefined()
-    const [navigation] = registry.get(navigationFacet)
-    const target = (search: string) =>
-      navigation.read(new URL('https://app.zoo.dev/project/id?' + search))
-    expect(
-      target('workspace=manufacture-project&file=main.kcl')?.workspace
-    ).toBe('manufacture-kcl')
-    expect(
-      target('workspace=manufacture-kcl&file=bracket.STEP')?.workspace
-    ).toBe('manufacture-file')
-    expect(target('workspace=manufacture-file&file=main.kcl')?.workspace).toBe(
-      'manufacture-kcl'
-    )
-    expect(target('workspace=other&file=main.kcl')).toBeUndefined()
-    expect(match('bracket.STEP')?.layout).toMatchObject(
-      expectedLayout('viewer', 'project')
-    )
+    expect(home?.layout).toMatchObject(expectedLayout)
+    expect(definitions.value).toHaveLength(1)
+    if (!home) throw new Error('Missing Manufacture layout')
+    expect(validLayout(home.layout)).toBe(true)
+    for (const path of ['main.kcl', 'bracket.STEP', 'README.md']) {
+      const tab = { scope: 'file' as const, file: { path, project } }
+      expect(resolveWorkspace(definitions.value, { tab }, 'manufacture')).toBe(
+        home
+      )
+      expect(resolveWorkspace(definitions.value, { tab })).toBeUndefined()
+    }
     await registry.replace(extensions, [])
     expect(areas.value.map((area) => area.id)).toEqual(['cad'])
     expect(definitions.value).toEqual([])
@@ -294,7 +264,7 @@ it('reopens saved Manufacture layouts without retired panes and still saves edit
   registry = new Registry()
   await registry.configure([manufacture])
   const workspaces = registry.get(workspaceDefinitionsFacet)
-  expect(workspaces).toHaveLength(4)
+  expect(workspaces).toHaveLength(1)
   for (const { workspace } of workspaces) {
     const global = workspace.defaultScope === 'global'
     const previous: Layout = {
@@ -355,7 +325,7 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
   await registry.configure([manufacture])
   const workspace = registry
     .get(workspaceDefinitionsFacet)
-    .find((item) => item.workspace.id === 'manufacture-kcl')!.workspace
+    .find((item) => item.workspace.id === 'manufacture')!.workspace
   const viewer = area('viewer', 'file', 'kcl.modeling')
   const previous: Layout = {
     kind: 'split',
@@ -422,19 +392,16 @@ it('upgrades the previous Manufacture layout once without resetting custom arran
   }
   expect(restore(customized, 5)).toEqual({
     ...customized,
-    children: [
-      { ...area('files', 'project'), binding: 'selection' },
-      { ...area('viewer', 'file'), binding: 'selection' },
-    ],
+    children: [area('files', 'project'), area('viewer', 'file')],
   })
-  const customizedBindings: Layout = {
+  const customCode: Layout = {
     ...customized,
     children: [
-      { ...area('files', 'project'), binding: 'workspace' },
+      area('files', 'project'),
       area('viewer', 'file', 'editors.code'),
     ],
   }
-  expect(restore(customizedBindings, 6)).toEqual(customizedBindings)
+  expect(restore(customCode, 6)).toEqual(customCode)
   expect(restore(viewer)).toEqual(viewer)
 })
 
@@ -994,13 +961,13 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
     },
     opening,
     projects.retain,
-    'manufacture-kcl'
+    'manufacture'
   )
   const tabId = tabs.activeId.peek()
   if (!tabId) throw new Error('Missing tab')
   const workspace = registry
     .get(workspaceDefinitionsFacet)
-    .find(({ workspace }) => workspace.id === 'manufacture-kcl')?.workspace
+    .find(({ workspace }) => workspace.id === 'manufacture')?.workspace
   if (!workspace) throw new Error('Missing Manufacture workspace')
   const arrangement = createArrangement(workspace)
   onTestFinished(
@@ -1035,7 +1002,7 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   expect(screen.getByText(/Parts from other projects/)).toBeVisible()
   const before = request.mock.calls.length
   clickButton('Submit a New Job')
-  expect(select).toHaveBeenCalledWith('manufacture-kcl', 'factory.part')
+  expect(select).toHaveBeenCalledWith('manufacture', 'factory.part')
   expect(picker).toBeEnabled()
   expect(picker).toHaveValue('')
   expect(screen.getByRole('heading', { name: 'Fixture' })).toBeVisible()
@@ -1087,7 +1054,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     await start()
     clickButton('Discard and continue')
     await waitFor(() =>
-      expect(select).toHaveBeenCalledWith('manufacture-kcl', 'factory.part')
+      expect(select).toHaveBeenCalledWith('manufacture', 'factory.part')
     )
     const picker = await screen.findByRole('combobox', {
       name: 'Project Files',
@@ -1261,7 +1228,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   ])
   const visibility = registry.required(workspaceVisibilityService)
   const arrangement = createArrangement({
-    id: 'manufacture-kcl',
+    id: 'manufacture',
     label: 'Manufacture',
     defaultVersion: 1,
     defaultScope: 'file',
@@ -1289,7 +1256,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     },
     view.props.opening,
     projects.retain,
-    'manufacture-kcl'
+    'manufacture'
   )
   const sendOrQueue = vi
     .fn<ZookeeperSessionController['sendOrQueue']>()
@@ -1824,7 +1791,23 @@ async function prepareProjectSubmission({
     },
     opening,
     projects.retain,
-    'manufacture-project'
+    'manufacture'
+  )
+  const workspace = {
+    id: 'manufacture',
+    label: 'Manufacture',
+    defaultScope: 'project' as const,
+    defaultVersion: 1,
+    layout: area('files', 'project'),
+  }
+  onTestFinished(
+    tabs.connectSelection(() => ({
+      workspace,
+      arrangement: createArrangement(workspace),
+      tabId: tabs.activeId.peek()!,
+      options: [workspace],
+      select: vi.fn(),
+    }))
   )
   onTestFinished(() => {
     tabs.dispose()
@@ -2128,7 +2111,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
   expect(await screen.findByText('Quote requested')).toBeVisible()
   await waitFor(() =>
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
-      '/project/copy?workspace=manufacture-project',
+      '/project/copy?workspace=manufacture&scope=project',
       { state: { workspaceTabId: tabs.activeId.peek(), replaceProject: true } }
     )
   )
@@ -2589,9 +2572,9 @@ it('opens Manufacture for the current KCL file from the status bar and hides the
   })
   expect(shortcut).toHaveTextContent('Manufacture')
   fireEvent.click(shortcut)
-  expect(select).toHaveBeenCalledWith('manufacture-kcl')
+  expect(select).toHaveBeenCalledWith('manufacture')
   act(() => {
-    active.value = 'manufacture-kcl'
+    active.value = 'manufacture'
   })
   expect(screen.queryByRole('button')).toBeNull()
 })
@@ -2777,7 +2760,7 @@ it.each([
     router.setLocation({
       ...router.location.peek(),
       pathname: '/project/' + cloudProjectId,
-      search: '?workspace=manufacture-kcl&file=pin.kcl',
+      search: '?workspace=manufacture&file=pin.kcl',
     })
     const history = render(
       <MemoryRouter>
@@ -3073,7 +3056,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   await vi.waitFor(() =>
     expect(router.state.location).toMatchObject({
       pathname: '/project/' + id,
-      search: '?workspace=manufacture-project',
+      search: '?workspace=manufacture',
       state: { newWorkspaceTab: true },
     })
   )
@@ -3084,7 +3067,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(screen.getByText('savedB')).toBeVisible()
   expect(open()).toHaveAttribute(
     'href',
-    '/project/' + id + '?workspace=manufacture-project'
+    '/project/' + id + '?workspace=manufacture'
   )
   fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
   expand()

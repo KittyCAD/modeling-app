@@ -1,8 +1,4 @@
-import { routerService } from '@src/registry/contracts/router'
-import { stepExtension } from '@src/lib/manufacturing/part'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
-import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { computed, effect, signal } from '@preact/signals-core'
 import { lazy } from 'react'
 import { contribute, factory, provide } from 'plankton'
@@ -12,7 +8,6 @@ import type { Layout } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
-  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
@@ -23,7 +18,6 @@ import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import {
   factoryService,
   type FactoryState,
-  isManufactureProject,
 } from '@src/lib/manufacturing/registry/contract'
 
 const account = factory({
@@ -100,7 +94,6 @@ const areas: AreaContribution[] = [
   },
   {
     id: 'factory.part',
-    pinnable: true,
     Unbound: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
         .GlobalFactoryArea,
@@ -115,25 +108,16 @@ const areas: AreaContribution[] = [
   },
 ]
 
-function manufactureWorkspace(
-  id: string,
-  scope: 'global' | 'project' | 'file'
-): WorkspaceCandidate {
-  const modeling = id === 'manufacture-kcl'
-  const hasProject = scope !== 'global'
-  const chat = hasProject
-    ? area('ttc', 'project', 'ttc', true)
-    : area('ttc', 'global', 'home.composer', true)
-  const viewer = { ...area('viewer', 'file'), binding: 'selection' as const }
+// Every placement uses the same Tab, including when it has no file yet.
+function manufactureWorkspace(): WorkspaceCandidate {
+  const chat = area('ttc', 'project', 'ttc', true)
+  const viewer = area('viewer', 'file')
   const browser: Layout = {
     kind: 'split',
     id: 'manufacture-browser',
     direction: 'vertical',
     sizes: [77.356, 22.644],
-    children: [
-      area('cad', 'global'),
-      { ...area('files', 'project'), binding: 'selection' },
-    ],
+    children: [area('cad', 'global'), area('files', 'project')],
   }
   const factoryStack: Layout = {
     kind: 'split',
@@ -142,21 +126,17 @@ function manufactureWorkspace(
     sizes: [50, 50],
     children: [
       area('manufacturing', 'global'),
-      { ...area('job', 'project', 'factory.part'), binding: 'selection' },
+      area('job', 'project', 'factory.part'),
     ],
   }
   return {
     priority: -1,
     workspace: {
-      id,
-      globalId: 'manufacture',
-      projectWorkspaceId: 'manufacture-project',
+      id: 'manufacture',
       label: 'Manufacture',
-      defaultScope: scope,
+      defaultScope: 'global',
+      scopes: ['global', 'project', 'file'],
       defaultVersion: 7,
-      fileRules: modeling
-        ? [{ kind: 'extension', extension: '.kcl' }]
-        : undefined,
       layout: {
         kind: 'split',
         id: 'manufacture',
@@ -177,64 +157,6 @@ function manufactureWorkspace(
   }
 }
 
-const workspaces = [
-  manufactureWorkspace('manufacture', 'global'),
-  manufactureWorkspace('manufacture-project', 'project'),
-  manufactureWorkspace('manufacture-kcl', 'file'),
-]
-
-const otherFile = manufactureWorkspace('manufacture-file', 'file')
-
-// A project link can resolve to its default file or to the project itself.
-// Keep the browser in Manufacture when the Files Area changes the binding.
-const navigation = factory({
-  key: 'factory.navigation',
-  dependencies: {
-    projects: observeService(projectSessionService),
-    router: observeService(routerService),
-  },
-  create: ({ projects, router }) => ({
-    items: [
-      contribute(workspaceDefinitionsFacet, () => ({
-        ...otherFile,
-        matches({ tab }) {
-          if (tab.scope !== 'file' || /\.kcl$/i.test(tab.file.path))
-            return false
-          // Keep support files browsable alongside KCL and STEP previews.
-          const search = router.current.value?.location.value.search
-          return (
-            stepExtension.test(tab.file.path) ||
-            isManufactureProject(new URLSearchParams(search).get('workspace'))
-          )
-        },
-      })),
-      contribute(navigationFacet, () => ({
-        read(url) {
-          const workspace = url.searchParams.get('workspace')
-          if (!isManufactureProject(workspace)) return
-          const file = url.searchParams.get('file')
-          const project = projects.current.value?.currentProject.value
-          const resolved =
-            file === null && project
-              ? projectRouteFile({ file, workspace }, project)
-              : undefined
-          const path =
-            file ?? (resolved instanceof Error ? undefined : resolved?.relative)
-          return {
-            file,
-            workspace: !path
-              ? 'manufacture-project'
-              : /\.kcl$/i.test(path)
-                ? 'manufacture-kcl'
-                : 'manufacture-file',
-          }
-        },
-        publish: projectWorkspaceHref,
-      })),
-    ],
-  }),
-})
-
 export default createZdsPlugin({
   id: 'factory',
   title: 'Manufacture',
@@ -243,7 +165,6 @@ export default createZdsPlugin({
   items: [
     [
       account,
-      navigation,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
         side: 'end' as const,
@@ -254,7 +175,7 @@ export default createZdsPlugin({
         })),
       })),
       ...areas.map((item) => contribute(workspaceAreasFacet, () => item)),
-      contribute(workspaceDefinitionsFacet, () => workspaces),
+      contribute(workspaceDefinitionsFacet, manufactureWorkspace),
     ],
   ],
 })

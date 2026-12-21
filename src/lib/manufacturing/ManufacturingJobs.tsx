@@ -32,10 +32,7 @@ import {
 } from '@src/lib/manufacturing/account'
 import { submittedModels } from '@src/lib/manufacturing/api'
 import { Portal } from '@src/lib/manufacturing/Portal'
-import {
-  factoryService,
-  isManufactureProject,
-} from '@src/lib/manufacturing/registry/contract'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { Manufacturing } from '@src/lib/manufacturing/JobsList'
 import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
@@ -154,7 +151,7 @@ function CloudProject({ job }: { job: RecentJob }) {
             className="no-underline"
             to={projectWorkspaceHref(
               { scope: 'project', project: { kind: 'cloud', id } },
-              'manufacture-project'
+              'manufacture'
             )}
             state={newWorkspaceTabHistory}
             title="Open the latest project in a new Manufacture tab"
@@ -510,8 +507,7 @@ export default function ManufacturingJobs() {
     registry.optional(routerService)?.location.value.search
   )
   const workspace = params.get('workspace')
-  const inWorkspace =
-    workspace === 'manufacture' || isManufactureProject(workspace)
+  const inWorkspace = workspace === 'manufacture'
   const job = inWorkspace && params.get('job')
   const initial = job && validate(job) ? job : undefined
   return 'account' in state ? (

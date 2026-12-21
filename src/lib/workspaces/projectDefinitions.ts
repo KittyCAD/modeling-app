@@ -22,6 +22,7 @@ const document = Schema.Struct({
   id: Schema.String.pipe(Schema.pattern(/^[a-zA-Z0-9_-]{1,80}$/)),
   label: Schema.NonEmptyTrimmedString,
   defaultScope: Schema.Literal('file', 'project'),
+  scopes: Schema.optional(Schema.Array(Schema.Literal('file', 'project'))),
   defaultVersion: Schema.Positive.pipe(Schema.int()),
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
