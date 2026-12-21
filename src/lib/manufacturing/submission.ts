@@ -8,7 +8,6 @@ import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
   type NewOrder,
-  partsOf,
   type ReviewedOrder,
   reviewedDraft,
   reviewOrder,
@@ -60,16 +59,8 @@ export function createSubmission(
   bound?: OpenProjectSession
 ): Submission {
   const { order } = draft
-  const parts = partsOf(draft)
-  const source = parts[0]?.project
   const current = () => !account.lifetime.aborted && state.peek() === draft
-  const ready = () =>
-    current() &&
-    account.verified() &&
-    !account.pending.peek() &&
-    !account.uncertain.peek() &&
-    !draft.copyUncertain &&
-    !draft.receipt
+  const ready = () => !draft.receipt && account.canReplace(draft)
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
 
@@ -120,7 +111,7 @@ export function createSubmission(
       const helpers = await checkBodies(
         app,
         account.clientFor(account.lifetime),
-        parts,
+        result.parts,
         account.lifetime
       )
       if (!current()) return
@@ -132,7 +123,8 @@ export function createSubmission(
   }
 
   async function confirm(): Promise<SubmissionResult> {
-    if (!ready() || !order || !source) return
+    if (!ready() || !order) return
+    const source = order.parts[0].project
     if (order.jobId !== undefined) return submitPrepared(order)
     const opening = draft.opening ?? bound ?? sessions?.currentSession.peek()
     const tab = activeTab()
@@ -172,56 +164,42 @@ export function createSubmission(
           app,
           client,
           account.orgId,
-          parts,
+          order.parts,
           source.root,
           opening
         )
       }
       if (!current()) return
-      if (isErr(copy)) {
-        return copy
-      }
+      if (isErr(copy)) return copy
       const saved = copy
         ? resolveLocalOrder(order, copy)
         : await resolveCloudOrder(client, account.orgId, order)
       if (!current()) return
-      if (isErr(saved)) {
-        return saved
-      }
-      if (!sourceMatches()) {
-        return new Error(originalProject)
-      }
+      if (isErr(saved)) return saved
+      if (!sourceMatches()) return new Error(originalProject)
       const helpers = await checkBodies(
         app,
         client,
-        saved.lines.map(({ part }) => part),
+        saved.parts,
         account.lifetime,
         copy?.files
       )
       if (!current()) return
-      if (isErr(helpers)) {
-        return helpers
-      }
+      if (isErr(helpers)) return helpers
       snapshot = { ...saved, helpers }
-      const first = snapshot.lines[0].part
+      const first = snapshot.parts[0]
       const choice =
         copy ??
         (needsCloudLibrary(first)
           ? await reviewDestination(client, account.orgId)
           : undefined)
       if (!current()) return
-      if (isErr(choice)) {
-        return choice
-      }
-      if (!sourceMatches()) {
-        return new Error(originalProject)
-      }
+      if (isErr(choice)) return choice
+      if (!sourceMatches()) return new Error(originalProject)
       if (choice) {
         if (!opening || copied) return new Error(originalProject)
         const issue = copy && copyProblem(opening, tab)
-        if (issue) {
-          return new Error(issue)
-        }
+        if (issue) return new Error(issue)
         const fileCount = first.project.fileCount
         if (!fileCount) {
           return new Error(
@@ -246,9 +224,8 @@ export function createSubmission(
       account.pending.value = false
     }
     if (!current()) return
-    const prepared = reviewedDraft(draft, snapshot)
-    state.value = prepared
-    return submitPrepared(prepared.order)
+    state.value = reviewedDraft(draft, snapshot)
+    return submitPrepared(snapshot)
   }
 
   async function approve(
@@ -257,16 +234,14 @@ export function createSubmission(
   ): Promise<SubmissionResult> {
     if (!ready() || quote.draft !== draft || !order) return
     const { choice, opening, tab, order: snapshot } = quote
-    if (!current() || !isCurrentOpening(opening)) {
+    if (!isCurrentOpening(opening)) {
       return new Error(
         'Return to the original project and review the job again.'
       )
     }
     if ('files' in choice) {
       const issue = copyProblem(opening, tab)
-      if (issue) {
-        return new Error(issue)
-      }
+      if (issue) return new Error(issue)
     }
     if (
       account.org &&
@@ -309,9 +284,7 @@ export function createSubmission(
       state.value = { ...quote.draft, copyUncertain: true }
       return
     }
-    if (isErr(saved)) {
-      return saved
-    }
+    if (isErr(saved)) return saved
 
     // Releasing the retained local opening can close it synchronously.
     const canProceed =
@@ -345,13 +318,13 @@ export function createSubmission(
     const result = await account.submit(snapshot)
     if (account.lifetime.aborted || state.peek() !== base) return
     if (result.kind === 'submitted') {
-      const receipt = { parts: partsOf(base), receipt: result }
+      const receipt = { parts: snapshot.parts, receipt: result }
       state.value = base.jobId
         ? { ...receipt, jobId: base.jobId, jobVersionId: base.jobVersionId }
         : receipt
       const from = base.copiedFrom
       const tab = activeTab()
-      const id = snapshot.lines[0].part.project.id
+      const id = snapshot.parts[0].project.id
       if (
         id &&
         from &&

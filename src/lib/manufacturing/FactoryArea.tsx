@@ -10,7 +10,7 @@ import {
   DiscardActions,
   discardQuestion,
 } from '@src/lib/manufacturing/DiscardActions'
-import { partsOf, selectModel } from '@src/lib/manufacturing/draft'
+import { partsOf, draftActions } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
 import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
@@ -35,17 +35,23 @@ function Request({
   message?: string
 }) {
   useSignals()
-  const [local] = useState(() => signal<FactoryDraft>({}))
-  const draft = account?.draft ?? local
+  const [preview] = useState(() => {
+    const draft = signal<FactoryDraft>({})
+    return { draft, ...draftActions(draft, () => true) }
+  })
+  const actions = account ?? preview
+  const { draft } = actions
   const state = draft.value
   const binding =
     state.opening && state.opening !== source?.opening
       ? { opening: state.opening, activePath: undefined }
       : source
   const parts = partsOf(state)
-  const { projectRoot, order, receipt, picking } = state
+  const { order, receipt, picking } = state
   const pending = account?.pending.value
   const part = parts[0]
+  const projectRoot =
+    state.opening?.project.value.contents.path ?? part?.project.root
   const choosing =
     (!account || !!state.jobId) && (!part || picking !== undefined)
   const [problem, setProblem] = useState('')
@@ -55,8 +61,7 @@ function Request({
     if (account?.pending.peek() || draft.peek() !== state) return
     setCanceling(undefined)
     setProblem('')
-    if (account) account.discard(state)
-    else local.value = {}
+    actions.discard(state)
   }
   const body = useRef<HTMLDivElement>(null)
   const inDetails = state.jobId ? !choosing : state.shipping
@@ -232,7 +237,7 @@ function Request({
             {state.jobId &&
               binding &&
               part &&
-              ((projectRoot ?? part.project.root) !== root ||
+              (projectRoot !== root ||
                 (binding.activePath &&
                   !parts.some((p) => p.entry === binding.activePath))) && (
                 <div role="status" className="rounded-md bg-primary/10 p-3">
@@ -265,29 +270,14 @@ function Request({
                       item.project.id ===
                         binding.opening.project.value.storage?.projectId
                   )}
-                  select={(selected, projectRoot) => {
+                  select={(selected) => {
                     if (draft.peek() !== state) return
-                    if (account) {
-                      const issue = account.selectModel(
-                        state,
-                        selected,
-                        binding?.opening,
-                        projectRoot
-                      )
-                      setProblem(issue?.message ?? '')
-                    } else {
-                      const next = selectModel(
-                        state,
-                        selected,
-                        binding?.opening,
-                        projectRoot
-                      )
-                      if (next instanceof Error) setProblem(next.message)
-                      else {
-                        setProblem('')
-                        local.value = next
-                      }
-                    }
+                    const issue = actions.selectModel(
+                      state,
+                      selected,
+                      binding?.opening
+                    )
+                    setProblem(issue?.message ?? '')
                   }}
                 />
                 {problem && <p role="alert">{problem}</p>}

@@ -102,7 +102,7 @@ it('rejects project STEP and captures KCL imports and project PDFs without chang
       .required(editorsService)
       .openEditor('/Bracket/main.kcl', 'working copy')
   )
-  const select = vi.fn<(part: Part, projectRoot: string) => void>()
+  const select = vi.fn<(part: Part) => void>()
   const picker = (activePath?: string) => (
     <PartPicker binding={{ opening, activePath }} select={select} />
   )
@@ -130,7 +130,7 @@ it('rejects project STEP and captures KCL imports and project PDFs without chang
     changes: { from: 0, to: editor.state.doc.length, insert: 'updated' },
   })
   await vi.waitFor(() => expect(select).toHaveBeenCalledOnce())
-  expect(select.mock.calls[0][1]).toBe('/Bracket')
+  expect(select.mock.calls[0][0].project.root).toBe('/Bracket')
   const { files, project } = select.mock.calls[0][0]
   expect(project).toEqual({ root: '/Bracket', pdfs: ['drawing.pdf'] })
   expect(files.map((file) => file.path)).toEqual(['main.kcl', 'insert.kcl'])
@@ -235,7 +235,7 @@ async function openPickerProject() {
 
 it('lists only saved project KCL and can choose a model other than the active editor', async () => {
   const { account, opening } = await openPickerProject()
-  const select = vi.fn<(part: Part, root: string) => void>()
+  const select = vi.fn<(part: Part) => void>()
   const { result } = renderHook(() =>
     usePartPicker({ binding: { opening, activePath: 'flange.kcl' }, select })
   )
@@ -254,15 +254,12 @@ it('lists only saved project KCL and can choose a model other than the active ed
   expect(chosen.entry).toBe('main.kcl')
   expect(chosen.files.map((f) => f.path)).toEqual(['main.kcl', 'insert.kcl'])
   expect(select).toHaveBeenCalledOnce()
-  expect(select).toHaveBeenCalledWith(
-    {
-      source: 'Bracket',
-      entry: 'main.kcl',
-      project: { root: '/Bracket', pdfs: [] },
-      files: [],
-    },
-    '/Bracket'
-  )
+  expect(select).toHaveBeenCalledWith({
+    source: 'Bracket',
+    entry: 'main.kcl',
+    project: { root: '/Bracket', pdfs: [] },
+    files: [],
+  })
   account.dispose()
 })
 
@@ -301,8 +298,7 @@ it('requires an explicit model choice in a project tab with no active editor', a
   expect(select).not.toHaveBeenCalled()
   await act(() => result.current.chooseProjectPart('main.kcl'))
   expect(select).toHaveBeenCalledWith(
-    expect.objectContaining({ entry: 'main.kcl' }),
-    '/Bracket'
+    expect.objectContaining({ entry: 'main.kcl' })
   )
   account.dispose()
 })
@@ -364,8 +360,7 @@ it('captures from a retained draft opening while another project is selected', a
   expect(result.current.entries).not.toContain('plate.kcl')
   await act(() => result.current.chooseProjectPart('main.kcl'))
   expect(select).toHaveBeenCalledWith(
-    expect.objectContaining({ entry: 'main.kcl' }),
-    '/Bracket'
+    expect.objectContaining({ entry: 'main.kcl' })
   )
   account.dispose()
 })
