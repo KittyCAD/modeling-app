@@ -464,6 +464,7 @@ export function createWorkspaceTabs(
         previous?.scope === 'global' &&
         previous.href === href &&
         previous.label === label &&
+        isDesignDraft(previous) === designDraft &&
         activeId.peek() === id
       )
         return
