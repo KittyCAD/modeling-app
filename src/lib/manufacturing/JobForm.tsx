@@ -2,7 +2,10 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
-import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import type {
+  FactoryAccount,
+  FactoryDraft,
+} from '@src/lib/manufacturing/account'
 import {
   type Catalog,
   type Delivery,
@@ -23,6 +26,7 @@ import { ModelError } from '@src/lib/manufacturing/Portal'
 import {
   type Drawing,
   type ModelFile,
+  BodyCheckError,
   type Part,
 } from '@src/lib/manufacturing/part'
 import { savedDrawings } from '@src/lib/manufacturing/project'
@@ -178,11 +182,40 @@ export function JobForm({
   useSignals()
   const [cloudReview, setCloudReview] = useState<CloudReview>()
   const [catalog, setCatalog] = useState<Catalog>()
-  const [error, setError] = useState<string | Error>('')
+  const [localError, setError] = useState<
+    string | { draft: FactoryDraft; issue: Error }
+  >('')
   const [attempt, reload] = useState(0)
   const app = useApp()
   const pending = account.pending.value
   const draft = account.draft.value
+  // Another pane can advance this revision to Review after a successful retry.
+  useEffect(() => {
+    if (order?.jobId)
+      setError((error) => (typeof error === 'string' ? error : ''))
+  }, [order?.jobId])
+
+  function visibleError() {
+    if (typeof localError === 'string') return localError
+    const { issue } = localError
+    if (localError.draft === draft) return issue
+    // Editing other parts doesn't invalidate a failed check of this saved model.
+    if (
+      draft.jobId &&
+      draft.jobId === localError.draft.jobId &&
+      !order &&
+      issue instanceof BodyCheckError &&
+      parts.some(
+        (part) =>
+          part.entry === issue.entry &&
+          part.project.id === issue.project.id &&
+          part.project.version === issue.project.version
+      )
+    )
+      return issue
+  }
+  const error =
+    visibleError() || (draft.order && !pending ? (draft.rejection ?? '') : '')
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
   const submission = account.submission(app, draft, binding?.opening)
   const addingParts = !draft.jobId && !draft.shipping && !order
@@ -264,7 +297,9 @@ export function JobForm({
     const result = await action
     if (!result) return
     if (isErr(result)) {
-      setError(result)
+      const latest = account.draft.peek()
+      if (!latest.order || latest.rejection !== result)
+        setError({ draft: latest, issue: result })
       return
     }
     if ('openCopy' in result) {

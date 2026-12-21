@@ -341,15 +341,23 @@ export function createSubmission(
         return { openCopy: id }
     }
     if (result.kind === 'rejected') {
-      if (result.revision && snapshot.delivery)
-        state.value = {
-          ...base,
-          order: {
-            ...snapshot,
-            delivery: { ...snapshot.delivery, revision_id: result.revision },
-          },
-        }
-      return new Error(result.message)
+      // Keep the server's response available even if the submitting pane closed.
+      const rejection = new Error(result.message)
+      state.value = {
+        ...base,
+        rejection,
+        order:
+          result.revision && snapshot.delivery
+            ? {
+                ...snapshot,
+                delivery: {
+                  ...snapshot.delivery,
+                  revision_id: result.revision,
+                },
+              }
+            : snapshot,
+      }
+      return rejection
     }
   }
   return { review, confirm, approve }

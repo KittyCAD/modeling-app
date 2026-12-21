@@ -145,6 +145,7 @@ type Shipping = Committed & {
 
 // During review the order owns the parts, including any acknowledged cloud versions.
 type Review = Committed & {
+  rejection?: Error
   shipping?: never
   order: ReviewedOrder
   parts?: never

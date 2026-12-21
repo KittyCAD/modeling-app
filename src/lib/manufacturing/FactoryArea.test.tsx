@@ -592,6 +592,55 @@ async function linkedAreas(files: string[], added: string[] = []) {
   return { panes, pane }
 }
 
+it('drops a revision warning when the rejected model is removed', async () => {
+  const account = await projectQuote()
+  const pair = specified(cloudPart('pair.kcl'))
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: [
+      specified(cloudPart('pin.kcl')),
+      pair,
+      specified(cloudPart('arm.kcl')),
+    ],
+  })
+  render(<GlobalFactoryArea />)
+  checkBodies.mockResolvedValueOnce(new MultipleSolidsError(pair))
+  fireEvent.click(await screen.findByRole('button', { name: 'Review job' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('pair.kcl')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Remove part' })[2])
+  expect(screen.getByRole('alert')).toHaveTextContent('pair.kcl')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Remove part' })[1])
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  checkBodies.mockResolvedValueOnce(
+    new EngineUnavailableError(cloudPart('pin.kcl'))
+  )
+  clickButton('Review job')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'temporarily unavailable'
+  )
+
+  const other = render(<GlobalFactoryArea />)
+  const pane = within(other.container)
+  fireEvent.click(await pane.findByRole('button', { name: 'Review job' }))
+  const response =
+    Promise.withResolvers<Awaited<ReturnType<typeof account.submit>>>()
+  vi.spyOn(account, 'submit').mockReturnValueOnce(response.promise)
+  fireEvent.click(await pane.findByRole('button', { name: 'Submit revision' }))
+  other.unmount()
+  const reopened = render(<GlobalFactoryArea />)
+  await act(async () =>
+    response.resolve({ kind: 'rejected', message: 'Check the revision' })
+  )
+  expect(await screen.findAllByText('Check the revision')).toHaveLength(2)
+  fireEvent.click(
+    within(reopened.container).getByRole('button', { name: 'Edit details' })
+  )
+  expect(screen.queryByText('Check the revision')).toBeNull()
+  expect(screen.queryAllByRole('alert')).toHaveLength(0)
+})
+
 it('keeps unavailable revision choices visible until both are explicitly replaced', async () => {
   const account = await projectQuote()
   const first = specified(cloudPart('plate.kcl'))
@@ -1081,7 +1130,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   const { request } = mockCloudQuote(() => assemblyResponse(files, revision))
   const retry = Promise.withResolvers<Map<string, never[]>>()
   checkBodies
-    .mockResolvedValueOnce(new EngineUnavailableError('bracket.kcl'))
+    .mockResolvedValueOnce(new EngineUnavailableError(cloudPart('bracket.kcl')))
     .mockReturnValueOnce(retry.promise)
   render(panes())
   const left = pane('Left')
@@ -1527,7 +1576,9 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   )
   expect(screen.getByText(/Person, 100 Sample Street/)).toBeVisible()
 
-  checkBodies.mockResolvedValueOnce(new EngineUnavailableError('arm.kcl'))
+  checkBodies.mockResolvedValueOnce(
+    new EngineUnavailableError(cloudPart('arm.kcl'))
+  )
   clickButton('Confirm and submit')
   expect(await screen.findByRole('alert')).toHaveTextContent(
     /modeling engine is temporarily unavailable/i
@@ -2424,6 +2475,9 @@ it('prepares, saves and retries a quote with no mounted Manufacturing Areas', as
   expect(rejected.opening).toBeUndefined()
   expect(rejected.order?.parts[0].project.id).toBe('copy')
   expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
+  const resumed = render(<GlobalFactoryArea />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Retry quote')
+  resumed.unmount()
   await submission.approve(quote, 'shared')
   expect(jobs()).toHaveLength(1)
   await account.submission(app, rejected).confirm()
