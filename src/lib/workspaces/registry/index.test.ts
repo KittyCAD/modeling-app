@@ -152,8 +152,6 @@ it('resets each Design arrangement without replacing custom panes on load', () =
     expect(open().get()).toEqual(workspace.layout)
     const ids = leaves(tab.get()).map((item) => item.areaId)
     expect(ids).toContain('kcl.feature-tree')
-    expect(ids).not.toContain('factory.make')
-    expect(ids).not.toContain('home.manufacture')
     expect(ids.filter((id) => id === 'editors.code')).toHaveLength(1)
     tab.undo()
     expect(tab.get()).toEqual(custom)
@@ -171,7 +169,16 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
     statusBar: workspace.statusBar,
     workspace: 'modeling',
     defaultVersion: 1,
-    root: editor,
+    root: {
+      kind: 'split',
+      id: 'project-and-drawer',
+      direction: 'horizontal',
+      sizes: [86, 14],
+      children: [
+        editor,
+        area('project-drawer', 'global', 'zookeeper.projectDrawer'),
+      ],
+    },
   })
   const storage = {
     getItem: () => raw,
@@ -208,213 +215,38 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
   expect(open().get()).toEqual(editor)
 })
 
-it('upgrades a saved Design sidebar once and preserves custom sizes and later removals', () => {
+it('moves Files from a saved Project layout below Libraries and preserves its collapse state', () => {
   const workspace = presets.find(
-    (item) => item.workspace.id === 'project'
-  )?.workspace
-  if (!workspace || workspace.layout.kind !== 'split')
-    throw new Error('Missing Design workspace')
-  const root = {
-    ...workspace.layout,
-    sizes: [15, 20, 35, 30],
-    children: [
-      area('home.libraries', 'global'),
-      area('files', 'project'),
-      area('viewer', 'file', 'viewer'),
-      area('ttc', 'project'),
-    ],
-  }
-  const open = (layout: Layout, defaultVersion = 2) =>
-    createArrangement(workspace, undefined, {
-      getItem: () =>
-        JSON.stringify({
-          version: 4,
-          workspace: workspace.id,
-          defaultVersion,
-          root: layout,
-          statusBar: workspace.statusBar,
-        }),
-      setItem: vi.fn(),
-    }).get()
-  const upgraded = open(root)
-  expect(upgraded).toEqual({
-    ...workspace.layout,
-    sizes: [15, 55, 30],
-    children: [
-      workspace.layout.children[0],
-      root.children[2],
-      root.children[3],
-    ],
-  })
-  expect(open(upgraded)).toEqual(upgraded)
-  expect(open(root, 3)).toMatchObject({
-    children: [
-      workspace.layout.children[0],
-      root.children[2],
-      root.children[3],
-    ],
-  })
-  expect(open(root, workspace.defaultVersion)).toEqual(root)
-  const tools = {
-    kind: 'split',
-    direction: 'vertical',
-    id: 'custom',
-    sizes: [60, 40],
-    children: [
-      area('placed', 'project', 'analysis'),
-      area('chat', 'project', 'ttc'),
-    ],
-  } as const
-  const sidebar = open(tools, 3)
-  expect(sidebar).toEqual(tools.children[1])
-  expect(open(sidebar, 3)).toEqual(sidebar)
-  expect(open(tools, 4)).toEqual(tools.children[1])
-})
-
-it('moves the saved default Files placement once, preserving custom placements and collapse state', () => {
-  const workspace = presets.find(
-    (item) => item.workspace.id === 'modeling'
-  )?.workspace
-  if (!workspace || workspace.layout.kind !== 'split')
-    throw new Error('Missing KCL workspace')
-  const [toolbar, scene] = modeling.children
-  if (toolbar.kind !== 'split') throw new Error('Missing modeling tools')
+    ({ workspace }) => workspace.id === 'project'
+  )!.workspace
   const files = area('files', 'project', 'files', true)
-  const oldToolbar = {
-    ...toolbar,
-    children: toolbar.children.map((child) =>
-      child.id === 'files' ? files : child
-    ),
-    sizes: [10, 20, 30, 40, 50, 60, 70],
-  }
-  const analysis = area('placed-analysis', 'project', 'analysis')
-  const make = area('factory.make', 'project', 'factory.make', true)
   const chat = area('ttc', 'project')
-  const sidebar = {
+  const root: Layout = {
     kind: 'split',
-    id: 'placed',
-    direction: 'vertical',
-    sizes: [47, 10, 43],
-    children: [analysis, make, chat],
-  } as const
-  const old = {
-    ...workspace.layout,
-    sizes: [21, 19, 36, 24],
-    children: [area('home.libraries', 'global'), oldToolbar, scene, sidebar],
+    id: 'project-content',
+    direction: 'horizontal',
+    sizes: [24, 76],
+    children: [files, chat],
   }
-  const open = (root: Layout, defaultVersion = 4) =>
-    createArrangement(workspace, undefined, {
-      getItem: () =>
-        JSON.stringify({
-          version: 4,
-          workspace: workspace.id,
-          defaultVersion,
-          root,
-          statusBar: workspace.statusBar,
-        }),
-      setItem: vi.fn(),
-    }).get()
-  const changed = open(old)
-  expect(changed).toMatchObject({
-    sizes: workspace.layout.sizes,
+  const arrangement = createArrangement(workspace, undefined, {
+    getItem: () =>
+      JSON.stringify({
+        version: 4,
+        workspace: workspace.id,
+        defaultVersion: 1,
+        root,
+        statusBar: { start: [], end: [], hidden: [] },
+      }),
+    setItem: vi.fn(),
+  })
+  expect(arrangement.get()).toMatchObject({
     children: [
       {
         direction: 'vertical',
         children: [area('home.libraries', 'global'), files],
       },
-      { sizes: [10, 70, 20, 60] },
-      scene,
-      chat,
+      { children: [chat] },
     ],
-  })
-  expect(open(changed)).toEqual(changed)
-  const nested = {
-    ...old,
-    sizes: [14, 86],
-    children: [
-      old.children[0],
-      {
-        ...modeling,
-        children: [
-          oldToolbar,
-          scene,
-          {
-            kind: 'split' as const,
-            id: 'right-toolbar',
-            direction: 'vertical' as const,
-            sizes: [100],
-            children: [sidebar],
-          },
-        ],
-      },
-    ],
-  }
-  expect(open(nested, 5)).toMatchObject({
-    sizes: nested.sizes,
-    children: [
-      { children: [old.children[0], files] },
-      {
-        sizes: [20, 50, 30],
-        children: [{ sizes: [10, 70, 20, 60] }, scene, { children: [chat] }],
-      },
-    ],
-  })
-  const stacked = {
-    ...old,
-    children: [
-      workspace.layout.children[0],
-      {
-        ...oldToolbar,
-        sizes: [10, 20, 40, 50, 60, 70],
-        children: oldToolbar.children.filter((item) => item.id !== 'files'),
-      },
-      scene,
-      old.children[3],
-    ],
-  }
-  expect(open(stacked, 6)).toMatchObject({
-    children: [stacked.children[0], { sizes: [10, 70, 20, 60] }, scene, chat],
-  })
-  // A v7 user can have added Variables and Logs back to the toolbar.
-  const withCodeOpen = updateLayout(stacked, 'code', () =>
-    area('code', 'file', 'editors.code')
-  )
-  const reordered = open(withCodeOpen, 7)
-  expect(reordered).toMatchObject({
-    children: [
-      stacked.children[0],
-      { sizes: [10, 70, 20, 40, 50, 60] },
-      scene,
-      chat,
-    ],
-  })
-  expect(leaves(reordered).slice(3, 5)).toEqual([
-    area('named-views', 'file', 'kcl.named-views', true),
-    area('code', 'file', 'editors.code'),
-  ])
-  const expanded = area('variables', 'file', 'kcl.variables')
-  const customized = updateLayout(stacked, 'variables', () => expanded)
-  expect(leaves(open(customized, 6))).toContainEqual(expanded)
-  const v8 = {
-    ...stacked,
-    children: [...workspace.layout.children.slice(0, -1), sidebar],
-  }
-  expect(open(v8, 8)).toEqual({
-    ...workspace.layout,
-    children: [...v8.children.slice(0, -1), chat],
-  })
-  expect(open(stacked, workspace.defaultVersion)).toEqual({
-    ...stacked,
-    children: [...stacked.children.slice(0, -1), chat],
-  })
-  const custom = {
-    ...old,
-    children: [old.children[0], scene, oldToolbar, old.children[3]],
-  }
-  expect(open(custom)).toEqual({
-    ...custom,
-    sizes: workspace.layout.sizes,
-    children: [old.children[0], scene, oldToolbar, chat],
   })
 })
 
@@ -661,7 +493,7 @@ function connect(registry: Registry, opening: OpenProjectSession) {
   }
 }
 
-it('lets Zookeeper reopen Manufacturing in a Home preview without the retired Design shortcut', async ({
+it('lets Zookeeper reopen Manufacturing in a Home preview', async ({
   onTestFinished,
 }) => {
   const registry = new Registry()
@@ -695,12 +527,6 @@ it('lets Zookeeper reopen Manufacturing in a Home preview without the retired De
   }))
   const request = connect(registry, opening)
   const { result } = await request()
-  expect(result.areas).not.toContainEqual(
-    expect.objectContaining({ areaId: 'factory.make' })
-  )
-  expect(result.areas).not.toContainEqual(
-    expect.objectContaining({ areaId: 'analysis' })
-  )
   expect(result.areas).toContainEqual(
     expect.objectContaining({ areaId, scope: 'global' })
   )
@@ -765,38 +591,6 @@ it('opens the dashboard by default', () => {
     'manufacturing',
     'interface',
   ])
-})
-
-it('keeps saved dashboard sizes and placement IDs when upgrading preview Areas to live chat', () => {
-  const dashboard = resolveWorkspace(presets, { tab: { scope: 'global' } })
-  if (!dashboard) throw new Error('Missing Home')
-  const root = {
-    kind: 'split',
-    direction: 'horizontal',
-    id: 'saved-chat',
-    sizes: [30, 70],
-    children: [
-      area('left', 'global', 'recent-chats', true),
-      area('right', 'global', 'composer'),
-    ],
-  }
-  const saved = createArrangement(dashboard, undefined, {
-    getItem: () =>
-      JSON.stringify({
-        version: 3,
-        workspace: dashboard.id,
-        defaultVersion: dashboard.defaultVersion,
-        root,
-      }),
-    setItem: vi.fn(),
-  })
-  expect(saved.get()).toEqual({
-    ...root,
-    children: [
-      area('left', 'global', 'zookeeper.recent', true),
-      area('right', 'global', 'home.composer'),
-    ],
-  })
 })
 
 it('keeps the dashboard tools below both stages of a Home project', () => {

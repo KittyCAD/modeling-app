@@ -52,10 +52,7 @@ import {
   type ImperativePanelGroupHandle,
 } from 'react-resizable-panels'
 import { CustomIcon } from '@src/components/CustomIcon'
-import {
-  areaPickerGroups,
-  showInAreaPicker,
-} from '@src/lib/workspaces/areaPickerGroups'
+import { areaPickerGroups } from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
@@ -317,7 +314,6 @@ function AreaHeader({
       node.removeEventListener('keydown', key)
     }
   }, [])
-  const options = host.areas.filter(showInAreaPicker)
   const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
@@ -334,12 +330,12 @@ function AreaHeader({
         label="Area type"
         buttonLabel="Show area types"
         value={layout.areaId}
-        options={options}
+        options={host.areas}
         fallbackLabel={label}
         placement="area"
         groupOptions={areaPickerGroups}
         onChange={(areaId) => {
-          const selected = options.find((a) => a.id === areaId)
+          const selected = host.areas.find((a) => a.id === areaId)
           if (!selected || areaId === layout.areaId) return
           host.edit.update(
             changeType(host.edit.root, layout.id, {
@@ -355,7 +351,7 @@ function AreaHeader({
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas.filter(showInAreaPicker)}
+        areas={host.areas}
         label={label}
       />
       <button
@@ -436,7 +432,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
               <AreaControls
                 item={layout}
                 edit={host.edit}
-                areas={host.areas.filter(showInAreaPicker)}
+                areas={host.areas}
                 label="Empty Area"
               />
             </div>
@@ -942,7 +938,7 @@ export function WorkspaceHost({
             <ArrangeBar
               current={arranging ? arrangement : undefined}
               edit={edit}
-              areas={host.areas.filter(showInAreaPicker)}
+              areas={host.areas}
               pointer={drag.pointer}
               startNew={drag.startNew}
             />

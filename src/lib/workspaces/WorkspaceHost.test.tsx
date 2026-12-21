@@ -193,10 +193,7 @@ it('groups available Area types and moves the highlight across groups before con
     ['account.billing', 'Billing'],
     ['api.tokens', 'API tokens'],
     ['interface', 'Interface'],
-    ['assembly-guide', 'Assembly Guide'],
-    ['assembly-guide.start', 'Assembly Guide'],
-    ['assembly-instructions', 'Assembly Instructions'],
-    ['assembly-instructions.guide', 'Assembly Instructions'],
+    ['analysis', 'Analysis'],
     ['manufacturing', 'Manufacturing'],
     ['editors.code', 'Code'],
     ['cad', 'Projects'],
@@ -219,14 +216,21 @@ it('groups available Area types and moves the highlight across groups before con
   await user.click(picker)
   const list = screen.getByRole('listbox')
   expect(screen.queryByRole('button', { name: 'Area options' })).toBeNull()
-  expect(
-    within(list).queryAllByRole('option', { name: /^Assembly / })
-  ).toHaveLength(0)
+  expect(within(list).getByRole('group', { name: 'Other' })).toHaveTextContent(
+    'Analysis'
+  )
   expect(
     within(list)
       .getAllByRole('group')
       .map((group) => group.getAttribute('aria-label'))
-  ).toEqual(['Universal', 'Design', 'Manufacture', 'Interface', 'Account'])
+  ).toEqual([
+    'Universal',
+    'Design',
+    'Manufacture',
+    'Interface',
+    'Account',
+    'Other',
+  ])
   const universal = within(list).getByRole('group', { name: 'Universal' })
   expect(
     within(universal).getByRole('option', { name: 'Interface' })
