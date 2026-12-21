@@ -463,3 +463,52 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
     ],
   })
 })
+
+it('retains the loaded search range on refresh up to one bounded request', async () => {
+  const first = Array.from({ length: 30 }, (_, i) => ({
+    id: String(i),
+    status: 'new',
+  }))
+  const extra = { id: 'older-id', status: 'new' }
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ items: first, next_page: 'more' }))
+    .mockResolvedValueOnce(Response.json({ items: [extra] }))
+    .mockImplementation(async (input) => {
+      const limit = Number(new URL(String(input)).searchParams.get('limit'))
+      return Response.json({ items: [...first, extra].slice(0, limit) })
+    })
+  vi.stubGlobal('fetch', request)
+  const account = createFactoryAccount('test', false, 'Personal')
+  await account.refresh()
+  await account.refresh(account.nextPage.peek())
+  await account.refresh()
+  expect(account.history.peek().at(-1)?.id).toBe(extra.id)
+  expect(request).toHaveBeenCalledTimes(3)
+  account.dispose()
+})
+
+it('fills in job dates from the server after an undated receipt', async () => {
+  const receipt = { id: 'new-job', status: 'new', current_version_id: 'save' }
+  const job = {
+    ...receipt,
+    created_at: '2026-12-19T12:00:00Z',
+    updated_at: '2026-12-20T12:00:00Z',
+  }
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(receipt, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ job }))
+  vi.stubGlobal('fetch', request)
+  const account = createFactoryAccount('test', false, 'Personal')
+  expect((await account.submit(order)).kind).toBe('submitted')
+  await vi.waitFor(() =>
+    expect(account.history.peek()[0]).toMatchObject({
+      createdAt: job.created_at,
+      updatedAt: job.updated_at,
+      submitted: { file: 'main.kcl' },
+    })
+  )
+  expect(request).toHaveBeenCalledTimes(2)
+  account.dispose()
+})

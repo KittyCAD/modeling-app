@@ -110,7 +110,11 @@ export function createFactoryAccount(
     loading.value = true
     failed.value = false
     try {
-      const params = { client, limit: 30, page_token: pageToken }
+      // Refresh the loaded rows in one request without walking the whole history.
+      const limit = pageToken
+        ? 30
+        : Math.min(100, Math.max(30, history.peek().length))
+      const params = { client, limit, page_token: pageToken }
       const page = await (org
         ? factory.list_org_factory_jobs(params)
         : factory.list_user_factory_jobs(params))
@@ -139,6 +143,26 @@ export function createFactoryAccount(
     return org
       ? factory.get_org_factory_job(params)
       : factory.get_user_factory_job(params)
+  }
+  // A successful POST identifies the revision but omits its timestamps.
+  async function loadSubmissionDates(row: RecentJob) {
+    const result = await detail(row.id, lifetime.signal).catch(() => undefined)
+    const job = result?.job
+    if (
+      lifetime.signal.aborted ||
+      job?.id !== row.id ||
+      job.current_version_id !== row.jobVersionId
+    )
+      return
+    history.value = history
+      .peek()
+      .map((item) =>
+        item.id === row.id &&
+        item.jobVersionId === row.jobVersionId &&
+        !item.updatedAt
+          ? { ...item, createdAt: job.created_at, updatedAt: job.updated_at }
+          : item
+      )
   }
   const account = {
     submission(
@@ -256,10 +280,14 @@ export function createFactoryAccount(
             part_count: order.parts.length,
           })
           row.submitted = outcome.submitted
+          row.createdAt = history
+            .peek()
+            .find((job) => job.id === row.id)?.createdAt
           history.value = [
             row,
             ...history.peek().filter((job) => job.id !== outcome.id),
           ]
+          if (row.jobVersionId) void loadSubmissionDates(row)
         }
         if (outcome.kind === 'uncertain') uncertain.value = true
         return outcome

@@ -477,6 +477,7 @@ function History({
       }
       history={{
         jobs,
+        hasMore: !!next,
         viewJob: inWorkspace ? select : undefined,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (

@@ -12,8 +12,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { listStyles as styles } from '@src/lib/designAreas/listStyles'
 
 const jobDate = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeZone: 'UTC',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
 })
 
 const combinedDateLabel = 'Submitted and updated'
@@ -57,8 +58,8 @@ export function JobStatus({
 const samples = [
   {
     id: 1048,
-    submitted: Date.parse('2026-12-15'),
-    modified: Date.parse('2026-12-16'),
+    submitted: Date.parse('2026-12-15T00:00:00'),
+    modified: Date.parse('2026-12-16T00:00:00'),
     name: 'Slotted bracket',
     status: 'In review',
     tone: 'pending',
@@ -66,8 +67,8 @@ const samples = [
   },
   {
     id: 1045,
-    submitted: Date.parse('2026-12-10'),
-    modified: Date.parse('2026-12-17'),
+    submitted: Date.parse('2026-12-10T00:00:00'),
+    modified: Date.parse('2026-12-17T00:00:00'),
     name: 'Fan housing',
     status: 'In production',
     tone: 'active',
@@ -75,8 +76,8 @@ const samples = [
   },
   {
     id: 1039,
-    submitted: Date.parse('2026-12-03'),
-    modified: Date.parse('2026-12-11'),
+    submitted: Date.parse('2026-12-03T00:00:00'),
+    modified: Date.parse('2026-12-11T00:00:00'),
     name: 'Bearing mount',
     status: 'Shipped',
     tone: 'complete',
@@ -119,7 +120,7 @@ function DashboardButton({
 function jobDay(value: number) {
   if (!Number.isFinite(value)) return
   return {
-    iso: new Date(value).toISOString().slice(0, 10),
+    iso: new Date(value).toISOString(),
     text: jobDate.format(value),
   }
 }
@@ -165,6 +166,7 @@ export function Manufacturing({
   notice?: string
   history?: {
     jobs: readonly RecentJob[]
+    hasMore?: boolean
     refresh: ReactNode
     footer: ReactNode
     project: (job: RecentJob) => ReactNode
@@ -194,13 +196,14 @@ export function Manufacturing({
     const submittedDay = jobDay(job.submitted)
     const updatedDay = jobDay(job.modified)
     const combinedDay =
-      submittedDay?.iso === updatedDay?.iso ? submittedDay : undefined
+      submittedDay?.text === updatedDay?.text ? submittedDay : undefined
     return { ...job, submittedDay, updatedDay, combinedDay }
   })
   const matches = search
     ? datedJobs.filter((job) =>
         [
           `Job #${job.id}`,
+          `Job ${job.id}`,
           job.name,
           job.submittedDay ? `Submitted ${job.submittedDay.text}` : '',
           job.updatedDay ? `Last Updated ${job.updatedDay.text}` : '',
@@ -331,6 +334,13 @@ export function Manufacturing({
             {!matches.length && (
               <p className="text-2" role="status">
                 No matching jobs
+                {!preview && history?.hasMore && (
+                  <span>
+                    {inWorkspace
+                      ? ' in the loaded list. Select Load more to search older jobs.'
+                      : ' in the loaded list. Open the Manufacturing Workspace to search older jobs.'}
+                  </span>
+                )}
               </p>
             )}
             <ul hidden={!matches.length} ref={list} className="overflow-y-auto">
