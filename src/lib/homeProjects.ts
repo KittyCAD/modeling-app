@@ -80,15 +80,6 @@ export function getHomeProjectDeleteWarningMessage(
   return `This will permanently delete the project "${projectDisplayName}" and all its contents.`
 }
 
-export function getHomeProjectDeleteConfirmationMessage(
-  project: HomeProjectEntry,
-  deleteProjectDisplayName = getHomeProjectDisplayName(project)
-) {
-  return shouldPreserveRemoteOnHomeProjectDelete(project)
-    ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
-    : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
-}
-
 function getLatestModifiedTime(entry: FileEntry): number | undefined {
   const ownModified = entry.metadata?.modified ?? undefined
   const childModified =

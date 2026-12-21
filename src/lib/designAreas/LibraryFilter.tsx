@@ -1,3 +1,4 @@
+import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { Popover, Portal } from '@headlessui/react'
 import { useId } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -89,7 +90,9 @@ export function LibraryFilter({
                 void Promise.resolve(
                   registry
                     .required(routerService)
-                    .navigate(`${PATHS.HOME}?workspace=${libraryView.id}`)
+                    .navigate(PATHS.HOME + '?workspace=' + libraryView.id, {
+                      state: workspaceTabHistory('home:' + crypto.randomUUID()),
+                    })
                 ).catch(reportRejection)
               }}
             >

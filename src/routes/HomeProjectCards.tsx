@@ -30,7 +30,7 @@ export type ProjectCardDragProps = Pick<
 export type ProjectLibraryDropTargetProps = Pick<
   HTMLProps<HTMLElement>,
   'onDragOver' | 'onDragLeave' | 'onDrop'
->
+> & { 'data-project-drag-target'?: boolean }
 
 export interface ProjectLibraryDragController {
   getProjectCardDragProps: (project: HomeProjectEntry) => ProjectCardDragProps

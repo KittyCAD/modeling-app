@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import styles from './Lists.module.css'
+import styles from './DesignAreas.module.css'
 
 export function ListSearch({
   label,

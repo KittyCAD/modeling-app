@@ -345,7 +345,16 @@ it('captures from a retained draft opening while another project is selected', a
   const { account, opening, projects } = await openPickerProject()
   const select = vi.fn()
   act(() => {
-    account.draft.value = { opening }
+    account.chooseCandidate(
+      account.draft.peek(),
+      {
+        project: { root: '/Bracket', pdfs: [] },
+        entry: 'main.kcl',
+        source: 'Bracket',
+        files: [],
+      },
+      opening
+    )
     openBracket(projects, ['plate.kcl'], 'plate')
   })
   const { result } = renderHook(() =>

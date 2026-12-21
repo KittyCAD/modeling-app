@@ -1,9 +1,9 @@
-import { projectRowState } from '@src/lib/homeProjects/projectRowState'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 
 import {
   projectDetails,
   editedLabel,
-} from '@src/lib/homeProjects/projectDetails'
+} from '@src/lib/designAreas/projectDetails'
 import { ActionButton } from '@src/components/ActionButton'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Menu, Portal } from '@headlessui/react'
@@ -28,13 +28,13 @@ import {
   refreshProjectLibraries,
 } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
-import { LibraryFilter } from '@src/lib/homeProjects/LibraryFilter'
+import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import {
   projectsInLibraries,
   visibleHomeProjects,
 } from '@src/lib/homeProjects/visibility'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import { useListSort } from '@src/lib/homeProjects/ListSort'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import { useListSort } from '@src/lib/designAreas/ListSort'
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
@@ -42,7 +42,7 @@ import {
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
-import styles from './Lists.module.css'
+import styles from './DesignAreas.module.css'
 
 function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
   const { commands } = useApp()
@@ -185,7 +185,7 @@ function ProjectRow({
   const href = recentProjectHref(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const state = projectRowState(project, actions, !!href, opening)
+  const state = getHomeProjectOpenState(project, actions, !!href, opening)
   const openDisabledReason =
     state.openDisabledReason ??
     (!href ? 'No project location available.' : undefined)

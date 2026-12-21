@@ -372,7 +372,7 @@ export async function reviewCopy(
   app: App,
   client: Client,
   orgId: string | undefined,
-  parts: Part[],
+  parts: readonly Part[],
   root: string,
   opening: OpenProjectSession
 ): Promise<LocalCopy | Error> {

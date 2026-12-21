@@ -1,6 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import styles from '@src/lib/designAreas/DesignAreas.module.css'
 import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
