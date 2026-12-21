@@ -414,6 +414,10 @@ export function CommandKclInput({
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
+  const showCalculation =
+    calcResult !== 'NAN' ||
+    !canUseUncalculatedValue ||
+    Boolean(arg.valueSummary)
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
@@ -532,7 +536,7 @@ export function CommandKclInput({
           ref={editorRef}
           className={inline ? styles.editor : styles.compactEditor}
         />
-        {(inline || !isEmpty) && (
+        {(inline || !isEmpty) && showCalculation && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}
           >
