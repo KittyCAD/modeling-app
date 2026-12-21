@@ -1,3 +1,5 @@
+import type { SelectionQuery } from '@src/lib/areaSelection/picking'
+import { containedByWindow } from '@src/clientSideScene/localRenderer/windowSelection'
 import { isArray } from '@src/lib/utils'
 import {
   type Camera,
@@ -80,6 +82,11 @@ export class IntegerIdPicker {
   private readonly drawingBufferSize = new Vector2()
   private readonly materials = new Set<Material>()
   private readonly sourceByProxy = new Map<Mesh, Mesh>()
+  // Individual line targets may be detached. The rendered batch owns their visibility and transform.
+  private readonly lineSources = new Map<
+    Mesh,
+    { source: Mesh; edge: boolean }
+  >()
   private targetById: Array<Mesh | null> = [null]
   private renderTarget: RenderTarget | null = null
 
@@ -248,6 +255,10 @@ export class IntegerIdPicker {
     // The source numbers its targets from 1, in this order.
     const idBeforeFirstTarget = this.targetById.length - 1
     for (const { object } of targets) {
+      this.lineSources.set(object, {
+        source,
+        edge: targetType === EdgeTargetType.BodyEdge,
+      })
       this.targetById.push(object)
     }
     const segmentCount =
@@ -376,6 +387,70 @@ export class IntegerIdPicker {
     }
   }
 
+  /** Read the seed IDs once per release. Edge growth is a point-click tolerance. */
+  async pickMany(
+    query: SelectionQuery,
+    camera: Camera,
+    group: (mesh: Mesh) => readonly Mesh[] = (mesh) => [mesh],
+    buffer = this.buffer
+  ) {
+    if (query.kind === 'all') {
+      return this.targetById.filter((mesh): mesh is Mesh => {
+        if (!mesh) return false
+        const line = this.lineSources.get(mesh)
+        if (line?.edge && !this.edgesVisible) return false
+        const source = line?.source ?? mesh
+        if (!camera.layers.test(source.layers)) return false
+        for (let node: Object3D | null = source; node; node = node.parent)
+          if (!node.visible) return false
+        return true
+      })
+    }
+    const rect = query.window
+    const target = this.ensureRenderTarget()
+    const { width, height } = target
+    const x = Math.max(0, Math.floor(rect.left * width)),
+      y = Math.max(0, Math.floor(rect.top * height))
+    const w = Math.min(width, Math.ceil(rect.right * width)) - x,
+      h = Math.min(height, Math.ceil(rect.bottom * height)) - y
+    if (w <= 0 || h <= 0) return []
+    if (this.dirty) buffer.render(target, camera)
+    const version = this.version
+    const packed = this.packsIdsIntoColor
+    const pixels = await buffer.read(
+      target,
+      x,
+      packed ? height - y - h : y,
+      w,
+      h
+    )
+    if (version !== this.version) return undefined
+    const hits = new Set<Mesh>()
+    for (let i = 0; i < pixels.length; i += packed ? 4 : 1) {
+      const mesh =
+        this.targetById[selectionTargetId(decodeSelectionId(pixels, i, packed))]
+      if (mesh) hits.add(mesh)
+    }
+    if (rect.mode === 'crossing') return [...hits]
+    const checked = new Map<Mesh, boolean>()
+    return [...hits].filter((mesh) => {
+      const members = group(mesh)
+      const key = members[0] ?? mesh
+      const cached = checked.get(key)
+      if (cached !== undefined) return cached
+      const inside = members.every((part) =>
+        containedByWindow(
+          part,
+          camera,
+          rect,
+          this.lineSources.get(part)?.source
+        )
+      )
+      checked.set(key, inside)
+      return inside
+    })
+  }
+
   async captureDebugBuffer(camera: Camera): Promise<PickBufferSnapshot | null> {
     if (this.scene.children.length === 0) return null
     const target = this.ensureRenderTarget()
@@ -412,6 +487,7 @@ export class IntegerIdPicker {
   }
 
   clearModel() {
+    this.lineSources.clear()
     this.sourceByProxy.clear()
     this.scene.clear()
     this.edgeObject = null

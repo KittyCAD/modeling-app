@@ -1,3 +1,4 @@
+import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
 import { encode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
 import { Registry, factory, contribute, provide } from 'plankton'
@@ -47,6 +48,7 @@ async function commandEnvironment(
   const registry = new Registry()
   await registry.configure([
     keymapExtension,
+    selectionBindingsExtension,
     [provide(fileOperationsService, fileOperations)],
     [
       provideKeymapItem({
@@ -239,6 +241,7 @@ export async function openMachineTestView(
   const deps = {
     commands: commandEnv.commands,
     contextualCommands: commandEnv.contextualCommands,
+    selectionKeymap: () => commandEnv.keymap,
     keymapTree: commandEnv.keymap.keymap,
     keymapScopes: commandEnv.keymapScopes,
     fileOperations: world.kclManager.fileOperations,

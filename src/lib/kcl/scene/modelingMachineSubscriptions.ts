@@ -1,6 +1,7 @@
 import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
 import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import type { Subscription } from '@src/lib/engineConnection/utils'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { SourceRange } from '@src/lang/wasm'
@@ -16,7 +17,17 @@ import {
 import { reportRejection } from '@src/lib/trap'
 import { isArray, uuidv4 } from '@src/lib/utils'
 
-/** Both routes subscribe through the same selection/plane interpretation, with a live snapshot supplied by their actor owner. */
+type PointQuery = Subscription<'query_entity_type_with_point'>
+export interface ViewPointQuery {
+  event: PointQuery['event']
+  callback: (
+    reply: Parameters<PointQuery['callback']>[0],
+    click?: SelectionClickIntent,
+    current?: () => boolean
+  ) => void
+}
+
+/** Both routes subscribe through the same selection/plane interpretation, using live view selection and visibility. */
 export function bindEngineConnectionSubscriptions({
   context,
   send,
@@ -37,9 +48,7 @@ export function bindEngineConnectionSubscriptions({
   visibility: ModelingSession['visibility']
   acceptsPick?: () => boolean
   /** View-owned input supplies replies from its own requests; the file route uses the connection subscription. */
-  subscribeToPointQueries?: (
-    subscription: Subscription<'query_entity_type_with_point'>
-  ) => () => void
+  subscribeToPointQueries?: (subscription: ViewPointQuery) => () => void
 }) {
   const {
     engineCommandManager,
@@ -244,7 +253,7 @@ export function bindEngineConnectionSubscriptions({
   })
   const unSubClick = subscribeToPointQueries({
     event: 'query_entity_type_with_point',
-    callback: (engineEvent) => {
+    callback: (engineEvent, click, current) => {
       if (disposed || !acceptsPick()) return
       const selectingSketchPlane = pickingPlane.peek()
       const isSketchSolveMode = sketching.peek()
@@ -271,6 +280,7 @@ export function bindEngineConnectionSubscriptions({
           })
           if (disposed || !pickingPlane.peek()) return
           if (disposed) return
+          if (current && !current()) return
           if (event) send(event)
 
           const topology = engineTopologyFallbackFromReference(data.reference)
@@ -313,8 +323,9 @@ export function bindEngineConnectionSubscriptions({
         if (sketching.peek() || selectingSketchPlane !== pickingPlane.peek()) {
           return
         }
-        if (disposed) return
-        if (event) send(event)
+        if (disposed || (current && !current())) return
+        if (event)
+          send(event.type === 'Set selection' ? { ...event, click } : event)
         if (selectingSketchPlane) {
           const entityId = (
             engineEvent.data as typeof engineEvent.data & {

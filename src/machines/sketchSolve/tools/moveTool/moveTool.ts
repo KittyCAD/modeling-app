@@ -21,6 +21,11 @@ import type { Coords2d } from '@src/lang/util'
 import { type NumericSuffix, baseUnitToNumericSuffix } from '@src/lang/wasm'
 import { SKETCH_FILE_VERSION } from '@src/lib/constants'
 import { applyVectorToPoint2D } from '@src/lib/kclHelpers'
+import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
+import {
+  MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
+  type ReadClickBindings,
+} from '@src/registry/contracts/keymap'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { DeepPartial } from '@src/lib/types'
 import { isArray, roundOff } from '@src/lib/utils'
@@ -1126,9 +1131,11 @@ export function createOnClickCallback({
   sceneInfra,
   onUpdateSelectedIds,
   onEditConstraint,
+  keymap,
 }: {
   getApiObjects: () => ApiObject[]
   sceneInfra: SceneInfra
+  keymap?: ReadClickBindings
   onUpdateSelectedIds: (data: {
     selectedIds: Array<SketchSolveSelectionId>
     duringAreaSelectIds: Array<number>
@@ -1169,7 +1176,15 @@ export function createOnClickCallback({
       // Double clicking on Constraint
       onEditConstraint(selectedApiObject.id)
     } else {
-      const shouldReplaceSelection = isConstraint(selectedApiObject)
+      const intent = resolveSelectionClick(
+        keymap,
+        mouseEvent,
+        MODE_SKETCH_SOLVE_KEYMAP_SCOPE
+      )
+      if (!intent || (!closestSelection && !intent.clearOnMiss)) return
+
+      const shouldReplaceSelection =
+        !intent.additive || isConstraint(selectedApiObject)
       if (
         mousePosition &&
         selectedApiObject &&
@@ -2640,6 +2655,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
       return canDrag
     },
     onClick: createOnClickCallback({
+      keymap: context.selectionKeymap,
       getApiObjects: () => {
         const snapshot = self.getSnapshot()
         return getCurrentSketchObjectsById(

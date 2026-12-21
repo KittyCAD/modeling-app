@@ -341,6 +341,7 @@ describe('commands extension', () => {
     [APP_COMMAND_IDS.editor.render, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
     [APP_COMMAND_IDS.modeling.deleteSelection, FILE_COMMAND_SCOPES],
     [APP_COMMAND_IDS.modeling.toggleSnapToGrid, FILE_COMMAND_SCOPES],
+    [APP_COMMAND_IDS.modeling.selectAll, [MODE_MODELING_COMMAND_SCOPE]],
     [APP_COMMAND_IDS.modeling.selectAllInCurrentSketch, SKETCH_COMMAND_SCOPES],
     [APP_COMMAND_IDS.search.focusProjects, [HOME_COMMAND_SCOPE]],
     [APP_COMMAND_IDS.search.focusSettings, [SETTINGS_COMMAND_SCOPE]],

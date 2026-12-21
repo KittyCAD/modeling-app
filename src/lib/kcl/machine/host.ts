@@ -19,6 +19,7 @@ import { exportSource } from '@src/lib/kcl/modeling/outputCommands'
 import { sketchResults, sketchSource } from '@src/lib/kcl/sketch/document'
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import type { ModelingCommands } from '@src/lib/kcl/modeling/controller'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import { isGeometrySubmission } from '@src/lib/kcl/registry/geometryTools'
 import { GeometryRequest, geometryToolId } from '@src/lib/kcl/tools/geometry'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
@@ -108,6 +109,7 @@ import {
 interface Dependencies {
   commands: CommandSystemService
   contextualCommands: ContextualCommandsService
+  selectionKeymap?: ReadClickBindings
   keymapTree: ReadonlySignal<KeymapTree>
   keymapScopes: ReadonlySignal<readonly KeymapScope[]>
   fileOperations: FileOperationsRegistryService
@@ -322,6 +324,7 @@ export async function openMachineModelingOwner(
         output: Object.assign(exportSource(model), {
           fileOperations: deps.fileOperations,
         }),
+        selectionKeymap: deps.selectionKeymap,
         sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         rebuildAfterSketch: rebuild,
@@ -366,6 +369,9 @@ export async function openMachineModelingOwner(
       scene,
       model,
       actor,
+      rustContext: rust,
+      wasmInstance: wasm,
+      selectionKeymap: deps.selectionKeymap,
       dialogOpen: computed(() => !!activeDialog.value),
       readOnly: context.editor.readOnly,
       preview,
@@ -428,7 +434,12 @@ export async function openMachineModelingOwner(
         () => deps.userFeatures,
         context.sketchTools?.value
       ),
-      ...createAppCommands(() => model, undefined, picking.sketch.selectAll),
+      ...createAppCommands(
+        () => model,
+        undefined,
+        picking.sketch.selectAll,
+        scene.presentation === 'local' ? picking.modeling.selectAll : undefined
+      ),
     ])
     const {
       Export: _export,

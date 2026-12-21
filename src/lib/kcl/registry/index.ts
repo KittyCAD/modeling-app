@@ -1,5 +1,6 @@
 import { selectCommand } from '@src/lib/commandUtils'
 import { observations as commandsInput } from '@src/registry/contracts/commands'
+import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
 import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
 import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
@@ -741,6 +742,7 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
+  selectionBindingsExtension,
   kclExecutionSettingsExtension,
   [
     kclEditorsExtension,

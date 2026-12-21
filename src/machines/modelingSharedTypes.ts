@@ -1,5 +1,6 @@
 import type { DeletionModel } from '@src/lang/modifyAst/deleteSelection'
 import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type {
   EntityReference as SdkEntityReference,
@@ -190,6 +191,7 @@ export interface Store {
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  selectionKeymap?: ReadClickBindings
   sketchTools?: SketchCatalog
   /** The machine can outlive the scene while it finishes native sketch cleanup. */
   isSceneCurrent?: () => boolean
