@@ -71,7 +71,13 @@ function JobSummary({ job }: { job: RecentJob }) {
   )
 }
 
-function CloudProject({ job }: { job: RecentJob }) {
+function CloudProject({
+  job,
+  details = false,
+}: {
+  job: RecentJob
+  details?: boolean
+}) {
   useSignals()
   const { registry } = useApp()
   const id = job.projectId
@@ -102,37 +108,42 @@ function CloudProject({ job }: { job: RecentJob }) {
   const latest = project?.revision?.toString()
   const versions = job.submitted?.versions
   const label = [library?.title, models].filter(Boolean).join(' · ')
+  if (!details && !label && alreadyOpen) return null
   return (
     <div className={styles.project}>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <CustomIcon
-          name="cloud"
-          aria-hidden
-          className="h-4 w-4 shrink-0 text-2"
-        />
-        <strong className="truncate font-medium" title={project?.title ?? id}>
-          {project?.title || 'Cloud project · ' + id.slice(-8)}
-        </strong>
-      </div>
+      {details && (
+        <div className="flex min-w-0 items-center gap-1.5">
+          <CustomIcon
+            name="cloud"
+            aria-hidden
+            className="h-4 w-4 shrink-0 text-2"
+          />
+          <strong className="truncate font-medium" title={project?.title ?? id}>
+            {project?.title || 'Cloud project · ' + id.slice(-8)}
+          </strong>
+        </div>
+      )}
       {label && (
         <span className="truncate text-xs text-2" title={label}>
           {label}
         </span>
       )}
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col text-xs text-2">
-          {!!versions?.length && (
-            <span title={versions.join(', ')}>
-              Submitted{' '}
-              {versions.length === 1
-                ? versions[0].slice(-8)
-                : '· ' + versions.length + ' versions'}
-            </span>
-          )}
-          {latest && (versions?.length !== 1 || latest !== versions[0]) && (
-            <span title={latest}>Latest {latest.slice(-8)}</span>
-          )}
-        </div>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 empty:hidden">
+        {details && (
+          <div className="flex flex-col text-xs text-2">
+            {!!versions?.length && (
+              <span title={versions.join(', ')}>
+                Submitted{' '}
+                {versions.length === 1
+                  ? versions[0].slice(-8)
+                  : '· ' + versions.length + ' versions'}
+              </span>
+            )}
+            {latest && (versions?.length !== 1 || latest !== versions[0]) && (
+              <span title={latest}>Latest {latest.slice(-8)}</span>
+            )}
+          </div>
+        )}
         {alreadyOpen ? null : unavailable ? (
           <div className="flex items-center gap-1 text-xs text-2">
             {cloud.projectListStatus.value === 'failed'
@@ -299,7 +310,7 @@ function JobDetail({
       {detail && row ? (
         <>
           <JobSummary job={row} />
-          <CloudProject job={row} />
+          <CloudProject job={row} details />
           {selected?.map((item) => (
             <dl className={styles.summary} key={item.path}>
               <dt>Part</dt>
@@ -355,11 +366,11 @@ function JobDetail({
             </div>
           )}
           <dl className={styles.summary}>
-            <dt>Created</dt>
+            <dt>Submitted</dt>
             <dd>
               <JobDate value={detail.job.created_at} />
             </dd>
-            <dt>Updated</dt>
+            <dt>Last edited</dt>
             <dd>
               <JobDate value={detail.job.updated_at} />
             </dd>
@@ -461,6 +472,8 @@ function History({
       </div>
     )
 
+  const projects = registry.optional(cloudStorageService)?.projects.value
+  const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (
     <Manufacturing
       inWorkspace={inWorkspace}
@@ -472,7 +485,10 @@ function History({
             : undefined
       }
       history={{
-        jobs,
+        jobs: jobs.map((job) => {
+          const title = job.projectId && titles.get(job.projectId)
+          return title ? { ...job, title } : job
+        }),
         hasMore: !!next,
         viewJob: inWorkspace ? select : undefined,
         project: (job) => inWorkspace && <CloudProject job={job} />,

@@ -16,8 +16,6 @@ const jobDate = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
 })
 
-const combinedDateLabel = 'Submitted and updated'
-
 const tones = {
   new: { icon: 'stopwatch', statusColor: 'status-iris' },
   pending: {
@@ -148,9 +146,7 @@ export function Manufacturing({
   const datedJobs = jobs.map((job) => {
     const submittedDay = jobDay(job.submitted)
     const updatedDay = jobDay(job.modified)
-    const combinedDay =
-      submittedDay?.text === updatedDay?.text ? submittedDay : undefined
-    return { ...job, submittedDay, updatedDay, combinedDay }
+    return { ...job, submittedDay, updatedDay }
   })
   const matches = search
     ? datedJobs.filter((job) =>
@@ -160,7 +156,7 @@ export function Manufacturing({
           job.name,
           job.submittedDay ? `Submitted ${job.submittedDay.text}` : '',
           job.updatedDay ? `Last Updated ${job.updatedDay.text}` : '',
-          job.combinedDay ? `${combinedDateLabel} ${job.combinedDay.text}` : '',
+          job.updatedDay ? `Last edited ${job.updatedDay.text}` : '',
           job.status,
         ].some((field) => field.toLocaleLowerCase().includes(search))
       )
@@ -292,15 +288,8 @@ export function Manufacturing({
                       <span className="block">{job.name}</span>
                     </button>
                     <dl className={`${styles.jobDates} text-xs tabular-nums`}>
-                      <JobDate
-                        label={
-                          job.combinedDay ? combinedDateLabel : 'Submitted'
-                        }
-                        day={job.submittedDay}
-                      />
-                      {!job.combinedDay && (
-                        <JobDate label="Updated" day={job.updatedDay} />
-                      )}
+                      <JobDate label="Submitted" day={job.submittedDay} />
+                      <JobDate label="Last edited" day={job.updatedDay} />
                     </dl>
                     <JobStatus job={job} inList />
                     <CustomIcon
@@ -314,6 +303,9 @@ export function Manufacturing({
                       ref={actionBar}
                       className="flex flex-col gap-2 p-2 pt-1"
                     >
+                      <span className="break-all text-xs text-2">
+                        Job ID: {job.id}
+                      </span>
                       {history?.project(job.summary)}
                       <div className="flex justify-end">
                         <DashboardButton

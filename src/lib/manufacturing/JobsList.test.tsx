@@ -113,7 +113,9 @@ it('opens real jobs and new quotes from the dashboard', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
     expect(screen.getByRole('button', { name: 'Clamp plate' })).toBeVisible()
   }
+  expect(screen.queryByText('Job ID: ' + job.id)).toBeNull()
   expandJob()
+  expect(screen.getByText('Job ID: ' + job.id)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View Job Details' }))
   expect(openManufacture).toHaveBeenLastCalledWith({ job: job.id })
   fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
@@ -139,7 +141,7 @@ it('points to older pages when a search misses in the loaded jobs', () => {
   expect(screen.getByText(/Select Load more/)).toBeVisible()
 })
 
-it('combines matching local days and retains both search labels', () => {
+it('keeps both dates and search labels on matching local days', () => {
   render(
     <Manufacturing
       history={{
@@ -156,7 +158,8 @@ it('combines matching local days and retains both search labels', () => {
       }}
     />
   )
-  const date = screen.getByRole('time')
+  const [date, edited] = screen.getAllByRole('time')
+  expect(edited.textContent).toBe(date.textContent)
   expect(date).toHaveTextContent(
     new Date(2026, 11, 19).toLocaleDateString(undefined, {
       month: 'short',
@@ -164,8 +167,11 @@ it('combines matching local days and retains both search labels', () => {
       year: 'numeric',
     })
   )
-  expect(screen.getByRole('term')).toHaveTextContent('Submitted and updated')
-  for (const label of ['Submitted', 'Last Updated', 'Submitted and updated']) {
+  expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+    'Submitted',
+    'Last edited',
+  ])
+  for (const label of ['Submitted', 'Last edited']) {
     fireEvent.change(screen.getByRole('searchbox'), {
       target: { value: label + ' ' + date.textContent },
     })
@@ -184,7 +190,7 @@ it('shows only the available date when the other timestamp is invalid', () => {
       }}
     />
   )
-  expect(screen.getByRole('term')).toHaveTextContent(/^Updated$/)
+  expect(screen.getByRole('term')).toHaveTextContent(/^Last edited$/)
   expect(screen.getByRole('time')).toHaveAttribute(
     'datetime',
     '2026-12-20T00:00:00.000Z'
@@ -219,11 +225,8 @@ it('keeps refresh and archived jobs available alongside live job actions', () =>
   expect(
     screen.getByRole('button', { name: 'Manufacturing Workspace' })
   ).toHaveTextContent(/^Workspace$/)
-  expect(screen.getByRole('time')).toHaveAttribute(
-    'datetime',
-    '2026-12-19T00:00:00.000Z'
-  )
-  expect(screen.getByText('Submitted and updated')).toBeVisible()
+  expect(screen.getAllByRole('time')).toHaveLength(2)
+  expect(screen.getByText('Last edited')).toBeVisible()
   expandJob()
   expect(screen.getByRole('link', { name: 'Open project' })).toBeVisible()
   expect(archived()).toBeVisible()
@@ -270,7 +273,7 @@ it('shows submission and update dates in order for each job', () => {
       within(row)
         .getAllByRole('term')
         .map((term) => term.textContent)
-    ).toEqual(['Submitted', 'Updated'])
+    ).toEqual(['Submitted', 'Last edited'])
   }
   expect(rows[0]).toHaveTextContent('Fan housing')
   expect(
