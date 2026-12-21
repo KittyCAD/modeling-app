@@ -182,7 +182,7 @@ function Request({
                   closeArea?.()
                 }}
               >
-                Done
+                {state.jobId ? 'Done' : 'Close'}
               </ActionButton>
             </div>
           </section>

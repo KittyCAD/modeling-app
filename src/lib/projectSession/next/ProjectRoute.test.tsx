@@ -1855,6 +1855,7 @@ describe('project screen', () => {
     await start('manufacture')
     expect(await visibleForm()).toBeVisible()
     expect(current()).toBe(model + 'manufacture')
+    expect(screen.queryByTestId('area-manufacturing')).toBeNull()
     expect(tabs.activeId.peek()).toBe(tab)
     fireEvent.click(await visibleForm())
     expect(await collapsedForm()).toBeVisible()
@@ -1872,6 +1873,7 @@ describe('project screen', () => {
     )
     if (!job) throw new Error('Missing job form')
     act(() => layout.set(removeArea(layout.get(), job.id)))
+    expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
     expect(
       screen.queryByRole('region', { name: 'New Manufacturing Job' })
     ).toBeNull()
@@ -2028,6 +2030,7 @@ describe('project screen', () => {
       await screen.findByRole('button', { name: 'Submit a New Job' })
     )
     await visibleForm()
+    expect(screen.queryByTestId('area-manufacturing')).toBeNull()
     expect(tabs.selection.peek()?.arrangement.get()).toMatchObject({
       children: [
         {},
@@ -2039,6 +2042,11 @@ describe('project screen', () => {
     })
     fireEvent.click(await visibleForm())
     expect(await collapsedForm()).toBeVisible()
+    expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
+    fireEvent.click(await collapsedForm())
+    expect(await visibleForm()).toBeVisible()
+    expect(screen.getByTestId('area-manufacturing')).toBeVisible()
+    fireEvent.click(await visibleForm())
     const id = tabs.activeId.peek()
     if (!id) throw new Error('Missing Manufacture tab')
     await act(() =>
@@ -2050,6 +2058,8 @@ describe('project screen', () => {
       })
     )
     expect(await visibleForm()).toBeVisible()
+    expect(screen.queryByTestId('area-manufacturing')).toBeNull()
+    expect(screen.getAllByTestId('area-factory.part')).toHaveLength(1)
     expect(tabs.activeId.peek()).toBe(id)
     fireEvent.click(await visibleForm())
     await act(() => router.navigate(-1))

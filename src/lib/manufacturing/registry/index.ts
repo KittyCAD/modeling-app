@@ -129,6 +129,7 @@ const areas: AreaContribution[] = [
   {
     id: 'factory.part',
     openBelow: 'manufacturing',
+    hideOnReveal: 'manufacturing',
     Unbound: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
         .GlobalFactoryArea,

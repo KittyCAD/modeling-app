@@ -44,6 +44,8 @@ export type AreaContribution =
       Unbound?: ComponentType<AreaActions>
       /** Prefer this sibling when opening a missing Area. */
       openBelow?: string
+      /** Temporarily hide this peer when navigation explicitly reveals this Area. */
+      hideOnReveal?: string
     }
   | {
       scope: 'global'

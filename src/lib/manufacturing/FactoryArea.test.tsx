@@ -1505,7 +1505,7 @@ it('uses the latest saved cloud version at confirmation for every selected model
     ],
   })
   expect(closeArea).not.toHaveBeenCalled()
-  clickButton('Done')
+  clickButton('Close')
   expect(closeArea).toHaveBeenCalledOnce()
   expect(account.draft.peek()).toEqual({})
 })

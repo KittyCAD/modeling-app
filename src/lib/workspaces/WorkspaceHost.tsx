@@ -728,6 +728,10 @@ export function WorkspaceHost({
   const { choices, disabled } = areaChoices(areas, context.scope, available)
   // Preserve missing contributions in the document and expose them in Arrange.
   if (!arranging) {
+    const cover = arrangement?.cover.value
+    if (cover && choices.some((area) => area.id === cover.areaId)) {
+      disabled.add(cover.hidden)
+    }
     for (const item of leaves(layout)) {
       if (!hasArea(item, areas)) disabled.add(item.areaId)
     }

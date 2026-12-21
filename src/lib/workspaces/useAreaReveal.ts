@@ -36,6 +36,20 @@ export function useAreaReveal(
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
     const result = openAndRevealArea(arrangement, area)
-    if (result instanceof Error) toast.error(result.message)
-  }, [arrangement, area, request])
+    if (result instanceof Error) {
+      toast.error(result.message)
+      return
+    }
+    if (request === navigation) {
+      if (area.scope === 'project' && area.hideOnReveal) {
+        arrangement.cover.value = {
+          placementId: result,
+          areaId: area.id,
+          hidden: area.hideOnReveal,
+        }
+      } else if (area.id === arrangement.cover.peek()?.hidden) {
+        arrangement.cover.value = undefined
+      }
+    }
+  }, [arrangement, area, request, navigation])
 }
