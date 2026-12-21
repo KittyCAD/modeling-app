@@ -1359,6 +1359,22 @@ cloud-sync = false
       window.selectionEvidence.profilePicker()
     )
     await checkpoint(name + '-region-clicked', { click, picker })
+    if (options.retryProfileClick) {
+      // The newly authored region and progressive cap can arrive in
+      // successive frames. Move over the real region before retrying.
+      const deadline = Date.now() + 6500
+      while (
+        !/1 region/i.test(await profiles.innerText()) &&
+        Date.now() < deadline
+      ) {
+        await page.mouse.move(click.viewportPoint.x + 1, click.viewportPoint.y)
+        await page.mouse.move(click.viewportPoint.x, click.viewportPoint.y)
+        await page.waitForTimeout(250)
+        if (!/1 region/i.test(await profiles.innerText()))
+          await clickWorld(point)
+        await page.waitForTimeout(250)
+      }
+    }
     await page.waitForFunction(
       () =>
         [
@@ -1764,8 +1780,10 @@ cloud-sync = false
     assert.equal(nodes[1].radius, radiusMm)
   }
 
-  async function pickCornerRail(name, radiusMm) {
-    const world = [10 - radiusMm, 0, 20]
+  async function pickSurvivingCapEdge(name, radiusMm) {
+    // The opposite wall and cap still meet along a straight trimmed edge.
+    // Cylinder seams have no mapped face IDs in this selector.
+    const world = [9 - radiusMm, -10, 20]
     await page.evaluate(
       (point) => window.selectionEvidence.focusTop(point, 29),
       world
@@ -1790,10 +1808,27 @@ cloud-sync = false
       selected.reference.side_faces
     )
     await checkpoint(name, { pick, selected, supports })
-    assert.deepEqual(supports.map(({ kind }) => kind).sort(), [
-      'cap',
-      'edgeCut',
-    ])
+    assert.deepEqual(supports.map(({ kind }) => kind).sort(), ['cap', 'wall'])
+  }
+
+  async function checkCornerCylinderOcclusion() {
+    const diagonal = Math.SQRT1_2
+    const point = [6 + 4 * diagonal, -1, 16 + 4 * diagonal]
+    await page.evaluate(
+      ({ point, diagonal }) =>
+        window.selectionEvidence.focusFace(point, [diagonal, 0, diagonal], 31),
+      { point, diagonal }
+    )
+    const pick = await clickWorld(point)
+    const view = await state()
+    await checkpoint('r4-unlabelled-cylinder', { pick })
+    assert.ok(
+      view.references.every(
+        ({ reference }) =>
+          reference.type !== 'face' && reference.type !== 'edge'
+      ),
+      'An unlabelled cylinder returned a CAD face or edge'
+    )
   }
 
   async function runCsgCornerEditor() {
@@ -1811,8 +1846,9 @@ cloud-sync = false
       await writeFile(`${output}/r4-radius-edited.kcl`, await source())
       throw Error('Engine refused R4 CAD selection after both refinements')
     }
-    await attempt('r4-cap-rail-original', () =>
-      pickCornerRail('r4-cap-rail-original', 4)
+    await attempt('r4-cylinder-occlusion', checkCornerCylinderOcclusion)
+    await attempt('r4-straight-cap-edge-original', () =>
+      pickSurvivingCapEdge('r4-straight-cap-edge-original', 4)
     )
     const cap = [-5, -5, 20]
     await page.evaluate(
@@ -1827,7 +1863,8 @@ cloud-sync = false
     )
     await checkpoint('r4-sketch-started')
     await drawRectangle('r4-sketch', [-7, -7, 20], [-3, -3, 20])
-    await extrudeRectangle('r4-boss', cap, 3)
+    await awaitCornerMesh(initial.view.implicitToken)
+    await extrudeRectangle('r4-boss', cap, 3, { retryProfileClick: true })
     const { view: boss, selection: bossSelection } = await awaitCornerMesh(
       initial.view.implicitToken
     )
@@ -1845,13 +1882,18 @@ cloud-sync = false
       'A prior pick survived a new token'
     )
     await checkpoint('r4-radius-edited')
-    await attempt('r4-cap-rail-edited', () =>
-      pickCornerRail('r4-cap-rail-edited', 2)
+    await attempt('r4-straight-cap-edge-edited', () =>
+      pickSurvivingCapEdge('r4-straight-cap-edge-edited', 2)
     )
     await page.evaluate(() =>
       window.selectionEvidence.focusTop([-5, -5, 23], 31)
     )
-    await pickCap('r4-edited-boss', [-5, -5, 23])
+    const roof = await pickCap('r4-edited-boss', [-5, -5, 23])
+    assert.notEqual(
+      roof.reference.face_id,
+      status.checkpoints['r4-cap-face'].selected.reference.face_id,
+      'The post-edit click selected the stock cap instead of the boss roof'
+    )
     await writeFile(`${output}/r4-radius-edited.kcl`, await source())
     assert.equal(status.sockets.length, 1)
   }
