@@ -86,6 +86,13 @@ it('combines text and topic filters, opens the correct reference and clears empt
   fireEvent.click(screen.getByRole('button', { name: 'Find an endpoint' }))
   const search = screen.getByRole('searchbox', { name: 'Search endpoints' })
   expect(search).toHaveFocus()
+  const route = 'POST /file/conversion/{src_format}/{output_format}'
+  for (const format of ['stl', 'obj']) {
+    const value = 'POST /file/conversion/step/' + format
+    fireEvent.change(search, { target: { value } })
+    expect(screen.getByText(route)).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 endpoint$/)
+  }
   fireEvent.change(search, { target: { value: 'POST /file/mass' } })
   expect(screen.getByRole('status')).toHaveTextContent('1 endpoint')
   expect(
