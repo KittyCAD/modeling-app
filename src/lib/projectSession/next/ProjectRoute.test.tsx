@@ -1,3 +1,4 @@
+import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -2117,6 +2118,7 @@ describe('project screen', () => {
     }
     await services.replace(menuEntries, [
       workspaces,
+      manufacture,
       contribute(workspaceAreasFacet, () => ({
         id: 'kcl.modeling',
         label: 'Modeling',
@@ -2153,15 +2155,28 @@ describe('project screen', () => {
         },
       ],
       {
-        initialEntries: ['/local/%2Fprojects%2FBracket?workspace=home.preview'],
+        initialEntries: ['/home'],
       }
     )
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
+    const tabs = services.required(workspaceTabsService)
+    tabs.visitHome('/home', 'home:prompt')
+    const { href, state } = chatDestination(
+      tabs,
+      { kind: 'local', path: '/projects/Bracket' },
+      true
+    )
+    await act(() => router.navigate(href, { state }))
     const header = within(screen.getByTestId('app-header-end'))
     expect(await screen.findByDisplayValue('Home')).toBeVisible()
-    const tabs = services.required(workspaceTabsService)
+    expect(tabs.items.peek()).toMatchObject([
+      { id: 'home:prompt', scope: 'file', file: 'main.kcl' },
+    ])
     const options = tabs.selection.peek()?.options
+    expect(
+      options?.filter((option) => option.id === 'manufacture')
+    ).toHaveLength(1)
     expect(
       options?.filter((option) => option.label === 'Interface')
     ).toMatchObject([{ id: 'interface-file' }])
