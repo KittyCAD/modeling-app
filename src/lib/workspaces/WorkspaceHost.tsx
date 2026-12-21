@@ -50,10 +50,6 @@ import {
   type ImperativePanelGroupHandle,
 } from 'react-resizable-panels'
 import { CustomIcon } from '@src/components/CustomIcon'
-import {
-  areaPickerGroups,
-  showInAreaPicker,
-} from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
@@ -74,7 +70,6 @@ import {
   type Layout,
 } from '@src/lib/workspaces/layout'
 import { areaChoices } from '@src/lib/workspaces/matching'
-import { tabAreaView } from '@src/lib/workspaces/tabArea'
 
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 type Tabs = ReturnType<typeof createWorkspaceTabs>
@@ -127,11 +122,12 @@ function AreaContent({
   if (area.scope === 'global')
     return (
       <area.Component
-        config={layout.config}
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
-      />
+      >
+        {context.scope === 'global' ? context.content?.get(area.id) : undefined}
+      </area.Component>
     )
   if (context.scope === 'global' || !hasWorkspaceBinding(context, area)) {
     return area.Unbound ? (
@@ -147,8 +143,6 @@ function AreaContent({
   if (area.scope === 'project')
     return (
       <area.Component
-        config={layout.config}
-        sceneLifetime={context.sceneLifetime}
         opening={context.opening}
         openFile={context.openFile}
         active={context.active}
@@ -160,7 +154,6 @@ function AreaContent({
     : 'additional'
   return host.duplicates.has(layout.id) ? (
     <AdditionalSurface
-      config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -168,7 +161,6 @@ function AreaContent({
     />
   ) : (
     <EditorArea
-      config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -181,13 +173,11 @@ function AreaContent({
 
 /** A second Code or Modeling surface cannot mount the first surface's DOM or scene. */
 function AdditionalSurface({
-  config,
   editors,
   instance,
   workspaceRole,
   areaId,
 }: {
-  config?: LayoutLeaf['config']
   editors: EditorsService
   instance: EditorAreaGroup
   workspaceRole: 'primary' | 'additional'
@@ -216,7 +206,6 @@ function AdditionalSurface({
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
     <EditorArea
-      config={config}
       workspaceRole={workspaceRole}
       instance={surface}
       editors={editors}
@@ -300,8 +289,12 @@ function AreaHeader({
       node.removeEventListener('keydown', key)
     }
   }, [])
-  const options = host.areas.filter(showInAreaPicker)
-  const area = host.areas.find((a) => a.id === layout.areaId)
+  function openOptions(button: HTMLButtonElement) {
+    const box = button.getBoundingClientRect()
+    controls.current?.openAt(box.left, box.top)
+  }
+  const options = host.areas
+  const area = options.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
@@ -320,16 +313,44 @@ function AreaHeader({
         options={options}
         fallbackLabel={label}
         placement="area"
-        groupOptions={areaPickerGroups}
+        footer={
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-keyshortcuts="Shift+F10"
+            title="Area options (Shift+F10)"
+            className="m-0 flex w-full items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-sm text-default hover:bg-3"
+            // The portaled footer is outside the listbox. Open before the combobox dismisses it on click.
+            onPointerDown={(event) => {
+              if (event.button !== 0) return
+              event.preventDefault()
+              openOptions(event.currentTarget)
+            }}
+            onClick={(event) => {
+              if (!event.detail) openOptions(event.currentTarget)
+            }}
+          >
+            <CustomIcon name="layout" aria-hidden className="h-5 w-5 text-2" />
+            Area options
+            <kbd aria-hidden className="ml-auto text-xs text-2">
+              ⇧F10
+            </kbd>
+            <CustomIcon
+              name="caretDown"
+              aria-hidden
+              className="h-4 w-4 -rotate-90"
+            />
+          </button>
+        }
         onChange={(areaId) => {
           const selected = options.find((a) => a.id === areaId)
-          if (!selected || areaId === layout.areaId) return
-          host.edit.update(
-            changeType(host.edit.root, layout.id, {
-              areaId,
-              scope: selected.scope,
-            })
-          )
+          if (selected)
+            host.edit.update(
+              changeType(host.edit.root, layout.id, {
+                areaId,
+                scope: selected.scope,
+              })
+            )
         }}
       />
       <div ref={menu} className="ml-auto flex shrink-0 items-center" />
@@ -338,7 +359,7 @@ function AreaHeader({
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas.filter(showInAreaPicker)}
+        areas={host.areas}
         label={label}
       />
       <button
@@ -400,7 +421,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
               <AreaControls
                 item={layout}
                 edit={host.edit}
-                areas={host.areas.filter(showInAreaPicker)}
+                areas={host.areas}
                 label="Empty Area"
               />
             </div>
@@ -706,16 +727,12 @@ export function WorkspaceHost({
   context,
   areas,
   selection,
-  update: saveLayout,
+  update,
   companions = [],
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const { layout, update } = tabAreaView(
-    arrangement,
-    areaVisibility(savedLayout, areas),
-    saveLayout
-  )
+  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -725,10 +742,6 @@ export function WorkspaceHost({
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
-  for (const { areaId, scope } of arrangement?.definition.optionalAreas ?? []) {
-    if (!areas.some((a) => a.id === areaId && a.scope === scope))
-      disabled.add(areaId)
-  }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   useAreaReveal(arrangement, choices, context, tabs)
@@ -849,7 +862,7 @@ export function WorkspaceHost({
             <ArrangeBar
               current={arranging ? arrangement : undefined}
               edit={edit}
-              areas={host.areas.filter(showInAreaPicker)}
+              areas={choices}
               pointer={drag.pointer}
               startNew={drag.startNew}
             />

@@ -31,7 +31,6 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
-  optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
 }
@@ -50,20 +49,8 @@ const leaf = Schema.Struct({
   ...area.fields,
   collapsed: Schema.Boolean,
   autoCollapse: Schema.optional(Schema.Boolean),
-  /** Saved with the placement. The Area interprets its own settings. */
-  config: Schema.optional(
-    Schema.Record({
-      key: Schema.String,
-      value: Schema.Union(
-        Schema.Boolean,
-        Schema.String,
-        Schema.Number.pipe(Schema.finite())
-      ),
-    })
-  ),
 })
 export type LayoutLeaf = typeof leaf.Type
-export type AreaConfig = LayoutLeaf['config']
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
   | LayoutLeaf
@@ -448,21 +435,6 @@ export function createArrangement(
     } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
   } catch {
     writable = false
-  }
-  // A saved arrangement may predate settings added to a default placement.
-  // Keep the user's layout and any explicit override on the same Area type.
-  if (layout !== workspace.layout) {
-    for (const preset of leaves(workspace.layout)) {
-      if (!preset.config) continue
-      layout = updateLayout(layout, preset.id, (node) =>
-        node.kind === 'area' &&
-        node.areaId === preset.areaId &&
-        node.scope === preset.scope &&
-        !node.config
-          ? { ...node, config: preset.config }
-          : node
-      )
-    }
   }
   layout = mergeApiPanes(layout)
   let saved = layout

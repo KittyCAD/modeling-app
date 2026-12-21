@@ -5,7 +5,6 @@ import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSour
 import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
-import { librarySearch } from '@src/lib/home/librarySearch'
 import homeAreas from '@src/lib/home/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import { commandsFacet } from '@src/registry/contracts/commands'
@@ -1755,8 +1754,11 @@ describe('project screen', () => {
         <RouterServiceSync router={services.required(routerService)} />
         <HomeWorkspace
           header={<HomeAppHeader registry={services} />}
+          welcome="Welcome"
           controller={homeWorkspaceFor(services)}
-        />
+        >
+          Project browser
+        </HomeWorkspace>
       </>
     )
   }
@@ -1784,8 +1786,7 @@ describe('project screen', () => {
     expect(screen.queryByText('Project browser')).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     await act(() => router.navigate(-1))
-    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
-      'placeholder',
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
       'Home'
     )
     expect(
@@ -1830,7 +1831,7 @@ describe('project screen', () => {
         await command.onSubmit?.({})
       })
     }
-    const home = librarySearch(services)
+    const home = homeWorkspaceFor(services)
     home.setQuery('bracket')
     await shortcut('mod+t')
     expect(home.query).toBe('')
@@ -2510,8 +2511,3 @@ describe('project screen', () => {
     )
   })
 })
-
-vi.mock('@src/lib/home/Libraries', () => ({
-  default: () => <p>Project browser</p>,
-}))
-vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))
