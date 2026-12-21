@@ -12,6 +12,7 @@ const definition = Schema.Struct({
   id: Schema.NonEmptyTrimmedString,
   label: Schema.NonEmptyTrimmedString,
   defaultScope: Scope,
+  scopes: Schema.optional(Schema.Array(Scope)),
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
   statusBar: Schema.optional(statusSchema),

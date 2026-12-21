@@ -26,7 +26,7 @@ import {
 } from '@src/lib/workspaces/layout'
 import { saveWorkspace } from '@src/lib/workspaces/library'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
+import { supportsScope, WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import {
   type AvailableArea,
   type Intent,
@@ -273,13 +273,13 @@ export function createWorkspaceCommands(deps: {
     if (
       !context ||
       current.tabId !== context.tab.id ||
-      current.workspace.defaultScope !== context.tab.scope
+      !supportsScope(current.workspace, context.tab.scope)
     )
       return
     // Home preview also offers global destinations in the header. Project
     // commands must stay on the same binding so the switch can be undone.
-    const options = current.options.filter(
-      (w) => w.defaultScope === context.tab.scope
+    const options = current.options.filter((w) =>
+      supportsScope(w, context.tab.scope)
     )
     return { ...context, current, options }
   }
@@ -658,6 +658,7 @@ export function createWorkspaceCommands(deps: {
       id: own?.id ?? 'user.' + scope + '.' + crypto.randomUUID(),
       label: name,
       defaultScope: scope,
+      scopes: own?.scopes,
       defaultVersion: own?.defaultVersion ?? 1,
       layout: root,
       fileRules,

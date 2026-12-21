@@ -193,16 +193,12 @@ it('keeps one Area identity across empty and bound placements', () => {
     label: 'Browse',
     icon: 'folder',
     Component: () => null,
-    pinnable: true,
     Unbound: () => null,
   }
   for (const scope of ['global', 'project', 'file'] as const)
     expect(areaChoices([browser], scope, []).choices).toEqual([browser])
   const plain = { ...browser, Unbound: undefined }
-  expect(areaChoices([plain], 'global', []).choices).toEqual([plain])
-  expect(
-    areaChoices([{ ...browser, pinnable: false }], 'global', []).choices
-  ).toEqual([])
+  expect(areaChoices([plain], 'global', []).choices).toEqual([])
 })
 
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
@@ -340,4 +336,22 @@ it('restores a replacement contribution and protects its document when it is una
   missing.set(workspace.layout)
   missing.set(structuredClone(workspace.layout))
   expect(storage.getItem()).toBe(raw)
+})
+
+it('retains a browsing layout across scopes without overriding the normal file editor', () => {
+  const browse: Workspace = {
+    ...home,
+    id: 'browse',
+    scopes: ['global', 'project', 'file'],
+  }
+  const candidates = [{ workspace: browse }, { workspace }]
+  for (const binding of [
+    { scope: 'global' } as const,
+    { scope: 'project', project } as const,
+    tab,
+  ])
+    expect(resolveWorkspace(candidates, { tab: binding }, 'browse')).toBe(
+      browse
+    )
+  expect(resolveWorkspace(candidates, { tab })).toBe(workspace)
 })
