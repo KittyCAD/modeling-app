@@ -17,6 +17,8 @@
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
+  /* Leave focused fields above the sticky Parts and Shipping actions. */
+  scroll-padding-block-end: 4rem;
 }
 :global(.dark) .scroll {
   color-scheme: dark;
