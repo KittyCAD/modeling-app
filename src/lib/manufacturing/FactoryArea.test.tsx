@@ -553,6 +553,13 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
 
   clickButton('Edit pin.kcl')
   expect(await screen.findByLabelText('Quantity')).toHaveValue(3)
+  expect(first.closest('li')).toContainElement(
+    screen.getByLabelText('Quantity')
+  )
+  expect(first.closest('li')).toContainElement(
+    screen.getByRole('button', { name: 'Update Part' })
+  )
+  expect(screen.getAllByText('pin.kcl')).toHaveLength(1)
   expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr edges')
   fillField('Quantity', '7')
   clickButton('Next: Shipping')

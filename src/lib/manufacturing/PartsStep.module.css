@@ -52,6 +52,11 @@
   outline-offset: -1px;
 }
 
+/* Keep the row's hit target off the expanded editor. */
+.part[data-editing="true"] .partHeader {
+  @apply relative;
+}
+
 .rowToggle {
   @apply m-0 flex min-h-7 min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-sm text-default;
 }
@@ -137,11 +142,6 @@
   );
   min-height: 2.125rem;
   padding-inline-start: 2.125rem;
-}
-
-.modelStatic {
-  @apply flex min-h-8 min-w-0 items-center gap-2 rounded-lg bg-2 px-2.5 py-1 text-sm;
-  overflow-wrap: anywhere;
 }
 
 .fields {

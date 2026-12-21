@@ -305,6 +305,77 @@ export function PartsStep({
     if (issue) setProblem(issue.message)
   }
 
+  const fields = showSpecs && (
+    <fieldset
+      ref={editor}
+      id={id + '-editor'}
+      disabled={pending || busy}
+      className={styles.fields}
+    >
+      <div className={styles.specifications}>
+        <Specifications
+          catalog={catalog}
+          fields={specs.fields}
+          onChange={(fields) => changeSpecs({ ...specs, fields })}
+        />
+      </div>
+      {staleDrawing && (
+        <p className={styles.note}>
+          Some PDFs are from an earlier version. Choose from the PDFs below, or
+          save to remove the earlier PDFs.
+        </p>
+      )}
+      {pdfs.length > 0 && (
+        <details className={styles.drawings} key={part?.entry}>
+          <summary>
+            Supporting PDFs (optional)
+            {specs.pdfs.length ? ` · ${specs.pdfs.length} selected` : ''}
+          </summary>
+          <p className={styles.note}>
+            Select PDFs from this project to include with this part.
+          </p>
+          {pdfs.map((path) => (
+            <label className={styles.check} key={path}>
+              <input
+                type="checkbox"
+                checked={specs.pdfs.includes(path)}
+                onChange={(event) =>
+                  changeSpecs({
+                    ...specs,
+                    pdfs: event.currentTarget.checked
+                      ? [...specs.pdfs, path]
+                      : specs.pdfs.filter((pdf) => pdf !== path),
+                  })
+                }
+              />
+              {path}
+            </label>
+          ))}
+        </details>
+      )}
+      <div className={styles.actions}>
+        <ActionButton Element="button" type="submit" variant="primary">
+          {edit ? 'Update Part' : 'Add part'}
+        </ActionButton>
+        {edit && (
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              if (!canEdit()) return
+              account.editPart(draft)
+              setProblem('')
+              heading.current?.focus()
+            }}
+          >
+            Cancel
+          </ActionButton>
+        )}
+      </div>
+    </fieldset>
+  )
+
   return (
     <div className={styles.partsStep}>
       <div className={styles.body}>
@@ -337,21 +408,20 @@ export function PartsStep({
             <ul className={styles.list}>
               {parts.map((part) => {
                 const row = partSpecs(part)
+                const editing = edit?.part === part
                 return (
                   <li
                     key={part.entry}
                     className={styles.part}
-                    data-editing={edit?.part === part}
+                    data-editing={editing}
                   >
                     <div className={styles.partHeader}>
                       <button
                         type="button"
                         className={styles.rowToggle}
                         aria-label={`Edit ${part.entry}`}
-                        aria-expanded={edit?.part === part}
-                        aria-controls={
-                          edit?.part === part ? id + '-editor' : undefined
-                        }
+                        aria-expanded={editing}
+                        aria-controls={editing ? id + '-editor' : undefined}
                         onClick={() => editPart(part)}
                         disabled={pending || busy}
                       >
@@ -377,18 +447,24 @@ export function PartsStep({
                         <CustomIcon name="trash" aria-hidden />
                       </ActionButton>
                     </div>
-                    <p className={styles.meta}>
-                      Qty {row.fields.quantity} · {row.fields.material} ·{' '}
-                      {row.fields.finish}
-                    </p>
-                    {row.fields.notes && (
-                      <p className={styles.meta}>{row.fields.notes}</p>
-                    )}
-                    {!!part.drawings?.length && (
-                      <p className={styles.meta}>
-                        <strong>Supporting PDFs:</strong>{' '}
-                        {part.drawings.map(({ path }) => path).join(', ')}
-                      </p>
+                    {editing ? (
+                      fields
+                    ) : (
+                      <>
+                        <p className={styles.meta}>
+                          Qty {row.fields.quantity} · {row.fields.material} ·{' '}
+                          {row.fields.finish}
+                        </p>
+                        {row.fields.notes && (
+                          <p className={styles.meta}>{row.fields.notes}</p>
+                        )}
+                        {!!part.drawings?.length && (
+                          <p className={styles.meta}>
+                            <strong>Supporting PDFs:</strong>{' '}
+                            {part.drawings.map(({ path }) => path).join(', ')}
+                          </p>
+                        )}
+                      </>
                     )}
                   </li>
                 )
@@ -420,16 +496,6 @@ export function PartsStep({
                     : 'Open the original project to add another part.'}
               </p>
             ))}
-          {edit && (
-            <div className={styles.modelStatic}>
-              <CustomIcon
-                className={styles.modelIcon}
-                name="model"
-                aria-hidden
-              />
-              <span>{edit.part.entry}</span>
-            </div>
-          )}
           {!edit && showPicker && (
             <div className={styles.section}>
               <label className={styles.picker}>
@@ -508,78 +574,7 @@ export function PartsStep({
               ) : null}
             </div>
           )}
-          {showSpecs && (
-            <fieldset
-              ref={editor}
-              id={id + '-editor'}
-              disabled={pending || busy}
-              className={styles.fields}
-            >
-              <div className={styles.specifications}>
-                <Specifications
-                  catalog={catalog}
-                  fields={specs.fields}
-                  onChange={(fields) => changeSpecs({ ...specs, fields })}
-                />
-              </div>
-              {staleDrawing && (
-                <p className={styles.note}>
-                  Some PDFs are from an earlier version. Choose from the PDFs
-                  below, or save to remove the earlier PDFs.
-                </p>
-              )}
-              {pdfs.length > 0 && (
-                <details className={styles.drawings} key={part?.entry}>
-                  <summary>
-                    Supporting PDFs (optional)
-                    {specs.pdfs.length
-                      ? ` · ${specs.pdfs.length} selected`
-                      : ''}
-                  </summary>
-                  <p className={styles.note}>
-                    Select PDFs from this project to include with this part.
-                  </p>
-                  {pdfs.map((path) => (
-                    <label className={styles.check} key={path}>
-                      <input
-                        type="checkbox"
-                        checked={specs.pdfs.includes(path)}
-                        onChange={(event) =>
-                          changeSpecs({
-                            ...specs,
-                            pdfs: event.currentTarget.checked
-                              ? [...specs.pdfs, path]
-                              : specs.pdfs.filter((pdf) => pdf !== path),
-                          })
-                        }
-                      />
-                      {path}
-                    </label>
-                  ))}
-                </details>
-              )}
-              <div className={styles.actions}>
-                <ActionButton Element="button" type="submit" variant="primary">
-                  {edit ? 'Update Part' : 'Add part'}
-                </ActionButton>
-                {edit && (
-                  <ActionButton
-                    Element="button"
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      if (!canEdit()) return
-                      account.editPart(draft)
-                      setProblem('')
-                      heading.current?.focus()
-                    }}
-                  >
-                    Cancel
-                  </ActionButton>
-                )}
-              </div>
-            </fieldset>
-          )}
+          {!edit && fields}
           {problem && (
             <p
               ref={alert}
