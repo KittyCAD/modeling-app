@@ -1,3 +1,9 @@
+import {
+  createLocalExecutions,
+  localView,
+} from '@src/lib/kcl/scene/localExecution'
+import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { requireSuccess } from '@src/lib/editors/testViews'
 import { encode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
 import { Registry, factory, contribute, provide } from 'plankton'
@@ -80,10 +86,12 @@ export async function openMachineTestView(
   presentation: ScenePresentation = 'streamed',
   code = '@settings(kclVersion = 3.0)\nanswer = 42',
   {
+    linked = false,
     sharedCommands,
     sourcePath = '/main.kcl',
     imports = {},
   }: {
+    linked?: boolean
     sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>
     sourcePath?: string
     imports?: Record<string, string>
@@ -149,51 +157,88 @@ export async function openMachineTestView(
     vi.spyOn(world.engineCommandManager, 'geometryOnly', 'get').mockReturnValue(
       true
     )
-  const native = await createKclRuntime(
-    Promise.resolve(world.instance),
-    {
-      engineSessionId: undefined,
-      geometryOnly: presentation === 'local',
-      startNewSession: async () => {},
-      executionIsStale: false,
-      rejectAllModelingCommands: vi.fn(),
-      trackExecution: () => () => {},
-      waitForAllModelingCommands: async () => [],
-      fireModelingCommandFromWasm: () => undefined,
-      sendModelingCommandFromWasm: async (
-        id: string,
-        _range: string,
-        json: string
-      ) => {
-        const command = JSON.parse(json)
-        if (command.type === 'modeling_cmd_batch_req')
+  const createRuntime = () =>
+    createKclRuntime(
+      Promise.resolve(world.instance),
+      {
+        engineSessionId: undefined,
+        geometryOnly: presentation === 'local',
+        startNewSession: async () => {},
+        executionIsStale: false,
+        rejectAllModelingCommands: vi.fn(),
+        trackExecution: () => () => {},
+        waitForAllModelingCommands: async () => [],
+        fireModelingCommandFromWasm: () => undefined,
+        sendModelingCommandFromWasm: async (
+          id: string,
+          _range: string,
+          json: string
+        ) => {
+          const command = JSON.parse(json)
+          if (command.type === 'modeling_cmd_batch_req')
+            return encode({
+              success: true,
+              request_id: id,
+              resp: {
+                type: 'modeling_batch',
+                data: {
+                  responses: Object.fromEntries(
+                    command.requests.map((request: { cmd_id: string }) => [
+                      request.cmd_id,
+                      { response: { type: 'empty' } },
+                    ])
+                  ),
+                },
+              },
+            })
           return encode({
             success: true,
             request_id: id,
             resp: {
-              type: 'modeling_batch',
-              data: {
-                responses: Object.fromEntries(
-                  command.requests.map((request: { cmd_id: string }) => [
-                    request.cmd_id,
-                    { response: { type: 'empty' } },
-                  ])
-                ),
-              },
+              type: 'modeling',
+              data: { modeling_response: { type: 'empty' } },
             },
           })
-        return encode({
-          success: true,
-          request_id: id,
-          resp: {
-            type: 'modeling',
-            data: { modeling_response: { type: 'empty' } },
-          },
-        })
+        },
       },
+      () => ({})
+    )
+  const open = async () => ({
+    manager: new ConnectionManager({ settingsActor: world.settingsActor }),
+    connection: {
+      id: 'local',
+      presentation: 'local' as const,
+      mediaStream: undefined,
+      send: vi.fn(),
+      resize: vi.fn(),
+      attachVideo: vi.fn(),
+      dispose: vi.fn(),
     },
-    () => ({})
-  )
+    runtime: await createRuntime(),
+    release: async (cleanup: Promise<void>) => cleanup,
+  })
+  const shared = linked
+    ? requireSuccess(
+        await createLocalExecutions()(
+          view.context.executor,
+          world.instance,
+          undefined,
+          undefined,
+          open,
+          view.editor.signal,
+          () => ''
+        )
+      )
+    : undefined
+  const area = shared
+    ? localView(
+        shared.shared,
+        world.engineCommandManager,
+        open,
+        view.editor.signal
+      )
+    : undefined
+  const native = area?.runtime ?? (await createRuntime())
   await native.execute({
     src: sourcePath,
     files: new Map(
@@ -217,6 +262,7 @@ export async function openMachineTestView(
     machineInput: {
       manager: world.engineCommandManager,
       handoffPicking: picking.handoff,
+      rejoin: area?.rejoin,
     },
     resize: async () => {},
     frameModel: async () => {},
@@ -274,6 +320,7 @@ export async function openMachineTestView(
       if (!sharedCommands) await commandEnv.dispose()
       picking.dispose()
       await native.dispose()
+      await shared?.release()
       preferences.dispose()
       view.dispose()
       world.kclManager.close()
