@@ -271,6 +271,7 @@ test(
   'Short Zookeeper Areas keep Send in view when the prompt controls wrap',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
@@ -300,6 +301,7 @@ test(
   'Narrow Home keeps the picker above the prompt and the New badge intact',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const project = page.getByRole('combobox', { name: 'Project', exact: true })
     const effort = page.getByRole('button', { name: 'Reasoning effort' })
@@ -340,6 +342,7 @@ test(
   'Short project Areas keep Send, Queue and Cancel in view as the draft grows',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
+    await openHome(page)
     await page
       .getByRole('region', { name: 'Projects' })
       .getByText('Cloud memory model', { exact: true })
