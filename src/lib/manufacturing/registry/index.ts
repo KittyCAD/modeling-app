@@ -164,7 +164,7 @@ function manufactureWorkspace(): WorkspaceCandidate {
       label: 'Manufacture',
       defaultScope: 'global',
       scopes: ['global', 'project', 'file'],
-      defaultVersion: 7,
+      defaultVersion: 1,
       layout: {
         kind: 'split',
         id: 'manufacture',

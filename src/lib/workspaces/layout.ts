@@ -22,11 +22,11 @@ import { Scope } from '@src/lib/workspaces/scope'
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
-  id: string
   /** The corresponding global destination for a scope-specific preset. */
   globalId?: string
   /** Scopes where this same layout can stay open as the Tab changes context. */
   scopes?: readonly Scope[]
+  id: string
   label: string
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
@@ -292,43 +292,6 @@ function previousPair(
   }
 }
 
-// Stack Libraries and Files in the original four-column Manufacture layout.
-function upgradeManufacture(root: Layout): Layout {
-  if (
-    root.kind !== 'split' ||
-    root.id !== 'manufacture' ||
-    root.direction !== 'horizontal' ||
-    root.children.length !== 4
-  )
-    return root
-  const [libraries, files, viewer, factory] = root.children
-  if (
-    libraries.kind !== 'area' ||
-    libraries.areaId !== 'home.libraries' ||
-    files.kind !== 'area' ||
-    files.id !== 'files' ||
-    files.areaId !== 'files' ||
-    viewer.id !== 'viewer' ||
-    factory.id !== 'factory'
-  )
-    return root
-  return {
-    ...root,
-    sizes: [20, 32, 25],
-    children: [
-      {
-        kind: 'split',
-        id: 'manufacture-browser',
-        direction: 'vertical',
-        sizes: [50, 50],
-        children: [libraries, files],
-      },
-      viewer,
-      factory,
-    ],
-  }
-}
-
 // Upgrade the two old Interface presets. Custom layouts can still include
 // Integrations. Preserve their order and the user's chosen placements.
 function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
@@ -376,32 +339,21 @@ function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
     : { ...preset, sizes: [main, sidebar] }
 }
 
-// Reuse an existing placement when a saved layout already contains its replacement.
-const replacements = new Map([
-  ['api.recipes', 'api.playground'],
-  ['factory.history', 'manufacturing'],
-])
-const retiredManufacturePanes = new Set([
-  'factory.make',
-  'home.manufacture',
-  'analysis',
-  'home.analysis',
-  'assembly-guide',
-  'assembly-guide.start',
-])
-function mergeRetiredPanes(root: Layout, preset: Layout): Layout {
-  const ids = new Set(leaves(root).map((item) => item.areaId))
-  const manufacture = preset.id === 'manufacture'
-  const retired = (id: string) => manufacture && retiredManufacturePanes.has(id)
-  if (![...ids].some((id) => replacements.has(id) || retired(id))) return root
+// The reference map reuses the Playground placement. Keep just one copy
+// when a saved layout also includes the old Recipes pane.
+function mergeApiPanes(root: Layout): Layout {
+  const items = leaves(root)
+  const legacy = items.filter((item) => item.areaId === 'api.recipes')
+  if (!legacy.length) return root
+  const reuse = items.some((item) => item.areaId === 'api.playground')
+    ? undefined
+    : legacy[0]
   function visit(node: Layout): Layout | undefined {
     if (node.kind === 'area') {
-      if (retired(node.areaId)) return
-      const areaId = replacements.get(node.areaId)
-      if (!areaId) return node
-      if (ids.has(areaId)) return
-      ids.add(areaId)
-      return { ...node, areaId, scope: 'global' }
+      if (node.areaId !== 'api.recipes') return node
+      return node === reuse
+        ? { ...node, areaId: 'api.playground', scope: 'global' }
+        : undefined
     }
     const children: Layout[] = []
     const sizes: number[] = []
@@ -420,7 +372,7 @@ function mergeRetiredPanes(root: Layout, preset: Layout): Layout {
       sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
     }
   }
-  return visit(root) ?? structuredClone(preset)
+  return visit(root) ?? root
 }
 
 export function arrangementKey(workspace: Workspace, namespace?: string) {
@@ -450,10 +402,6 @@ export function createArrangement(
     if (raw !== null) {
       const parsed = decodeDocument(JSON.parse(raw))
       const previous = previousPair(workspace, parsed.defaultVersion)
-      const upgradeFactory =
-        workspace.layout.id === 'manufacture' &&
-        workspace.defaultVersion === 7 &&
-        [4, 5, 6].includes(parsed.defaultVersion)
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
@@ -471,26 +419,13 @@ export function createArrangement(
       if (
         parsed.workspace === workspace.id &&
         (previous ||
-          upgradeFactory ||
           upgradeInterface ||
           previousHome ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         candidate &&
         validLayout(candidate)
       ) {
-        if (upgradeFactory) {
-          layout =
-            parsed.defaultVersion === 4
-              ? upgradeManufacture(candidate)
-              : candidate
-          if (layout.kind === 'split' && layout.id === 'manufacture') {
-            layout = updateLayout(layout, 'viewer', (node) =>
-              node.kind === 'area' && node.areaId === 'kcl.modeling'
-                ? { ...node, areaId: 'viewer' }
-                : node
-            )
-          }
-        } else if (
+        if (
           previousHome &&
           candidate.kind === 'area' &&
           candidate.id === 'home.composer' &&
@@ -529,7 +464,7 @@ export function createArrangement(
       )
     }
   }
-  layout = mergeRetiredPanes(layout, workspace.layout)
+  layout = mergeApiPanes(layout)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -788,10 +723,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: mergeRetiredPanes(
-          structuredClone(definition.layout),
-          definition.layout
-        ),
+        root: mergeApiPanes(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
