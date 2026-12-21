@@ -515,7 +515,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ context, page, homePage, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/router-template-slate`, { recursive: true })
       let testFileData = await nodeFs.readFile(
@@ -571,7 +571,9 @@ test(
         await page.keyboard.press('ArrowLeft')
       }
 
-      await page.getByLabel('checkmark').last().click()
+      await homePage.projectCard
+        .getByRole('button', { name: 'Rename project', exact: true })
+        .click()
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(page.getByText('Successfully renamed')).not.toBeVisible()
@@ -613,7 +615,9 @@ test(
       await page.keyboard.press('Backspace')
       await page.keyboard.type('dismiss this text')
 
-      await page.getByLabel('close').last().click()
+      await homePage.projectCard
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
 
       await expect(page.getByText('updated name again')).toBeVisible()
     })
@@ -1015,7 +1019,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
       await expect(clientOption).toBeVisible()
       await cmdBar.currentArgumentInput.fill('Client Projects')
-      await expect(page.getByRole('option')).toHaveCount(1)
+      await expect(cmdBar.cmdBarElement.getByRole('option')).toHaveCount(1)
       await clientOption.click()
       await expect(cmdBar.currentArgumentInput).toHaveValue('Bracket')
       await cmdBar.currentArgumentInput.fill('Updated Client Bracket')
