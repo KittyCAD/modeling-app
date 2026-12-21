@@ -140,6 +140,41 @@
 //! Pipes thread `%` through ambient state rather than κ: PipeFirstDone and
 //! PipeSeq save and restore `pipe_value` around each element, which is why
 //! the unwind rules must run cleanup on them.
+//!
+//! # Generalized blocks in KCL 4
+//!
+//! A trailing block creates a block value that retains its lexical environment
+//! and source context when forwarded. The machine rejects a `return` belonging
+//! to the block at capture time. Nested functions can still return.
+//!
+//! The `sketch` builtin runs a direct or forwarded block on the caller's
+//! continuation stack. Its `CallBoundary` counts toward the call depth limit.
+//! KCL 1 through 3 and sketch-mode edits bypass that boundary.
+//!
+//! Read each stack from left to right. `A :: B` means frame `A` sits on top
+//! of `B`, so the machine handles `A` first. `caller` stands for the frames
+//! already on the stack when the sketch began.
+//!
+//! ```text
+//! KCL 4 builtin
+//!   BlockSeq :: BlockScope :: SketchBody :: RestoreBlockContext :: CallBoundary :: caller
+//!
+//! KCL 1-3 or a sketch-mode execution edit
+//!   BlockSeq :: BlockScope :: SketchBody :: caller
+//! ```
+//!
+//! `BlockSeq` runs the statements in order. `BlockScope` ignores the last
+//! expression's value and collects only the names and values defined in the
+//! body ([`Applied::Bindings`]). It restores the previous engine restriction
+//! and, in KCL 4, the caller's pipeline value (`%`). `SketchBody` then solves
+//! the constraints and builds the sketch result.
+//!
+//! For the KCL 4 builtin, `RestoreBlockContext` switches back to the builtin's
+//! source location. `CallBoundary` finishes the call and passes the result
+//! to the caller.
+//!
+//! If `return`, `exit()` or an error interrupts the body, the machine restores
+//! the saved state and skips solving the sketch.
 
 use std::future::Future;
 use std::sync::Arc;
