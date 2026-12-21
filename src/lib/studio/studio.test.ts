@@ -7,6 +7,7 @@ import {
 } from 'three/webgpu'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import * as directional from '@src/lib/studio/directional'
 import { matchFinishes } from '@src/lib/studio/geometry'
 import { Studio, type StudioRenderer } from '@src/lib/studio/studio'
 import type { StudioScene } from '@src/lib/studio/scene'
@@ -15,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function fixture() {
+function fixture(device?: GPUDevice) {
   const studio = new Studio()
   const light = new CubeRenderTarget(1)
   const dispose = vi.spyOn(light, 'dispose')
@@ -44,6 +45,7 @@ function fixture() {
   const renderer: StudioRenderer = {
     getStudioView: () => ({
       renderer: {} as WebGPURenderer,
+      device,
       faces,
       sourceFaces: faces,
       camera,
@@ -69,6 +71,7 @@ function fixture() {
     camera,
     exportModel,
     renderer,
+    canvas,
     current: () => current,
     container,
     geometry,
@@ -157,6 +160,45 @@ it('drops a stale frame if the model changes while waiting for geometry', async 
   f.renderer.getStudioView = () => null
   await expect(capture).rejects.toThrow('model changed')
   expect(read).not.toHaveBeenCalled()
+})
+
+it('traces only the still, freezes the camera and leaves the preview active', async () => {
+  const f = fixture({} as GPUDevice)
+  const read = vi.spyOn(f.renderer, 'readFrame')
+  const trace = vi
+    .spyOn(directional, 'renderDirectional')
+    .mockResolvedValue(f.canvas)
+  f.studio.toggle(f.renderer)
+  const preview = f.current()
+  expect(trace).not.toHaveBeenCalled()
+  const capture = f.studio.capture(f.renderer)
+  f.camera.position.x = 42
+  await expect(capture).resolves.toBe(f.blob)
+  expect(trace.mock.calls[0][2].position.x).toBe(0)
+  expect(trace.mock.calls[0][3]).toEqual({ width: 3840, height: 5120 })
+  expect(read).not.toHaveBeenCalled()
+  expect(f.current()).toBe(preview)
+  f.studio.dispose()
+})
+
+it('uses raster export if unsupported but drops a cancelled trace without retrying', async () => {
+  const f = fixture({} as GPUDevice)
+  const read = vi.spyOn(f.renderer, 'readFrame')
+  const trace = vi
+    .spyOn(directional, 'renderDirectional')
+    .mockResolvedValue(undefined)
+  await expect(f.studio.capture(f.renderer)).resolves.toBe(f.blob)
+  expect(trace).toHaveBeenCalledOnce()
+  expect(read).toHaveBeenCalledOnce()
+  trace.mockImplementationOnce(
+    async (_device, _faces, _camera, _size, cancelled) => {
+      f.renderer.getStudioView = () => null
+      expect(cancelled()).toBe(true)
+      return undefined
+    }
+  )
+  await expect(f.studio.capture(f.renderer)).rejects.toThrow('model changed')
+  expect(read).toHaveBeenCalledOnce()
 })
 
 it('captures at the viewport aspect and releases only temporary resources', async () => {

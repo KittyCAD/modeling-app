@@ -69,9 +69,7 @@ function studioLight(renderer: WebGPURenderer) {
   }
 }
 
-function studioMaterial(source: Material) {
-  if (!(source instanceof MeshStandardNodeMaterial)) return source.clone()
-  const material = new MeshStandardNodeMaterial().copy(source)
+export function studioFinish(source: MeshStandardNodeMaterial) {
   // The engine's unstyled gray has roughness 0.7 in visual exports and 1
   // in older GLBs. Leave authored colors and finishes intact.
   const { r, g, b } = source.color
@@ -86,10 +84,17 @@ function studioMaterial(source: Material) {
     !source.metalnessMap &&
     !source.roughnessMap
   ) {
-    material.metalness = 0.92
-    material.roughness = 0.235
+    return { metalness: 0.92, roughness: 0.235 }
   }
-  return material
+  return { metalness: source.metalness, roughness: source.roughness }
+}
+
+function studioMaterial(source: Material) {
+  if (!(source instanceof MeshStandardNodeMaterial)) return source.clone()
+  return Object.assign(
+    new MeshStandardNodeMaterial().copy(source),
+    studioFinish(source)
+  )
 }
 
 export class StudioScene extends Scene {

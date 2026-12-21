@@ -138,7 +138,6 @@ function fakeGpu() {
       domElement: document.createElement('canvas'),
       getPixelRatio: vi.fn(() => 1),
     },
-    device: null,
     scene: new Scene(),
     envMapLoader: { dispose: vi.fn() },
     edgeRenderer: lines(),

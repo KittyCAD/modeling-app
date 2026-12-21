@@ -42,7 +42,10 @@ export class Studio {
     renderer.setStudioScene(scene)
   }
 
-  async capture(renderer: StudioRenderer) {
+  async capture(
+    renderer: StudioRenderer,
+    progress?: (percent: number) => void
+  ) {
     const view = renderer.getStudioView()
     if (!view) return Promise.reject(new Error(NOT_READY))
     const scale = LONG_EDGE / Math.max(view.width, view.height)
@@ -51,18 +54,34 @@ export class Studio {
       height: Math.max(1, Math.round(view.height * scale)),
     }
     const camera = view.camera.clone()
+    const cancelled = () =>
+      this.disposed || renderer.getStudioView()?.faces !== view.faces
+    const changed = () =>
+      Promise.reject(new Error('The model changed during rendering.'))
     // A disconnected or older engine can still save the loaded viewport mesh.
     const detail = await detailedFaces(view).catch(reportRejection)
     let scene: StudioScene | undefined
     try {
-      if (this.disposed || renderer.getStudioView()?.faces !== view.faces) {
-        return Promise.reject(new Error('The model changed during rendering.'))
+      if (cancelled()) return changed()
+      const faces = detail?.objects ?? view.faces
+      let png: Blob | undefined
+      if (view.device) {
+        const { device } = view
+        const canvas = await import('@src/lib/studio/directional')
+          .then(({ renderDirectional }) =>
+            renderDirectional(device, faces, camera, size, cancelled, progress)
+          )
+          .catch(reportRejection)
+        if (cancelled()) return changed()
+        if (canvas) png = await encodePng(canvas)
       }
-      scene = new StudioScene({
-        renderer: view.renderer,
-        faces: detail?.objects ?? view.faces,
-      })
-      const png = renderer.readFrame(encodePng, size, { scene, camera })
+      // WebGL, unsupported finishes and scenes over the GPU memory limit
+      // retain the supersampled raster export and all authored materials.
+      if (!png) {
+        scene = new StudioScene({ renderer: view.renderer, faces })
+        png = await renderer.readFrame(encodePng, size, { scene, camera })
+      }
+      if (cancelled()) return changed()
       return png ?? Promise.reject(new Error(NOT_READY))
     } finally {
       scene?.dispose()

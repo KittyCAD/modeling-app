@@ -43,7 +43,7 @@ export default factory({
         description:
           action === 'toggle'
             ? 'Preview the model with studio lighting in the local renderer.'
-            : 'Save a high-resolution PNG of the current camera view with studio lighting.',
+            : 'Save a 5K PNG of this view with the Directional path-tracing preset on supported models and GPUs.',
         icon: 'camera',
         scopes: [MODE_MODELING_COMMAND_SCOPE],
         needsReview: false,
@@ -71,7 +71,14 @@ export default factory({
             }
             if (rendering) return
             rendering = toast.loading('Rendering high-resolution Studio PNG...')
-            const png = await studio.capture(renderer).finally(finishRender)
+            const png = await studio
+              .capture(renderer, (percent) => {
+                if (rendering)
+                  toast.loading(`Path tracing Studio render... ${percent}%`, {
+                    id: rendering,
+                  })
+              })
+              .finally(finishRender)
             const contents = new Uint8Array(await png.arrayBuffer())
             if (disposed || currentRenderer() !== renderer) return
             await exportSave({

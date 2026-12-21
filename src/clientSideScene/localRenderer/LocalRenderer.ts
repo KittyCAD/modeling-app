@@ -230,13 +230,10 @@ type AmbientOcclusionPipeline = {
 }
 /** What three.js reports for a lost WebGPU device or WebGL context. */
 type DeviceLostInfo = Parameters<WebGPURenderer['onDeviceLost']>[0]
-type DisposableGpuDevice = {
-  destroy: () => void
-}
 /** Created together by initialize(), once the renderer is ready. */
 type GpuResources = {
   renderer: WebGPURenderer
-  device: DisposableGpuDevice | null
+  device?: GPUDevice
   scene: Scene
   envMapLoader: EnvMapLoader
   edgeRenderer: EdgeRenderer
@@ -1003,6 +1000,7 @@ export class LocalRenderer {
     }
     return {
       renderer: this.gpu.renderer,
+      device: this.gpu.device,
       container: this.container,
       faces: this.drawnFaces.objects,
       sourceFaces: this.drawnFaces.faces,
@@ -2236,7 +2234,7 @@ export class LocalRenderer {
     mbdRenderer.addTo(scene)
     this.gpu = {
       renderer,
-      device: device ?? null,
+      device,
       scene,
       envMapLoader,
       edgeRenderer: new EdgeRenderer(shouldHighlightEdges),

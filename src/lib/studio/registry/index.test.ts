@@ -76,10 +76,18 @@ it('targets the live editor and drops pending output when Studio is removed', as
   legacy.localRenderer = {}
   const saving = save.onSubmit()
   expect(capture.mock.calls[0][0]).toBe(legacy.localRenderer)
+  const progress = capture.mock.calls[0][1]
+  progress?.(25)
+  expect(toast.loading).toHaveBeenLastCalledWith(
+    expect.stringContaining('25%'),
+    { id: 'progress' }
+  )
   await save.onSubmit()
   expect(capture).toHaveBeenCalledOnce()
   await registry.configure([])
   expect(dismiss).toHaveBeenCalledWith('progress')
+  progress?.(50)
+  expect(toast.loading).toHaveBeenCalledTimes(2)
   pending.resolve(new Blob(['png']))
   await saving
   expect(dispose).toHaveBeenCalledOnce()
