@@ -31,8 +31,9 @@ import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { kclExecutionSettingsFactory } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { createLocalExecutions } from '@src/lib/kcl/scene/localExecution'
 
-/** A viewport owns its transport, camera and native scene. Modeling adds editing
+/** Linked local viewports share geometry. Streamed views own their connections. Modeling adds editing
  * behavior separately so an inspection surface never installs sketch commands. */
 export const sceneFactory = factory({
   key: 'kcl.viewport',
@@ -54,6 +55,7 @@ export const sceneFactory = factory({
     bindGeometry,
     nativeSettings,
   }) => {
+    const localExecutions = createLocalExecutions()
     const getWasm = () =>
       wasmInput.wasmPromiseFacet.value ??
       Promise.reject(new Error('Missing WASM promise registry value.'))
@@ -102,6 +104,8 @@ export const sceneFactory = factory({
             preferences,
             token: auth.authService.current.value?.token.peek(),
             presentation: renderer,
+            linked:
+              renderer === 'local' ? { executor, localExecutions } : undefined,
             kclVersion: isErr(version) ? undefined : version,
             size,
             signal,
