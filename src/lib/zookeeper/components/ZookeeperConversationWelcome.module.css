@@ -70,7 +70,7 @@
   color: var(--chat-accent);
 }
 
-@container (height < 26rem) or (width < 17rem) {
+@container zookeeper (height < 26rem) or (width < 17rem) {
   .mascot {
     width: 3.375rem;
     margin-bottom: 0.5rem;
@@ -93,7 +93,7 @@
   }
 }
 
-@container (height < 21rem) {
+@container zookeeper (height < 21rem) {
   .mascot {
     width: clamp(2rem, 14cqi, 2.75rem);
     margin: 0;
@@ -116,7 +116,7 @@
   }
 }
 
-@container (height < 21rem) and (width >= 14.5rem) {
+@container zookeeper (height < 21rem) and (width >= 14.5rem) {
   .greeting {
     @apply grid justify-center gap-x-2.5 text-left;
     grid-template-columns: auto minmax(0, auto);
@@ -128,13 +128,13 @@
   }
 }
 
-@container (width < 17rem) {
+@container zookeeper (width < 17rem) {
   .greeting h2 {
     font-size: clamp(0.9375rem, 8cqi, 1.0625rem);
   }
 }
 
-@container (height < 21rem) and (width < 14.5rem) {
+@container zookeeper (height < 21rem) and (width < 14.5rem) {
   .greeting {
     @apply flex flex-wrap items-center justify-center gap-x-1;
   }
@@ -152,7 +152,7 @@
   }
 }
 
-@container (width < 24rem) {
+@container zookeeper (width < 24rem) {
   .banner {
     @apply flex justify-center gap-1;
   }
@@ -162,7 +162,7 @@
   }
 }
 
-@container (width < 12rem) {
+@container zookeeper (width < 12rem) {
   .banner:has(.badge) {
     @apply grid;
     grid-template-columns: minmax(0, 1fr) auto;
