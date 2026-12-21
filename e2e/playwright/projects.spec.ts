@@ -1092,7 +1092,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
           data: { level: 'user', value: libraries },
         })
       }, libraries)
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
       await expect(
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
@@ -1702,7 +1702,7 @@ test(
     await homePage.projectsLoaded()
 
     await test.step('We can change the root project directory', async () => {
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
       await page
         .getByRole('region', { name: 'Local Libraries' })
         .getByRole('link', { name: 'Manage in Settings' })
@@ -1758,12 +1758,12 @@ test(
       await page.getByTestId('project-directory-button').click()
       await handleFile
 
-      await homePage.projectsLoaded()
       await expect(page.getByTestId('project-directory-input')).toHaveValue(
         originalProjectDirName
       )
 
       await page.getByTestId('settings-close-button').click()
+      await homePage.projectsLoaded()
 
       await expect(page.getByText('bracket')).toBeVisible()
       await expect(page.getByText('router-template-slate')).toBeVisible()

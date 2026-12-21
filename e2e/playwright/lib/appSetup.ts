@@ -49,7 +49,7 @@ export const PLAYWRIGHT_LAYOUT_SETTINGS = {
 } as const
 
 // Keep the test viewport and initially open Code editor consistent across shells.
-function modelingWorkspace(zookeeperEnabled: boolean) {
+function modelingWorkspace() {
   const sidebar = [
     area('feature-tree', 'file', 'kcl.feature-tree', true),
     area('bodies', 'file', 'kcl.bodies', true),
@@ -58,7 +58,7 @@ function modelingWorkspace(zookeeperEnabled: boolean) {
     area('variables', 'file', 'kcl.variables', true),
     area('logs', 'file', 'kcl.logs', true),
     area('debug', 'file', 'kcl.debug', true),
-    ...(zookeeperEnabled ? [area('ttc', 'project', 'ttc', true)] : []),
+    area('ttc', 'project', 'ttc', true),
     area('named-views', 'file', 'kcl.named-views', true),
   ]
   return JSON.stringify({
@@ -290,8 +290,6 @@ export async function setup(
     reload?: boolean
   } = {}
 ) {
-  const zookeeperEnabled = testInfo?.tags.includes('@zookeeper') ?? false
-
   const testProjectSettings =
     TEST_SETTINGS.project &&
     typeof TEST_SETTINGS.project === 'object' &&
@@ -373,16 +371,13 @@ export async function setup(
     },
     {
       token,
-      modelingWorkspace: useDefaultWorkspace
-        ? null
-        : modelingWorkspace(zookeeperEnabled),
+      modelingWorkspace: useDefaultWorkspace ? null : modelingWorkspace(),
       settingsKey: TEST_SETTINGS_KEY,
       settings: settingsToToml({
         settings: {
           ...TEST_SETTINGS,
           plugins: playwrightPluginSettings({
             cloudSyncEnabled,
-            zookeeperEnabled,
           }),
           ...PLAYWRIGHT_LAYOUT_SETTINGS,
           app: {
