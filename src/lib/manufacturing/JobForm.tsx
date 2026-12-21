@@ -88,6 +88,13 @@ function DeliveryFields({
     name,
     value: draft.delivery?.[name] ?? '',
     ref: (field: HTMLInputElement | HTMLSelectElement | null) => {
+      if (field && name === 'zip') {
+        field.setCustomValidity(
+          field.validity.patternMismatch
+            ? 'Please enter a valid US ZIP code, such as 12345 or 12345-6789.'
+            : ''
+        )
+      }
       if (field && name === 'phone') {
         field.setCustomValidity(deliveryFieldError(name, field.value))
       }

@@ -1590,6 +1590,14 @@ it('selects a delivery state by name or abbreviation and validates phone and ZIP
   expect(account.draft.peek().delivery?.state).toBe('AR')
   fillFactoryShipping()
   expect(state).toBeValid()
+  const zipField = screen.getByLabelText<HTMLInputElement>('ZIP')
+  fillField('ZIP', '')
+  expect(zipField.validity.valueMissing).toBe(true)
+  expect(zipField.validity.customError).toBe(false)
+  fillField('ZIP', '1234')
+  expect(zipField.validationMessage).toBe(
+    'Please enter a valid US ZIP code, such as 12345 or 12345-6789.'
+  )
   for (const zip of ['90210', '90210-1234', '902101234']) {
     fillField('ZIP', zip)
     expect(screen.getByLabelText('ZIP')).toBeValid()
