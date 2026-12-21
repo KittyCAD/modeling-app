@@ -9,7 +9,6 @@ import {
   type DeliveryField,
   type DraftPart,
   defaultRevision,
-  type PartFields,
   partFields,
   pendingDrawings,
 } from '@src/lib/manufacturing/draft'
@@ -51,48 +50,41 @@ function addressLabel({ contact, postal }: Delivery) {
     .join(', ')
 }
 
-// The same draft can be visible in more than one Area.
-function deliveryFields(account: FactoryAccount) {
-  const draft = account.draft.value
-  const values = draft.delivery
-  function input(name: DeliveryField, fallback = '') {
-    return {
-      name,
-      value: values?.[name] ?? fallback,
-      onChange(
-        event: ChangeEvent<
-          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-        >
-      ) {
-        const field = event.currentTarget
-        const value =
-          field instanceof HTMLInputElement && field.type === 'checkbox'
-            ? field.checked
-              ? 'on'
-              : ''
-            : field.value
-        account.setDelivery(draft, name, value)
-      },
-    }
-  }
-  return input
-}
+const addressFields = [
+  { name: 'recipient', label: 'Recipient', autoComplete: 'name' },
+  { name: 'phone', label: 'Phone', autoComplete: 'tel' },
+  {
+    name: 'company',
+    label: 'Company (optional)',
+    autoComplete: 'organization',
+  },
+  { name: 'street1', label: 'Street address', autoComplete: 'address-line1' },
+  { name: 'street2', label: 'Unit (optional)', autoComplete: 'address-line2' },
+  { name: 'city', label: 'City', autoComplete: 'address-level2' },
+] as const
 
-interface DetailProps {
+function DeliveryFields({
+  catalog,
+  account,
+}: {
   catalog: Catalog
-  input: ReturnType<typeof deliveryFields>
-}
-
-function DeliveryFields({ catalog, input }: DetailProps) {
-  const revision = input('revision', defaultRevision(catalog))
-  const expedited = input('expedited')
+  account: FactoryAccount
+}) {
+  const draft = account.draft.value
+  const revision = draft.delivery?.revision ?? defaultRevision(catalog)
+  const input = (name: DeliveryField) => ({
+    name,
+    value: draft.delivery?.[name] ?? '',
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      account.setDelivery(draft, name, event.currentTarget.value),
+  })
   return (
     <section className={styles.stack}>
       <h3 className={styles.caption}>US delivery</h3>
       {catalog.addresses.length > 0 && (
         <label>
           Shipping address
-          <select {...revision}>
+          <select {...input('revision')} value={revision}>
             <option value="">Use a one-time address</option>
             {catalog.addresses.map((address) => (
               <option key={address.revision_id} value={address.revision_id}>
@@ -102,52 +94,22 @@ function DeliveryFields({ catalog, input }: DetailProps) {
           </select>
         </label>
       )}
-      {!revision.value && (
+      {!revision && (
         <div className={styles.fields}>
-          <label>
-            Recipient
-            <input
-              {...input('recipient')}
-              autoComplete="shipping name"
-              required
-            />
-          </label>
-          <label>
-            Phone
-            <input
-              {...input('phone')}
-              type="tel"
-              autoComplete="shipping tel"
-              required
-            />
-          </label>
-          <label className="col-span-full">
-            Company (optional)
-            <input {...input('company')} autoComplete="shipping organization" />
-          </label>
-          <label>
-            Street address
-            <input
-              {...input('street1')}
-              autoComplete="shipping address-line1"
-              required
-            />
-          </label>
-          <label>
-            Unit (optional)
-            <input
-              {...input('street2')}
-              autoComplete="shipping address-line2"
-            />
-          </label>
-          <label>
-            City
-            <input
-              {...input('city')}
-              autoComplete="shipping address-level2"
-              required
-            />
-          </label>
+          {addressFields.map(({ name, label, autoComplete }) => (
+            <label
+              key={name}
+              className={name === 'company' ? 'col-span-full' : undefined}
+            >
+              {label}
+              <input
+                {...input(name)}
+                type={name === 'phone' ? 'tel' : 'text'}
+                autoComplete={'shipping ' + autoComplete}
+                required={name !== 'company' && name !== 'street2'}
+              />
+            </label>
+          ))}
           <div className={styles.stateZip}>
             <label>
               State
@@ -174,9 +136,16 @@ function DeliveryFields({ catalog, input }: DetailProps) {
       )}
       <label className={styles.check}>
         <input
-          {...expedited}
+          name="expedited"
           type="checkbox"
-          checked={expedited.value === 'on'}
+          checked={draft.delivery?.expedited === 'on'}
+          onChange={(event) =>
+            account.setDelivery(
+              draft,
+              'expedited',
+              event.currentTarget.checked ? 'on' : ''
+            )
+          }
         />
         Request expedited shipping
       </label>
@@ -319,82 +288,63 @@ export function JobForm({
         >
           <fieldset className={styles.formFields} disabled={pending}>
             {draft.jobId &&
-              parts.map((part, index) => {
-                const input = (name: keyof PartFields) => ({
-                  name,
-                  value: partFields(part)[name],
-                  onChange: (
-                    event: ChangeEvent<
-                      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+              parts.map((part, index) => (
+                <section className={styles.stack} key={part.entry}>
+                  <SelectedPart
+                    part={part}
+                    title={
+                      parts.length === 1
+                        ? 'Selected part'
+                        : 'Part ' + (index + 1)
+                    }
+                  />
+                  <div className={styles.partActions}>
+                    <ActionButton
+                      Element="button"
+                      type="button"
+                      variant="secondary"
+                      className={styles.changePart}
+                      onClick={() => change(index)}
                     >
-                  ) => {
-                    const value = event.currentTarget.value
-                    account.revisePart(draft, part, {
-                      specs: { ...partFields(part), [name]: value },
-                    })
-                  },
-                })
-                return (
-                  <section className={styles.stack} key={part.entry}>
-                    <SelectedPart
-                      part={part}
-                      title={
-                        parts.length === 1
-                          ? 'Selected part'
-                          : 'Part ' + (index + 1)
-                      }
-                    />
-                    <div className={styles.partActions}>
+                      <CustomIcon name="arrowLeft" aria-hidden />
+                      <span className="text-balance">
+                        Change part in step 1
+                      </span>
+                    </ActionButton>
+                    {parts.length > 1 && (
                       <ActionButton
                         Element="button"
                         type="button"
-                        variant="secondary"
-                        className={styles.changePart}
-                        onClick={() => change(index)}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => account.removePart(draft, part)}
                       >
-                        <CustomIcon name="arrowLeft" aria-hidden />
-                        <span className="text-balance">
-                          Change part in step 1
-                        </span>
+                        Remove part
                       </ActionButton>
-                      {parts.length > 1 && (
-                        <ActionButton
-                          Element="button"
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => account.removePart(draft, part)}
-                        >
-                          Remove part
-                        </ActionButton>
-                      )}
-                    </div>
-                    {catalog && (
-                      <>
-                        <h3 className={styles.caption}>Specifications</h3>
-                        <div className={styles.specifications}>
-                          <Specifications catalog={catalog} input={input} />
-                          <label>
-                            Notes (optional)
-                            <textarea
-                              {...input('notes')}
-                              rows={1}
-                              placeholder="Tolerances, special requests…"
-                            />
-                          </label>
-                        </div>
-                      </>
                     )}
-                    <Drawings
-                      part={part}
-                      revision={!!draft.jobId}
-                      update={(drawings) =>
-                        account.revisePart(draft, part, { drawings })
-                      }
-                    />
-                  </section>
-                )
-              })}
+                  </div>
+                  {catalog && (
+                    <>
+                      <h3 className={styles.caption}>Specifications</h3>
+                      <div className={styles.specifications}>
+                        <Specifications
+                          catalog={catalog}
+                          fields={partFields(part)}
+                          onChange={(specs) =>
+                            account.revisePart(draft, part, { specs })
+                          }
+                        />
+                      </div>
+                    </>
+                  )}
+                  <Drawings
+                    part={part}
+                    update={(drawings) =>
+                      account.revisePart(draft, part, { drawings })
+                    }
+                  />
+                </section>
+              ))}
             {draft.jobId && parts.length < 100 && (
               <ActionButton
                 Element="button"
@@ -407,10 +357,7 @@ export function JobForm({
               </ActionButton>
             )}
             {catalog && !draft.jobId && (
-              <DeliveryFields
-                catalog={catalog}
-                input={deliveryFields(account)}
-              />
+              <DeliveryFields catalog={catalog} account={account} />
             )}
             {draft.jobId && (
               <p className="m-0 text-xs text-2">
@@ -558,11 +505,7 @@ export function JobForm({
               type="button"
               variant="secondary"
               disabled={pending}
-              onClick={() => {
-                if (!order.jobId) return showStep(true)
-                setError('')
-                showStep(false)
-              }}
+              onClick={() => showStep(!order.jobId)}
             >
               {order.jobId ? 'Edit details' : 'Back'}
             </ActionButton>
@@ -703,11 +646,9 @@ function availableDrawings(part: Part) {
 
 function Drawings({
   part,
-  revision,
   update,
 }: {
   part: Part
-  revision: boolean
   update: (files: Drawing[]) => void
 }) {
   const drawings = part.drawings ?? []
@@ -742,8 +683,8 @@ function Drawings({
           </div>
           {file.pending && (
             <DrawingDecision
-              revision={revision}
-              part={part}
+              options={options}
+              version={part.project.version}
               file={file}
               decide={(replacement) =>
                 update(
@@ -757,62 +698,74 @@ function Drawings({
         </div>
       ))}
       {options.length > 0 && !drawings.some((file) => file.pending) && (
-        <label>
-          Supporting PDF
-          <select
-            value=""
-            onChange={(event) => {
-              const path = event.currentTarget.value
-              if (options.includes(path))
-                update([...drawings, { path, version: part.project.version }])
-            }}
-          >
-            <option value="">Choose a PDF</option>
-            {options.map((path) => (
-              <option key={path} value={path}>
-                {path}
-              </option>
-            ))}
-          </select>
-        </label>
+        <DrawingPicker
+          options={options}
+          version={part.project.version}
+          onPick={(file) => update([...drawings, file])}
+        />
       )}
     </>
   )
 }
 
+// Only revisions can carry a drawing from a previous version.
+type DrawingOptions = { options: string[]; version?: string }
+
+function DrawingPicker({
+  options,
+  version,
+  onPick,
+  replace,
+}: DrawingOptions & {
+  onPick: (file: Drawing) => void
+  replace?: boolean
+}) {
+  if (!options.length) return <span>No other PDFs in this saved version.</span>
+  return (
+    <label>
+      {replace ? 'Replacement PDF' : 'Supporting PDF'}
+      <select
+        value=""
+        onChange={(event) => {
+          const path = event.currentTarget.value
+          if (options.includes(path)) onPick({ path, version })
+        }}
+      >
+        <option value="">
+          {replace ? 'Choose a saved PDF' : 'Choose a PDF'}
+        </option>
+        {options.map((path) => (
+          <option key={path} value={path}>
+            {path}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function DrawingDecision({
-  revision,
-  part,
   file,
   decide,
-}: {
-  part: Part
+  ...options
+}: DrawingOptions & {
   file: Drawing
-  revision: boolean
   decide: (file?: Drawing) => void
 }) {
   const [replace, choose] = useState(false)
-  const choices = availableDrawings(part)
-  const canKeep = revision || file.version === part.project.version
   return (
     <section className={styles.stack}>
-      <strong>
-        {canKeep
-          ? 'Model changed. Does this drawing still apply?'
-          : 'Choose a PDF from the new saved version or remove the drawing.'}
-      </strong>
+      <strong>Model changed. Does this drawing still apply?</strong>
       <div className={styles.actions}>
-        {canKeep && (
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => decide({ ...file, pending: false })}
-          >
-            Keep
-          </ActionButton>
-        )}
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => decide({ ...file, pending: false })}
+        >
+          Keep
+        </ActionButton>
         <ActionButton
           Element="button"
           type="button"
@@ -832,29 +785,7 @@ function DrawingDecision({
           Remove
         </ActionButton>
       </div>
-      {replace &&
-        (choices.length ? (
-          <label>
-            Replacement PDF
-            <select
-              value=""
-              onChange={(e) => {
-                const path = e.currentTarget.value
-                if (choices.includes(path))
-                  decide({ path, version: part.project.version })
-              }}
-            >
-              <option value="">Choose a saved PDF</option>
-              {choices.map((path) => (
-                <option key={path} value={path}>
-                  {path}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <span>No other PDFs in this saved version.</span>
-        ))}
+      {replace && <DrawingPicker {...options} replace onPick={decide} />}
     </section>
   )
 }

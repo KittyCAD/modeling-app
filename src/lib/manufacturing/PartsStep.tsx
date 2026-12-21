@@ -11,7 +11,6 @@ import {
   type DraftPart,
   emptySpecs,
   hasStaleDrawing,
-  type PartFields,
   type PartSpecs,
   partSpecs,
   hasEdits,
@@ -28,7 +27,7 @@ import {
 } from '@src/lib/manufacturing/part'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import styles from './PartsStep.module.css'
 
@@ -227,24 +226,6 @@ export function PartsStep({
     if (!canEdit() || !part) return
     account.changeSpecs(draft, next)
     setProblem('')
-  }
-
-  function input(name: keyof PartFields, fallback = '') {
-    return {
-      name,
-      value: specs?.fields[name] ?? fallback,
-      onChange(
-        event: ChangeEvent<
-          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-        >
-      ) {
-        if (specs)
-          changeSpecs({
-            ...specs,
-            fields: { ...specs.fields, [name]: event.currentTarget.value },
-          })
-      },
-    }
   }
 
   function savePart(event: FormEvent<HTMLFormElement>) {
@@ -484,15 +465,11 @@ export function PartsStep({
           {showSpecs && (
             <fieldset disabled={pending || busy} className={styles.fields}>
               <div className={styles.specifications}>
-                <Specifications catalog={catalog} input={input} />
-                <label>
-                  Notes (optional)
-                  <textarea
-                    {...input('notes')}
-                    rows={1}
-                    placeholder="Tolerances, special requests…"
-                  />
-                </label>
+                <Specifications
+                  catalog={catalog}
+                  fields={specs.fields}
+                  onChange={(fields) => changeSpecs({ ...specs, fields })}
+                />
               </div>
               {staleDrawing && (
                 <p className={styles.note}>
@@ -500,7 +477,7 @@ export function PartsStep({
                   below, or save to remove the earlier PDFs.
                 </p>
               )}
-              {pdfs.length > 0 && specs && (
+              {pdfs.length > 0 && (
                 <details className={styles.drawings} key={part?.entry}>
                   <summary>
                     Supporting PDFs (optional)
