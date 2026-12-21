@@ -14,11 +14,8 @@ export interface ContextualCommandSource {
  * active source wins when command IDs match. It also applies that source's scopes.
  * Callers activate a source on focus and retain it while the palette is open.
  *
- * The modeling-machine migration needs this because createMachineCommands builds
- * definitions around a particular actor and its current state. Two Modeling views
- * can offer "Extrude" under the same command ID while targeting different actors.
- * Activating one view's definitions lets those existing commands work with one
- * shared command palette, without creating a command-palette actor per view.
+ * Two Modeling views can offer "Extrude" under the same command ID.
+ * Each definition captures the inputs and submission callback for its view.
  *
  * Future tool extensions can register commands once through provideCommand and
  * keybindings through provideKeymapItem, then resolve the intended view when a

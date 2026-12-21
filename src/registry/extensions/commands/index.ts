@@ -5,9 +5,9 @@ import { createContextualCommands } from '@src/lib/commands/contextual'
 import { effect, signal, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import {
-  type CommandBarMachineEvent,
-  commandBarMachine,
-} from '@src/machines/commandBarMachine'
+  type CommandBarEvent,
+  createCommandBar,
+} from '@src/lib/commands/commandBar'
 import {
   observations as commandsObservations,
   COMMAND_PALETTE_OPEN_COMMAND_SCOPE,
@@ -22,19 +22,17 @@ import type { MachineManager } from '@src/lib/MachineManager'
 import { machineManagerExtension } from '@src/registry/extensions/machineManager'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
-import { useSelector } from '@xstate/react'
 import {
   factory as defineFactory,
   contribute,
   provide,
   type Factory,
 } from 'plankton'
-import { createActor } from 'xstate'
 import { createAppCommands } from './appCommands'
 import { createToolbarCommands } from './toolbarCommands'
 
 type FindAndSelectCommandEvent = Extract<
-  CommandBarMachineEvent,
+  CommandBarEvent,
   {
     type: 'Find and select command'
   }
@@ -55,7 +53,7 @@ export const createCommandsExtension = (
       const contextual = createContextualCommands(paletteOpen)
       let ownedScopes: readonly string[] = []
       let contextualScopeOwner: CommandScopeService | undefined
-      let commandBarActor: CommandSystemService['actor'] | undefined
+      let bar: ReturnType<typeof createCommandBar> | undefined
       let commandPaletteScopeOwner: CommandScopeService | undefined
       let stopCommandPaletteScopeSync: (() => void) | undefined
       let stopCommandsEffect: (() => void) | undefined
@@ -63,16 +61,16 @@ export const createCommandsExtension = (
       let pendingCommandSelections: FindAndSelectCommandEvent[] = []
 
       const commandIsRegistered = (event: FindAndSelectCommandEvent) =>
-        commandBarActor
-          ?.getSnapshot()
-          .context.commands.some(
+        bar?.commands
+          .peek()
+          .some(
             (command) =>
               command.name === event.data.name &&
               command.groupId === event.data.groupId
           ) ?? false
 
       const flushPendingCommandSelections = () => {
-        if (!commandBarActor || pendingCommandSelections.length === 0) {
+        if (!bar || pendingCommandSelections.length === 0) {
           return
         }
         const readySelections =
@@ -82,54 +80,48 @@ export const createCommandsExtension = (
         )
 
         for (const event of readySelections) {
-          commandBarActor.send(event)
+          bar.send(event)
         }
       }
 
-      const ensureActor = () => {
-        if (commandBarActor) {
-          return commandBarActor
+      const ensureBar = () => {
+        if (bar) {
+          return bar
         }
         const machineManager = machines.manager
         const wasmPromise =
           wasmInputs.wasmPromiseFacet.value ??
           Promise.reject(new Error('Missing WASM promise registry value.'))
 
-        commandBarActor = createActor(commandBarMachine, {
-          input: {
-            commands: [],
-            wasmInstancePromise: wasmPromise,
-            machineManager,
-          },
-        }).start()
+        bar = createCommandBar({
+          commands: [],
+          wasmInstancePromise: wasmPromise,
+          machineManager,
+        })
 
         const syncCommandPaletteScope = () => {
-          paletteOpen.value = !commandBarActor?.getSnapshot().matches('Closed')
+          paletteOpen.value = bar?.phase.value !== 'Closed'
           const commandScopes = commandsInputs.commandScopeService.current.value
-          if (!commandScopes || !commandBarActor) {
+          if (!commandScopes || !bar) {
             return
           }
-          if (commandPaletteScopeOwner !== commandScopes) {
-            commandPaletteScopeOwner?.removeScope(
-              COMMAND_PALETTE_OPEN_COMMAND_SCOPE
-            )
-            commandPaletteScopeOwner = commandScopes
-          }
+          untracked(() => {
+            if (commandPaletteScopeOwner !== commandScopes) {
+              commandPaletteScopeOwner?.removeScope(
+                COMMAND_PALETTE_OPEN_COMMAND_SCOPE
+              )
+              commandPaletteScopeOwner = commandScopes
+            }
 
-          if (!paletteOpen.peek()) {
-            commandScopes.removeScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
-          } else {
-            commandScopes.applyScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
-          }
+            if (!paletteOpen.peek()) {
+              commandScopes.removeScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
+            } else {
+              commandScopes.applyScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
+            }
+          })
         }
 
-        syncCommandPaletteScope()
-        const commandPaletteScopeSubscription = commandBarActor.subscribe(() =>
-          untracked(syncCommandPaletteScope)
-        )
-        stopCommandPaletteScopeSync = () =>
-          commandPaletteScopeSubscription.unsubscribe()
-
+        stopCommandPaletteScopeSync = effect(syncCommandPaletteScope)
         stopCommandsEffect = effect(() => {
           const source = contextual.commandSource.value
           const nextCommands = [
@@ -154,12 +146,12 @@ export const createCommandsExtension = (
               if (!ownedScopes.includes(scope)) scopes?.applyScope(scope)
             ownedScopes = nextScopes
             if (registeredCommands.length > 0)
-              commandBarActor?.send({
+              bar?.send({
                 type: 'Remove commands',
                 data: { commands: [...registeredCommands] },
               })
             if (nextCommands.length > 0)
-              commandBarActor?.send({
+              bar?.send({
                 type: 'Add commands',
                 data: { commands: [...nextCommands] },
               })
@@ -168,15 +160,27 @@ export const createCommandsExtension = (
           })
         })
 
-        return commandBarActor
+        return bar
       }
 
       const serviceImpl: CommandSystemService = {
-        get actor() {
-          return ensureActor()
+        get context() {
+          return ensureBar().context
+        },
+        get phase() {
+          return ensureBar().phase
+        },
+        get dialog() {
+          return ensureBar().dialog
+        },
+        get selectedCommand() {
+          return ensureBar().selectedCommand
+        },
+        get commands() {
+          return ensureBar().commands
         },
         send: (event) => {
-          ensureActor()
+          ensureBar()
 
           if (
             event.type === 'Find and select command' &&
@@ -193,9 +197,8 @@ export const createCommandsExtension = (
             return
           }
 
-          commandBarActor?.send(event)
+          bar?.send(event)
         },
-        useState: () => useSelector(ensureActor(), (state) => state),
       }
 
       return {
@@ -216,7 +219,7 @@ export const createCommandsExtension = (
             COMMAND_PALETTE_OPEN_COMMAND_SCOPE
           )
           stopCommandsEffect?.()
-          commandBarActor?.stop()
+          bar?.dispose()
         },
       }
     },

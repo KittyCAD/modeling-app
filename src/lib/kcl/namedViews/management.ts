@@ -42,13 +42,16 @@ export function namedViewManagement({
   ) => Promise<unknown>
   commands: CommandSystemService
   available: boolean
-  commandState: ReturnType<CommandSystemService['useState']>
+  commandState: Pick<
+    CommandSystemService['context']['value'],
+    'selectedCommand' | 'argumentsToSubmit'
+  >
   active: ReadonlySignal<ActiveView | null>
   reset: () => void
   canEdit: () => boolean
   focus?: () => void
 }): NamedViewManagement | undefined {
-  const { selectedCommand, argumentsToSubmit } = commandState.context
+  const { selectedCommand, argumentsToSubmit } = commandState
   if (!available) return
   return {
     busy:
@@ -57,7 +60,7 @@ export function namedViewManagement({
     create: () => {
       if (!canEdit()) return
       focus()
-      selectCommand(commands.actor, { name: 'Named View', groupId: 'modeling' })
+      selectCommand(commands, { name: 'Named View', groupId: 'modeling' })
     },
     edit: (view) => {
       const result = model.execState
@@ -86,7 +89,7 @@ export function namedViewManagement({
           )
             reset()
           focus()
-          commands.actor.send(event)
+          commands.send(event)
         })
         .catch(reportRejection)
     },

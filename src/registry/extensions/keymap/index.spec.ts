@@ -1,4 +1,6 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import { createCommandBar } from '@src/lib/commands/commandBar'
+import { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -1382,16 +1384,13 @@ function createTestCommandSystemItem(
 ) {
   return [
     provide(commandSystemService, {
-      actor: {
-        getSnapshot: () => ({
-          context: {
-            commands,
-          },
-        }),
-      },
+      ...createCommandBar({
+        commands,
+        machineManager: new MachineManager(),
+        wasmInstancePromise: new Promise(() => {}),
+      }),
       send,
-      useState: vi.fn(),
-    } as unknown as CommandSystemService),
+    }),
   ]
 }
 function createTestCommand(

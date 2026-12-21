@@ -423,17 +423,18 @@ for (const [source, destination] of [
         'true'
       )
       await page.waitForFunction(() => {
-        const context = window.app.commands.actor.getSnapshot().context
-        const command = context.commands.find(
-          (command) =>
-            command.groupId === 'projects' &&
-            command.name === 'Duplicate project'
-        )
+        const command = window.app.commands.commands
+          .peek()
+          .find(
+            (command) =>
+              command.groupId === 'projects' &&
+              command.name === 'Duplicate project'
+          )
         const argument = command?.args?.project
         if (!argument || !('options' in argument)) return false
         const options =
           typeof argument.options === 'function'
-            ? argument.options(context)
+            ? argument.options(window.app.commands.context.peek())
             : argument.options
         return options.some((option) => option.isCurrent)
       })

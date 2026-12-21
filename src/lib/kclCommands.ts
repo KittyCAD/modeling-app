@@ -46,7 +46,7 @@ import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
 import type { IndexLoaderData } from '@src/lib/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
 import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 

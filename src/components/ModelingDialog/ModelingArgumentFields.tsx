@@ -1,3 +1,4 @@
+import type { Themes } from '@src/lib/theme'
 import { useId, useRef, type ReactNode, type ComponentProps } from 'react'
 import decamelize from 'decamelize'
 import {
@@ -18,10 +19,9 @@ import {
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { getSelectionTypeDisplayText, isSelections } from '@src/lib/selections'
 import { capitaliseFC, isRecord } from '@src/lib/utils'
-import type { AppSettingsSystem } from '@src/lib/app'
 import type { CommandInputValidationState } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { CommandScopeService } from '@src/registry/contracts/commands'
@@ -34,7 +34,7 @@ export function ModelingArgumentFields({
   submittedValues,
   model,
   artifactGraph,
-  settings,
+  theme,
   wasmPromise,
   commandScopes,
   selection,
@@ -50,7 +50,7 @@ export function ModelingArgumentFields({
   submittedValues: Record<string, unknown>
   model?: KclExpressionInputContext
   artifactGraph?: ArtifactGraph
-  settings: AppSettingsSystem
+  theme: Themes
   wasmPromise: Promise<ModuleType>
   commandScopes?: CommandScopeService
   selection: {
@@ -94,7 +94,7 @@ export function ModelingArgumentFields({
         {help}
       </div>
     )
-    const machineContext = arg.machineActor?.getSnapshot().context
+    const machineContext = arg.target?.peek()
     switch (arg.inputType) {
       case 'camera':
         if (!cameraControls)
@@ -129,7 +129,7 @@ export function ModelingArgumentFields({
           <CommandKclInput
             key={name}
             kclManager={model}
-            settings={settings}
+            theme={theme}
             wasmPromise={wasmPromise}
             commandScopes={commandScopes}
             name={name}
@@ -177,7 +177,7 @@ export function ModelingArgumentFields({
           <CommandKclInput
             key={name}
             kclManager={model}
-            settings={settings}
+            theme={theme}
             wasmPromise={wasmPromise}
             commandScopes={commandScopes}
             name={name}

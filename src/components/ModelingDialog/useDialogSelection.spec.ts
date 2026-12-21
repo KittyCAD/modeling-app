@@ -17,7 +17,7 @@ beforeAll(async () => {
 })
 
 afterAll(() => {
-  world.commandBarActor.stop()
+  world.commandBar.dispose()
   world.settingsActor.stop()
   world.engineCommandManager.tearDown({
     route: 'user-requested',
@@ -41,7 +41,7 @@ it('updates only the chosen field and synchronizes the scene only for the active
     selectionTypes: ['wall'],
     multiple: true,
   }
-  const context = world.commandBarActor.getSnapshot().context
+  const context = world.commandBar.context.peek()
   const fields: DialogField[] = [
     { name: 'first', arg, required: false },
     { name: 'second', arg, required: false },
@@ -108,7 +108,7 @@ it('switches the active filter immediately and restores default picking when the
   const edges: SelectionArgument = { ...arg, selectionFilter: ['edge'] }
   const { result, unmount } = renderHook(() =>
     useDialogSelection({
-      context: world.commandBarActor.getSnapshot().context,
+      context: world.commandBar.context.peek(),
       fields: [
         { name: 'face', arg, required: false },
         { name: 'edge', arg: edges, required: false },

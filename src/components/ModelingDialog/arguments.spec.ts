@@ -5,7 +5,7 @@ import {
   resolveArguments,
 } from '@src/components/ModelingDialog/arguments'
 import { assertParse } from '@src/lang/wasm'
-import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { modelingCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { isArray } from '@src/lib/utils'
 import type { Command } from '@src/lib/commandTypes'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -37,7 +37,7 @@ describe('modeling dialog arguments', () => {
   })
 
   afterAll(() => {
-    world.commandBarActor.stop()
+    world.commandBar.dispose()
     world.settingsActor.stop()
     world.engineCommandManager.tearDown({
       route: 'user-requested',
@@ -55,12 +55,12 @@ describe('modeling dialog arguments', () => {
   ] as const)(
     'keeps omitted %s arguments empty on edit',
     async (name, edited, defaults) => {
-      const config = modelingMachineCommandConfig[name]
+      const config = modelingCommandConfig[name]
       if (!config || isArray(config))
         throw new Error('Expected a transform command')
       const initialize = (argumentsToSubmit: Record<string, unknown>) =>
         initializeArguments({
-          ...world.commandBarActor.getSnapshot().context,
+          ...world.commandBar.context.peek(),
           selectedCommand: {
             name,
             groupId: 'modeling',
@@ -96,7 +96,7 @@ describe('modeling dialog arguments', () => {
     }
     return resolveArguments(
       {
-        ...world.commandBarActor.getSnapshot().context,
+        ...world.commandBar.context.peek(),
         selectedCommand: command,
         argumentsToSubmit: existing,
       },

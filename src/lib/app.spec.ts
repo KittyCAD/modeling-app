@@ -401,9 +401,9 @@ describe('project system', () => {
           )
       ).toBe(true)
       expect(
-        app.commands.actor
-          .getSnapshot()
-          .context.commands.some(
+        app.commands.commands
+          .peek()
+          .some(
             (command) =>
               command.groupId === 'projects' &&
               command.name === 'Create project'
@@ -416,10 +416,10 @@ describe('project system', () => {
           name: 'Create project',
         },
       })
-      const snapshot = app.commands.actor.getSnapshot()
-      expect(snapshot.matches('Gathering arguments')).toBe(true)
-      expect(snapshot.context.selectedCommand?.name).toBe('Create project')
-      expect(snapshot.context.currentArgument?.name).toBe('name')
+      const snapshot = app.commands.context.peek()
+      expect(app.commands.phase.peek() === 'Gathering arguments').toBe(true)
+      expect(snapshot.selectedCommand?.name).toBe('Create project')
+      expect(snapshot.currentArgument?.name).toBe('name')
     } finally {
       await waitForAuthSettled(app)
       await app.dispose()

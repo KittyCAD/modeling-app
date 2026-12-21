@@ -1,10 +1,8 @@
 import { Effect } from 'effect'
 import {
-  useCallback,
   useId,
   useLayoutEffect,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type RefObject,
 } from 'react'
@@ -41,26 +39,16 @@ export function useComposerCompletions(
   const [commandPrompt, setCommandPrompt] = useState<string>()
   const [executing, setExecuting] = useState(false)
   const [scope, setScope] = useState<ReturnType<typeof paletteContext>>()
-  const actor = commandSystem?.actor
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      const subscription = actor?.subscribe(notify)
-      return () => subscription?.unsubscribe()
-    },
-    [actor]
-  )
-  const snapshot = useCallback(() => actor?.getSnapshot(), [actor])
-  const commandState = useSyncExternalStore(subscribe, snapshot, snapshot)
   const commandOpen =
-    commandState?.context.selectedCommand?.commandBarAnchor === anchor
+    commandSystem?.selectedCommand.value?.commandBarAnchor === anchor
   const options =
     enabled &&
     !executing &&
     scope &&
-    commandState?.matches('Closed') &&
+    commandSystem?.phase.value === 'Closed' &&
     !dismissed
       ? matchComposerCommands(
-          paletteCommands(registry, commandState.context.commands, scope),
+          paletteCommands(registry, commandSystem.commands.value, scope),
           prompt
         )
       : []
@@ -92,7 +80,7 @@ export function useComposerCompletions(
       if (
         !commandSystem ||
         executing ||
-        !actor?.getSnapshot().matches('Closed') ||
+        commandSystem.phase.peek() !== 'Closed' ||
         !canRunCommand(command)
       )
         return

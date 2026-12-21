@@ -8,14 +8,13 @@ import type { CommandArgumentOption } from '@src/lib/commandTypes'
 import type { Project } from '@src/lib/project'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { ContextFrom } from 'xstate'
 
 vi.mock('@src/lib/fs-zds', async () => ({
   default: (await import('@chainner/node-path')).posix,
@@ -468,9 +467,7 @@ describe('project command config', () => {
     )
     expect(renameCommand).toBeDefined()
     const newTitleArg = renameCommand?.args?.newName as unknown as {
-      defaultValue: (
-        context: ContextFrom<typeof commandBarMachine>
-      ) => string | undefined
+      defaultValue: (context: CommandBarContext) => string | undefined
     }
 
     expect(
@@ -478,7 +475,7 @@ describe('project command config', () => {
         argumentsToSubmit: {
           oldName: 'bracket-directory',
         },
-      } as unknown as ContextFrom<typeof commandBarMachine>)
+      } as unknown as CommandBarContext)
     ).toBe('Display Bracket')
 
     await runCommand(renameCommand!, {
@@ -751,7 +748,7 @@ describe('project command config', () => {
         argumentsToSubmit: {
           name: homeProject.id,
         },
-      } as unknown as ContextFrom<typeof commandBarMachine>)
+      } as unknown as CommandBarContext)
     )
 
     expect(
@@ -808,9 +805,7 @@ describe('project command config', () => {
       }) => boolean
     }
     const libraryArg = duplicateCommand?.args?.library as unknown as {
-      defaultValue: (
-        context: ContextFrom<typeof commandBarMachine>
-      ) => string | undefined
+      defaultValue: (context: CommandBarContext) => string | undefined
       hidden: (context: {
         argumentsToSubmit: Record<string, unknown>
       }) => boolean
@@ -852,7 +847,7 @@ describe('project command config', () => {
         argumentsToSubmit: {
           project: homeProject.id,
         },
-      } as unknown as ContextFrom<typeof commandBarMachine>)
+      } as unknown as CommandBarContext)
     ).toBe(targetLibrary.id)
     // Arguments remain editable on review; Step back can return to the library.
     expect(projectArg.hidden).toBeUndefined()
@@ -904,7 +899,7 @@ describe('project command config', () => {
       throw new Error('Expected a library picker')
     const context = {
       argumentsToSubmit: { project: project.id },
-    } as unknown as ContextFrom<typeof commandBarMachine>
+    } as unknown as CommandBarContext
     expect(libraryArg.prepopulate).not.toBe(true)
     expect(typeof libraryArg.defaultValue).toBe('function')
     if (typeof libraryArg.defaultValue !== 'function')
@@ -981,9 +976,7 @@ describe('project command config', () => {
       (command) => command.name === 'Rename project'
     )
     const newTitleArg = renameCommand?.args?.newName as unknown as {
-      defaultValue: (
-        context: ContextFrom<typeof commandBarMachine>
-      ) => string | undefined
+      defaultValue: (context: CommandBarContext) => string | undefined
     }
 
     expect(
@@ -991,7 +984,7 @@ describe('project command config', () => {
         argumentsToSubmit: {
           oldName: homeProject.id,
         },
-      } as unknown as ContextFrom<typeof commandBarMachine>)
+      } as unknown as CommandBarContext)
     ).toBe('Client Bracket')
   })
 

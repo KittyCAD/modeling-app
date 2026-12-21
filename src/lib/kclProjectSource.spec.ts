@@ -85,7 +85,7 @@ it.each(['ready', 'recovering'])(
       dirname.mockRestore()
       kclManager.close()
       rustContext.destroy()
-      world.commandBarActor.stop()
+      world.commandBar.dispose()
       world.settingsActor.stop()
       world.machineManager.stop()
     }

@@ -1,9 +1,8 @@
 import { createCloudLibraryDeleteCommand } from '@src/lib/cloudProjects/libraryDeletion'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { expect, it, vi } from 'vitest'
-import { createActor } from 'xstate'
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn() } }))
 
@@ -26,13 +25,11 @@ it.each([true, false])(
       projects: () => [],
       deleteLibrary,
     })
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const actor = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
     try {
       actor.send({
         type: 'Find and select command',
@@ -44,14 +41,12 @@ it.each([true, false])(
       })
       if (!prefilled) {
         await vi.waitFor(() =>
-          expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+          expect(actor.phase.peek() === 'Gathering arguments').toBe(true)
         )
         actor.send({ type: 'Submit argument', data: { library: id } })
       }
-      await vi.waitFor(() =>
-        expect(actor.getSnapshot().matches('Review')).toBe(true)
-      )
-      const context = actor.getSnapshot().context
+      await vi.waitFor(() => expect(actor.phase.peek() === 'Review').toBe(true))
+      const context = actor.context.peek()
       expect(context.currentArgument).toBeUndefined()
       expect(
         typeof command.reviewMessage === 'function' &&
@@ -68,7 +63,7 @@ it.each([true, false])(
         expect(deleteLibrary).toHaveBeenCalledExactlyOnceWith(id, 'revision')
       )
     } finally {
-      actor.stop()
+      actor.dispose()
     }
   }
 )

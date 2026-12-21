@@ -1,4 +1,5 @@
 import type { Operation } from '@src/lib/commands/operation'
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
@@ -11,38 +12,23 @@ import type { Artifact } from '@src/lang/std/artifactGraph'
 import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 
-/** A dialog needs an event target with a readable snapshot. Its owner can
- * supply a statechart or an independent view controller. */
+/** Command definitions describe their input data and submitted events.
+ * The owner decides how to handle those events. */
 export type CommandSource = {
   id: string
-  transition(
-    state: never,
-    event: { type: string },
-    ...rest: never[]
-  ): { context: any }
+  event: { type: string; data?: unknown }
+  context: any
+  review?: unknown
 }
-export type CommandEvent<T extends CommandSource> = Parameters<
-  T['transition']
->[1]
-export type CommandTarget<T extends CommandSource> = {
-  getSnapshot(): ReturnType<T['transition']>
-  send(event: CommandEvent<T>): void
-  subscribe(
-    observer:
-      | ((state: ReturnType<T['transition']>) => void)
-      | {
-          next?: (state: ReturnType<T['transition']>) => void
-          complete?: () => void
-          error?: (cause: unknown) => void
-        }
-  ): { unsubscribe(): void }
-}
-export type CommandContext<T extends CommandSource> = ReturnType<
-  T['transition']
->['context']
+export type CommandEvent<T extends CommandSource> = T['event']
+export type CommandContext<T extends CommandSource> = T['context']
 
+/** Live inputs owned by the view that opened this command. */
+export type CommandTarget<T extends CommandSource> = ReadonlySignal<
+  CommandContext<T>
+>
 type Icon = CustomIconName
 const _TARGETS = ['both', 'web', 'desktop'] as const
 type TARGET = typeof _TARGETS
@@ -116,19 +102,13 @@ export type FiltersConfig = FileFilter[]
 
 export type CommandScopes = readonly [string, ...string[]]
 
-export type StateMachineCommandSetSchema<T extends CommandSource> = Partial<{
+export type CommandSetSchema<T extends CommandSource> = Partial<{
   [EventType in CommandEvent<T>['type']]: Record<string, any>
 }>
 
-/**
- * A configuration object for a set of commands tied to a state machine.
- * Each event type can have one or more commands associated with it.
- * @param T The state machine type.
- * @param Schema The schema for the command set, defined by the developer.
- */
-export type StateMachineCommandSetConfig<
+export type CommandSetConfig<
   T extends CommandSource,
-  Schema extends StateMachineCommandSetSchema<T>,
+  Schema extends CommandSetSchema<T>,
 > = Partial<{
   [EventType in CommandEvent<T>['type']]:
     | CommandConfig<T, CommandEvent<T>['type'], Schema[EventType]>
@@ -149,7 +129,7 @@ export type Command<
   T extends CommandSource = CommandSource,
   CommandName extends CommandEvent<T>['type'] = CommandEvent<T>['type'],
   CommandSchema extends
-    StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
+    CommandSetSchema<T>[CommandName] = CommandSetSchema<T>[CommandName],
 > = {
   id?: string
   name: CommandName
@@ -159,10 +139,10 @@ export type Command<
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)
   reviewValidation?: (
-    context: CommandBarContext,
-    machineActor?: CommandTarget<T>
+    context: CommandBarContext
   ) => Promise<undefined | CommandReviewValidationError>
-  machineActor?: CommandTarget<T>
+  target?: CommandTarget<T>
+  enabled?: () => boolean
   /** Capture an invocation target before opening command arguments. */
   prepare?: () => Command | undefined
   /** Place this invocation's argument and review panels next to its launcher. */
@@ -191,19 +171,24 @@ export type CommandConfig<
   T extends CommandSource = CommandSource,
   CommandName extends CommandEvent<T>['type'] = CommandEvent<T>['type'],
   CommandSchema extends
-    StateMachineCommandSetSchema<T>[CommandName] = StateMachineCommandSetSchema<T>[CommandName],
+    CommandSetSchema<T>[CommandName] = CommandSetSchema<T>[CommandName],
 > = Omit<
   Command<T, CommandName, CommandSchema>,
   | 'name'
   | 'groupId'
   | 'operation'
+  | 'reviewValidation'
   | 'onCancel'
   | 'args'
   | 'needsReview'
   | 'scopes'
   | 'useModelingDialog'
 > & {
-  /** Whether to offer this command in the current machine context. */
+  reviewValidation?: (
+    context: CommandBarContext,
+    inputs: T['review']
+  ) => Promise<undefined | CommandReviewValidationError>
+  /** Whether to offer this command for the supplied inputs. */
   available?: (context: CommandContext<T>) => boolean
   needsReview?: boolean
   status?: CommandStatus
@@ -220,7 +205,7 @@ export type CommandArgumentConfig<
   OutputType,
   C = CommandContext<CommandSource>,
 > = {
-  /** Whether to offer this argument in the current machine context. */
+  /** Whether to offer this argument in the current context. */
   available?: (context: C) => boolean
   displayName?: string
   description?: string
@@ -438,7 +423,7 @@ export type CommandArgument<
   /** Collapse this field under Advanced; its value is still submitted. */
   dialog?: { advanced?: boolean }
   skip?: boolean
-  machineActor?: CommandTarget<T>
+  target?: CommandTarget<T>
   /** For showing a summary display of the current value, such as in
    *  the command bar's header
    */

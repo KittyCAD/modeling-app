@@ -31,7 +31,7 @@ it.each(['apply', 'replace before submission', 'replace model'] as const)(
         await view.behavior.wasm,
         view.owner.model.rustContext
       )
-      const run = vi.spyOn(view.behavior.tools, 'run')
+      const run = vi.spyOn(view.behavior.tools, 'operation')
       if (change === 'replace before submission') {
         view.scene.selection.setModel({
           sceneId: Symbol(),
@@ -90,7 +90,7 @@ it.each(['Fillet', 'Chamfer'])(
         await view.behavior.wasm,
         view.owner.model.rustContext
       )
-      const run = vi.spyOn(view.behavior.tools, 'run')
+      const run = vi.spyOn(view.behavior.tools, 'operation')
       const result = runCommand(command, {
         selection: {
           graphSelections: [{ artifact: segment, codeRef: segment.codeRef }],

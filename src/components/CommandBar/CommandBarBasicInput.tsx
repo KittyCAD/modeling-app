@@ -1,4 +1,4 @@
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useSignals } from '@preact/signals-react/runtime'
 import { use, useEffect, useMemo, useRef } from 'react'
 
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -20,28 +20,25 @@ function CommandBarBasicInput({
 }) {
   const { wasmPromise, commands } = useApp()
   const wasmInstance = use(wasmPromise)
-  const commandBarState = commands.useState()
+  useSignals()
+  const commandContext = commands.context.value
   const previouslySetValue =
-    commandBarState.context.argumentDrafts[arg.name] ??
-    (commandBarState.context.argumentsToSubmit[arg.name] as string | undefined)
+    commandContext.argumentDrafts[arg.name] ??
+    (commandContext.argumentsToSubmit[arg.name] as string | undefined)
   const inputRef = useRef<HTMLInputElement>(null)
-  const argMachineContext = useCommandSnapshot(arg.machineActor)?.context
+  const argMachineContext = arg.target?.value
   const defaultValue = useMemo(
     () =>
       previouslySetValue ??
       (arg.defaultValue
         ? arg.defaultValue instanceof Function
-          ? arg.defaultValue(
-              commandBarState.context,
-              argMachineContext,
-              wasmInstance
-            )
+          ? arg.defaultValue(commandContext, argMachineContext, wasmInstance)
           : arg.defaultValue
         : ''),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
     [
       arg.defaultValue,
-      commandBarState.context,
+      commandContext,
       argMachineContext,
       previouslySetValue,
       wasmInstance,

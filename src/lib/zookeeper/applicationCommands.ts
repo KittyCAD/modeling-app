@@ -16,7 +16,8 @@ import {
   type ClientCommandDefinition,
   type ClientRequest,
 } from '@src/lib/zookeeper/clientCommands'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import { effect } from '@preact/signals-core'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import {
   commandKey,
   type CommandSystemService,
@@ -131,7 +132,7 @@ function options(
 ) {
   const values =
     typeof arg.options === 'function'
-      ? arg.options(context, arg.machineActor?.getSnapshot().context)
+      ? arg.options(context, arg.target?.peek())
       : arg.options
   return values.filter((choice) => !choice.disabled)
 }
@@ -348,6 +349,7 @@ function invoke(
       'This command has no input form. Wait for the user to request execution.'
     )
   const done = Promise.withResolvers<unknown>()
+  let submitted = false
   const command: Command = {
     ...selected,
     prepare: undefined,
@@ -356,7 +358,7 @@ function invoke(
       prepare: (data) =>
         Effect.map(selected.operation.prepare(data), (task) =>
           Effect.gen(function* () {
-            subscription.unsubscribe()
+            submitted = true
             if (
               !deps.isCurrent() ||
               deps.inputs.commandSystem() !== system ||
@@ -392,25 +394,16 @@ function invoke(
     },
   }
   system.send({ type: 'Open' })
-  const subscription = system.actor.subscribe({
-    next(state) {
-      if (state.context.selectedCommand === command) return
-      subscription.unsubscribe()
-      if (deps.isCurrent()) deps.cancelled(title)
-      done.resolve({
-        status: 'cancelled',
-        next: 'Ask the user how to proceed.',
-      })
-    },
-    complete() {
-      done.resolve(new ClientCommandError('The command palette closed.'))
-    },
-  })
   system.send({
     type: 'Select command',
     data: { command, argDefaultValues: supplied, submitIfComplete: !form },
   })
-  return done.promise
+  const stop = effect(() => {
+    if (submitted || system.selectedCommand.value === command) return
+    if (deps.isCurrent()) deps.cancelled(title)
+    done.resolve({ status: 'cancelled', next: 'Ask the user how to proceed.' })
+  })
+  return done.promise.finally(stop)
 }
 
 export async function executeApplicationCommand(
@@ -451,9 +444,7 @@ export async function executeApplicationCommand(
     })
     const page = matches.slice(offset, offset + 15)
     return {
-      commands: page.map((command) =>
-        describe(command, system.actor.getSnapshot().context)
-      ),
+      commands: page.map((command) => describe(command, system.context.peek())),
       next_offset:
         matches.length > offset + page.length
           ? offset + page.length
@@ -462,7 +453,7 @@ export async function executeApplicationCommand(
   }
   if (request.command_id !== 'application.run')
     return new ClientCommandError('Unknown application command.')
-  if (!system.actor.getSnapshot().matches('Closed'))
+  if (system.phase.peek() !== 'Closed')
     return new ClientCommandError(
       'Finish the current command before opening another.'
     )
@@ -491,7 +482,7 @@ export async function executeApplicationCommand(
   const supplied = parseArguments(
     command,
     args.arguments_json,
-    system.actor.getSnapshot().context
+    system.context.peek()
   )
   if (supplied instanceof ClientCommandError) return supplied
   return invoke(

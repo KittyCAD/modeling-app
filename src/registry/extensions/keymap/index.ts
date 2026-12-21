@@ -305,8 +305,7 @@ const keymapExtension: Factory = defineFactory({
             )
           : undefined
       const commandSystem = commandsInputs.commandSystemService.current.value
-      const registeredCommands =
-        commandSystem?.actor.getSnapshot().context.commands ?? []
+      const registeredCommands = commandSystem?.commands.value ?? []
       const commandsByKey = new Map<string, Command>()
       for (const command of registeredCommands) {
         const key = commandKey(command)

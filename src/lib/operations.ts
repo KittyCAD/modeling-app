@@ -74,10 +74,10 @@ import type RustContext from '@src/lib/rustContext'
 import { err, isErr } from '@src/lib/trap'
 import { isNonNullable, stripQuotes } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
+import type { CommandBarEvent } from '@src/lib/commands/commandBar'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
-type ExecuteCommandEvent = CommandBarMachineEvent & {
+type ExecuteCommandEvent = CommandBarEvent & {
   type: 'Find and select command'
 }
 type ExecuteCommandEventPayload = ExecuteCommandEvent['data']
@@ -3829,7 +3829,7 @@ export async function enterEditFlow({
   artifact,
   rustContext,
   artifactGraph,
-}: EnterEditFlowProps): Promise<Error | CommandBarMachineEvent> {
+}: EnterEditFlowProps): Promise<Error | CommandBarEvent> {
   // Operate on VariableDeclarations differently from StdLibCall's
   if (operation.type === 'VariableDeclaration') {
     const eventPayload = await prepareToEditParameter({

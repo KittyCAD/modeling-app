@@ -1,21 +1,19 @@
+import { deferOperation } from '@src/lib/commands/operation'
+import { signal } from '@preact/signals-core'
 import { describe, expect, test, vi } from 'vitest'
-import { createActor, createMachine } from 'xstate'
 
-import type { StateMachineCommandSetConfig } from '@src/lib/commandTypes'
-import { createMachineCommand } from '@src/lib/createMachineCommand'
+import type { CommandSetConfig } from '@src/lib/commandTypes'
+import { defineCommand } from '@src/lib/commands/defineCommand'
 import {
   GLOBAL_COMMAND_SCOPES,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 
-const testMachine = createMachine({
-  id: 'testMachine',
-  initial: 'idle',
-  states: {
-    idle: {},
-  },
-})
-
+type TestSource = {
+  id: string
+  event: { type: string }
+  context: Record<string, never>
+}
 type TestCommandSchema = {
   Available: Record<string, never>
   Experimental: Record<string, never>
@@ -72,47 +70,43 @@ const commandBarConfig = {
       },
     },
   },
-} satisfies StateMachineCommandSetConfig<typeof testMachine, TestCommandSchema>
+} satisfies CommandSetConfig<TestSource, TestCommandSchema>
 
-describe('createMachineCommand', () => {
+describe('defineCommand', () => {
   test('preserves text validation when constructing runtime commands', () => {
     const validation = vi.fn(async () => true)
-    const actor = createActor(testMachine).start()
-    try {
-      const command = createMachineCommand<
-        typeof testMachine,
-        TestCommandSchema
-      >({
-        groupId: testMachine.id,
-        type: 'WithArguments',
-        state: actor.getSnapshot(),
-        send: vi.fn(),
-        actor,
-        commandBarConfig: {
-          WithArguments: {
-            args: {
-              availableArg: { inputType: 'text', required: true, validation },
-            },
+    const target = signal({})
+
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
+      type: 'WithArguments',
+
+      operation: deferOperation(vi.fn()),
+      target,
+      commandBarConfig: {
+        WithArguments: {
+          args: {
+            availableArg: { inputType: 'text', required: true, validation },
           },
         },
-        defaultScopes: GLOBAL_COMMAND_SCOPES,
-      })
-      expect(command).toMatchObject({ args: { availableArg: { validation } } })
-    } finally {
-      actor.stop()
-    }
+      },
+      defaultScopes: GLOBAL_COMMAND_SCOPES,
+    })
+    expect(command).toMatchObject({ args: { availableArg: { validation } } })
   })
-  test('honors command availability using the machine context', () => {
-    const actor = createActor(testMachine).start()
-    const state = actor.getSnapshot()
+  test('honors command availability using the provided inputs', () => {
+    const target = signal({})
+
     const available = vi.fn(() => false)
     const createCommand = () =>
-      createMachineCommand<typeof testMachine, TestCommandSchema>({
-        groupId: testMachine.id,
+      defineCommand<TestSource, TestCommandSchema>({
+        reviewInputs: undefined,
+        groupId: 'test',
         type: 'Available',
-        state,
-        send: vi.fn(),
-        actor,
+
+        operation: deferOperation(vi.fn()),
+        target,
         commandBarConfig: { Available: { available } },
         defaultScopes: GLOBAL_COMMAND_SCOPES,
       })
@@ -120,37 +114,34 @@ describe('createMachineCommand', () => {
     expect(createCommand()).toBeNull()
     available.mockReturnValue(true)
     expect(createCommand()).toMatchObject({ name: 'Available' })
-    expect(available).toHaveBeenLastCalledWith(state.context)
-    actor.stop()
+    expect(available).toHaveBeenLastCalledWith(target.peek())
   })
 
   test('defaults missing descriptions while preserving overrides, including command arrays', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
     const configs = {
       Available: {},
       ManyCommands: [{}, { description: 'Custom' }, { description: '' }],
-    } satisfies StateMachineCommandSetConfig<
-      typeof testMachine,
-      TestCommandSchema
-    >
+    } satisfies CommandSetConfig<TestSource, TestCommandSchema>
     const props = {
-      groupId: testMachine.id,
-      state: actor.getSnapshot(),
-      send: vi.fn(),
-      actor,
+      reviewInputs: undefined,
+      groupId: 'test',
+
+      operation: deferOperation(vi.fn()),
+      target,
       commandBarConfig: configs,
       defaultScopes: GLOBAL_COMMAND_SCOPES,
       getDefaultDescription: (type: string) => `Default ${type}`,
     }
 
-    const command = createMachineCommand<typeof testMachine, TestCommandSchema>(
-      { ...props, type: 'Available' }
-    )
-    const commands = createMachineCommand<
-      typeof testMachine,
-      TestCommandSchema
-    >({ ...props, type: 'ManyCommands' })
-    actor.stop()
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      ...props,
+      type: 'Available',
+    })
+    const commands = defineCommand<TestSource, TestCommandSchema>({
+      ...props,
+      type: 'ManyCommands',
+    })
 
     expect(command).toMatchObject({ description: 'Default Available' })
     expect(commands).toMatchObject([
@@ -161,42 +152,36 @@ describe('createMachineCommand', () => {
   })
 
   test('hides experimental commands by default', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
 
-    const command = createMachineCommand<typeof testMachine, TestCommandSchema>(
-      {
-        groupId: testMachine.id,
-        type: 'Experimental',
-        state: actor.getSnapshot(),
-        send: vi.fn(),
-        actor,
-        commandBarConfig,
-        defaultScopes: GLOBAL_COMMAND_SCOPES,
-      }
-    )
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
+      type: 'Experimental',
 
-    actor.stop()
+      operation: deferOperation(vi.fn()),
+      target,
+      commandBarConfig,
+      defaultScopes: GLOBAL_COMMAND_SCOPES,
+    })
 
     expect(command).toBeNull()
   })
 
   test('keeps experimental commands when enabled', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
 
-    const command = createMachineCommand<typeof testMachine, TestCommandSchema>(
-      {
-        groupId: testMachine.id,
-        type: 'Experimental',
-        state: actor.getSnapshot(),
-        send: vi.fn(),
-        actor,
-        commandBarConfig,
-        defaultScopes: GLOBAL_COMMAND_SCOPES,
-        showExperimentalCommands: true,
-      }
-    )
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
+      type: 'Experimental',
 
-    actor.stop()
+      operation: deferOperation(vi.fn()),
+      target,
+      commandBarConfig,
+      defaultScopes: GLOBAL_COMMAND_SCOPES,
+      showExperimentalCommands: true,
+    })
 
     expect(command).toMatchObject({
       name: 'Experimental',
@@ -205,21 +190,18 @@ describe('createMachineCommand', () => {
   })
 
   test('keeps deprecated commands visible by default', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
 
-    const command = createMachineCommand<typeof testMachine, TestCommandSchema>(
-      {
-        groupId: testMachine.id,
-        type: 'Deprecated',
-        state: actor.getSnapshot(),
-        send: vi.fn(),
-        actor,
-        commandBarConfig,
-        defaultScopes: GLOBAL_COMMAND_SCOPES,
-      }
-    )
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
+      type: 'Deprecated',
 
-    actor.stop()
+      operation: deferOperation(vi.fn()),
+      target,
+      commandBarConfig,
+      defaultScopes: GLOBAL_COMMAND_SCOPES,
+    })
 
     expect(command).toMatchObject({
       name: 'Deprecated',
@@ -229,22 +211,18 @@ describe('createMachineCommand', () => {
   })
 
   test('passes experimental visibility into command arrays', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
 
-    const commands = createMachineCommand<
-      typeof testMachine,
-      TestCommandSchema
-    >({
-      groupId: testMachine.id,
+    const commands = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
       type: 'ManyCommands',
-      state: actor.getSnapshot(),
-      send: vi.fn(),
-      actor,
+
+      operation: deferOperation(vi.fn()),
+      target,
       commandBarConfig,
       defaultScopes: GLOBAL_COMMAND_SCOPES,
     })
-
-    actor.stop()
 
     expect(commands).toEqual([
       expect.objectContaining({
@@ -256,21 +234,18 @@ describe('createMachineCommand', () => {
   })
 
   test('preserves metadata while hiding experimental arguments by default', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
 
-    const command = createMachineCommand<typeof testMachine, TestCommandSchema>(
-      {
-        groupId: testMachine.id,
-        type: 'WithArguments',
-        state: actor.getSnapshot(),
-        send: vi.fn(),
-        actor,
-        commandBarConfig,
-        defaultScopes: GLOBAL_COMMAND_SCOPES,
-      }
-    )
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
+      type: 'WithArguments',
 
-    actor.stop()
+      operation: deferOperation(vi.fn()),
+      target,
+      commandBarConfig,
+      defaultScopes: GLOBAL_COMMAND_SCOPES,
+    })
 
     expect(command).toMatchObject({
       args: {
@@ -292,22 +267,19 @@ describe('createMachineCommand', () => {
   })
 
   test('keeps experimental arguments visible when enabled', () => {
-    const actor = createActor(testMachine).start()
+    const target = signal({})
 
-    const command = createMachineCommand<typeof testMachine, TestCommandSchema>(
-      {
-        groupId: testMachine.id,
-        type: 'WithArguments',
-        state: actor.getSnapshot(),
-        send: vi.fn(),
-        actor,
-        commandBarConfig,
-        defaultScopes: GLOBAL_COMMAND_SCOPES,
-        showExperimentalCommands: true,
-      }
-    )
+    const command = defineCommand<TestSource, TestCommandSchema>({
+      reviewInputs: undefined,
+      groupId: 'test',
+      type: 'WithArguments',
 
-    actor.stop()
+      operation: deferOperation(vi.fn()),
+      target,
+      commandBarConfig,
+      defaultScopes: GLOBAL_COMMAND_SCOPES,
+      showExperimentalCommands: true,
+    })
 
     expect(command).toMatchObject({
       args: {

@@ -1,4 +1,5 @@
-import { deferOperation } from '@src/lib/commands/operation'
+import type { Operation } from '@src/lib/commands/operation'
+
 import type {
   Command,
   CommandSource,
@@ -8,22 +9,23 @@ import type {
   CommandArgument,
   CommandArgumentConfig,
   CommandConfig,
-  StateMachineCommandSetConfig,
-  StateMachineCommandSetSchema,
+  CommandSetConfig,
+  CommandSetSchema,
 } from '@src/lib/commandTypes'
 import { isDesktop } from '@src/lib/isDesktop'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 
-interface CreateMachineCommandProps<
+interface DefineCommandProps<
   T extends CommandSource,
-  S extends StateMachineCommandSetSchema<T>,
+  S extends CommandSetSchema<T>,
 > {
   type: CommandEvent<T>['type']
+  reviewInputs: T['review']
   groupId: T['id']
-  state: ReturnType<T['transition']>
-  send: Function
-  actor: CommandTarget<T>
-  commandBarConfig?: StateMachineCommandSetConfig<T, S>
+  can?: (name: string) => boolean
+  operation: Operation<CommandEvent<T>>
+  target: CommandTarget<T>
+  commandBarConfig?: CommandSetConfig<T, S>
   getDefaultDescription?: (type: CommandEvent<T>['type']) => string | undefined
   defaultScopes: Command['scopes']
   onCancel?: () => void
@@ -31,24 +33,25 @@ interface CreateMachineCommandProps<
   showExperimentalCommands?: boolean
 }
 
-// Creates a command with subcommands, ready for use in the CommandBar component,
-// from a more terse Command Bar Meta definition.
-export function createMachineCommand<
+/** Bind a definition to its owning view. Only review receives the inputs
+ * used to preview edits. Fields track their own read-only input signal. */
+export function defineCommand<
   T extends CommandSource,
-  S extends StateMachineCommandSetSchema<T>,
+  S extends CommandSetSchema<T>,
 >({
   groupId,
+  reviewInputs,
   type,
-  state,
-  send,
-  actor,
+  can,
+  operation,
+  target,
   commandBarConfig,
   getDefaultDescription,
   defaultScopes,
   onCancel,
   forceDisable = false,
   showExperimentalCommands = false,
-}: CreateMachineCommandProps<T, S>):
+}: DefineCommandProps<T, S>):
   | Command<T, typeof type, S[typeof type]>
   | Command<T, typeof type, S[typeof type]>[]
   | null {
@@ -62,14 +65,15 @@ export function createMachineCommand<
   } else if (commandConfig instanceof Array) {
     return commandConfig
       .map((config) => {
-        const recursiveCommandBarConfig: StateMachineCommandSetConfig<T, S> = {}
+        const recursiveCommandBarConfig: CommandSetConfig<T, S> = {}
         recursiveCommandBarConfig[type] = config
-        return createMachineCommand({
+        return defineCommand({
           groupId,
+          reviewInputs,
           type,
-          state,
-          send,
-          actor,
+          can,
+          operation,
+          target,
           commandBarConfig: recursiveCommandBarConfig,
           getDefaultDescription,
           defaultScopes,
@@ -81,7 +85,7 @@ export function createMachineCommand<
       .filter((c) => c !== null) as Command<T, typeof type, S[typeof type]>[]
   }
 
-  if (commandConfig.available?.(state.context) === false) return null
+  if (commandConfig.available?.(target.peek()) === false) return null
 
   // Hide commands based on platform or development status by returning `null`
   // so the consumer can filter them out
@@ -106,23 +110,20 @@ export function createMachineCommand<
     description: commandConfig.description ?? getDefaultDescription?.(type),
     scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
-    machineActor: actor,
-    operation: deferOperation((data?: S[typeof type]) => {
-      if (data !== undefined && data !== null) {
-        return send({ type, data })
-      } else {
-        return send({ type })
-      }
-    }),
+    target,
+    enabled: can ? () => can(type) : undefined,
+    operation: {
+      prepare: (data) =>
+        operation.prepare(data == null ? { type } : { type, data }),
+    },
     disabled: forceDisable,
     forceCommandBar: commandConfig.forceCommandBar,
   }
 
   if (commandConfig.args) {
     const newArgs = buildCommandArguments<T, S[typeof type], typeof type>(
-      state,
       commandConfig.args,
-      actor,
+      target,
       showExperimentalCommands
     )
 
@@ -139,9 +140,9 @@ export function createMachineCommand<
   if ('reviewMessage' in commandConfig) {
     command.reviewMessage = commandConfig.reviewMessage
   }
-  if ('reviewValidation' in commandConfig) {
-    command.reviewValidation = commandConfig.reviewValidation
-  }
+  const validate = commandConfig.reviewValidation
+  if (validate)
+    command.reviewValidation = (context) => validate(context, reviewInputs)
   if ('status' in commandConfig) {
     command.status = commandConfig.status
   }
@@ -154,23 +155,22 @@ export function createMachineCommand<
 // bundled together into the args for a Command.
 function buildCommandArguments<
   T extends CommandSource,
-  S extends StateMachineCommandSetSchema<T>[CommandName],
+  S extends CommandSetSchema<T>[CommandName],
   CommandName extends CommandEvent<T>['type'],
 >(
-  state: ReturnType<T['transition']>,
   args: CommandConfig<T, CommandName, S>['args'],
-  machineActor: CommandTarget<T>,
+  target: CommandTarget<T>,
   showExperimentalCommands: boolean
 ): NonNullable<Command<T, CommandName, S>['args']> {
   const newArgs = {} as NonNullable<Command<T, CommandName, S>['args']>
 
   for (const arg in args) {
     const argConfig = args[arg]
-    if (argConfig.available?.(state.context) === false) continue
+    if (argConfig.available?.(target.peek()) === false) continue
     const newArg = buildCommandArgument(
       argConfig,
-      state.context,
-      machineActor,
+      target.peek(),
+      target,
       showExperimentalCommands
     )
     newArgs[arg] = newArg
@@ -182,7 +182,7 @@ function buildCommandArguments<
 export function buildCommandArgument<T extends CommandSource, O>(
   arg: CommandArgumentConfig<O, CommandContext<T>>,
   context: CommandContext<T>,
-  machineActor: CommandTarget<T>,
+  target: CommandTarget<T>,
   showExperimentalCommands = false
 ): CommandArgument<O, T> & { inputType: typeof arg.inputType } {
   // GOTCHA: modelingCommandConfig is not a 1:1 mapping to this baseCommandArgument
@@ -205,7 +205,7 @@ export function buildCommandArgument<T extends CommandSource, O>(
     prepopulate: arg.prepopulate,
     hidden,
     skip: arg.skip,
-    machineActor,
+    target,
     valueSummary: arg.valueSummary,
     dialog: arg.dialog,
   } satisfies Omit<CommandArgument<O, T>, 'inputType'>

@@ -28,7 +28,7 @@ import type {
   CommandArgumentConfig,
   CommandArgumentOption,
   KclCommandValue,
-  StateMachineCommandSetConfig,
+  CommandSetConfig,
 } from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import {
@@ -63,7 +63,7 @@ import { isEnginePrimitiveSelection, isSelections } from '@src/lib/selections'
 import { baseUnitLabels, baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { STEP_SCHEMA_LABELS, StepSchema } from '@src/lib/stepSchema'
 import { hasProperty } from '@src/lib/utils'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ModelingDialogContext } from '@src/lib/kcl/modeling/controller'
 
@@ -376,7 +376,7 @@ const gdtFrameArgOverrides = {
   ...gdtFrameDisplayArgOverrides,
 } as const
 
-export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
+export const modelingCommandConfig: CommandSetConfig<
   ModelingCommands,
   ModelingCommandSchema
 > = {
@@ -533,8 +533,9 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           ),
         defaultValue: (commandContext) => {
           const machineContext =
-            commandContext.selectedCommand?.machineActor?.getSnapshot()
-              .context as ModelingDialogContext | undefined
+            commandContext.selectedCommand?.target?.peek() as
+              | ModelingDialogContext
+              | undefined
           return (
             machineContext?.store.defaultUnit?.current ??
             DEFAULT_DEFAULT_LENGTH_UNIT
@@ -2347,11 +2348,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
 }
 
-// TODO: update modelingMachineCommandConfig with satisfies?
+// TODO: update modelingCommandConfig with satisfies?
 
 /** Both machine hosts apply the same machine-API visibility policy. */
 export function modelingCommandsForMachineApi(enabled: boolean) {
-  if (enabled) return modelingMachineCommandConfig
-  const { Make: _make, ...commands } = modelingMachineCommandConfig
+  if (enabled) return modelingCommandConfig
+  const { Make: _make, ...commands } = modelingCommandConfig
   return commands
 }

@@ -1,3 +1,10 @@
+import {
+  deferOperation,
+  type PreparedOperation,
+} from '@src/lib/commands/operation'
+import { Effect } from 'effect'
+import { resetCameraForProjection } from '@src/lib/resetCameraPosition'
+import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { modelingDialogTarget } from '@src/lib/kcl/machine/dialogTarget'
 import { deleteOperation } from '@src/lang/modifyAst/deleteSelection'
 import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
@@ -69,10 +76,10 @@ import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interactions'
 import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
 import {
-  modelingMachineCommandConfig,
+  modelingCommandConfig,
   type ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import { createMachineCommand } from '@src/lib/createMachineCommand'
+import { defineCommand } from '@src/lib/commands/defineCommand'
 import { commandKey } from '@src/lib/commandUtils'
 import type {
   ModelExportTarget,
@@ -80,7 +87,7 @@ import type {
 } from '@src/lib/kcl/modeling/modelExportActions'
 import { isDesktop } from '@src/lib/isDesktop'
 import { modelingStdLibCommandSummary } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import { createMachineCommands } from '@src/lib/registerMachineCommands'
+import { defineCommandSet } from '@src/lib/commands/defineCommandSet'
 import type { ContextualCommandsService } from '@src/lib/commands/contextual'
 import {
   buildToolbarConfig,
@@ -158,7 +165,6 @@ export async function openMachineModelingOwner(
   try {
     const manager = scene.machineInput.manager
     const commands = deps.commands
-    const commandsActor = commands.actor
     const rust = createRustContext(
       context.wasm,
       manager,
@@ -258,7 +264,7 @@ export async function openMachineModelingOwner(
       controller: undefined as ModelingController | undefined,
       project: deps.project,
       wasmInstancePromise: context.wasm,
-      commandBar: commandsActor,
+      commandBar: commands,
       engineCommandManager: manager,
       rustContext: rust,
       sceneInfra: scene.sceneInfra,
@@ -313,6 +319,11 @@ export async function openMachineModelingOwner(
         defaultUnit: context.settings.current.peek().modeling.defaultUnit,
       },
     }
+    const reviewInputs = {
+      geometry: Object.assign(geometryInputs(model), edit),
+      engineCommandManager: manager,
+      rustContext: rust,
+    }
     const actor = createModelingSession(
       {
         ...dialogInputsForView,
@@ -328,13 +339,13 @@ export async function openMachineModelingOwner(
         sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         rebuildAfterSketch: rebuild,
-        geometry: Object.assign(geometryInputs(model), edit),
+        geometry: reviewInputs.geometry,
         sketchModel: Object.assign(sketchInputs(model), edit),
         selectionEditor,
         engineCommandManager: manager,
         rustContext: rust,
         machineManager: deps.machineManager,
-        isCommandOpen: () => !commandsActor.getSnapshot().matches('Closed'),
+        isCommandOpen: () => !(commands.phase.peek() === 'Closed'),
         projectRef: {
           get current() {
             return deps.project.peek()
@@ -351,16 +362,9 @@ export async function openMachineModelingOwner(
     const preview = computed(
       () => !!context.preview?.value && actor.interaction.value === 'modeling'
     )
-    const commandState = signal(commandsActor.getSnapshot())
-    const commandSubscription = commandsActor.subscribe((snapshot) => {
-      commandState.value = snapshot
-    })
-    rollback.push(() => commandSubscription.unsubscribe())
     const activeDialog = computed(() => {
-      const state = commandState.value
-      const command = state.context.selectedCommand
-      return !state.matches('Closed') &&
-        command?.machineActor === dialogTarget &&
+      const command = commands.selectedCommand.value
+      return command?.target === dialogTarget &&
         isModelingDialogCommand(command)
         ? command
         : undefined
@@ -428,6 +432,30 @@ export async function openMachineModelingOwner(
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
     rollback.push(() => stopEngine?.())
+    const commandTarget = {
+      get controller() {
+        return model.controller
+      },
+      source: editing,
+      hasEditsSinceLastExecutionSignal:
+        results.hasEditsSinceLastExecutionSignal,
+      executeCode,
+      resetView: () =>
+        resetCameraForProjection(
+          scene.sceneInfra,
+          context.settings.get().modeling.cameraProjection.current
+        ),
+      toggleSnapToGrid: () =>
+        context.settings.send({
+          type: 'set.modeling.snapToGrid',
+          data: {
+            level: 'project',
+            value: !context.settings.get().modeling.snapToGrid.current,
+          },
+        }),
+      automaticallyRenderEnabled: () =>
+        getAutomaticallyRenderEnabledFromSettings(context.settings.get()),
+    }
     const commonCommands = computed(() => [
       ...createToolbarCommands(
         () => model,
@@ -435,7 +463,7 @@ export async function openMachineModelingOwner(
         context.sketchTools?.value
       ),
       ...createAppCommands(
-        () => model,
+        () => commandTarget,
         undefined,
         picking.sketch.selectAll,
         scene.presentation === 'local' ? picking.modeling.selectAll : undefined
@@ -445,7 +473,7 @@ export async function openMachineModelingOwner(
       Export: _export,
       Make: _make,
       ...editingCommands
-    } = modelingMachineCommandConfig
+    } = modelingCommandConfig
     const machineApiEnabled = computed(
       () => context.settings.current.value.app.machineApi.currentSignal.value
     )
@@ -483,18 +511,18 @@ export async function openMachineModelingOwner(
       disabledReason: exportDisabledReason,
       prepare: (action) => {
         if (exportDisabledReason(action)) return
-        const command = createMachineCommand<
-          ModelingCommands,
-          ModelingCommandSchema
-        >({
+        const command = defineCommand<ModelingCommands, ModelingCommandSchema>({
           type: action,
           groupId: 'modeling',
-          state: dialogTarget.getSnapshot(),
-          send: (event: Parameters<typeof actor.send>[0]) => {
-            if (!exportDisabledReason(action)) actor.send(event)
-          },
-          actor: dialogTarget,
-          commandBarConfig: modelingMachineCommandConfig,
+          can: (type) => actor.can({ type }),
+          operation: deferOperation(
+            (event: Parameters<typeof actor.send>[0]) => {
+              if (!exportDisabledReason(action)) actor.send(event)
+            }
+          ),
+          target: dialogTarget,
+          reviewInputs,
+          commandBarConfig: modelingCommandConfig,
           defaultScopes: [MODE_MODELING_COMMAND_SCOPE],
         })
         if (command && !isArray(command)) {
@@ -517,7 +545,7 @@ export async function openMachineModelingOwner(
     })
     const projectNamedViews = createNamedViewsCommand(
       scene.sceneInfra.camControls,
-      context.settings.actor,
+      context.settings,
       isCurrentEditor
     )
     const toolbarCommands = computed(() => {
@@ -558,49 +586,56 @@ export async function openMachineModelingOwner(
           }),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
-        ...createMachineCommands<ModelingCommands, ModelingCommandSchema>({
-          machineId: 'modeling',
-          actor: dialogTarget,
-          state: dialogTarget.getSnapshot(),
-          send: (event) => {
-            if (!isGeometrySubmission(event)) return actor.send(event)
-            const id = geometryToolId(event.type)
-            const ast = scene.runtime.ast.peek()
-            const sources = scene.runtime.sources.peek()
-            const bytes = sources?.files.get(sources.src)
-            if (
-              !event.data ||
-              !dialogModel ||
-              scene.selection.model.peek() !== dialogModel ||
-              context.editor.src.peek() !== dialogSource ||
-              !ast ||
-              !bytes ||
-              !isCurrentEditor() ||
-              !actor.idle.peek()
-            ) {
-              return new Error('Wait for the current model before editing.')
-            }
-            const state = scene.runtime.state.peek()
-            const request = new GeometryRequest(event, {
-              areaId: context.view.id,
-              editorId: context.editor.id,
-              ast,
-              execution: {
-                code: new TextDecoder().decode(bytes),
-                artifactGraph: state.artifactGraph,
-                variables: state.variables,
-                fileSettings: scene.runtime.fileSettings.peek(),
-                engineCommandManager: manager,
-                rustContext: rust,
-              },
-              wasmInstance: wasm,
-              check: (program) => mockExecAstAndReportErrors(program, rust),
-              current: () =>
-                isCurrentEditor() &&
-                scene.selection.model.peek() === dialogModel &&
-                !modelingDisabledReason(),
-            })
-            return context.tools.run(id, request)
+        ...defineCommandSet<ModelingCommands, ModelingCommandSchema>({
+          groupId: 'modeling',
+          target: dialogTarget,
+          reviewInputs,
+          can: (type) => actor.can({ type }),
+          operation: {
+            prepare: (event) =>
+              Effect.suspend((): Effect.Effect<PreparedOperation, Error> => {
+                if (!isGeometrySubmission(event))
+                  return Effect.succeed(Effect.sync(() => actor.send(event)))
+                const id = geometryToolId(event.type)
+                const ast = scene.runtime.ast.peek()
+                const sources = scene.runtime.sources.peek()
+                const bytes = sources?.files.get(sources.src)
+                if (
+                  !event.data ||
+                  !dialogModel ||
+                  scene.selection.model.peek() !== dialogModel ||
+                  context.editor.src.peek() !== dialogSource ||
+                  !ast ||
+                  !bytes ||
+                  !isCurrentEditor() ||
+                  !actor.idle.peek()
+                ) {
+                  return Effect.fail(
+                    new Error('Wait for the current model before editing.')
+                  )
+                }
+                const state = scene.runtime.state.peek()
+                const request = new GeometryRequest(event, {
+                  areaId: context.view.id,
+                  editorId: context.editor.id,
+                  ast,
+                  execution: {
+                    code: new TextDecoder().decode(bytes),
+                    artifactGraph: state.artifactGraph,
+                    variables: state.variables,
+                    fileSettings: scene.runtime.fileSettings.peek(),
+                    engineCommandManager: manager,
+                    rustContext: rust,
+                  },
+                  wasmInstance: wasm,
+                  check: (program) => mockExecAstAndReportErrors(program, rust),
+                  current: () =>
+                    isCurrentEditor() &&
+                    scene.selection.model.peek() === dialogModel &&
+                    !modelingDisabledReason(),
+                })
+                return context.tools.operation(id).prepare(request)
+              }),
           },
           commandBarConfig: editingCommands,
           getDefaultDescription: modelingStdLibCommandSummary,
@@ -629,10 +664,7 @@ export async function openMachineModelingOwner(
     })
     const stopCommands = () => {
       commandSource.dispose()
-      if (
-        commandsActor.getSnapshot().context.selectedCommand?.machineActor ===
-        dialogTarget
-      )
+      if (commands.context.peek().selectedCommand?.target === dialogTarget)
         commands.send({ type: 'Close' })
     }
     rollback.push(stopCommands)
@@ -643,7 +675,7 @@ export async function openMachineModelingOwner(
       // offset keeps the user's visibility choices, as do other scenes.
       if (
         selected?.name === 'Offset plane' &&
-        !commandState.value.context.argumentsToSubmit.nodeToEdit
+        !commands.context.value.argumentsToSubmit.nodeToEdit
       ) {
         return { xy: true, xz: true, yz: true }
       }
@@ -698,7 +730,7 @@ export async function openMachineModelingOwner(
       if (
         !preview.peek() ||
         sketchDisabledReason() ||
-        !commandsActor.getSnapshot().matches('Closed')
+        commands.phase.peek() !== 'Closed'
       )
         return
       const command = toolbarCommands
@@ -886,7 +918,7 @@ export async function openMachineModelingOwner(
       picking.stopInput()
       stopInteraction()
       context.interactions.observe(undefined)
-      commandSubscription.unsubscribe()
+
       stopCommands()
       stopEngine?.()
       stopGrid()
@@ -969,7 +1001,7 @@ export async function openMachineModelingOwner(
       commandSource,
       attachCommandFocus: createModelingCommandFocus(
         commandSource,
-        () => !commands.actor.getSnapshot().matches('Closed')
+        () => !(commands.phase.peek() === 'Closed')
       ),
       commandDefinitions,
       toolbarCommands,
@@ -1117,8 +1149,8 @@ export function createMachineModelingHost(
       const current = owner.peek()
       if (
         current &&
-        current.commands.actor.getSnapshot().context.selectedCommand
-          ?.machineActor === current.dialogTarget
+        current.commands.context.peek().selectedCommand?.target ===
+          current.dialogTarget
       )
         current.commands.send({ type: 'Close' })
     },

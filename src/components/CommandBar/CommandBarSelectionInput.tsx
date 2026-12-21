@@ -1,4 +1,4 @@
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
@@ -34,10 +34,10 @@ function CommandBarSelectionInput({
   const { commands } = useApp()
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const commandBarState = commands.useState()
+  useSignals()
+  const commandContext = commands.context.value
   const [hasSubmitted, setHasSubmitted] = useState(false)
-  const rawSelection = useCommandSnapshot(arg.machineActor)?.context
-    ?.selectionRanges
+  const rawSelection = arg.target?.value?.selectionRanges
   const selection = useMemo(
     () =>
       coerceSelectionsForBodyOnlySelectionTypes(
@@ -49,7 +49,7 @@ function CommandBarSelectionInput({
   )
   const isArgRequired =
     arg.required instanceof Function
-      ? arg.required(commandBarState.context)
+      ? arg.required(commandContext)
       : arg.required
   const hasSelection = Boolean(
     selection &&
@@ -80,7 +80,7 @@ function CommandBarSelectionInput({
   // Fast-forward through this arg if it's marked as skippable
   // and we have a valid selection already
   useEffect(() => {
-    const argValue = commandBarState.context.argumentsToSubmit[arg.name]
+    const argValue = commandContext.argumentsToSubmit[arg.name]
     if (canSubmitSelection && arg.skip && argValue === undefined) {
       handleSubmit()
     }

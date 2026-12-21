@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view'
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
   EditorAreaGroup,
@@ -31,7 +31,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
-    commands: { useState: () => ({ context: { argumentsToSubmit: {} } }) },
+    commands: { context: { value: { argumentsToSubmit: {} } } },
   }),
 }))
 
@@ -60,9 +60,13 @@ async function setup() {
   const owners = new Map<EditorAreaGroup, AbortSignal>()
   const editors: Pick<
     EditorsService,
-    'areaGroups' | 'areaGroupsForProject' | 'areaState'
+    | 'areaGroups'
+    | 'currentProjectAreaGroups'
+    | 'areaGroupsForProject'
+    | 'areaState'
   > = {
     areaGroups: views,
+    currentProjectAreaGroups: computed(() => editors.areaGroupsForProject()),
     areaState: () =>
       signal<EditorAreaState>({
         available: [],
@@ -102,7 +106,7 @@ async function setup() {
     typeof modelingViewActions.create
   >['exports']
   if (!actions) throw new Error('Missing model actions')
-  const commands = registry.required(commandSystemService).actor
+  const commands = registry.required(commandSystemService)
   const contextual = registry.required(contextualCommandsService)
   function addView(source: string | undefined, lifetime = session.signal) {
     const path = signal(source)
@@ -203,7 +207,7 @@ it('resolves native Export against the available Modeling views when invoked', a
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   expect(nativeExport()).toBeUndefined()
-  expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
+  expect(commands.context.peek().currentArgument?.name).toBe('view')
   expect(first.prepare).not.toHaveBeenCalled()
   expect(second.prepare).not.toHaveBeenCalled()
 })
@@ -244,11 +248,11 @@ it('exports the chosen view without changing which same-file view has command fo
   const button = screen.getByRole('button', { name: 'Export 3D model' })
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   fireEvent.click(button)
-  expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
+  expect(commands.context.peek().currentArgument?.name).toBe('view')
   const codeView = new EditorView()
   disposers.push(async () => codeView.destroy())
   Object.assign(first.instance, { codeView: signal(codeView) })
-  const arg = commands.getSnapshot().context.currentArgument
+  const arg = commands.context.peek().currentArgument
   if (arg?.inputType !== 'options') throw new Error('Expected a view picker')
   await act(async () => {
     render(
@@ -267,9 +271,7 @@ it('exports the chosen view without changing which same-file view has command fo
   fireEvent.click(option)
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Export'))
   expect(contextual.active.peek()).toBe(prior)
-  await runCommand(commands.getSnapshot().context.selectedCommand!, {
-    format: 'step',
-  })
+  await runCommand(commands.context.peek().selectedCommand!, { format: 'step' })
   expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
   expect(first.exportModel).not.toHaveBeenCalled()
 })
@@ -290,10 +292,10 @@ it.each(['Export', 'Make'] as const)(
     })
     button.focus()
     fireEvent.click(button)
-    expect(
-      commands.getSnapshot().context.selectedCommand?.args
-    ).not.toHaveProperty('view')
-    await runCommand(commands.getSnapshot().context.selectedCommand!, {
+    expect(commands.context.peek().selectedCommand?.args).not.toHaveProperty(
+      'view'
+    )
+    await runCommand(commands.context.peek().selectedCommand!, {
       format: 'step',
     })
     expect(second.prepare).toHaveBeenCalledWith(action)
@@ -311,24 +313,24 @@ it.each(['shortcut', 'palette', 'project menu'] as const)(
     if (entry === 'project menu') {
       show()
       fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
-      expect(
-        commands.getSnapshot().context.selectedCommand?.args
-      ).not.toHaveProperty('view')
+      expect(commands.context.peek().selectedCommand?.args).not.toHaveProperty(
+        'view'
+      )
     } else if (entry === 'shortcut') {
       commands.send({
         type: 'Find and select command',
         data: { name: 'Export', groupId: 'modeling' },
       })
     } else {
-      const command = commands
-        .getSnapshot()
-        .context.commands.find((item) => item.name === 'Export')
+      const command = commands.commands
+        .peek()
+        .find((item) => item.name === 'Export')
       if (!command) throw new Error('Missing Export command')
       commands.send({ type: 'Open' })
       commands.send({ type: 'Select command', data: { command } })
     }
     second.focus()
-    await runCommand(commands.getSnapshot().context.selectedCommand!, {
+    await runCommand(commands.context.peek().selectedCommand!, {
       format: 'step',
     })
     expect(first.exportModel).toHaveBeenCalledWith({ format: 'step' })
@@ -341,9 +343,9 @@ it('exports the docked model when the palette opens outside the viewport', async
   const model = addView('/part/main.kcl')
   const withdraw = model.offerInPalette()
   const exportCommand = () =>
-    commands
-      .getSnapshot()
-      .context.commands.find(
+    commands.commands
+      .peek()
+      .find(
         (command) => command.groupId === 'modeling' && command.name === 'Export'
       )
   expect(exportCommand()).toBeUndefined()
@@ -368,9 +370,9 @@ it('offers one Export and Make for the focused view and leaves the legacy route 
     operation: deferOperation(vi.fn()),
   }))
   function modelCommands() {
-    return commands
-      .getSnapshot()
-      .context.commands.filter(
+    return commands.commands
+      .peek()
+      .filter(
         ({ name, groupId }) =>
           groupId === 'modeling' && (name === 'Export' || name === 'Make')
       )
@@ -398,9 +400,7 @@ it('offers one Export and Make for the focused view and leaves the legacy route 
     type: 'Find and select command',
     data: { groupId: 'modeling', name: 'Make' },
   })
-  await runCommand(commands.getSnapshot().context.selectedCommand!, {
-    format: 'step',
-  })
+  await runCommand(commands.context.peek().selectedCommand!, { format: 'step' })
   expect(second.makePart).toHaveBeenCalledWith({ format: 'step' })
   expect(first.makePart).not.toHaveBeenCalled()
 
@@ -420,11 +420,7 @@ it('keeps a closed view from redirecting Export to a different model', async () 
   act(() => second.dispose())
   commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() =>
-    expect(
-      commands
-        .getSnapshot()
-        .matches({ 'Gathering arguments': 'Awaiting input' })
-    ).toBe(true)
+    expect(commands.phase.peek() === 'Gathering arguments').toBe(true)
   )
   expect(first.prepare).not.toHaveBeenCalled()
   expect(second.prepare).not.toHaveBeenCalled()
@@ -437,7 +433,7 @@ it('labels same-file views separately and preserves the chosen Make target', asy
   show('make')
   fireEvent.click(screen.getByRole('button', { name: 'Make current part' }))
   expect(close).toHaveBeenCalledOnce()
-  const context = commands.getSnapshot().context
+  const context = commands.context.peek()
   const arg = context.currentArgument
   if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
     throw new Error('Expected a Modeling view argument')
@@ -447,7 +443,7 @@ it('labels same-file views separately and preserves the chosen Make target', asy
   ])
   commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Make'))
-  await runCommand(commands.getSnapshot().context.selectedCommand!, {
+  await runCommand(commands.context.peek().selectedCommand!, {
     machine: 'printer',
   })
   expect(second.makePart).toHaveBeenCalledWith({ machine: 'printer' })

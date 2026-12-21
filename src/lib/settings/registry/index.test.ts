@@ -89,7 +89,7 @@ describe('settings extension', () => {
   it('constructs its actor from injected commands and files without global service providers', async () => {
     const registry = new Registry()
     const commands = {
-      actor: { send: vi.fn() },
+      send: vi.fn(),
     } as unknown as CommandSystemService
     const owner = createSettingsExtension({
       commands: factory({ create: () => ({ exports: commands }) }),
@@ -105,7 +105,7 @@ describe('settings extension', () => {
       const context = registry
         .required(settingsService)
         .actor.getSnapshot().context
-      expect(context.commandBarActor).toBe(commands.actor)
+      expect(context.commandDispatch).toBe(commands)
       expect(context.fileOperations).toBe(testFileOperations)
       expect(registry.optional(commandSystemService)).toBeUndefined()
       expect(registry.optional(fileOperationsService)).toBeUndefined()

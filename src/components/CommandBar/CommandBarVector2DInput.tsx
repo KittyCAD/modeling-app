@@ -9,7 +9,7 @@ import { isKclCommandValue } from '@src/lib/commandUtils'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { useCalculateKclExpression } from '@src/lib/useCalculateKclExpression'
 import { roundOffWithUnits } from '@src/lib/utils'
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useSignals } from '@preact/signals-react/runtime'
 import { use, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -93,9 +93,10 @@ function CommandBarVector2DInput({
   const { commands, wasmPromise } = useApp()
   const wasmInstance = use(wasmPromise)
   const rustContext = kclManager.rustContext
-  const commandBarState = commands.useState()
-  const argumentValue = commandBarState.context.argumentsToSubmit[arg.name]
-  const argMachineContext = useCommandSnapshot(arg.machineActor)?.context
+  useSignals()
+  const commandContext = commands.context.value
+  const argumentValue = commandContext.argumentsToSubmit[arg.name]
+  const argMachineContext = arg.target?.value
   const previouslySetValue = isKclCommandValue(argumentValue)
     ? argumentValue
     : undefined
@@ -109,22 +110,12 @@ function CommandBarVector2DInput({
     // smart defaults
     if (arg.defaultValue) {
       return typeof arg.defaultValue === 'function'
-        ? arg.defaultValue(
-            commandBarState.context,
-            argMachineContext,
-            wasmInstance
-          )
+        ? arg.defaultValue(commandContext, argMachineContext, wasmInstance)
         : arg.defaultValue
     }
     // dumb defaults
     return '[0, 0]'
-  }, [
-    previouslySetValue,
-    commandBarState.context,
-    arg,
-    argMachineContext,
-    wasmInstance,
-  ])
+  }, [previouslySetValue, commandContext, arg, argMachineContext, wasmInstance])
 
   // Extract individual x, y values from the vector string
   const defaultValues = useMemo(() => {

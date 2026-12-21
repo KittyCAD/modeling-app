@@ -109,8 +109,9 @@ when that document closes, even if another view shares the same file.
 
 Modeling forms borrow expression evaluation, camera controls and scene picking
 from their host. The application command bar continues to own review. Fields
-subscribe to a [dialog target](../../lib/kcl/machine/dialogTarget.ts) that
-adapts selection and command inputs to the command bar's external store.
+read the originating view’s [input signal](../../lib/kcl/machine/dialogTarget.ts).
+The [command service](../../lib/commands/commandBar.ts) assigns each opening a
+key. React retains a failed draft and resets it when the same command reopens.
 A dialog that acquires picks keeps that target while selection changes.
 Replacing the provider affects newly opened Areas. Existing Areas retain
 their original provider until disposal.

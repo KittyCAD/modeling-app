@@ -1,15 +1,13 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import { signal } from '@preact/signals-core'
+import { Themes } from '@src/lib/theme'
+import { useSignals } from '@preact/signals-react/runtime'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useSelector } from '@xstate/react'
 import { useRef } from 'react'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import * as dialogArguments from '@src/components/ModelingDialog/arguments'
-import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
-import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 
 let world: Awaited<ReturnType<typeof buildTheWorldAndNoEngineConnection>>
@@ -21,7 +19,7 @@ beforeAll(async () => {
 afterEach(() => vi.restoreAllMocks())
 
 afterAll(() => {
-  world.commandBarActor.stop()
+  world.commandBar.dispose()
   world.settingsActor.stop()
   world.engineCommandManager.tearDown({
     route: 'user-requested',
@@ -30,32 +28,19 @@ afterAll(() => {
 })
 
 function Harness() {
-  const actor = world.commandBarActor
-  const state = useSelector(actor, (snapshot) => snapshot)
-  const resetting = useDialogReset(actor)
+  useSignals()
+  const dialog = world.commandBar.dialog.value
   const containerRef = useRef<HTMLDivElement>(null)
-  const settings = getOnlySettingsFromContext(
-    world.settingsActor.getSnapshot().context
-  )
   return (
     <div ref={containerRef}>
-      {!resetting && !state.matches('Closed') && (
+      {dialog && (
         <ModelingDialog
+          key={dialog.key}
+          dialog={dialog}
+          theme={Themes.Light}
           containerRef={containerRef}
           model={world.kclManager}
           cameraControls={world.kclManager.sceneInfra.camControls}
-          commands={{
-            actor,
-            send: (event) => actor.send(event),
-            useState: () => useSelector(actor, (snapshot) => snapshot),
-          }}
-          settings={{
-            actor: world.settingsActor,
-            current: signal(settings),
-            send: (event) => world.settingsActor.send(event),
-            get: () => settings,
-            useSettings: () => settings,
-          }}
           wasmPromise={Promise.resolve(world.instance)}
           selectionRanges={{ graphSelections: [], otherSelections: [] }}
           modelingSend={() => {}}
@@ -88,7 +73,7 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
       },
     },
   } satisfies Command
-  const actor = world.commandBarActor
+  const actor = world.commandBar
   actor.send({ type: 'Add commands', data: { commands: [command] } })
   const edit = (name: string) =>
     actor.send({
@@ -143,9 +128,7 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
   expect(screen.getByText('Advanced').parentElement).not.toHaveAttribute('open')
 
   expect(onSubmit).not.toHaveBeenCalled()
-  expect(actor.getSnapshot().context.argumentsToSubmit.nodeToEdit).toBe(
-    'second'
-  )
+  expect(actor.context.peek().argumentsToSubmit.nodeToEdit).toBe('second')
   failReview = false
   fireEvent.change(screen.getByRole('textbox', { name: 'Name *' }), {
     target: { value: 'second\nline' },

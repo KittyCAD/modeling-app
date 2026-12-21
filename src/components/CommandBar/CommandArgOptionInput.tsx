@@ -1,5 +1,5 @@
 import { Combobox } from '@headlessui/react'
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useSignals } from '@preact/signals-react/runtime'
 import Fuse from 'fuse.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -23,24 +23,25 @@ function CommandArgOptionInput({
   onSubmit: (data: unknown) => void
   placeholder?: string
 }) {
-  const actorContext = useCommandSnapshot(arg.machineActor)?.context
+  useSignals()
+  const inputs = arg.target?.value
   const { commands } = useApp()
-  const commandBarState = commands.useState()
+  const commandContext = commands.context.value
   const resolvedOptions = useMemo(
     () =>
       typeof arg.options === 'function'
-        ? arg.options(commandBarState.context, actorContext)
+        ? arg.options(commandContext, inputs)
         : arg.options,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [argName, arg, commandBarState.context, actorContext]
+    [argName, arg, commandContext, inputs]
   )
   // The initial current option is either an already-input value or the configured default
   const currentOption = useMemo(
     () =>
       resolvedOptions.find(
-        (o) => o.value === commandBarState.context.argumentsToSubmit[argName]
+        (o) => o.value === commandContext.argumentsToSubmit[argName]
       ) || resolvedOptions.find((o) => o.isCurrent),
-    [commandBarState.context.argumentsToSubmit, argName, resolvedOptions]
+    [commandContext.argumentsToSubmit, argName, resolvedOptions]
   )
   const inputRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)

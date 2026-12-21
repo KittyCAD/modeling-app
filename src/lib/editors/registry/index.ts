@@ -125,6 +125,7 @@ const extension: Factory = defineFactory({
       editors,
       openingFor: (editor) => records.get(editor.id)?.opening,
       areaGroups: presentations,
+      currentProjectAreaGroups: computed(() => service.areaGroupsForProject()),
       areaGroupsForProject: (
         opening = nextProjectSessionInputs.projectSessionService.current.value
           ?.currentSession.value

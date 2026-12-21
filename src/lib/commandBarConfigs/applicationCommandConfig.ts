@@ -2,7 +2,6 @@ import { deferOperation } from '@src/lib/commands/operation'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { projectRoute } from '@src/lib/routePaths'
-import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
   getBrowserApiOverrideDomain,
@@ -38,8 +37,6 @@ import { getUniqueProjectNameFromNames } from '@src/lib/projectName'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, returnSelfOrGetHostNameFromURL } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
 import {
   FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
   GLOBAL_COMMAND_SCOPES,
@@ -618,19 +615,4 @@ export function createApplicationCommands({
     overrideEngineCommand,
     overrideZookeeperCommand,
   ]
-}
-
-export function sendAddFileToProjectCommandForCurrentProject(
-  settingsActor: SettingsActorType,
-  commandBarActor: CommandBarActorType
-) {
-  const currentProject = settingsActor.getSnapshot().context.currentProject
-  selectCommand(commandBarActor, {
-    name: 'add-kcl-file-to-project',
-    groupId: 'application',
-    argDefaultValues: {
-      method: 'existingProject',
-      projectName: currentProject?.name,
-    },
-  })
 }

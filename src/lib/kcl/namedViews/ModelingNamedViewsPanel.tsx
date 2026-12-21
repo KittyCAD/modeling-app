@@ -29,7 +29,7 @@ export function ModelingNamedViewsPanel({
     if (element.current) return owner.attachCommandFocus(element.current)
   }, [owner])
   const snapshot = owner.scene.runtime.sources.value
-  const commandState = owner.commands.useState()
+  const commandState = owner.commands.context.value
   const management = namedViewManagement({
     model: owner.model,
     deleteView: (artifact) => deleteNamedView(owner.model, artifact),

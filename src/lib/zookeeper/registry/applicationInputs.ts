@@ -29,10 +29,7 @@ import { routerService } from '@src/registry/contracts/router'
 import { settingsService } from '@src/registry/contracts/settings'
 
 export function canRunCommand(command: Command) {
-  return (
-    !command.disabled &&
-    (command.machineActor?.getSnapshot().can({ type: command.name }) ?? true)
-  )
+  return !command.disabled && (command.enabled?.() ?? true)
 }
 
 export function paletteContext(registry: Registry) {
@@ -78,7 +75,7 @@ export function applicationInputs(registry: Registry) {
     scopes: () =>
       registry.optional(commandScopeService)?.getCurrentScopes() ?? [],
     palette: (system: CommandSystemService) =>
-      paletteCommands(registry, system.actor.getSnapshot().context.commands),
+      paletteCommands(registry, system.commands.peek()),
     settings: () => registry.optional(settingsService),
     router: () => registry.optional(routerService),
     modelingView: (group: EditorAreaGroup) =>

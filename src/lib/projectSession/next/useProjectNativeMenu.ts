@@ -76,14 +76,14 @@ export function useProjectNativeMenu(
           inputs.homeProjects.peek(),
           session.project.peek().contents.path
         )
-        selectCommand(commands.actor, {
+        selectCommand(commands, {
           groupId: 'projects',
           name: 'Duplicate project',
           argDefaultValues: project ? { project: project.id } : undefined,
         })
       },
       'File.Create project': () =>
-        selectCommand(commands.actor, {
+        selectCommand(commands, {
           groupId: 'projects',
           name: 'Create project',
           argDefaultValues: {
@@ -92,20 +92,20 @@ export function useProjectNativeMenu(
           },
         }),
       'File.Open project': () =>
-        selectCommand(commands.actor, {
+        selectCommand(commands, {
           groupId: 'projects',
           name: 'Open project',
         }),
       'File.Import project': () =>
-        selectCommand(commands.actor, IMPORT_PROJECT_COMMAND),
+        selectCommand(commands, IMPORT_PROJECT_COMMAND),
       'File.Add file to project': () =>
-        selectCommand(commands.actor, PROJECT_IMPORT_COMMAND),
+        selectCommand(commands, PROJECT_IMPORT_COMMAND),
       'File.Export project archive': () =>
-        selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
+        selectCommand(commands, PROJECT_ARCHIVE_COMMAND),
       'Help.Command Palette...': () => commands.send({ type: 'Open' }),
       'View.Command Palette...': () => commands.send({ type: 'Open' }),
       'File.Preferences.Theme': () =>
-        selectCommand(commands.actor, {
+        selectCommand(commands, {
           groupId: 'settings',
           name: 'app.theme',
         }),

@@ -1,7 +1,6 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, it, vi } from 'vitest'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
-import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
 
 import type { App } from '@src/lib/app'
@@ -9,11 +8,11 @@ import { createApplicationCommands } from '@src/lib/commandBarConfigs/applicatio
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
-describe('commandBarMachine', () => {
+describe('createCommandBar', () => {
   it('opens the API override input and accepts an explicit blank submit', async () => {
     const wasmInstance = {} as ModuleType
     vi.stubGlobal('navigator', { userAgent: 'Electron' })
@@ -24,26 +23,24 @@ describe('commandBarMachine', () => {
     const command = commands.find(({ name }) => name === 'override-api')
     if (!command) throw new Error('Missing Override API command')
     const onSubmit = vi.fn()
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [{ ...command, operation: deferOperation(onSubmit) }],
-        wasmInstancePromise: Promise.resolve(wasmInstance),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [{ ...command, operation: deferOperation(onSubmit) }],
+      wasmInstancePromise: Promise.resolve(wasmInstance),
+      machineManager: {} as MachineManager,
+    })
     try {
-      actor.send({
+      bar.send({
         type: 'Find and select command',
         data: { groupId: 'application', name: 'override-api' },
       })
-      expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+      expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
       expect(onSubmit).not.toHaveBeenCalled()
-      actor.send({ type: 'Submit argument', data: { subdomain: '' } })
+      bar.send({ type: 'Submit argument', data: { subdomain: '' } })
       await vi.waitFor(() =>
         expect(onSubmit).toHaveBeenCalledWith({ subdomain: '' })
       )
     } finally {
-      actor.stop()
+      bar.dispose()
       vi.unstubAllGlobals()
     }
   })
@@ -66,16 +63,14 @@ describe('commandBarMachine', () => {
           },
         },
       } satisfies Command
-      const actor = createActor(commandBarMachine, {
-        input: {
-          commands: [command],
-          wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
-        },
-      }).start()
+      const bar = createCommandBar({
+        commands: [command],
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      })
       try {
-        actor.send({ type: 'Open' })
-        actor.send({
+        bar.send({ type: 'Open' })
+        bar.send({
           type: 'Select command',
           data: {
             command,
@@ -85,34 +80,26 @@ describe('commandBarMachine', () => {
           },
         })
         if (!prefilled) {
-          actor.send({
+          bar.send({
             type: 'Submit argument',
             data: { note: 'Use "datum A"' },
           })
         }
         await vi.waitFor(() => {
-          expect(
-            actor
-              .getSnapshot()
-              .matches({ 'Gathering arguments': 'Awaiting input' })
-          ).toBe(true)
+          expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
         })
-        expect(actor.getSnapshot().context.argumentsToSubmit.note).toBe(
+        expect(bar.context.peek().argumentsToSubmit.note).toBe(
           prefilled ? 'Use "datum A"' : undefined
         )
         expect(onSubmit).not.toHaveBeenCalled()
-        actor.send({
+        bar.send({
           type: 'Submit argument',
           data: { note: 'Use datum A' },
         })
-        await vi.waitFor(() =>
-          expect(actor.getSnapshot().matches('Review')).toBe(true)
-        )
-        expect(actor.getSnapshot().context.argumentsToSubmit.note).toBe(
-          'Use datum A'
-        )
+        await vi.waitFor(() => expect(bar.phase.peek() === 'Review').toBe(true))
+        expect(bar.context.peek().argumentsToSubmit.note).toBe('Use datum A')
       } finally {
-        actor.stop()
+        bar.dispose()
       }
     }
   )
@@ -133,38 +120,30 @@ describe('commandBarMachine', () => {
         framePlane: { inputType: 'string', required: false },
       },
     } satisfies Command
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
     try {
-      actor.send({ type: 'Open' })
-      actor.send({
+      bar.send({ type: 'Open' })
+      bar.send({
         type: 'Select command',
         data: { command, argDefaultValues: { name: '\n', framePlane: 'XY' } },
       })
-      actor.send({
+      bar.send({
         type: 'Change current argument',
         data: { arg: { ...command.args.framePlane, name: 'framePlane' } },
       })
-      actor.send({ type: 'Submit argument', data: { framePlane: 'XZ' } })
+      bar.send({ type: 'Submit argument', data: { framePlane: 'XZ' } })
       await vi.waitFor(() => {
-        expect(
-          actor
-            .getSnapshot()
-            .matches({ 'Gathering arguments': 'Awaiting input' })
-        ).toBe(true)
-        expect(actor.getSnapshot().context.currentArgument?.name).toBe('name')
+        expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
+        expect(bar.context.peek().currentArgument?.name).toBe('name')
       })
-      actor.send({ type: 'Submit argument', data: { name: 'A' } })
-      await vi.waitFor(() =>
-        expect(actor.getSnapshot().matches('Review')).toBe(true)
-      )
+      bar.send({ type: 'Submit argument', data: { name: 'A' } })
+      await vi.waitFor(() => expect(bar.phase.peek() === 'Review').toBe(true))
     } finally {
-      actor.stop()
+      bar.dispose()
     }
   })
 
@@ -191,45 +170,33 @@ describe('commandBarMachine', () => {
         },
       },
     } satisfies Command
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
     try {
-      actor.send({ type: 'Open' })
-      actor.send({ type: 'Select command', data: { command } })
+      bar.send({ type: 'Open' })
+      bar.send({ type: 'Select command', data: { command } })
       await vi.waitFor(() =>
-        expect(actor.getSnapshot().context.currentArgument?.name).toBe(
-          'objects'
-        )
+        expect(bar.context.peek().currentArgument?.name).toBe('objects')
       )
-      actor.send({
+      bar.send({
         type: 'Submit argument',
         data: { objects: { graphSelections: [], otherSelections: [] } },
       })
       await vi.waitFor(() => {
-        expect(actor.getSnapshot().context.currentArgument?.name).toBe(
-          'annotation'
-        )
-        expect(
-          actor
-            .getSnapshot()
-            .matches({ 'Gathering arguments': 'Awaiting input' })
-        ).toBe(true)
+        expect(bar.context.peek().currentArgument?.name).toBe('annotation')
+        expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
       })
       expect(errorToast).not.toHaveBeenCalled()
-      actor.send({
+      bar.send({
         type: 'Submit argument',
         data: { annotation: 'BREAK ALL SHARP EDGES' },
       })
-      await vi.waitFor(() =>
-        expect(actor.getSnapshot().matches('Review')).toBe(true)
-      )
+      await vi.waitFor(() => expect(bar.phase.peek() === 'Review').toBe(true))
     } finally {
-      actor.stop()
+      bar.dispose()
       errorToast.mockRestore()
     }
   })
@@ -250,45 +217,43 @@ describe('commandBarMachine', () => {
         },
       },
     } satisfies Command
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
     const select = () =>
-      actor.send({
+      bar.send({
         type: 'Find and select command',
         data: { name: command.name, groupId: command.groupId },
       })
     try {
       select()
-      actor.send({ type: 'Submit argument', data: { name: 'old-title' } })
+      bar.send({ type: 'Submit argument', data: { name: 'old-title' } })
       await vi.waitFor(() =>
-        expect(actor.getSnapshot().context.currentArgument?.name).toBe('units')
+        expect(bar.context.peek().currentArgument?.name).toBe('units')
       )
-      actor.send({
+      bar.send({
         type: 'Change current argument',
         data: { arg: { ...command.args.name, name: 'name' } },
       })
-      actor.send({
+      bar.send({
         type: 'Update argument draft',
         data: { name: 'name', value: 'my-project' },
       })
-      actor.send({
+      bar.send({
         type: 'Change current argument',
         data: { arg: { ...command.args.units, name: 'units' } },
       })
-      actor.send({ type: 'Submit argument', data: { units: 'mm' } })
+      bar.send({ type: 'Submit argument', data: { units: 'mm' } })
       await vi.waitFor(() =>
-        expect(actor.getSnapshot().context.currentArgument?.name).toBe('name')
+        expect(bar.context.peek().currentArgument?.name).toBe('name')
       )
-      expect(actor.getSnapshot().context.argumentDrafts.name).toBe('my-project')
-      expect(actor.getSnapshot().context.argumentsToSubmit.name).toBeUndefined()
+      expect(bar.context.peek().argumentDrafts.name).toBe('my-project')
+      expect(bar.context.peek().argumentsToSubmit.name).toBeUndefined()
       expect(submit).not.toHaveBeenCalled()
 
-      actor.send({ type: 'Submit argument', data: { name: 'my-project' } })
+      bar.send({ type: 'Submit argument', data: { name: 'my-project' } })
       await vi.waitFor(() =>
         expect(submit).toHaveBeenCalledExactlyOnceWith({
           name: 'my-project',
@@ -296,15 +261,15 @@ describe('commandBarMachine', () => {
         })
       )
       select()
-      actor.send({
+      bar.send({
         type: 'Update argument draft',
         data: { name: 'name', value: 'discarded' },
       })
-      actor.send({ type: 'Close' })
+      bar.send({ type: 'Close' })
       select()
-      expect(actor.getSnapshot().context.argumentDrafts).toEqual({})
+      expect(bar.context.peek().argumentDrafts).toEqual({})
     } finally {
-      actor.stop()
+      bar.dispose()
     }
   })
 
@@ -325,16 +290,14 @@ describe('commandBarMachine', () => {
       },
     } satisfies Command
 
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
 
-    actor.send({ type: 'Open' })
-    actor.send({
+    bar.send({ type: 'Open' })
+    bar.send({
       type: 'Select command',
       data: {
         command,
@@ -345,12 +308,12 @@ describe('commandBarMachine', () => {
       },
     })
 
-    expect(actor.getSnapshot().context.argumentsToSubmit).toMatchObject({
+    expect(bar.context.peek().argumentsToSubmit).toMatchObject({
       nodeToEdit: ['body', 0],
       visible: 'default value',
     })
 
-    actor.stop()
+    bar.dispose()
   })
 
   it('shows an error when review validation throws after Continue', async () => {
@@ -368,28 +331,26 @@ describe('commandBarMachine', () => {
         radius: { inputType: 'string', required: true },
       },
     } satisfies Command
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
 
     try {
-      actor.send({ type: 'Open' })
-      actor.send({ type: 'Select command', data: { command } })
-      actor.send({ type: 'Submit argument', data: { radius: '5' } })
+      bar.send({ type: 'Open' })
+      bar.send({ type: 'Select command', data: { command } })
+      bar.send({ type: 'Submit argument', data: { radius: '5' } })
 
       await vi.waitFor(() => {
-        expect(actor.getSnapshot().matches('Review')).toBe(true)
+        expect(bar.phase.peek() === 'Review').toBe(true)
       })
-      expect(actor.getSnapshot().context.reviewValidationError).toBe(
+      expect(bar.context.peek().reviewValidationError).toBe(
         'Unable to validate Fillet. Check your selection and inputs, then try again.'
       )
       expect(submit).not.toHaveBeenCalled()
     } finally {
-      actor.stop()
+      bar.dispose()
     }
   })
 
@@ -418,58 +379,50 @@ describe('commandBarMachine', () => {
       },
     } satisfies Command
 
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [command],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const bar = createCommandBar({
+      commands: [command],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
+      machineManager: {} as MachineManager,
+    })
 
-    actor.send({ type: 'Open' })
-    actor.send({
+    bar.send({ type: 'Open' })
+    bar.send({
       type: 'Select command',
       data: { command },
     })
 
     await vi.waitFor(() => {
-      expect(actor.getSnapshot().matches('Review')).toBe(true)
+      expect(bar.phase.peek() === 'Review').toBe(true)
     })
-    expect(actor.getSnapshot().context.reviewValidationError).toBe(
-      reviewError.message
-    )
-    expect(actor.getSnapshot().context.reviewValidationDetails).toEqual(
-      reviewDetails
-    )
+    expect(bar.context.peek().reviewValidationError).toBe(reviewError.message)
+    expect(bar.context.peek().reviewValidationDetails).toEqual(reviewDetails)
 
-    actor.send({ type: 'Close' })
-    expect(actor.getSnapshot().context.reviewValidationError).toBeUndefined()
-    expect(actor.getSnapshot().context.reviewValidationDetails).toBeUndefined()
+    bar.send({ type: 'Close' })
+    expect(bar.context.peek().reviewValidationError).toBeUndefined()
+    expect(bar.context.peek().reviewValidationDetails).toBeUndefined()
 
-    actor.send({ type: 'Open' })
-    actor.send({
+    bar.send({ type: 'Open' })
+    bar.send({
       type: 'Select command',
       data: { command },
     })
 
     await vi.waitFor(() => {
-      expect(actor.getSnapshot().matches('Review')).toBe(true)
+      expect(bar.phase.peek() === 'Review').toBe(true)
     })
-    expect(actor.getSnapshot().context.reviewValidationDetails).toEqual(
-      reviewDetails
-    )
+    expect(bar.context.peek().reviewValidationDetails).toEqual(reviewDetails)
 
-    actor.send({
+    bar.send({
       type: 'Submit command',
       output: {
-        argumentsToSubmit: actor.getSnapshot().context.argumentsToSubmit,
+        argumentsToSubmit: bar.context.peek().argumentsToSubmit,
       },
     })
-    expect(actor.getSnapshot().context.reviewValidationError).toBeUndefined()
-    expect(actor.getSnapshot().context.reviewValidationDetails).toBeUndefined()
+    expect(bar.context.peek().reviewValidationError).toBeUndefined()
+    expect(bar.context.peek().reviewValidationDetails).toBeUndefined()
     expect(submit).toHaveBeenCalledOnce()
 
-    actor.stop()
+    bar.dispose()
   })
   describe('dialog submission', () => {
     function createDialogCommand(name: string, submit: () => void): Command {
@@ -486,15 +439,46 @@ describe('commandBarMachine', () => {
       }
     }
 
-    function startActor(commands: Command[]) {
-      return createActor(commandBarMachine, {
-        input: {
-          commands,
-          wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
-        },
-      }).start()
+    function openBar(commands: Command[]) {
+      return createCommandBar({
+        commands,
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      })
     }
+
+    it('ignores review results from a previous opening of the same command', async () => {
+      const pending = Promise.withResolvers<undefined>()
+      const submit = vi.fn()
+      const command = {
+        ...createDialogCommand('Clone', submit),
+        needsReview: true,
+        reviewValidation: vi.fn(() => pending.promise),
+      }
+      const bar = openBar([command])
+      const open = () =>
+        bar.send({
+          type: 'Find and select command',
+          data: { name: command.name, groupId: command.groupId },
+        })
+      open()
+      bar.send({
+        type: 'Submit command from dialog',
+        data: { argumentsToSubmit: { name: 'old' } },
+      })
+      expect(command.reviewValidation).toHaveBeenCalledOnce()
+      const first = bar.dialog.peek()
+      open()
+      expect(bar.dialog.peek()).not.toBe(first)
+      first?.close()
+      first?.submit({ name: 'stale' })
+      pending.resolve(undefined)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(submit).not.toHaveBeenCalled()
+      expect(bar.phase.peek()).toBe('Gathering arguments')
+      expect(bar.context.peek().argumentsToSubmit.name).toBeUndefined()
+      bar.dispose()
+    })
 
     it('keeps argument and codemod validation failures editable', async () => {
       const toastError = vi.spyOn(toast, 'error').mockReturnValue('error')
@@ -511,47 +495,43 @@ describe('commandBarMachine', () => {
             : undefined,
         args: { name: { inputType: 'string', required: true, validation } },
       } satisfies Command
-      const actor = startActor([command])
+      const bar = openBar([command])
       try {
-        actor.send({
+        bar.send({
           type: 'Find and select command',
           data: { name: command.name, groupId: command.groupId },
         })
         const submitDraft = (name: string) =>
-          actor.send({
+          bar.send({
             type: 'Submit command from dialog',
             data: { argumentsToSubmit: { name } },
           })
         submitDraft('duplicate')
         await vi.waitFor(() => {
           expect(validation).toHaveBeenCalledOnce()
-          expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+          expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
         })
         expect(submit).not.toHaveBeenCalled()
         expect(validation).toHaveBeenCalledWith(
           expect.objectContaining({ data: 'duplicate' })
         )
-        expect(actor.getSnapshot().context.reviewValidationError).toBe(
+        expect(bar.context.peek().reviewValidationError).toBe(
           'This variable name is already in use.'
         )
 
         submitDraft('invalid geometry')
         await vi.waitFor(() => {
-          expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
-          expect(actor.getSnapshot().context.reviewValidationError).toBe(
+          expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
+          expect(bar.context.peek().reviewValidationError).toBe(
             'The codemod could not execute.'
           )
         })
         expect(submit).not.toHaveBeenCalled()
         expect(toastError).not.toHaveBeenCalled()
 
-        actor.send({ type: 'Dialog draft changed' })
-        expect(
-          actor.getSnapshot().context.reviewValidationError
-        ).toBeUndefined()
-        expect(
-          actor.getSnapshot().context.reviewValidationDetails
-        ).toBeUndefined()
+        bar.send({ type: 'Dialog draft changed' })
+        expect(bar.context.peek().reviewValidationError).toBeUndefined()
+        expect(bar.context.peek().reviewValidationDetails).toBeUndefined()
 
         submitDraft('unique')
         await vi.waitFor(() =>
@@ -560,7 +540,7 @@ describe('commandBarMachine', () => {
           })
         )
       } finally {
-        actor.stop()
+        bar.dispose()
         toastError.mockRestore()
       }
     })
@@ -571,22 +551,22 @@ describe('commandBarMachine', () => {
         ...createDialogCommand('Legacy', submit),
         useModelingDialog: false,
       }
-      const actor = startActor([command])
-      actor.send({
+      const bar = openBar([command])
+      bar.send({
         type: 'Find and select command',
         data: { name: command.name, groupId: command.groupId },
       })
-      actor.send({
+      bar.send({
         type: 'Submit command from dialog',
         data: {
           argumentsToSubmit: { name: 'dialog value' },
         },
       })
 
-      expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
-      expect(actor.getSnapshot().context.argumentsToSubmit.name).toBeUndefined()
+      expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
+      expect(bar.context.peek().argumentsToSubmit.name).toBeUndefined()
       expect(submit).not.toHaveBeenCalled()
-      actor.stop()
+      bar.dispose()
     })
 
     it('cancels pending validation when another edit opens', async () => {
@@ -606,22 +586,20 @@ describe('commandBarMachine', () => {
           },
         },
       } satisfies Command
-      const actor = startActor([command])
+      const bar = openBar([command])
       try {
-        actor.send({
+        bar.send({
           type: 'Find and select command',
           data: { name: command.name, groupId: command.groupId },
         })
-        actor.send({
+        bar.send({
           type: 'Submit command from dialog',
           data: { argumentsToSubmit: { name: 'stale' } },
         })
-        expect(
-          actor.getSnapshot().matches('Checking Arguments for Dialog')
-        ).toBe(true)
-        actor.send({ type: 'Dialog draft changed' })
-        expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
-        actor.send({
+        expect(bar.phase.peek() === 'Checking Arguments for Dialog').toBe(true)
+        bar.send({ type: 'Dialog draft changed' })
+        expect(bar.phase.peek() === 'Gathering arguments').toBe(true)
+        bar.send({
           type: 'Find and select command',
           data: {
             name: command.name,
@@ -633,10 +611,8 @@ describe('commandBarMachine', () => {
         await validation
         await Promise.resolve()
         expect(submit).not.toHaveBeenCalled()
-        expect(actor.getSnapshot().context.argumentsToSubmit.name).toBe(
-          'current'
-        )
-        actor.send({
+        expect(bar.context.peek().argumentsToSubmit.name).toBe('current')
+        bar.send({
           type: 'Submit command from dialog',
           data: {
             argumentsToSubmit: { name: 'updated' },
@@ -648,7 +624,7 @@ describe('commandBarMachine', () => {
           })
         )
       } finally {
-        actor.stop()
+        bar.dispose()
       }
     })
   })

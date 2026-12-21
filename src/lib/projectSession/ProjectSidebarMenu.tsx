@@ -31,9 +31,7 @@ import {
   type ProjectExplorerProjectMenuItem,
   type ProjectExplorerProjectMenuItemContext,
 } from '@src/registry/contracts/projectExplorer'
-import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { SnapshotFrom } from 'xstate'
 
 type ProjectMenuItem =
   | ActionButtonProps
@@ -100,7 +98,7 @@ export default function ProjectSidebarMenu({
   onGoHome: () => void
   onAddFile: () => void
   onRenameProject?: () => void
-  commands: Pick<CommandSystemService, 'actor' | 'send'>
+  commands: Pick<CommandSystemService, 'commands' | 'send'>
   machineApiEnabled: boolean
   machineCount: number
   keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
@@ -132,9 +130,7 @@ export default function ProjectSidebarMenu({
       )?.keystrokes,
     platform
   )
-  const commandsSelector = (state: SnapshotFrom<typeof commands.actor>) =>
-    state.context.commands
-  const commandList = useSelector(commands.actor, commandsSelector)
+  const commandList = commands.commands.value
   const projectPath = project?.path
   const exportCommandInfo = { name: 'Export', groupId: 'modeling' }
   const makeCommandInfo = { name: 'Make', groupId: 'modeling' }
@@ -372,7 +368,6 @@ export default function ProjectSidebarMenu({
       projectPath,
       project,
       contributedProjectMenuItems,
-      commands.actor,
       onAddFile,
       onRenameProject,
       machineCount,

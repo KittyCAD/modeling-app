@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import decamelize from 'decamelize'
 import { useHotkeys } from 'react-hotkeys-hook'
 
@@ -18,15 +19,14 @@ import { useMemo } from 'react'
 function CommandBarReview({ stepBack }: { stepBack: () => void }) {
   const { commands } = useApp()
   const resolvedTheme = useResolvedTheme()
-  const commandBarState = commands.useState()
+  useSignals()
+  const commandContext = commands.context.value
   const {
-    context: {
-      argumentsToSubmit,
-      selectedCommand,
-      reviewValidationError,
-      reviewValidationDetails,
-    },
-  } = commandBarState
+    argumentsToSubmit,
+    selectedCommand,
+    reviewValidationError,
+    reviewValidationDetails,
+  } = commandContext
 
   useHotkeys('backspace+meta', stepBack, {
     enableOnFormTags: true,
@@ -42,14 +42,10 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
   >(() => {
     if (!selectedCommand?.args) return []
     return Object.entries(selectedCommand.args).filter(([name, arg]) => {
-      const { isHidden } = evaluateCommandBarArg(
-        name,
-        arg,
-        commandBarState.context
-      )
+      const { isHidden } = evaluateCommandBarArg(name, arg, commandContext)
       return !isHidden
     })
-  }, [selectedCommand, commandBarState.context])
+  }, [selectedCommand, commandContext])
 
   useHotkeys(
     [
@@ -103,17 +99,17 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       const { isHidden, isRequired, value } = evaluateCommandBarArg(
         name,
         arg,
-        commandBarState.context
+        commandContext
       )
       if (isHidden || isRequired || value !== undefined) {
         delete s[name]
       }
     }
     return s
-  }, [selectedCommand, commandBarState.context])
+  }, [selectedCommand, commandContext])
   const reviewMessage =
     typeof selectedCommand?.reviewMessage === 'function'
-      ? selectedCommand.reviewMessage(commandBarState.context)
+      ? selectedCommand.reviewMessage(commandContext)
       : selectedCommand?.reviewMessage
   return (
     <CommandBarHeaderFooter

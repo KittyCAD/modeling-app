@@ -95,7 +95,7 @@ it.each(['success', 'denial'])(
       })
       world.kclManager.close()
       rustContext.destroy()
-      world.commandBarActor.stop()
+      world.commandBar.dispose()
       world.settingsActor.stop()
     }
   }
@@ -169,7 +169,7 @@ describe('RustContext default plane publication', () => {
         })
         world.kclManager.close()
         rustContext.destroy()
-        world.commandBarActor.stop()
+        world.commandBar.dispose()
         world.settingsActor.stop()
       }
     },

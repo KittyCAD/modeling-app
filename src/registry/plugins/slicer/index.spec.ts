@@ -1,3 +1,5 @@
+import { createCommandBar } from '@src/lib/commands/commandBar'
+import { MachineManager } from '@src/lib/MachineManager'
 import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
 import {
   layoutActionLibraryFacet,
@@ -22,9 +24,12 @@ import slicer from '.'
 
 function createCommandSystemService(send: CommandSystemService['send']) {
   return {
-    actor: {} as CommandSystemService['actor'],
+    ...createCommandBar({
+      commands: [],
+      machineManager: new MachineManager(),
+      wasmInstancePromise: new Promise(() => {}),
+    }),
     send,
-    useState: vi.fn(),
   } satisfies CommandSystemService
 }
 

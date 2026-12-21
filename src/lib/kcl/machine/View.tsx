@@ -40,6 +40,7 @@ export function MachineModelingView({
   const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const platform = usePlatform()
   const current = owner.activeDialog.value
+  const dialog = owner.commands.dialog.value
   const settings = context.settings.current.value
   const bindSelectionField = useCallback(
     (field: { name: string; arg: SelectionArgument }) => {
@@ -127,18 +128,19 @@ export function MachineModelingView({
         </div>
       )}{' '}
       <EditorDialogsHost dialogs={context.tools.dialogs} />
-      {current && (
+      {current && dialog && (
         <div
           ref={container}
           className="pointer-events-none absolute inset-2 z-50 flex items-start justify-end pt-[4.5rem]"
         >
           <ModelingDialog
+            key={dialog.key}
             containerRef={container}
             bindSelectionField={bindSelectionField}
             model={fields}
             cameraControls={owner.scene.sceneInfra.camControls}
-            commands={owner.commands}
-            settings={context.settings}
+            dialog={dialog}
+            theme={settings.app.theme.current}
             wasmPromise={context.wasm}
             selectionRanges={actor.selection.value}
             modelingSend={(event) => owner.actor.send(event)}

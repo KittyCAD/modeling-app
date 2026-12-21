@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { runCommand } from '@src/lib/commands/operation'
 import { modelingDialogTarget } from '@src/lib/kcl/machine/dialogTarget'
 import type { ModelingCommands } from '@src/lib/kcl/modeling/controller'
@@ -12,10 +13,10 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 import { runModelingCodemod } from '@src/lang/modifyAst/modelingCodemod'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
-  modelingMachineCommandConfig,
+  modelingCommandConfig,
   type ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import { createMachineCommand } from '@src/lib/createMachineCommand'
+import { defineCommand } from '@src/lib/commands/defineCommand'
 import { isArray } from '@src/lib/utils'
 import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
@@ -35,7 +36,7 @@ describe('modeling command KCL versions', () => {
 
   afterEach(() => {
     actor.stop()
-    world.commandBarActor.stop()
+    world.commandBar.dispose()
     world.settingsActor.stop()
   })
 
@@ -54,16 +55,17 @@ describe('modeling command KCL versions', () => {
       wasmInstance: world.instance,
       store: {},
     })
-    const result = createMachineCommand<
-      ModelingCommands,
-      ModelingCommandSchema
-    >({
+    const result = defineCommand<ModelingCommands, ModelingCommandSchema>({
       groupId: 'modeling',
       type: name,
-      state: target.getSnapshot(),
-      actor: target,
-      send,
-      commandBarConfig: modelingMachineCommandConfig,
+      target,
+      reviewInputs: {
+        geometry: world.kclManager,
+        rustContext: world.rustContext,
+        engineCommandManager: world.engineCommandManager,
+      },
+      operation: deferOperation(send),
+      commandBarConfig: modelingCommandConfig,
       defaultScopes: [MODE_MODELING_COMMAND_SCOPE],
       showExperimentalCommands: true,
     })
@@ -77,8 +79,8 @@ describe('modeling command KCL versions', () => {
     const sweep = command('Sweep', send)
     expect(sweep.args).not.toHaveProperty('relativeTo')
     expect(sweep.args).not.toHaveProperty('version')
-    world.commandBarActor.send({ type: 'Open' })
-    world.commandBarActor.send({
+    world.commandBar.send({ type: 'Open' })
+    world.commandBar.send({
       type: 'Select command',
       data: {
         command: sweep,
@@ -89,7 +91,7 @@ describe('modeling command KCL versions', () => {
         },
       },
     })
-    const values = world.commandBarActor.getSnapshot().context.argumentsToSubmit
+    const values = world.commandBar.context.peek().argumentsToSubmit
     await runCommand(sweep, values)
     expect(send).toHaveBeenCalledWith({
       type: 'Sweep',

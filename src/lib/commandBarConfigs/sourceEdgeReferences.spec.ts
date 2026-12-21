@@ -13,14 +13,14 @@ import {
 import { retrieveEdgeSelectionsFromOpArg } from '@src/lang/modifyAst/edges'
 import { enterEditFlow } from '@src/lib/operations'
 import {
-  modelingMachineCommandConfig,
+  modelingCommandConfig,
   type ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import { getSweepFromSuspectedSweepSurface } from '@src/lang/std/artifactGraph'
 import { getCodeRefsFromEntityReference } from '@src/lib/selections'
 import { isArray } from '@src/lib/utils'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import { createTestModelingContext } from '@src/lib/kcl/machine/testContext'
 import { isErr } from '@src/lib/trap'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -54,7 +54,7 @@ setupEngineTestWorld(
 )
 
 async function validateGdtObjects(objects: Selections) {
-  const config = modelingMachineCommandConfig['GDT Annotation']
+  const config = modelingCommandConfig['GDT Annotation']
   if (!config || isArray(config))
     throw new Error('Expected annotation command config')
   const argument = config.args?.objects
@@ -63,10 +63,13 @@ async function validateGdtObjects(objects: Selections) {
   return argument.validation({
     data: { objects },
     context: { argumentsToSubmit: {} } as CommandBarContext,
-    machineContext: createTestModelingContext({
-      ...world,
-      wasmInstance: world.instance,
-    }),
+    machineContext: {
+      ...createTestModelingContext({
+        ...world,
+        wasmInstance: world.instance,
+      }),
+      selectionRanges: objects,
+    },
   })
 }
 

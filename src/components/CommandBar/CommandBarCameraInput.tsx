@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { CommandCameraInput } from '@src/components/CommandBar/CommandCameraInput'
 import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { useApp } from '@src/lib/boot'
@@ -13,7 +14,8 @@ function CommandBarCameraInput({
   executingEditor: Pick<SceneInput, 'sceneInfra'>
 }) {
   const { commands } = useApp()
-  const { argumentsToSubmit } = commands.useState().context
+  useSignals()
+  const { argumentsToSubmit } = commands.context.value
 
   return (
     <div className="p-4">
