@@ -1,5 +1,6 @@
 //! Functions implemented for language execution.
 
+pub mod anchors;
 pub mod appearance;
 pub mod args;
 pub mod array;
@@ -929,6 +930,10 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::drawing::create_custom_sheet(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::drawing::customSheet"),
         ),
+        ("anchors", "edgeDirection") => (
+            |e, a| Box::pin(crate::std::anchors::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::anchors::edgeDirection"),
+        ),
         ("assembly", "part") => (
             |e, a| Box::pin(crate::std::assembly::create_part(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::assembly::part"),
@@ -970,6 +975,10 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("view", "CameraView") => (PrimitiveType::CameraView, StdFnProps::default("std::view::CameraView")),
         ("view", "NamedView") => (PrimitiveType::NamedView, StdFnProps::default("std::view::NamedView")),
         ("drawing", "Sheet") => (PrimitiveType::Sheet, StdFnProps::default("std::drawing::Sheet")),
+        ("anchors", "AnchorOrientation") => (
+            PrimitiveType::AnchorOrientation,
+            StdFnProps::default("std::anchors::AnchorOrientation"),
+        ),
         ("assembly", "Part") => (PrimitiveType::Part, StdFnProps::default("std::assembly::Part")),
         ("assembly::lang", "PartInstance") => (
             PrimitiveType::PartInstance,
