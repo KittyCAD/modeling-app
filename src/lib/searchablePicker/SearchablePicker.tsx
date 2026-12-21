@@ -307,9 +307,8 @@ function Options({
     >
       <Combobox.Options
         as="div"
-        onMouseDown={(event) => {
-          if (wheeling.current) event.preventDefault()
-        }}
+        // Blurring the input clears the filter and moves options before click.
+        onMouseDown={(event) => event.preventDefault()}
         onPointerMove={() => {
           wheeling.current = false
         }}
