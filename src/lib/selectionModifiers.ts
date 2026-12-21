@@ -1,16 +1,12 @@
-import type { KclManager } from '@src/lang/KclManager'
-
-/** Legacy selection actions read this manager's Shift state when engine pick responses arrive. */
-export function trackSelectionModifiers(
-  manager: Pick<KclManager, 'setIsShiftDown'>
-) {
+/** Selection actions read Shift state when engine pick responses arrive. */
+export function trackSelectionModifiers(setShift: (value: boolean) => void) {
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Shift') manager.setIsShiftDown(true)
+    if (event.key === 'Shift') setShift(true)
   }
   const handleKeyUp = (event: KeyboardEvent) => {
-    if (event.key === 'Shift') manager.setIsShiftDown(false)
+    if (event.key === 'Shift') setShift(false)
   }
-  const reset = () => manager.setIsShiftDown(false)
+  const reset = () => setShift(false)
   const handleVisibilityChange = () => {
     if (document.hidden) reset()
   }

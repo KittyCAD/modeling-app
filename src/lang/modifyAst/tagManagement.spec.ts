@@ -1,5 +1,6 @@
+import { runTestAst } from '@src/lib/testHelpers'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { createLocalName } from '@src/lang/create'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import type {
@@ -12,7 +13,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 
 setupEngineTestWorld(
   ({ instance, kclManager }) => {
@@ -25,10 +26,10 @@ setupEngineTestWorld(
 const executeCode = async (
   code: string,
   instance: ModuleType,
-  kclManager: KclManager
+  kclManager: EngineTestWorld['kclManager']
 ) => {
   const ast = assertParse(code, instance)
-  await kclManager.executeAst({ ast })
+  await runTestAst(kclManager, ast)
   const artifactGraph = kclManager.artifactGraph
   await new Promise((resolve) => setTimeout(resolve, 100))
   return { ast, artifactGraph }

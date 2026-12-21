@@ -19,7 +19,6 @@ import {
 } from '@src/lib/kcl/sketch/centerArc'
 import {
   createMockSceneInfra,
-  createMockKclManager,
   createMockRustContext,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import { describe, expect, it, vi } from 'vitest'
@@ -153,7 +152,6 @@ function createArcApiObject({
 
 function createArcFinalizationFixture(checkpointId?: number) {
   const rustContext = createMockRustContext()
-  const kclManager = createMockKclManager()
   const editSegmentsSpy = vi.spyOn(rustContext, 'editSegments')
   const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
   const currentArc = createArcApiObject({
@@ -190,7 +188,6 @@ function createArcFinalizationFixture(checkpointId?: number) {
 
   return {
     rustContext,
-    kclManager,
     editSegmentsSpy,
     addConstraintSpy,
     inputSceneGraphDelta,
@@ -310,7 +307,6 @@ describe('Center Arc', () => {
   describe('snap constraints', () => {
     it('creates a coincident constraint for the snapped center point only during draft creation', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const centerPoint = createPointApiObject({ id: 1, x: 0, y: 0 })
       const startPoint = createPointApiObject({ id: 2, x: 10, y: 0 })
@@ -338,7 +334,7 @@ describe('Center Arc', () => {
         startPoint: [10, 0],
         centerSnapTarget: { type: 'origin' },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 
@@ -369,7 +365,6 @@ describe('Center Arc', () => {
       async (_name, arcIsSwapped, expectedAnchorIds) => {
         const {
           rustContext,
-          kclManager,
           editSegmentsSpy,
           inputSceneGraphDelta,
           editResult,
@@ -381,7 +376,7 @@ describe('Center Arc', () => {
           endPoint: [0, 10],
           sceneGraphDelta: inputSceneGraphDelta,
           rustContext,
-          fileSettings: kclManager.fileSettings,
+          fileSettings: { defaultLengthUnit: 'mm' },
           sketchId: 7,
           clockwise: arcIsSwapped,
         })
@@ -409,7 +404,6 @@ describe('Center Arc', () => {
     it('checkpoints the final edit directly when endpoints only snap to the grid', async () => {
       const {
         rustContext,
-        kclManager,
         editSegmentsSpy,
         addConstraintSpy,
         inputSceneGraphDelta,
@@ -424,7 +418,7 @@ describe('Center Arc', () => {
         startSnapTarget: { type: 'grid' },
         endSnapTarget: { type: 'grid' },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
         clockwise: false,
       })
@@ -437,7 +431,6 @@ describe('Center Arc', () => {
     it('queues only constraint-bearing targets after a grid-snapped endpoint', async () => {
       const {
         rustContext,
-        kclManager,
         editSegmentsSpy,
         addConstraintSpy,
         inputSceneGraphDelta,
@@ -455,7 +448,7 @@ describe('Center Arc', () => {
         startSnapTarget: { type: 'grid' },
         endSnapTarget: { type: 'point', id: 99 },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
         clockwise: false,
       })
@@ -476,7 +469,6 @@ describe('Center Arc', () => {
 
     it('adds coincident constraints to stable endpoints when finalizing a clockwise arc', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const currentArc = createArcApiObject({
         id: 4,
@@ -533,7 +525,7 @@ describe('Center Arc', () => {
         startSnapTarget: { type: 'point', id: 77 },
         endSnapTarget: { type: 'point', id: 99 },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
         clockwise: true,
       })
@@ -571,7 +563,6 @@ describe('Center Arc', () => {
 
     it('adds the deferred second-click snap to the start endpoint when the arc stays unswapped', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const currentArc = createArcApiObject({
         id: 4,
@@ -614,7 +605,7 @@ describe('Center Arc', () => {
         sceneGraphDelta: inputSceneGraphDelta,
         startSnapTarget: { type: 'point', id: 77 },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
         clockwise: false,
       })
@@ -664,7 +655,7 @@ it.each(['grid', 'point'] as const)(
     const host = {
       sceneInfra,
       rustContext,
-      fileSettings: createMockKclManager().fileSettings,
+      fileSettings: { defaultLengthUnit: 'mm' as const },
       sketchId: 0,
       report: vi.fn(),
       draft: vi.fn(),

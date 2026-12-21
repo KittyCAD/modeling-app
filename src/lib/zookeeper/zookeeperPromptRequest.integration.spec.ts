@@ -1,3 +1,5 @@
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
+import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { decode as msgpackDecode } from '@msgpack/msgpack'
 
@@ -31,8 +33,7 @@ import {
   zookeeperManagerMachine,
   isMlCopilotUserRequest,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { modelingMachine } from '@src/machines/modelingMachine'
-import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
+import { createTestModelingContext } from '@src/lib/kcl/machine/testContext'
 import type {
   EnginePrimitiveSelection,
   Selections,
@@ -95,14 +96,14 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     selection: SetSelections
     artifactGraph?: ArtifactGraph
   }): Selections {
-    world.kclManager.updateCodeEditor(code, {
+    world.kclManager.source.updateCodeEditor(code, {
       shouldWriteToDisk: false,
       shouldAddToHistory: false,
     })
-    world.kclManager.ast = assertParse(code, world.instance)
-    world.kclManager.artifactGraph = artifactGraph
+    world.kclManager.astSignal.value = assertParse(code, world.instance)
+    world.kclManager.execState.artifactGraph = artifactGraph
 
-    const context = generateModelingMachineDefaultContext({
+    const context = createTestModelingContext({
       kclManager: world.kclManager,
       rustContext: world.rustContext,
       wasmInstance: world.instance,
@@ -111,13 +112,13 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       machineManager: world.machineManager,
     })
 
-    const actor = createActor(modelingMachine, { input: context }).start()
+    const actor = createModelingSession(context).start()
     actor.send({
       type: 'Set selection',
       data: selection,
     })
 
-    const modelingSelections = actor.getSnapshot().context.selectionRanges
+    const modelingSelections = actor.selection.peek()
     actor.stop()
     return modelingSelections
   }
@@ -172,6 +173,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
 
     await waitFor(actor, (state) => state.matches(ZookeeperManagerStates.Ready))
 
+    const editor = createModelingEditor(world.kclManager)
     actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       projectForPromptOutput: project,
@@ -184,8 +186,8 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       projectFiles,
       selections,
       artifactGraph: world.kclManager.artifactGraph,
-      resolveReferences: await world.kclManager.prepareSelectionReferences(),
-      engineApiCallId: world.kclManager.engineApiCallId,
+      resolveReferences: await editor.prepareSelectionReferences(),
+      engineApiCallId: editor.engineApiCallId,
     })
 
     await waitFor(actor, (state) => state.context.awaitingResponse)
@@ -399,7 +401,7 @@ innerBody = extrude(innerRegion, length = 40mm, symmetric = true)
 
 cfdBoundingHollowCylinder = subtract(outerBody, tools = innerBody)
 `
-    world.kclManager.updateCodeEditor(code, {
+    world.kclManager.source.updateCodeEditor(code, {
       shouldWriteToDisk: false,
       shouldAddToHistory: false,
     })

@@ -1,3 +1,11 @@
+import { EditorSelection } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+declare global {
+  interface Window {
+    EditorSelection: typeof EditorSelection
+    EditorView: typeof EditorView
+  }
+}
 import type { Signal } from '@preact/signals-core'
 import { App } from '@src/lib/app'
 import {
@@ -38,6 +46,8 @@ await fsModulePromise
 // This is purely for Playwright to use the fs abstraction through
 // page.evaluate.
 if (typeof window !== 'undefined' && isPlaywright()) {
+  window.EditorSelection = EditorSelection
+  window.EditorView = EditorView
   exposeTestFileSystem()
 }
 
@@ -52,14 +62,6 @@ window.app = app
 if (isPlaywright()) {
   window.zookeeperPromptRunningSignal = zookeeperPromptRunningSignal
 }
-
-/**
- * Hook to gain access to the global app instance's singletons
- *
- * Alternatively, can use `useApp` and peel needed singletons off.
- * `useSingletons` will eventually be deprecated.
- */
-export const useSingletons = () => React.useContext(AppContext).singletons
 
 /**
  * Hook to get access to the app instance.

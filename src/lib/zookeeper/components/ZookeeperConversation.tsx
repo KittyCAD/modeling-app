@@ -13,7 +13,7 @@ import { MakeathonAnnouncement } from '@src/components/MakeathonAnnouncement'
 import Tooltip from '@src/components/Tooltip'
 import type { CaptureZoodleImage } from '@src/components/ViewportAnnotationOverlay'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
@@ -348,18 +348,7 @@ function MlCopilotSelectionsContext({
   const model = useContext(ZookeeperSelectionModel)
   return model ? (
     <ZookeeperSelectionBadge selections={selections} model={model} />
-  ) : (
-    <LegacyZookeeperSelectionBadge selections={selections} />
-  )
-}
-
-function LegacyZookeeperSelectionBadge({
-  selections,
-}: {
-  selections: SelectionContext
-}) {
-  const { kclManager } = useSingletons()
-  return <ZookeeperSelectionBadge selections={selections} model={kclManager} />
+  ) : null
 }
 
 function ZookeeperSelectionBadge({

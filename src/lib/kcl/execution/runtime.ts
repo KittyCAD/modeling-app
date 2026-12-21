@@ -1,4 +1,9 @@
-import { isExecutionInterruption } from '@src/lang/executionInterruption'
+import type { ParseResult } from '@src/lang/wasm'
+import type { Diagnostic } from '@codemirror/lint'
+import {
+  isExecutionInterruption,
+  staleExecutionError,
+} from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
@@ -81,9 +86,12 @@ export async function createKclRuntime(
   const pendingResponses = new Set<Promise<unknown>>()
   let queue: Promise<unknown> = Promise.resolve()
   const sources = signal<KclSourceSnapshot | undefined>(undefined)
+  const executedSource = signal('')
   const state = signal<ExecState>(emptyExecState())
   const executing = signal(false)
   const logs = signal<string[]>([])
+  const version = signal<ParseResult['kclVersion']>(null)
+  const parseDiagnostics = signal<Diagnostic[]>([])
   const program = signal<Node<Program> | null>(null)
   const fileSettings = signal<KclSettingsAnnotation>({})
   const executionRevision = signal(0)
@@ -178,32 +186,36 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    current?: () => boolean
   ) =>
     Effect.gen(function* () {
-      sources.value = undefined
       const path = fsZds.join(snapshot.src)
-      entrypoint = path
-      files = new Map(
-        [...snapshot.files].map(([path, bytes]) => [
-          fsZds.join(path),
-          bytes.slice(),
-        ])
-      )
-      yield* fromPromise(() =>
-        native.open_project(
-          0,
-          JSON.stringify([
-            {
-              id: 0,
-              path,
-              text: new TextDecoder().decode(files.get(path)),
-            },
-          ]),
-          0
+      // Sketch exit keeps the existing project, imports and native checkpoints.
+      if (!current) {
+        sources.value = undefined
+        entrypoint = path
+        files = new Map(
+          [...snapshot.files].map(([path, bytes]) => [
+            fsZds.join(path),
+            bytes.slice(),
+          ])
         )
-      )
-      const source = files.get(fsZds.join(snapshot.src))
+        yield* fromPromise(() =>
+          native.open_project(
+            0,
+            JSON.stringify([
+              {
+                id: 0,
+                path,
+                text: new TextDecoder().decode(files.get(path)),
+              },
+            ]),
+            0
+          )
+        )
+      }
+      const source = files.get(path)
       if (!source)
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
@@ -241,23 +253,29 @@ export async function createKclRuntime(
           })
         )
       )
+      if (current && !current())
+        return yield* Effect.fail(staleExecutionError())
       const result = execStateFromRust(delta.exec_outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       executedConfiguration = configuration
       batch(() => {
         state.value = result
+        executedSource.value = code
         program.value = ast.program
+        version.value = ast.kclVersion
+        parseDiagnostics.value = []
         fileSettings.value = isErr(annotation) ? {} : annotation
         logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
-      sources.value = publishedSources(snapshot, files)
+      if (!current) sources.value = publishedSources(snapshot, files)
       return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve
       // that output for the renderer while rejecting the failed execution itself.
       Effect.catchAllCause((cause) =>
         Effect.suspend(() => {
+          if (current && !current()) return Effect.fail(staleExecutionError())
           const failure = Cause.squash(cause)
           if (isErr(failure)) return Effect.fail(failure)
           if (isExecutionInterruption(failure))
@@ -288,10 +306,11 @@ export async function createKclRuntime(
     )
   const execute = (
     snapshot: KclSourceSnapshot,
-    configuration: object = getSettings()
+    capturedSettings: string,
+    current?: () => boolean
   ) => {
-    const capturedSettings = JSON.stringify(configuration)
     return enqueue(async () => {
+      if (current && !current()) return Promise.reject(staleExecutionError())
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
       // `dispose` frees the context. Successful runs also drain engine commands;
@@ -312,7 +331,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, current),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
@@ -321,11 +340,12 @@ export async function createKclRuntime(
                 isExecutionInterruption(Cause.squash(exit.cause))
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
-              if (!disposed) failed.value = !successful
+              const publish = !disposed && (!current || current())
+              if (publish) failed.value = !successful
               engine.executionIsStale = false
               executing.value = false
               stopTracking()
-              if (!disposed)
+              if (publish)
                 events.dispatchEvent(
                   new CustomEvent<SceneExecutionDoneDetail>(
                     SceneExecutionEvents.ExecutionDone,
@@ -399,6 +419,10 @@ export async function createKclRuntime(
         const parsed = result ?? parse(text, wasm)
         owner.incomplete = undefined
         files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
+        version.value = isErr(parsed) ? null : parsed.kclVersion
+        parseDiagnostics.value = isErr(parsed)
+          ? []
+          : compilationIssuesToDiagnostics(parsed.errors, text)
         if (!isErr(parsed) && resultIsOk(parsed)) {
           program.value = parsed.program
           const annotation = getSettingsAnnotation(parsed.program, wasm)
@@ -408,6 +432,23 @@ export async function createKclRuntime(
       }
       return {
         source,
+        /** The shared executor skips matching snapshots during editing. Rebuild
+         * once on exit without releasing ownership or reopening the project. */
+        async rebuild(isLive: () => boolean) {
+          const snapshot = sources.peek()
+          const valid = () =>
+            current() &&
+            isLive() &&
+            !owner.incomplete &&
+            sources.peek() === snapshot
+          if (!snapshot || !valid()) return
+          try {
+            const result = await execute(snapshot, owner.configuration, valid)
+            if (valid()) return result
+          } catch (error) {
+            if (valid()) return Promise.reject(error)
+          }
+        },
         // A partial edit in Code cannot identify which sketch was removed.
         // Keep the last native model until a complete program replaces it.
         editSketchSource: (text: string): 'defer' | undefined => {
@@ -428,8 +469,16 @@ export async function createKclRuntime(
           owner.incomplete = { text, error }
           return 'defer'
         },
-        publish: (output: ExecState) => {
-          if (current()) state.value = output
+        publish: (text: string, delta: SceneGraphDelta) => {
+          if (!current()) return
+          const next = execStateFromRust(delta.exec_outcome)
+          batch(() => {
+            state.value = {
+              ...next,
+              namedViews: next.namedViews ?? state.peek().namedViews,
+            }
+            executedSource.value = text
+          })
         },
         completed: (detail: SceneExecutionDoneDetail) => {
           if (!current()) return
@@ -449,6 +498,9 @@ export async function createKclRuntime(
     },
     state,
     ast: program,
+    executedSource,
+    version,
+    parseDiagnostics,
     fileSettings,
     sources,
     executionRevision,
@@ -479,7 +531,7 @@ export async function createKclRuntime(
           return Promise.reject(incomplete.error)
         await sketch.invalidate()
       }
-      return execute(snapshot, configuration)
+      return execute(snapshot, JSON.stringify(configuration))
     },
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]

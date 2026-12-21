@@ -22,7 +22,7 @@ let registry: Registry | undefined
 
 const mocks = vi.hoisted(() => ({
   browserSaveFile: vi.fn(async () => undefined),
-  contextModeling: { selectionRanges: [] },
+  selectionRanges: { graphSelections: [], otherSelections: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
   kclVersion: '2.0',
@@ -97,22 +97,11 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperConversationPane', () => ({
   },
 }))
 
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({ context: mocks.contextModeling }),
-}))
-
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
     auth: {
       useUser: () => mocks.user,
-    },
-    projectSignal: {
-      value: {
-        executingEditor: {
-          value: { kclProgramVersionSignal: { value: mocks.kclVersion } },
-        },
-      },
     },
     settings: {
       actor: { send: mocks.settingsSend },
@@ -145,6 +134,8 @@ function renderWrapper(onClose = vi.fn()) {
     ...render(
       <ZookeeperConversationPaneWrapper
         controller={controller}
+        selectionRanges={mocks.selectionRanges}
+        canMigrateKcl={mocks.kclVersion === '2.0'}
         layout={{
           id: 'zookeeper',
           label: 'Zookeeper',
@@ -201,7 +192,7 @@ describe('ZookeeperConversationPaneWrapper', () => {
 
     expect(mocks.paneProps).toMatchObject({
       controller,
-      selectionRanges: mocks.contextModeling.selectionRanges,
+      selectionRanges: mocks.selectionRanges,
       zookeeperMode: mocks.settings.app.zookeeperMode,
       userAvatarSrc: mocks.user.image,
     })

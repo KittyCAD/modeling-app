@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   PHYSICAL_ANALYSIS_STORAGE_KEY,
   parsePhysicalAnalysisPreferences,
-  physicalAnalysisService,
+  createPhysicalAnalysisService,
 } from './physicalAnalysisService'
 
+const physicalAnalysisService = createPhysicalAnalysisService()
 const emptyPreferences = {
   lengthUnit: null,
   areaUnit: null,

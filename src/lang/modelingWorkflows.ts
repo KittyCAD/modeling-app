@@ -1,24 +1,17 @@
-/**
- * Modeling Workflows
- *
- * This module contains higher-level CAD operation workflows that
- * coordinate between different subsystems in the app
- * AST, code editor, file system and 3D engine.
- */
+import { parse, resultIsOk, recast } from '@src/lang/wasm'
+import { codemodSelections } from '@src/lib/kcl/tools/focus'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
 import { executeAstMock } from '@src/lang/executeAstMock'
 import type { PathToNode, Program } from '@src/lang/wasm'
 import type { ExecutionType } from '@src/lib/constants'
-import {
-  EXECUTION_TYPE_MOCK,
-  EXECUTION_TYPE_NONE,
-  EXECUTION_TYPE_REAL,
-} from '@src/lib/constants'
+import { EXECUTION_TYPE_MOCK, EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
-import { err, reject } from '@src/lib/trap'
-import type { Selections } from '@src/machines/modelingSharedTypes'
+import { err } from '@src/lib/trap'
 
 export async function mockExecAstAndReportErrors(
   ast: Node<Program>,
@@ -31,84 +24,63 @@ export async function mockExecAstAndReportErrors(
 }
 
 /**
- * Updates the complete modeling state:
- * AST, code editor, file, and 3D scene.
- *
- * Steps:
- * 1. Updates the AST and internal state
- * 2. Updates the code editor and writes to file
- * 3. Sets focus in the editor if needed
- * 4. Attempts to execute the model in the 3D engine
- *
- * This function follows common CAD application patterns where:
- *
- * - The feature tree reflects user's actions
- * - The engine does its best to visualize what's possible
- * - Invalid operations appear in feature tree but may not render fully
- *
- * This ensures the user can edit the feature tree,
- * regardless of geometric validity issues.
- *
- * @param ast - AST to commit
- * @param executionType - How to execute the AST
- * @param dependencies - Required system components
- * @param options - Optional parameters for focus, zoom, etc.
+ * Recast and check a proposed program against the document it came from.
+ * A stale proposal leaves newer edits intact. The shared Editor handles history
+ * and persistence, and the runtime publishes the program for the accepted text.
  */
 export async function updateModelingState(
   ast: Node<Program>,
   executionType: ExecutionType,
-  kclManager: KclManager,
+  kclManager: ModelingEdit,
   options?: {
     focusPath?: Array<PathToNode>
     isDeleting?: boolean
     skipErrorsOnMockExecution?: boolean
   }
 ): Promise<void> {
-  let updatedAst: {
-    newAst: Node<Program>
-    selections?: Selections
-  } = { newAst: ast }
-
-  // Step 0: Mock execute shit so we know it aint broke
-  if (!options?.skipErrorsOnMockExecution) {
-    const res = await mockExecAstAndReportErrors(ast, kclManager.rustContext)
-    if (err(res)) {
-      return Promise.reject(res)
-    }
+  const before = kclManager.source.editorState.doc
+  const wasm = await kclManager.wasmInstancePromise
+  const text = recast(ast, wasm)
+  if (err(text)) return Promise.reject(text)
+  const parsed = parse(text, wasm)
+  const program = !err(parsed) && resultIsOk(parsed) ? parsed.program : null
+  if (!program)
+    return Promise.reject(new Error('Cannot apply an invalid modeling edit.'))
+  if (!program.body.length && !options?.isDeleting) return
+  if (
+    !options?.skipErrorsOnMockExecution ||
+    executionType === EXECUTION_TYPE_MOCK
+  ) {
+    const error = await mockExecAstAndReportErrors(
+      program,
+      kclManager.rustContext
+    )
+    if (error) return Promise.reject(error)
   }
+  const focus = options?.focusPath
+    ? codemodSelections(program, options.focusPath, wasm)
+    : undefined
+  if (err(focus)) return Promise.reject(focus)
+  if (kclManager.source.editorState.doc !== before)
+    return Promise.reject(
+      new Error('The document changed during the modeling edit.')
+    )
+  kclManager.source.updateCodeEditor(text)
+  if (kclManager.code !== text) return
 
-  // Step 1: Update AST without executing (prepare selections)
-  updatedAst = await kclManager.updateAst(
-    ast,
-    false, // Execution handled separately for error resilience
-    options
-  )
-
-  // Step 2: Update the code editor and save file
-  await kclManager.updateEditorWithAstAndWriteToFile(updatedAst.newAst, {
-    isDeleting: options?.isDeleting,
-    allowProgrammaticDocumentChanges: true,
-  })
-
-  // Step 3: Set focus on the newly added code if needed
-  if (updatedAst.selections) {
-    kclManager.selectRange(updatedAst.selections)
-  }
-
-  // Step 4: Try to execute the new code
-  // and continue regardless of errors
-  try {
-    if (executionType === EXECUTION_TYPE_REAL) {
-      await kclManager.executeAst({
-        ast: updatedAst.newAst,
-      })
-    } else if (executionType === EXECUTION_TYPE_MOCK) {
-      const didReParse = await kclManager.executeAstMock(updatedAst.newAst)
-      if (err(didReParse)) return reject(didReParse)
-    } else if (executionType === EXECUTION_TYPE_NONE) {
-      // No execution.
-    }
-  } catch (e) {
-    console.error('KCL execution error (UI is still updated):', e)
-  }
+  if (focus) kclManager.source.selectRange(focus)
+  if (executionType === EXECUTION_TYPE_REAL) await kclManager.executeCode()
 }
+
+/** A codemod needs a current document, a parser and the ability to submit a change. */
+export type ModelingEdit = Pick<
+  InteractionInputs,
+  'rustContext' | 'wasmInstancePromise'
+> &
+  Pick<ModelingResults, 'code'> & {
+    source: Pick<
+      ModelingSource,
+      'editorState' | 'selectRange' | 'updateCodeEditor'
+    >
+    executeCode: ExecuteCode
+  }

@@ -1,8 +1,7 @@
 # KCL scenes
 
 This module connects KCL scenes to streamed or local rendering, applies scene
-settings, and manages selection for Modeling views. The legacy file route uses
-the same connection, viewport, and settings helpers through adapters.
+settings, and manages selection for Modeling views.
 
 See [KCL editors](../README.md) for source capture, execution, and view lifetime,
 and [ADR 0001](../../../dev-docs/adr/0001-app-owned-scene-host.md) for the scene-host
@@ -23,15 +22,12 @@ or close a replacement connection on the same manager. `attachVideo` attaches it
 media to a video element and returns a detach callback. Detaching leaves the
 connection open, and an old callback cannot detach a newer attachment.
 
-The caller decides when to reconnect and how to report errors. The legacy route
-supplies these decisions through
-[`useTryConnect`](../../../hooks/network/useTryConnect.tsx); Modeling views use
-[`createKclSession`](../modeling/session.ts).
+[The Modeling session](../modeling/session.ts) decides when to reconnect and
+how to report errors.
 
 [`LocalRendererHost`](../../../clientSideScene/localRenderer/host.ts) supplies the
 local renderer with native export, execution events, artifacts, camera, selection,
-and settings. `legacyLocalRendererHost` supplies these inputs from `KclManager`
-and the file route. The renderer uses the host's model generations to wait until
+and settings. The renderer uses the host's model generations to wait until
 geometry and its artifact graph belong to the same execution.
 
 ## Viewport and presentation preferences
@@ -69,29 +65,14 @@ The two rules select which Modeling views request execution:
 - `execute-streamed`: request execution for streamed scenes. Backface color uses
   this rule because the local renderer applies it directly.
 
-The legacy file route uses `legacyRefresh: 'direct'` for edge highlighting,
-scale-grid visibility and size, and backface color. `KclManager` applies these
-through engine APIs without executing KCL. Default units and contributed inputs
-without this override retain their execution rules in both hosts.
-
 [`createSceneExecutionSettings`](executionSettings.ts) combines the contributed
 values into comparison keys and converts settings to native configuration through
 `jsAppSettings`. Adding or removing contributions changes the keys. Replacing a
 setting with an equivalent value does not. Project overrides keep their normal
 precedence.
 
-`kclExecutionSettingsService` publishes these settings to both KCL consumers. The
-project shell and the legacy file route share the same core contributions.
-
-For that route,
-[`observeLegacySceneExecutionSettings`](legacyExecutionSettings.ts) watches the
-legacy comparison keys, which exclude inputs applied directly. It requests
-execution when a key changes while the scene is active and connected.
-`KclManager.watchSettings` supplies the execution callback and a check that its
-file, project, and connection are still current. Changes while inactive or
-disconnected update the comparison baseline; opening and reconnecting request
-their own initial execution. Rust decides whether to reuse cached geometry and
-reapply graphics settings. The observer does not clear the scene or native cache.
+`kclExecutionSettingsService` publishes these settings to the KCL executor.
+Rust decides whether to reuse cached geometry and reapply graphics settings.
 
 Presentation preferences have separate consumers. Theme and camera preferences
 update the presentation directly. Viewport-style and SSAO changes restart the

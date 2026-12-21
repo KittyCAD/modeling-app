@@ -9,7 +9,10 @@ import {
   getOperationsForModule,
 } from '@src/lang/wasm'
 import type { ArtifactGraph, SourceRange } from '@src/lang/wasm'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import {
   filterOperations,
   groupOperationTypeStreaks,
@@ -23,21 +26,19 @@ import { useMemo, useState } from 'react'
 import { use } from 'react'
 
 type DebugSelectionModel = Pick<
-  KclManager,
-  | 'artifactGraph'
-  | 'artifactIndex'
-  | 'ast'
-  | 'engineCommandManager'
-  | 'errors'
-  | 'execState'
-  | 'highlightRange'
-  | 'isShiftDown'
-  | 'lastSuccessfulOperations'
-  | 'sceneEntitiesManager'
-  | 'selectRange'
-  | 'setHighlightRange'
-  | 'wasmInstancePromise'
->
+  InteractionInputs,
+  'engineCommandManager' | 'wasmInstancePromise'
+> &
+  Pick<SceneInput, 'isShiftDown' | 'sceneEntitiesManager'> &
+  Pick<
+    ModelingResults,
+    | 'artifactGraph'
+    | 'artifactIndex'
+    | 'ast'
+    | 'errors'
+    | 'execState'
+    | 'operationsByModule'
+  > & { source: Pick<ModelingSource, 'highlightRange' | 'selectRange'> }
 type SelectionDeps = { kclManager: DebugSelectionModel }
 
 async function clearSceneSelection(deps: SelectionDeps) {
@@ -128,7 +129,7 @@ async function selectCodeMirrorRange(range: SourceRange, deps: SelectionDeps) {
     ],
     otherSelections: [],
   }
-  deps.kclManager.selectRange(selections)
+  deps.kclManager.source.selectRange(selections)
 }
 
 function codeRangeToIds(
@@ -201,10 +202,10 @@ function idToCodeRange(id: string, deps: SelectionDeps) {
       return codeRefs.map(({ range }) => range)
     }
   } else if (
-    !kclManager.highlightRange ||
-    (kclManager.highlightRange[0] &&
-      kclManager.highlightRange[0][0] !== 0 &&
-      kclManager.highlightRange[0][1] !== 0)
+    !kclManager.source.highlightRange ||
+    (kclManager.source.highlightRange[0] &&
+      kclManager.source.highlightRange[0][0] !== 0 &&
+      kclManager.source.highlightRange[0][1] !== 0)
   ) {
     return [defaultSourceRange()]
   }
@@ -229,7 +230,7 @@ function generateOperationList(deps: SelectionDeps) {
     ? !kclManager.errors.length
       ? kclManager.execState.operations
       : longestErrorOperationList
-    : kclManager.lastSuccessfulOperations
+    : kclManager.operationsByModule
 
   // We filter out operations that are not useful to show in the feature tree
   const operationList = groupOperationTypeStreaks(

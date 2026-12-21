@@ -1,3 +1,4 @@
+import { SelectionReferencesPopover } from '@src/components/SelectionReferencesPopover'
 import { StatusBarTextItem } from '@src/lib/statusBar/StatusBar'
 import { engineExecutionStatusItem } from '@src/lib/engineConnection/executionIndicator/statusItem'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
@@ -59,6 +60,8 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
   const host = viewSceneToolsHost(context)
   const scene = context.session.resource.value
   const active = context.selection
+  const document = context.document?.value
+  const references = document?.references
   const count = active.items.value.length
   const sketch = active.items.value.some((item) => item.kind === 'sketch')
   const ast = scene?.runtime.ast.value
@@ -74,6 +77,23 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
       <SelectionStatusBarItem
         label={label ?? 'No selection'}
         popoverSections={[
+          ...(document &&
+          references &&
+          host.idle &&
+          !scene?.selection.dialogOpen.value
+            ? [
+                {
+                  id: 'references',
+                  component: () => (
+                    <SelectionReferencesPopover
+                      {...references}
+                      wasmPromise={context.wasm}
+                      selectionRanges={document.selectionRanges.value}
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             id: 'clear-selection',
             component: () => (

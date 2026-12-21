@@ -1,5 +1,5 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import {
   addAppearance,
   addClone,
@@ -36,7 +36,7 @@ import type {
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let rustContextInThisFile: RustContext = null!
 
 setupEngineTestWorld(
@@ -267,7 +267,7 @@ extrude001 = extrude([region001, region002], length = 1)`
     async function runAddTranslateTest(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -477,7 +477,7 @@ split001 = split(extrude001, tools = extrude002)`
       code: string,
       nodeToEdit: PathToNode,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -579,7 +579,7 @@ translate(
     async function runAddScaleTest(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -755,7 +755,7 @@ scale(extrude001, factor = 2)`
       code: string,
       nodeToEdit: PathToNode,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -859,7 +859,7 @@ scale(
     async function runAddRotateTest(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -885,7 +885,7 @@ scale(
     async function runAddAxisRotateTest(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -1010,7 +1010,7 @@ extrude001 = extrude(profile001, length = 1)`
       code: string,
       nodeToEdit: PathToNode,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -1114,7 +1114,7 @@ rotate(
     async function runAddCloneTest(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -1153,7 +1153,7 @@ extrude001 = extrude(profile001, length = 1)`
     async function runAddAppearanceTest(
       code: string,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {
@@ -1275,7 +1275,7 @@ appearance(extrude001, color = "#FF0000", backfaceColor = "#00aa11")`)
       code: string,
       nodeToEdit: PathToNode,
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const {

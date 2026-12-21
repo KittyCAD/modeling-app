@@ -80,13 +80,18 @@ export function machinePresentation(
           selection: {
             graphSelections,
             otherSelections: model.isShiftDown
-              ? actor.getSnapshot().context.selectionRanges.otherSelections
+              ? actor.selection.peek().otherSelections
               : [],
           },
         },
       })
     },
-    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
+    ...(isPlaywright()
+      ? {
+          playwrightModel: owner.model,
+          playwrightRefreshSource: owner.refreshSource,
+        }
+      : {}),
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>
@@ -106,9 +111,7 @@ export function machinePresentation(
         <BodiesContents
           host={{
             kclManager: owner.model,
-            actor: owner.actor,
-            context: owner.modelingSnapshot.value.context,
-            send: owner.scene.sceneInfra.modelingSend,
+            actions: owner.tree,
             readOnly: context.editor.readOnly.value,
           }}
         />
@@ -134,16 +137,16 @@ export function machinePresentation(
           <DebugContents
             model={owner.model}
             commands={owner.commands}
-            state={owner.modelingSnapshot.value}
-            send={scene.sceneInfra.modelingSend}
+            selection={
+              owner.actor.selection.value.graphSelections[0]?.codeRef?.range
+            }
+            send={owner.send}
             ready={ready}
           />
         </Suspense>
       )
     },
-    pickingEnabled: computed(
-      () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
-    ),
+    pickingEnabled: computed(() => !owner.actor.sketching.value),
     modelExportActions: owner.modelExportActions,
     offerCommandsInPalette: owner.commandSource.offerInPalette,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
@@ -164,13 +167,37 @@ export function machineBehavior(
       return {
         editor: createModelingEditor(owner.model),
         sketchToolbar: owner.sketchToolbar,
-        sketchTool: () =>
-          owner.modelingSnapshot.peek().context.sketchSolveToolName ??
-          undefined,
+        sketchTool: () => owner.actor.activeTool.peek() ?? undefined,
+        output: {
+          get ast() {
+            return owner.model.ast
+          },
+          get currentFileName() {
+            return owner.model.currentFileName
+          },
+          hasErrors: owner.model.hasErrors,
+          isExecutingSignal: owner.model.isExecutingSignal,
+          export: (...args) => owner.model.rustContext.export(...args),
+        },
         signal: owner.signal,
-        selectionRanges: computed(
-          () => owner.modelingSnapshot.value.context.selectionRanges
-        ),
+        references: {
+          lookup: owner.fields,
+          replace: (previous, next) => {
+            if (
+              host.owner.peek() !== owner ||
+              owner.signal.aborted ||
+              !owner.actor.idle.peek() ||
+              owner.actor.selection.peek() !== previous ||
+              owner.activeDialog.peek()
+            )
+              return
+            owner.send({
+              type: 'Set selection',
+              data: { selectionType: 'completeSelection', selection: next },
+            })
+          },
+        },
+        selectionRanges: owner.actor.selection,
       }
     }),
     presentation: computed(() => {

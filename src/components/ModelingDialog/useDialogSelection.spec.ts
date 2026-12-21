@@ -1,3 +1,4 @@
+import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { act, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
@@ -65,7 +66,6 @@ it('updates only the chosen field and synchronizes the scene only for the active
           setValues((previous) => ({ ...previous, [name]: value })),
         selectionRanges: scene,
         kclManager: world.kclManager,
-        wasmPromise: world.kclManager.wasmInstancePromise,
         modelingSend: (event) => {
           send(event)
           if (
@@ -95,4 +95,37 @@ it('updates only the chosen field and synchronizes the scene only for the active
   expect(result.current.scene).toEqual(faces('other'))
   act(() => result.current.select('first', arg))
   expect(result.current.scene).toEqual(faces())
+})
+
+it('switches the active filter immediately and restores default picking when the dialog closes', () => {
+  const arg: SelectionArgument = {
+    inputType: 'selection',
+    required: false,
+    selectionTypes: ['wall'],
+    multiple: true,
+    selectionFilter: ['face'],
+  }
+  const edges: SelectionArgument = { ...arg, selectionFilter: ['edge'] }
+  const { result, unmount } = renderHook(() =>
+    useDialogSelection({
+      context: world.commandBarActor.getSnapshot().context,
+      fields: [
+        { name: 'face', arg, required: false },
+        { name: 'edge', arg: edges, required: false },
+      ],
+      values: {},
+      save: vi.fn(),
+      selectionRanges: faces(),
+      kclManager: world.kclManager,
+      modelingSend: vi.fn(),
+    })
+  )
+  act(() => result.current.select('face', arg))
+  expect(world.kclManager.selectionFilter.peek()).toEqual(['face'])
+  act(() => result.current.select('edge', edges))
+  expect(world.kclManager.selectionFilter.peek()).toEqual(['edge'])
+  unmount()
+  expect(world.kclManager.selectionFilter.peek()).toEqual(
+    defaultSelectionFilter
+  )
 })

@@ -8,7 +8,7 @@ vi.mock('@src/lib/boot', () => ({
   AppContext: { Provider: () => null },
   app: {
     auth: { isLoggedIn: false },
-    singletons: { kclManager: { wasmInstancePromise: new Promise(() => {}) } },
+    wasmPromise: new Promise(() => {}),
   },
 }))
 vi.mock('@src/lib/commandBarConfigs/applicationCommandConfig', () => ({

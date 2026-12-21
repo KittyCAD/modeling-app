@@ -1,6 +1,6 @@
 import type { IElectronAPI } from '@root/interface'
 import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -19,7 +19,7 @@ export type ExportCurrentPartToSlicerOptions = {
 
 type ExportCurrentPartToSlicerRuntime = {
   electron?: IElectronAPI
-  kclManager?: KclManager
+  output?: ModelingDocument['output']
   fileOperations?: FileOperationsRegistryService
 }
 
@@ -64,7 +64,7 @@ export async function exportCurrentPartToSlicer(
   runtime: ExportCurrentPartToSlicerRuntime = {}
 ) {
   const electron = runtime.electron ?? window.electron
-  const kclManager = runtime.kclManager
+  const output = runtime.output
   const fileOperations = runtime.fileOperations
 
   if (!electron) {
@@ -72,7 +72,7 @@ export async function exportCurrentPartToSlicer(
     return
   }
 
-  if (!kclManager) {
+  if (!output) {
     toast.error('The app is not ready to export yet.')
     return
   }
@@ -82,9 +82,9 @@ export async function exportCurrentPartToSlicer(
     return
   }
 
-  if (kclManager.hasErrors() || kclManager.ast.body.length === 0) {
+  if (output.hasErrors() || output.ast.body.length === 0) {
     toast.error(
-      kclManager.hasErrors()
+      output.hasErrors()
         ? 'Unable to export due to KCL errors.'
         : 'Unable to export an empty scene.'
     )
@@ -95,7 +95,7 @@ export async function exportCurrentPartToSlicer(
     `Exporting ${outputFileExtension.toUpperCase()} for ${slicerName}...`
   )
   try {
-    const files = await kclManager.rustContext.export(
+    const files = await output.export(
       outputFormat,
       {
         settings: { modeling: { base_unit: 'mm' } },
@@ -119,7 +119,7 @@ export async function exportCurrentPartToSlicer(
     )
     const exportPath = electron.path.join(
       exportDir,
-      getExportFileName(kclManager.currentFileName, outputFileExtension)
+      getExportFileName(output.currentFileName, outputFileExtension)
     )
 
     await ensureDirectory(fileOperations, exportDir)

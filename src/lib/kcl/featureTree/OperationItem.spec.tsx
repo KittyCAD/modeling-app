@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ layout: { signal: { value: null } } }),
-  useSingletons: vi.fn(),
 }))
 
 import { OperationItem } from '@src/lib/kcl/featureTree/FeatureTreePane'
@@ -50,12 +49,18 @@ describe('imported feature tree menus', () => {
           rowHost={{ fileOperations: testFileOperations, revealSource }}
           code=""
           isModuleOwned
-          sketchNoFace={false}
           systemDeps={systemDeps}
           engineCommandManager={
             {} as OperationItemProps['engineCommandManager']
           }
-          modelingActor={{} as OperationItemProps['modelingActor']}
+          actions={{
+            pickingPlane: signal(false),
+            pickPlane: vi.fn(),
+            startSketch: vi.fn(),
+            editSketch: vi.fn(),
+            hide: vi.fn(),
+            deleteOperation: vi.fn(),
+          }}
           onSelect={vi.fn()}
           visibilityOperations={[]}
           editorSelection={EditorSelection.single(0)}

@@ -1,5 +1,10 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  drafting,
+  type SketchSession,
+} from '@src/lib/kcl/sketch/interaction'
 import { isDimensionConstraintType } from '@src/machines/sketchSolve/tools/constraintToolModel'
 import type { SketchTool, SketchSelection } from '@src/lib/kcl/sketch/workflow'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
@@ -43,7 +48,18 @@ import {
   type SketchSolveSelectionId,
 } from '@src/machines/sketchSolve/sketchSolveSelection'
 
-type DimensionToolContext = SketchSession &
+type DimensionToolContext = Pick<
+  SketchSession,
+  | 'draft'
+  | 'clearDraft'
+  | 'publish'
+  | 'report'
+  | 'fileSettings'
+  | 'signal'
+  | 'sketchId'
+  | 'rustContext'
+  | 'sceneInfra'
+> &
   SketchSelection & { runtime: DraftRuntime }
 export type LineSelection = {
   type: 'line'
@@ -1068,7 +1084,11 @@ export const dimension: SketchTool = {
   },
   run: Effect.scoped(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities(
+        ...drafting,
+        'selection',
+        'sceneInfra'
+      )
       if (!session.selection) {
         session.report(new Error('Dimension needs a sketch selection'))
         return

@@ -1,3 +1,4 @@
+import type { ModelingCommands } from '@src/lib/kcl/modeling/controller'
 import { modelExportActionMetadata } from '@src/lib/kcl/modeling/modelExportActions'
 import type {
   AxisDirectionPair,
@@ -63,9 +64,8 @@ import { baseUnitLabels, baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { STEP_SCHEMA_LABELS, StepSchema } from '@src/lib/stepSchema'
 import { hasProperty } from '@src/lib/utils'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
+import type { ModelingDialogContext } from '@src/lib/kcl/modeling/controller'
 
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
@@ -202,7 +202,7 @@ const validateSolidEdgeSelectionArg =
   }: {
     data: unknown
     context: CommandBarContext
-    machineContext?: ModelingMachineContext
+    machineContext?: ModelingDialogContext
   }): Promise<boolean | string> => {
     // Editing preserves the original selection expression; recovered selections
     // are display-only and must not prevent parameter edits on legacy calls.
@@ -214,7 +214,7 @@ const validateSolidEdgeSelectionArg =
     if (!isSelections(selections) || !machineContext) return false
     const error = validateSolidEdgeSelections(
       selections,
-      machineContext.kclManager.artifactGraph
+      machineContext.results.artifactGraph
     )
     return error ? error.message : true
   }
@@ -321,10 +321,10 @@ const summarizeDatumKclValue = (value: unknown) =>
 
 export const getDefaultGdtTolerance = (
   _commandBarContext: unknown,
-  modelingContext?: ModelingMachineContext
+  modelingContext?: ModelingDialogContext
 ) => {
   const defaultLengthUnit =
-    modelingContext?.kclManager.fileSettings.defaultLengthUnit ||
+    modelingContext?.results.fileSettings.defaultLengthUnit ||
     DEFAULT_DEFAULT_LENGTH_UNIT
   return `${KCL_DEFAULT_TOLERANCE}${defaultLengthUnit}`
 }
@@ -337,7 +337,7 @@ const gdtToleranceProps = {
   defaultValue: getDefaultGdtTolerance,
   valueSummary: summarizeGdtToleranceKclValue,
   required: true,
-} satisfies CommandArgumentConfig<KclCommandValue, ModelingMachineContext>
+} satisfies CommandArgumentConfig<KclCommandValue, ModelingDialogContext>
 
 const datumsProps = {
   inputType: 'kcl',
@@ -350,7 +350,7 @@ const datumsProps = {
   valueSummary: summarizeDatumKclValue,
   required: false,
   description: 'Comma separated list of 1-3 characters',
-} satisfies CommandArgumentConfig<KclCommandValue, ModelingMachineContext>
+} satisfies CommandArgumentConfig<KclCommandValue, ModelingDialogContext>
 
 const gdtFrameDisplayArgOverrides = {
   framePosition: {
@@ -377,7 +377,7 @@ const gdtFrameArgOverrides = {
 } as const
 
 export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
-  typeof modelingMachine,
+  ModelingCommands,
   ModelingCommandSchema
 > = {
   'Enter sketch': {
@@ -534,7 +534,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         defaultValue: (commandContext) => {
           const machineContext =
             commandContext.selectedCommand?.machineActor?.getSnapshot()
-              .context as ModelingMachineContext | undefined
+              .context as ModelingDialogContext | undefined
           return (
             machineContext?.store.defaultUnit?.current ??
             DEFAULT_DEFAULT_LENGTH_UNIT
@@ -1664,13 +1664,13 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           hidden: isEditingNodeSelection,
           defaultValue: (
             _: unknown,
-            modelingContext?: ModelingMachineContext
+            modelingContext?: ModelingDialogContext
           ) => {
             if (!modelingContext) {
               return KCL_DEFAULT_CONSTANT_PREFIXES.CLONE
             }
             return findUniqueName(
-              modelingContext.kclManager.ast,
+              modelingContext.results.ast,
               KCL_DEFAULT_CONSTANT_PREFIXES.CLONE
             )
           },
@@ -1680,8 +1680,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             }
             // Be conservative and error out if there is an item or module with the same name.
             const variableExists =
-              modelingContext.kclManager.variables[data] ||
-              modelingContext.kclManager.variables['__mod_' + data]
+              modelingContext.results.variables[data] ||
+              modelingContext.results.variables['__mod_' + data]
             if (variableExists) {
               return 'This variable name is already in use.'
             }
@@ -1922,7 +1922,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
               }),
             defaultValue: (_, modelingContext) =>
               modelingContext
-                ? getNextAvailableDatumName(modelingContext.kclManager.ast)
+                ? getNextAvailableDatumName(modelingContext.results.ast)
                 : 'A',
           },
           ...gdtFrameDisplayArgOverrides,

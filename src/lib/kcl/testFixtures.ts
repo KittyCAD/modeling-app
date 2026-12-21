@@ -64,6 +64,9 @@ export function createTestKclRuntime() {
     borrowModel: vi.fn<KclRuntime['borrowModel']>(
       () => new Error('No native model in this fixture')
     ),
+    executedSource: signal(''),
+    version: signal(null),
+    parseDiagnostics: signal([]),
     ast: signal<KclRuntime['ast']['value']>(null),
     fileSettings: signal<KclRuntime['fileSettings']['value']>({}),
     executionRevision: signal(0),

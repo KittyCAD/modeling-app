@@ -1,3 +1,5 @@
+import type { DeletionModel } from '@src/lang/modifyAst/deleteSelection'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type {
   EntityReference as SdkEntityReference,
@@ -6,8 +8,13 @@ import type {
   RegionGetResolvableIntersectionInfo,
 } from '@kittycad/lib'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
+import type { SketchModel } from '@src/lib/kcl/modeling/sketchLifecycle'
+import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
+import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
 import type { Artifact, ArtifactId, CodeRef } from '@src/lang/std/artifactGraph'
 import type { PathToNode } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -17,8 +24,6 @@ import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
 export type Axis = 'y-axis' | 'x-axis' | 'z-axis'
@@ -129,41 +134,6 @@ export type SetSelections =
       selection: Selections
     }
 
-export type MouseState =
-  | {
-      type: 'idle'
-    }
-  | {
-      type: 'isHovering'
-      on: any
-    }
-  | {
-      type: 'isDragging'
-      on: any
-    }
-  | {
-      type: 'timeoutEnd'
-      pathToNodeString: string
-    }
-
-export interface SketchDetails {
-  // there is no artifactGraph in sketch mode, so this is only used as vital information when entering sketch mode
-  // or on full/nonMock execution in sketch mode (manual code edit) as the entry point, as it will be accurate in these situations
-  sketchEntryNodePath: PathToNode
-  sketchNodePaths: PathToNode[]
-  planeNodePath: PathToNode
-  zAxis: [number, number, number]
-  yAxis: [number, number, number]
-  origin: [number, number, number]
-  // face id or plane id, both are strings
-  animateTargetId?: string
-  animateTargetIsFace?: boolean
-  // this is the expression that was added when as sketch tool was used but not completed
-  // i.e first click for the center of the circle, but not the second click for the radius
-  // we added a circle to editor, but they bailed out early so we should remove it, set to -1 to ignore
-  expressionIndexToDelete?: number
-}
-
 export interface EdgeCutInfo {
   type: 'edgeCut'
   tagName: string
@@ -218,52 +188,66 @@ export interface Store {
   defaultUnit?: Setting<BaseUnit>
 }
 
-export type MoveDesc = { line: number; snippet: string }
-
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
   sketchTools?: SketchCatalog
   /** The machine can outlive the scene while it finishes native sketch cleanup. */
   isSceneCurrent?: () => boolean
-  kclManager: KclManager
+  rebuildAfterSketch?: () => Promise<void>
+  geometry: CodemodInteraction & DeletionModel & Pick<SceneInput, 'isShiftDown'>
+  sketchModel: SketchModel
+  fields: SelectionFieldScene &
+    ControllerTarget &
+    Pick<SceneInput, 'sceneInfra'> &
+    Pick<
+      InteractionInputs,
+      'commandBar' | 'rustContext' | 'wasmInstancePromise'
+    > &
+    Pick<
+      ModelingResults,
+      | 'code'
+      | 'operationsByModule'
+      | 'artifactGraph'
+      | 'codeSignal'
+      | 'astSignal'
+      | 'variablesSignal'
+    >
+  results: Pick<
+    ModelingResults,
+    | 'path'
+    | 'currentFileName'
+    | 'hasErrors'
+    | 'ast'
+    | 'artifactGraph'
+    | 'fileSettings'
+    | 'variables'
+    | 'kclProgramVersionSignal'
+    | 'hasEditsSinceLastExecutionSignal'
+    | 'isExecutingSignal'
+  >
+  selectionEditor: ControllerTarget &
+    Pick<SceneInput, 'isShiftDown'> &
+    Pick<ModelingResults, 'artifactGraph' | 'code' | 'ast' | 'astSignal'> & {
+      source: Pick<
+        ModelingSource,
+        | 'dispatch'
+        | 'editorView'
+        | 'revealCodeSelection'
+        | 'createEditorSelection'
+        | 'highlightRange'
+        | 'setHighlightRange'
+      >
+    }
   engineCommandManager: ConnectionManager
   rustContext: RustContext
   machineManager: MachineManager
   wasmInstance: ModuleType
-  commandBarActor: CommandBarActorType
+  isCommandOpen?: () => boolean
   fileName?: string
   projectRef?: { current: LegacyProjectMetadata | undefined }
   canExportSolidWorks?: () => boolean
   store?: Store
 }
-export type ModelingMachineInternalContext = {
-  // This is duplicated state from sketch-solve for now,
-  // long term plan is to have sketchSolve machine a sibling of modelingMachine
-  showNonVisualConstraints: boolean
-  toastId: string | null
-  selection: string[]
-  selectionRanges: Selections
-  sketchDetails: SketchDetails | null
-  // Data returned by 'animate-to-sketch-solve' to initialize sketch solve
-  sketchPlaneId: string
-  sketchEnginePathId: string
-  moveDescs: MoveDesc[]
-  mouseState: MouseState
-  store: Store
-  defaultPlaneVisibility: PlaneVisibilityMap
-  savedDefaultPlaneVisibility: PlaneVisibilityMap
-  planesInitialized: boolean
-  // sketch solve context
-  sketchSolveInit?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
-  sketchSolveId?: number
-  initialSceneGraphDelta: SceneGraphDelta
-  // TODO are these both used?
-  sketchSolveTool: EquipTool | null
-  sketchSolveToolName: EquipTool | null
-}
-export type ModelingMachineContext = ModelingMachineInput &
-  ModelingMachineInternalContext
-
 export type PlaneVisibilityMap = {
   xy: boolean
   xz: boolean

@@ -4,7 +4,6 @@ import {
   RICH_TOOLTIP_SURFACE_CLASS_NAME,
   TooltipSurface,
 } from '@src/components/Tooltip'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useRichTooltipContent } from '@src/hooks/useRichTooltipContent'
 import {
   type ConstraintBadgeTooltipBounds,
@@ -16,8 +15,8 @@ import {
   type InvisibleConstraint,
   isInvisibleConstraintObject,
 } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
-import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import { useSelector } from '@xstate/react'
+import type { SketchSnapshot } from '@src/lib/kcl/sketch/controller'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   type RefObject,
   useEffect,
@@ -25,7 +24,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { SnapshotFrom } from 'xstate'
 
 type PointerState = {
   point: ConstraintBadgeTooltipPoint
@@ -38,16 +36,14 @@ type HoveredInvisibleConstraint = {
 }
 
 export function ConstraintBadgeTooltipOverlay({
+  snapshot,
   containerRef,
 }: {
+  snapshot?: { readonly value: SketchSnapshot }
   containerRef: RefObject<HTMLDivElement | null>
 }) {
-  const { state } = useModelingContext()
-  const hoveredConstraint = useSelector(
-    state.children.sketchSolveMachine,
-    selectHoveredInvisibleConstraint,
-    areHoveredConstraintsEqual
-  )
+  useSignals()
+  const hoveredConstraint = selectHoveredInvisibleConstraint(snapshot?.value)
   const constraintType = hoveredConstraint?.type ?? null
   const hoveredConstraintKey = hoveredConstraint
     ? `${hoveredConstraint.id}:${hoveredConstraint.type}`
@@ -259,9 +255,9 @@ function getElementBounds(element: HTMLElement): ConstraintBadgeTooltipBounds {
 }
 
 function selectHoveredInvisibleConstraint(
-  snapshot: unknown
+  snapshot: SketchSnapshot | undefined
 ): HoveredInvisibleConstraint | null {
-  if (!isSketchSolveSnapshot(snapshot)) {
+  if (!snapshot) {
     return null
   }
 
@@ -281,25 +277,4 @@ function selectHoveredInvisibleConstraint(
     id: hoveredId,
     type: hoveredObject.kind.constraint.type,
   }
-}
-
-function areHoveredConstraintsEqual(
-  previous: HoveredInvisibleConstraint | null,
-  next: HoveredInvisibleConstraint | null
-) {
-  return previous?.id === next?.id && previous?.type === next?.type
-}
-
-function isSketchSolveSnapshot(
-  snapshot: unknown
-): snapshot is SnapshotFrom<typeof sketchSolveMachine> {
-  return !!(
-    snapshot &&
-    typeof snapshot === 'object' &&
-    'context' in snapshot &&
-    snapshot.context &&
-    typeof snapshot.context === 'object' &&
-    'hoveredId' in snapshot.context &&
-    'sketchId' in snapshot.context
-  )
 }

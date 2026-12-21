@@ -1,22 +1,25 @@
-import { useApp, useSingletons } from '@src/lib/boot'
+import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { GizmoView } from '@src/components/gizmo/GizmoView'
-import { useViewControlMenuItems } from '@src/components/ViewControlMenu'
+import type { useViewControlMenuItems } from '@src/components/ViewControlMenu'
 import { useResolvedTheme } from '@src/hooks/useResolvedTheme'
 
-export default function Gizmo() {
-  const { settings } = useApp()
-  const { kclManager } = useSingletons()
-  const menuItems = useViewControlMenuItems()
-  const settingsValues = settings.useSettings()
-  const gizmoType = settingsValues.modeling.gizmoType.current
+export default function Gizmo({
+  gizmoType,
+  sceneInfra,
+  menuItems,
+}: {
+  gizmoType: 'axis' | 'cube'
+  sceneInfra: Pick<SceneInfra, 'camControls' | 'scene'>
+  menuItems: ReturnType<typeof useViewControlMenuItems>['menuItems']
+}) {
   // Disposing a gizmo loses its WebGL context; a new scene needs a new canvas.
-  const sceneKey = kclManager.sceneInfra.scene.uuid
+  const sceneKey = sceneInfra.scene.uuid
 
   const theme = useResolvedTheme()
   return (
     <GizmoView
       key={sceneKey}
-      sceneInfra={kclManager.sceneInfra}
+      sceneInfra={sceneInfra}
       gizmoType={gizmoType}
       theme={theme}
       menuItems={menuItems}

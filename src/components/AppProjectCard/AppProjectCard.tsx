@@ -582,7 +582,7 @@ function AppProjectCard({
           <HomeProjectConversations
             project={project}
             service={homeConversations}
-            getEditor={() => app.singletons.kclManager}
+            wasm={app.wasmPromise}
             onOpen={(conversationId) => openProject({ conversationId })}
             onStart={
               quickPrompt && project.readWriteAccess && libraryTarget

@@ -1,3 +1,4 @@
+import { commandModel } from '@src/components/CommandBar/commandModel'
 import decamelize from 'decamelize'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -28,11 +29,12 @@ function CommandBarHeaderFooter({
   clear?: () => void
   submitDisabled?: boolean
 }) {
-  const { commands, project } = useApp()
+  const { commands } = useApp()
   const commandBarState = commands.useState()
   const {
     context: { selectedCommand, currentArgument, argumentsToSubmit },
   } = commandBarState
+  const model = commandModel(selectedCommand)
   const nonHiddenArgs = useMemo<
     Record<string, CommandArgument<unknown>> | undefined
   >(() => {
@@ -242,12 +244,11 @@ function CommandBarHeaderFooter({
                     <span className="sr-only">:&nbsp;</span>
                     <span data-testid="header-arg-value">
                       {argValue !== undefined ? (
-                        project?.executingEditor.value &&
-                        arg.inputType === 'selection' ? (
+                        model && arg.inputType === 'selection' ? (
                           getSelectionTypeDisplayText(
-                            project.executingEditor.value.astSignal.value,
+                            model.ast,
                             argValue as Selections,
-                            project.executingEditor.value.artifactGraph
+                            model.artifactGraph
                           )
                         ) : arg.inputType === 'kcl' &&
                           (argValue as KclCommandValue).valueCalculated ? (

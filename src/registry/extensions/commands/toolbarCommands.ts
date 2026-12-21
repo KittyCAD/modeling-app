@@ -1,7 +1,11 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import {
   getCursorSketchPathId,
   getSelectedSketchTarget,
@@ -10,10 +14,6 @@ import {
 import type { Command } from '@src/lib/commandTypes'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { selectSketchPlane } from '@src/lib/selectSketchPlane'
-import type {
-  ModelingMachineEvent,
-  modelingMachine,
-} from '@src/machines/modelingMachine'
 import {
   type EquipTool,
   isSketchBlockSelected,
@@ -24,13 +24,10 @@ import {
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
-import type { SnapshotFrom } from 'xstate'
 
 const TOOLBAR_COMMAND_GROUP_ID = 'toolbar'
 
 export { TOOLBAR_COMMAND_IDS }
-
-type ModelingState = SnapshotFrom<typeof modelingMachine>
 
 type ToolbarCommandConfig = {
   id: string
@@ -85,7 +82,7 @@ const createToolbarCommand = ({
 
 /** Shared command definitions use the current project editor at submission time. */
 export function createToolbarCommands(
-  getExecutingEditor: () => KclManager | undefined,
+  getExecutingEditor: () => ToolbarTarget | undefined,
   getUserFeatures: () => UserFeaturesService | undefined = () => undefined,
   sketchTools: readonly SketchTool[] = builtInSketchTools
 ): readonly Command[] {
@@ -95,18 +92,14 @@ export function createToolbarCommands(
     )
   }
 
-  function getModelingState(): ModelingState | undefined {
-    return getExecutingEditor()?.modelingState ?? undefined
-  }
-
   function sendModelingEvent(event: ModelingMachineEvent): true | Error {
     const kclManager = getExecutingEditor()
 
-    if (!kclManager?.modelingState) {
+    if (!kclManager?.controller) {
       return new Error('No active modeling context')
     }
 
-    kclManager.sendModelingEvent(event)
+    kclManager.controller.send(event)
     return true
   }
 
@@ -135,13 +128,13 @@ export function createToolbarCommands(
   }
 
   function toggleSketchSolveTool(tool: EquipTool) {
-    const state = getModelingState()
-    if (!state?.matches('sketchSolveMode')) {
+    const state = getExecutingEditor()?.controller
+    if (!state?.sketching.value) {
       return
     }
 
     return sendModelingEvent(
-      state.context.sketchSolveToolName === tool
+      state.activeTool.value === tool
         ? { type: 'unequip tool' }
         : { type: 'equip tool', data: { tool } }
     )
@@ -166,29 +159,27 @@ export function createToolbarCommands(
 
   async function enterSketch() {
     const kclManager = getExecutingEditor()
-    if (!kclManager?.modelingState) {
+    if (!kclManager?.controller) {
       return new Error('No active modeling context')
     }
 
     const path = kclManager.path
     const wasmInstance = await kclManager.wasmInstancePromise
     if (getExecutingEditor() !== kclManager || kclManager.path !== path) return
-    const state = kclManager.modelingState
+    const state = kclManager.controller
     if (!state) return new Error('No active modeling context')
     const isSketchBlock = isSketchBlockSelected(
-      state.context.selectionRanges,
-      state.context.kclManager.artifactGraph
+      state.selection.value,
+      kclManager.artifactGraph
     )
-    const selectedSketchTarget = getSelectedSketchTarget(
-      state.context.selectionRanges
-    )
+    const selectedSketchTarget = getSelectedSketchTarget(state.selection.value)
 
     // Legacy KCL 1.0 sketch editing is no longer supported.
     if (
       isLegacySketchEditRequest(
-        kclManager.editorView.hasFocus,
+        kclManager.source.editorView?.hasFocus ?? false,
         getCursorSketchPathId(
-          state.context.selectionRanges,
+          state.selection.value,
           kclManager.ast,
           kclManager.artifactGraph,
           wasmInstance
@@ -276,3 +267,9 @@ export function createToolbarCommands(
     }),
   ]
 }
+
+export type ToolbarTarget = Pick<InteractionInputs, 'wasmInstancePromise'> &
+  ControllerTarget &
+  Pick<ModelingResults, 'path' | 'ast' | 'artifactGraph'> & {
+    source: Pick<ModelingSource, 'editorView'>
+  }

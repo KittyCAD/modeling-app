@@ -1,3 +1,4 @@
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { provide, Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -108,8 +109,13 @@ async function exerciseEdit(
 
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
-  if (cloud) kclManager.adoptStorageSnapshot(path, initialCode)
-  else kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
+  kclManager.source.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
+  const editor = Object.assign(createModelingEditor(kclManager), {
+    wasmInstancePromise: kclManager.wasmInstancePromise,
+    hasUnsavedLocalChanges: () => false,
+    writingPromise: signal(null),
+    getPendingFileCode: () => undefined,
+  })
   const scheduler = createFileOperationsScheduler(fs)
   const operations = scheduler.operations
   const projects = createProjectSessionService(operations)
@@ -128,7 +134,13 @@ async function exerciseEdit(
   const document = requireSuccess(
     editors.openEditor(mainFile.path, initialCode)
   )
-  const model = signal(background || bound ? kclManager : undefined)
+  document.subscribe((update) => {
+    if (update.docChanged)
+      kclManager.source.updateCodeEditor(update.state.doc.toString(), {
+        shouldWriteToDisk: false,
+      })
+  })
+  const model = signal(background || bound ? editor : undefined)
   const refreshProject = vi.fn(async () => {
     if (scenario === 'closing') {
       model.value = undefined
@@ -137,24 +149,16 @@ async function exerciseEdit(
   })
   const savedRevision = () => (cloud ? '3' : undefined)
   const refresh = vi.fn()
-  const openProject: Pick<
-    ZDSProject,
-    | 'path'
-    | 'files'
-    | 'editors'
-    | 'projectIORefSignal'
-    | 'executingEditor'
-    | 'executingFileEntry'
-  > = {
+  const openProject = {
     path,
     files: [kclManager],
-    editors: new Map([[signal(mainFile.path), kclManager]]),
+    editors: new Map([[signal(mainFile.path), editor]]),
     projectIORefSignal: signal(project),
-    executingEditor: signal(kclManager),
+    executingEditor: signal(editor),
     executingFileEntry: signal(mainFile),
   }
   const activeProject = signal<ZDSProject | undefined>(
-    openProject as ZDSProject
+    openProject as unknown as ZDSProject
   )
   const typed = 'cubeCount = 7\n'
   const projectOperations = createProjectOperations({
@@ -166,7 +170,9 @@ async function exerciseEdit(
           changes: { from: 0, to: document.state.doc.length, insert: typed },
         })
         if (bound) {
-          kclManager.updateCodeEditor(typed, { shouldWriteToDisk: false })
+          kclManager.source.updateCodeEditor(typed, {
+            shouldWriteToDisk: false,
+          })
         }
       }
       return write(operations)
@@ -211,7 +217,7 @@ async function exerciseEdit(
         }
       : {
           projectOperations,
-          kclManager,
+          kclManager: editor,
           project: activeProject,
           session: {
             refreshProject: vi.fn(),
@@ -260,7 +266,7 @@ async function exerciseEdit(
     if (scoped && !cloud)
       controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
-    if (scenario === 'opening') model.value = kclManager
+    if (scenario === 'opening') model.value = editor
     const receiveEdit = (before: string, after: string) =>
       socket.receive({
         tool_output: {
@@ -375,6 +381,16 @@ async function exerciseEdit(
       { text: 'Make 20 cubes', mainFile: initialCode },
       { text: 'Add one more cube', mainFile: expected },
     ])
+    if (
+      scenario === 'closing' ||
+      scenario === 'source' ||
+      scenario === 'non-entry'
+    ) {
+      expect(document.undo()).toBe(true)
+      expect(document.contents.peek()).toBe(initialCode)
+      expect(document.redo()).toBe(true)
+      expect(document.contents.peek()).toBe(savedCode)
+    }
   } finally {
     await controller.dispose()
     vi.unstubAllGlobals()

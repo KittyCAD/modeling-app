@@ -1,8 +1,7 @@
 import { Combobox } from '@headlessui/react'
-import { useSelector } from '@xstate/react'
+import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
 import Fuse from 'fuse.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AnyStateMachine, StateFrom } from 'xstate'
 
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
@@ -10,9 +9,6 @@ import type {
   CommandArgument,
   CommandArgumentOption,
 } from '@src/lib/commandTypes'
-
-const contextSelector = (snapshot: StateFrom<AnyStateMachine> | undefined) =>
-  snapshot?.context
 
 function CommandArgOptionInput({
   arg,
@@ -27,7 +23,7 @@ function CommandArgOptionInput({
   onSubmit: (data: unknown) => void
   placeholder?: string
 }) {
-  const actorContext = useSelector(arg.machineActor, contextSelector)
+  const actorContext = useCommandSnapshot(arg.machineActor)?.context
   const { commands } = useApp()
   const commandBarState = commands.useState()
   const resolvedOptions = useMemo(

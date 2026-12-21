@@ -17,7 +17,7 @@ import {
   provide,
 } from 'plankton'
 import { signal } from '@preact/signals-core'
-import type { KclManager } from '@src/lang/KclManager'
+
 import { getProjectInfo } from '@src/lib/desktop'
 import type { Project } from '@src/lib/project'
 import type { ZDSProject } from '@src/lib/projectSession'
@@ -70,7 +70,7 @@ function createProject(path = '/project/parts/main.kcl') {
     flushWriteToFile: flush,
     resetForFileSwitch,
     dispatchEvent,
-  } as unknown as KclManager
+  }
   const project = {
     path: '/project',
     editors: new Map([[0, editor]]),
@@ -621,30 +621,6 @@ function storageForTest(): ProjectStorage {
     writeThumbnail: vi.fn(async () => {}),
   }
 }
-it('releases captured watchers when a watch is replaced, removed, or the session is disposed', async () => {
-  const storage = storageForTest()
-  const first = vi.fn()
-  const second = vi.fn()
-  const third = vi.fn()
-  // The project watcher also watches through storage; only editor watches
-  // get the disposers under test.
-  const editorDisposers = [first, second, third]
-  vi.mocked(storage.watch).mockImplementation((_path, key) =>
-    key === 'editor' ? (editorDisposers.shift() ?? vi.fn()) : vi.fn()
-  )
-  const s = await setup(undefined, storage)
-  const io = s.session.textFileIO
-  io.watch('/project/main.kcl', 'editor', vi.fn())
-  io.watch('/project/main.kcl', 'editor', vi.fn())
-  expect(first).toHaveBeenCalledOnce()
-  expect(second).not.toHaveBeenCalled()
-  io.unwatch('/project/main.kcl', 'editor')
-  expect(second).toHaveBeenCalledOnce()
-  io.watch('/project/other.kcl', 'editor', vi.fn())
-  await s.registry.dispose()
-  registries.splice(registries.indexOf(s.registry), 1)
-  expect(third).toHaveBeenCalledOnce()
-})
 it('uses the provider entrypoint policy when refreshing a project', async () => {
   const s = await setup(undefined, storageForTest())
   vi.mocked(getProjectInfo).mockResolvedValueOnce(metadata('Snapshot'))

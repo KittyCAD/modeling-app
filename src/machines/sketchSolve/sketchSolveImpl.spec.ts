@@ -1,9 +1,9 @@
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
-import { createKclManagerTestHarness } from '@src/lang/testHelpers/kclManagerTestHarness'
+import { createModelingTestHarness } from '@src/lang/testHelpers/modelingTestHarness'
 import { topLevelRange } from '@src/lang/util'
-import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import { startSketchSession } from '@src/lib/kcl/sketch/session'
 import {
   buildSegmentCtorFromObject,
   isSketchBlockSelected,
@@ -23,7 +23,6 @@ import {
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import toast from 'react-hot-toast'
 import { describe, expect, test, vi } from 'vitest'
-import { createActor } from 'xstate'
 
 test.each([
   'replaced',
@@ -263,9 +262,9 @@ describe('updateSelectedCodeHighlight', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([firstLine, secondLine]),
         },
-        kclManager: {
+        document: {
           code: 'x'.repeat(200),
-          editorView: { dispatch },
+          source: { dispatch },
         },
       },
     } as unknown as Parameters<typeof updateSelectedCodeHighlight>[0])
@@ -310,9 +309,9 @@ describe('updateSelectedCodeHighlight', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([point, ownerLine]),
         },
-        kclManager: {
+        document: {
           code: 'x'.repeat(200),
-          editorView: { dispatch },
+          source: { dispatch },
         },
       },
     } as unknown as Parameters<typeof updateSelectedCodeHighlight>[0])
@@ -364,8 +363,8 @@ describe('updateHoveredId', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([line]),
         },
-        kclManager: {
-          setHighlightRange,
+        document: {
+          source: { setHighlightRange },
         },
       },
       event: {
@@ -394,8 +393,8 @@ describe('updateHoveredId', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([line]),
         },
-        kclManager: {
-          setHighlightRange,
+        document: {
+          source: { setHighlightRange },
         },
       },
       event: {
@@ -438,8 +437,8 @@ describe('updateHoveredId', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([wall]),
         },
-        kclManager: {
-          setHighlightRange,
+        document: {
+          source: { setHighlightRange },
         },
       },
       event: {
@@ -471,8 +470,8 @@ describe('updateHoveredId', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([point, ownerLine]),
         },
-        kclManager: {
-          setHighlightRange,
+        document: {
+          source: { setHighlightRange },
         },
       },
       event: {
@@ -492,8 +491,8 @@ describe('updateHoveredId', () => {
         sketchExecOutcome: {
           sceneGraphDelta: createSceneGraphDelta([]),
         },
-        kclManager: {
-          setHighlightRange,
+        document: {
+          source: { setHighlightRange },
         },
       },
       event: {
@@ -517,11 +516,10 @@ describe('updateSketchOutcome', () => {
 
     updateSketchOutcome({
       context: {
-        kclManager: {
+        document: {
           code: 'old code',
-          dispatch,
+          source: { dispatch, updateCodeEditor },
           setSketchSolveDiagnostics,
-          updateCodeEditor,
           syncSketchSolveOutcome,
         },
         selectedIds: [],
@@ -547,8 +545,7 @@ describe('updateSketchOutcome', () => {
     )
     expect(syncSketchSolveOutcome).toHaveBeenCalledWith(
       'new code',
-      sceneGraphDelta,
-      { refreshLintDiagnostics: true }
+      sceneGraphDelta
     )
     expect(updateCodeEditor.mock.invocationCallOrder[0]).toBeLessThan(
       syncSketchSolveOutcome.mock.invocationCallOrder[0]
@@ -564,11 +561,10 @@ describe('updateSketchOutcome', () => {
 
     updateSketchOutcome({
       context: {
-        kclManager: {
+        document: {
           code: 'newer editor code',
-          dispatch,
+          source: { dispatch, updateCodeEditor },
           setSketchSolveDiagnostics,
-          updateCodeEditor,
           syncSketchSolveOutcome,
         },
         selectedIds: [],
@@ -590,31 +586,30 @@ describe('updateSketchOutcome', () => {
     expect(updateCodeEditor).not.toHaveBeenCalled()
     expect(syncSketchSolveOutcome).toHaveBeenCalledWith(
       'executed editor snapshot',
-      sceneGraphDelta,
-      { refreshLintDiagnostics: true }
+      sceneGraphDelta
     )
   })
 
   test('commits consecutive outcomes immediately with their matching editor, variables, and history checkpoints', async () => {
     const initialCode = '@settings(kclVersion = 3.0)\nx = 1\n'
-    const { app, kclManager } = createKclManagerTestHarness(initialCode)
+    const { app, kclManager } = createModelingTestHarness(initialCode)
     await kclManager.wasmInstancePromise
-    kclManager.updateCodeEditor(
+    kclManager.source.updateCodeEditor(
       initialCode,
       {
-        shouldClearHistory: true,
         shouldWriteToDisk: false,
         shouldAddToHistory: false,
       },
       { sketchCheckpointId: 1 }
     )
-    const actor = createActor(sketchSolveMachine, {
-      input: {
-        kclManager,
-        sketchId: 0,
-        initialSceneGraphDelta: createSceneGraphDelta([]),
-      },
-    }).start()
+    const actor = startSketchSession({
+      document: kclManager,
+      sceneInfra: kclManager.sceneInfra,
+      sceneEntitiesManager: kclManager.sceneEntitiesManager,
+      rustContext: kclManager.rustContext,
+      sketchId: 0,
+      initialSceneGraphDelta: createSceneGraphDelta([]),
+    })
     try {
       for (const checkpointId of [2, 3]) {
         const code = `@settings(kclVersion = 3.0)\nx = ${checkpointId}\n`
@@ -633,7 +628,7 @@ describe('updateSketchOutcome', () => {
           },
         })
         expect(kclManager.code).toBe(code)
-        expect(kclManager.currentSketchCheckpointId).toBe(checkpointId)
+        expect(kclManager.source.currentSketchCheckpointId).toBe(checkpointId)
         expect(kclManager.variables.x).toEqual({
           type: 'Number',
           value: checkpointId,
@@ -642,11 +637,16 @@ describe('updateSketchOutcome', () => {
         expect(
           actor.getSnapshot().context.sketchExecOutcome?.sceneGraphDelta
         ).toBe(sceneGraphDelta)
-        expect(kclManager.undoDepth.peek()).toBeGreaterThan(0)
       }
       await Promise.resolve()
       expect(kclManager.code).toBe('@settings(kclVersion = 3.0)\nx = 3\n')
-      expect(kclManager.currentSketchCheckpointId).toBe(3)
+      expect(kclManager.source.currentSketchCheckpointId).toBe(3)
+      expect(kclManager.source.undo()).toBe(true)
+      expect(kclManager.source.currentSketchCheckpointId).toBe(2)
+      expect(kclManager.code).toBe('@settings(kclVersion = 3.0)\nx = 2\n')
+      expect(kclManager.source.undo()).toBe(true)
+      expect(kclManager.code).toBe(initialCode)
+      expect(kclManager.source.currentSketchCheckpointId).toBe(1)
     } finally {
       actor.stop()
       await app.dispose()
@@ -662,11 +662,10 @@ describe('updateSketchOutcome', () => {
 
     updateSketchOutcome({
       context: {
-        kclManager: {
+        document: {
           code: 'last good preview',
-          dispatch,
+          source: { dispatch, updateCodeEditor },
           setSketchSolveDiagnostics,
-          updateCodeEditor,
           syncSketchSolveOutcome,
         },
         selectedIds: [],
@@ -697,8 +696,7 @@ describe('updateSketchOutcome', () => {
     )
     expect(syncSketchSolveOutcome).toHaveBeenCalledWith(
       'last good preview',
-      sceneGraphDelta,
-      { refreshLintDiagnostics: true }
+      sceneGraphDelta
     )
   })
 
@@ -720,11 +718,10 @@ describe('updateSketchOutcome', () => {
 
       const result = updateSketchOutcome({
         context: {
-          kclManager: {
+          document: {
             code: 'old code',
-            dispatch,
+            source: { dispatch, updateCodeEditor },
             setSketchSolveDiagnostics,
-            updateCodeEditor,
             syncSketchSolveOutcome,
           },
           selectedIds: [],
@@ -736,7 +733,6 @@ describe('updateSketchOutcome', () => {
             sourceDelta: { text: 'new code' },
             sceneGraphDelta,
             suppressExecOutcomeIssues: true,
-            refreshLintDiagnostics: false,
           },
         },
       } as any)
@@ -755,8 +751,7 @@ describe('updateSketchOutcome', () => {
       )
       expect(syncSketchSolveOutcome).toHaveBeenCalledWith(
         'new code',
-        sceneGraphDelta,
-        { refreshLintDiagnostics: false }
+        sceneGraphDelta
       )
     } finally {
       toastErrorSpy.mockRestore()

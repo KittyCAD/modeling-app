@@ -5,12 +5,12 @@ import type {
   ClientCommandError,
   ClientCommandTransport,
 } from '@src/lib/zookeeper/clientCommands'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
@@ -50,7 +50,7 @@ export interface ZookeeperHomeService {
   runConversationAction(
     project: HomeProjectEntry,
     conversationId: string,
-    getEditor: () => ZookeeperSessionEditor,
+    wasm: Promise<ModuleType>,
     action: ConversationAction
   ): Promise<Error | undefined>
   selectConversation(projectPath: string, conversationId?: string): void

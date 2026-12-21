@@ -10,8 +10,6 @@ import {
 } from '@testing-library/react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-const useModelingContext = vi.hoisted(() => vi.fn())
-vi.mock('@src/hooks/useModelingContext', () => ({ useModelingContext }))
 vi.mock('@kittycad/ui-components', () => ({
   CopyTextButton: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -30,18 +28,18 @@ vi.mock('@kittycad/ui-components', () => ({
   ),
 }))
 
-import {
-  MeasurementStatusBarItem,
-  MeasurementTool,
-} from '@src/registry/extensions/engineScene/MeasurementTool'
-import { measurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
+import { MeasurementToolView as MeasurementTool } from '@src/registry/extensions/engineScene/MeasurementToolView'
 
-import { MeasurementStatusBarItemView } from './MeasurementToolView'
+import {
+  MeasurementStatusBarItemView,
+  MeasurementStatusBarItemView as MeasurementStatusBarItem,
+} from './MeasurementToolView'
 import { PhysicalAnalysisStatusBarItemView } from './physicalAnalysis/PhysicalAnalysisToolView'
 import { createMeasurementToolService } from './measurementToolService'
 import { createPhysicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
 import type { SceneToolsHost } from './sceneToolsHost'
 
+const measurementToolService = createMeasurementToolService()
 function response(type: string, data: unknown) {
   return {
     resp: { type: 'modeling', data: { modeling_response: { type, data } } },
@@ -78,21 +76,21 @@ function setup(count: number, failSecond = false) {
       )
     return Promise.resolve(new Error('Unexpected command'))
   }
-  useModelingContext.mockReturnValue({
-    state: {
-      matches: (value: string) => value === 'idle',
-      context: {
-        engineCommandManager: { sendSceneCommand },
-        kclManager: {
-          artifactGraph: new Map(),
-          fileSettings: { defaultLengthUnit: 'mm' },
-        },
-        selectionRanges: selected,
-        store: {},
-      },
+  const host: SceneToolsHost = {
+    selections: selected,
+    artifactGraph: new Map(),
+    idle: true,
+    executing: false,
+    unit: 'mm',
+    executionKey: 'test',
+    sendModelingCommand: (cmd) => sendSceneCommand({ cmd }),
+    get container() {
+      return document.getElementById('stream')
     },
-  })
-  return commands
+    measurement: measurementToolService,
+    physicalAnalysis: createPhysicalAnalysisService(),
+  }
+  return { commands, host }
 }
 
 beforeEach(() => {
@@ -109,8 +107,8 @@ describe('Face API measurement wiring', () => {
   )(
     'resolves a reference-only edge before measuring its length ($name)',
     async ({ Component }) => {
-      const commands = setup(1)
-      render(<Component />)
+      const { commands, host } = setup(1)
+      render(<Component host={host} />)
       if (Component === MeasurementTool) await screen.findByText('42')
       else await screen.findByRole('button', { name: /Measure:.*42/ })
       expect(commands).toEqual([
@@ -125,8 +123,8 @@ describe('Face API measurement wiring', () => {
   )
 
   it('resolves two edges and measures supported axis distance', async () => {
-    const commands = setup(2)
-    render(<MeasurementTool />)
+    const { commands, host } = setup(2)
+    render(<MeasurementTool host={host} />)
     await screen.findByText('5')
     expect(commands).toEqual([
       { type: 'solid3d_get_edge_uuid', object_id: 'pump-body', edge_index: 10 },
@@ -141,8 +139,8 @@ describe('Face API measurement wiring', () => {
   })
 
   it('shows a resolution failure without measuring the remaining edge', async () => {
-    const commands = setup(2, true)
-    render(<MeasurementTool />)
+    const { commands, host } = setup(2, true)
+    render(<MeasurementTool host={host} />)
     await screen.findByText('Selected edge could not be resolved.')
     await waitFor(() => expect(commands).toHaveLength(2))
     expect(commands.every((cmd) => cmd.type === 'solid3d_get_edge_uuid')).toBe(
@@ -155,13 +153,13 @@ describe('Face API measurement wiring', () => {
 it.each(['mounted', 'replaced'])(
   'opens Measure in the stream %s after the status control rendered',
   async (lifecycle) => {
-    setup(0)
+    const { host } = setup(0)
     const original = document.createElement('div')
     original.id = 'stream'
     if (lifecycle === 'replaced') document.body.append(original)
     onTestFinished(() => original.remove())
     await act(async () => {
-      render(<MeasurementStatusBarItem />)
+      render(<MeasurementStatusBarItem host={host} />)
     })
 
     original.remove()

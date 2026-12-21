@@ -5,17 +5,11 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { ProjectSessionPublishButton } from '@src/lib/publishing/ProjectSessionPublishButton'
-import { PublishButton } from '@src/lib/publishing/PublishButton'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { markdownEditorService } from '@src/registry/contracts/markdownEditor'
-import { projectSession } from '@src/registry/contracts/projectSession'
 import { routerService } from '@src/registry/contracts/router'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
@@ -26,7 +20,6 @@ import { createElement, useCallback, useContext } from 'react'
 const publishHeader = factory({
   key: 'publishing.header',
   dependencies: {
-    session: observeService(projectSession),
     nextSession: observeService(projectSessionService),
     editors: observeService(editorsService),
     saving: observeService(editorSaveService),
@@ -35,13 +28,10 @@ const publishHeader = factory({
     auth: observeService(authService),
     cloud: observeService(cloudStorageService),
     files: observeService(fileOperationsService),
-    homeActions: observeService(homeProjectActionsService),
-    homeEntries: observe(homeProjectEntriesFacet),
     keymap: observeService(keymapService),
     markdown: observeService(markdownEditorService),
   },
   create: ({
-    session,
     nextSession,
     editors,
     saving,
@@ -50,50 +40,9 @@ const publishHeader = factory({
     auth,
     cloud,
     files,
-    homeActions,
-    homeEntries,
     keymap,
     markdown,
   }) => {
-    function LegacyPublishHeaderItem() {
-      useSignals()
-      const project = session.current.value?.project.value
-      const editor = project?.executingEditor.value
-      const account = auth.current.value
-      const cloudStorage = cloud.current.value
-      const fileOperations = files.current.value
-      const token = account?.token.value
-      const path = project?.projectIORefSignal.value.path
-      const isCurrent = useCallback(
-        () =>
-          !!project &&
-          session.current.value?.project.peek() === project &&
-          project.executingEditor.peek() === editor &&
-          project.projectIORefSignal.peek().path === path &&
-          auth.current.value === account &&
-          account?.token.peek() === token,
-        [project, editor, path, account, token]
-      )
-      if (!project || !editor || !account || !cloudStorage || !fileOperations)
-        return null
-      return createElement(PublishButton, {
-        key: editor.path,
-        project: project.projectIORefSignal.value,
-        editor,
-        token: token ?? '',
-        isCurrent,
-        username: account.user.value?.username,
-        isCheckingUser:
-          account.state.value.matches('checkIfLoggedIn') && !!token,
-        cloudStorage,
-        fileOperations,
-        homeActions: homeActions.current.value,
-        homeEntries: homeEntries.value,
-        keymap: keymap.current.value,
-        markdownEditor: markdown.current.value,
-      })
-    }
-
     function ProjectPublishHeaderItem() {
       useSignals()
       const header = useContext(ProjectHeaderSessionContext)
@@ -163,19 +112,12 @@ const publishHeader = factory({
       })
     }
 
-    function PublishHeaderItem() {
-      const opening = useContext(ProjectHeaderSessionContext)?.session
-      return opening
-        ? createElement(ProjectPublishHeaderItem)
-        : createElement(LegacyPublishHeaderItem)
-    }
-
     return {
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'publish.open',
           order: 100,
-          Component: PublishHeaderItem,
+          Component: ProjectPublishHeaderItem,
         })),
       ],
     }

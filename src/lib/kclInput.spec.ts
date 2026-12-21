@@ -1,6 +1,7 @@
+import { parse, resultIsOk } from '@src/lang/wasm'
 import type { WebSocketResponse } from '@kittycad/lib'
-import type { KclManager } from '@src/lang/KclManager'
-import { createKclManagerTestHarness } from '@src/lang/testHelpers/kclManagerTestHarness'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import { createModelingTestHarness } from '@src/lang/testHelpers/modelingTestHarness'
 import {
   getCalculatedKclExpressionValue,
   stringToKclExpression,
@@ -10,7 +11,9 @@ import * as UserFeatures from '@src/machines/userFeaturesMachine'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Exercise the real Wasm executor; only the engine socket is mocked.
-function mockEngine(kclManager: KclManager) {
+function mockEngine(
+  kclManager: Pick<InteractionInputs, 'engineCommandManager'>
+) {
   kclManager.engineCommandManager.started = true
   kclManager.engineCommandManager.connection = {
     connected: true,
@@ -70,7 +73,7 @@ describe('KCL inputs in the model context', () => {
       const code = `@settings(${version ? `kclVersion = ${version}, ` : ''}defaultLengthUnit = in)
 height = 2mm
 innerRadius = 1mm`
-      const { kclManager } = createKclManagerTestHarness(code)
+      const { kclManager } = createModelingTestHarness(code)
       const send = mockEngine(kclManager)
       await kclManager.executeCode()
       expect(kclManager.hasErrors()).toBe(false)
@@ -107,18 +110,20 @@ innerRadius = 1mm`
   )
 
   it('uses the settings and variables restored by a sketch checkpoint', async () => {
-    const { kclManager } = createKclManagerTestHarness()
+    const { kclManager } = createModelingTestHarness()
     mockEngine(kclManager)
     const checkpoints: number[] = []
     for (const code of [
       '@settings(kclVersion = 2.0, defaultLengthUnit = in)\nx = 1in',
       '@settings(kclVersion = "3.0-preview", defaultLengthUnit = mm)\nx = 2mm',
     ]) {
-      const ast = await kclManager.safeParse(code)
+      const parsed = parse(code, await kclManager.wasmInstancePromise)
+      const ast =
+        !(parsed instanceof Error) && resultIsOk(parsed) ? parsed.program : null
       if (!ast) throw new Error('Expected a valid program')
       const result = await kclManager.rustContext.hackSetProgram(
         ast,
-        jsAppSettings(kclManager.systemDeps.settings)
+        jsAppSettings(kclManager.rustContext.settingsActor)
       )
       if (result.type !== 'Success' || result.checkpointId == null) {
         throw new Error('Expected a sketch checkpoint')
@@ -135,21 +140,23 @@ innerRadius = 1mm`
   })
 
   it('recovers after model execution fails across a version change', async () => {
-    const { kclManager } = createKclManagerTestHarness(
+    const { kclManager } = createModelingTestHarness(
       '@settings(kclVersion = 2.0)\nx = 1'
     )
     mockEngine(kclManager)
     await kclManager.executeCode()
     expect(kclManager.hasErrors()).toBe(false)
-    await kclManager.executeCode(
+    kclManager.source.updateCodeEditor(
       '@settings(kclVersion = "3.0-preview")\nx = missingVariable'
     )
+    await kclManager.executeCode()
     expect(kclManager.hasErrors()).toBe(true)
     expect(
       await getCalculatedKclExpressionValue('x', kclManager.rustContext)
     ).toHaveProperty('valueAsString', 'NAN')
 
-    await kclManager.executeCode('@settings(kclVersion = 2.0)\nx = 1')
+    kclManager.source.updateCodeEditor('@settings(kclVersion = 2.0)\nx = 1')
+    await kclManager.executeCode()
     expect(kclManager.hasErrors()).toBe(false)
     expect(
       await getCalculatedKclExpressionValue('x', kclManager.rustContext)

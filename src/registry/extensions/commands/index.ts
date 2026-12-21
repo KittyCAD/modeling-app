@@ -20,7 +20,6 @@ import {
 } from '@src/registry/contracts/commands'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { machineManagerExtension } from '@src/registry/extensions/machineManager'
-import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
@@ -225,7 +224,6 @@ export const createCommandsExtension = (
 export const commandsExtension = createCommandsExtension()
 export const toolbarCommandsItem = defineFactory({
   dependencies: {
-    projectSession: projectSessionObservations,
     userFeatures: userFeaturesObservations,
     next: inputs({
       projectHistoryObservation,
@@ -233,31 +231,28 @@ export const toolbarCommandsItem = defineFactory({
     }),
   },
   key: 'toolbar-commands',
-  create: ({
-    projectSession: projectSessionInputs,
-    userFeatures: userFeaturesInputs,
-    next,
-  }) => {
-    const getExecutingEditor = () =>
-      untracked(
-        () =>
-          projectSessionInputs.projectSession.current.value?.project.value
-            ?.executingEditor.value ?? undefined
-      )
+  create: ({ userFeatures: userFeaturesInputs, next }) => {
     return {
       items: [
         ...[
+          // The global catalog supplies keymap metadata. Only the focused view
+          // supplies executable Modeling commands, bound to its own lifetime.
           ...createToolbarCommands(
-            getExecutingEditor,
+            () => undefined,
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
-          ...createAppCommands(getExecutingEditor, () => {
-            const opening = next.project.current.peek()?.currentSession.peek()
-            return (
-              opening &&
-              next.projectHistoryObservation.current.peek()?.forSession(opening)
-            )
-          }),
+          ...createAppCommands(
+            () => undefined,
+            () => {
+              const opening = next.project.current.peek()?.currentSession.peek()
+              return (
+                opening &&
+                next.projectHistoryObservation.current
+                  .peek()
+                  ?.forSession(opening)
+              )
+            }
+          ),
         ].map((command) =>
           contribute(commandsFacet, () => command, {
             key: commandKey(command),

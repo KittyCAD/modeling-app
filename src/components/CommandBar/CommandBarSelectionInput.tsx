@@ -1,9 +1,10 @@
-import { useSelector } from '@xstate/react'
+import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { SnapshotFrom } from 'xstate'
 
 import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
-import type { KclManager } from '@src/lang/KclManager'
+import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import { coerceSelectionsForBodyOnlySelectionTypes } from '@src/lang/std/selectionCoercion'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
@@ -14,12 +15,8 @@ import {
   getSelectionTypeDisplayText,
   getSemanticSelectionType,
 } from '@src/lib/selections'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { Marked } from '@ts-stack/markdown'
-
-const selectionSelector = (snapshot?: SnapshotFrom<typeof modelingMachine>) =>
-  snapshot?.context.selectionRanges
 
 function CommandBarSelectionInput({
   arg,
@@ -30,14 +27,17 @@ function CommandBarSelectionInput({
   arg: CommandArgument<unknown> & { inputType: 'selection'; name: string }
   stepBack: () => void
   onSubmit: (data: unknown) => void
-  executingEditor: KclManager
+  executingEditor: SelectionFieldScene &
+    ControllerTarget &
+    Pick<ModelingResults, 'astSignal' | 'artifactGraph'>
 }) {
-  const { commands, wasmPromise } = useApp()
-  const engineCommandManager = kclManager.engineCommandManager
+  const { commands } = useApp()
+
   const inputRef = useRef<HTMLInputElement>(null)
   const commandBarState = commands.useState()
   const [hasSubmitted, setHasSubmitted] = useState(false)
-  const rawSelection = useSelector(arg.machineActor, selectionSelector)
+  const rawSelection = useCommandSnapshot(arg.machineActor)?.context
+    ?.selectionRanges
   const selection = useMemo(
     () =>
       coerceSelectionsForBodyOnlySelectionTypes(
@@ -70,8 +70,6 @@ function CommandBarSelectionInput({
   useSelectionLifecycle({
     arg,
     kclManager,
-    wasmPromise,
-    selection,
     showPlanes: !canSubmitSelection,
   })
 
@@ -118,7 +116,7 @@ function CommandBarSelectionInput({
   // Clear selection if needed
   useEffect(() => {
     if (arg.clearSelectionFirst) {
-      engineCommandManager.modelingSend({
+      kclManager.controller?.send({
         type: 'Set selection',
         data: {
           selectionType: 'singleCodeCursor',
@@ -126,7 +124,7 @@ function CommandBarSelectionInput({
         },
       })
     }
-  }, [arg, engineCommandManager])
+  }, [arg, kclManager])
 
   // Watch for outside teardowns of this component
   // (such as clicking another argument in the command palette header)

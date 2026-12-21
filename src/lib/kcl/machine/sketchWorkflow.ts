@@ -34,7 +34,7 @@ export function sketchWorkflow(
     sceneInfra,
     sketchId,
     rustContext,
-    fileSettings: input.kclManager.fileSettings,
+    fileSettings: input.fileSettings,
     selection: {
       initialSelectionIds: input.initialSelectionIds ?? [],
       initialSelectionCoordinates: input.initialSelectionCoordinates ?? {},

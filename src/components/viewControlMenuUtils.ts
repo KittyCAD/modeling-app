@@ -1,18 +1,6 @@
-type ModelingModeMatcher = {
-  matches: (state: 'sketchSolveMode') => boolean
-}
-
-export function isSketchSessionForViewControls(
-  modelingState: ModelingModeMatcher
-) {
-  return modelingState.matches('sketchSolveMode')
-}
-
 export function shouldLockViewControls(
-  modelingState: ModelingModeMatcher,
+  sketching: boolean,
   allowOrbitInSketchMode: boolean
 ) {
-  return (
-    isSketchSessionForViewControls(modelingState) && !allowOrbitInSketchMode
-  )
+  return sketching && !allowOrbitInSketchMode
 }

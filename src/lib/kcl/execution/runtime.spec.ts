@@ -123,6 +123,27 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('rebuilds edited geometry on exit and rejects publication from a retired sketch', async () => {
+  const model = await runtime()
+  const code = '@settings(kclVersion = 3.0)\nanswer = 42'
+  await model.execute(snapshot(code))
+  const invalidate = vi.fn(async () => {})
+  const lease = model.borrowModel(invalidate)
+  if (lease instanceof Error) throw lease
+  lease.source(code.replace('42', '84'))
+  expect(model.executedSource.peek()).toBe(code)
+  const updated = await lease.rebuild(() => true)
+  expect(updated?.variables.answer).toMatchObject({ value: 84 })
+  expect(model.state.peek()).toBe(updated)
+  expect(invalidate).not.toHaveBeenCalled()
+  lease.source(code)
+  const pending = lease.rebuild(() => true)
+  lease.release()
+  expect(await pending).toBeUndefined()
+  expect(model.executedSource.peek()).toBe(code.replace('42', '84'))
+  expect(model.state.peek()).toBe(updated)
+})
+
 it('advances the execution revision before reporting a borrowed model’s completion', async () => {
   const model = await runtime()
   const lease = model.borrowModel(async () => {})

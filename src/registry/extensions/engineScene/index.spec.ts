@@ -1,7 +1,16 @@
 import { runCommand } from '@src/lib/commands/operation'
+import {
+  editorsService,
+  type EditorsService,
+} from '@src/lib/editors/registry/contract'
+import {
+  modelingTestContext,
+  modelingBehaviorTestContext,
+} from '@src/lib/kcl/modeling/testContext'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { onTestFinished } from 'vitest'
 import { signal } from '@preact/signals-core'
 import type { ZDSProject } from '@src/lib/projectSession'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import {
   commandsFacet,
   FILE_COMMAND_SCOPES,
@@ -25,24 +34,49 @@ import {
 } from '@src/lib/statusBar/registry/contract'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
-import type { SnapshotFrom } from 'xstate'
 import engineSceneExtension, { ENGINE_SCENE_COMMAND_IDS } from '.'
-import { measurementToolService } from './measurementToolService'
-import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
-
-vi.mock('@src/components/ExperimentalFeaturesMenu', () => ({
-  ExperimentalFeaturesMenu: () => null,
-}))
-vi.mock('@src/components/SelectionReferencesPopover', () => ({
-  SelectionReferencesPopover: () => null,
-}))
-vi.mock('@src/components/SelectionStatusBarItem', () => ({
-  SelectionStatusBarItem: () => null,
-}))
-vi.mock('@src/components/UnitsMenu', () => ({
-  UnitsMenu: () => null,
-}))
-
+async function panelFixture() {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const left = modelingBehaviorTestContext(first.context).view
+  const right = modelingBehaviorTestContext(second.context).view
+  const views = signal(
+    new Map([
+      [left, first.context],
+      [right, second.context],
+    ])
+  )
+  const other = document.createElement('button')
+  left.element.value = other
+  document.body.append(other)
+  const element = document.createElement('button')
+  document.body.append(element)
+  right.element.value = element
+  const registry = new Registry()
+  onTestFinished(async () => {
+    await registry.dispose()
+    element.remove()
+    other.remove()
+    first.dispose()
+    second.dispose()
+  })
+  await registry.configure([
+    provide(editorsService, {
+      areaGroupsForProject: () => [left, right],
+      areaState: () => signal({ selected: { id: 'kcl.modeling' } }),
+    } as unknown as EditorsService),
+    provide(modelingViewContextsService, views),
+    engineSceneExtension,
+  ])
+  element.focus()
+  return {
+    registry,
+    views,
+    focusFirst: () => other.focus(),
+    first: first.context,
+    second: second.context,
+  }
+}
 function createProjectSession(
   isExecuting = signal(false),
   showExperimentalFeaturesStatusBarItem = signal(true),
@@ -52,7 +86,6 @@ function createProjectSession(
   const libraryId = signal<string | undefined>(undefined)
   return {
     storageFor: vi.fn(),
-    retrySave: vi.fn(async () => undefined),
     deleteEntry: vi.fn(async () => undefined),
     applyStorageSnapshot: vi.fn(async () => {}),
     editorChanged: vi.fn(),
@@ -60,12 +93,6 @@ function createProjectSession(
     refreshProject: vi.fn(async () => undefined),
     openFile: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),
-    textFileIO: {
-      read: vi.fn(async () => ''),
-      write: vi.fn(async () => {}),
-      watch: vi.fn(),
-      unwatch: vi.fn(),
-    },
     project,
     currentProjectLibraryId: libraryId,
     getProject: () => project.value,
@@ -93,23 +120,15 @@ function createProjectSession(
   }
 }
 
-function createModelingState(
-  inSketchSolveMode: boolean
-): SnapshotFrom<typeof modelingMachine> {
-  return {
-    context: {
-      showNonVisualConstraints: false,
-    },
-    matches: (state: string) =>
-      state === 'sketchSolveMode' && inSketchSolveMode,
-  } as unknown as SnapshotFrom<typeof modelingMachine>
-}
-
 function createEngineSceneViewExtensionContext(
   inSketchSolveMode: boolean
 ): EngineSceneExtensionContext {
   return {
-    modelingState: createModelingState(inSketchSolveMode),
+    sketching: inSketchSolveMode,
+    fields: {} as EngineSceneExtensionContext['fields'],
+    toolbar: {} as EngineSceneExtensionContext['toolbar'],
+    selectionRanges: { graphSelections: [], otherSelections: [] },
+    showNonVisualConstraints: false,
     modelingSend: vi.fn(),
     sketchSolveDimming: 0.3,
     setSketchSolveDimming: vi.fn(),
@@ -129,26 +148,14 @@ describe('engineScene extension', () => {
       registry.get(settingsFacet).modeling?.executionIndicator
     ).toBeUndefined()
   })
-  it('contributes ordered engine scene status bar items', async () => {
+  it('leaves local status controls to the owning Modeling view', async () => {
     const registry = new Registry()
     await registry.configure([
       [provide(projectSession, createProjectSession())],
       engineSceneExtension,
     ])
 
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).toEqual([
-      'measure',
-      'physical-analysis',
-      'selection',
-      'selection-filter',
-      'units',
-      'experimental-features',
-    ])
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.scopes)
-    ).toEqual([['file'], ['file'], ['file'], ['file'], ['file'], ['file']])
+    expect(registry.get(statusBarLocalItemsFacet)).toEqual([])
     expect(registry.get(statusBarGlobalItemsFacet)).toMatchObject([
       {
         id: 'capture-screenshot',
@@ -156,32 +163,9 @@ describe('engineScene extension', () => {
       },
     ])
   })
-  it('updates the selection status item when its label changes', async () => {
-    const registry = new Registry()
-    const selectionStatusLabel = signal('No selection')
-    const executionService = createProjectSession(
-      undefined,
-      undefined,
-      selectionStatusLabel
-    )
-    await registry.configure([
-      [provide(projectSession, executionService)],
-      engineSceneExtension,
-    ])
-
-    const before = registry.get(statusBarLocalItemsFacet)
-    selectionStatusLabel.value = '1 edge'
-    const after = registry.get(statusBarLocalItemsFacet)
-
-    expect(after).not.toBe(before)
-    expect(after.find((item) => item.id === 'selection')).not.toBe(
-      before.find((item) => item.id === 'selection')
-    )
-  })
   it('contributes a command and modeling keybinding to open the measure tool', async () => {
-    measurementToolService.close()
-    const registry = new Registry()
-    await registry.configure([engineSceneExtension])
+    const { registry, first, second, views, focusFirst } = await panelFixture()
+    const measurementToolService = second.measurement
     const command = registry
       .get(commandsFacet)
       .find(
@@ -208,12 +192,21 @@ describe('engineScene extension', () => {
     await runCommand(command!)
     expect(measurementToolService.isOpen.value).toBe(true)
 
+    expect(first.measurement.isOpen.value).toBe(false)
     measurementToolService.close()
+    focusFirst()
+    await runCommand(command!)
+    expect(first.measurement.isOpen.value).toBe(true)
+    expect(second.measurement.isOpen.value).toBe(false)
+    first.measurement.close()
+    views.value = new Map()
+    await runCommand(command!)
+    expect(first.measurement.isOpen.value).toBe(false)
+    expect(measurementToolService.isOpen.value).toBe(false)
   })
   it('contributes a command and modeling keybinding to open the physical analysis tool', async () => {
-    physicalAnalysisService.close()
-    const registry = new Registry()
-    await registry.configure([engineSceneExtension])
+    const { registry, first, second } = await panelFixture()
+    const physicalAnalysisService = second.physicalAnalysis
     const command = registry
       .get(commandsFacet)
       .find(
@@ -241,7 +234,7 @@ describe('engineScene extension', () => {
     await runCommand(command!)
     expect(physicalAnalysisService.isOpen.value).toBe(true)
 
-    physicalAnalysisService.close()
+    expect(first.physicalAnalysis.isOpen.value).toBe(false)
   })
   it('contributes the capture screenshot command', async () => {
     const registry = new Registry()
@@ -262,45 +255,6 @@ describe('engineScene extension', () => {
       operation: expect.objectContaining({ prepare: expect.any(Function) }),
     })
     expect(command?.hideFromSearch).not.toBe(true)
-  })
-  it('hides the experimental features item when file settings deny it', async () => {
-    const showExperimentalFeaturesStatusBarItem = signal(false)
-    const registry = new Registry()
-    await registry.configure([
-      [
-        provide(
-          projectSession,
-          createProjectSession(
-            signal(false),
-            showExperimentalFeaturesStatusBarItem
-          )
-        ),
-      ],
-      engineSceneExtension,
-    ])
-
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).toEqual([
-      'measure',
-      'physical-analysis',
-      'selection',
-      'selection-filter',
-      'units',
-    ])
-
-    showExperimentalFeaturesStatusBarItem.value = true
-
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).toEqual([
-      'measure',
-      'physical-analysis',
-      'selection',
-      'selection-filter',
-      'units',
-      'experimental-features',
-    ])
   })
   it('contributes engine scene view extensions by zone', async () => {
     const registry = new Registry()

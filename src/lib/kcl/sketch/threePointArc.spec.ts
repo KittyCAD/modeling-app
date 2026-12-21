@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createArcApiObject,
-  createMockKclManager,
   createMockRustContext,
   createPointApiObject,
   createSceneGraphDelta,
@@ -12,7 +11,6 @@ describe('Three-Point Arc', () => {
   describe('addDraftPoint', () => {
     it('adds a coincident constraint when the draft point is snapped', async () => {
       const rustContext = createMockRustContext()
-      const kclManager = createMockKclManager()
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       ;(rustContext.addSegment as any).mockResolvedValue({
         kclSource: { text: 'point' },
@@ -30,7 +28,7 @@ describe('Three-Point Arc', () => {
         point: [10, 20],
         snapTarget: { type: 'origin' },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 
@@ -68,7 +66,6 @@ describe('Three-Point Arc', () => {
           }),
         }),
       })
-      const kclManager = createMockKclManager()
       const editSegmentsSpy = vi.spyOn(rustContext, 'editSegments')
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
       const deleteObjectsSpy = vi.spyOn(rustContext, 'deleteObjects')
@@ -107,7 +104,7 @@ describe('Three-Point Arc', () => {
         endPoint: [2, 0],
         lastClickSnapTarget: { type: 'point', id: 99 },
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: { defaultLengthUnit: 'mm' },
         sketchId: 7,
       })
 

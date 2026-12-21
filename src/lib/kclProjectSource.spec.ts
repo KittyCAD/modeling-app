@@ -30,7 +30,7 @@ it.each(['ready', 'recovering'])(
       .spyOn(fsZds, 'dirname')
       .mockImplementation(posix.dirname.bind(posix))
     kclManager.path = '/project/main.kcl'
-    kclManager.systemDeps.project = signal(createProjectForTest('/project'))
+    kclManager.project = signal(createProjectForTest('/project'))
     try {
       await rustContext.sendOpenProject(kclManager.path, [
         { id: 0, path: kclManager.path, text: oldCode },
@@ -50,7 +50,7 @@ it.each(['ready', 'recovering'])(
             },
           },
         })
-      kclManager.updateCodeEditor(currentCode, {
+      kclManager.source.updateCodeEditor(currentCode, {
         shouldExecute: false,
         shouldWriteToDisk: false,
       })

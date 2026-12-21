@@ -10,13 +10,10 @@ import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { Coords2d } from '@src/lang/util'
 import { isArray, roundOff } from '@src/lib/utils'
 import { getSignedAngleBetweenVec, length2d, subVec } from '@src/lib/utils2d'
-import type { modelingMachine } from '@src/machines/modelingMachine'
-import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import { getObjectSelectionIds } from '@src/machines/sketchSolve/sketchSolveSelection'
+import type { SketchSnapshot } from '@src/lib/kcl/sketch/controller'
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import type { Object3D, SpriteMaterial, Texture } from 'three'
 import { Sprite, Vector3 } from 'three'
-import type { SnapshotFrom } from 'xstate'
 
 export const CONSTRAINT_TYPE = 'CONSTRAINT'
 
@@ -815,10 +812,10 @@ export function isConstraintWithSource(obj: ApiObject) {
 
 export function calculateDimensionLabelScreenPosition(
   constraintId: number,
-  modelingState: SnapshotFrom<typeof modelingMachine>,
+  snapshot: SketchSnapshot | undefined,
   sceneInfra: SceneInfra
 ): [number, number] | undefined {
-  const constraintObject = getConstraintObject(constraintId, modelingState)
+  const constraintObject = getConstraintObject(constraintId, snapshot)
   if (!constraintObject) {
     console.warn(`Constraint object not found`)
     return
@@ -855,74 +852,14 @@ export function calculateDimensionLabelScreenPosition(
 
 export function getConstraintObject(
   constraintId: number,
-  modelingState: SnapshotFrom<typeof modelingMachine>
+  snapshot: SketchSnapshot | undefined
 ): ApiObject | undefined {
-  const snapshot = getSketchSolveSnapshot(modelingState)
   const objects =
     snapshot?.context?.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ||
     []
 
   const constraintObject = objects[constraintId]
   return constraintObject
-}
-
-export function getSketchSolveSnapshot(
-  modelingState: SnapshotFrom<typeof modelingMachine>
-): SnapshotFrom<typeof sketchSolveMachine> | undefined {
-  return modelingState.children.sketchSolveMachine?.getSnapshot()
-}
-
-export function getSelectedTangentConstraintInput(
-  modelingState: SnapshotFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildTangentConstraintInput(
-    getObjectSelectionIds(selectedIds),
-    objects
-  )
-}
-
-export function getSelectedSymmetricConstraintInput(
-  modelingState: SnapshotFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildSymmetricConstraintInput(
-    getObjectSelectionIds(selectedIds),
-    objects
-  )
-}
-
-export function getSelectedEqualLengthConstraintInput(
-  modelingState: SnapshotFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildEqualLengthConstraintInput(
-    getObjectSelectionIds(selectedIds),
-    objects
-  )
-}
-
-export function getSelectedFixedConstraintInput(
-  modelingState: SnapshotFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildFixedConstraintInput(getObjectSelectionIds(selectedIds), objects)
 }
 
 export type SpriteLabel = Sprite & {

@@ -1,11 +1,15 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import { parse, resultIsOk } from '@src/lang/wasm'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
 import toast from 'react-hot-toast'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   addModuleImport,
@@ -52,7 +56,16 @@ interface KclCommandConfig {
   specialPropsForInsertCommand: {
     providedOptions: ReadonlyArray<CommandArgumentOption<string>>
   }
-  kclManager: KclManager
+  kclManager: ModelingEdit &
+    Pick<
+      ModelingResults,
+      | 'ast'
+      | 'execState'
+      | 'fileSettings'
+      | 'isExecuting'
+      | 'path'
+      | 'variables'
+    > & { source: Pick<ModelingSource, 'format' | 'updateCodeEditor'> }
   wasmInstance: ModuleType
   projectData: IndexLoaderData
   settings: {
@@ -243,10 +256,10 @@ export function createKclImportCommand(
 }
 
 export function createParameterCommand(
-  model: Pick<
-    KclManager,
-    'code' | 'safeParse' | 'wasmInstancePromise' | 'updateCodeEditor'
-  >,
+  model: Pick<InteractionInputs, 'wasmInstancePromise'> &
+    Pick<ModelingResults, 'code'> & {
+      source: Pick<ModelingSource, 'format' | 'updateCodeEditor'>
+    },
   isCurrentEditor: () => boolean,
   expressionContext?: () => CommandExpressionContext
 ): Command {
@@ -288,7 +301,9 @@ export function createParameterCommand(
       }
 
       const source = model.code
-      const freshAst = await model.safeParse(source, model.wasmInstancePromise)
+      const parsed = parse(source, await model.wasmInstancePromise)
+      const freshAst =
+        !(parsed instanceof Error) && resultIsOk(parsed) ? parsed.program : null
       if (!freshAst) {
         return new Error('Current code could not be parsed')
       }
@@ -306,7 +321,7 @@ export function createParameterCommand(
           'The active file changed. Try creating the parameter again.'
         )
       }
-      model.updateCodeEditor(newCode, {
+      model.source.updateCodeEditor(newCode, {
         shouldExecute: true,
         shouldWriteToDisk: true,
         shouldAddToHistory: true,
@@ -356,9 +371,8 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
           if (err(newCode)) {
             toast.error(`Failed to set per-file units: ${newCode.message}`)
           } else {
-            commandProps.kclManager.updateCodeEditor(newCode, {
+            commandProps.kclManager.source.updateCodeEditor(newCode, {
               shouldExecute: true,
-              shouldResetCamera: true,
             })
             toast.success(`Updated per-file units to ${data.unit}.`)
           }
@@ -386,7 +400,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       groupId: 'code',
       icon: 'code',
       operation: deferOperation(() => {
-        commandProps.kclManager.format().catch(reportRejection)
+        commandProps.kclManager.source.format().catch(reportRejection)
       }),
     },
     createParameterCommand(

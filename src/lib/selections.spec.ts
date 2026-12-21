@@ -3220,13 +3220,10 @@ describe('pattern copy selection highlighting', () => {
       },
       artifactGraph,
       code: 'patternLinear3d(body, instances = 3)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3252,13 +3249,10 @@ describe('default plane selection synchronization', () => {
       },
       artifactGraph: new Map(),
       code,
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3303,13 +3297,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3355,13 +3346,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3390,13 +3378,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3450,13 +3435,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph,
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3767,7 +3749,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
         { entity_id: 'surface-edge', reference: { type: 'edge', side_faces } },
         {
           engineCommandManager: engineCommandManager as any,
-          kclManager: { ast, artifactGraph } as any,
+          kclManager: { ast, artifactGraph },
           rustContext: { defaultPlanes: null } as any,
           wasmInstance: instance,
         }

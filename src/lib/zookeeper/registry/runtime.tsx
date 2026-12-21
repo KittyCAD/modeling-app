@@ -180,7 +180,8 @@ type ZookeeperSessionControllerModule = {
 type ZookeeperActivation = {
   apiToken: string
   controller?: ZookeeperSessionController
-  kclManager: ZookeeperSessionEditor
+  wasm: ZookeeperSessionEditor['wasmInstancePromise']
+  kclManager?: ZookeeperSessionEditor
   projectId: string | undefined
   projectName: string
   projectPath: string
@@ -206,16 +207,16 @@ const pendingEditorDisposals = new WeakMap<
 const projectWriteLocks = new ProjectWriteLocks()
 function trackSessionDisposal(
   projectPath: string,
-  kclManager: ZookeeperSessionEditor,
+  kclManager: ZookeeperSessionEditor | undefined,
   disposal: Promise<void>
 ) {
   pendingSessionDisposals.set(projectPath, disposal)
-  pendingEditorDisposals.set(kclManager, disposal)
+  if (kclManager) pendingEditorDisposals.set(kclManager, disposal)
   const finish = () => {
     if (pendingSessionDisposals.get(projectPath) === disposal) {
       pendingSessionDisposals.delete(projectPath)
     }
-    if (pendingEditorDisposals.get(kclManager) === disposal) {
+    if (kclManager && pendingEditorDisposals.get(kclManager) === disposal) {
       pendingEditorDisposals.delete(kclManager)
     }
   }
@@ -310,7 +311,7 @@ export function createZookeeperRuntime(
   const disposeController = (
     controller: ZookeeperSessionController,
     projectPath: string,
-    kclManager: ZookeeperSessionEditor,
+    kclManager: ZookeeperSessionEditor | undefined,
     writeLease: ProjectWriteLease
   ) => {
     const disposal = controller.dispose().finally(() => writeLease.release())
@@ -521,6 +522,7 @@ export function createZookeeperRuntime(
     const next: ZookeeperActivation = {
       apiToken,
       kclManager,
+      wasm: kclManager.wasmInstancePromise,
       projectId,
       projectName: projectRef.title?.trim() || projectRef.name,
       projectPath,
@@ -563,7 +565,7 @@ export function createZookeeperRuntime(
               signal,
               settings,
               fileOperations,
-              wasm: next.kclManager.wasmInstancePromise,
+              wasm: next.wasm,
             })
           },
           background,
@@ -630,7 +632,7 @@ export function createZookeeperRuntime(
   async function runConversationAction(
     entry: HomeProjectEntry,
     conversationId: string,
-    kclManager: ZookeeperSessionEditor,
+    wasm: ZookeeperSessionEditor['wasmInstancePromise'],
     action: ConversationAction,
     projectActions: Pick<HomeProjectActionsService, 'open'> | undefined
   ): Promise<Error | undefined> {
@@ -685,7 +687,7 @@ export function createZookeeperRuntime(
       const project = await getProjectInfo(
         fileOperations,
         projectPath,
-        await kclManager.wasmInstancePromise,
+        await wasm,
         {
           readOnly: !projectSession
             .storageFor(projectPath)
@@ -724,7 +726,7 @@ export function createZookeeperRuntime(
       if (writeLease instanceof Error) return writeLease
       const next: ZookeeperActivation = {
         apiToken,
-        kclManager,
+        wasm,
         projectId: project.projectId,
         projectName: entry.title?.trim() || project.name,
         projectPath,
@@ -799,6 +801,13 @@ export function createZookeeperRuntime(
     accountId,
     reasoningModes,
     currentProject,
+    promptContext: computed(() => {
+      const editor = currentZdsProject.value?.executingEditor.value
+      return {
+        selectionRanges: editor?.currentSelections ?? null,
+        canMigrateKcl: editor?.kclVersion === '2.0',
+      }
+    }),
     readOnlyProject,
     readOnly: computed(() => readOnlyProject.value !== undefined),
     projectModificationTimes,
@@ -854,7 +863,10 @@ export function ZookeeperPaneOutlet({
   onClose,
   runtime,
 }: AreaTypeComponentProps & {
-  runtime: Pick<ZookeeperRuntime, 'currentProject' | 'readOnly' | 'session'>
+  runtime: Pick<
+    ZookeeperRuntime,
+    'promptContext' | 'currentProject' | 'readOnly' | 'session'
+  >
 }) {
   useSignals()
   const project = runtime.currentProject.value
@@ -864,7 +876,10 @@ export function ZookeeperPaneOutlet({
     projectPath && runtime.readOnly.value
       ? { readOnlyProjectPath: projectPath }
       : controller && controller.projectPath === projectPath
-        ? { controller }
+        ? {
+            controller,
+            ...runtime.promptContext.value,
+          }
         : undefined
   const fallback = <ZookeeperPaneLoading layout={layout} onClose={onClose} />
   if (!pane) return fallback
@@ -1066,14 +1081,14 @@ const conversationDirectory = defineFactory({
         }
         return runtime.cancelConversation(project, id)
       },
-      runConversationAction: async (project, id, getEditor, action) => {
+      runConversationAction: async (project, id, wasm, action) => {
         const path = conversationProjectPath(project)
         const controller = path && connections.forPath(path)
         if (controller) return controller.runConversationAction(id, action)
         return runtime.runConversationAction(
           project,
           id,
-          getEditor(),
+          wasm,
           action,
           homeProjectInputs.homeProjectActionsService.current.value
         )
@@ -1303,11 +1318,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       const session = projectSessionInputs.projectSession.required()
       const outgoingProject = session.project.peek()
       const outgoingEditor = outgoingProject?.executingEditor.peek()
-      const outgoingFile = outgoingEditor?.path
       const request = { project, conversationId }
       projectSwitch.value = request
       try {
-        const stoppingOutgoingExecution = outgoingEditor
+        void outgoingEditor
           ?.stopExecutionForProjectSwitch()
           .catch(reportRejection)
         const actions = homeProjectInputs.homeProjectActionsService.required()
@@ -1333,22 +1347,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         const destination = session.project.peek()
         const destinationPath = result.localProjectPath ?? path
         if (destination?.path !== destinationPath) return
-        const editor = destination.executingEditor.peek()
-        if (
-          destination === outgoingProject &&
-          result.defaultFile === outgoingFile &&
-          editor?.engineCommandManager.connection?.connected
-        ) {
-          // Returning to the already open file can reuse it without executing.
-          await stoppingOutgoingExecution
-          if (
-            projectSwitch.peek() !== request ||
-            session.project.peek() !== destination
-          )
-            return
-          await editor.executeCode()
-        }
-        await editor?.sceneInfra.localRenderer?.modelLoadSettled
+        await destination.executingEditor.peek()?.modelLoadSettled
         if (
           projectSwitch.peek() === request &&
           session.project.peek() === destination

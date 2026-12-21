@@ -371,6 +371,7 @@ export function ProjectZookeeperPane({
             data: { level: 'project', value: mode },
           })
         }}
+        canMigrateKcl={document?.editor.kclVersion === '2.0'}
         selectionRanges={selections}
       />
     </ZookeeperSelectionModel.Provider>

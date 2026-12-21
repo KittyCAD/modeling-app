@@ -25,9 +25,8 @@ function recoveryTarget() {
     engineCommandManager: {
       captureFailedExecutionCleanup: vi.fn(() => finishFailedExecutions),
     },
-    executeAstCleanUp: vi.fn(),
     rustContext: {},
-    wasmInstancePromise: Promise.withResolvers<ModuleType>().promise,
+    replaceCrashedWasm: vi.fn<(module: Promise<ModuleType>) => void>(),
     finishFailedExecutions,
   }
 }
@@ -76,12 +75,11 @@ describe('window exception handler', () => {
     )
     expect(mocks.recoverRustContext).toHaveBeenCalledWith(
       target.rustContext,
-      target.wasmInstancePromise
+      target.replaceCrashedWasm.mock.calls[0][0]
     )
     expect(
       target.engineCommandManager.captureFailedExecutionCleanup
     ).toHaveBeenCalledOnce()
-    expect(target.executeAstCleanUp).toHaveBeenCalledOnce()
     expect(target.finishFailedExecutions).not.toHaveBeenCalled()
     replay.resolve(undefined)
     await vi.waitFor(() =>
@@ -130,10 +128,14 @@ describe('window exception handler', () => {
     nextReplay.resolve(undefined)
     await vi.waitFor(() => expect(finishNext).toHaveBeenCalledOnce())
     expect(finishOld).not.toHaveBeenCalled()
-    expect(target.wasmInstancePromise).toBe(nextModule.promise)
+    expect(target.replaceCrashedWasm).toHaveBeenLastCalledWith(
+      nextModule.promise
+    )
     oldReplay.resolve(undefined)
     await vi.waitFor(() => expect(finishOld).toHaveBeenCalledOnce())
-    expect(target.wasmInstancePromise).toBe(nextModule.promise)
+    expect(target.replaceCrashedWasm).toHaveBeenLastCalledWith(
+      nextModule.promise
+    )
   })
 
   it('does not restart Wasm for unrelated browser errors', async () => {

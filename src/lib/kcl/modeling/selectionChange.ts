@@ -1,6 +1,7 @@
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
+import { liveFields } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import type {
-  ModelingMachineContext,
+  ModelingMachineInput,
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import { selectionV2Equals } from '@src/lang/queryAst'
@@ -13,26 +14,20 @@ import { reportRejection } from '@src/lib/trap'
 import { EditorView } from 'codemirror'
 
 /** Synchronize a selection across the editor, scene and engine for one view. */
-export const changeSelection = ({
-  context: {
-    selectionRanges,
-    sketchDetails,
-    engineCommandManager,
-    kclManager,
-    wasmInstance,
-  },
+export function changeSelection({
+  selectionRanges,
+  engineCommandManager,
+  selectionEditor: kclManager,
   event,
-}: {
-  context: ModelingMachineContext
-  event: ModelingMachineEvent
-}): Partial<ModelingMachineContext> => {
-  const setSelections =
-    ('data' in event &&
-      typeof event.data === 'object' &&
-      'selectionType' in event.data &&
-      event.data) ||
-    null
-  if (!setSelections) return {}
+}: Pick<ModelingMachineInput, 'engineCommandManager' | 'selectionEditor'> & {
+  selectionRanges: Selections
+  event: Extract<ModelingMachineEvent, { type: 'Set selection' }>
+}): Selections {
+  const setSelections = event.data
+  if (setSelections.selectionType === 'mirrorCodeMirrorSelections') {
+    return setSelections.selection
+  }
+
   let selections: Selections = {
     graphSelections: [],
     otherSelections: [],
@@ -73,21 +68,18 @@ export const changeSelection = ({
       }
     }
 
-    const { engineEvents, codeMirrorSelection, updateSceneObjectColors } =
-      handleSelectionBatch({
-        selections,
-        artifactGraph: kclManager.artifactGraph,
-        code: kclManager.code,
-        ast: kclManager.ast,
-        systemDeps: {
-          engineCommandManager,
-          sceneEntitiesManager: kclManager.sceneEntitiesManager,
-          wasmInstance,
-        },
-      })
+    const { engineEvents, codeMirrorSelection } = handleSelectionBatch({
+      selections,
+      artifactGraph: kclManager.artifactGraph,
+      code: kclManager.code,
+      systemDeps: {
+        engineCommandManager,
+      },
+    })
     if (codeMirrorSelection) {
-      if (sel?.codeRef) kclManager.revealCodeSelection(codeMirrorSelection)
-      kclManager.editorView.dispatch({
+      if (sel?.codeRef)
+        kclManager.source.revealCodeSelection(codeMirrorSelection)
+      kclManager.source.dispatch({
         selection: codeMirrorSelection,
         scrollIntoView:
           setSelections.scrollIntoView === undefined &&
@@ -104,25 +96,13 @@ export const changeSelection = ({
       })
     }
 
-    // If there are engine commands that need sent off, send them
-    // TODO: This should be handled outside of an action as its own
-    // actor, so that the system state is more controlled.
     if (engineEvents) {
       engineEvents.forEach((event) => {
         engineCommandManager.sendSceneCommand(event).catch(reportRejection)
       })
     }
-    updateSceneObjectColors()
 
-    return {
-      selectionRanges: selections,
-    }
-  }
-
-  if (setSelections.selectionType === 'mirrorCodeMirrorSelections') {
-    return {
-      selectionRanges: setSelections.selection,
-    }
+    return selections
   }
 
   if (setSelections.selectionType === 'enginePrimitiveSelection') {
@@ -154,11 +134,8 @@ export const changeSelection = ({
       selections,
       artifactGraph: kclManager.artifactGraph,
       code: kclManager.code,
-      ast: kclManager.ast,
       systemDeps: {
         engineCommandManager,
-        sceneEntitiesManager: kclManager.sceneEntitiesManager,
-        wasmInstance,
       },
     })
 
@@ -169,9 +146,7 @@ export const changeSelection = ({
       engineCommandManager.sendSceneCommand(event).catch(reportRejection)
     })
 
-    return {
-      selectionRanges: selections,
-    }
+    return selections
   }
 
   if (setSelections.selectionType === 'engineRegionSelection') {
@@ -203,11 +178,8 @@ export const changeSelection = ({
       selections,
       artifactGraph: kclManager.artifactGraph,
       code: kclManager.code,
-      ast: kclManager.ast,
       systemDeps: {
         engineCommandManager,
-        sceneEntitiesManager: kclManager.sceneEntitiesManager,
-        wasmInstance,
       },
     })
 
@@ -215,9 +187,7 @@ export const changeSelection = ({
       engineCommandManager.sendSceneCommand(event).catch(reportRejection)
     })
 
-    return {
-      selectionRanges: selections,
-    }
+    return selections
   }
 
   if (
@@ -241,15 +211,12 @@ export const changeSelection = ({
         selections,
         artifactGraph: kclManager.artifactGraph,
         code: kclManager.code,
-        ast: kclManager.ast,
         systemDeps: {
           engineCommandManager,
-          sceneEntitiesManager: kclManager.sceneEntitiesManager,
-          wasmInstance,
         },
       })
 
-      kclManager.editorView.dispatch({
+      kclManager.source.dispatch({
         selection: codeMirrorSelection,
       })
 
@@ -258,17 +225,15 @@ export const changeSelection = ({
       })
     }
 
-    return {
-      selectionRanges: selections,
-    }
+    return selections
   }
 
   if (setSelections.selectionType === 'completeSelection') {
-    const codeMirrorSelection = kclManager.createEditorSelection(
+    const codeMirrorSelection = kclManager.source.createEditorSelection(
       setSelections.selection
     )
 
-    kclManager.editorView.dispatch({
+    kclManager.source.dispatch({
       selection: codeMirrorSelection,
       effects: setSelections.scrollIntoView
         ? [
@@ -280,46 +245,38 @@ export const changeSelection = ({
     })
 
     // This turns the selection into blue, needed when selecting with ctrl+A
-    const { engineEvents, updateSceneObjectColors } = handleSelectionBatch({
+    const { engineEvents } = handleSelectionBatch({
       selections: setSelections.selection,
       artifactGraph: kclManager.artifactGraph,
       code: kclManager.code,
-      ast: kclManager.ast,
       systemDeps: {
         engineCommandManager,
-        sceneEntitiesManager: kclManager.sceneEntitiesManager,
-        wasmInstance,
       },
     })
 
     engineEvents.forEach((event) => {
       engineCommandManager.sendSceneCommand(event).catch(reportRejection)
     })
-    updateSceneObjectColors()
 
-    if (!sketchDetails)
-      return {
-        selectionRanges: setSelections.selection,
-      }
-    return {
-      selectionRanges: setSelections.selection,
-      sketchDetails: {
-        ...sketchDetails,
-        sketchEntryNodePath:
-          setSelections.updatedSketchEntryNodePath ||
-          sketchDetails?.sketchEntryNodePath ||
-          [],
-        sketchNodePaths:
-          setSelections.updatedSketchNodePaths ||
-          sketchDetails?.sketchNodePaths ||
-          [],
-        planeNodePath:
-          setSelections.updatedPlaneNodePath ||
-          sketchDetails?.planeNodePath ||
-          [],
-      },
-    }
+    return setSelections.selection
   }
-
-  return {}
+  return selectionRanges
 }
+
+export const selectionInputs = liveFields(
+  'ast',
+  'astSignal',
+  'code',
+  'artifactGraph',
+  'isShiftDown',
+  'controller'
+)
+
+export const selectionSource = liveFields(
+  'dispatch',
+  'editorView',
+  'revealCodeSelection',
+  'createEditorSelection',
+  'highlightRange',
+  'setHighlightRange'
+)

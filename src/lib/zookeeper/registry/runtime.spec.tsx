@@ -10,6 +10,7 @@ it('keeps the Zookeeper pane closeable while its controller starts', () => {
   const onClose = vi.fn()
   const runtime = {
     currentProject: signal({ path: '/project' } as Project),
+    promptContext: signal({ selectionRanges: null, canMigrateKcl: false }),
     dispose: vi.fn(),
     readOnly: signal(false),
     session: signal<ZookeeperSessionController | undefined>(undefined),

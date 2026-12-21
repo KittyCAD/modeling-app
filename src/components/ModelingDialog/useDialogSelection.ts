@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
-import type { KclManager } from '@src/lang/KclManager'
+import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import { isSelections } from '@src/lib/selections'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
@@ -22,7 +22,6 @@ export function useDialogSelection({
   values,
   save,
   kclManager,
-  wasmPromise,
   selectionRanges,
   modelingSend,
 }: {
@@ -30,8 +29,7 @@ export function useDialogSelection({
   fields: DialogField[]
   values: Record<string, unknown>
   save: (name: string, value: unknown) => void
-  kclManager: KclManager
-  wasmPromise: Promise<ModuleType>
+  kclManager: SelectionFieldScene & { artifactGraph: ArtifactGraph }
   selectionRanges: Selections
   modelingSend: EngineSceneViewExtensionProps['modelingSend']
 }) {
@@ -54,8 +52,6 @@ export function useDialogSelection({
   useSelectionLifecycle({
     arg: activeArg,
     kclManager,
-    wasmPromise,
-    selection,
   })
 
   function select(name: string, arg: SelectionArgument) {

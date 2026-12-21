@@ -10,7 +10,8 @@ const ModelingDialog = lazy(
 )
 
 export function ModelingDialogViewExtension({
-  modelingState,
+  fields,
+  selectionRanges,
   modelingSend,
 }: EngineSceneViewExtensionProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -31,12 +32,13 @@ export function ModelingDialogViewExtension({
       <Suspense fallback={null}>
         <ModelingDialog
           containerRef={containerRef}
-          kclManager={modelingState.context.kclManager}
+          model={fields}
+          cameraControls={fields.sceneInfra.camControls}
           commands={commands}
           settings={settings}
           wasmPromise={wasmPromise}
           commandScopes={registry.optional(commandScopeService)}
-          selectionRanges={modelingState.context.selectionRanges}
+          selectionRanges={selectionRanges}
           modelingSend={modelingSend}
         />
       </Suspense>

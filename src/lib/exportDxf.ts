@@ -1,6 +1,7 @@
 import type { WebSocketResponse } from '@kittycad/lib'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import {
   findOperationPlaneLikeArtifact,
   type StdLibCallOp,
@@ -43,7 +44,7 @@ function getSketchArtifactId(
 // by resolving the sketch artifact ID from the operation args.
 function findPlaneArtifactForSubtract2d(
   operation: StdLibCallOp,
-  kclManager: KclManager
+  kclManager: DxfModel
 ): Artifact | null {
   const sketchId = getSketchArtifactId(operation.unlabeledArg?.value)
   if (!sketchId) return null
@@ -60,7 +61,7 @@ function findPlaneArtifactForSubtract2d(
 
 function getSketchBlockPathIds(
   operation: SketchBlockOperation,
-  kclManager: KclManager
+  kclManager: DxfModel
 ): string[] | Error {
   const artifact = getArtifactFromRange(
     operation.sourceRange,
@@ -80,7 +81,7 @@ function getSketchBlockPathIds(
 
 function getLegacySketchPathIds(
   operation: StdLibCallOp,
-  kclManager: KclManager
+  kclManager: DxfModel
 ): string[] | Error {
   // For subtract2d operations, find the plane artifact from the same sketch.
   let planeArtifact: Artifact | null | undefined
@@ -110,7 +111,7 @@ function getLegacySketchPathIds(
 
 function getSketchPathIds(
   operation: DxfSketchOperation,
-  kclManager: KclManager
+  kclManager: DxfModel
 ): string[] | Error {
   if (operation.type === 'GroupBegin') {
     return getSketchBlockPathIds(operation, kclManager)
@@ -124,7 +125,8 @@ export async function exportSketchToDxf(
   operation: DxfSketchOperation,
   dependencies: {
     engineCommandManager: ConnectionManager
-    kclManager: KclManager
+    kclManager: Pick<InteractionInputs, 'wasmInstancePromise'> &
+      Pick<ModelingResults, 'artifactGraph' | 'ast'>
     fileOperations: FileOperationsRegistryService
     toast: {
       error: (message: string, options?: ToastOptions) => void
@@ -385,3 +387,6 @@ export async function exportSketchToDxf(
     return new Error(error?.message ?? 'Unknown error')
   }
 }
+
+type DxfModel = Pick<InteractionInputs, 'wasmInstancePromise'> &
+  Pick<ModelingResults, 'artifactGraph' | 'ast'>

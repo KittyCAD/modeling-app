@@ -1,4 +1,4 @@
-import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
+import { EditorDialogsHost } from '@src/lib/editorDialogs/EditorDialogsHost'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { shouldDisableModelingForUnrenderedChanges } from '@src/lib/automaticRendering'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
@@ -9,23 +9,19 @@ import {
 import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
 import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useSelector } from '@xstate/react'
-import { useCallback, useRef, useState } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
-import { EditorDialogsHost } from '@src/lib/editorDialogs/EditorDialogsHost'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
-import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import usePlatform from '@src/hooks/usePlatform'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
-import { commandKey, isModelingDialogCommand } from '@src/lib/commandUtils'
+import { commandKey } from '@src/lib/commandUtils'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
-import type { LegacyProjectMetadata } from '@src/lib/project'
 
-/** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
+/** Bind the editor's scene, commands and execution to its React controls. */
 export function MachineModelingView({
   owner,
   context,
@@ -39,29 +35,12 @@ export function MachineModelingView({
       owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
     }
   })
-  const modelingSnapshot = owner.modelingSnapshot.value
-  const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
-  const project = useRef<LegacyProjectMetadata | undefined>(undefined)
-  project.current = owner.model.systemDeps.project.value
+  const { model, fields, actor } = owner
   const container = useRef<HTMLDivElement>(null)
   const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const platform = usePlatform()
-  const current = commands.context.selectedCommand
-  const ownsCommand = current?.machineActor === owner.actor
-  const dialogOpen =
-    ownsCommand &&
-    !commands.matches('Closed') &&
-    current &&
-    isModelingDialogCommand(current)
+  const current = owner.activeDialog.value
   const settings = context.settings.current.value
-  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
-  const cursorSketch =
-    !context.sourceRunning.value &&
-    !owner.model.isExecutingSignal.value &&
-    modelingSnapshot.matches('idle')
-      ? sketchAtCursor(owner.model.artifactGraph, cursor)
-      : undefined
-  const readOnly = context.editor.readOnly.value
   const bindSelectionField = useCallback(
     (field: { name: string; arg: SelectionArgument }) => {
       const argument = machineDialogPicking(owner, field)
@@ -73,21 +52,20 @@ export function MachineModelingView({
     },
     [owner]
   )
+  const readOnly = context.editor.readOnly.value
   const preview = owner.preview.value
   return (
-    <ModelingMachineContext.Provider
-      value={{
-        state: modelingSnapshot,
-        context: modelingSnapshot.context,
-        send: (event) => owner.actor.send(event),
-        actor: owner.actor,
-        theProject: project,
-      }}
-    >
+    <>
       <ClientSideSceneView
         host={{
-          kclManager: owner.model,
-          commands: owner.commands,
+          sketch: actor.sketch.value,
+          inSketchSolveMode: actor.sketching.value,
+          tool: actor.activeTool.value,
+          otherSelections: actor.selection.value.otherSelections,
+          sceneInfra: owner.scene.sceneInfra,
+          sceneEntitiesManager: model.sceneEntitiesManager,
+          rustContext: owner.rust,
+          variablesSignal: fields.variablesSignal,
           settings: context.settings,
           toolbarConfig: owner.toolbarConfig,
         }}
@@ -98,12 +76,9 @@ export function MachineModelingView({
       {(!preview || !owner.sketchDisabledReason()) && (
         <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
           <ModelingMachineToolbar
-            state={modelingSnapshot}
-            context={modelingSnapshot.context}
-            actor={owner.actor}
-            send={(event) => owner.actor.send(event)}
+            {...owner.toolbar.value}
             isExecuting={
-              owner.model.isExecutingSignal.value || context.sourceRunning.value
+              model.isExecutingSignal.value || context.sourceRunning.value
             }
             readOnly={readOnly}
             disableModelingForUnrenderedChanges={
@@ -123,6 +98,9 @@ export function MachineModelingView({
             host={{
               previewToolbar: preview
                 ? {
+                    selection: actor.selection.value,
+                    ast: owner.model.ast,
+                    artifactGraph: owner.model.artifactGraph,
                     expanded: toolbarExpanded,
                     toggle: () => setToolbarExpanded((expanded) => !expanded),
                     openCommand: owner.openPreviewCommand,
@@ -130,17 +108,10 @@ export function MachineModelingView({
                 : undefined,
               toolbarConfig: owner.toolbarConfig,
               registeredCommands: owner.toolbarCommands.value,
-              activeDialogCommandKey: dialogOpen
-                ? commandKey(current)
-                : undefined,
+              activeDialogCommandKey: current ? commandKey(current) : undefined,
               keymapTree: owner.keymapTree.value,
               keymapScopes: owner.keymapScopes.value,
               platform,
-              wasmInstance: modelingSnapshot.context.wasmInstance,
-              ast: owner.model.ast,
-              artifactGraph: owner.model.artifactGraph,
-              cursorSketch,
-              editorHasFocus: cursor !== undefined,
               execute: {
                 run: context.render,
                 keystrokes: findKeymapItemForCommand(
@@ -154,9 +125,9 @@ export function MachineModelingView({
             }}
           />
         </div>
-      )}
+      )}{' '}
       <EditorDialogsHost dialogs={context.tools.dialogs} />
-      {dialogOpen && (
+      {current && (
         <div
           ref={container}
           className="pointer-events-none absolute inset-2 z-50 flex items-start justify-end pt-[4.5rem]"
@@ -164,15 +135,16 @@ export function MachineModelingView({
           <ModelingDialog
             containerRef={container}
             bindSelectionField={bindSelectionField}
-            kclManager={owner.model}
+            model={fields}
+            cameraControls={owner.scene.sceneInfra.camControls}
             commands={owner.commands}
             settings={context.settings}
             wasmPromise={context.wasm}
-            selectionRanges={modelingSnapshot.context.selectionRanges}
+            selectionRanges={actor.selection.value}
             modelingSend={(event) => owner.actor.send(event)}
           />
         </div>
       )}
-    </ModelingMachineContext.Provider>
+    </>
   )
 }

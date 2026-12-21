@@ -1,18 +1,13 @@
-import { selectCommand } from '@src/lib/commandUtils'
 import { Menu } from '@headlessui/react'
-
-import { useApp } from '@src/lib/boot'
 
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 
-export const FeatureTreeMenu = () => {
-  const { commands } = useApp()
-  function choose(name: 'parameter.create' | 'Import') {
-    // The Feature Tree has focus. Opening the palette makes the visible
-    // Modeling scene's commands available before the lookup.
-    commands.send({ type: 'Open' })
-    selectCommand(commands, { groupId: 'code', name })
-  }
+export type FeatureTreeAction = 'parameter.create' | 'Import'
+export function FeatureTreeMenu({
+  choose,
+}: {
+  choose: (name: FeatureTreeAction) => void
+}) {
   return (
     <HeaderMenu buttonLabel="Feature Tree menu">
       <Menu.Item>

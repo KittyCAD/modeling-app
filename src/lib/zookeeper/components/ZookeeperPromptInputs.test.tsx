@@ -1,4 +1,3 @@
-import type { KclManager } from '@src/lang/KclManager'
 import { ConversationQuestionPreview } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
 import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
@@ -29,7 +28,7 @@ it('submits a Home project prompt once when Enter is held down', () => {
         readWriteAccess: true,
       }}
       service={service}
-      getEditor={() => ({}) as KclManager}
+      wasm={new Promise(() => {})}
       onOpen={vi.fn()}
       onStart={start}
       disabled={false}

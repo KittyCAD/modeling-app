@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import { sketchCapabilities, nativeEdit } from '@src/lib/kcl/sketch/interaction'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import type {
   SketchTool,
@@ -448,7 +448,15 @@ export function runConstraint(
   listenForSelection = listen
 ) {
   return Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(
+      'pick',
+      'publish',
+      'report',
+      'rustContext',
+      'sketchId',
+      'selection',
+      'sceneInfra'
+    )
     const { selection, rustContext, sketchId } = session
     if (!selection) {
       session.report(new Error('Constraint needs a sketch selection'))

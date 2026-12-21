@@ -7,7 +7,6 @@ import type {
   ModelingBehaviorContext,
   ModelingSelectionActions,
 } from '@src/lib/kcl/modeling/behavior'
-import { selectSketchPlane } from '@src/lib/selectSketchPlane'
 
 export function modelingSelectionActions(
   owner: MachineModelingOwner,
@@ -16,8 +15,7 @@ export function modelingSelectionActions(
   const scene = owner.scene
   const snapshot = scene.runtime.sources.value
   const model = scene.selection.model.value
-  const state = owner.modelingSnapshot.value
-  const selection = state.context.selectionRanges
+  const selection = owner.actor.selection.value
   const graph = scene.runtime.state.value.artifactGraph
   const isCurrent = () =>
     !context.preview?.value &&
@@ -68,16 +66,14 @@ export function modelingSelectionActions(
     !context.editor.readOnly.value &&
     !scene.selection.dialogOpen.value &&
     !scene.selection.internalPicking.value &&
-    owner.modelingSnapshot.value.matches('idle')
+    owner.actor.idle.value
   const command = enterSketch()
   if (plane && command && !command.disabled && canStartSketch()) {
     actions.startSketch = () => {
       if (
         !isCurrent() ||
         !canStartSketch() ||
-        getSelectedSketchTarget(
-          owner.modelingSnapshot.value.context.selectionRanges
-        ) !== plane
+        getSelectedSketchTarget(owner.actor.selection.value) !== plane
       )
         return
       const currentCommand = enterSketch()
@@ -86,8 +82,7 @@ export function modelingSelectionActions(
         forceNewSketch: true,
         keepDefaultPlaneVisibility: true,
       })
-      if (owner.actor.getSnapshot().matches('Sketch no face'))
-        selectSketchPlane(plane, owner.model)
+      if (owner.actor.pickingPlane.peek()) owner.tree.pickPlane(plane)
     }
   }
   return actions

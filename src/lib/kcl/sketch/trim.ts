@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import { sketchCapabilities, nativeEdit } from '@src/lib/kcl/sketch/interaction'
 import type { SketchTool, SketchHost } from '@src/lib/kcl/sketch/workflow'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { TRIM_PREVIEW_LINE_COLOR_HEX } from '@src/lib/constants'
@@ -30,7 +30,13 @@ export const trim: SketchTool = {
     icon: 'trimTool',
   },
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(
+      'pick',
+      'publish',
+      'report',
+      'rustContext',
+      'sketchId'
+    )
     while (true) {
       let drawing = false
       const event = yield* session.pick({

@@ -1,10 +1,10 @@
+import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
 import toast from 'react-hot-toast'
 
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useSelectionReferences } from '@src/hooks/useSelectionReferences'
-import { useSingletons } from '@src/lib/boot'
+
 import {
   type SelectionReference,
   getUnresolvedEnginePrimitiveSelections,
@@ -12,7 +12,10 @@ import {
   removeEnginePrimitiveSelectionFromSelections,
   removeReferenceFromSelections,
 } from '@src/lib/selections'
-import type { EnginePrimitiveSelection } from '@src/machines/modelingSharedTypes'
+import type {
+  Selections,
+  EnginePrimitiveSelection,
+} from '@src/machines/modelingSharedTypes'
 import { reportRejection } from '@src/lib/trap'
 
 async function copyCode(code: string) {
@@ -24,16 +27,22 @@ async function copyCode(code: string) {
   }
 }
 
-export function SelectionReferencesPopover() {
-  const { kclManager } = useSingletons()
-  const { context, send } = useModelingContext()
-  const selectionRanges = context.selectionRanges
+export function SelectionReferencesPopover({
+  lookup,
+  wasmPromise,
+  selectionRanges,
+  replace,
+}: {
+  lookup: SelectionReferenceHost
+  wasmPromise: Parameters<typeof useSelectionReferences>[0]['wasmPromise']
+  selectionRanges: Selections
+  replace: (previous: Selections, next: Selections) => void
+}) {
   const state = useSelectionReferences({
-    kclManager,
-    wasmPromise: kclManager.wasmInstancePromise,
+    kclManager: lookup,
+    wasmPromise,
     selectionRanges,
   })
-
   if (state.status === 'loading') {
     return (
       <div className="p-2 text-xs text-chalkboard-70 dark:text-chalkboard-30">
@@ -73,30 +82,19 @@ export function SelectionReferencesPopover() {
   }
 
   const removeReference = (reference: SelectionReference) => {
-    send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: removeReferenceFromSelections(selectionRanges, reference),
-      },
-    })
+    replace(
+      selectionRanges,
+      removeReferenceFromSelections(selectionRanges, reference)
+    )
   }
-
   const removeUnresolvedEnginePrimitive = (
     selection: EnginePrimitiveSelection
   ) => {
-    send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: removeEnginePrimitiveSelectionFromSelections(
-          selectionRanges,
-          selection
-        ),
-      },
-    })
+    replace(
+      selectionRanges,
+      removeEnginePrimitiveSelectionFromSelections(selectionRanges, selection)
+    )
   }
-
   return (
     <div className="flex flex-col gap-1 p-1 divide-y divide-chalkboard-30 dark:divide-chalkboard-80">
       {state.references.map((reference) => (

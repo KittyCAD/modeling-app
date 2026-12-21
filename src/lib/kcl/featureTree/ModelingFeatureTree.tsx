@@ -1,3 +1,12 @@
+import {
+  findKeymapItemForCommand,
+  keymapKeystrokesDisplay,
+} from '@src/registry/contracts/keymap'
+import {
+  KCL_RENDER_COMMAND,
+  KCL_RENDER_SCOPE,
+} from '@src/lib/kcl/registry/renderCommands'
+import usePlatform from '@src/hooks/usePlatform'
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -7,7 +16,9 @@ import { resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
   FeatureTreeContents,
+  getImportedFeatureTreeSourcePath,
   type FeatureTreeRowHost,
+  type SystemDeps,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
@@ -25,15 +36,35 @@ export function ModelingFeatureTree({
   revealSource: navigate,
   context,
 }: {
-  owner: MachineModelingOwner
+  owner: Pick<
+    MachineModelingOwner,
+    | 'tree'
+    | 'signal'
+    | 'scene'
+    | 'attachCommandFocus'
+    | 'keymapTree'
+    | 'keymapScopes'
+  > & {
+    model: SystemDeps['kclManager'] &
+      Pick<
+        MachineModelingOwner['model'],
+        'isShiftDown' | 'engineCommandManager'
+      >
+    commands: Pick<MachineModelingOwner['commands'], 'actor'>
+    commandSource: Pick<MachineModelingOwner['commandSource'], 'activate'>
+  }
   revealSource: NonNullable<ModelingBehaviorContext['revealSource']>
-  context: ModelingBehaviorContext
+  context: Pick<ModelingBehaviorContext, 'scene' | 'render'> & {
+    editor: Pick<ModelingBehaviorContext['editor'], 'signal'>
+    view: Pick<ModelingBehaviorContext['view'], 'codeView'>
+  }
 } & ModelingFeatureTreeProps) {
   useSignals()
+  const platform = usePlatform()
   const state = execution.value
   const snapshot = state.displayed?.sources
   const model = owner.model
-  const modelingState = owner.modelingSnapshot.value
+  const { tree } = owner
   const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
@@ -44,8 +75,8 @@ export function ModelingFeatureTree({
       sendSelectionEvent({
         sourceRange,
         kclManager: model,
-        modelingSend: owner.scene.sceneInfra.modelingSend,
-        currentSelection: owner.actor.getSnapshot().context.selectionRanges,
+        select: tree.select,
+        currentSelection: tree.selection.peek(),
       })
       const code = context.view.codeView.peek()
       const source = execution.peek().code
@@ -64,7 +95,7 @@ export function ModelingFeatureTree({
         scrollIntoView: true,
       })
     },
-    [context.scene, context.view, execution, model, owner.actor, owner.scene]
+    [context.scene, context.view, execution, model, tree, owner.scene]
   )
 
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
@@ -76,7 +107,7 @@ export function ModelingFeatureTree({
       const path =
         moduleId === ROOT_MODULE_ID
           ? snapshot.src
-          : module?.type === 'Local' && module.value
+          : getImportedFeatureTreeSourcePath(module, snapshot.src)
       if (!path) return
       const source = snapshot.files.get(fsZds.join(path))
       if (!source) return
@@ -103,32 +134,25 @@ export function ModelingFeatureTree({
         ? item.sourceRange[2] === ROOT_MODULE_ID &&
           item.sourceRange[0] <= cursor &&
           cursor < item.sourceRange[1]
-        : modelingState.context.selectionRanges.graphSelections.some(
-            (selection) => {
-              const ref = resolveToCodeRef(
-                selection,
-                model.artifactGraph
-              )?.codeRef
-              return (
-                ref &&
-                ref.range[2] === item.sourceRange[2] &&
-                isOverlap(ref.range, item.sourceRange)
-              )
-            }
-          )),
+        : tree.selection.value.graphSelections.some((selection) => {
+            const ref = resolveToCodeRef(
+              selection,
+              model.artifactGraph
+            )?.codeRef
+            return (
+              ref &&
+              ref.range[2] === item.sourceRange[2] &&
+              isOverlap(ref.range, item.sourceRange)
+            )
+          })),
   }
   const systemDeps = useMemo(
     () => ({
       kclManager: model,
-      sceneInfra: owner.scene.sceneInfra,
-      sceneEntitiesManager: model.sceneEntitiesManager,
-      rustContext: owner.rust,
+
       commandBarActor: owner.commands.actor,
       activateEditSource: () => {
-        if (
-          context.scene.peek() !== owner.scene ||
-          owner.actor.getSnapshot().status !== 'active'
-        )
+        if (context.scene.peek() !== owner.scene || owner.signal.aborted)
           return false
         owner.commandSource.activate()
         return true
@@ -163,15 +187,22 @@ export function ModelingFeatureTree({
         hasUnrenderedChanges={state.stale && !state.running && !state.error}
         disablePlanes={state.readOnly}
         renderModel={context.render}
+        renderHotkey={keymapKeystrokesDisplay(
+          findKeymapItemForCommand(
+            owner.keymapTree.value,
+            KCL_RENDER_COMMAND,
+            [KCL_RENDER_SCOPE],
+            owner.keymapScopes.value
+          )?.keystrokes,
+          platform
+        )}
         liveLatestOperationKey={null}
         rowHost={rowHost}
         systemDeps={systemDeps}
-        modelingActor={owner.actor}
-        modelingState={modelingState}
-        modelingSend={owner.scene.sceneInfra.modelingSend}
+        actions={tree}
         engineCommandManager={model.engineCommandManager}
         selectOperation={selectOperation}
-        editorSelection={model.editorState.selection}
+        editorSelection={model.source.editorState.selection}
       />
     </div>
   )

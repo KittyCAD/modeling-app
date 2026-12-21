@@ -200,7 +200,7 @@ export function applyConstraint(
         context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || [],
       rustContext: context.rustContext,
       sketchId: context.sketchId,
-      settings: jsAppSettings(context.kclManager.systemDeps.settings),
+      settings: jsAppSettings(context.rustContext.settingsActor),
       equipConstraintTool: (nextToolName) => {
         sendToActorIfActive(self, {
           type: 'equip tool',
@@ -230,7 +230,7 @@ export function applyDimension(
       .filter(Boolean)
     let distance = DEFAULT_DISTANCE_FALLBACK
     const units = baseUnitToNumericSuffix(
-      context.kclManager.fileSettings.defaultLengthUnit
+      context.document.fileSettings.defaultLengthUnit
     )
 
     if (currentSelections.length === 0) {
@@ -303,7 +303,7 @@ export function applyDimension(
           const distanceResult = distanceBetweenPoint2DExpr(
             point1,
             point2,
-            await context.kclManager.wasmInstancePromise
+            await context.document.wasmInstancePromise
           )
           if (!(distanceResult instanceof Error)) {
             distance = roundOff(distanceResult.distance)
@@ -321,7 +321,7 @@ export function applyDimension(
           0,
           context.sketchId,
           constraint,
-          jsAppSettings(context.kclManager.systemDeps.settings),
+          jsAppSettings(context.rustContext.settingsActor),
           true
         )
         sendToolbarConstraintOutcome(self, result, keepSelection)
@@ -348,7 +348,7 @@ export function applyDimension(
           const distanceResult = distanceBetweenPoint2DExpr(
             point1,
             point2,
-            await context.kclManager.wasmInstancePromise
+            await context.document.wasmInstancePromise
           )
           if (!(distanceResult instanceof Error)) {
             distance = roundOff(distanceResult.distance)
@@ -379,7 +379,7 @@ export function applyDimension(
           is_literal: true,
         },
       },
-      jsAppSettings(context.kclManager.systemDeps.settings),
+      jsAppSettings(context.rustContext.settingsActor),
       true
     )
     sendToolbarConstraintOutcome(self, result, keepSelection)
@@ -483,7 +483,7 @@ export function toggleConstruction(
         0,
         context.sketchId,
         segmentsToEdit,
-        jsAppSettings(context.kclManager.systemDeps.settings),
+        jsAppSettings(context.rustContext.settingsActor),
         true,
         []
       )
@@ -539,7 +539,7 @@ export function deleteSelected({ self, context }: SolveActionArgs) {
         context.sketchId,
         constraintIds,
         segmentIds,
-        jsAppSettings(context.kclManager.systemDeps.settings),
+        jsAppSettings(context.rustContext.settingsActor),
         true
       )
       .catch((err) => {

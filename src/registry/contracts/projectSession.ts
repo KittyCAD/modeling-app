@@ -6,7 +6,6 @@ import type {
   ProjectDeletion,
   ProjectStorage,
 } from '@src/lib/projectSession/storage'
-import type { TextFileIO } from '@src/lib/projectSession/textFileIO'
 import { contract, service } from 'plankton'
 export interface ExecutingEditorUpdateOptions {
   shouldExecute?: boolean
@@ -39,8 +38,6 @@ export interface ExecutingEditor {
  */
 export interface ProjectSessionService {
   storageFor: (path: string) => ProjectStorage
-  /** Retry persistence and reconcile saved contents only with the owning editor. */
-  retrySave: () => Promise<Error | undefined>
   /** Flush edits and capture backing-owned undo history before deleting an entry. */
   deleteEntry: (path: string) => Promise<ProjectDeletion | Error | undefined>
   /** Adopt an authoritative storage snapshot without applying it to a replacement session. */
@@ -68,7 +65,6 @@ export interface ProjectSessionService {
   ) => Promise<void>
   /** Flush an affected editor, rename on storage, then update its owned path. */
   rename: (source: string, destination: string) => Promise<void>
-  readonly textFileIO: TextFileIO
   /** The current editor capability; absent when the session has no executing editor. */
   readonly executingEditor: ReadonlySignal<ExecutingEditor | undefined>
   readonly project: Signal<ZDSProject | undefined>

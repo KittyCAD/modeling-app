@@ -1,12 +1,10 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { attachFileTree } from '@src/lib/projectExplorer/areaAutomation'
 import type { KCLError } from '@src/lang/errors'
-import type { KclManager } from '@src/lang/KclManager'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
-import { useSignals } from '@preact/signals-react/runtime'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import {
   FileExplorer,
@@ -31,14 +29,10 @@ import {
   readFileExplorerDropData,
   STARTING_INDEX_TO_SELECT,
 } from '@src/components/Explorer/utils'
-import { fsFileDeletion, fsMoveFile } from '@src/editor/plugins/fs'
 import { kclErrorsByFilename } from '@src/lang/errors'
 import { newKclFile } from '@src/lang/project'
-import type { App } from '@src/lib/app'
-import { useApp, useSingletons } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
-import { DEFAULT_DEFAULT_LENGTH_UNIT, FILE_EXT } from '@src/lib/constants'
-import { isPathNotFoundError } from '@src/lib/desktop'
+import { FILE_EXT } from '@src/lib/constants'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
@@ -50,7 +44,6 @@ import {
   getParentAbsolutePath,
   joinOSPaths,
   normalizeFilesystemPathForComparison,
-  PATHS,
   parentPathRelativeToApplicationDirectory,
 } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
@@ -58,15 +51,8 @@ import { isErr, reportRejection, trap } from '@src/lib/trap'
 import type { MaybePressOrBlur } from '@src/lib/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE } from '@src/registry/contracts/commands'
-import {
-  keymapService,
-  PROJECT_EXPLORER_RENAMING_KEYMAP_SCOPE,
-} from '@src/registry/contracts/keymap'
-import {
-  type ProjectExplorerRowContextMenuItemContext,
-  projectExplorerRowContextMenuItemsFacet,
-} from '@src/registry/contracts/projectExplorer'
-import { routerService } from '@src/registry/contracts/router'
+import { PROJECT_EXPLORER_RENAMING_KEYMAP_SCOPE } from '@src/registry/contracts/keymap'
+import { type ProjectExplorerRowContextMenuItemContext } from '@src/registry/contracts/projectExplorer'
 import { PROJECT_EXPLORER_COMMAND_IDS } from '@src/registry/extensions/keymap/defaultKeymap'
 import type { FocusEvent as ReactFocusEvent } from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -152,18 +138,6 @@ const collectDroppedFiles = async (
 
 // Go Home if the open project's folder is gone. Not every project has a
 // watcher that would notice, e.g. browser-local projects on web.
-async function refreshOpenProject(app: App) {
-  const project = app.project
-  try {
-    await app.projectSession.refreshProject()
-  } catch (error) {
-    if (project && app.project === project && isPathNotFoundError(error)) {
-      await app.registry.required(routerService).navigate(PATHS.HOME)
-    } else {
-      return Promise.reject(error)
-    }
-  }
-}
 
 /**
  * Wrap the header and the tree into a single component
@@ -202,51 +176,6 @@ export interface ProjectExplorerHost {
   reopenAfterMove?: boolean
   remove: (path: string, wasActive: boolean, fallback: string) => Promise<void>
   flush: () => Promise<boolean>
-  recordMove?: (
-    event: Parameters<KclManager['addGlobalHistoryEvent']>[0]
-  ) => void
-}
-
-export function ProjectExplorer(props: ProjectExplorerProps) {
-  useSignals()
-  const app = useApp()
-  const { commands, fileOperations, registry, project } = app
-  const { kclManager } = useSingletons()
-  const host: ProjectExplorerHost = {
-    commands,
-    fileOperations,
-    keymap: registry.optional(keymapService),
-    rowContextMenuItems: registry.observe(
-      projectExplorerRowContextMenuItemsFacet
-    ).value,
-    errors: kclManager.errorsSignal.value,
-    defaultUnit:
-      app.settings.get().modeling.defaultUnit.current ??
-      DEFAULT_DEFAULT_LENGTH_UNIT,
-    isCurrent: () => app.project === project,
-    refresh: () => refreshOpenProject(app),
-    rename: (from, to) => app.projectSession.rename(from, to),
-    reopenAfterMove: true,
-    open: (path) =>
-      app.projectSession.openFile(path, { projectPath: props.project.path }),
-    remove: async (path, wasActive, fallback) => {
-      if (!project || app.project !== project) return
-      const deletion = await app.projectSession.deleteEntry(path)
-      if (isErr(deletion)) return Promise.reject(deletion)
-      if (!deletion || app.project !== project) return
-      if (wasActive)
-        await app.projectSession.openFile(fallback, {
-          projectPath: props.project.path,
-        })
-      if (app.project === project)
-        project.executingEditor
-          .peek()
-          ?.addGlobalHistoryEvent(fsFileDeletion(deletion))
-    },
-    flush: () => kclManager.flushWriteToFile(),
-    recordMove: (event) => kclManager.addGlobalHistoryEvent(event),
-  }
-  return <ProjectExplorerTree {...props} host={host} />
 }
 
 export function ProjectExplorerTree({
@@ -403,13 +332,6 @@ export function ProjectExplorerTree({
       }
       toast.success('Moved successfully')
     })
-    host.recordMove?.(
-      fsMoveFile({
-        src: sourcePath,
-        target: targetPath,
-        requestedProjectName: project.name,
-      })
-    )
   }
 
   // fake row is used for new files or folders, you should not be able to have multiple fake rows for creation

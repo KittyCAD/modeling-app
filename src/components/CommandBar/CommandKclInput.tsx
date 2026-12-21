@@ -32,8 +32,7 @@ import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
 
 /**
  * Source, parsed program, available variables, and evaluation APIs used by
- * `CommandKclInput`. Hosts supply these from their existing execution context;
- * the input does not need the rest of `KclManager`.
+ * `CommandKclInput`. Hosts supply these from their existing execution context.
  */
 export interface KclExpressionInputContext {
   readonly ast: Node<Program>

@@ -91,9 +91,6 @@ export async function openMachineTestView(
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const world = await buildTheWorldAndNoEngineConnection()
-  // The harness's original manager lends the scene, not its sketch-owned objects.
-  world.kclManager.sceneEntitiesManager.sketchSolveGroup.removeFromParent()
-  world.kclManager.sceneEntitiesManager.intersectionPlane.removeFromParent()
   // The integration suite's WebGL mock omits clearing; retain real scene lifecycle/actions.
   world.sceneInfra.renderer.clear = vi.fn()
   world.sceneInfra.renderer.forceContextLoss = vi.fn()
@@ -237,19 +234,17 @@ export async function openMachineTestView(
     (await commandEnvironment(
       world.instance,
       world.machineManager,
-      world.kclManager.systemDeps.fileOperations
+      world.kclManager.fileOperations
     ))
   const deps = {
     commands: commandEnv.commands,
     contextualCommands: commandEnv.contextualCommands,
     keymapTree: commandEnv.keymap.keymap,
     keymapScopes: commandEnv.keymapScopes,
-    fileOperations: world.kclManager.systemDeps.fileOperations,
-    kclExecutionSettings: world.kclManager.systemDeps.kclExecutionSettings,
+    fileOperations: world.kclManager.fileOperations,
     userFeatures: { ...createSettledUserFeaturesForTest(), has: () => false },
     machineManager: world.machineManager,
     project: signal<LegacyProjectMetadata | undefined>(undefined),
-    projectPath: signal(''),
   }
   const behavior = modelingBehaviorTestContext(view.context)
   const result = await openMachineModelingOwner(

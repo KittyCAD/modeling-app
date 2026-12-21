@@ -25,7 +25,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 
 import { signal } from '@preact/signals-core'
-import type { KclManager } from '@src/lang/KclManager'
+
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -106,22 +106,20 @@ const otherProjectId = 'cba9f0c5-5552-4b50-af44-0fa6fb548a3b'
 function createProject(
   path: string,
   ready = true,
-  providedKclManager?: KclManager,
+  providedKclManager?: { path: string },
   id = projectId
 ) {
   const filePath = `${path}/main.kcl`
   const editorPath = signal(filePath)
-  const kclManager =
-    providedKclManager ??
-    ({
-      get path() {
-        return editorPath.value
-      },
-      set path(nextPath: string) {
-        editorPath.value = nextPath
-      },
-    } as KclManager)
-  const executingEditor = signal<KclManager | undefined>(
+  const kclManager = providedKclManager ?? {
+    get path() {
+      return editorPath.value
+    },
+    set path(nextPath: string) {
+      editorPath.value = nextPath
+    },
+  }
+  const executingEditor = signal<{ path: string } | undefined>(
     ready ? kclManager : undefined
   )
   const executingFileEntry = signal<FileEntry | undefined>(
@@ -1090,7 +1088,9 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
 it('keeps the latest drawer preview until that project is rendered', async () => {
   const { services, currentProject, projectFixture } = createServices()
   const stopExecution = vi.fn(async () => {})
-  projectFixture.kclManager.stopExecutionForProjectSwitch = stopExecution
+  Object.assign(projectFixture.kclManager, {
+    stopExecutionForProjectSwitch: stopExecution,
+  })
   const bracket = {
     address: { type: 'local' as const, path: '/bracket' },
     localProjectPath: '/bracket',
@@ -1116,11 +1116,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     const opened = createProject(path)
     Object.assign(opened.project, { path })
     Object.assign(opened.kclManager, {
-      sceneInfra: {
-        localRenderer: isBracket
-          ? null
-          : { modelLoadSettled: loadHousingModel.promise },
-      },
+      modelLoadSettled: isBracket ? undefined : loadHousingModel.promise,
     })
     currentProject.value = opened.project
     router.setLocation({
@@ -1154,7 +1150,11 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       createElement(Drawer, { key: 'drawer' }),
       createElement(Overlay, {
         key: 'overlay',
-        modelingState: {} as EngineSceneViewExtensionProps['modelingState'],
+        sketching: false,
+        fields: {} as EngineSceneViewExtensionProps['fields'],
+        toolbar: {} as EngineSceneViewExtensionProps['toolbar'],
+        selectionRanges: { graphSelections: [], otherSelections: [] },
+        showNonVisualConstraints: false,
         modelingSend: vi.fn(),
         sketchSolveDimming: 0,
         setSketchSolveDimming: vi.fn(),
@@ -1418,7 +1418,7 @@ describe('Zookeeper runtime', () => {
 
     const replacement = {
       path: projectFixture.kclManager.path,
-    } as KclManager
+    }
     projectFixture.executingEditor.value = replacement
 
     await vi.waitFor(() => {

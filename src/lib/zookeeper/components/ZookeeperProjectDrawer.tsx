@@ -69,12 +69,7 @@ export function ZookeeperProjectDrawer(props: DrawerProps) {
       fileOperations={app.fileOperations}
       watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
       runAction={(project, id, action) =>
-        props.home.runConversationAction(
-          project,
-          id,
-          () => app.singletons.kclManager,
-          action
-        )
+        props.home.runConversationAction(project, id, app.wasmPromise, action)
       }
     />
   )

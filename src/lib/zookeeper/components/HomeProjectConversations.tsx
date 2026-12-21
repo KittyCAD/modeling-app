@@ -1,7 +1,7 @@
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
-import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -31,14 +31,14 @@ const taskRowClass = 'flex h-11 items-center gap-1 border-t px-2'
 export function HomeProjectConversations({
   project,
   service,
-  getEditor,
+  wasm,
   onOpen,
   onStart,
   disabled,
 }: {
   project: HomeProjectEntry
   service: ZookeeperHomeService
-  getEditor: () => ZookeeperSessionEditor
+  wasm: Promise<ModuleType>
   onOpen: (conversationId: string) => void
   onStart?: (prompt: string) => void
   disabled: boolean
@@ -125,7 +125,7 @@ export function HomeProjectConversations({
             className="min-h-7 px-1 py-0.5"
             onSelect={() => onOpen(item.id)}
             onResume={() =>
-              service.runConversationAction(project, item.id, getEditor, {
+              service.runConversationAction(project, item.id, wasm, {
                 type: 'resume',
               })
             }
@@ -196,7 +196,7 @@ export function HomeProjectConversations({
             setSubmitting(true)
             setError(undefined)
             void service
-              .runConversationAction(project, item.id, getEditor, {
+              .runConversationAction(project, item.id, wasm, {
                 type: 'prompt',
                 prompt,
               })
@@ -253,7 +253,7 @@ export function HomeProjectConversations({
           onClose={close}
           onDismiss={dismiss}
           onReply={(prompt) =>
-            service.runConversationAction(project, previewed.id, getEditor, {
+            service.runConversationAction(project, previewed.id, wasm, {
               type: 'prompt',
               prompt,
             })

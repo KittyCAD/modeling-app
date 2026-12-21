@@ -1,6 +1,7 @@
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
@@ -8,14 +9,9 @@ import { isKclCommandValue } from '@src/lib/commandUtils'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { useCalculateKclExpression } from '@src/lib/useCalculateKclExpression'
 import { roundOffWithUnits } from '@src/lib/utils'
-import { useSelector } from '@xstate/react'
+import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
 import { use, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import type { AnyStateMachine, SnapshotFrom } from 'xstate'
-
-// TODO: remove the need for this selector once we decouple all actors from React
-const machineContextSelector = (snapshot?: SnapshotFrom<AnyStateMachine>) =>
-  snapshot?.context
 
 function CoordinateInput({
   label,
@@ -91,17 +87,15 @@ function CommandBarVector2DInput({
   }
   stepBack: () => void
   onSubmit: (data: KclCommandValue) => void
-  executingEditor: KclManager
+  executingEditor: Pick<InteractionInputs, 'rustContext'> &
+    Pick<ModelingResults, 'codeSignal' | 'astSignal' | 'variablesSignal'>
 }) {
   const { commands, wasmPromise } = useApp()
   const wasmInstance = use(wasmPromise)
   const rustContext = kclManager.rustContext
   const commandBarState = commands.useState()
   const argumentValue = commandBarState.context.argumentsToSubmit[arg.name]
-  const argMachineContext = useSelector(
-    arg.machineActor,
-    machineContextSelector
-  )
+  const argMachineContext = useCommandSnapshot(arg.machineActor)?.context
   const previouslySetValue = isKclCommandValue(argumentValue)
     ? argumentValue
     : undefined

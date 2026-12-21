@@ -1,3 +1,4 @@
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
@@ -6,7 +7,7 @@ import type {
   Operation,
 } from '@rust/kcl-lib/bindings/Operation'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { toUtf16 } from '@src/lang/errors'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -74,9 +75,7 @@ import { err, isErr } from '@src/lib/trap'
 import { isNonNullable, stripQuotes } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
-import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
-import type { ActorRefFrom } from 'xstate'
 
 type ExecuteCommandEvent = CommandBarMachineEvent & {
   type: 'Find and select command'
@@ -4406,39 +4405,10 @@ export function getHideOpForArtifact(input: {
   ) as HideOperation | undefined
 }
 
-export function onHide(props: {
-  ast: Node<Program>
-  artifactGraph: ArtifactGraph
-  modelingActor: ActorRefFrom<typeof modelingMachine>
-  objects?: Selections
-}) {
-  const selection =
-    props.objects ?? props.modelingActor.getSnapshot().context.selectionRanges
-
-  props.modelingActor.send({
-    type: 'Hide',
-    data: {
-      objects: selection,
-    },
-  })
-}
-
-export function onDelete(props: {
-  modelingActor: ActorRefFrom<typeof modelingMachine>
-  objects: Selections
-}) {
-  props.modelingActor.send({
-    type: 'Delete',
-    data: {
-      objects: props.objects,
-    },
-  })
-}
-
 export async function onUnhide(props: {
   hideOperation: HideOperation
   targetArtifact: Artifact
-  kclManager: KclManager
+  kclManager: ModelingEdit & Pick<ModelingResults, 'ast'>
 }) {
   if (props.hideOperation.unlabeledArg === null) {
     return new Error('Missing unlabeled arg for hide operation')

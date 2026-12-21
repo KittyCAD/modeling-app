@@ -22,7 +22,11 @@ test('does not select a legacy profile through its hole @web', async ({
   )
   await expect
     .poll(() =>
-      page.evaluate(() => window.app.singletons.kclManager.diagnostics)
+      page.evaluate(
+        () =>
+          document.querySelector('[data-testid="stream"]')?.playwrightModeling
+            ?.behavior.presentation.value?.playwrightModel?.diagnostics
+      )
     )
     .toEqual([])
   await editor.closePane()

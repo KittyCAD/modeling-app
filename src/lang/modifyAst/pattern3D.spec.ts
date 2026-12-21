@@ -1,5 +1,5 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import {
   addPatternCircular3D,
   addPatternLinear3D,
@@ -16,11 +16,11 @@ import type RustContext from '@src/lib/rustContext'
 import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let rustContextInThisFile: RustContext = null!
 
 setupEngineTestWorld(
@@ -73,7 +73,7 @@ describe('pattern3D.test.ts', () => {
   async function getAstAndSolidSelections(
     code: string,
     instance: ModuleType,
-    kclManager: KclManager
+    kclManager: EngineTestWorld['kclManager']
   ) {
     const { ast, artifactGraph } = await getAstAndArtifactGraph(
       code,
