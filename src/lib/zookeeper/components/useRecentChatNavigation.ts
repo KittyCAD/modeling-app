@@ -10,7 +10,6 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { homeTools } from '@src/lib/workspaces/presets'
 import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import {
   conversationKey,
@@ -112,17 +111,6 @@ export function useRecentChatNavigation() {
       return false
     })
   }
-  async function openFocusedHomeChat() {
-    if (!(await open())) return
-    const active = tabs?.selection.peek()?.arrangement
-    if (
-      active?.definition.id === 'home.dashboard' &&
-      !active.arranging.peek()
-    ) {
-      // A fresh selection folds tools reopened since the last New Chat.
-      active.collapseTemporarily((root) => homeTools(root))
-    }
-  }
   function startProjectChat() {
     if (!chat) return
     const project = chat.opening.project.peek()
@@ -166,7 +154,6 @@ export function useRecentChatNavigation() {
   return {
     open,
     workspacePrompt,
-    openFocusedHomeChat,
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
       openProject(project, { prompt }),

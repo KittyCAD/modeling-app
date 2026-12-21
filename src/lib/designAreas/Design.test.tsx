@@ -12,7 +12,7 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import Projects from '@src/lib/designAreas/Design'
 import {
@@ -441,6 +441,31 @@ it.each([
   }
 )
 
+it.each(['ctrlKey', 'metaKey'])(
+  'opens a separate project tab on %s click without selecting in place',
+  (key) => {
+    const openProject = vi.fn()
+    const selectProject = vi.fn()
+    workspaceTabs.mockReturnValue({
+      ...tabStore,
+      activeId: signal('home'),
+      projectDestination: 'project',
+      openProject,
+      selectProject,
+    })
+    render(
+      <MemoryRouter>
+        <Projects />
+      </MemoryRouter>
+    )
+    const button = screen.getByRole('button', { name: /Bearing/ })
+    fireEvent.click(button, { [key]: true })
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(entries[0])
+    expect(selectProject).not.toHaveBeenCalled()
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+  }
+)
+
 it('delegates both the button and double-click to the workspace', async () => {
   const openProject = vi.fn()
   workspaceTabs.mockReturnValue({
@@ -788,32 +813,6 @@ it('lists the latest library projects first and opens local workspaces on reques
   })
 })
 
-it('previews an empty Projects Area independently and restores its projects', () => {
-  render(
-    <MemoryRouter>
-      <Projects />
-      <Projects />
-    </MemoryRouter>
-  )
-  const [first, second] = screen.getAllByRole('region')
-  fireEvent.change(within(first).getByRole('searchbox'), {
-    target: { value: 'Hub' },
-  })
-  fireEvent.click(within(first).getByText('Show empty state'))
-  expect(
-    within(first).getByRole('heading', { name: 'Start designing with CAD.' })
-  ).toBeTruthy()
-  expect(within(first).queryByRole('combobox')).toBeNull()
-  expect(within(first).queryByRole('searchbox')).toBeNull()
-  expect(within(first).queryByText('Duplicate Project')).toBeNull()
-  expect(within(first).getByText('Create Project')).toBeTruthy()
-  expect(within(first).getByText('Import Project')).toBeTruthy()
-  expect(within(first).queryByRole('listitem')).toBeNull()
-  expect(within(second).getAllByRole('listitem')).toHaveLength(2)
-  fireEvent.click(within(first).getByText('Show projects'))
-  expect(within(first).getAllByRole('listitem')).toHaveLength(2)
-})
-
 it('shows all projects and all matches without pagination and resets on Escape', () => {
   const extra = Array.from({ length: 11 }, (_, i) => ({
     ...entries[0],
@@ -906,15 +905,20 @@ it.each([
 })
 
 it.each([false, true])(
-  'offers sample creation separately from normal creation with empty preview=%s',
+  'offers sample creation separately from normal creation with empty library=%s',
   async (empty) => {
+    if (empty) {
+      const originals = entries.splice(0)
+      onTestFinished(() => {
+        entries.push(...originals)
+      })
+    }
     const user = userEvent.setup()
     render(
       <MemoryRouter>
         <Projects />
       </MemoryRouter>
     )
-    if (empty) await user.click(screen.getByText('Show empty state'))
     const options = screen.getByRole('button', {
       name: 'More project creation options',
     })

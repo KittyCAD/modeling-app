@@ -1,7 +1,6 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { useSignals } from '@preact/signals-react/runtime'
-import { isDesktop } from '@src/lib/isDesktop'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
@@ -30,36 +29,6 @@ const tones = {
   },
 } as const
 
-const samples = [
-  {
-    id: 1048,
-    submitted: Date.parse('2026-12-15'),
-    modified: Date.parse('2026-12-16'),
-    name: 'Slotted bracket',
-    status: 'In review',
-    ...tones.pending,
-    thumbnail: 'bracket-with-slot',
-  },
-  {
-    id: 1045,
-    submitted: Date.parse('2026-12-10'),
-    modified: Date.parse('2026-12-17'),
-    name: 'Fan housing',
-    status: 'In production',
-    ...tones.active,
-    thumbnail: 'axial-fan',
-  },
-  {
-    id: 1039,
-    submitted: Date.parse('2026-12-03'),
-    modified: Date.parse('2026-12-11'),
-    name: 'Bearing mount',
-    status: 'Shipped',
-    ...tones.complete,
-    thumbnail: 'pillow-block-bearing',
-  },
-] as const
-
 function DashboardButton({
   onClick,
   label,
@@ -67,7 +36,7 @@ function DashboardButton({
   primary = false,
   size = 'md',
 }: {
-  onClick?: () => void
+  onClick: () => void
   label: string
   primary?: boolean
   size?: 'sm' | 'md' | 'lg'
@@ -77,7 +46,6 @@ function DashboardButton({
     <ActionButton
       Element="button"
       type="button"
-      aria-disabled={onClick ? undefined : true}
       onClick={onClick}
       title={label}
       aria-label={label}
@@ -131,17 +99,7 @@ export function Manufacturing({
 }) {
   useSignals()
   const open = useOpenManufacture()
-  const live = history?.jobs ?? []
-  const [preview, setPreview] = useState<'sample' | 'empty'>()
-  const jobs: readonly (
-    | (typeof samples)[number]
-    | ReturnType<typeof liveJob>
-  )[] =
-    preview === 'sample'
-      ? samples
-      : preview === 'empty'
-        ? []
-        : live.map(liveJob)
+  const jobs = history?.jobs.map(liveJob) ?? []
   const viewJob = history?.viewJob ?? ((job: string) => open({ job }))
   const openWorkspace = () => open()
   const start = () => open({ action: 'new-job' })
@@ -162,13 +120,9 @@ export function Manufacturing({
         ].some((field) => field.toLocaleLowerCase().includes(search))
       )
     : jobs
-  const { sorted, list, controls, resetScroll } = useListSort(
-    matches,
-    preview ? (job) => Number(job.id) : undefined
-  )
-  const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
+  const { sorted, list, controls, resetScroll } = useListSort(matches)
   const empty = !jobs.length
-  const [expandedId, setExpandedId] = useState<number | string>()
+  const [expandedId, setExpandedId] = useState<string>()
   const actionBar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (expandedId !== undefined)
@@ -176,28 +130,7 @@ export function Manufacturing({
   }, [expandedId])
   return (
     <>
-      <AreaMenu>
-        {!preview && history?.refresh}
-        <ActionButton
-          Element="button"
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setQuery('')
-            setExpandedId(undefined)
-            setPreview(
-              !preview ? 'sample' : preview === 'sample' ? 'empty' : undefined
-            )
-          }}
-        >
-          {!preview
-            ? 'Show sample jobs'
-            : preview === 'sample'
-              ? 'Show empty state'
-              : 'Show my jobs'}
-        </ActionButton>
-      </AreaMenu>
+      <AreaMenu>{history?.refresh}</AreaMenu>
       <section
         aria-label="Manufacturing"
         className={`${styles.body} bg-default text-default`}
@@ -210,7 +143,7 @@ export function Manufacturing({
               className="w-10 text-2"
             />
             <h2 className="text-sm font-medium">
-              {!preview && notice ? notice : 'Want to manufacture a part?'}
+              {notice ? notice : 'Want to manufacture a part?'}
             </h2>
             <div className="flex flex-wrap justify-center gap-3">
               <DashboardButton
@@ -225,7 +158,7 @@ export function Manufacturing({
                 icon="arrowRight"
               />
             </div>
-            {!preview && history?.footer}
+            {history?.footer}
           </div>
         ) : (
           <div
@@ -272,18 +205,11 @@ export function Manufacturing({
                 >
                   <div className={`${styles.row} ${styles.jobRow}`}>
                     <span className={`${styles.thumbnail} bg-2`}>
-                      {'thumbnail' in job ? (
-                        <img
-                          src={`${screenshots}/${job.thumbnail}.png`}
-                          alt=""
-                        />
-                      ) : (
-                        <CustomIcon
-                          name="factory"
-                          className="m-auto w-7 text-2"
-                          aria-hidden
-                        />
-                      )}
+                      <CustomIcon
+                        name="factory"
+                        className="m-auto w-7 text-2"
+                        aria-hidden
+                      />
                     </span>
                     <button
                       type="button"
@@ -296,9 +222,7 @@ export function Manufacturing({
                       }
                     >
                       <span className="block text-2 tabular-nums">
-                        {typeof job.id === 'number'
-                          ? 'Job #' + job.id
-                          : 'Zoo Manufacturing'}
+                        Zoo Manufacturing
                       </span>
                       <span className="block">{job.name}</span>
                     </button>
@@ -322,14 +246,12 @@ export function Manufacturing({
                       ref={actionBar}
                       className="flex flex-col gap-2 p-2 pt-1"
                     >
-                      {'summary' in job && history?.project(job.summary)}
+                      {history?.project(job.summary)}
                       <div className="flex justify-end">
                         <DashboardButton
                           primary
                           size="sm"
-                          onClick={
-                            'summary' in job ? () => viewJob(job.id) : undefined
-                          }
+                          onClick={() => viewJob(job.id)}
                           label="View Job Details"
                         />
                       </div>
@@ -338,7 +260,7 @@ export function Manufacturing({
                 </li>
               ))}
             </ul>
-            {!preview && history?.footer}
+            {history?.footer}
           </div>
         )}
       </section>

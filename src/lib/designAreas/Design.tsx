@@ -26,7 +26,6 @@ import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
@@ -436,7 +435,11 @@ function ProjectRow({
               aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
               aria-expanded={expanded}
               title={description ?? name}
-              onClick={() => {
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey) {
+                  handleOpen()
+                  return
+                }
                 onToggle(handleOpen, row.current)
                 if (canSelect && !active && !openDisabledReason)
                   void openProject(true).catch(reportRejection)
@@ -606,7 +609,6 @@ export default function Projects() {
   useSignals()
   const { registry, commands } = useApp()
   const projectSearchRef = useProjectSearchFocus()
-  const [previewEmpty, setPreviewEmpty] = useState(false)
   const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
@@ -636,17 +638,15 @@ export default function Projects() {
       ? entries.filter((project) => matchesProject(project, search))
       : entries
   )
-  const loading =
-    !previewEmpty &&
-    registry
-      .observe(homeProjectLoadingLibraryIdsFacet)
-      .value.some((id) => visible.ids.has(id))
+  const loading = registry
+    .observe(homeProjectLoadingLibraryIdsFacet)
+    .value.some((id) => visible.ids.has(id))
   const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
   const refreshing =
     loading ||
     registry.required(projectOperationsService).pending.value > 0 ||
     visible.libraries.some(({ id }) => !settled.includes(id))
-  const empty = previewEmpty || (!loading && visible.projects.length === 0)
+  const empty = !loading && visible.projects.length === 0
   const size = empty ? 'md' : 'sm'
   const create = <CreateProjectButton size={size} />
   const libraryFilter = (
@@ -689,21 +689,6 @@ export default function Projects() {
       aria-label="Projects"
       className={`${styles.body} bg-default text-default`}
     >
-      <AreaMenu>
-        <ActionButton
-          Element="button"
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setQuery('')
-            setExpandedId(undefined)
-            setPreviewEmpty(!previewEmpty)
-          }}
-        >
-          {previewEmpty ? 'Show projects' : 'Show empty state'}
-        </ActionButton>
-      </AreaMenu>
       {empty ? (
         <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
           <CustomIcon name="model" aria-hidden="true" className="w-10 text-2" />
@@ -711,7 +696,7 @@ export default function Projects() {
           <div className="flex flex-wrap justify-center gap-3">
             {create}
             {importProject}
-            {!previewEmpty && libraryFilter}
+            {libraryFilter}
           </div>
         </div>
       ) : (
