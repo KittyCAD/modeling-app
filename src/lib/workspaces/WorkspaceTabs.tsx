@@ -208,7 +208,7 @@ export function WorkspaceTabs() {
                 aria-label={`Close ${label} tab`}
                 className="m-0 grid h-5 w-5 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
                 onClick={() =>
-                  void store.closeGroup(tab.id).catch(reportRejection)
+                  void store.closeTab(tab.id).catch(reportRejection)
                 }
               >
                 <CustomIcon name="close" aria-hidden className="h-4 w-4" />

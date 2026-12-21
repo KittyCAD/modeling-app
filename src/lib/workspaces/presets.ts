@@ -41,7 +41,7 @@ function dashboard(top: Layout): Layout {
         children: [
           area('cad', 'global'),
           area('manufacturing', 'global'),
-          area('interface', 'global'),
+          { ...area('interface', 'global'), config: { intro: true } },
         ],
       },
     ],

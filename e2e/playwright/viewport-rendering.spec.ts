@@ -1,6 +1,7 @@
 import { TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
 import { waitForWebKitBillingToSettle } from '@e2e/playwright/lib/appSetup'
 import {
+  openUserSettings,
   settingsToToml,
   tomlToSettings,
 } from '@e2e/playwright/lib/settingsSupport'
@@ -95,7 +96,7 @@ hide(profile)
     const toggleSSAO = () => page.locator('label').filter({ has: ssao }).click()
     const backgroundPoint = { x: 0.9, y: 0.3 }
     const openSettings = async () => {
-      await page.getByRole('link', { name: 'Settings' }).last().click()
+      await openUserSettings(page)
       await page.getByRole('radio', { name: 'User' }).click()
     }
     const reloadScene = async () => {

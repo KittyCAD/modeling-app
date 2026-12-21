@@ -18,7 +18,7 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import {
   saveViewportScreenshot,
   VIEWPORT_SCREENSHOT_FILE_NAME,
-} from './saveViewportScreenshot'
+} from '@src/lib/viewportScreenshot/saveViewportScreenshot'
 
 describe('saveViewportScreenshot', () => {
   beforeEach(() => {

@@ -5,7 +5,10 @@ import {
 } from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
-import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
+import {
+  createProjectButton,
+  goToHomePageFromModeling,
+} from '@e2e/playwright/lib/projectSupport'
 import { getDefaultDirectoryProjectLibrarySetting } from '@src/lib/projectLibraries'
 
 interface ProjectCardState {
@@ -46,7 +49,7 @@ export class HomePageFixture {
     this.projectCardFile = this.page.getByTestId('project-file-count')
     this.projectCardFolder = this.page.getByTestId('project-folder-count')
 
-    this.projectButtonNew = this.page.getByTestId('home-new-file')
+    this.projectButtonNew = createProjectButton(this.page)
     this.projectTextName = this.page.getByTestId('cmd-bar-arg-value')
     this.projectButtonContinue = this.page.getByRole('button', {
       name: 'Continue',

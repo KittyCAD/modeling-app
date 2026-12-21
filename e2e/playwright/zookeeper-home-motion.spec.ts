@@ -11,23 +11,40 @@ test(
   async ({ page, context }, info) => {
     await page.setViewportSize({ width: 1500, height: 1240 })
     await mockCloudStorage(context)
+    const conversationId = randomUUID()
+    const answer = { end_of_stream: { whole_response: 'Checks complete.' } }
+    const messages: number[][] = []
     await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
       socket.onMessage((frame) => {
         const message: unknown =
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
-        if (message.type === 'headers')
+        if (message.type === 'headers') {
+          // The conversation ID completes setup with the replay received so far.
+          if (messages.length)
+            socket.send(
+              JSON.stringify({
+                replay_page: { conversation_id: conversationId, messages },
+              })
+            )
           socket.send(
             JSON.stringify({
-              conversation_id: { conversation_id: randomUUID() },
+              conversation_id: { conversation_id: conversationId },
             })
           )
-        if (message.type === 'user')
-          socket.send(
-            JSON.stringify({
-              end_of_stream: { whole_response: 'Checks complete.' },
-            })
-          )
+        }
+        if (message.type === 'user') {
+          // Reopening a recent chat starts a new socket and replays the turn.
+          for (const frame of [
+            { type: 'user', content: message.content },
+            answer,
+          ]) {
+            messages.push(
+              Array.from(new TextEncoder().encode(JSON.stringify(frame)))
+            )
+          }
+          socket.send(JSON.stringify(answer))
+        }
       })
     })
     await setup(context, page, info, [])

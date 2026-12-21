@@ -140,11 +140,24 @@ it.each(['close', 'switch'])(
       contents: { name: 'Part', path: '/part', children: [] },
       metadata: { title: 'Part', readWriteAccess: true },
     })
-    tabs.visitProject(
-      { scope: 'project', project: { kind: 'local', path: '/part' } },
-      opening,
-      projects.retain
-    )
+    const project = { kind: 'local', path: '/part' } as const
+    if (action === 'close') {
+      // Closing the visible tab must also save the background file.
+      for (const path of ['main.kcl', 'other.kcl']) {
+        tabs.visitProject(
+          { scope: 'file', file: { project, path } },
+          opening,
+          projects.retain
+        )
+      }
+      expect(
+        tabs.groups
+          .peek()
+          .find((group) => group.tab.id === tabs.activeId.peek())?.members
+      ).toHaveLength(2)
+    } else {
+      tabs.visitProject({ scope: 'project', project }, opening, projects.retain)
+    }
     const editor = requireSuccess(
       editors.openEditor('/part/main.kcl', 'original')
     )
@@ -293,7 +306,7 @@ it('keeps files together when reordering and closing projects with matching file
   expect(lamp.tab).toMatchObject({ file: 'main.kcl' })
   tabs.reorder(paper.tab.id, 2)
   expect(tabs.items.peek()).toEqual([home.tab, lamp.tab, ...paper.members])
-  await actions.closeGroup(paper.tab.id)
+  await actions.closeTab(paper.tab.id)
   expect(navigate).not.toHaveBeenCalled()
   expect(first.opening.signal.aborted).toBe(true)
   expect(second.opening.signal.aborted).toBe(false)

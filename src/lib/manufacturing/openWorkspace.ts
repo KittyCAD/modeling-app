@@ -53,14 +53,14 @@ export function useOpenManufacture() {
       }
     }
 
-    // The arrow opens its own tab. The + button reuses the active quote tab if possible.
+    // The arrow opens its own tab. Job details and new quotes reuse Manufacturing.
     const search = new URLSearchParams({
       workspace: 'manufacture',
       ...destination,
     })
     const href = PATHS.HOME + '?' + search.toString()
     const existing =
-      start &&
+      destination &&
       tabs.items
         .peek()
         .find(

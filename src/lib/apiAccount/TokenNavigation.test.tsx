@@ -10,7 +10,8 @@ import {
 import { contribute, provide, Registry, slot } from 'plankton'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Interface } from '@src/lib/apiAccount/Interface'
+import { interfaceArea } from '@src/lib/apiAccount/registry/interface'
+import { commandsFacet } from '@src/registry/contracts/commands'
 import api from '@src/lib/apiAccount/registry'
 import {
   authService,
@@ -378,12 +379,20 @@ it('expands a saved guide pane without overwriting its siblings or targeting ano
 it('removes unavailable destinations and restores them when their area returns', async () => {
   registry = new Registry()
   const areas = slot([])
+  const routes = createRouterRegistryService()
+  routes.setLocation({ ...routes.getLocation(), pathname: '/home' })
   await registry.configure([
     workspaces,
+    interfaceArea,
     areas,
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, routes),
   ])
-  render(<Interface />)
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((area) => area.id === 'interface')
+  if (area?.scope !== 'global') throw new Error('Missing Interface')
+  render(<area.Component />)
+  await screen.findByText('Interface tools are unavailable.')
   expect(screen.queryByRole('button')).toBeNull()
   const integrations = contribute(
     workspaceAreasFacet,
@@ -400,6 +409,11 @@ it('removes unavailable destinations and restores them when their area returns',
       await registry.replace(areas, available ? [integrations] : [])
     })
     expect(screen.queryAllByRole('button')).toHaveLength(available ? 3 : 0)
+    expect(
+      registry
+        .get(commandsFacet)
+        .filter((command) => command.groupId === 'interface')
+    ).toHaveLength(available ? 3 : 0)
     expect(
       screen.queryByRole('button', { name: 'Create an API Token' })
     ).toBeNull()

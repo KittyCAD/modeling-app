@@ -6,7 +6,6 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
@@ -106,8 +105,7 @@ function ChatRow({
 export function RecentChats() {
   useSignals()
   const { registry } = useApp()
-  const { open, openFocusedHomeChat, workspacePrompt, activeKey } =
-    useRecentChatNavigation()
+  const { open, workspacePrompt, activeKey } = useRecentChatNavigation()
   const body = useRef<HTMLDivElement>(null)
   const pending = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => pending.current?.(), [])
@@ -143,34 +141,15 @@ export function RecentChats() {
     })
   }
   const inbox = registry.required(recentChatsService)
-  const [previewEmpty, setPreviewEmpty] = useState(false)
-  const history = previewEmpty
-    ? undefined
-    : registry.optional(zookeeperHomeService)?.history
+  const history = registry.optional(zookeeperHomeService)?.history
   const [query, setQuery] = useState('')
-  const chats = previewEmpty ? [] : inbox.rows.value
+  const chats = inbox.rows.value
   const empty =
     !chats.length && !history?.hasMore.value && !history?.loading.value
   const rows = filterChats(chats, query)
   const unread = inbox.unread.value
   return (
     <div ref={body} className={`${styles.body} bg-default text-default`}>
-      {import.meta.env.DEV && (
-        <AreaMenu>
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setQuery('')
-              setPreviewEmpty(!previewEmpty)
-            }}
-          >
-            {previewEmpty ? 'Show chats' : 'Show empty state'}
-          </ActionButton>
-        </AreaMenu>
-      )}
       {empty ? (
         <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
           <CustomIcon name="chat" aria-hidden="true" className="w-10 text-2" />
@@ -181,26 +160,26 @@ export function RecentChats() {
             variant="zookeeper"
             size="md"
             className={chatStyles.newChat}
-            onClick={() => void openFocusedHomeChat()}
+            onClick={focusPrompt}
           >
             <CustomIcon name="newConversation" aria-hidden="true" />
-            <span>New Chat</span>
+            <span>New chat in this workspace</span>
           </ActionButton>
         </div>
       ) : (
         <div
           className={`${styles.content} ${styles.compact} ${styles.listArea}`}
         >
-          {chats.length > 0 && (
-            <div className={`${styles.heading} ${styles.toolbar}`}>
+          <div className={`${styles.heading} ${styles.toolbar}`}>
+            {chats.length > 0 && (
               <ListSearch
                 label="Search recent chats"
                 query={query}
                 onChange={setQuery}
               />
-              <NewChatButton inList onClick={focusPrompt} />
-            </div>
-          )}
+            )}
+            <NewChatButton inList onClick={focusPrompt} />
+          </div>
           <ul key={query} className={`${styles.history} overflow-y-auto`}>
             {rows.map((row) => (
               <li key={row.key} className="min-w-0">
