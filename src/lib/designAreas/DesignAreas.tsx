@@ -1,7 +1,7 @@
 import { useInterfaceShortcuts } from '@src/lib/home/interfaceShortcuts'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
-import styles from '@src/lib/designAreas/DesignAreas.module.css'
+import styles from './DesignAreas.module.css'
 
 function DashboardButton({
   onClick,
