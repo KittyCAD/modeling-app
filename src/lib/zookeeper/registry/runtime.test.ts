@@ -1,3 +1,6 @@
+import { editorReadOnlyPoliciesFacet } from '@src/lib/editors/registry/contract'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createFollowSession } from '@src/lib/zookeeper/follow'
 import {
   recentChatsArea,
   recentChatsService,
@@ -320,6 +323,43 @@ async function homePromptFixture(registry: Registry) {
     user,
   }
 }
+
+it('locks only the followed project documents during the turn', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+  try {
+    await using registry = new Registry()
+    const { controller, open, prompts } = await homePromptFixture(registry)
+    const follow = createFollowSession()
+    const socket = new ControllableSetupWebSocket('ws://localhost')
+    socket.open()
+    follow.handleMessage(socket as unknown as WebSocket, {
+      type: 'follow_preview_available',
+    })
+    prompts.attach({ ...controller, follow }, open())
+    const [policy] = registry.get(editorReadOnlyPoliciesFacet)
+    expect(policy.readOnly.value).toBe(false)
+    expect(typeof policy.matches).toBe('function')
+    if (typeof policy.matches !== 'function') throw new Error('Missing matcher')
+
+    follow.start(socket as unknown as WebSocket)
+    expect(policy.readOnly.value).toBe(true)
+    expect(
+      policy.matches({ src: '/shared/parts/cube.kcl', contents: '' })
+    ).toBe(true)
+    expect(
+      policy.matches({ src: '/shared-other/cube.kcl', contents: '' })
+    ).toBe(false)
+    follow.setFollow(false)
+    expect(policy.readOnly.value).toBe(false)
+    follow.setFollow(true)
+    expect(policy.readOnly.value).toBe(true)
+    socket.close()
+    expect(policy.readOnly.value).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('only loads reasoning modes on demand and discards them on account changes and sign-out', async () => {
   vi.stubGlobal('WebSocket', ControllableSetupWebSocket)

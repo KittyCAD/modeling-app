@@ -47,7 +47,8 @@ export const APP_COMMAND_IDS = Object.freeze({
 /** Resolve the executing editor when invoked, rather than capturing an editor. */
 export function createAppCommands(
   getExecutingEditor: () => KclManager | undefined,
-  getProjectHistory: () => ProjectHistory | undefined = () => undefined
+  getProjectHistory: () => ProjectHistory | undefined = () => undefined,
+  isFollowing = () => false
 ): readonly Command[] {
   function sendModelingEvent(event: ModelingMachineEvent): true | Error {
     const kclManager = getExecutingEditor()
@@ -67,6 +68,7 @@ export function createAppCommands(
     hideFromSearch = true,
     scopes,
     onSubmit,
+    blockedWhenFollowing = false,
   }: {
     id: string
     displayName: string
@@ -75,6 +77,7 @@ export function createAppCommands(
     hideFromSearch?: boolean
     scopes: Command['scopes']
     onSubmit: Command['onSubmit']
+    blockedWhenFollowing?: boolean
   }): Command {
     return {
       id,
@@ -86,7 +89,10 @@ export function createAppCommands(
       hideFromSearch,
       scopes,
       needsReview: false,
-      onSubmit,
+      onSubmit: (...args) => {
+        if (blockedWhenFollowing && isFollowing()) return
+        return onSubmit(...args)
+      },
     }
   }
 
@@ -174,6 +180,7 @@ export function createAppCommands(
   return [
     createAppCommand({
       id: APP_COMMAND_IDS.editor.undo,
+      blockedWhenFollowing: true,
       displayName: 'Undo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       onSubmit: () =>
@@ -181,6 +188,7 @@ export function createAppCommands(
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.redo,
+      blockedWhenFollowing: true,
       displayName: 'Redo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       onSubmit: () =>
@@ -188,6 +196,7 @@ export function createAppCommands(
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.format,
+      blockedWhenFollowing: true,
       displayName: 'Format code',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       onSubmit: () => {
@@ -203,18 +212,21 @@ export function createAppCommands(
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.convertToVariable,
+      blockedWhenFollowing: true,
       displayName: 'Convert to variable',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       onSubmit: () => getExecutingEditor()?.convertToVariable(),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.render,
+      blockedWhenFollowing: true,
       displayName: 'Render code',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       onSubmit: reexecuteOrToastAutosaveBehavior,
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.deleteSelection,
+      blockedWhenFollowing: true,
       displayName: 'Delete selection',
       scopes: FILE_COMMAND_SCOPES,
       onSubmit: deleteSelection,
@@ -236,6 +248,7 @@ export function createAppCommands(
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.toggleSnapToGrid,
+      blockedWhenFollowing: true,
       displayName: 'Toggle snap to grid',
       scopes: FILE_COMMAND_SCOPES,
       onSubmit: toggleSnapToGrid,

@@ -1,3 +1,4 @@
+import { zookeeperFollowService } from '@src/lib/zookeeper/registry/contract'
 import { inputs, observeService } from '@src/registry/inputs'
 import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
@@ -227,6 +228,7 @@ export const toolbarCommandsItem = defineFactory({
   dependencies: {
     projectSession: projectSessionObservations,
     userFeatures: userFeaturesObservations,
+    follow: observeService(zookeeperFollowService),
     next: inputs({
       projectHistoryObservation,
       project: observeService(nextProjectSessionService),
@@ -236,6 +238,7 @@ export const toolbarCommandsItem = defineFactory({
   create: ({
     projectSession: projectSessionInputs,
     userFeatures: userFeaturesInputs,
+    follow,
     next,
   }) => {
     const getExecutingEditor = () =>
@@ -251,13 +254,24 @@ export const toolbarCommandsItem = defineFactory({
             getExecutingEditor,
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
-          ...createAppCommands(getExecutingEditor, () => {
-            const opening = next.project.current.peek()?.currentSession.peek()
-            return (
-              opening &&
-              next.projectHistoryObservation.current.peek()?.forSession(opening)
-            )
-          }),
+          ...createAppCommands(
+            getExecutingEditor,
+            () => {
+              const opening = next.project.current.peek()?.currentSession.peek()
+              return (
+                opening &&
+                next.projectHistoryObservation.current
+                  .peek()
+                  ?.forSession(opening)
+              )
+            },
+            () => {
+              const session = follow.current.peek()?.current.peek()
+              return (
+                session?.running.peek() === true && session.following.peek()
+              )
+            }
+          ),
         ].map((command) =>
           contribute(commandsFacet, () => command, {
             key: commandKey(command),

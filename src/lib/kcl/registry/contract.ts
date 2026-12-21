@@ -113,7 +113,22 @@ export type ModelingStatusItem = {
       ) => Extract<StatusBarItemType, { element: 'text' }> | null
     }
 )
+/** A layer belongs to the visible primary Modeling viewport, even across interactions. */
+export interface ModelingViewportLayer {
+  id: string
+  blocksEditing: (context: ModelingViewContext) => boolean
+  Component: ComponentType<{
+    context: ModelingViewContext
+    infra: NonNullable<KclSceneResource['sceneInfra']>
+    localRenderer: boolean
+  }>
+}
+
 export const modelingViewContract = contract({
+  modelingViewportLayersFacet: new Facet<
+    ModelingViewportLayer,
+    readonly ModelingViewportLayer[]
+  >('modeling-view.viewport-layers', (values) => values),
   modelingViewContextsService: service<
     ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
   >('modeling-view.contexts'),
@@ -130,6 +145,7 @@ export const modelingViewContract = contract({
   >('modeling-view.status-items', (values) => values),
 })
 export const {
+  modelingViewportLayersFacet,
   modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,

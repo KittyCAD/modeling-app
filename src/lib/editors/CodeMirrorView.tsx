@@ -1,3 +1,4 @@
+import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   pendingFileOpen,
@@ -95,6 +96,12 @@ const CodeHeaderMenu = lazy(() =>
   }))
 )
 
+const FollowEditor = lazy(() =>
+  import('@src/lib/zookeeper/components/FollowEditor').then((module) => ({
+    default: module.FollowEditor,
+  }))
+)
+
 export function CodeArea({
   editor,
   opening,
@@ -106,6 +113,9 @@ export function CodeArea({
   isPreviewTarget: (ownerId: symbol) => boolean
 }) {
   useSignals()
+  const follow = useFollowSession()
+  const tracking = opening && follow?.running.value && follow.following.value
+  const display = tracking ? follow.display.value : undefined
   const header = useContext(AreaMenuTarget)
   const loading = !!(opening && pendingFileOpen(opening).value)
   const candidate = opening && filePreview(opening).value
@@ -113,7 +123,7 @@ export function CodeArea({
     candidate && isPreviewTarget(candidate.owner) ? candidate : undefined
   return (
     <>
-      {header && !loading && !preview?.message && (
+      {header && !tracking && !loading && !preview?.message && (
         <AreaMenu>
           <Suspense fallback={null}>
             <CodeHeaderMenu editor={editor} view={surface.view} />
@@ -148,8 +158,15 @@ export function CodeArea({
           )}
         </div>
       )}
-      <div className="contents" inert={loading}>
-        {!preview?.message && <CodeMirrorView {...surface} />}
+      <div className="relative min-h-0 flex-1">
+        <div className="h-full" inert={loading || !!tracking}>
+          {!preview?.message && <CodeMirrorView {...surface} />}
+        </div>
+        {display && (
+          <Suspense fallback={null}>
+            <FollowEditor path={display.path} code={display.code} />
+          </Suspense>
+        )}
       </div>
     </>
   )

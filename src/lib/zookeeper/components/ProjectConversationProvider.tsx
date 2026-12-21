@@ -34,6 +34,8 @@ export function ProjectConversationProvider({
   const controller = useSignal<ZookeeperSessionController>()
   const composerOrigin = useRef<number>(undefined)
   const conversation = controller.value?.currentConversationId.value
+  const follow = controller.value?.follow
+  const tracking = follow?.running.value && follow.following.value
   useLayoutEffect(() => () => discardDictation(), [opening, conversation])
   useLayoutEffect(
     () =>
@@ -72,7 +74,16 @@ export function ProjectConversationProvider({
       <ProjectComposerLauncher
         key={tabId ?? opening.project.peek().contents.path}
       >
-        {children}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {children}
+          {tracking && (
+            <div
+              aria-hidden="true"
+              data-testid="follow-zookeeper-outline"
+              className="pointer-events-none absolute inset-0 z-40 shadow-[inset_0_0_0_3px_theme(colors.ml-green)]"
+            />
+          )}
+        </div>
       </ProjectComposerLauncher>
     </ProjectZookeeperContext.Provider>
   )
