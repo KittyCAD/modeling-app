@@ -501,7 +501,7 @@ export default {
     "moduleName": "assembly::lang",
     "returnType": "PartInstance",
     "addedIn": "4.0",
-    "summary": "Create a concrete instance of a Part for use in an assembly",
+    "summary": "Create a PartInstance for placement and mating in an assembly.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,
