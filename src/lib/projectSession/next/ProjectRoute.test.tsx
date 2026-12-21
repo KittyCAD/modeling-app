@@ -610,7 +610,7 @@ describe('project screen', () => {
       expect(
         screen.queryByRole('button', { name: /Restart to update/ })
       ).not.toBeInTheDocument()
-      act(() => {
+      await act(async () => {
         autoUpdateDownloadProgressSignal.value = {
           bytesPerSecond: 1024,
           delta: 512,
