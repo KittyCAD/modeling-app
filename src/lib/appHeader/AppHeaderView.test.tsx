@@ -40,6 +40,12 @@ it('lays out the supplied header content without registry providers', () => {
   ).toBeVisible()
 })
 
+it('lets project tabs shrink while preserving space for header controls', () => {
+  render(<AppHeaderView appearance="project-shell" />)
+  expect(screen.getByTestId('app-header-start')).toHaveClass('min-w-0')
+  expect(screen.getByTestId('app-header-end')).not.toHaveClass('min-w-0')
+})
+
 it('keeps the legacy project header colors and control styling', async () => {
   registry = new Registry()
   await registry.configure([
