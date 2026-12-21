@@ -11,6 +11,7 @@ import { librarySearch } from '@src/lib/home/librarySearch'
 import homeAreas from '@src/lib/home/registry'
 import viewer from '@src/lib/viewer/registry'
 import manufacture from '@src/lib/manufacturing/registry'
+import type { FactoryDraft } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
@@ -2368,6 +2369,129 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
+  it.for(['rebind', 'separate tab'])(
+    'returns to the linked revision file on Go back after switching projects: %s',
+    async (mode, { onTestFinished }) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ items: [] }))
+      )
+      signedIn.value = true
+      await services.replace(menuEntries, [manufacture])
+      const state = services.required(factoryService).peek()
+      if (!('account' in state))
+        throw new Error('Missing Manufacturing account')
+      const { account } = state
+      vi.spyOn(account, 'catalog').mockResolvedValue({
+        materials: ['Aluminum'],
+        finishes: ['Anodized'],
+        addresses: [],
+      })
+      const tabs = services.required(workspaceTabsService)
+      const projects = services.required(projectSessionService)
+      const cloud = (id: string) => {
+        const project = createSession(
+          'Fixture',
+          ['plate.kcl', 'assembly.kcl'].map((name) => ({
+            name,
+            path: '/projects/Fixture/' + name,
+            children: null,
+          }))
+        ).project.peek()
+        project.storage = { type: 'cloud', projectId: id }
+        return project
+      }
+      const source = cloud('source')
+      const other = cloud('other')
+      const loader = ({
+        params,
+      }: {
+        params: Record<string, string | undefined>
+      }) =>
+        projects.openProject(params.id === 'source' ? source : other, {
+          reuse: true,
+        })
+      const file = mode === 'rebind' ? 'plate.kcl' : 'assembly.kcl'
+      const href = '/project/source?file=' + file + '&workspace=manufacture'
+      const router = createMemoryRouter(
+        [
+          {
+            element: (
+              <>
+                <RouterServiceSync router={services.required(routerService)} />
+                <ModalContainer enterTimeout={0} exitTimeout={0} />
+                <Outlet />
+              </>
+            ),
+            children: createProjectShellRoutes({
+              inputs: inputs(),
+              project: loader,
+              local: loader,
+            }),
+          },
+        ],
+        { initialEntries: [href] }
+      )
+      onTestFinished(() => router.dispose())
+      render(<RouterProvider router={router} />)
+      await screen.findByRole('button', { name: 'Submit a New Job' })
+      const revision = { jobId: 'job', jobVersionId: 'job-save' }
+      const draft: FactoryDraft = {
+        ...revision,
+        order: {
+          ...revision,
+          expedited: false,
+          parts: [
+            {
+              entry: 'plate.kcl',
+              project: { id: 'source', version: 'save', root: '', pdfs: [] },
+              source: 'Fixture',
+              files: [],
+              specs: {
+                material: 'Aluminum',
+                finish: 'Anodized',
+                quantity: 3,
+                notes: 'Keep this',
+              },
+            },
+          ],
+        },
+      }
+      act(() => {
+        ;(account.draft as { value: FactoryDraft }).value = draft
+      })
+      const tabId = tabs.activeId.peek()
+      if (mode === 'rebind')
+        await act(() => tabs.selectProject({ remoteProjectId: 'other' }))
+      else
+        await act(() =>
+          router.navigate(
+            '/project/other?workspace=manufacture&scope=project',
+            { state: newWorkspaceTabHistory }
+          )
+        )
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe('/project/other')
+      )
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Submit a New Job' })
+      )
+      fireEvent.click(await screen.findByRole('button', { name: 'Go back' }))
+      await waitFor(() =>
+        expect(
+          router.state.location.pathname + router.state.location.search
+        ).toBe(href)
+      )
+      expect(
+        await screen.findByRole('button', { name: 'Submit revision' })
+      ).toBeVisible()
+      expect(account.draft.peek()).toBe(draft)
+      if (mode === 'separate tab') expect(tabs.activeId.peek()).toBe(tabId)
+      expect(
+        tabs.items.peek().some((t) => t.href.includes('/project/other'))
+      ).toBe(true)
+    }
+  )
   it('retains the quote source while rebinding the Manufacture tab', async ({
     onTestFinished,
   }) => {
