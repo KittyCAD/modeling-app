@@ -25,11 +25,11 @@ export interface Specifications {
   quantity: number
   notes: string
 }
-export interface Line extends Specifications {
-  part: Part
+export interface ConfiguredPart extends Part {
+  specs: Specifications
 }
 export interface Order {
-  lines: Line[]
+  parts: ConfiguredPart[]
   helpers?: ReadonlyMap<string, ModelFile[]>
   jobId?: string
   delivery?: Delivery
@@ -132,15 +132,12 @@ type PreparedJob = { projectId: string; parts: PinnedModel[] } & (
 )
 
 function prepareJob({
-  lines,
+  parts: selected,
   delivery,
   expedited,
   jobId,
 }: Order): PreparedJob | Error {
-  const models = parseSelection(
-    lines.map((line) => line.part),
-    jobId ? 'revision' : 'submission'
-  )
+  const models = parseSelection(selected, jobId ? 'revision' : 'submission')
   if (isErr(models)) return models
   const { id: projectId, transferToOrgId } = models[0].project
   const invalid = new Error(
@@ -148,7 +145,8 @@ function prepareJob({
   )
   if (!projectId || transferToOrgId) return invalid
   const parts: PinnedModel[] = []
-  for (const { part, material, finish, quantity, notes } of lines) {
+  for (const part of models) {
+    const { material, finish, quantity } = part.specs
     const version = part.project.version
     if (
       !version ||
@@ -171,7 +169,7 @@ function prepareJob({
       material,
       finish,
       quantity,
-      notes,
+      notes: part.specs.notes,
       project_version_id: version,
       supporting_files: part.drawings && supporting_files,
     })

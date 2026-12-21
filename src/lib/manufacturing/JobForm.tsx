@@ -241,7 +241,7 @@ export function JobForm({
     } else setCloudReview(result)
   }
 
-  const destination = order?.lines[0].part.project
+  const destination = order?.parts[0].project
   const targetId = destination?.destinationLibrary ? destination.id : undefined
   const pinned = !!order?.jobId
   const preparedProjectIsOpen = () => {
@@ -410,55 +410,53 @@ export function JobForm({
               </ActionButton>
             </div>
           )}
-          {order.lines.map(
-            ({ part, material, finish, quantity, notes }, index) => (
-              <section className={styles.stack} key={part.entry}>
-                <SelectedPart
-                  part={part}
-                  pinned={pinned}
-                  helpers={pinned ? order.helpers?.get(part.entry) : undefined}
-                  title={
-                    order.lines.length === 1
-                      ? 'Selected part'
-                      : 'Part ' + (index + 1)
-                  }
-                />
-                <dl className={styles.review}>
-                  <dt>Material</dt>
-                  <dd>{material}</dd>
-                  <dt>Finish</dt>
-                  <dd>{finish}</dd>
-                  <dt>Quantity</dt>
-                  <dd>{quantity}</dd>
-                  {notes && (
-                    <>
-                      <dt>Notes</dt>
-                      <dd>{notes}</dd>
-                    </>
-                  )}
-                  {!!part.drawings?.length && (
-                    <>
-                      <dt>Supporting PDFs</dt>
-                      <dd>
-                        <ul className="m-0 list-none space-y-1 p-0">
-                          {part.drawings.map((file) => (
-                            <li key={JSON.stringify([file.path, file.version])}>
-                              {file.path}
-                              {pinned && file.version && (
-                                <span className="block text-xs text-2">
-                                  Saved version {file.version}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
-                    </>
-                  )}
-                </dl>
-              </section>
-            )
-          )}
+          {order.parts.map((part, index) => (
+            <section className={styles.stack} key={part.entry}>
+              <SelectedPart
+                part={part}
+                pinned={pinned}
+                helpers={pinned ? order.helpers?.get(part.entry) : undefined}
+                title={
+                  order.parts.length === 1
+                    ? 'Selected part'
+                    : 'Part ' + (index + 1)
+                }
+              />
+              <dl className={styles.review}>
+                <dt>Material</dt>
+                <dd>{part.specs.material}</dd>
+                <dt>Finish</dt>
+                <dd>{part.specs.finish}</dd>
+                <dt>Quantity</dt>
+                <dd>{part.specs.quantity}</dd>
+                {part.specs.notes && (
+                  <>
+                    <dt>Notes</dt>
+                    <dd>{part.specs.notes}</dd>
+                  </>
+                )}
+                {!!part.drawings?.length && (
+                  <>
+                    <dt>Supporting PDFs</dt>
+                    <dd>
+                      <ul className="m-0 list-none space-y-1 p-0">
+                        {part.drawings.map((file) => (
+                          <li key={JSON.stringify([file.path, file.version])}>
+                            {file.path}
+                            {pinned && file.version && (
+                              <span className="block text-xs text-2">
+                                Saved version {file.version}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          ))}
           {!order.jobId && (
             <div className={styles.partHeader}>
               <h3 className={styles.caption}>US delivery</h3>

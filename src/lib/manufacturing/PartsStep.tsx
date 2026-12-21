@@ -9,7 +9,7 @@ import type { Catalog } from '@src/lib/manufacturing/api'
 import {
   availablePDFs,
   type DraftPart,
-  emptySpecs,
+  hasCandidateEdits,
   hasStaleDrawing,
   type PartSpecs,
   partSpecs,
@@ -32,7 +32,6 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import styles from './PartsStep.module.css'
 
 const otherProject = "Parts from other projects aren't supported at this time."
-const changedDraft = 'The quote changed in another pane. Try again.'
 
 export function PartsStep({
   account,
@@ -69,23 +68,7 @@ export function PartsStep({
   const { entries, chooseProjectPart, project, busy, isStep, error } =
     usePartPicker({
       binding,
-      select(part, projectRoot) {
-        if (!canWrite()) {
-          setProblem(changedDraft)
-          return
-        }
-        const current = binding?.opening.project.peek()
-        if (
-          !current ||
-          projectRoot !== current.contents.path ||
-          !sameProject(part.project, {
-            root: projectRoot,
-            id: current.storage?.projectId,
-          })
-        ) {
-          setProblem(otherProject)
-          return
-        }
+      select(part) {
         const issue = account.chooseCandidate(draft, part, binding?.opening)
         if (issue) {
           setProblem(issue.message)
@@ -95,19 +78,7 @@ export function PartsStep({
       },
     })
 
-  function canWrite() {
-    return (
-      !account.lifetime.aborted &&
-      account.draft.peek() === draft &&
-      !account.pending.peek() &&
-      !account.uncertain.peek() &&
-      !draft.copyUncertain
-    )
-  }
-
-  function canEdit() {
-    return !account.readingPart.peek() && canWrite()
-  }
+  const canEdit = () => account.canReplace(draft)
 
   const foreignProject =
     !!first?.project &&
@@ -180,13 +151,7 @@ export function PartsStep({
       return
     }
     if (!availableModels.includes(entry)) return
-    if (
-      candidate &&
-      hasEdits(
-        partSpecs(candidate),
-        partSpecs({ ...candidate, specs: emptySpecs, drawings: [] })
-      )
-    ) {
+    if (candidate && hasCandidateEdits(candidate)) {
       setProblem(
         'Add this part or clear the selection before choosing another model.'
       )

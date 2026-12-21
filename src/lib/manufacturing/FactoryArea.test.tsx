@@ -648,7 +648,9 @@ it('keeps unavailable revision choices visible until both are explicitly replace
   )
   clickButton('Review job')
   await screen.findByRole('button', { name: 'Submit revision' })
-  expect(account.draft.peek().order?.lines).toMatchObject([
+  expect(
+    account.draft.peek().order?.parts.map((part) => part.specs)
+  ).toMatchObject([
     { material: 'Aluminum', finish: 'Anodized', quantity: 3 },
     { quantity: 8 },
   ])
@@ -918,7 +920,6 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   const candidate = cloudPart('main.kcl')
   const { request, select } = await newJobFromLocalProject({
     candidate,
-    projectRoot: candidate.project.root,
   })
   const picker = await screen.findByRole('combobox', { name: 'Project Files' })
   expect(picker).toBeDisabled()
@@ -1760,7 +1761,6 @@ async function prepareProjectSubmission({
   seedDraft(account, {
     opening: browseElsewhere ? opening : undefined,
     parts: parts.map((part) => specified(part)),
-    projectRoot: root,
   })
   render(
     <MemoryRouter>
@@ -2374,7 +2374,7 @@ it('prepares, saves and retries a quote with no mounted Manufacturing Areas', as
   expect(await submission.approve(quote, 'shared')).toBeInstanceOf(Error)
   const rejected = account.draft.peek()
   expect(rejected.opening).toBeUndefined()
-  expect(rejected.order?.lines[0].part.project.id).toBe('copy')
+  expect(rejected.order?.parts[0].project.id).toBe('copy')
   expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
   await submission.approve(quote, 'shared')
   expect(jobs()).toHaveLength(1)

@@ -86,6 +86,11 @@ export function createFactoryAccount(
   const readingPart = signal<AbortSignal>()
   const pending = signal(false)
   const uncertain = signal(false)
+  const available = () =>
+    verified() &&
+    !lifetime.signal.aborted &&
+    !pending.peek() &&
+    !uncertain.peek()
   const clientFor = (signal: AbortSignal) =>
     createKCClient(typeof token === 'string' ? token : token(), undefined, {
       signal,
@@ -147,22 +152,12 @@ export function createFactoryAccount(
     lifetime: lifetime.signal,
     verified,
     draft: draft as ReadonlySignal<FactoryDraft>,
-    ...draftActions(
-      draft,
-      () =>
-        verified() &&
-        !lifetime.signal.aborted &&
-        !pending.peek() &&
-        !uncertain.peek()
-    ),
+    ...draftActions(draft, available),
     canReplace(submission: FactoryDraft) {
       return (
-        verified() &&
-        !lifetime.signal.aborted &&
+        available() &&
         draft.peek() === submission &&
-        !pending.peek() &&
         !readingPart.peek() &&
-        !uncertain.peek() &&
         !submission.copyUncertain
       )
     },
@@ -197,7 +192,7 @@ export function createFactoryAccount(
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {
       const { signal } = lifetime
-      if (!verified() || signal.aborted || pending.peek() || uncertain.peek())
+      if (!available())
         return {
           kind: 'rejected',
           message: 'Check your Zoo Manufacturing jobs before submitting.',
@@ -227,7 +222,7 @@ export function createFactoryAccount(
             base.order !== order ||
             base.jobId !== order.jobId ||
             latest.job.id !== order.jobId ||
-            latest.project_id !== order.lines[0]?.part.project?.id ||
+            latest.project_id !== order.parts[0]?.project?.id ||
             latest.job.current_version_id !== base.jobVersionId ||
             latest.current_version.id !== base.jobVersionId
           )
@@ -249,14 +244,12 @@ export function createFactoryAccount(
           listing?.abort()
           loading.value = false
           failed.value = false
-          const first = order.lines[0].part
           const row = summary({
             ...outcome,
-            project_id: first.project?.id,
-            part_count: order.lines.length,
+            project_id: order.parts[0].project.id,
+            part_count: order.parts.length,
           })
-          if (row.projectId) row.submitted = outcome.submitted
-          else row.title = order.lines.map((line) => line.part.entry).join(', ')
+          row.submitted = outcome.submitted
           history.value = [
             row,
             ...history.peek().filter((job) => job.id !== outcome.id),
