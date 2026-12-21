@@ -3,30 +3,30 @@ import type {
   ProjectAccessResponse,
   ProjectResponse,
 } from '@kittycad/lib'
-import { projects, orgs, ApiError } from '@kittycad/lib'
-import { v4 } from 'uuid'
-import isEqual from 'react-fast-compare'
+import { ApiError, orgs, projects } from '@kittycad/lib'
 import type { App } from '@src/lib/app'
-import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type {
   ProjectArchiveFile,
   RemoteProject,
 } from '@src/lib/cloudProjects/runtime/types'
-import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
-import {
-  projectSessionService,
-  type OpenProjectSession,
-} from '@src/lib/projectSession/next/contract'
+import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import type { Line } from '@src/lib/manufacturing/api'
+import type { NewOrder } from '@src/lib/manufacturing/draft'
 import {
   isProjectPdf,
-  partExtension,
-  selectionError,
   type Part,
+  partExtension,
 } from '@src/lib/manufacturing/part'
-import type { Order } from '@src/lib/manufacturing/api'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import { isErr, reportRejection } from '@src/lib/trap'
+import isEqual from 'react-fast-compare'
+import { v4 } from 'uuid'
 
 function canTransfer(access: ProjectAccessResponse) {
   return (
@@ -110,10 +110,6 @@ function modelMissing(entry: string) {
 
 function checkDrawings(part: Part, hasFile: (path: string) => boolean) {
   for (const drawing of part.drawings ?? []) {
-    if (drawing.pending)
-      return new Error(
-        'Decide which supporting PDFs to keep before submitting.'
-      )
     if (!hasFile(drawing.path))
       return new Error(
         'The saved project no longer contains ' +
@@ -123,18 +119,22 @@ function checkDrawings(part: Part, hasFile: (path: string) => boolean) {
   }
 }
 
+function mapLines(
+  [first, ...rest]: NewOrder['lines'],
+  f: (line: Line) => Line
+): NewOrder['lines'] {
+  return [f(first), ...rest.map(f)]
+}
+
+// Only a snapshot resolved against the saved files may be offered for
+// copy or transfer. The user approves exactly the versions checked here.
+export type SavedOrder = NewOrder & { readonly source: 'cloud' | 'local' }
+
 export async function resolveCloudOrder(
   client: Client,
   orgId: string | undefined,
-  order: Order
-): Promise<Order | Error> {
-  if (order.jobId !== undefined)
-    return new Error('Revisions use their selected saved versions.')
-  const issue = selectionError(
-    order.lines.map(({ part }) => part),
-    'draft'
-  )
-  if (issue) return new Error(issue)
+  order: NewOrder
+): Promise<SavedOrder | Error> {
   const id = order.lines[0].part.project.id
   if (!id) return new Error('Choose a saved Zoo Cloud project.')
   const project = await projects.get_project({ client, id })
@@ -149,7 +149,7 @@ export async function resolveCloudOrder(
     order.lines.some(({ part }) => part.project.transferToOrgId === orgId)
   )
     saved.metadata.transferToOrgId = orgId
-  const lines: Order['lines'] = []
+  const lines: Line[] = []
   for (const line of order.lines) {
     const { part } = line
     const model = saved.files.get(part.entry)
@@ -174,17 +174,22 @@ export async function resolveCloudOrder(
       },
     })
   }
-  return { ...order, lines, helpers: undefined }
+  return {
+    ...order,
+    source: 'cloud',
+    lines: [lines[0], ...lines.slice(1)],
+    helpers: undefined,
+  }
 }
 
 // Verify the ownership transfer and library assignment before requesting the quote.
 export async function moveReviewedProject(
   app: App,
   account: FactoryAccount,
-  order: Order,
+  order: SavedOrder,
   destination: LibraryChoice,
   currentDraft: () => boolean
-): Promise<Order | Error> {
+): Promise<NewOrder | Error> {
   const project = order.lines[0]?.part.project
   const id = project?.id
   const orgId = account.orgId
@@ -207,13 +212,9 @@ export async function moveReviewedProject(
     !orgId ||
     !account.org ||
     !storage ||
-    order.jobId ||
+    order.source !== 'cloud' ||
     !current() ||
-    project.transferToOrgId !== orgId ||
-    order.lines.some(({ part }) =>
-      part.drawings?.some((file) => file.pending)
-    ) ||
-    selectionError(order.lines.map(({ part }) => part))
+    project.transferToOrgId !== orgId
   )
     return new Error('Return to the original project and review the job again.')
 
@@ -290,7 +291,7 @@ export async function moveReviewedProject(
   }
   return {
     ...order,
-    lines: order.lines.map((line) => ({
+    lines: mapLines(order.lines, (line) => ({
       ...line,
       part: {
         ...line.part,
@@ -376,8 +377,6 @@ export async function reviewCopy(
   root: string,
   opening: OpenProjectSession
 ): Promise<LocalCopy | Error> {
-  const issue = selectionError(parts, 'draft')
-  if (issue) return new Error(issue)
   if (
     parts.some(({ project }) => project.id || project.root !== root) ||
     !localProjectOpen(opening, root)
@@ -392,19 +391,15 @@ export async function reviewCopy(
 }
 
 export function resolveLocalOrder(
-  order: Order,
+  order: NewOrder,
   copy: LocalCopy
-): Order | Error {
-  if (order.jobId !== undefined)
-    return new Error('Revisions use their selected saved versions.')
-  const parts = order.lines.map(({ part }) => part)
-  const issue = selectionError(parts, 'draft')
-  if (issue) return new Error(issue)
-  if (parts[0].project.id || parts[0].project.root !== copy.root)
+): SavedOrder | Error {
+  const project = order.lines[0].part.project
+  if (project.id || project.root !== copy.root)
     return new Error('Choose models from the original local project.')
   const files = new Map(copy.files.map((f) => [f.relativePath, f.data]))
   const pdfs = [...files.keys()].filter(isProjectPdf)
-  const lines: Order['lines'] = []
+  const lines: Line[] = []
   for (const line of order.lines) {
     const { part } = line
     const data = files.get(part.entry)
@@ -425,26 +420,24 @@ export function resolveLocalOrder(
       },
     })
   }
-  return { ...order, lines, helpers: undefined }
+  return {
+    ...order,
+    source: 'local',
+    lines: [lines[0], ...lines.slice(1)],
+    helpers: undefined,
+  }
 }
 
 export async function saveCopy(
   app: App,
   client: Client,
   orgId: string | undefined,
-  order: Order,
+  order: SavedOrder,
   copy: LocalCopy,
   opening: OpenProjectSession,
   current: () => boolean
-): Promise<Order | Error | 'uncertain'> {
-  if (
-    order.jobId ||
-    selectionError(order.lines.map(({ part }) => part)) ||
-    order.lines.some(
-      ({ part }) =>
-        part.project.id || part.drawings?.some((file) => file.pending)
-    )
-  )
+): Promise<NewOrder | Error | 'uncertain'> {
+  if (order.source !== 'local')
     return new Error('Choose saved KCL models from the original local project.')
   const storage = app.registry.required(cloudStorageService)
   const first = order.lines[0].part
@@ -492,7 +485,7 @@ export async function saveCopy(
     const version = String(result.revision)
     return {
       ...order,
-      lines: order.lines.map((line) => ({
+      lines: mapLines(order.lines, (line) => ({
         ...line,
         part: {
           ...line.part,
