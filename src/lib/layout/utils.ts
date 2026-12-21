@@ -510,32 +510,6 @@ export function createLayoutWithMetadata(layout: Layout): LayoutWithMetadata {
   }
 }
 
-// Close the retired pane before the single-tab preference picks an active tool.
-function removeAssemblyGuide(rootLayout: Layout) {
-  const targetNodeId = 'assembly-guide'
-  const toolbar = findLayoutParentNode({ rootLayout, targetNodeId })
-  if (toolbar?.type !== LayoutType.Panes) return
-  const index = toolbar.children.findIndex(
-    (child) =>
-      child.id === targetNodeId &&
-      child.type === LayoutType.Simple &&
-      child.areaType === targetNodeId
-  )
-  if (index < 0) return
-
-  toolbar.activeIndices = [...toolbar.activeIndices]
-  togglePaneLayoutNode({
-    rootLayout,
-    targetNodeId,
-    shouldExpand: false,
-    paneOpenBehavior: 'multiple',
-  })
-  toolbar.children.splice(index, 1)
-  toolbar.activeIndices = toolbar.activeIndices.map((i) =>
-    i > index ? i - 1 : i
-  )
-}
-
 export function parseLayoutWithMigrations(
   layoutWithMetadata: unknown
 ): LayoutWithMetadata | Error {
@@ -560,7 +534,6 @@ export function parseLayoutWithMigrations(
     return parseResult
   }
 
-  removeAssemblyGuide(parseResult)
   return {
     ...migrationResult,
     layout: parseResult,

@@ -80,14 +80,14 @@ async function setup() {
         ),
       },
     ],
-    { initialEntries: ['/home?workspace=homebase'] }
+    { initialEntries: ['/home?workspace=home'] }
   )
   render(<RouterProvider router={router} />)
   await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }
 
-it('falls back to Home for an old Homebase link and keeps the composer available in Design', async () => {
+it('falls back to Home for the former Libraries link and keeps the composer available in Design', async () => {
   const { router } = await setup()
   const tabs = registry.required(workspaceTabsService)
   expect(tabs.selection.peek()?.workspace.id).toBe('home.dashboard')
@@ -107,7 +107,7 @@ it('falls back to Home for an old Homebase link and keeps the composer available
   ).toBeVisible()
 })
 
-it('preserves existing live Areas when restoring a layout with retired panes', () => {
+it('removes Project Drawer without changing the weights of its neighbors', () => {
   const composer = area('composer', 'global', 'home.composer')
   const jobs = area('jobs', 'global', 'manufacturing')
   const arrangement = createArrangement({
@@ -119,16 +119,8 @@ it('preserves existing live Areas when restoring a layout with retired panes', (
       kind: 'split',
       id: 'saved',
       direction: 'horizontal',
-      sizes: [5, 35, 5, 5, 5, 5, 45],
-      children: [
-        area('home.chat', 'global'),
-        composer,
-        area('home.widgets', 'global'),
-        area('home.manufacture', 'global'),
-        area('factory.history', 'global'),
-        area('zookeeper.projectDrawer', 'global'),
-        jobs,
-      ],
+      sizes: [35, 20, 45],
+      children: [composer, area('zookeeper.projectDrawer', 'global'), jobs],
     },
   })
   expect(arrangement.get()).toMatchObject({

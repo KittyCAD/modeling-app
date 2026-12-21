@@ -11,7 +11,6 @@ import * as Schema from 'effect/Schema'
 import isEqual from 'react-fast-compare'
 import {
   area as presetArea,
-  designToolbar,
   modeling,
   stackDesignFiles,
   withFiles,
@@ -49,15 +48,7 @@ const sizes = Schema.Array(
 const area = Schema.Struct({
   kind: Schema.Literal('area'),
   id,
-  areaId: Schema.transform(id, id, {
-    decode: (value) =>
-      value === 'composer' || value === 'home.ttc'
-        ? 'home.composer'
-        : value === 'recent-chats'
-          ? 'zookeeper.recent'
-          : value,
-    encode: (value) => value,
-  }),
+  areaId: id,
   scope: Schema.Literal('global', 'project', 'file'),
 })
 const leaf = Schema.Struct({
@@ -316,58 +307,9 @@ export function arrangementKey(workspace: Workspace, namespace?: string) {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.id === 'modeling' && workspace.defaultVersion === 9)
-    return modeling
-  if (workspace.id === 'project' && workspace.defaultVersion === 7)
-    return withFiles(presetArea('ttc', 'project'))
-}
-
-function addLibraries(root: Layout): Layout {
-  if (leaves(root).some((item) => item.areaId === 'home.libraries')) return root
-  return {
-    kind: 'split',
-    id: 'design',
-    direction: 'horizontal',
-    sizes: [21, 79],
-    children: [presetArea('home.libraries', 'global'), root],
-  }
-}
-
-// Stack Libraries and Files in the original four-column Manufacture layout.
-function upgradeManufacture(root: Layout): Layout {
-  if (
-    root.kind !== 'split' ||
-    root.id !== 'manufacture' ||
-    root.direction !== 'horizontal' ||
-    root.children.length !== 4
-  )
-    return root
-  const [libraries, files, viewer, factory] = root.children
-  if (
-    libraries.kind !== 'area' ||
-    libraries.areaId !== 'home.libraries' ||
-    files.kind !== 'area' ||
-    files.id !== 'files' ||
-    files.areaId !== 'files' ||
-    viewer.id !== 'viewer' ||
-    factory.id !== 'factory'
-  )
-    return root
-  return {
-    ...root,
-    sizes: [20, 32, 25],
-    children: [
-      {
-        kind: 'split',
-        id: 'manufacture-browser',
-        direction: 'vertical',
-        sizes: [50, 50],
-        children: [libraries, files],
-      },
-      viewer,
-      factory,
-    ],
-  }
+  if (workspace.defaultVersion !== 2) return
+  if (workspace.id === 'modeling') return modeling
+  if (workspace.id === 'project') return withFiles(presetArea('ttc', 'project'))
 }
 
 // Upgrade the two old Interface presets. Custom layouts can still include
@@ -417,20 +359,10 @@ function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
     : { ...preset, sizes: [main, sidebar] }
 }
 
-// Retire only these built-in types. Other missing plugins can come back.
-const retiredManufacture = ['factory.make', 'home.manufacture']
+// Limit cleanup to built-ins removed from previously available layouts.
+// Other unavailable Areas may belong to temporarily disabled extensions.
 const retiredAreas = new Map<string, string | null>([
-  ['analysis', null],
-  ['home.analysis', null],
-  ['assembly-guide', null],
-  ['assembly-guide.start', null],
-  ['assembly-instructions', null],
-  ['assembly-instructions.guide', null],
   ['api.recipes', 'api.playground'],
-  ['factory.history', 'manufacturing'],
-  ...retiredManufacture.map((id) => [id, null] as const),
-  ['home.widgets', null],
-  ['home.chat', 'home.composer'],
   ['zookeeper.projectDrawer', null],
 ])
 
@@ -443,7 +375,6 @@ function migrateAreas(root: Layout): Layout {
     if (node.kind === 'area') {
       const areaId = retiredAreas.get(node.areaId)
       if (areaId === undefined) return node
-      if (node.areaId === 'home.chat' && ids.has('ttc')) return
       if (areaId === null || ids.has(areaId)) return
       ids.add(areaId)
       return { ...node, areaId, scope: 'global' }
@@ -465,20 +396,8 @@ function migrateAreas(root: Layout): Layout {
       sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
     }
   }
-  const remaining = visit(root)
-  if (remaining) return remaining
-  // A custom workspace can consist entirely of retired shortcuts.
-  const first = items[0]
-  if (first.areaId === 'zookeeper.projectDrawer')
-    return presetArea(first.id, 'global', 'cad')
-  if (first.areaId === 'home.widgets')
-    return presetArea(first.id, 'global', 'home.welcome')
-  const shortcut = items.find((item) =>
-    retiredManufacture.includes(item.areaId)
-  )
-  return shortcut
-    ? presetArea(shortcut.id, 'global', 'manufacturing')
-    : presetArea(root.id, 'global', emptyId)
+  // A workspace containing only Project Drawer now opens Projects.
+  return visit(root) ?? presetArea(items[0].id, 'global', 'cad')
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
@@ -496,6 +415,7 @@ export function createArrangement(
   let statusBar = workspace.statusBar ?? emptyStatus
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
+  let addDesignBrowser = false
   try {
     // Personal defaults live in Settings. A Tab's unsaved edits must not
     // become the starting layout for another Tab.
@@ -504,61 +424,36 @@ export function createArrangement(
     if (raw !== null) {
       const parsed = decodeDocument(JSON.parse(raw))
       const pair = previousPair(workspace, parsed.defaultVersion)
-      const previous = previousDesignLayout(workspace)
-      const beforeLibraries = previous && parsed.defaultVersion === 1
-      const upgradeDesign =
-        previous &&
-        parsed.defaultVersion >= 1 &&
-        parsed.defaultVersion < workspace.defaultVersion
-      const upgradeFactory =
-        workspace.layout.id === 'manufacture' &&
-        workspace.defaultVersion === 7 &&
-        [4, 5, 6].includes(parsed.defaultVersion)
+      const previous =
+        parsed.defaultVersion === 1
+          ? previousDesignLayout(workspace)
+          : undefined
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
         [1, 2].includes(parsed.defaultVersion)
-      const upgradeBrowser =
-        upgradeDesign ||
-        (workspace.id === 'design' &&
-          workspace.defaultVersion === 2 &&
-          parsed.defaultVersion === 1)
       // Home used version 1 both before and after Recent Chats was added.
       // Only the original single Area needs the new split.
       const previousHome =
         workspace.id === 'home.composer' &&
         workspace.defaultVersion === 2 &&
         parsed.defaultVersion === 1
-      const priorLayout = beforeLibraries ? previous : (pair ?? layout)
-      const candidate =
-        parsed.version === 1 ? migrateV1(priorLayout, parsed.root) : parsed.root
       const restored =
-        beforeLibraries && candidate ? addLibraries(candidate) : candidate
+        parsed.version === 1
+          ? migrateV1(previous ?? pair ?? layout, parsed.root)
+          : parsed.root
       if (
         parsed.workspace === workspace.id &&
         (pair ||
           previousHome ||
-          upgradeBrowser ||
+          previous ||
           upgradeInterface ||
-          upgradeFactory ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
         validLayout(restored)
       ) {
         let updated = restored
-        if (upgradeFactory) {
-          updated =
-            parsed.defaultVersion === 4
-              ? upgradeManufacture(restored)
-              : restored
-          if (updated.kind === 'split' && updated.id === 'manufacture') {
-            updated = updateLayout(updated, 'viewer', (node) =>
-              node.kind === 'area' && node.areaId === 'kcl.modeling'
-                ? { ...node, areaId: 'viewer' }
-                : node
-            )
-          }
-        } else if (
+        if (
           previousHome &&
           restored.kind === 'area' &&
           restored.id === 'home.composer' &&
@@ -568,16 +463,7 @@ export function createArrangement(
         if (pair && isEqual(restored, pair)) updated = layout
         else if (upgradeInterface)
           updated = upgradeInterfaceLayout(updated, workspace.layout)
-        if (upgradeBrowser && parsed.defaultVersion < 6)
-          updated = stackDesignFiles(updated)
-        if (
-          upgradeDesign &&
-          workspace.id === 'modeling' &&
-          [6, 7].includes(parsed.defaultVersion)
-        )
-          updated = updateLayout(updated, 'left-toolbar', (node) =>
-            designToolbar(node, parsed.defaultVersion)
-          )
+        else if (previous) addDesignBrowser = true
         layout = validLayout(updated) ? updated : restored
         if (parsed.version === 4) {
           statusBar = parsed.statusBar
@@ -590,8 +476,10 @@ export function createArrangement(
     } else if (legacy) {
       const previous = previousDesignLayout(workspace)
       const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
-      if (migrated)
-        layout = previous ? stackDesignFiles(addLibraries(migrated)) : migrated
+      if (migrated) {
+        layout = migrated
+        addDesignBrowser = !!previous
+      }
     }
   } catch {
     writable = false
@@ -612,6 +500,13 @@ export function createArrangement(
     }
   }
   layout = migrateAreas(layout)
+  if (
+    addDesignBrowser &&
+    !leaves(layout).some((item) => item.areaId === 'home.libraries')
+  ) {
+    const updated = stackDesignFiles(layout)
+    if (validLayout(updated)) layout = updated
+  }
   let saved = layout
 
   const current = signal<Snapshot>({
