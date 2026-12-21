@@ -8,13 +8,13 @@ import {
 const WelcomeLink = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).WelcomeLink,
 }))
-const LibraryLinks = lazy(async () => ({
-  default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
+const LibrariesArea = lazy(async () => ({
+  default: (await import('@src/lib/home/LibrariesArea')).LibrariesArea,
 }))
 const welcomeId = 'home.welcome'
 const librariesId = 'home.libraries'
 
-/** Home supplies the full route content. In project layouts these same Areas offer links back to Home. */
+/** Home supplies the full route content. Docked Areas supply their own content. */
 export function homeAreaContent(welcome: ReactNode, libraries: ReactNode) {
   return new Map([
     [welcomeId, welcome],
@@ -44,17 +44,7 @@ const homeAreas: AreaContribution[] = [
     scope: 'global',
     label: 'Libraries',
     icon: 'folder',
-    Component: ({ children: libraries }) =>
-      libraries == null
-        ? createElement(LibraryLinks)
-        : createElement(
-            'div',
-            {
-              className:
-                'grid h-full grid-rows-[auto_minmax(0,1fr)] gap-4 p-4 lg:p-6',
-            },
-            libraries
-          ),
+    Component: LibrariesArea,
   },
 ]
 

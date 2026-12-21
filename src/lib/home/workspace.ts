@@ -1,3 +1,4 @@
+import { libraryView } from '@src/lib/home/libraryView'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import {
   computed,
@@ -54,7 +55,13 @@ export function createHomeWorkspace({
         : 'home.composer')
     const store = tabs.value
     const choices = workspaceChoices(
-      definitions.value,
+      requested === libraryView.id
+        ? definitions.value.map((candidate) =>
+            candidate.workspace.id === 'home'
+              ? { workspace: libraryView }
+              : candidate
+          )
+        : definitions.value,
       { tab: { scope: 'global' } },
       requested,
       store.retainedDefinition(
