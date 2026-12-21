@@ -8,7 +8,6 @@ import type { DynamicBooleanSetEvent } from '@src/lib/settings/settingsTypes'
 import { useSignals } from '@preact/signals-react/runtime'
 import { forwardRef, useId } from 'react'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
-import styles from './AllSettingsFields.module.css'
 
 export const PluginsList = forwardRef<HTMLDivElement>((_, scrollRef) => {
   const inputs = usePreferenceInputs()
@@ -16,12 +15,9 @@ export const PluginsList = forwardRef<HTMLDivElement>((_, scrollRef) => {
   return (
     <div className="relative overflow-y-auto text-sm text-left">
       <div ref={scrollRef} className="flex min-w-0 flex-col px-6 py-5">
-        <h2 className="text-lg font-bold">Plugins</h2>
-        <div className={styles.subsection}>
-          {preferences.map((item) => (
-            <PluginItem key={item.id} {...item} />
-          ))}
-        </div>
+        {preferences.map((item) => (
+          <PluginItem key={item.id} {...item} />
+        ))}
       </div>
     </div>
   )
