@@ -33,7 +33,7 @@ const review = create<Props, boolean>(function ConfirmInstructionChange({
     >
       <div className="fixed inset-0 bg-black/40" aria-hidden="true" />
       <div className="fixed inset-0 flex items-center justify-center p-4">
-        <Dialog.Panel className="flex max-h-full w-full min-w-0 max-w-xl flex-col gap-3 rounded-lg border b-4 bg-default p-4 text-sm text-default shadow-xl">
+        <Dialog.Panel className="studio-dialog flex max-h-full w-full min-w-0 max-w-xl flex-col gap-3 p-4 text-sm text-default">
           <Dialog.Title className="text-base font-semibold">
             Review personal instructions
           </Dialog.Title>

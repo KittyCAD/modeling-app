@@ -13,6 +13,7 @@ import {
   useResource,
   useSharedResource,
 } from '@src/lib/account/resources'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Account.module.css'
 
 const fields = [
@@ -137,7 +138,11 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                 </label>
               ))}
             </fieldset>
-            {error && <p role="alert">Could not save your profile. {error}</p>}
+            {error && (
+              <p role="alert" className={areaNotice.inlineError}>
+                Could not save your profile. {error}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <ActionButton
                 Element="button"
@@ -277,7 +282,9 @@ function Preferences(props: AccountProps) {
             </div>
           )}
           {error && (
-            <p role="alert">Unable to update email preferences. Try again.</p>
+            <p role="alert" className={areaNotice.inlineError}>
+              Unable to update email preferences. Try again.
+            </p>
           )}
         </>
       ) : (

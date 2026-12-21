@@ -12,6 +12,7 @@ import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { reportRejection } from '@src/lib/trap'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import {
   TransformComponent,
   TransformWrapper,
@@ -44,9 +45,11 @@ export function DrawingsView({
     )
   if (error)
     return (
-      <p role="alert" className="p-4">
-        {error.message}
-      </p>
+      <div className="w-full overflow-auto p-2.5">
+        <p role="alert" className={areaNotice.blockingError}>
+          {error.message}
+        </p>
+      </div>
     )
   if (output.running && !output.result)
     return (

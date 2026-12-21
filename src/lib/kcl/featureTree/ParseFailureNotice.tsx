@@ -1,3 +1,5 @@
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
+
 export function ParseFailureNotice({
   hasReference,
   message: parseMessage,
@@ -10,34 +12,25 @@ export function ParseFailureNotice({
   quickFix?: { name: string; run: () => void }
 }) {
   return (
-    <div className="text-sm bg-destroy-80 text-white py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2">
-      <p className="font-medium">
+    <div
+      className={`${areaNotice.blockingError} flex flex-col gap-2 flex-none mb-2`}
+    >
+      <p className="text-sm font-medium text-default">
         KCL parse errors are blocking the current feature tree.
       </p>
       <p className="whitespace-pre-wrap break-words text-xs">
         {parseMessage || 'Fix the parse error to rebuild the feature tree.'}
       </p>
-      <p className="text-xs text-white/90">
+      <p className="text-xs">
         {hasReference
           ? 'Showing the last successful feature tree as a read-only reference. It may not match the current code.'
           : 'No successful feature tree is available yet for this file.'}
       </p>
       <div className="flex flex-wrap gap-2">
-        <button
-          onClick={showError}
-          disabled={!showError}
-          className="bg-destroy-10 text-destroy-80 p-1 rounded-sm flex-none hover:bg-destroy-10 hover:border-destroy-70 hover:text-destroy-80 border-transparent"
-        >
+        <button onClick={showError} disabled={!showError}>
           View error
         </button>
-        {quickFix && (
-          <button
-            onClick={quickFix.run}
-            className="bg-destroy-70 text-white p-1 rounded-sm flex-none hover:bg-destroy-60 border-transparent"
-          >
-            {quickFix.name}
-          </button>
-        )}
+        {quickFix && <button onClick={quickFix.run}>{quickFix.name}</button>}
       </div>
     </div>
   )

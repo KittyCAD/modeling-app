@@ -2788,7 +2788,12 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   )
   expect(screen.getByText('Job c2965d7f')).toBeVisible()
   clickButton('Refresh jobs')
-  expect(await screen.findByText('Want to manufacture a part?')).toBeVisible()
+  expect(
+    await screen.findByText('Get a quote for CNC machining.')
+  ).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: 'View Zoo Manufacturing jobs' })
+  ).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(
     request.mock.calls.every(

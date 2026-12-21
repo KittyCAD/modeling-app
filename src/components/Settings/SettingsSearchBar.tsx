@@ -160,8 +160,8 @@ export function SettingsSearchBar({
 
   return (
     <Combobox onChange={handleSelection}>
-      <div className="relative group">
-        <div className="flex items-center gap-2 py-0.5 pr-1 pl-2 rounded border-solid border border-primary/10 dark:border-chalkboard-80 focus-within:border-primary dark:focus-within:border-chalkboard-30">
+      <div className="relative">
+        <div className="studio-field flex items-center gap-2 py-0.5 pr-1 pl-2 border-solid border">
           <Combobox.Input
             {...noAutofillInputProps}
             ref={inputRef}
@@ -172,23 +172,20 @@ export function SettingsSearchBar({
             }
             autoFocus
           />
-          <CustomIcon
-            name="search"
-            className="w-5 h-5 rounded-sm bg-primary/10 text-primary group-focus-within:bg-primary group-focus-within:text-chalkboard-10"
-          />
+          <CustomIcon name="search" className="w-5 h-5 shrink-0 text-2" />
         </div>
-        <Combobox.Options className="absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer bg-chalkboard-10 dark:bg-chalkboard-100 border border-solid border-primary dark:border-chalkboard-30 rounded">
+        <Combobox.Options className="studio-menu absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer">
           {searchResults?.map((option) => (
             <Combobox.Option
               key={`${option.category}-${option.name}-${option.level}`}
               value={option}
-              className="flex flex-col items-start gap-2 px-4 py-2 ui-active:bg-primary/10 dark:ui-active:bg-chalkboard-90"
+              className="flex flex-col items-start gap-2 px-4 py-2"
             >
               <p className="flex-grow text-base capitalize m-0 leading-none">
                 {option.level} · {option.category} · {option.displayName}
               </p>
               {option.description && (
-                <p className="text-xs leading-tight text-chalkboard-70 dark:text-chalkboard-50">
+                <p className="text-xs leading-tight text-2">
                   {option.description}
                 </p>
               )}

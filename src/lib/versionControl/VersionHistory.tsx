@@ -39,6 +39,7 @@ export function VersionHistory({
       {sources.length > 1 && (
         <select
           aria-label="History source"
+          className="studio-field mx-2 mb-2 mt-1 min-h-7 min-w-0 px-2 text-xs"
           value={active.provider.id}
           onChange={(event) => setSelected(event.target.value)}
         >
@@ -95,6 +96,10 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
       <AreaMenu>
         <ActionButton
           Element="button"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          tabIndex={-1}
           iconStart={{ icon: 'refresh' }}
           aria-label="Refresh version history"
           disabled={status === 'loading'}
@@ -113,7 +118,7 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
                   state={newWorkspaceTabHistory}
                   aria-current={selected || undefined}
                   title={`Open version ${version.id} view-only in a new tab`}
-                  className="flex flex-col gap-1 border-b b-4 px-3 py-2 text-default no-underline hover:bg-2 aria-[current=true]:bg-3"
+                  className="flex flex-col gap-1 border-b b-4 px-3 py-2 text-default no-underline hover:bg-2 aria-[current=true]:bg-3 aria-[current=true]:hover:bg-3 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-primary"
                 >
                   <span className="flex justify-between gap-2 font-medium">
                     <span className="truncate">
@@ -144,9 +149,15 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
           </p>
         )}
         {status === 'error' && (
-          <div className="p-2">
+          <div className="flex flex-col items-start gap-2 p-2">
             <p role="alert">Could not load version history.</p>
-            <ActionButton Element="button" onClick={() => load(request.cursor)}>
+            <ActionButton
+              Element="button"
+              variant="primary"
+              size="sm"
+              tabIndex={-1}
+              onClick={() => load(request.cursor)}
+            >
               Retry
             </ActionButton>
           </div>
@@ -157,7 +168,10 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
         {status === 'ready' && history.nextCursor && (
           <ActionButton
             Element="button"
-            className="m-2"
+            variant="primary"
+            size="sm"
+            tabIndex={-1}
+            className="!m-2"
             onClick={() => load(history.nextCursor)}
           >
             Load more

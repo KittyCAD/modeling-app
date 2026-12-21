@@ -7,3 +7,27 @@
 .surface :global(.cm-scroller) {
   @apply overflow-auto;
 }
+
+.surface :global(.cm-panel.cm-search) {
+  @apply bg-2 p-1.5 pr-5 font-sans text-xs leading-7 text-default;
+}
+
+.surface :global(.cm-panel.cm-search) label {
+  @apply text-xs;
+}
+
+.surface :global(.cm-search .cm-textfield) {
+  @apply max-w-full rounded-md border b-3/50 bg-3 px-1.5 py-1 text-xs text-default placeholder:text-2;
+}
+
+.surface :global(.cm-search .cm-button) {
+  @apply min-h-6 rounded-md border-0 bg-3 bg-none px-2 py-1 text-xs text-default;
+}
+
+.surface :global(.cm-search) button:hover {
+  @apply bg-4/15;
+}
+
+.surface :global(.cm-search) :is(button, input):focus-visible {
+  @apply outline outline-1 outline-primary;
+}

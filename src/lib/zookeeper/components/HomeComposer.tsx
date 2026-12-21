@@ -24,7 +24,10 @@ import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
-import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import {
+  ZookeeperAnnouncements,
+  ZookeeperGreeting,
+} from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
@@ -90,6 +93,7 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
   const creating = useRef<number>(undefined)
+  const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const prompt = useComposerPrompt(firstPromptKey())
@@ -256,28 +260,33 @@ function HomeComposerContent() {
         className={styles.conversation}
       >
         <div className={styles.welcomeScroll}>
-          <div className={styles.welcome} data-busy={!!activity || undefined}>
-            <ZookeeperConversationWelcome variant="global" prompt={prompt} />
-          </div>
-          {activity && (
-            <section
-              aria-label="Zookeeper activity"
-              className="absolute inset-0 flex items-end overflow-y-auto px-2 text-xs text-2"
-            >
-              <p
-                role={busy ? 'status' : 'alert'}
-                className="flex items-center gap-2"
+          <div className={styles.greeting}>
+            <div className={styles.welcome} data-busy={!!activity || undefined}>
+              <ZookeeperGreeting home heading={heading} />
+            </div>
+            {activity && (
+              <section
+                aria-label="Zookeeper activity"
+                className="absolute inset-0 flex items-end overflow-y-auto px-2 text-xs text-2"
               >
-                {busy && (
-                  <Spinner
-                    aria-hidden="true"
-                    className={`size-3 shrink-0 text-chat ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
-                  />
-                )}
-                {activity.message}
-              </p>
-            </section>
-          )}
+                <p
+                  role={busy ? 'status' : 'alert'}
+                  className="flex items-center gap-2"
+                >
+                  {busy && (
+                    <Spinner
+                      aria-hidden="true"
+                      className={`${styles.spinner} size-3 shrink-0 text-chat ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
+                    />
+                  )}
+                  {activity.message}
+                </p>
+              </section>
+            )}
+          </div>
+          <div className={styles.welcome} data-busy={!!activity || undefined}>
+            <ZookeeperAnnouncements home heading={heading} />
+          </div>
         </div>
         <ZookeeperConversationInput
           className={styles.input}

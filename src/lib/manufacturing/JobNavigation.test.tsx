@@ -97,7 +97,7 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
       },
     }
   )
-  fireEvent.click(screen.getByText('Submit a New Job'))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&action=new-job',
     {

@@ -11,6 +11,7 @@ import {
 import Tooltip from '@src/components/Tooltip'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { isArray } from '@src/lib/utils'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import {
@@ -35,6 +36,7 @@ import {
   useState,
 } from 'react'
 import toast from 'react-hot-toast'
+import styles from './ExchangeCard.module.css'
 
 export type ExchangeCardProps = Exchange & {
   isLastResponse: boolean
@@ -218,10 +220,9 @@ export const ChatBubble = (props: {
   const surface = props.plain
     ? ''
     : props.side === 'right'
-      ? 'rounded-xl rounded-br-sm bg-chat/10 px-3 ring-1 ring-inset ring-chat/20'
+      ? 'rounded-[0.625rem] bg-3/60 px-3'
       : 'rounded-t-md rounded-br-md bg-2 px-4'
-  const width =
-    props.side === 'right' ? 'max-w-[calc(100%/1.618)]' : 'max-w-full'
+  const width = props.side === 'right' ? 'max-w-[min(85%,30rem)]' : 'max-w-full'
   const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 ${width} select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
 
   return (
@@ -258,7 +259,7 @@ export const RequestCard = (props: RequestCardProps) => {
       <ChatBubble
         side={'right'}
         dataTestId="ml-request-chat-bubble"
-        className="py-2 leading-relaxed"
+        className="py-1.5 leading-5"
       >
         {props.content}
       </ChatBubble>
@@ -350,12 +351,15 @@ type ResponsesCardProp = {
 
 const MaybeError = (props: { maybeError?: MlCopilotServerMessageError }) =>
   props.maybeError ? (
-    <div className="text-rose-400 flex flex-row gap-1 items-start">
+    <div className={`${areaNotice.inlineError} flex items-start gap-1.5`}>
       <CustomIcon
         name="triangleExclamation"
-        className="w-4 h-4 inline valign"
+        className="mt-0.5 h-4 w-4 shrink-0"
       />
-      <MarkdownText text={props.maybeError?.error.detail} />
+      <MarkdownText
+        className="min-w-0 whitespace-normal"
+        text={props.maybeError.error.detail}
+      />
     </div>
   ) : null
 
@@ -393,7 +397,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
       <MarkdownText
         key="response"
         text={props.deltasAggregated}
-        className="max-w-full whitespace-normal leading-relaxed [&_p+p]:mt-2 [&_pre]:rounded-md"
+        className="max-w-full whitespace-normal leading-normal [&_p+p]:mt-2.5 [&_pre]:rounded-md"
       />
     ) : null
   }, [props.deltasAggregated])
@@ -469,7 +473,6 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const userRequest = isMlCopilotUserRequest(props.request)
     ? props.request
     : undefined
-  const cssCard = 'flex min-w-0 flex-col gap-6 py-2 text-sm'
 
   const restoreScroll = useRef<(() => void) | undefined>(undefined)
   const onToggleActivity = () => {
@@ -561,13 +564,28 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     if (latestWarning !== undefined) break
   }
   const progressStatus = latestCommentary ?? 'Working…'
-  const durationText =
-    endOfStreamResponse && (!responseStartedAt || !completedAt)
-      ? 'Worked'
-      : `${isEndOfStream ? 'Worked' : 'Working'} for ${elapsedLabel}`
+  const duration =
+    endOfStreamResponse && (!responseStartedAt || !completedAt) ? (
+      'Worked'
+    ) : isEndOfStream ? (
+      <>
+        <span className={styles.durationDetail}>Worked for </span>
+        {elapsedLabel}
+      </>
+    ) : (
+      <>
+        Working
+        <span className={styles.durationDetail}> for {elapsedLabel}</span>
+      </>
+    )
   const activityCardClass = `rounded-md bg-2 px-3 py-2 text-xs text-2 ${
     isEndOfStream ? 'border-0' : 'border !border-bg-2 zk-activity-card-running'
   }`
+  const compactActivity =
+    hasStructuredActivity &&
+    !!endOfStreamResponse &&
+    !showActivity &&
+    !latestWarning
 
   const reply = (
     <div
@@ -575,11 +593,15 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
       className="flex min-w-0 flex-col gap-2 empty:hidden"
     >
       {hasStructuredActivity && (
-        <div className="mb-2">
+        <div className={compactActivity ? undefined : 'mb-2'}>
           {!showActivity ? (
             <button
               type="button"
-              className={`${activityCardClass} m-0 w-full cursor-pointer text-left hover:bg-2`}
+              className={`group/activity m-0 w-full cursor-pointer text-left focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                compactActivity
+                  ? 'rounded-md border-0 bg-transparent px-0 py-2 text-xs text-2 hover:bg-transparent'
+                  : `${activityCardClass} hover:bg-2`
+              }`}
               data-testid="zookeeper-activity-card"
               aria-expanded={false}
               onClick={onToggleActivity}
@@ -612,9 +634,20 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
                   <span>{latestWarning}</span>
                 </span>
               )}
-              <span className="flex items-center justify-between gap-2 [&:not(:first-child)]:mt-2">
-                <span>{durationText}</span>
-                <span className="hover:underline">View activity</span>
+              <span
+                className={`${styles.activityRow} [&:not(:first-child)]:mt-2 ${compactActivity ? 'justify-start' : 'justify-between'}`}
+              >
+                <span>{duration}</span>
+                {compactActivity && <span aria-hidden="true">·</span>}
+                <span
+                  className={
+                    compactActivity
+                      ? 'font-medium text-default/80 underline-offset-2 group-hover/activity:underline'
+                      : 'hover:underline'
+                  }
+                >
+                  View activity
+                </span>
               </span>
             </button>
           ) : (
@@ -650,11 +683,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
               />
               <button
                 type="button"
-                className="mt-2 flex w-full cursor-pointer items-center justify-between gap-2 border-none bg-transparent p-0 text-left hover:bg-transparent"
+                className={`${styles.activityRow} mt-2 w-full cursor-pointer justify-between border-none bg-transparent p-0 text-left hover:bg-transparent`}
                 aria-expanded={true}
                 onClick={onToggleActivity}
               >
-                <span>{durationText}</span>
+                <span>{duration}</span>
                 <span className="hover:underline">Hide activity</span>
               </button>
             </div>
@@ -714,9 +747,13 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   )
 
   return (
-    <div className={cssCard}>
+    <div
+      className={`flex min-w-0 flex-col py-2 text-sm ${compactActivity ? 'gap-2' : 'gap-6'}`}
+    >
       <div data-zookeeper-request className="flex min-w-0 flex-col gap-2">
-        <div className="py-1 text-center text-xs text-2">
+        <div
+          className={`text-xs text-2 ${userRequest ? 'text-right' : 'py-1 text-center'}`}
+        >
           {ms(Date.now() - startedAt.getTime(), { long: true })} ago
         </div>
         {userRequest && (

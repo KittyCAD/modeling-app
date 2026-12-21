@@ -645,6 +645,16 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       {children.map((c) => {
         const { child, index, items } = c
         const position = visible.indexOf(c)
+        // Only the automatic Home placement disappears. Keep the rail for
+        // manual collapses and in Arrange so the user can always reveal it.
+        if (
+          position < 0 &&
+          child.kind === 'area' &&
+          child.autoCollapse &&
+          host.arrangement?.definition.id === 'home.dashboard' &&
+          !host.edit.arranging
+        )
+          return null
         if (position < 0 && child.kind === 'area' && !horizontal)
           return <AreaHeader key={child.id} host={host} layout={child} />
         if (position < 0)

@@ -1,3 +1,4 @@
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import type { createHomeWorkspace } from '@src/lib/home/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -27,7 +28,7 @@ export function HomeWorkspace({
           <Link
             replace
             to={PATHS.HOME}
-            className="rounded px-3 py-2 text-sm hover:bg-3"
+            className={getActionButtonClasses({ variant: 'primary' })}
           >
             Open Home
           </Link>

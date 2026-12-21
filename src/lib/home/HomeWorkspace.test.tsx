@@ -3,7 +3,15 @@ import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { signal } from '@preact/signals-core'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,6 +21,7 @@ import { area } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import workspaces from '@src/lib/workspaces/registry'
 import {
+  type AreaContribution,
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
@@ -104,6 +113,46 @@ it('falls back to Home for the former Libraries link and keeps the composer avai
   ).toBeEnabled()
   expect(
     await screen.findByText('Select a supported 3D file to preview it.')
+  ).toBeVisible()
+})
+
+it('reclaims empty chat space on Home and respects manual collapse when chats arrive', async () => {
+  const empty = signal(true)
+  const { providers } = await setup()
+  await act(async () => {
+    await registry.replace(providers, [
+      contribute(
+        workspaceAreasFacet,
+        (): AreaContribution => ({
+          scope: 'global',
+          id: 'zookeeper.recent',
+          label: 'Recent Chats',
+          icon: 'chat',
+          empty,
+          Component: () => <div>History</div>,
+        })
+      ),
+    ])
+  })
+  const prompt = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
+  expect(screen.queryByRole('region', { name: 'Recent Chats' })).toBeNull()
+  expect(
+    screen.queryByRole('button', { name: 'Expand Recent Chats' })
+  ).toBeNull()
+  act(() => {
+    empty.value = false
+  })
+  expect(await screen.findByText('History')).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Ask Zookeeper' })).toBe(prompt)
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Recent Chats' }))
+  act(() => {
+    empty.value = true
+  })
+  act(() => {
+    empty.value = false
+  })
+  expect(
+    screen.getByRole('button', { name: 'Expand Recent Chats' })
   ).toBeVisible()
 })
 

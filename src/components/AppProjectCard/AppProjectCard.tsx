@@ -1,4 +1,4 @@
-import { recentProjectHref } from '@src/lib/workspaces/tabs'
+import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/routePaths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
@@ -30,6 +30,7 @@ import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
+import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
@@ -120,6 +121,8 @@ function AppProjectCard({
   const activeTab = tabs?.items.value.find(
     (item) => item.id === tabs.activeId.value
   )
+  const isCurrent =
+    list && tabs && activeProjectEntry([project], selectedProject(tabs))
   const requestedWorkspace = projectWorkspace ?? tabs?.projectDestination
   const ProjectLink = requestedWorkspace ? NavLink : Link
   const workspaceHref =
@@ -285,7 +288,7 @@ function AppProjectCard({
       )}
       {hasCloudConflict && (
         <span
-          className="rounded bg-warn-20 px-1.5 py-0.5 text-[10px] font-medium text-warn-90 dark:bg-warn-80 dark:text-warn-10"
+          className="status-iris rounded px-1.5 py-0.5 text-[10px] font-medium"
           data-testid="cloud-conflict-badge"
         >
           Cloud conflict
@@ -293,7 +296,7 @@ function AppProjectCard({
       )}
       {hasCloudSyncFailure && (
         <span
-          className="rounded bg-destroy-10 px-1.5 py-0.5 text-[10px] font-medium text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10"
+          className="status-rose rounded px-1.5 py-0.5 text-[10px] font-medium"
           data-testid="cloud-sync-blocked-badge"
         >
           Cloud sync blocked
@@ -316,7 +319,7 @@ function AppProjectCard({
       )}
       {hasDuplicateProjectId && (
         <span
-          className="pointer-events-auto rounded bg-warn-20 px-1.5 py-0.5 text-[10px] font-medium text-warn-90 dark:bg-warn-80 dark:text-warn-10"
+          className="pointer-events-auto status-iris rounded px-1.5 py-0.5 text-[10px] font-medium"
           data-testid="project-duplicate-id-badge"
         >
           Shared history
@@ -338,11 +341,7 @@ function AppProjectCard({
   const details = (
     <>
       {project.kclFileCount !== undefined && (
-        <span
-          className={
-            list ? libraryListStyles.count : 'px-2 text-chalkboard-60 text-xs'
-          }
-        >
+        <span className={list ? undefined : 'px-2 text-chalkboard-60 text-xs'}>
           {project.source === 'local' &&
           project.status === 'local' &&
           !remoteProjectId &&
@@ -372,8 +371,8 @@ function AppProjectCard({
         </span>
       )}
       {summary ? (
-        <span className={libraryListStyles.edited}>
-          <span className="block text-2">{editedLabel}</span>
+        <span>
+          <span className="sr-only">{editedLabel}</span>
           <span
             data-testid="project-edit-date"
             title={
@@ -591,9 +590,16 @@ function AppProjectCard({
         ) : undefined
       }
       badges={list ? undefined : badges}
-      details={details}
+      details={
+        list ? (
+          <div className={libraryListStyles.metadata}>{details}</div>
+        ) : (
+          details
+        )
+      }
       renderContextMenu={({ menuTargetElement }) => (
         <ContextMenu
+          className="studio-menu"
           menuTargetElement={menuTargetElement}
           items={[
             <ContextMenuItem
@@ -724,10 +730,17 @@ function AppProjectCard({
         <ProjectLink
           {...linkProps}
           to={openHref}
+          aria-current={isCurrent ? 'page' : undefined}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
         >
           {children}
+          {list && (
+            <span className={libraryListStyles.current} aria-hidden="true">
+              <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+              Current
+            </span>
+          )}
           {openDisabledReason && (
             <Tooltip position="bottom" aria-hidden="true">
               {openDisabledReason}

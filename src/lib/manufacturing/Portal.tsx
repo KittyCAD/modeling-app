@@ -53,7 +53,7 @@ export function UploadPortal() {
   const href = withSiteBaseURL('/manufacturing/portal')
   return (
     <a
-      className="text-primary underline"
+      className="text-link underline"
       href={href}
       target="_blank"
       rel="noopener noreferrer"

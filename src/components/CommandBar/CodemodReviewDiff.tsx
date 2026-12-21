@@ -16,14 +16,14 @@ export function CodemodReviewDiff({
   const contentId = useId()
 
   return (
-    <div className="mx-4 mb-3 overflow-hidden rounded border border-chalkboard-20 dark:border-chalkboard-70">
+    <div className="mx-4 mb-3 overflow-hidden rounded-md border b-4/50">
       <button
         type="button"
         aria-label="Code changes"
         aria-controls={contentId}
         aria-expanded={expanded}
         onClick={() => setExpanded((current) => !current)}
-        className="m-0 flex w-full items-center gap-2 border-0 bg-chalkboard-20/40 px-3 py-2 text-left text-sm hover:bg-chalkboard-20 focus:bg-chalkboard-20 dark:bg-chalkboard-90 dark:hover:bg-chalkboard-80 dark:focus:bg-chalkboard-80"
+        className="m-0 flex w-full items-center gap-2 border-0 bg-default px-3 py-2 text-left text-sm hover:bg-3/60 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
       >
         <CustomIcon
           name="caretDown"
@@ -32,10 +32,7 @@ export function CodemodReviewDiff({
         <span className="font-medium">Code changes</span>
       </button>
       {expanded && (
-        <div
-          id={contentId}
-          className="border-t border-chalkboard-20 bg-chalkboard-10 p-3 dark:border-chalkboard-70 dark:bg-chalkboard-100"
-        >
+        <div id={contentId} className="border-t b-4/50 bg-default p-3">
           <CodeDiffView
             beforeText={details.currentCode}
             afterText={details.proposedCode}

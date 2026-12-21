@@ -59,21 +59,19 @@ export function homeTools(root: Layout): LayoutLeaf[] {
   )
 }
 
+export const recentChats = {
+  ...area('recent-chats', 'global', 'zookeeper.recent', true),
+  autoCollapse: true,
+}
+
 export const home = dashboard({
   kind: 'split',
   id: 'home-chat',
   direction: 'horizontal',
   sizes: [18.918, 81.082],
-  children: [
-    area('recent-chats', 'global', 'zookeeper.recent'),
-    area('composer', 'global', 'home.composer'),
-  ],
+  children: [recentChats, area('composer', 'global', 'home.composer')],
 })
 
-export const recentChats = {
-  ...area('recent-chats', 'global', 'zookeeper.recent', true),
-  autoCollapse: true,
-}
 export const homeComposer: Workspace = {
   id: 'home.composer',
   label: 'Home',

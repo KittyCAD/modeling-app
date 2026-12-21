@@ -11,9 +11,8 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 
 const button =
-  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4 bg-default px-2 text-xs text-default hover:bg-3/50 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
-const field =
-  'm-0 w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm text-default'
+  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4/50 bg-2 px-2 text-xs text-default enabled:hover:bg-3 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
+const field = 'studio-field m-0 w-full border px-2 py-1.5 text-sm'
 
 export function WorkspaceSettings(
   props: SettingComponentProps<readonly Workspace[]>
@@ -248,7 +247,7 @@ function WorkspaceManager({
             <button
               disabled={saving}
               type="submit"
-              className={button + ' !bg-primary !text-white'}
+              className={button + ' !bg-3 enabled:hover:brightness-110'}
             >
               {editing ? 'Save changes' : 'Create Workspace'}
             </button>

@@ -454,12 +454,64 @@ code,
     }
   }
 
-  .dark .workspaceDropdown .menuButton {
-    @apply bg-transparent ui-active:bg-3;
+  .studio-dialog {
+    @apply rounded-xl border b-4/90 shadow-lg;
+    background-color: color-mix(
+      in oklab,
+      oklch(var(--_surface-default)) 75%,
+      oklch(var(--_surface-2))
+    );
   }
 
-  .dark .workspaceDropdown .action-button:not(:disabled) {
-    @apply bg-transparent hover:bg-3 focus-visible:bg-3;
+  .studio-menu {
+    @apply rounded-xl border border-solid b-4/50 bg-2 text-default shadow-lg;
+  }
+
+  .studio-menu :is(.menuButton, [role="menuitem"], [role="option"]) {
+    @apply rounded-md text-default;
+  }
+
+  .studio-menu
+    :is(
+      .menuButton,
+      [role="menuitem"],
+      [role="option"]
+    )[data-headlessui-state~="active"] {
+    @apply bg-primary/15 outline outline-1 -outline-offset-1 outline-primary;
+  }
+
+  .studio-menu
+    :is(
+      .menuButton,
+      [role="menuitem"],
+      [role="option"]
+    )[data-headlessui-state~="active"]:hover {
+    @apply bg-3/60 outline-none;
+  }
+
+  .studio-menu
+    :is(.menuButton, [role="menuitem"], .context-menu-item):disabled {
+    @apply bg-transparent opacity-50;
+  }
+
+  .studio-menu .action-button:not(:disabled) {
+    @apply rounded-md bg-transparent hover:bg-3/60;
+  }
+
+  .studio-menu .context-menu-item:enabled:hover {
+    @apply bg-3/60;
+  }
+
+  .studio-menu :is(button, a):focus-visible {
+    @apply outline outline-1 -outline-offset-1 outline-primary;
+  }
+
+  .studio-menu kbd.hotkey {
+    @apply rounded-md bg-3 b-4/50 text-2;
+  }
+
+  .studio-field {
+    @apply rounded-md bg-2 text-default b-4/50 focus-within:outline focus-within:outline-1 focus-within:outline-primary;
   }
 
   .headerItem {
@@ -667,16 +719,11 @@ code,
 @layer components {
   .app-toast {
     align-items: center;
-    background: #fff;
-    color: #363636;
+    @apply rounded-xl bg-2 text-default shadow-lg outline outline-1 -outline-offset-1 outline-color-4/50;
     line-height: 1.3;
-    box-shadow:
-      0 3px 10px #0000001a,
-      0 3px 3px #0000000d;
     max-width: 350px;
     pointer-events: auto;
     padding: 8px 10px;
-    border-radius: 8px;
   }
 }
 

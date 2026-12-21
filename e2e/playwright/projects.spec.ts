@@ -98,7 +98,7 @@ test.describe('Design project creation', () => {
       await page.routeWebSocket('**/ws/ml/copilot**', () => {})
       const design = page.locator('[data-area-type="cad"]')
       await design
-        .getByRole('button', { name: 'Create Project', exact: true })
+        .getByRole('button', { name: 'Create CAD Project', exact: true })
         .click()
       await homePage.projectTextName.fill('Test bracket')
       await homePage.projectButtonContinue.click()

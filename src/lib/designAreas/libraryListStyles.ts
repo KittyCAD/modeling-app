@@ -7,13 +7,13 @@ export const listProjectCardClassNames: ProjectCardClassNames = {
   openLinkEnabled: '',
   thumbnailFrame: `${rowStyles.thumbnail} bg-2 text-2`,
   thumbnail: '',
-  body: 'contents',
-  title: `${rowStyles.name} min-w-0 text-sm font-medium`,
+  body: rowStyles.projectSummary,
+  title: 'min-w-0 text-sm font-medium',
 }
 
 export const libraryListStyles = {
   toolbar: `${rowStyles.heading} ${rowStyles.toolbar}`,
-  count: `${rowStyles.count} text-xs text-2`,
-  edited: `${rowStyles.edited} text-xs tabular-nums`,
-  rename: `${rowStyles.name} ${rowStyles.renameForm} min-w-0`,
+  metadata: rowStyles.projectMetadata,
+  current: `${rowStyles.projectEnd} gap-1.5`,
+  rename: `${rowStyles.renameForm} min-w-0`,
 }

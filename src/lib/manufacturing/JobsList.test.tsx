@@ -29,7 +29,9 @@ it('switches the job preview for one copy at a time', () => {
   )
   fireEvent.click(screen.getAllByText('Show sample jobs')[1])
   const [empty, populated] = screen.getAllByRole('region')
-  expect(within(empty).getByText('Want to manufacture a part?')).toBeTruthy()
+  expect(
+    within(empty).getByText('Get a quote for CNC machining.')
+  ).toBeVisible()
   expect(
     within(empty)
       .getAllByRole('button')
@@ -41,6 +43,19 @@ it('switches the job preview for one copy at a time', () => {
   fireEvent.click(screen.getAllByText('Show empty state')[0])
   expect(within(empty).queryByRole('listitem')).toBeNull()
   expect(within(populated).getByText('In production')).toBeTruthy()
+})
+
+it('keeps loading and error notices until an empty job list is confirmed', () => {
+  const list = render(<Manufacturing notice="Loading jobs" />)
+  expect(screen.getByRole('heading')).toHaveTextContent('Loading jobs')
+  list.rerender(<Manufacturing notice="Could not load jobs" />)
+  expect(screen.getByRole('heading')).toHaveTextContent('Could not load jobs')
+  list.rerender(<Manufacturing />)
+  expect(screen.getByRole('heading')).toHaveTextContent(
+    'Get a quote for CNC machining.'
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
+  expect(openManufacture).toHaveBeenCalledExactlyOnceWith({ action: 'new-job' })
 })
 
 it('opens a new Manufacturing workspace from either job state', () => {
@@ -63,9 +78,7 @@ const job = {
 } as const
 
 function expandJob() {
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Zoo Manufacturing Clamp plate' })
-  )
+  fireEvent.click(screen.getByRole('button', { name: /Clamp plate/ }))
 }
 
 it('opens real jobs and new quotes from the dashboard', () => {
@@ -80,6 +93,14 @@ it('opens real jobs and new quotes from the dashboard', () => {
     />
   )
   expect(screen.queryByText('Fan housing')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Clamp plate' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Manufacturing Workspace' })
+  ).toHaveTextContent(/^Workspace$/)
+  expect(
+    screen.getByRole('button', { name: 'Submit a New Job' })
+  ).toHaveTextContent(/^New Job$/)
+  expect(screen.queryByRole('time')).toBeNull()
   fireEvent.change(screen.getByRole('searchbox'), {
     target: { value: 'Clamp' },
   })
@@ -90,13 +111,56 @@ it('opens real jobs and new quotes from the dashboard', () => {
   expect(openManufacture).toHaveBeenLastCalledWith({ action: 'new-job' })
 })
 
+it('combines matching UTC days and retains both search labels', () => {
+  render(
+    <Manufacturing
+      history={{
+        jobs: [
+          {
+            ...job,
+            createdAt: '2026-12-19T01:00:00Z',
+            updatedAt: '2026-12-20T01:00:00+03:00',
+          },
+        ],
+        refresh: null,
+        footer: null,
+        project: () => null,
+      }}
+    />
+  )
+  const date = screen.getByRole('time')
+  expect(date).toHaveAttribute('datetime', '2026-12-19')
+  expect(screen.getByRole('term')).toHaveTextContent('Submitted and updated')
+  for (const label of ['Submitted', 'Last Updated', 'Submitted and updated']) {
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: label + ' ' + date.textContent },
+    })
+    expect(screen.getByText('Clamp plate')).toBeVisible()
+  }
+})
+
+it('shows only the available date when the other timestamp is invalid', () => {
+  render(
+    <Manufacturing
+      history={{
+        jobs: [{ ...job, createdAt: 'invalid', updatedAt: '2026-12-20' }],
+        refresh: null,
+        footer: null,
+        project: () => null,
+      }}
+    />
+  )
+  expect(screen.getByRole('term')).toHaveTextContent(/^Updated$/)
+  expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-12-20')
+})
+
 it('keeps live job actions separate from previews', () => {
   const select = vi.fn()
   const refresh = vi.fn()
   render(
     <Manufacturing
       history={{
-        jobs: [job],
+        jobs: [{ ...job, createdAt: '2026-12-19', updatedAt: '2026-12-19' }],
         viewJob: select,
         project: () => <a href="/project/clamp">Open project</a>,
         refresh: (
@@ -111,6 +175,15 @@ it('keeps live job actions separate from previews', () => {
   const refreshButton = () =>
     screen.queryByRole('button', { name: 'Refresh jobs' })
   const archived = () => screen.queryByRole('link', { name: 'Archived' })
+  expect(screen.queryByText('Zoo Manufacturing')).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'Submit a New Job' })
+  ).toHaveTextContent('New Job')
+  expect(
+    screen.getByRole('button', { name: 'Manufacturing Workspace' })
+  ).toHaveTextContent(/^Workspace$/)
+  expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-12-19')
+  expect(screen.getByText('Submitted and updated')).toBeVisible()
   expandJob()
   expect(screen.getByRole('link', { name: 'Open project' })).toBeVisible()
   expect(archived()).toBeVisible()
@@ -125,6 +198,7 @@ it('keeps live job actions separate from previews', () => {
   expect(archived()).toBeNull()
   expect(screen.queryByText(job.title)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Show empty state' }))
+  expect(screen.getByText('Get a quote for CNC machining.')).toBeVisible()
   expect(archived()).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Show my jobs' }))
   expect(screen.getByText(job.title)).toBeVisible()
@@ -166,7 +240,7 @@ it('shows submission and update dates in order for each job', () => {
       within(row)
         .getAllByRole('term')
         .map((term) => term.textContent)
-    ).toEqual(['Submitted', 'Last Updated'])
+    ).toEqual(['Submitted', 'Updated'])
   }
   expect(rows[0]).toHaveTextContent('Fan housing')
   expect(

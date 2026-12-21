@@ -801,13 +801,21 @@ it('previews an empty Projects Area independently and restores its projects', ()
   })
   fireEvent.click(within(first).getByText('Show empty state'))
   expect(
-    within(first).getByRole('heading', { name: 'Start designing with CAD.' })
+    within(first).getByRole('heading', {
+      name: 'Sketch, code, or use Zookeeper AI.',
+    })
   ).toBeTruthy()
   expect(within(first).queryByRole('combobox')).toBeNull()
   expect(within(first).queryByRole('searchbox')).toBeNull()
   expect(within(first).queryByText('Duplicate Project')).toBeNull()
-  expect(within(first).getByText('Create Project')).toBeTruthy()
-  expect(within(first).getByText('Import Project')).toBeTruthy()
+  expect(
+    within(first).getByRole('button', { name: 'Create CAD Project' })
+  ).toBeVisible()
+  expect(
+    within(first).getByRole('button', { name: 'Import Project' })
+  ).toBeVisible()
+  expect(within(first).getByRole('button', { name: 'Samples' })).toBeVisible()
+  expect(within(second).queryByRole('button', { name: 'Samples' })).toBeNull()
   expect(within(first).queryByRole('listitem')).toBeNull()
   expect(within(second).getAllByRole('listitem')).toHaveLength(2)
   fireEvent.click(within(first).getByText('Show projects'))
@@ -914,25 +922,32 @@ it.each([false, true])(
         <Projects />
       </MemoryRouter>
     )
-    if (empty) await user.click(screen.getByText('Show empty state'))
-    const options = screen.getByRole('button', {
-      name: 'More project creation options',
-    })
-    await user.click(options)
-    expect(
-      await screen.findByRole('menuitem', {
-        name: 'Create Project from Sample',
+    if (empty) {
+      await user.click(screen.getByText('Show empty state'))
+      screen.getByRole('button', { name: 'Import Project' }).focus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Samples' })).toHaveFocus()
+      await user.keyboard('{Enter}')
+    } else {
+      const options = screen.getByRole('button', {
+        name: 'More project creation options',
       })
-    ).toBeVisible()
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(send).not.toHaveBeenCalled()
-    await user.click(options)
-    await user.click(
-      await screen.findByRole('menuitem', {
-        name: 'Create Project from Sample',
-      })
-    )
+      await user.click(options)
+      expect(
+        await screen.findByRole('menuitem', {
+          name: 'Create Project from Sample',
+        })
+      ).toBeVisible()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(send).not.toHaveBeenCalled()
+      await user.click(options)
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Create Project from Sample',
+        })
+      )
+    }
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'Find and select command',
       data: {

@@ -1321,21 +1321,29 @@ const DefaultPlanes = ({
       id: defaultPlanes.xz,
       key: 'xz',
       customSuffix: (
-        <div className="text-blue-500/50 font-bold text-xs">XZ</div>
+        <div className="text-[color:var(--plane-label-xz)] font-bold text-xs">
+          XZ
+        </div>
       ),
     },
     {
       name: 'Top plane',
       id: defaultPlanes.xy,
       key: 'xy',
-      customSuffix: <div className="text-red-500/50 font-bold text-xs">XY</div>,
+      customSuffix: (
+        <div className="text-[color:var(--plane-label-xy)] font-bold text-xs">
+          XY
+        </div>
+      ),
     },
     {
       name: 'Side plane',
       id: defaultPlanes.yz,
       key: 'yz',
       customSuffix: (
-        <div className="text-green-500/50 font-bold text-xs">YZ</div>
+        <div className="text-[color:var(--plane-label-yz)] font-bold text-xs">
+          YZ
+        </div>
       ),
     },
   ] as const

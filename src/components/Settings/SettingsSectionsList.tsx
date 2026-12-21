@@ -44,7 +44,7 @@ export function SettingsSectionsList({
                 behavior: 'instant',
               })
           }
-          className="capitalize text-left border-none px-1"
+          className="capitalize text-left border-none px-1 hover:bg-3/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         >
           {formatSettingsLabel(category)}
         </button>

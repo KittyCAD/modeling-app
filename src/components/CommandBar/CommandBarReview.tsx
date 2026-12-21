@@ -3,6 +3,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 
 import CommandBarDivider from '@src/components/CommandBar/CommandBarDivider'
 import CommandBarHeaderFooter from '@src/components/CommandBar/CommandBarHeaderFooter'
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CodemodReviewDiff } from '@src/components/CommandBar/CodemodReviewDiff'
 import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -169,7 +170,7 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
                       })
                     }}
                     key={argName}
-                    className="w-fit px-2 py-1 m-0 rounded-sm flex gap-2 items-center border"
+                    className={`m-0 ${commandBarStyles.argument}`}
                   >
                     {arg.status === 'experimental' && (
                       <span className="inline-flex items-center">

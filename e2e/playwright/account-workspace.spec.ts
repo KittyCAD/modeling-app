@@ -141,7 +141,7 @@ test(
 )
 
 test(
-  'Home and Composer reveal setup guides and token controls in one Interface tab',
+  'Home, Interface shortcuts and Composer share one Interface tab',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await page.route(/\/user\/(api-tokens|api-calls)(\?|$)/, (route) =>
@@ -153,6 +153,15 @@ test(
     const home = tabs.getByRole('link', { name: 'Home', exact: true })
     const workspace = tabs.getByRole('link', { name: 'Interface', exact: true })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const openInterface = page.getByRole('button', {
+      name: 'Interface Workspace',
+    })
+    await openInterface.click()
+    const picker = page
+      .getByRole('region', { name: 'API reference', exact: true })
+      .getByRole('combobox', { name: 'Area type' })
+    await picker.fill('Interface')
+    await picker.press('Enter')
     for (const [shortcut, query, guide] of [
       ['Terminal (CLI)', 'CLI', 'Zoo CLI'],
       ['Editor Setup (LSP)', 'LSP', 'KCL in VS Code'],
@@ -172,11 +181,14 @@ test(
       await expect(workspace).toHaveCount(1)
       await home.click()
       await expect(prompt).toHaveValue('')
+      await openInterface.click()
     }
+    await home.click()
     await page.getByRole('button', { name: 'Create an API Token' }).click()
     const label = page.getByRole('textbox', { name: 'Token label' })
     await expect(label).toBeFocused()
     await home.click()
+    await openInterface.click()
     await page.getByRole('button', { name: 'Manage API Tokens' }).click()
     await expect(
       page.getByRole('button', { name: 'Get API Token' })
