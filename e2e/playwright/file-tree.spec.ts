@@ -578,9 +578,8 @@ test.describe('when using the file tree to', { tag: '@desktop' }, () => {
 
     await test.step('Open nested file without changing project directory', async () => {
       await treeItem(nestedFileName).click()
-      await scene.settled()
-
       await expect(toolbar.fileName).toContainText(nestedFileName)
+      await scene.settled()
       await expect.poll(projectDirectoryPath).toBe(dir)
       await fileTree.expectFileTreeState([
         folderName,
