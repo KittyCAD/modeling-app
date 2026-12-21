@@ -95,13 +95,9 @@ export function HomeProjectPicker({
           sessions?.draftRequest.peek()?.key === firstPromptKey(path)
         void navigation.open(next).then((opened) => {
           if (!opened || existingChat || current.peek() !== drafts) return
-          // A separate Design tab can return to the project it was opened
-          // from. Keep both drafts when that project has its own prompt.
-          const resume =
-            navigation.inDesignDraft &&
-            drafts.firstPrompts
-              .peek()
-              .some((draft) => draft.projectPath === destination)
+          const resume = drafts.firstPrompts
+            .peek()
+            .some((draft) => draft.projectPath === destination)
           if (!resume) drafts.moveFirstPrompt(path, destination)
           if (drafting) sessions?.startDraft(destination)
         })

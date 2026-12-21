@@ -635,6 +635,11 @@ test(
     await expect(prompt).toBeFocused()
     await expect(prompt).toHaveValue('Design a motor mount')
 
+    await openUserSettings(page)
+    await page.getByTestId('settings-close-button').click()
+    await expect(page).toHaveURL(/\/home\?workspace=design/)
+    await expect(prompt).toHaveValue('Design a motor mount')
+
     await send.click()
     await title.fill('Motor mount')
     await title.press('Enter')

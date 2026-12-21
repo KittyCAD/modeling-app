@@ -24,7 +24,6 @@ import {
 } from '@src/registry/contracts/homeProjects'
 
 const open = vi.fn()
-let inDesignDraft = false
 const entries: HomeProjectEntry[] = [
   {
     id: 'pin',
@@ -65,7 +64,6 @@ const projects = signal(entries)
 const loading = signal<string[]>([])
 const settled = signal<string[]>([])
 beforeEach(async () => {
-  inDesignDraft = false
   registry = new Registry()
   projects.value = entries
   loading.value = []
@@ -87,7 +85,7 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry }),
 }))
 vi.mock('@src/lib/zookeeper/components/useRecentChatNavigation', () => ({
-  useRecentChatNavigation: () => ({ open, inDesignDraft }),
+  useRecentChatNavigation: () => ({ open }),
 }))
 
 it('keeps the chooser during discovery and hides it when the library is empty', () => {
@@ -150,12 +148,11 @@ it('searches writable projects and keeps the draft visible until the destination
     navigation.resolve(true)
     await navigation.promise
   })
-  expect(result.current.home.text).toBe('')
-  expect(result.current.box.text).toBe('Build an enclosure')
+  expect(result.current.home.text).toBe('Build an enclosure')
+  expect(result.current.box.text).toBe('Old first prompt')
 })
 
 it('keeps both prompts when returning from a Design draft to an unfinished project draft', async () => {
-  inDesignDraft = true
   open.mockResolvedValue(true)
   const { result } = renderHook(() => ({
     design: useComposerDraft(firstPromptKey()),

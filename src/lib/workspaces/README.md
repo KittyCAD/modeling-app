@@ -166,9 +166,9 @@ in that Design tab and sends the first prompt.
 Without a selected project, **New chat** opens the draft directly. Each project
 has one first draft shared across Workspaces. **New project** has its own draft.
 
-On Home, you can change projects at any time. Before the first send, changing
-projects with text in the composer moves that draft and replaces the destination
-draft. With an empty composer, the picker restores the destination draft.
+Before the first send, changing projects moves your draft to the selected
+project if it has no draft. If it already has a draft, the picker restores
+that draft and leaves yours in the original project.
 After the first send, unsent replies stay with their conversation.
 
 ## Chats

@@ -221,9 +221,20 @@ export function RecentChats() {
     query: '',
     searchedDuring: request,
   })
+  const area = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
   useLayoutEffect(() => {
-    if (request && list.current) list.current.scrollTop = 0
+    if (!request || !list.current || !area.current) return
+    list.current.scrollTop = 0
+    // In short Areas the toolbar and list scroll together.
+    const observer = new ResizeObserver(() => {
+      if (area.current?.contains(document.activeElement)) return
+      list.current
+        ?.querySelector('[aria-current="true"]')
+        ?.scrollIntoView?.({ block: 'nearest' })
+    })
+    observer.observe(area.current)
+    return () => observer.disconnect()
   }, [request])
   // New Areas inherit the last choice without switching an open duplicate.
   const preference = inbox.viewPreference.value
@@ -270,7 +281,7 @@ export function RecentChats() {
   }
 
   return (
-    <div className={`${styles.body} bg-default text-default`}>
+    <div ref={area} className={`${styles.body} bg-default text-default`}>
       {empty ? (
         <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
           <CustomIcon name="chat" aria-hidden="true" className="w-10 text-2" />

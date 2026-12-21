@@ -13,6 +13,8 @@ import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/paths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { historyForTab, isDesignDraft } from '@src/lib/workspaces/tabs'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -60,6 +62,18 @@ export const SettingsView = ({
     // This makes sure input texts are saved before closing the dialog (eg. default project name).
     if (document.activeElement instanceof HTMLInputElement) {
       document.activeElement.blur()
+    }
+    const tabs = app.registry.optional(workspaceTabsService)
+    const active = tabs?.items
+      .peek()
+      .find((tab) => tab.id === tabs.activeId.peek())
+    if (
+      location.pathname === PATHS.HOME_SETTINGS &&
+      active &&
+      isDesignDraft(active)
+    ) {
+      void navigate(active.href, { state: historyForTab(active) })
+      return
     }
     void navigate(
       buildDialogReturnUrl(location.pathname, PATHS.SETTINGS, location.search)

@@ -21,8 +21,11 @@ import { recentChats } from '@src/lib/workspaces/presets'
 import {
   conversationKey,
   type HomePrompt,
+  projectConnectionsService,
   zookeeperQuickPromptService,
 } from '@src/lib/zookeeper/registry/contract'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
@@ -151,7 +154,7 @@ export function useRecentChatNavigation() {
   async function navigate(project?: HomeProjectEntry, link?: ChatLink) {
     if (!tabs || !router || !sessions) return false
     if (!project) {
-      if (link && draftTab) return openDesignDraft()
+      if (link && (draftTab || !home)) return openDesignDraft()
       if (
         !home ||
         preview ||
@@ -185,6 +188,16 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
+    const path = conversationProjectPath(project)
+    const target =
+      path && registry.optional(projectConnectionsService)?.forPath(path)
+    if (
+      target &&
+      (!link?.conversationId ||
+        link.conversationId !== target.currentConversationId.peek()) &&
+      !canLeaveConversation(target)
+    )
+      return false
     return openProject(ref, { link })
   }
   function open(project?: HomeProjectEntry, link?: ChatLink) {
@@ -200,6 +213,9 @@ export function useRecentChatNavigation() {
     // A read-only project has no controller, but can still launch a new design.
     if (!controller || controller.projectPath !== project.contents.path)
       return destination === 'new' && auth.isLoggedIn.peek()
+    return canLeaveConversation(controller)
+  }
+  function canLeaveConversation(controller: ZookeeperSessionController) {
     const queued = controller.queue.peek().length > 0
     if (!queued && !controller.hasPendingWork.peek()) return true
     toast(
