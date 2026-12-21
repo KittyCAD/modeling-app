@@ -94,7 +94,8 @@ const account = factory({
             () =>
               auth.current.value?.organization?.current.value?.name ||
               (org ? 'Organization' : 'Personal account'),
-            org?.id
+            org?.id,
+            () => 'account' in state.peek()
           )
           const next = { userId, account, generation: ++generation }
           session.value = next

@@ -3288,6 +3288,7 @@ it('keeps the draft through credential and membership refresh but drops it on an
   seedDraft(initial.account, draft)
   token.value = 'second'
   loading.value = true
+  expect(initial.account.canReplace(draft)).toBe(false)
   current.value = undefined
   expect(state.peek()).toHaveProperty('message')
   error.value = new Error('Offline')
@@ -3299,6 +3300,7 @@ it('keeps the draft through credential and membership refresh but drops it on an
   loading.value = false
   expect(state.peek()).toBe(initial)
   expect(initial.account.draft.peek()).toBe(draft)
+  expect(initial.account.canReplace(draft)).toBe(true)
   expect(initial.account.owner).toBe('New shop name')
   expect(initial.account.clientFor(initial.account.lifetime).token).toBe(
     'second'

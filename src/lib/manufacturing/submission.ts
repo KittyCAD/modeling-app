@@ -60,6 +60,7 @@ export function createSubmission(
   const current = () => !account.lifetime.aborted && state.peek() === draft
   const ready = () =>
     current() &&
+    account.verified() &&
     !account.pending.peek() &&
     !account.uncertain.peek() &&
     !draft.copyUncertain &&
@@ -146,12 +147,11 @@ export function createSubmission(
         opening.project.peek().storage?.projectId === source.id)
     if (!sourceMatches()) return new Error(originalProject)
     if (source.id) {
-      const opened =
-        sessions?.currentSession.peek()?.project.peek().storage?.projectId ===
-        source.id
+      const storage = app.registry.optional(cloudStorageService)
+      // A copy may have been opened in a background tab since the rejection.
       if (
-        (!copied || opened) &&
-        !app.registry.optional(cloudStorageService)?.savedRevision(source.id)
+        (!copied || storage?.saves.peek().has(source.id)) &&
+        !storage?.savedRevision(source.id)
       )
         return new Error(
           'Save your changes and wait for Zoo Cloud to finish saving before submitting.'
@@ -285,14 +285,15 @@ export function createSubmission(
               snapshot,
               { ...choice, libraryId },
               opening,
-              () => current() && !copyProblem(opening, tab)
+              () =>
+                current() && account.verified() && !copyProblem(opening, tab)
             )
           : await moveReviewedProject(
               app,
               account,
               snapshot,
               { ...choice, libraryId },
-              () => current() && isCurrentOpening(opening)
+              () => current() && account.verified() && isCurrentOpening(opening)
             )
     } catch {
       return new Error(

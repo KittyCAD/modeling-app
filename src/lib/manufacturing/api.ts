@@ -139,8 +139,11 @@ export async function submitJob(
   client: Client,
   org: boolean,
   order: Order,
-  signal: AbortSignal
+  signal: AbortSignal,
+  verified: () => boolean = () => true
 ): Promise<Outcome> {
+  const paused = 'Verify the delivery account before submitting this job.'
+  if (!verified()) return { kind: 'rejected', message: paused }
   const { lines, delivery, expedited, jobId } = order
   const projectId = lines[0]?.part.project?.id
   if (
@@ -203,6 +206,9 @@ export async function submitJob(
   }
   if ((!jobId && !revision) || signal.aborted)
     return { kind: 'rejected', message: 'Submission canceled before upload.' }
+  // Membership may refresh while the one-time address is being created.
+  // Keep its revision for a retry, but do not post to an unverified account.
+  if (!verified()) return { kind: 'rejected', message: paused, revision }
   const body = new Blob(
     [
       JSON.stringify({

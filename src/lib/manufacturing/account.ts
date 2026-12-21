@@ -74,7 +74,8 @@ export function createFactoryAccount(
   token: string | (() => string),
   org: boolean,
   owner: string | (() => string),
-  orgId?: string
+  orgId?: string,
+  verified: () => boolean = () => true
 ) {
   const lifetime = new AbortController()
   const draft = signal<FactoryDraft>({})
@@ -144,13 +145,19 @@ export function createFactoryAccount(
     orgId,
     clientFor,
     lifetime: lifetime.signal,
+    verified,
     draft: draft as ReadonlySignal<FactoryDraft>,
     ...draftActions(
       draft,
-      () => !lifetime.signal.aborted && !pending.peek() && !uncertain.peek()
+      () =>
+        verified() &&
+        !lifetime.signal.aborted &&
+        !pending.peek() &&
+        !uncertain.peek()
     ),
     canReplace(submission: FactoryDraft) {
       return (
+        verified() &&
         !lifetime.signal.aborted &&
         draft.peek() === submission &&
         !pending.peek() &&
@@ -190,7 +197,7 @@ export function createFactoryAccount(
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {
       const { signal } = lifetime
-      if (signal.aborted || pending.peek() || uncertain.peek())
+      if (!verified() || signal.aborted || pending.peek() || uncertain.peek())
         return {
           kind: 'rejected',
           message: 'Check your Zoo Manufacturing jobs before submitting.',
@@ -230,7 +237,13 @@ export function createFactoryAccount(
                 'This job has changed. Cancel this revision and reopen the job in Manufacturing to start from its latest version.',
             }
         }
-        const outcome = await submitJob(clientFor(signal), org, order, signal)
+        const outcome = await submitJob(
+          clientFor(signal),
+          org,
+          order,
+          signal,
+          verified
+        )
         if (signal.aborted) return { kind: 'uncertain' }
         if (outcome.kind === 'submitted') {
           listing?.abort()
