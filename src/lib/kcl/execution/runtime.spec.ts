@@ -123,6 +123,16 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reports modeling replies during native execution', async () => {
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, createSettings(), requests)
+  const progress = vi.fn()
+  model.events.addEventListener(SceneExecutionEvents.ModelingResponse, progress)
+  await model.execute(snapshot('@settings(kclVersion = 3.0)\nx = 1'))
+  expect(requests.length).toBeGreaterThan(0)
+  expect(progress).toHaveBeenCalledTimes(requests.length)
+})
+
 it('advances the execution revision before reporting a borrowed model’s completion', async () => {
   const model = await runtime()
   const lease = model.borrowModel(async () => {})
