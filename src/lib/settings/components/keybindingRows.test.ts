@@ -2,7 +2,7 @@ import {
   createRowUserBinding,
   findKeybindingConflict,
   getKeybindingRows,
-} from '@src/components/Settings/keybindingRows'
+} from '@src/lib/settings/components/keybindingRows'
 import type { KeymapBinding, KeymapItem } from '@src/registry/contracts/keymap'
 import { describe, expect, it } from 'vitest'
 

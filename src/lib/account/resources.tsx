@@ -1,3 +1,5 @@
+import { ToggleTrack } from '@src/components/Toggle/Toggle'
+import styles from './Account.module.css'
 import {
   ApiError,
   users,
@@ -11,7 +13,6 @@ import { createKCClient } from '@src/lib/kcClient'
 import { isRecord } from '@src/lib/utils'
 import { ActionButton } from '@src/components/ActionButton'
 import type { ActionButtonVariant } from '@src/components/actionButtonStyles'
-import styles from './Account.module.css'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
@@ -93,6 +94,14 @@ export function LoadStatus({
     <p role="status" className="m-0 text-2">
       Loading {label}…
     </p>
+  )
+}
+
+export function SwitchFace({ enabled }: { enabled: boolean }) {
+  return (
+    <span className={styles.switchFace} aria-hidden="true">
+      Off <ToggleTrack checked={enabled} /> On
+    </span>
   )
 }
 

@@ -11,7 +11,10 @@ import type {
   SettingsLevel,
   WildcardSetEvent,
 } from '@src/lib/settings/settingsTypes'
-import { getSettingInputType } from '@src/lib/settings/settingsUtils'
+import {
+  formatSettingsLabel,
+  getSettingInputType,
+} from '@src/lib/settings/settingsUtils'
 
 interface SettingsFieldInputProps {
   // We don't need the fancy types here,
@@ -49,13 +52,16 @@ export function SettingsFieldInput({
       : []
   }, [setting, settingsLevel, context])
   const inputType = getSettingInputType(setting)
+  const override = setting[settingsLevel]
+  const effectiveValue =
+    override === undefined ? setting.getFallback(settingsLevel) : override
 
   switch (inputType) {
     case 'component':
       return (
         setting.Component && (
           <setting.Component
-            value={setting[settingsLevel] || setting.getFallback(settingsLevel)}
+            value={effectiveValue}
             updateValue={(newValue) => {
               send({
                 type: `set.${category}.${settingName}`,
@@ -87,53 +93,72 @@ export function SettingsFieldInput({
               },
             } as SetEventTypes)
           }
-          checked={Boolean(
-            setting[settingsLevel] !== undefined
-              ? setting[settingsLevel]
-              : setting.getFallback(settingsLevel)
-          )}
+          checked={Boolean(effectiveValue)}
           name={`${category}-${settingName}`}
           data-testid={`${category}-${settingName}`}
           disabled={!setting.isEnabled(context)}
         />
       )
-    case 'options':
+    case 'options': {
+      const name = `${category}-${settingName}`
+      const value = String(effectiveValue)
+      const disabled = !setting.isEnabled(context)
+      const changeOption = (next: string) =>
+        send({
+          type: `set.${category}.${settingName}`,
+          data: {
+            level: settingsLevel,
+            value: next === 'undefined' ? undefined : next,
+          },
+        } as unknown as EventFrom<WildcardSetEvent>)
+
+      if (options.length > 0 && options.length <= 3) {
+        return (
+          <div
+            role="radiogroup"
+            aria-label={setting.title ?? formatSettingsLabel(settingName)}
+            data-testid={name}
+            className="flex flex-wrap gap-x-[18px] gap-y-1"
+          >
+            {options.map((option) => (
+              <label
+                key={option.name}
+                className="flex min-h-6 cursor-pointer items-center gap-1.5 text-xs capitalize has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
+              >
+                <input
+                  type="radio"
+                  className="h-3.5 w-3.5 accent-primary dark:[color-scheme:dark]"
+                  name={name}
+                  disabled={disabled}
+                  value={String(option.value)}
+                  checked={value === String(option.value)}
+                  onChange={(event) => changeOption(event.target.value)}
+                />
+                {option.name}
+              </label>
+            ))}
+          </div>
+        )
+      }
+
       return (
         <select
-          disabled={!setting.isEnabled(context)}
-          name={`${category}-${settingName}`}
-          data-testid={`${category}-${settingName}`}
-          className="p-1 bg-transparent border rounded-sm border-chalkboard-30 w-full"
-          value={String(
-            setting[settingsLevel] || setting.getFallback(settingsLevel)
-          )}
-          onChange={(e) =>
-            send({
-              type: `set.${category}.${settingName}`,
-              data: {
-                level: settingsLevel,
-                // undefined is the only special string due to no way to
-                // encode it in the string-only options.
-                value:
-                  e.target.value === 'undefined' ? undefined : e.target.value,
-              },
-            } as unknown as EventFrom<WildcardSetEvent>)
-          }
+          disabled={disabled}
+          name={name}
+          data-testid={name}
+          className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-[156px]"
+          value={value}
+          onChange={(event) => changeOption(event.target.value)}
         >
-          {options &&
-            options.length > 0 &&
-            options.map((option) => (
-              <option key={option.name} value={String(option.value)}>
-                {option.name}
-              </option>
-            ))}
+          {options.map((option) => (
+            <option key={option.name} value={String(option.value)}>
+              {option.name}
+            </option>
+          ))}
         </select>
       )
+    }
     case 'string': {
-      const effectiveValue =
-        setting[settingsLevel] !== undefined
-          ? setting[settingsLevel]
-          : setting.getFallback(settingsLevel)
       return (
         <input
           {...noAutofillInputProps}
@@ -145,14 +170,10 @@ export function SettingsFieldInput({
           name={`${category}-${settingName}`}
           data-testid={`${category}-${settingName}`}
           type="text"
-          className="p-1 bg-transparent border rounded-sm border-chalkboard-30 w-full"
+          className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-sm"
           defaultValue={String(effectiveValue)}
           onBlur={(e) => {
-            if (
-              setting[settingsLevel] === undefined
-                ? setting.getFallback(settingsLevel) !== e.target.value
-                : setting[settingsLevel] !== e.target.value
-            ) {
+            if (effectiveValue !== e.target.value) {
               send({
                 type: `set.${category}.${settingName}`,
                 data: {
@@ -166,10 +187,6 @@ export function SettingsFieldInput({
       )
     }
     case 'number': {
-      const effectiveValue =
-        setting[settingsLevel] !== undefined
-          ? setting[settingsLevel]
-          : setting.getFallback(settingsLevel)
       const min =
         setting.commandConfig && 'min' in setting.commandConfig
           ? setting.commandConfig.min
@@ -185,7 +202,7 @@ export function SettingsFieldInput({
           data-testid={`${category}-${settingName}`}
           type="number"
           step="any"
-          className="p-1 bg-transparent border rounded-sm border-chalkboard-30 w-full disabled:opacity-50 disabled:pointer-events-none"
+          className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-32 disabled:opacity-50 disabled:pointer-events-none"
           defaultValue={Number(effectiveValue)}
           min={min}
           disabled={!setting.isEnabled(context)}

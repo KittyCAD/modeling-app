@@ -1951,8 +1951,13 @@ test(
 
       await page.getByTestId('user-settings').click()
 
-      await page.getByTestId('app-theme').selectOption('light')
-      await expect(page.getByTestId('app-theme')).toHaveValue('light')
+      await page
+        .getByTestId('app-theme')
+        .getByRole('radio', { name: 'Light' })
+        .check()
+      await expect(
+        page.getByTestId('app-theme').getByRole('radio', { name: 'Light' })
+      ).toBeChecked()
 
       await page.waitForFunction(
         () =>
@@ -1966,7 +1971,9 @@ test(
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       page.on('console', console.log)
-      await expect(page.getByTestId('app-theme')).toHaveValue('light')
+      await expect(
+        page.getByTestId('app-theme').getByRole('radio', { name: 'Light' })
+      ).toBeChecked()
     })
   }
 )
