@@ -4,4 +4,15 @@
 /// for assembly blocks and cannot be imported directly.
 
 @no_std
-@settings(kclVersion = "4.0-preview")
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import Part from "std::assembly"
+
+/// An immutable concrete instance of a Part for placement and mating within an Assembly.
+/// A PartInstance is guaranteed to always be topologically identical to all others of the same Part.
+/// To alter the topology of a PartInstance, edit the Solid prior to defining the Part.
+@(impl = std_rust, added_in = "4.0")
+export type PartInstance
+
+/// Create a PartInstance for placement and mating in an assembly.
+@(impl = std_rust, added_in = "4.0")
+export fn partInstance(@of: Part): PartInstance {}

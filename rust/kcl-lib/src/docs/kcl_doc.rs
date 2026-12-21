@@ -1778,7 +1778,11 @@ mod test {
         assert_eq!(lang.name(), "lang");
         assert_eq!(lang.module_name(), "assembly");
         assert_eq!(lang.file_name(), "modules/std-assembly-lang");
-        assert!(matches!(lang, DocData::Mod(m) if m.children.is_empty()));
+        let DocData::Mod(module) = lang else {
+            panic!("expected an assembly language module");
+        };
+        assert!(matches!(module.find_by_name("PartInstance"), Some(DocData::Ty(_))));
+        assert!(matches!(module.find_by_name("partInstance"), Some(DocData::Fn(_))));
     }
 
     #[test]
