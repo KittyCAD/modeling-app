@@ -1,7 +1,12 @@
+import { usePreferenceInputs } from '@src/lib/settings/components/usePreferences'
+import {
+  availableCategories,
+  zookeeperPreferences,
+  modelingGroups,
+} from '@src/lib/settings/preferences'
 import styles from './AllSettingsFields.module.css'
 import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
-import type { Feature } from '@kittycad/lib'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
 import { useApp } from '@src/lib/boot'
@@ -18,23 +23,19 @@ import type {
   SetEventTypes,
   SettingsLevel,
 } from '@src/lib/settings/settingsTypes'
-import {
-  formatSettingsLabel,
-  shouldShowSettingInput,
-} from '@src/lib/settings/settingsUtils'
+import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 import { reportRejection } from '@src/lib/trap'
 import { capitaliseFC, toSync } from '@src/lib/utils'
-import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
 import type { ComponentType, ForwardedRef } from 'react'
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SettingsSectionsList } from '@src/lib/settings/components/SettingsSectionsList'
 
 interface AllSettingsFieldsProps {
-  searchParamTab: SettingsLevel
+  searchParamTab: SettingsLevel | undefined
   projectPath: string | undefined
   projectReadOnly?: boolean
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
@@ -43,22 +44,20 @@ interface AllSettingsFieldsProps {
 export const AllSettingsFields = forwardRef(
   (
     {
-      searchParamTab,
+      searchParamTab: activeLevel,
       projectPath,
       projectReadOnly,
       RestartButton,
     }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
+    const searchParamTab = activeLevel ?? 'user'
     const app = useApp()
     const auth = app.auth.useAuthState()
-    const { settings, layout, userFeatures } = app
+    const { settings, layout } = app
     const location = useLocation()
     const navigate = useNavigate()
-    const context = settings.useSettings()
-    const userFeaturesContext = userFeatures.useContext()
-    const hasFeature = (feature: Feature) =>
-      userFeaturesContextHas(userFeaturesContext, feature, false)
+    const { context, hasFeature } = usePreferenceInputs()
     const canRevealSettingsFolder =
       searchParamTab === 'project'
         ? canRevealPathInFileExplorer(
@@ -67,14 +66,10 @@ export const AllSettingsFields = forwardRef(
           )
         : canRevealInFileExplorer()
 
-    const visibleCategories = Object.entries(context).flatMap(
-      ([name, settings]) => {
-        if (name === 'plugins') return []
-        const fields = Object.entries(settings).filter(([, setting]) =>
-          shouldShowSettingInput(setting, searchParamTab, context, hasFeature)
-        )
-        return fields.length ? [{ name, fields }] : []
-      }
+    const visibleCategories = availableCategories(
+      context,
+      searchParamTab,
+      hasFeature
     )
     const categories = [
       ...visibleCategories.map(({ name }) => name),
@@ -88,7 +83,7 @@ export const AllSettingsFields = forwardRef(
         : decodeURIComponent(location.hash.slice(1))
     const selected =
       (searchParamTab === 'user' &&
-      ['zookeeperInstructions', 'zookeeperWorkspaces'].includes(target)
+      zookeeperPreferences.some((item) => item.name === target)
         ? 'zookeeper'
         : undefined) ??
       categories.find((name) => target === sectionId(name)) ??
@@ -96,6 +91,12 @@ export const AllSettingsFields = forwardRef(
         fields.some(([name]) => name === target)
       )?.name ??
       (categories.includes('app') ? 'app' : categories[0])
+
+    // Keep the account-keyed editor alive after the first visit. Its file
+    // watcher and unsaved draft belong to this dialog, even when hidden.
+    const showInstructions = activeLevel === 'user' && selected === 'zookeeper'
+    const [visitedInstructions, setVisitedInstructions] = useState(false)
+    if (showInstructions && !visitedInstructions) setVisitedInstructions(true)
 
     const fields =
       visibleCategories.find(({ name }) => name === selected)?.fields ?? []
@@ -148,10 +149,7 @@ export const AllSettingsFields = forwardRef(
             )
           }}
         />
-        <div
-          key={selected}
-          className="relative overflow-y-auto text-sm text-left"
-        >
+        <div className="relative overflow-y-auto text-sm text-left">
           <div ref={scrollRef}>
             <fieldset
               disabled={searchParamTab === 'project' && projectReadOnly}
@@ -165,7 +163,20 @@ export const AllSettingsFields = forwardRef(
                   ? 'About Design Studio'
                   : formatSettingsLabel(selected)}
               </h2>
-              {selected === 'modeling' ? (
+              {visitedInstructions && (
+                <div className={styles.subsection} hidden={!showInstructions}>
+                  <ZookeeperSettings
+                    accountId={
+                      auth.matches('loggedIn')
+                        ? auth.context.user?.id
+                        : undefined
+                    }
+                    files={app.fileOperations}
+                  />
+                </div>
+              )}
+              {!activeLevel || showInstructions ? null : selected ===
+                'modeling' ? (
                 modelingGroups(fields).map(({ title, entries }) => (
                   <section
                     key={title}
@@ -183,16 +194,6 @@ export const AllSettingsFields = forwardRef(
               ) : (
                 <div className={styles.subsection}>
                   {fields.map(renderSetting)}
-                  {selected === 'zookeeper' && (
-                    <ZookeeperSettings
-                      accountId={
-                        auth.matches('loggedIn')
-                          ? auth.context.user?.id
-                          : undefined
-                      }
-                      files={app.fileOperations}
-                    />
-                  )}
                   {selected === 'resets' && (
                     <>
                       <SettingsSection
@@ -319,48 +320,4 @@ function sectionId(category: string) {
   return category === 'resets' || category === 'about'
     ? `settings-${category}`
     : `category-${category}`
-}
-
-const modelingSections = {
-  Units: ['defaultUnit'],
-  'Camera & Navigation': [
-    'cameraProjection',
-    'cameraOrbit',
-    'gizmoType',
-    'enableTouchControls',
-    'mouseControls',
-  ],
-  Rendering: [
-    'useLocalRenderer',
-    'viewportRendering',
-    'enableSSAO',
-    'backfaceColor',
-    'highlightEdges',
-  ],
-  'Grid & Snapping': [
-    'showScaleGrid',
-    'showSketchGrid',
-    'fixedSizeGrid',
-    'majorGridSpacing',
-    'minorGridsPerMajor',
-    'snapToGrid',
-    'snapsPerMinor',
-  ],
-}
-
-function modelingGroups(fields: [string, Setting<unknown>][]) {
-  const remaining = new Map(fields)
-  const groups = []
-  for (const [title, names] of Object.entries(modelingSections)) {
-    const entries: typeof fields = []
-    for (const name of names) {
-      const setting = remaining.get(name)
-      if (!setting) continue
-      entries.push([name, setting])
-      remaining.delete(name)
-    }
-    if (entries.length) groups.push({ title, entries })
-  }
-  if (remaining.size) groups.push({ title: 'Other', entries: [...remaining] })
-  return groups
 }

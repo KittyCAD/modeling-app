@@ -1,9 +1,10 @@
+import { PluginsList } from '@src/lib/settings/components/PluginList'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
 import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Registry } from 'plankton'
+import { createPlugin, Registry } from 'plankton'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -86,3 +87,42 @@ it.each([
     expect(load).toHaveBeenCalledTimes(2)
   }
 )
+
+it('links a registered plugin search result to its actual toggle row', async () => {
+  registry = new Registry()
+  await registry.configure([
+    createPlugin({
+      id: 'sample-plugin',
+      title: 'Sample plugin',
+      description: 'Test extension',
+      items: [],
+    }),
+  ])
+  router = createMemoryRouter([
+    {
+      path: '*',
+      element: (
+        <>
+          <SettingsSearchBar hasOpenProject />
+          <PluginsList />
+        </>
+      ),
+    },
+  ])
+  render(<RouterProvider router={router} />)
+  const user = userEvent.setup()
+  const search = screen.getByRole('combobox')
+  await user.type(search, 'Named Views')
+  expect(
+    screen.queryByRole('option', { name: /project.*named views/i })
+  ).toBeNull()
+  await user.clear(search)
+  await user.type(search, 'Sample plugin')
+  await user.click(
+    await screen.findByRole('option', { name: /plugins.*sample plugin/i })
+  )
+  expect(router.state.location.search).toBe('?tab=plugins')
+  expect(
+    document.getElementById(router.state.location.hash.slice(1))
+  ).toContainElement(screen.getByRole('checkbox'))
+})

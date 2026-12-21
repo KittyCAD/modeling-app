@@ -17,7 +17,6 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { plugins } from 'plankton'
 import { useCallback, useEffect, type ComponentType } from 'react'
 import type { Setting } from '@src/lib/settings/Setting'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-based tabs and hash-based scrolling (useLocation, useNavigate, useSearchParams).
@@ -73,6 +72,10 @@ export const SettingsView = ({
         ? requestedTab
         : defaultTab
   const searchParamTab = requestedSettingsTab
+  const fieldsTab =
+    searchParamTab === 'user' || searchParamTab === 'project'
+      ? searchParamTab
+      : undefined
 
   // The Dialog portal can mount after this component's first effect. Own hash
   // scrolling at the real fields' ref commit rather than guessing a next tick.
@@ -140,29 +143,26 @@ export const SettingsView = ({
         />
         <div
           className={`flex-1 grid grid-rows-1 overflow-hidden rounded-b ${
-            searchParamTab === 'user' || searchParamTab === 'project'
+            fieldsTab
               ? 'grid-cols-[auto_minmax(0,1fr)] bg-2/50 dark:bg-default'
               : searchParamTab === 'keybindings'
                 ? 'grid-cols-1 p-5'
                 : 'grid-cols-1'
           }`}
         >
-          {searchParamTab === 'user' || searchParamTab === 'project' ? (
+          <div className={fieldsTab ? 'contents' : 'hidden'}>
             <AllSettingsFields
-              searchParamTab={searchParamTab}
+              searchParamTab={fieldsTab}
               projectPath={projectPath}
               projectReadOnly={projectReadOnly}
               RestartButton={RestartButton}
-              ref={setScrollContainer}
+              ref={fieldsTab ? setScrollContainer : null}
             />
-          ) : searchParamTab === 'keybindings' ? (
+          </div>
+          {searchParamTab === 'keybindings' ? (
             <AllKeybindingsFields ref={setScrollContainer} />
           ) : searchParamTab === 'plugins' ? (
-            <PluginsList
-              ref={setScrollContainer}
-              registry={app.registry}
-              plugins={app.registry.observe(plugins).value}
-            />
+            <PluginsList ref={setScrollContainer} />
           ) : null}
         </div>
       </Dialog.Panel>
