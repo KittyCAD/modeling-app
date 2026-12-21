@@ -537,9 +537,13 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   clickButton('Next: Shipping')
   expect(await screen.findByRole('alert')).toHaveTextContent(/save or cancel/i)
   clickButton('Edit bracket.kcl')
+  expect(await screen.findByRole('dialog')).toHaveTextContent('pin.kcl')
+  const keep = screen.getByRole('button', { name: 'Keep editing' })
+  await waitFor(() => expect(keep).toHaveFocus())
+  fireEvent.click(keep)
   expect(screen.getByLabelText('Quantity')).toHaveValue(7)
-  clickButton('Save part')
   clickButton('Edit bracket.kcl')
+  clickButton('Save and continue')
   expect(screen.getByLabelText('Quantity')).toHaveValue(1)
   clickButton('Edit pin.kcl')
   expect(screen.getByLabelText('Quantity')).toHaveValue(7)
@@ -623,6 +627,32 @@ it('shows custom notes errors on the field and clears them when corrected', asyn
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
   expect(notes).toBeValid()
+})
+
+it('protects invalid and stale edits when switching parts', async () => {
+  const files = ['pin.kcl', 'bracket.kcl']
+  const { panes, pane } = await linkedAreas(files, files)
+  render(panes())
+  const left = pane('Left')
+  const right = pane('Right')
+  fireEvent.click(await left.findByRole('button', { name: 'Edit pin.kcl' }))
+  fillField('Quantity', '0', left)
+  clickButton('Edit bracket.kcl', left)
+  clickButton('Save and continue')
+  expect(left.getByLabelText('Quantity')).toBeInvalid()
+  clickButton('Edit bracket.kcl', left)
+  clickButton('Discard changes')
+  expect(left.getByLabelText('Quantity')).toHaveValue(3)
+  clickButton('Edit pin.kcl', left)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(left.getByLabelText('Quantity')).toHaveValue(3)
+  fillField('Quantity', '4', right)
+  const quantity = right.getByLabelText('Quantity')
+  clickButton('Edit bracket.kcl', left)
+  expect(screen.getByRole('dialog')).toBeVisible()
+  fireEvent.change(quantity, { target: { value: '8' } })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(left.getByLabelText('Quantity')).toHaveValue(8)
 })
 
 it('drops a revision warning when the rejected model is removed', async () => {
@@ -794,7 +824,7 @@ it('shares pending part specs across Areas and blocks Shipping while either Area
   )
   expect(screen.queryByLabelText('Recipient')).toBeNull()
   expect(pane('Left').getByLabelText('Quantity')).toHaveValue(12)
-  clickButton('Save part', pane('Left'))
+  clickButton('Update Part', pane('Left'))
   expect(pane('Right').queryByRole('alert')).toBeNull()
   clickButton('Edit pin.kcl', pane('Left'))
   fillField('Quantity', '7', pane('Right'))
@@ -1650,7 +1680,7 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const pdf = chooseSupportingPdf('detail:rev2.pdf')
   expect(pdf).not.toBeChecked()
   fireEvent.click(pdf)
-  clickButton('Save part')
+  clickButton('Update Part')
   expect(account.draft.peek().parts?.[0].drawings).toEqual([
     { path: 'detail:rev2.pdf' },
   ])
@@ -1910,7 +1940,7 @@ async function prepareProjectSubmission({
     clickButton('Edit plate.kcl')
     const pdf = chooseSupportingPdf(drawing)
     if (!pdf.checked) fireEvent.click(pdf)
-    clickButton('Save part')
+    clickButton('Update Part')
     expect(account.draft.peek().parts?.[0].drawings).toEqual([
       { path: drawing },
     ])
@@ -2446,7 +2476,7 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   clickButton('Edit parts')
   clickButton('Edit plate.kcl')
   fillField('Quantity', '2')
-  clickButton('Save part')
+  clickButton('Update Part')
   await advanceToShipping()
   clickButton('Next: Review')
   clickButton('Confirm and submit')
@@ -3302,7 +3332,7 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
   expect(replacement).not.toBeChecked()
   expect(screen.queryByRole('checkbox', { name: 'before.pdf' })).toBeNull()
   fireEvent.click(replacement)
-  clickButton('Save part')
+  clickButton('Update Part')
   expect(account.draft.peek().parts?.[0].drawings).toEqual([
     { path: 'after.pdf' },
   ])

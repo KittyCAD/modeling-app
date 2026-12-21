@@ -1,3 +1,4 @@
+import { Dialog } from '@headlessui/react'
 import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -69,6 +70,14 @@ export function PartsStep({
   const alert = useRef<HTMLParagraphElement>(null)
   const modelSelect = useRef<HTMLSelectElement>(null)
   const nextButton = useRef<HTMLButtonElement>(null)
+  const editor = useRef<HTMLFieldSetElement>(null)
+  const keepButton = useRef<HTMLButtonElement>(null)
+  const [switchRequest, setSwitchRequest] = useState<{
+    draft: FactoryDraft
+    target: DraftPart
+  }>()
+  const switchTarget =
+    switchRequest?.draft === draft ? switchRequest.target : undefined
   const focusEdit = useRef(false)
   const id = useId()
   const pending =
@@ -160,7 +169,7 @@ export function PartsStep({
   }, [problem])
 
   useLayoutEffect(() => {
-    if (focusEdit.current) heading.current?.focus()
+    if (focusEdit.current) editor.current?.querySelector('select')?.focus()
     focusEdit.current = false
   }, [edit?.part])
 
@@ -203,14 +212,31 @@ export function PartsStep({
       return
     }
     if (dirty) {
-      setProblem('Save or cancel your changes before editing another part.')
+      setSwitchRequest({ draft, target: part })
       return
     }
+    openEditor(part)
+  }
+
+  function openEditor(target: DraftPart) {
     setAdding(false)
     focusEdit.current = true
-    account.editPart(draft, part)
+    account.editPart(account.draft.peek(), target)
     setProblem('')
     setFeedback('')
+  }
+
+  function resolveSwitch(choice: 'keep' | 'discard' | 'save') {
+    flushSync(() => setSwitchRequest(undefined))
+    if (!switchTarget || !canEdit()) return
+    if (choice === 'keep') {
+      editor.current?.querySelector('select')?.focus()
+      return
+    }
+    if (choice === 'save') {
+      if (!editor.current?.form?.reportValidity() || !commitPart()) return
+    }
+    openEditor(switchTarget)
   }
 
   function removePart(part: DraftPart) {
@@ -229,6 +255,10 @@ export function PartsStep({
 
   function savePart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    commitPart()
+  }
+
+  function commitPart() {
     if (!part || !specs || !canEdit() || !showSpecs) return
     const opening = binding?.opening
     const currentProject = opening?.project.peek()
@@ -257,6 +287,7 @@ export function PartsStep({
       edit ? `Updated ${part.entry}.` : `Added ${part.entry} to this job.`
     )
     heading.current?.focus()
+    return true
   }
 
   function next() {
@@ -479,6 +510,7 @@ export function PartsStep({
           )}
           {showSpecs && (
             <fieldset
+              ref={editor}
               id={id + '-editor'}
               disabled={pending || busy}
               className={styles.fields}
@@ -528,7 +560,7 @@ export function PartsStep({
               )}
               <div className={styles.actions}>
                 <ActionButton Element="button" type="submit" variant="primary">
-                  {edit ? 'Save part' : 'Add part'}
+                  {edit ? 'Update Part' : 'Add part'}
                 </ActionButton>
                 {edit && (
                   <ActionButton
@@ -588,6 +620,54 @@ export function PartsStep({
             </ActionButton>
           )}
         </form>
+        {edit && switchTarget && (
+          <Dialog
+            open
+            initialFocus={keepButton}
+            onClose={() => resolveSwitch('keep')}
+            className="relative z-50"
+          >
+            <div aria-hidden="true" className="fixed inset-0 bg-black/40" />
+            <div className="fixed inset-0 flex items-center justify-center p-4">
+              <Dialog.Panel className="studio-dialog flex max-h-full w-full min-w-0 max-w-md flex-col gap-3 overflow-auto p-4 text-sm text-default [overflow-wrap:anywhere]">
+                <Dialog.Title className="text-base font-semibold">
+                  Save changes to {edit.part.entry}?
+                </Dialog.Title>
+                <Dialog.Description>
+                  Save or discard your changes before editing{' '}
+                  {switchTarget.entry}.
+                </Dialog.Description>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    variant="secondary"
+                    ref={keepButton}
+                    onClick={() => resolveSwitch('keep')}
+                  >
+                    Keep editing
+                  </ActionButton>
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    variant="destructive"
+                    onClick={() => resolveSwitch('discard')}
+                  >
+                    Discard changes
+                  </ActionButton>
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    variant="primary"
+                    onClick={() => resolveSwitch('save')}
+                  >
+                    Save and continue
+                  </ActionButton>
+                </div>
+              </Dialog.Panel>
+            </div>
+          </Dialog>
+        )}
       </div>
       <footer className={styles.footer}>
         {!parts.length && (
