@@ -2078,12 +2078,12 @@ describe('project screen', () => {
       )
       fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
       const cancel = await screen.findByRole('button', {
-        name: 'Cancel revision',
+        name: 'Discard job revision',
       })
       expect(screen.queryByTestId('area-manufacturing')).toBeNull()
       fireEvent.click(cancel)
       fireEvent.click(
-        screen.getByRole('button', { name: 'Discard and continue' })
+        screen.getByRole('button', { name: 'Discard all changes' })
       )
       expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
       expect(screen.queryByTestId('area-factory.part')).toBeNull()

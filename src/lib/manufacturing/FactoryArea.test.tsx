@@ -2794,14 +2794,20 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   const revision = account.draft.peek()
   render(<GlobalFactoryArea />)
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Cancel revision' })
+    await screen.findByRole('button', { name: 'Discard job revision' })
   )
-  const keep = screen.getByRole('button', { name: 'Go back' })
-  expect(keep).toHaveFocus()
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Discard all changes to this job?',
+  })
+  expect(dialog).toHaveTextContent(
+    'Your previously submitted job will remain unchanged. All edits made during this revision will be lost.'
+  )
+  const keep = within(dialog).getByRole('button', { name: 'Keep editing' })
+  await waitFor(() => expect(keep).toHaveFocus())
   fireEvent.click(keep)
   expect(account.draft.peek()).toBe(revision)
-  clickButton('Cancel revision')
-  clickButton('Discard and continue')
+  clickButton('Discard job revision')
+  clickButton('Discard all changes')
   expect(account.draft.peek().parts).toBeUndefined()
 })
 
@@ -2971,7 +2977,11 @@ it.each([
     ).toBeDisabled()
     expect(screen.getByText(/already in this job/i)).toBeVisible()
     view.rerender(area('pin.step'))
-    clickButton('Cancel')
+    expect(
+      screen.queryByRole('button', { name: 'Discard job revision' })
+    ).toBeNull()
+    clickButton('Back to revision')
+    expect(account.draft.peek().parts).toBe(originalParts)
     fireEvent.click(
       (
         await screen.findAllByRole('button', { name: 'Change part in step 1' })
@@ -2991,6 +3001,9 @@ it.each([
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
     })
+    expect(
+      screen.getByRole('button', { name: 'Discard job revision' })
+    ).toBeEnabled()
     expect(screen.getByText('Job ' + jobId)).toBeVisible()
     checking = true
     if (base === 'superseded') summary.current_version_id = 'coworker-revision'

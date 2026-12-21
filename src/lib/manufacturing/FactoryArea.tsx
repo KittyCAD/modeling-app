@@ -6,10 +6,7 @@ import type {
   FactoryAccount,
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
-import {
-  DiscardActions,
-  discardQuestion,
-} from '@src/lib/manufacturing/DiscardActions'
+import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { partsOf, draftActions } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
@@ -272,27 +269,18 @@ function Request({
                   <strong className="font-semibold">Change part</strong> for
                   each model you want to update, then submit the revision.
                 </div>
-                {canceling === state ? (
-                  <div className={styles.partActions}>
-                    <p role="status" className="m-0 w-full">
-                      {discardQuestion}
-                    </p>
-                    <DiscardActions
-                      disabled={pending}
-                      keep={() => setCanceling(undefined)}
-                      discard={close}
-                    />
-                  </div>
-                ) : (
-                  <ActionButton
-                    Element="button"
-                    type="button"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => setCanceling(state)}
+                {canceling === state && !choosing && (
+                  <DeleteConfirmationDialog
+                    title="Discard all changes to this job?"
+                    dismissButtonText="Keep editing"
+                    confirmButtonText="Discard all changes"
+                    confirmDisabled={pending}
+                    onDismiss={() => setCanceling(undefined)}
+                    onConfirm={close}
                   >
-                    Cancel revision
-                  </ActionButton>
+                    Your previously submitted job will remain unchanged. All
+                    edits made during this revision will be lost.
+                  </DeleteConfirmationDialog>
                 )}
               </div>
             )}
@@ -360,12 +348,13 @@ function Request({
                         account?.pickModel(state)
                     }}
                   >
-                    Cancel
+                    Back to revision
                   </ActionButton>
                 )}
               </>
             ) : account ? (
               <JobForm
+                onDiscardRevision={() => setCanceling(state)}
                 parts={parts}
                 account={account}
                 binding={binding}

@@ -227,6 +227,7 @@ function DeliveryFields({
 }
 
 export function JobForm({
+  onDiscardRevision,
   parts,
   account,
   change,
@@ -235,6 +236,7 @@ export function JobForm({
 }: {
   parts: readonly DraftPart[]
   account: FactoryAccount
+  onDiscardRevision: () => void
   change: (index: number) => void
   binding?: Binding
   order?: Order
@@ -285,6 +287,17 @@ export function JobForm({
     setError('')
     return account.showDetails(draft, shipping, catalog)
   }
+  const discardRevision = draft.jobId && (
+    <ActionButton
+      Element="button"
+      type="button"
+      variant="secondary"
+      disabled={pending}
+      onClick={onDiscardRevision}
+    >
+      Discard job revision
+    </ActionButton>
+  )
   const drawingPending = pendingDrawings(parts)
   const guidanceId = useId()
   const unchanged =
@@ -536,8 +549,9 @@ export function JobForm({
               <strong>Use this model</strong>.
             </div>
           )}
-          {catalog && (
+          {(catalog || draft.jobId) && (
             <div className={draft.jobId ? styles.actions : styles.stepActions}>
+              {discardRevision}
               {!draft.jobId && (
                 <ActionButton
                   Element="button"
@@ -557,7 +571,7 @@ export function JobForm({
                   !draft.jobId && !pending ? 'Next: Review' : undefined
                 }
                 aria-describedby={unchanged ? guidanceId : undefined}
-                disabled={pending || drawingPending || unchanged}
+                disabled={!catalog || pending || drawingPending || unchanged}
               >
                 {pending
                   ? draft.jobId
@@ -676,6 +690,7 @@ export function JobForm({
                 : 'Zoo Manufacturing will use the latest saved version of your project when you submit.'}
           </p>
           <div className={order.jobId ? styles.actions : styles.stepActions}>
+            {discardRevision}
             <ActionButton
               Element="button"
               type="button"
