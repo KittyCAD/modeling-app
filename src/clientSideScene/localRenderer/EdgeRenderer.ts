@@ -59,10 +59,36 @@ export function getBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
   if (!brep) {
     return []
   }
-  const sketchEdges = getSketchEdgeIndices(gltf, brep)
-  return brep.edges.flatMap((edge, index) =>
-    sketchEdges.has(index) ? [] : [{ index, uuid: edge.extras?.KITTYCAD?.uuid }]
-  )
+  const excludedEdges = getSketchEdgeIndices(gltf, brep)
+  const hidden = new Set(gltf.userData.KITTYCAD?.hiddenBodyIds)
+  const hiddenIds = new Set<string>()
+  if (hidden.size) {
+    for (const body of gltf.userData.KITTYCAD?.selectionTopology ?? []) {
+      if (hidden.has(body.bodyId)) {
+        for (const [id] of body.edges) hiddenIds.add(id)
+      }
+    }
+    // Split display edges may lack the original native UUID.
+    for (const solid of brep.solids) {
+      const id = solid.extras?.KITTYCAD?.uuid
+      if (!id || !hidden.has(id)) continue
+      for (const [shell] of solid.shells ?? []) {
+        for (const [face] of brep.shells[shell]?.faces ?? []) {
+          for (const [loop] of brep.faces[face]?.loops ?? []) {
+            for (const entry of brep.loops[loop]?.edges ?? []) {
+              if (entry) excludedEdges.add(entry[0])
+            }
+          }
+        }
+      }
+    }
+  }
+  return brep.edges.flatMap((edge, index) => {
+    const uuid = edge.extras?.KITTYCAD?.uuid
+    return excludedEdges.has(index) || (uuid && hiddenIds.has(uuid))
+      ? []
+      : [{ index, uuid }]
+  })
 }
 
 export function getSketchSegmentEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
