@@ -27,12 +27,16 @@ it.each(['hello.zds.ts', 'hello.zds.js'])(
         editBuilderManifest(source, {
           ...manifest,
           name: 'Hello',
+          provides: ['my-plugin/hello'],
+          requires: ['other/catalog'],
           description: 'A greeting with "quotes", */ and\na new line.',
         })
       )
     )
     expect(withProfile.endsWith(handwritten)).toBe(true)
     const compiled = requireSuccess(await compilePlugin(withProfile))
+    expect(compiled.manifest.provides).toEqual(['my-plugin/hello'])
+    expect(compiled.manifest.requires).toEqual(['other/catalog'])
     expect(compiled.manifest.description).toBe(
       'A greeting with "quotes", */ and\na new line.'
     )

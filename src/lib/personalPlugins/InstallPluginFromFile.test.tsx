@@ -132,6 +132,19 @@ it('reviews access and installs the selected snapshot from legacy Settings', asy
   fireEvent.click(review().getByRole('button', { name: 'Cancel' }))
   expect(fixture.contents).toBeUndefined()
 
+  chooseFile(
+    helloPlugin().replace(
+      'apiVersion: 1',
+      'apiVersion: 1, requires: ["fasteners/catalog"]'
+    )
+  )
+  expect(await screen.findByText(/Missing fasteners\/catalog/)).toBeVisible()
+  expect(
+    review().getByRole('button', { name: 'Approve and install snapshot' })
+  ).toBeDisabled()
+  fireEvent.click(review().getByRole('button', { name: 'Cancel' }))
+  expect(fixture.contents).toBeUndefined()
+
   const source = helloPlugin()
   chooseFile(source)
   expect(await screen.findByText('Show notifications in ZDS')).toBeVisible()

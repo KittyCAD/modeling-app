@@ -1,3 +1,4 @@
+import { readContracts } from '@src/lib/personalPlugins/capabilities'
 import { isErr } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import type { PluginMetadata } from '@zoo/zds-plugin'
@@ -73,6 +74,8 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
           'name',
           'description',
           'version',
+          'provides',
+          'requires',
           'apiVersion',
           'permissions',
         ].includes(key)
@@ -80,7 +83,10 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
   ) {
     return new Error('Unknown plugin metadata field.')
   }
+  const contracts = readContracts(value.id, value)
+  if (isErr(contracts)) return contracts
   return {
+    ...contracts,
     id: value.id,
     name: value.name,
     ...(value.version ? { version: value.version } : {}),
