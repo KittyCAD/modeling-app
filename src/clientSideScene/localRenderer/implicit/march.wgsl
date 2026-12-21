@@ -103,7 +103,8 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             result=max(result,trim);
             continue;
         }
-        let turn=z.w>=2.0;
+        let tube=z.w==9.0;
+        let turn=z.w>=2.0 && !tube;
         var q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
         if turn { q.x=length(cross(v,y.xyz)); }
         var profile=1e10;
@@ -148,6 +149,25 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
                     profile=min(profile,d);
                     if crosses && q.x<a.x+(q.y-a.y)*ab.x/ab.y {inside=!inside;}
                 }
+            }
+            // A tube's open centerline uses unsigned distance to the
+            // bounded curves. Only the two exterior ends have cap planes.
+            if tube {
+                let height=dot(v,z.xyz);
+                let radial=length(vec2f(profile,height));
+                var d=radial-base.w;
+                if y.w>0.0 {d=max(d,y.w-radial);}
+                for(var j=0;j<2;j++){
+                    let cap=textureLoad(rows,vec2i(4+2*i32(x.w)+j,i),0);
+                    let h=dot(q-cap.xy,cap.zw);
+                    let r=length(q-cap.xy);
+                    let across=length(vec2f(dot(q-cap.xy,vec2f(cap.w,-cap.z)),height));
+                    let gap=max(max(across-base.w,y.w-across),0.0);
+                    let disk=length(vec2f(h,gap));
+                    if h>0.0 && r<=profile+0.00001 { d=disk; }
+                    else if d<0.0 { d=max(d,-disk); }
+                }
+                return d;
             }
             if inside {profile=-profile;}
         }

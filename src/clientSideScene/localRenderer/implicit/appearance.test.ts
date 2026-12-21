@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Mesh } from 'three'
-import type { MeshStandardNodeMaterial } from 'three/webgpu'
+import { DoubleSide, FrontSide, MeshStandardMaterial, type Mesh } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { applyFieldMeshMaterial } from '@src/clientSideScene/localRenderer/implicit/appearance'
 import {
   meshFromPackedFieldScene,
   packFieldScene,
@@ -38,7 +39,7 @@ const transform = {
 const red = { baseColor: [0.8, 0.15, 0.1], metalness: 0.25, roughness: 0.6 }
 const blue = { baseColor: [0.1, 0.3, 0.75], metalness: 0.5, roughness: 0.35 }
 
-describe('opaque field appearances', () => {
+describe('field appearances', () => {
   it('retains per-body colors and preserves shared geometry for differently styled copies', () => {
     const bodyA = {
       body: 'one',
@@ -56,14 +57,15 @@ describe('opaque field appearances', () => {
         { ...bodyA, body: 'two' },
         { ...bodyA, body: 'three', material: blue },
         { ...bodyA, body: 'four', material: undefined },
+        { ...bodyA, body: 'five', material: { ...red, opacity: 0.3 } },
       ],
     })
     const models = meshFromPackedFieldScene(packed).children as Mesh<
       Mesh['geometry'],
       MeshStandardNodeMaterial
     >[]
-    const [a, b, c, d] = models
-    expect(models).toHaveLength(4)
+    const [a, b, c, d, e] = models
+    expect(models).toHaveLength(5)
     expect(a.geometry).toBe(c.geometry)
     expect(a.material).toBe(b.material)
     expect(a.material).not.toBe(c.material)
@@ -75,6 +77,18 @@ describe('opaque field appearances', () => {
     expect(d.material.color.getHexString()).toBe('9da7b0')
     expect(d.material.metalness).toBe(0)
     expect(d.material.roughness).toBe(1)
+    expect(a.material).toMatchObject({
+      opacity: 1,
+      transparent: false,
+      depthWrite: true,
+    })
+    expect(e.geometry).toBe(a.geometry)
+    expect(e.material).not.toBe(a.material)
+    expect(e.material).toMatchObject({
+      opacity: 0.3,
+      transparent: true,
+      depthWrite: false,
+    })
   })
 
   it('rejects invalid material metadata and accepts material on a v1 body', () => {
@@ -87,8 +101,47 @@ describe('opaque field appearances', () => {
     }
     const packed = packFieldScene(packet)
     expect(packed.bodies[0].material).toEqual(red)
+    expect(
+      packFieldScene({ ...packet, material: { ...red, opacity: 0 } }).bodies[0]
+        .material
+    ).toEqual({ ...red, opacity: 0 })
+    expect(
+      packFieldScene({ ...packet, material: { ...red, opacity: 1 } }).bodies[0]
+        .material
+    ).toEqual(red)
     expect(() =>
       packFieldScene({ ...packet, material: { ...red, roughness: 1.5 } })
     ).toThrow('Invalid field material')
+    for (const opacity of [-0.1, 1.1, NaN, Infinity, '0.3', null]) {
+      expect(() =>
+        packFieldScene({ ...packet, material: { ...red, opacity } })
+      ).toThrow('Invalid field material')
+    }
   })
+
+  it.each([MeshStandardMaterial, MeshStandardNodeMaterial])(
+    'configures extracted mesh transparency and restores opaque defaults for %s',
+    (Material) => {
+      const material = new Material()
+      applyFieldMeshMaterial(material, {
+        baseColor: [0.8, 0.8, 0.8],
+        metalness: 0,
+        roughness: 1,
+        opacity: 0.3,
+      })
+      expect(material).toMatchObject({
+        side: FrontSide,
+        opacity: 0.3,
+        transparent: true,
+        depthWrite: false,
+      })
+      applyFieldMeshMaterial(material)
+      expect(material).toMatchObject({
+        side: DoubleSide,
+        opacity: 1,
+        transparent: false,
+        depthWrite: true,
+      })
+    }
+  )
 })

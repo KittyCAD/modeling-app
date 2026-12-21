@@ -43,6 +43,7 @@ export function gallery() {
       )
     }
   }
+  assembly(`${samples}/artificial-heart`, '09 Heart/01-artificial-heart.kcl')
   const wheel = '01 Wheel/01-wheel-assembled.kcl'
   assembly(`${samples}/car-wheel-assembly`, wheel, 'part-wheel-')
   files.set(

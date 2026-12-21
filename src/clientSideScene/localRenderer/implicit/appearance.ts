@@ -1,11 +1,12 @@
 import { isArray } from '@src/lib/utils'
-import { SRGBColorSpace } from 'three'
+import { DoubleSide, FrontSide, SRGBColorSpace } from 'three'
 import type { MeshStandardNodeMaterial } from 'three/webgpu'
 
 export type FieldMaterial = {
   baseColor: [number, number, number]
   metalness: number
   roughness: number
+  opacity?: number
 }
 
 export function parseFieldMaterial(input: unknown): FieldMaterial | undefined {
@@ -19,7 +20,8 @@ export function parseFieldMaterial(input: unknown): FieldMaterial | undefined {
     value.baseColor.length !== 3 ||
     !value.baseColor.every(component) ||
     !component(value.metalness) ||
-    !component(value.roughness)
+    !component(value.roughness) ||
+    (value.opacity !== undefined && !component(value.opacity))
   ) {
     // The field decoder rejects the whole packet on invalid display metadata.
     // eslint-disable-next-line suggest-no-throw/suggest-no-throw
@@ -29,13 +31,27 @@ export function parseFieldMaterial(input: unknown): FieldMaterial | undefined {
     baseColor: [value.baseColor[0], value.baseColor[1], value.baseColor[2]],
     metalness: value.metalness,
     roughness: value.roughness,
+    ...(value.opacity !== undefined && value.opacity !== 1
+      ? { opacity: value.opacity }
+      : {}),
   }
 }
 
 export function applyFieldMaterial(
-  material: MeshStandardNodeMaterial,
+  material: Pick<
+    MeshStandardNodeMaterial,
+    | 'color'
+    | 'metalness'
+    | 'roughness'
+    | 'opacity'
+    | 'transparent'
+    | 'depthWrite'
+  >,
   style?: FieldMaterial
 ) {
+  material.opacity = style?.opacity ?? 1
+  material.transparent = material.opacity < 1
+  material.depthWrite = !material.transparent
   if (style) {
     material.color.setRGB(...style.baseColor, SRGBColorSpace)
     material.metalness = style.metalness
@@ -45,4 +61,15 @@ export function applyFieldMaterial(
     material.metalness = 0
     material.roughness = 1
   }
+}
+
+export function applyFieldMeshMaterial(
+  material: Parameters<typeof applyFieldMaterial>[0] &
+    Pick<MeshStandardNodeMaterial, 'side'>,
+  style?: FieldMaterial
+) {
+  applyFieldMaterial(material, style)
+  // A closed extracted mesh contributes its front surface once. The ray
+  // preview has its own proxy-face policy and uses applyFieldMaterial directly.
+  material.side = material.transparent ? FrontSide : DoubleSide
 }

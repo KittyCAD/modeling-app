@@ -4,7 +4,6 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -17,7 +16,7 @@ import {
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { triTable } from 'three/addons/objects/MarchingCubes.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { applyFieldMaterial } from '@src/clientSideScene/localRenderer/implicit/appearance'
+import { applyFieldMeshMaterial } from '@src/clientSideScene/localRenderer/implicit/appearance'
 import {
   packFieldScene,
   meshFromPackedFieldScene,
@@ -370,8 +369,8 @@ export async function buildMesh(
         uniqueTriangles += positions.length / 9
       }
       const Material = webgl ? MeshStandardMaterial : MeshStandardNodeMaterial
-      const material = new Material({ side: DoubleSide })
-      applyFieldMaterial(material, body.material)
+      const material = new Material()
+      applyFieldMeshMaterial(material, body.material)
       const mesh = new Mesh(geometry, material)
       if (body.matrix) {
         mesh.matrixAutoUpdate = false

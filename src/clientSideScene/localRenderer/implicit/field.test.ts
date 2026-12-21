@@ -31,6 +31,39 @@ function fixture() {
   }
 }
 describe('ZDS field snapshot', () => {
+  it('packs the annular sweep radii, path and terminal planes', () => {
+    const scene = fixture()
+    const tube = {
+      ...scene.nodes[0],
+      op: 'tube',
+      outer: 2,
+      inner: 1,
+      curves: [['line', [0, 0], [4, 0]]],
+      caps: [
+        [
+          [0, 0],
+          [-1, 0],
+        ],
+        [
+          [4, 0],
+          [1, 0],
+        ],
+      ],
+    }
+    const { data } = packField({ ...scene, nodes: [tube] })
+    expect([data[3], data[7], data[11], data[15]]).toEqual([2, 1, 1, 9])
+    expect([...data.slice(24, 32)]).toEqual([0, 0, -1, 0, 4, 0, 1, 0])
+    for (const invalid of [
+      { inner: 2 },
+      { caps: [] },
+      { curves: scene.nodes[0].curves },
+    ]) {
+      expect(() =>
+        packField({ ...scene, nodes: [{ ...tube, ...invalid }] })
+      ).toThrow()
+    }
+  })
+
   it('retains the signed extent and maps Engine bounds into glTF metres', () => {
     const { data } = packField(fixture())
     expect(data[3]).toBe(-4)

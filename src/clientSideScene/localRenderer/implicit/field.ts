@@ -1,3 +1,9 @@
+import {
+  applyFieldMaterial,
+  type FieldMaterial,
+  parseFieldMaterial,
+} from '@src/clientSideScene/localRenderer/implicit/appearance'
+import source from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
 import { isArray } from '@src/lib/utils'
 import {
   BackSide,
@@ -5,8 +11,8 @@ import {
   DataTexture,
   FloatType,
   Group,
-  Matrix4,
   type Material,
+  Matrix4,
   Mesh,
   RGBAFormat,
   Vector3,
@@ -27,13 +33,6 @@ import {
 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
-import {
-  applyFieldMaterial,
-  parseFieldMaterial,
-  type FieldMaterial,
-} from '@src/clientSideScene/localRenderer/implicit/appearance'
-import source from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
-
 type XY = [number, number]
 type XYZ = [number, number, number]
 type Curve =
@@ -46,6 +45,15 @@ type Sweep = {
   y: XYZ
   normal: XYZ
   length: number
+}
+type Tube = {
+  op: 'tube'
+  x: XYZ
+  y: XYZ
+  normal: XYZ
+  outer: number
+  inner: number
+  caps: [[XY, XY], [XY, XY]]
 }
 type Turn =
   | { op: 'revolve'; axis: XYZ }
@@ -97,7 +105,7 @@ type FieldNode =
   | RollingTrace
   | RollingBore
   | RollingUnion
-  | ((Sweep | Turn) & { origin: XYZ; curves: Curve[] })
+  | ((Sweep | Turn | Tube) & { origin: XYZ; curves: Curve[] })
   | Rim
 type Bounds = [XYZ, XYZ]
 type FieldBody = {
@@ -303,6 +311,28 @@ function validateBody(s: FieldBody) {
       }
       continue
     }
+    if (
+      n.op === 'tube' &&
+      (s.nodes.length !== 1 ||
+        !finite(n.inner) ||
+        !finite(n.outer) ||
+        n.inner < 0 ||
+        n.outer <= n.inner ||
+        ![n.x, n.y, n.normal].every((a) => vector(a)) ||
+        !orthonormal([n.x, n.y, n.normal].map((a) => new Vector3(...a))) ||
+        !isArray(n.caps) ||
+        n.caps.length !== 2 ||
+        !n.caps.every(
+          (c) =>
+            isArray(c) &&
+            c.length === 2 &&
+            vector(c[0], 2) &&
+            vector(c[1], 2) &&
+            Math.abs(Math.hypot(...c[1]) - 1) < 1e-5
+        ))
+    ) {
+      throw Error('Invalid circular sweep')
+    }
     const turn = n.op === 'revolve' || n.op === 'sector'
     if (
       turn &&
@@ -320,6 +350,7 @@ function validateBody(s: FieldBody) {
     if (
       !vector(n.origin) ||
       (!turn &&
+        n.op !== 'tube' &&
         ((!['base', 'subtract', 'union'].includes(n.op) &&
           !(
             n.op === 'intersect' &&
@@ -357,7 +388,7 @@ function validateBody(s: FieldBody) {
       if (c[0] === 'line' && vector(c[2], 2)) {
         continue
       }
-      if (c[0] === 'circle' && finite(c[2]) && c[2] > 0) {
+      if (n.op !== 'tube' && c[0] === 'circle' && finite(c[2]) && c[2] > 0) {
         continue
       }
       if (
@@ -396,7 +427,7 @@ function packBody(input: FieldBody) {
             node.op === 'rim' ||
             node.op === 'rollingBore'
           ? 6
-          : 6 + 2 * node.curves.length
+          : (node.op === 'tube' ? 8 : 6) + 2 * node.curves.length
     )
   )
   const stride = width * 4
@@ -480,7 +511,24 @@ function packBody(input: FieldBody) {
       return
     }
     const { op, origin, curves } = node
-    if (op === 'revolve' || op === 'sector') {
+    if (op === 'tube') {
+      data.set(
+        [
+          ...origin,
+          node.outer,
+          ...node.x,
+          curves.length,
+          ...node.y,
+          node.inner,
+          ...node.normal,
+          9,
+        ],
+        row
+      )
+      node.caps.forEach(([end, normal], k) => {
+        data.set([...end, ...normal], row + 16 + 8 * curves.length + 4 * k)
+      })
+    } else if (op === 'revolve' || op === 'sector') {
       data.set(origin, row)
       data[row + 7] = curves.length
       data.set(node.axis, row + 8)
@@ -591,6 +639,9 @@ function packBody(input: FieldBody) {
   return {
     body,
     data: data.subarray(0, used * stride),
+    ...(nodes[0].op === 'tube'
+      ? { wallThickness: nodes[0].outer - nodes[0].inner }
+      : {}),
     low,
     high,
     width,

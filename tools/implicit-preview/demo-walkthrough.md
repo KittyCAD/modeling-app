@@ -2,8 +2,8 @@
 
 ## Click-through gallery
 
-Use sibling checkouts of `modeling-app` and `engine` on `spike/implicit-hybrid`.
-For all 31 demos, also check out `KittyCAD/kcl-corpus` alongside them
+Use sibling checkouts of `modeling-app` on `kurt-implicit-mesh-benchmark` and `engine` on `spike/implicit-hybrid`.
+For all 32 demos, also check out `KittyCAD/kcl-corpus` alongside them
 (tested at `77edb66c782851f64fd8889bb3a711de3f391d5f`). Without it, six
 extra models including the tractor are skipped.
 
@@ -23,17 +23,23 @@ In a second terminal at the modeling-app root run
 node tools/implicit-preview/serve-gallery.mjs
 ```
 
-Expect 80 KCL files including imported parts. In one Chrome tab in a fresh
+Expect 85 KCL files including imported parts. In one Chrome tab in a fresh
 profile, open http://127.0.0.1:15289/demo. The engine accepts one connected
 editor at a time. The gallery launcher uses browser-local project storage,
-enables implicit execution and section controls, and sets demo camera angles.
+enables implicit execution, builds progressive meshes and sets demo camera angles.
 Revisiting /demo adds missing files and preserves existing files and settings.
 Edits live in that browser profile on that origin. Export a copy before
 clearing site data. Cloud services and ZooKeeper are outside this demo.
 
 Start with the ball bearing in main.kcl, then open 03 Tractor/01-tractor.kcl
-for a visual example. Use 07 Editing/09-chamfer-start.kcl for face picking
-and 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
+for a visual example. Open 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
+Open 09 Heart/01-artificial-heart.kcl for the full assembly. Allow the
+32 and 64 cell previews to refine before inspecting the vessel walls.
+Thin tubes use a wall-based minimum in every pass. The third pass targets
+those tubes (up to 256 cells) and translucent parts
+(up to 128). The wheel retains its 256 cell pass for large parts.
+The mesh gallery is for visual review. Use the separate editor setup
+below for picking and section tests.
 The numbered walkthrough below uses separate test ports.
 
 Start the [local services](#local-services) first. Run the browser checks one at a time from the modeling-app checkout, using fresh output directories. Set `CHROME_BIN` to your Chrome executable if needed.

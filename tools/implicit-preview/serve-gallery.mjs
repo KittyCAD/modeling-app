@@ -15,7 +15,7 @@ Object.assign(process.env, {
   VITE_ZOO_SITE_APP_URL: origin,
   VITE_WASM_URL: '',
   VITE_ZOO_IMPLICIT_FIELD: mode === 'implicit' ? '1' : '0',
-  VITE_ZOO_IMPLICIT_SELECTION: mode === 'implicit' ? '1' : '0',
+  VITE_ZOO_IMPLICIT_SELECTION: '0',
 })
 const server = await createServer({
   open: false,
@@ -72,7 +72,22 @@ const server = await createServer({
     delete this.container.dataset.implicitMeshDetail
     delete this.container.dataset.implicitMeshFrames
     this.showImplicitNotice('Building mesh preview…')
-    void buildMesh(gpu.device, packed, 'gpu', 32, false, { isCurrent }).then(async ({model: root}) => {
+    const hasTubes = packed.bodies.some(body => (body.prototype ?? body).wallThickness)
+    const transparent = new Set(packed.bodies.filter(body => body.material?.opacity < 1).map(body => body.prototype ?? body))
+    const isWheel = new URLSearchParams(location.search).get('file')?.startsWith('01 Wheel/')
+    // A coarse grid can miss an annulus completely. Keep the pitch
+    // smaller than the wall even on the first pass, only for thin sweeps.
+    const detailFor = (detail) => (source) => {
+      const {low, high, wallThickness} = source
+      const span = Math.max(...high.map((v,i) => v - low[i]))
+      if (hasTubes && wallThickness) {
+        const samples = detail === 32 ? 1.15 : detail === 64 ? 1.5 : 2
+        return Math.min(256, Math.max(Math.min(64, detail), Math.ceil(samples * span / wallThickness)))
+      }
+      if (hasTubes && transparent.has(source)) return Math.min(detail, 128)
+      return detail === 32 || span > 200 ? detail : 64
+    }
+    void buildMesh(gpu.device, packed, 'gpu', 32, false, { isCurrent, detailFor: detailFor(32) }).then(async ({model: root}) => {
       if (!isCurrent()) {
         disposeObject3D(root)
         return
@@ -96,7 +111,6 @@ const server = await createServer({
       }
       this.invalidateBaseRender()
       const isCurrentModel = () => isCurrent() && this.implicitModel === model
-      const isWheel = new URLSearchParams(location.search).get('file')?.startsWith('01 Wheel/')
       const presented = []
       const waitForFrame = async (detail) => {
         if (!(await model.firstDraw.promise) || !isCurrentModel()) return false
@@ -111,10 +125,10 @@ const server = await createServer({
       }
       try {
         if (!(await waitForFrame(32))) return
-        for (const detail of isWheel ? [64, 256] : [64]) {
+        for (const detail of isWheel || hasTubes ? [64, 256] : [64]) {
           const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', 64, false, {
             isCurrent: isCurrentModel, smooth: true,
-            detailFor: ({low, high}) => high.some((v, i) => v - low[i] > 200) ? detail : 64,
+            detailFor: detailFor(detail),
           })
           if (!isCurrentModel()) {
             disposeObject3D(refined)
