@@ -5,6 +5,7 @@ import {
   DoubleSide,
   Mesh,
   MeshBasicMaterial,
+  NoBlending,
   SphereGeometry,
   OrthographicCamera,
   Raycaster,
@@ -96,15 +97,34 @@ export function createResultView(
   controls.saveState()
   const material = new MeshBasicMaterial({
     vertexColors: true,
+    // Write only the nearest face to the alpha canvas. Even at zero opacity
+    // its depth hides the wires on the far side of the section.
+    blending: NoBlending,
+    premultipliedAlpha: true,
     side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   })
   const mesh = new Mesh(new BufferGeometry(), material)
+  const wire = new Mesh(
+    mesh.geometry,
+    new MeshBasicMaterial({
+      wireframe: true,
+      color: 0x97adc4,
+      transparent: true,
+      depthWrite: false,
+    })
+  )
+  wire.visible = false
+  mesh.add(wire)
   const marker = new Mesh(
     new SphereGeometry(0.014),
-    new MeshBasicMaterial({ color: 0xffffff, depthTest: false })
+    new MeshBasicMaterial({
+      color: 0xffffff,
+      depthTest: false,
+      transparent: true,
+    })
   )
   marker.visible = false
   marker.renderOrder = 2
@@ -227,9 +247,17 @@ export function createResultView(
         ? Math.min(1.6, Math.max(1, size.x / Math.hypot(size.y, size.z)))
         : 1
       mesh.geometry = shape
+      wire.geometry = shape
       current = 'xyz' in source ? source : undefined
       probe()
       resize()
+    },
+    setColorPercent(percent: number) {
+      if (material.opacity === percent / 100) return
+      material.opacity = percent / 100
+      wire.visible = percent < 100
+      wire.material.opacity = 1 - material.opacity
+      draw()
     },
     zoom(factor: number) {
       camera.zoom = Math.max(
@@ -254,6 +282,7 @@ export function createResultView(
       controls.dispose()
       mesh.geometry.dispose()
       material.dispose()
+      wire.material.dispose()
       marker.material.dispose()
       marker.geometry.dispose()
       renderer.dispose()

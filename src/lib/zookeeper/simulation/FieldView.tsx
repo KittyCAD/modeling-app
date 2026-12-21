@@ -35,6 +35,8 @@ export default function FieldView({
   useEffect(() => {
     open.current = onExpand
   }, [onExpand])
+  const [color, setColor] = useState(100)
+  const colorPercent = onExpand ? 100 : color
   const [axis, setAxis] = useState(2)
   const [position, setPosition] = useState(
     field === 'velocity' || !field ? 50 : 100
@@ -47,6 +49,7 @@ export default function FieldView({
     : null
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  const visible = ready && !error && grid !== undefined
   const value = field && grid?.fields[field]
   const unit = field ? fields[field].unit : ''
 
@@ -74,6 +77,9 @@ export default function FieldView({
       setError('3D requires WebGL. Use the saved image or download the files.')
     }
   }, [])
+  useEffect(() => {
+    viewer.current?.setColorPercent(colorPercent)
+  }, [colorPercent])
   useEffect(() => {
     if (!viewer.current) return
     if (!volume) return
@@ -155,8 +161,7 @@ export default function FieldView({
         <canvas
           ref={canvas}
           style={{
-            visibility:
-              ready && !error && grid !== undefined ? 'visible' : 'hidden',
+            visibility: visible ? 'visible' : 'hidden',
           }}
           aria-label={
             (field ? fields[field].label : 'Volume') +
@@ -164,7 +169,7 @@ export default function FieldView({
             (onExpand ? 'Click to expand.' : 'Click to pin a reading.')
           }
         />
-        {error || !ready || grid === undefined ? (
+        {!visible ? (
           <span className={styles.message}>
             {error || 'Reading field data…'}
           </span>
@@ -207,51 +212,71 @@ export default function FieldView({
         )}
       </div>
       {value && !error && (
-        <>
-          <div className={styles.legend}>
-            <span>{display(value.range.min)}</span>
-            <i
-              style={{
-                background:
-                  'linear-gradient(to right,' + palette.join(',') + ')',
-              }}
-            />
-            <span>
-              {display(value.range.max)} {unit}
-            </span>
-          </div>
-          <div className={styles.section}>
-            <label>
-              Section{' '}
-              <select
-                aria-label="Section axis"
-                value={axis}
-                onChange={(e) => setAxis(Number(e.target.value))}
+        <div className={styles.legend}>
+          <span>{display(value.range.min)}</span>
+          <i
+            style={{
+              background: 'linear-gradient(to right,' + palette.join(',') + ')',
+            }}
+          />
+          <span>
+            {display(value.range.max)} {unit}
+          </span>
+        </div>
+      )}
+      {visible && (value || !onExpand) && (
+        <div className={styles.controls}>
+          {value && (
+            <div className={styles.control}>
+              <label>
+                Section{' '}
+                <select
+                  aria-label="Section axis"
+                  value={axis}
+                  onChange={(e) => setAxis(Number(e.target.value))}
+                >
+                  {['X', 'Y', 'Z'].map((a, i) => (
+                    <option value={i} key={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                aria-label="Section position"
+                type="range"
+                min={1}
+                max={100}
+                value={position}
+                onChange={(e) => setPosition(Number(e.target.value))}
+              />
+              <button
+                type="button"
+                title="Show the full volume"
+                onClick={() => setPosition(100)}
               >
-                {['X', 'Y', 'Z'].map((a, i) => (
-                  <option value={i} key={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
+                {position === 100 ? 'Full' : position + '%'}
+              </button>
+            </div>
+          )}
+          {!onExpand && (
+            <label className={styles.control}>
+              Wireframe
+              <input
+                aria-label="Wireframe to color"
+                aria-valuetext={
+                  color + '% color, ' + (100 - color) + '% wireframe'
+                }
+                type="range"
+                min={0}
+                max={100}
+                value={color}
+                onChange={(e) => setColor(e.target.valueAsNumber)}
+              />
+              Color
             </label>
-            <input
-              aria-label="Section position"
-              type="range"
-              min={1}
-              max={100}
-              value={position}
-              onChange={(e) => setPosition(Number(e.target.value))}
-            />
-            <button
-              type="button"
-              title="Show the full volume"
-              onClick={() => setPosition(100)}
-            >
-              {position === 100 ? 'Full' : position + '%'}
-            </button>
-          </div>
-        </>
+          )}
+        </div>
       )}
     </>
   )

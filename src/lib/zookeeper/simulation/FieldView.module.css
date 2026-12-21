@@ -1,6 +1,6 @@
 .legend,
-.section,
-.section label {
+.control,
+.control label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -42,7 +42,7 @@
   color: white;
 }
 .legend,
-.section {
+.controls {
   padding: 9px 12px 0;
   font-size: 11px;
 }
@@ -51,17 +51,24 @@
   height: 4px;
   border-radius: 3px;
 }
-.section {
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 32px;
   padding: 8px 12px 10px;
   color: var(--muted);
 }
-.section input {
+.control {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.control input {
   min-width: 30px;
   flex: 1;
   accent-color: var(--a);
   height: 12px;
 }
-.section button {
+.control button {
   width: 44px;
 }
 
@@ -83,13 +90,18 @@ dialog:modal .hint {
   font-size: 12px;
 }
 dialog:modal .legend,
-dialog:modal .section {
+dialog:modal .control {
   gap: 12px;
-  padding: 14px 20px 0;
   font-size: 12px;
 }
-dialog:modal .section {
-  padding-block: 8px 12px;
+dialog:modal .legend {
+  padding: 14px 20px 0;
+}
+dialog:modal .controls {
+  padding: 8px 20px 12px;
+}
+dialog:modal .control input {
+  height: 24px;
 }
 
 @media (hover: hover) and (pointer: fine) {
