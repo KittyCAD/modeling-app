@@ -611,10 +611,12 @@ it('shows custom notes errors on the field and clears them when corrected', asyn
   const notes = screen.getByLabelText<HTMLTextAreaElement>('Notes (required)')
   expect(notes.validationMessage).toMatch(/custom finish/)
   fillField('Material', other)
-  fillField('Notes (required)', '   ')
-  expect(notes.validationMessage).toMatch(
-    /custom material and finish.*whitespace/
-  )
+  for (const value of ['', '   ', '\t', '\n', ' \t\n']) {
+    fillField('Notes (required)', value)
+    expect(notes.validationMessage).toBe(
+      "Describe the custom material and finish in the part notes. Blank spaces don't count toward a description."
+    )
+  }
   fillField('Notes (required)', 'Brass with a brushed finish')
   expect(notes).toBeValid()
   fillField('Notes (required)', ' ')

@@ -66,8 +66,7 @@ function isConfigured(part: DraftPart): part is ConfiguredPart {
 export function notesRequirement({
   material,
   finish,
-  notes,
-}: Pick<PartFields, 'material' | 'finish' | 'notes'>) {
+}: Pick<PartFields, 'material' | 'finish'>) {
   const other = /^other\b/i
   const custom = [
     other.test(material) && 'material',
@@ -76,10 +75,7 @@ export function notesRequirement({
     .filter(Boolean)
     .join(' and ')
   if (!custom) return ''
-  const prompt = `Describe the custom ${custom} in the part notes.`
-  return notes && !notes.trim()
-    ? prompt + ' You entered only whitespace.'
-    : prompt
+  return `Describe the custom ${custom} in the part notes. Blank spaces don't count toward a description.`
 }
 
 function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
