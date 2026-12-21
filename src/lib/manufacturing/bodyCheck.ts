@@ -1,19 +1,19 @@
-import fsZds from '@src/lib/fs-zds'
 import type { Client } from '@kittycad/lib'
-import { kclGeometryService } from '@src/lib/kcl/registry/contract'
-import { PENDING_COMMAND_TIMEOUT } from '@src/lib/constants'
 import type { App } from '@src/lib/app'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
+import { PENDING_COMMAND_TIMEOUT } from '@src/lib/constants'
+import fsZds from '@src/lib/fs-zds'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import {
   capturePart,
   EngineUnavailableError,
+  type ModelFile,
   MultipleSolidsError,
+  type Part,
+  parseSelection,
   partExtension,
   readImports,
-  selectionError,
-  type ModelFile,
-  type Part,
 } from '@src/lib/manufacturing/part'
 import { isErr } from '@src/lib/trap'
 
@@ -93,15 +93,15 @@ async function modelSource(
 export async function checkBodies(
   app: Pick<App, 'registry' | 'wasmPromise'>,
   client: Client,
-  parts: readonly Part[],
+  models: readonly Part[],
   lifetime: AbortSignal,
   localFiles?: readonly ProjectArchiveFile[]
 ): Promise<Map<string, ModelFile[]> | Error> {
-  const invalid = selectionError(
-    parts,
-    parts[0]?.project?.id ? 'revision' : 'submission'
+  const parts = parseSelection(
+    models,
+    models[0]?.project?.id ? 'revision' : 'submission'
   )
-  if (invalid) return new Error(invalid)
+  if (isErr(parts)) return parts
   const archives = new Map<string, ArchiveFiles>()
   const local = localFiles && kclFiles(localFiles)
   const importsByEntry = new Map<string, ModelFile[]>()

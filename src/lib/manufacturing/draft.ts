@@ -1,19 +1,24 @@
+import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import type { Signal } from '@preact/signals-core'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { isErr } from '@src/lib/trap'
 import {
   type Catalog,
   completeAddress,
-  lineForPart,
+  type Delivery,
+  type Line,
   type Order,
   type Outcome,
+  type Specifications,
 } from '@src/lib/manufacturing/api'
 import {
-  type Part,
   type Drawing,
+  isProjectPdf,
+  type Part,
+  parseSelection,
   sameProject,
-  selectionError,
 } from '@src/lib/manufacturing/part'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { isErr } from '@src/lib/trap'
+import { validate } from 'uuid'
 
 export const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
 export type PartFields = Readonly<Record<(typeof specKeys)[number], string>>
@@ -24,10 +29,61 @@ export const emptySpecs: PartFields = {
   notes: '',
 }
 
-// Keep incomplete input with its model until review parses it into an order line.
+// Candidates and historical revisions can have incomplete fields. Adding
+// a model to a new quote commits the parsed values, including numeric quantity.
 export interface DraftPart extends Part {
-  specs: PartFields
+  specs: PartFields | Specifications
 }
+interface ConfiguredPart extends DraftPart {
+  specs: Specifications
+}
+
+export function partFields({ specs }: DraftPart): PartFields {
+  return { ...specs, quantity: String(specs.quantity) }
+}
+
+export function availablePDFs(part?: Part) {
+  return part?.project.pdfs.filter(isProjectPdf) ?? []
+}
+
+export function partSpecs(part: DraftPart): PartSpecs {
+  const available = availablePDFs(part)
+  return {
+    fields: partFields(part),
+    pdfs: (part.drawings ?? [])
+      .filter((d) => !d.pending && available.includes(d.path))
+      .map((d) => d.path),
+  }
+}
+
+export function hasStaleDrawing(part: Part) {
+  return part.drawings?.some(
+    (d) => d.pending || !part.project.pdfs.includes(d.path)
+  )
+}
+
+function configure(
+  part: Part,
+  fields: DraftPart['specs'],
+  catalog: Catalog
+): ConfiguredPart | Error {
+  const { material, finish, notes } = fields
+  const quantity =
+    typeof fields.quantity === 'number'
+      ? fields.quantity
+      : Number(fields.quantity)
+  if (!Number.isSafeInteger(quantity) || quantity < 1)
+    return new Error('Quantity must be a positive whole number.')
+  if (
+    !catalog.materials.includes(material) ||
+    !catalog.finishes.includes(finish)
+  )
+    return new Error(
+      'Select a material and finish from the Zoo Manufacturing catalog.'
+    )
+  return { ...part, specs: { material, finish, quantity, notes: notes.trim() } }
+}
+
 export type DeliveryField =
   | 'revision'
   | 'recipient'
@@ -45,27 +101,136 @@ export interface PartSpecs {
   pdfs: readonly string[]
 }
 
-// New requests follow saved file paths until submit. Revisions keep their pins.
-// Keep one quote in memory for this signed-in account across project changes.
-export type FactoryDraft = Readonly<{
-  opening?: OpenProjectSession
+export function hasEdits(specs: PartSpecs, saved: PartSpecs) {
+  return (
+    specKeys.some((key) => specs.fields[key] !== saved.fields[key]) ||
+    specs.pdfs.length !== saved.pdfs.length ||
+    specs.pdfs.some((path) => !saved.pdfs.includes(path))
+  )
+}
+
+type Revision = { jobId: string; jobVersionId: string }
+type Request = Revision | { jobId?: never; jobVersionId?: never }
+type Editable = {
   parts?: readonly DraftPart[]
-  // Only Add part promotes a selection into the order.
   candidate?: DraftPart
-  // All panes edit one submission. Keep row changes separate until Save part.
   editing?: { part: DraftPart; specs: PartSpecs }
-  shipping?: boolean
-  // Retain only the identity needed for safe post-submit navigation.
-  copiedFrom?: { tabId: string; signal: AbortSignal }
-  copyUncertain?: boolean
   picking?: number
-  jobId?: string
-  jobVersionId?: string
-  projectRoot?: string
-  order?: Order
-  receipt?: Extract<Outcome, { kind: 'submitted' }>
-  delivery?: Readonly<Partial<Record<DeliveryField, string>>>
-}>
+  shipping?: false
+  order?: never
+  receipt?: never
+}
+
+type Committed = {
+  candidate?: never
+  editing?: never
+  picking?: never
+}
+
+type Shipping = Committed & {
+  shipping: true
+  parts: readonly [DraftPart, ...DraftPart[]]
+  order?: never
+  receipt?: never
+}
+
+// A review owns the exact lines that will be submitted. There is no
+// second array of editable parts to keep in sync while awaiting approval.
+type Review = Committed & {
+  shipping?: never
+  order: ReviewedOrder
+  parts?: never
+  receipt?: never
+}
+type Receipt = Committed & {
+  shipping?: never
+  parts: readonly DraftPart[]
+  receipt: Extract<Outcome, { kind: 'submitted' }>
+  order?: never
+}
+
+export type FactoryDraft = Readonly<
+  Request & {
+    opening?: OpenProjectSession
+    copiedFrom?: { tabId: string; signal: AbortSignal }
+    copyUncertain?: boolean
+    projectRoot?: string
+    delivery?: Readonly<Partial<Record<DeliveryField, string>>>
+  } & (Editable | Shipping | Review | Receipt)
+>
+
+export function partsOf(draft: FactoryDraft): readonly DraftPart[] {
+  return draft.order
+    ? draft.order.lines.map(({ part, material, finish, quantity, notes }) => ({
+        ...part,
+        specs: { material, finish, quantity, notes },
+      }))
+    : (draft.parts ?? [])
+}
+
+// Parse the submitted inputs at the jobs boundary. A retired catalog option
+// is still editable, but a missing version cannot identify a model to revise.
+export function revisionFor(detail: FactoryCustomerJobDetail) {
+  const { project_id: projectId, current_version: version, job } = detail
+  const selected = version?.submitted_inputs?.parts
+  if (
+    !projectId ||
+    !validate(projectId) ||
+    !selected ||
+    !version?.id ||
+    job.current_version_id !== version.id ||
+    !['new', 'quoting', 'waiting_on_customer'].includes(job.status)
+  )
+    return
+  const parts = parseSelection(
+    selected.map(
+      (item): DraftPart => ({
+        specs: {
+          material: item.material ?? '',
+          finish: item.finish ?? '',
+          quantity: String(item.quantity ?? ''),
+          notes: item.notes ?? '',
+        },
+        entry: item.path,
+        source: 'Job ' + job.id,
+        files: [],
+        project: {
+          id: projectId,
+          version: item.project_version_id,
+          root: '',
+          pdfs: [],
+        },
+        drawings: item.supporting_files?.map((d) => ({
+          path: d.path,
+          version: d.project_version_id,
+        })),
+      })
+    ),
+    'revision'
+  )
+  if (isErr(parts)) return
+  return { jobId: job.id, jobVersionId: version.id, parts }
+}
+
+export function pendingDrawings(parts: readonly Part[]) {
+  return parts.some((part) => part.drawings?.some((d) => d.pending))
+}
+
+function selectedParts(draft: FactoryDraft) {
+  if (draft.shipping) return draft.parts
+  if (draft.candidate)
+    return new Error('Add this part or clear the selection to continue.')
+  const parts = parseSelection(
+    draft.parts ?? [],
+    draft.jobId ? 'revision' : 'draft'
+  )
+  if (isErr(parts)) return parts
+  if (draft.jobId ? pendingDrawings(parts) : parts.some(hasStaleDrawing))
+    return new Error(
+      'Edit the part and choose PDFs from its saved version before continuing.'
+    )
+  return parts
+}
 
 export function hasSubmissionChanges(draft: FactoryDraft) {
   return (
@@ -91,67 +256,81 @@ export function defaultRevision(catalog: Catalog) {
   )
 }
 
+type ReviewedLines = Pick<Order, 'helpers' | 'expedited'> & {
+  lines: [Line, ...Line[]]
+}
+export type NewOrder = ReviewedLines & { jobId?: never; delivery: Delivery }
+export type ReviewedOrder =
+  | NewOrder
+  | (ReviewedLines & Revision & { delivery?: never })
+
 export function reviewOrder(
   draft: FactoryDraft,
   catalog: Catalog
-): Order | Error {
-  const { jobId, parts = [] } = draft
-  if (!parts.length) return new Error('Add a part before reviewing your job.')
+): ReviewedOrder | Error {
+  const { jobId } = draft
+  if (draft.editing || draft.picking !== undefined)
+    return new Error('Finish editing your part before reviewing your job.')
+  const parts = selectedParts(draft)
+  if (isErr(parts)) return parts
+  const lines: Line[] = []
+  for (const part of parts) {
+    // Catalog options can change while the draft is open.
+    const configured = configure(part, part.specs, catalog)
+    if (isErr(configured))
+      return new Error(part.entry + ': ' + configured.message)
+    const { specs, ...model } = configured
+    lines.push({ part: model, ...specs })
+  }
+  const [first, ...rest] = lines
+  if (jobId)
+    return {
+      jobId,
+      jobVersionId: draft.jobVersionId,
+      lines: [first, ...rest],
+      expedited: false,
+    }
   const field = (key: DeliveryField) => draft.delivery?.[key]?.trim() ?? ''
   const revision = draft.delivery?.revision ?? defaultRevision(catalog)
-  const delivery = jobId
-    ? undefined
-    : revision
-      ? catalog.addresses.find((item) => item.revision_id === revision)
-      : {
-          contact: {
-            recipient: field('recipient'),
-            phone: field('phone'),
-            company: field('company'),
-          },
-          postal: {
-            street1: field('street1'),
-            street2: field('street2'),
-            city: field('city'),
-            state: field('state').toUpperCase(),
-            zip: field('zip'),
-            country: 'US',
-          },
-        }
-  if (!jobId && (!delivery || !completeAddress(delivery)))
+  const delivery = revision
+    ? catalog.addresses.find((item) => item.revision_id === revision)
+    : {
+        contact: {
+          recipient: field('recipient'),
+          phone: field('phone'),
+          company: field('company'),
+        },
+        postal: {
+          street1: field('street1'),
+          street2: field('street2'),
+          city: field('city'),
+          state: field('state').toUpperCase(),
+          zip: field('zip'),
+          country: 'US',
+        },
+      }
+  if (!delivery || !completeAddress(delivery))
     return new Error('Enter the delivery address, recipient and phone number.')
-  const lines = []
-  for (const part of parts) {
-    const line = lineForPart(part, catalog)
-    if (isErr(line)) return new Error(part.entry + ': ' + line.message)
-    lines.push(line)
+  return {
+    lines: [first, ...rest],
+    delivery,
+    expedited: field('expedited') === 'on',
   }
-  return { lines, jobId, delivery, expedited: field('expedited') === 'on' }
 }
 
-// Resolving saved files replaces the Part objects. Carry the reviewed specifications
-// onto those exact versions so editing and submitting refer to the same models.
-export function reviewedDraft(draft: FactoryDraft, order: Order) {
-  const lines = order.lines.map((line) => {
-    const { material, finish, quantity, notes } = line
-    return {
-      ...line,
-      part: {
-        ...line.part,
-        specs: {
-          material,
-          finish,
-          quantity: String(quantity),
-          notes: notes ?? '',
-        },
-      },
-    }
-  })
+export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
+  const { opening, copiedFrom, delivery } = draft
+  const request: Request =
+    order.jobId !== undefined
+      ? { jobId: order.jobId, jobVersionId: order.jobVersionId }
+      : {}
   return {
-    ...draft,
-    parts: lines.map((line) => line.part),
-    projectRoot: lines[0]?.part.project.root,
-    order: { ...order, lines },
+    ...request,
+    opening,
+    copiedFrom,
+    delivery,
+    projectRoot: order.lines[0].part.project.root,
+    order,
   }
 }
 
@@ -163,6 +342,8 @@ export function selectModel(
   opening?: OpenProjectSession,
   projectRoot?: string
 ): FactoryDraft | Error {
+  if (draft.order || draft.receipt || draft.shipping)
+    return new Error('Return to editing to choose another model.')
   const parts = draft.parts?.slice() ?? []
   if (
     draft.jobId &&
@@ -179,18 +360,20 @@ export function selectModel(
     const changed =
       before.entry !== selected.entry ||
       before.project.version !== selected.project.version
-    next.drawings = before.drawings.map((d) => ({
-      ...d,
-      pending: changed || d.pending,
-    }))
+    next.drawings = before.drawings.map((d) =>
+      changed && d.version ? { ...d, pending: true } : d
+    )
   }
   parts.splice(index, 1, next)
-  const issue = selectionError(parts, draft.jobId ? 'revision' : 'submission')
-  if (issue) return new Error(issue)
+  const selection = parseSelection(
+    parts,
+    draft.jobId ? 'revision' : 'submission'
+  )
+  if (isErr(selection)) return selection
   return {
     ...draft,
     opening,
-    parts,
+    parts: selection,
     projectRoot: projectRoot ?? draft.projectRoot,
     picking: undefined,
   }
@@ -205,26 +388,59 @@ export function draftActions(
   function current(draft: FactoryDraft) {
     return available() && state.peek() === draft
   }
-  function update(draft: FactoryDraft, changes: Partial<FactoryDraft>) {
-    if (current(draft) && !draft.copyUncertain)
+  function update(
+    draft: FactoryDraft,
+    changes: Partial<Editable> & Pick<FactoryDraft, 'opening' | 'projectRoot'>
+  ) {
+    if (
+      current(draft) &&
+      !draft.copyUncertain &&
+      !draft.receipt &&
+      !draft.shipping &&
+      !draft.order
+    )
       state.value = { ...draft, ...changes }
+  }
+  function edit(draft: FactoryDraft, shipping: boolean) {
+    if (!current(draft) || draft.receipt) return
+    if (
+      draft.editing &&
+      hasEdits(draft.editing.specs, partSpecs(draft.editing.part))
+    )
+      return new Error('Save or cancel your part changes before continuing.')
+    const editable: FactoryDraft = {
+      ...draft,
+      copyUncertain: undefined,
+      order: undefined,
+      parts: partsOf(draft),
+      editing: undefined,
+      shipping: false,
+    }
+    if (shipping && !draft.jobId) {
+      const parts = selectedParts(editable)
+      if (isErr(parts)) return parts
+      state.value = {
+        ...editable,
+        shipping: true,
+        editing: undefined,
+        parts,
+        candidate: undefined,
+        picking: undefined,
+      }
+    } else state.value = editable
   }
   return {
     discard(draft: FactoryDraft) {
       if (current(draft)) state.value = {}
     },
     confirmCopyMissing(draft: FactoryDraft) {
-      if (current(draft) && draft.copyUncertain)
-        state.value = { ...draft, copyUncertain: false, order: undefined }
+      if (draft.copyUncertain) edit(draft, true)
     },
     startRevision(
       draft: FactoryDraft,
-      jobId: string,
-      jobVersionId: string,
-      parts: DraftPart[]
+      revision: NonNullable<ReturnType<typeof revisionFor>>
     ) {
-      if (current(draft) && !draft.copyUncertain)
-        state.value = { jobId, jobVersionId, parts }
+      if (current(draft) && !draft.copyUncertain) state.value = revision
     },
     pickModel(draft: FactoryDraft, index?: number) {
       update(draft, { picking: index })
@@ -245,9 +461,11 @@ export function draftActions(
       part: Part,
       opening?: OpenProjectSession
     ) {
+      const selected = parseSelection([part, ...(draft.parts ?? [])], 'draft')
+      if (isErr(selected)) return selected
       update(draft, {
         opening,
-        candidate: { ...part, specs: emptySpecs },
+        candidate: { ...selected[0], specs: emptySpecs },
         projectRoot: part.project.root,
       })
     },
@@ -258,8 +476,8 @@ export function draftActions(
         projectRoot: draft.parts?.[0]?.project.root,
       })
     },
-    editPart(draft: FactoryDraft, editing?: FactoryDraft['editing']) {
-      update(draft, { editing })
+    editPart(draft: FactoryDraft, part?: DraftPart) {
+      update(draft, { editing: part && { part, specs: partSpecs(part) } })
     },
     changeSpecs(draft: FactoryDraft, specs: PartSpecs) {
       if (draft.editing) update(draft, { editing: { ...draft.editing, specs } })
@@ -272,23 +490,38 @@ export function draftActions(
           },
         })
     },
-    savePart(draft: FactoryDraft, part: DraftPart) {
-      const { parts = [], editing } = draft
+    savePart(draft: FactoryDraft, catalog: Catalog) {
+      const { parts = [], candidate, editing } = draft
+      const model = editing?.part ?? candidate
+      if (!current(draft) || !model || (editing && !parts.includes(model)))
+        return new Error('The quote changed in another pane. Try again.')
+      const { fields, pdfs } = editing?.specs ?? {
+        fields: model.specs,
+        pdfs: model.drawings?.map((d) => d.path) ?? [],
+      }
+      const available = availablePDFs(model)
+      if (pdfs.some((path) => !available.includes(path)))
+        return new Error('Choose a supporting PDF from this project.')
+      const drawings = available
+        .filter((path) => pdfs.includes(path))
+        .map((path) => ({ path }))
+      const part = configure({ ...model, drawings }, fields, catalog)
+      if (isErr(part)) return part
+      // The candidate was admitted against this exact draft. Saving changes
+      // specifications and drawings only, leaving project membership intact.
       update(draft, {
         parts: editing
-          ? parts.map((item) => (item === editing.part ? part : item))
+          ? parts.map((item) => (item === model ? part : item))
           : [...parts, part],
-        candidate: editing ? draft.candidate : undefined,
+        candidate: editing ? candidate : undefined,
         editing: undefined,
         projectRoot: part.project.root,
-        order: undefined,
       })
     },
     removePart(draft: FactoryDraft, part: DraftPart) {
       const parts = draft.parts?.filter((item) => item !== part) ?? []
       update(draft, {
         parts,
-        order: undefined,
         opening: parts.length || draft.candidate ? draft.opening : undefined,
         projectRoot: parts[0]?.project.root ?? draft.candidate?.project.root,
         editing: draft.editing?.part === part ? undefined : draft.editing,
@@ -304,15 +537,17 @@ export function draftActions(
           parts: draft.parts?.map((item) =>
             item === part ? { ...part, ...change } : item
           ),
-          order: undefined,
         })
     },
     showDetails(draft: FactoryDraft, shipping: boolean) {
-      if (shipping && (!draft.parts?.length || draft.candidate)) return
-      update(draft, { editing: undefined, order: undefined, shipping })
+      if (!draft.copyUncertain) return edit(draft, shipping)
     },
     setDelivery(draft: FactoryDraft, name: DeliveryField, value: string) {
-      update(draft, { delivery: { ...draft.delivery, [name]: value } })
+      if (current(draft) && draft.shipping && !draft.copyUncertain)
+        state.value = {
+          ...draft,
+          delivery: { ...draft.delivery, [name]: value },
+        }
     },
   }
 }

@@ -5,11 +5,8 @@ import {
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext, useState } from 'react'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
-import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { useState } from 'react'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { useApp } from '@src/lib/boot'
 import {
   foreignImportMessage,
@@ -17,9 +14,6 @@ import {
   sameProject,
 } from '@src/lib/manufacturing/part'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { leaves } from '@src/lib/workspaces/layout'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { isErr } from '@src/lib/trap'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -80,24 +74,17 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
   const sessions = registry.optional(projectSessionService)
   const opening = sessions?.currentSession.value
   const project = opening?.project.value
-  const context = useContext(ProjectZookeeperContext)
-  const controller =
-    context && context.opening === opening
-      ? context.controller.value
-      : undefined
-  const conversationId = controller?.currentConversationId.value
   const [request, setRequest] = useState<{
     issue: MultipleSolidsError
+    sent: boolean
     problem?: string
   }>()
-  const visibility = registry.optional(workspaceVisibilityService)
-  const chat = registry
-    .observe(workspaceAreasFacet)
-    .value.find((area) => area.scope === 'project' && area.id === 'ttc')
+  const chat =
+    opening &&
+    registry.optional(zookeeperQuickPromptService)?.forProject(opening)
   if (
     !chat ||
-    !visibility ||
-    !project?.metadata.readWriteAccess ||
+    !project ||
     !sameProject(
       { root: project.contents.path, id: project.storage?.projectId },
       issue.project
@@ -105,64 +92,19 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
   )
     return null
 
-  const asked = request?.issue === issue && !request.problem
+  const asked = request?.issue === issue && request.sent
 
-  function ask() {
-    if (
-      !context ||
-      !controller ||
-      context.controller.peek() !== controller ||
-      !context.auth.peek()?.isLoggedIn.peek() ||
-      controller.projectPath !== project?.contents.path ||
-      controller.showManualConnect.peek()
-    )
-      return 'Connect Zookeeper to this project, then try again.'
-    const state = controller.actor.getSnapshot().context
-    if (state.abruptlyClosed || state.setupFailed || state.accessDeniedCode)
-      return 'Connect Zookeeper to this project, then try again.'
-    if (
-      controller.currentConversationId.peek() !== conversationId ||
-      controller.isClearingChat.peek() ||
-      controller.hasPendingWork.peek() ||
-      controller.queue.peek().length
-    )
-      return 'Wait for Zookeeper to finish, then try again.'
-
-    const source =
-      context.editor.peek()?.src.peek() ?? controller.activeFilePath?.()
-    if (!source || !sessions?.listFiles().some((file) => file.path === source))
-      return 'Open a file in this project, then try again.'
-
-    // The first message changes the composer's draft key. Leave unsent text
-    // and attachments visible until the user finishes that draft.
-    const path = controller.projectPath
-    if (
-      registry.optional(homeComposerPrompts)?.activeKey.peek() ===
-        firstPromptKey(path) &&
-      registry
-        .optional(composerDraftService)
-        ?.current.peek()
-        .firstPrompts.peek()
-        .some((draft) => draft.projectPath === path)
-    )
-      return 'Finish your unsent Zookeeper message, then try again.'
-
-    const prompt = [
+  function helpPrompt() {
+    return [
       'How can I get this project ready to submit to Zoo Manufacturing?',
       'ZDS found multiple solid bodies in ' + JSON.stringify(issue.entry) + '.',
       'Review the project and suggest how to prepare one solid body per KCL file while keeping the assembly intact.',
       'Which files and quantities should I select? Ask me if the intended parts are unclear.',
       'Give me a plan only. Do not edit files or submit a job.',
     ].join(' ')
-    const mode = context.settings.peek().current.peek().app.zookeeperMode
-    try {
-      controller.sendOrQueue(prompt, mode.project ?? mode.user, [])
-    } catch {
-      return 'Could not ask Zookeeper. Check the project chat and try again.'
-    }
   }
 
-  if (asked && visibility.isOpen(chat.id))
+  if (asked && chat.visible)
     return (
       <p className="m-0 text-sm" role="status">
         Follow the conversation in Zookeeper.
@@ -177,22 +119,12 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
         size="sm"
         className="self-start"
         onClick={() => {
-          if (
-            !opening ||
-            opening.signal.aborted ||
-            sessions?.currentSession.peek() !== opening ||
-            !opening.project.peek().metadata.readWriteAccess
-          )
-            return
-          visibility.setOpen(chat, true)
-          const workspace = visibility.active.peek()
-          const pane =
-            workspace &&
-            leaves(workspace.get()).find(
-              (item) => item.areaId === chat.id && !item.collapsed
-            )
-          if (pane) workspace.revealPlacement(pane.id)
-          if (!asked) setRequest({ issue, problem: ask() })
+          const problem = asked ? chat.reveal() : chat.ask(helpPrompt())
+          setRequest({
+            issue,
+            problem: problem?.message,
+            sent: asked || !problem,
+          })
         }}
       >
         <CustomIcon

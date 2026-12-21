@@ -1,21 +1,22 @@
 import { posix } from '@chainner/node-path'
-import { isErr } from '@src/lib/trap'
-import * as Schema from 'effect/Schema'
 import { isSafeProjectArchivePath } from '@src/lib/cloudProjects/runtime/archiveContents'
 import { isExcludedProjectPath } from '@src/lib/cloudProjects/runtime/paths'
-import { ProjectFilePath } from '@src/lib/workspaces/scope'
+import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { ProjectFilePath } from '@src/lib/workspaces/scope'
+import * as Schema from 'effect/Schema'
 
 export interface ModelFile {
   path: string
   size: number
 }
 
-export interface Drawing {
-  pending?: boolean
-  path: string
-  version?: string
-}
+// New requests follow a path. Only a saved attachment carried across a
+// model replacement can be waiting for a keep/remove decision.
+export type Drawing = { path: string } & (
+  | { version?: undefined; pending?: false }
+  | { version: string; pending?: boolean }
+)
 export interface Part {
   project: {
     root: string
@@ -86,22 +87,24 @@ function validPath(path: string) {
   return Schema.is(ProjectFilePath)(path) && !/(^|\/)\.|["\r\n]/.test(path)
 }
 
-export function selectionError(
-  parts: readonly Part[],
+// A selection always has a first model to supply the project. Revisions
+// can combine versions, but never projects or duplicate model paths.
+export function parseSelection<P extends Part>(
+  parts: readonly P[],
   mode: 'draft' | 'submission' | 'revision' = 'submission'
-) {
+): readonly [P, ...P[]] | Error {
   const draft = mode === 'draft'
   const revision = mode === 'revision'
   if (!parts.length || parts.length > 100)
-    return 'Choose between 1 and 100 models.'
-  const first = parts[0].project
+    return new Error('Choose between 1 and 100 models.')
+  const [head, ...tail] = parts
+  const first = head.project
   const paths = new Set<string>()
   for (const part of parts) {
     const { project, entry } = part
-    // A draft from an earlier version may still contain standalone files.
     if (!project || !validPath(entry) || !partExtension.test(entry))
-      return projectOnly
-    if (paths.has(entry)) return 'Choose each model only once.'
+      return new Error(projectOnly)
+    if (paths.has(entry)) return new Error('Choose each model only once.')
     paths.add(entry)
     if (
       !sameProject(project, first) ||
@@ -109,14 +112,16 @@ export function selectionError(
         (project.transferToOrgId !== first.transferToOrgId ||
           (!revision && project.version !== first.version)))
     )
-      return 'Choose KCL models from the same saved project and version.'
+      return new Error(
+        'Choose KCL models from the same saved project and version.'
+      )
     if (project.id) {
       if (
         !project.id.trim() ||
         (!draft && !project.version?.trim()) ||
         part.files.length
       )
-        return 'Choose the model again from its saved project.'
+        return new Error('Choose the model again from its saved project.')
     } else if (
       revision ||
       !project.root ||
@@ -124,21 +129,24 @@ export function selectionError(
       project.transferToOrgId ||
       ((!draft || part.files.length > 0) && part.files[0]?.path !== entry)
     ) {
-      return projectOnly
+      return new Error(projectOnly)
     }
     if (part.files.some(({ path }) => !partExtension.test(path)))
-      return foreignImportMessage
+      return new Error(foreignImportMessage)
     for (const drawing of part.drawings ?? []) {
       if (!isProjectPdf(drawing.path) || 'data' in drawing)
-        return 'Choose a supporting PDF from this project.'
-      if (draft || drawing.pending) continue
+        return new Error('Choose a supporting PDF from this project.')
+      if (draft) continue
       if (
-        (project.id && !drawing.version) ||
+        (project.id && !drawing.version?.trim()) ||
         (!revision && drawing.version !== project.version)
       )
-        return 'Choose a saved PDF from the selected project version.'
+        return new Error(
+          'Choose a saved PDF from the selected project version.'
+        )
     }
   }
+  return [head, ...tail]
 }
 
 export function readImports(wasm: ModuleType) {

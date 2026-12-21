@@ -2342,14 +2342,22 @@ describe('project screen', () => {
       )
       const draft = account.draft.peek()
       if (!draft.candidate) throw new Error('Missing quote part')
-      account.savePart(draft, {
-        ...draft.candidate,
-        specs: {
-          ...draft.candidate.specs,
+      account.changeSpecs(draft, {
+        fields: {
           material: 'Aluminum',
           finish: 'Anodized',
+          quantity: '1',
+          notes: '',
         },
+        pdfs: [],
       })
+      expect(
+        account.savePart(account.draft.peek(), {
+          materials: ['Aluminum'],
+          finishes: ['Anodized'],
+          addresses: [],
+        })
+      ).toBeUndefined()
     })
     const draft = account.draft.peek()
     const tabId = tabs.activeId.peek()
