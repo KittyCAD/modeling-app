@@ -114,7 +114,7 @@ test(
 )
 
 test(
-  'Reduce motion switches off Area feedback without changing the system preference',
+  'Reduce motion switches off tab transitions and Area feedback without changing the system preference',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -147,16 +147,35 @@ test(
     }
     await toggleMotion()
     await expect.poll(durations).toEqual(['0s', '0s', '0s'])
+    const supportsTransitions = await page.evaluate(
+      () =>
+        typeof document.startViewTransition === 'function' &&
+        CSS.supports('selector(:active-view-transition-type(tab-next))')
+    )
+    const transitions = await page.evaluateHandle(() => {
+      if (typeof document.startViewTransition !== 'function') return () => 0
+      const original = document.startViewTransition.bind(document)
+      let calls = 0
+      document.startViewTransition = (options) => {
+        calls++
+        return original(options)
+      }
+      return () => calls
+    })
     const newTab = page.getByRole('button', { name: 'New Home tab' })
     const tabs = page
       .getByRole('navigation', { name: 'Workspace tabs' })
       .getByRole('link')
     await newTab.click()
     await expect(tabs).toHaveCount(2)
+    expect(await transitions.evaluate((read) => read())).toBe(0)
     await toggleMotion()
     await expect.poll(durations).toEqual(['0.14s', '0.14s, 0.14s', '0.15s'])
     await newTab.click()
     await expect(tabs).toHaveCount(3)
+    expect(await transitions.evaluate((read) => read())).toBe(
+      supportsTransitions ? 1 : 0
+    )
   }
 )
 

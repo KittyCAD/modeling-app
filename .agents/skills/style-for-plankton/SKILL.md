@@ -53,7 +53,8 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 ## Workspace motion
 
 - During Arrange, keep resize feedback close to the pointer. Ease `flex-grow` over 50ms and drag previews over 75ms. Tab reordering uses a separate 140ms ease-out transform.
-- Preserve normal navigation and modifier clicks. Test rapid switches, closing the last tab and repeated collapse in nested splits.
+- For switching tabs, opening a new tab or closing the active tab, follow `tabTransition.ts` and `WorkspaceTabs.module.css`. Slide and crossfade only `[data-workspace-canvas]` over 120ms ease-in-out. A later tab enters from the right and an earlier tab from the left. Limit travel to `min(8%, 64px)`, clip at the canvas and blend with `plus-lighter`. Keep the tab strip, status bar and overlays stationary.
+- Preserve normal navigation and modifier clicks. Skip motion for reduced motion, unsupported transitions or an unchanged tab. If the destination is superseded or takes longer than 150ms to become active, release the transition and let navigation finish. Test rapid switches, closing the last tab and repeated collapse in nested splits.
 
 ## Modeling
 

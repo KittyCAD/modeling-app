@@ -20,7 +20,7 @@ import {
   headerMenuPanelClassName,
 } from '@src/lib/appHeader/HeaderMenu'
 import { PATHS } from '@src/lib/routePaths'
-import { openNewTab } from '@src/lib/workspaces/tabNavigation'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
@@ -347,7 +347,7 @@ function ProjectRow({
   function manageInLibraries() {
     if (!libraryId) return
     const router = registry.required(routerService)
-    void Promise.resolve(
+    void transitionTab(registry.optional(workspaceTabsService), 'new', () =>
       router.navigate(PATHS.LIBRARY + '/' + encodeURIComponent(libraryId), {
         state: {
           ...workspaceTabHistory('home:' + crypto.randomUUID()),
@@ -378,7 +378,11 @@ function ProjectRow({
       } else if (tabs) {
         await tabs.openProject(project)
       } else {
-        await openNewTab(registry.required(routerService).navigate, href)
+        await openNewTab(
+          undefined,
+          registry.required(routerService).navigate,
+          href
+        )
       }
     } finally {
       setOpening(false)

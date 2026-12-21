@@ -1,5 +1,6 @@
 import kitt from '@public/kitt-8bit-winking.svg?url'
 import styles from './AreaHeader.module.css'
+import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
 import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
 import {
@@ -29,7 +30,7 @@ import {
 } from '@src/lib/workspaces/tabs'
 import { useApp } from '@src/lib/boot'
 import { routerService } from '@src/registry/contracts/router'
-import { Link } from 'react-router-dom'
+import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 
 function tabIcon(tab: WorkspaceTab, importExtensions: string[]) {
   if (tab.scope === 'global') return 'layout'
@@ -186,7 +187,8 @@ export function WorkspaceTabs() {
               }}
               className={`flex shrink-0 items-center pr-1 ${workspace ? 'max-w-80' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : 'h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >
-              <Link
+              <WorkspaceTabLink
+                tab={tab}
                 aria-label={label}
                 aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
                 draggable={false}
@@ -216,7 +218,7 @@ export function WorkspaceTabs() {
                   startReorder={startReorder}
                 />
                 {!titleIsWorkspace && <span className="truncate">{label}</span>}
-              </Link>
+              </WorkspaceTabLink>
               {selection && workspace && (
                 <SearchablePicker
                   label="Workspace"

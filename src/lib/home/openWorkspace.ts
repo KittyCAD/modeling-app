@@ -15,7 +15,7 @@ import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { openHomeTab } from '@src/lib/workspaces/tabNavigation'
+import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 
 type Target =

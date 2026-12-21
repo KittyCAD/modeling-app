@@ -11,7 +11,7 @@ import {
   interfaceShortcuts,
   shortcutSection,
 } from '@src/lib/home/destinations'
-import { openHomeTab } from '@src/lib/workspaces/tabNavigation'
+import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
 import {
   type AreaContribution,

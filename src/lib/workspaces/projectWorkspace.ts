@@ -1,5 +1,5 @@
 import { projectOrigin } from '@src/lib/projectSession/next/types'
-import { openNewTab } from '@src/lib/workspaces/tabNavigation'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   saveToProject,
   projectKey,
@@ -361,7 +361,7 @@ export function createProjectWorkspace(
     )
     void Promise.resolve(
       newTab
-        ? openNewTab(navigate, destination)
+        ? openNewTab(tabs, navigate, destination)
         : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }

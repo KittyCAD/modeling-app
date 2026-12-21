@@ -1,6 +1,6 @@
 import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/routePaths'
-import { openNewTab } from '@src/lib/workspaces/tabNavigation'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   libraryListStyles,
   listProjectCardClassNames,
@@ -509,7 +509,7 @@ function AppProjectCard({
           newTab ||
           (activeTab && activeTab.scope !== 'global' && !requestedWorkspace)
         ) {
-          await openNewTab(navigate, workspaceHref)
+          await openNewTab(tabs, navigate, workspaceHref)
           setIsOpening(false)
           return
         }

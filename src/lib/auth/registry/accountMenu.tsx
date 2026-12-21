@@ -1,6 +1,6 @@
 import { routerService } from '@src/registry/contracts/router'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { openHomeTab } from '@src/lib/workspaces/tabNavigation'
+import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { useSignals } from '@preact/signals-react/runtime'
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { isDesktop } from '@src/lib/isDesktop'
