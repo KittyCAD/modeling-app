@@ -2,7 +2,10 @@ import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
-import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
+import {
+  homeWorkspace,
+  PLAYWRIGHT_TEST_SCOPE_KEY,
+} from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import {
   FILE_EXT,
@@ -1271,7 +1274,7 @@ test(
       page,
       fs,
       scene,
-      cmdBar,
+      homePage,
       fileTree: fileTreeFixture,
       editor: editorFixture,
     },
@@ -1285,13 +1288,12 @@ test(
     await page.setViewportSize({ width: 1200, height: 500 })
 
     // Constants and locators
-    const projectCard = page.getByText(TEST_PROJECT_NAME)
     const projectMenuButton = page.getByTestId('project-sidebar-toggle')
     const folderToDelete = fileTreeFixture.folder('folderToDelete')
     const fileWithinFolder = fileTreeFixture.file('someFileWithin.kcl')
 
     await test.step('Open project and navigate into folderToDelete', async () => {
-      await projectCard.click()
+      await homePage.openProject(TEST_PROJECT_NAME)
       await scene.settled()
       await expect(projectMenuButton).toContainText('main.kcl')
       await editorFixture.closePane()
@@ -1313,12 +1315,13 @@ test(
     })
 
     await test.step('Check the app is back on the home view', async () => {
+      const projects = homeWorkspace(page).locator('[data-area-type="cad"]')
       await expect(
-        page.getByRole('heading', { name: 'Project Libraries' })
+        projects.getByRole('button', { name: 'Create Project', exact: true })
       ).toBeVisible()
       await expect(
-        page.getByRole('region', { name: 'Projects library', exact: true })
-      ).toContainText('No projects')
+        projects.getByText(TEST_PROJECT_NAME, { exact: true })
+      ).toHaveCount(0)
     })
   }
 )
