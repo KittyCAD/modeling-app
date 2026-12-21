@@ -1,17 +1,17 @@
 import { supportsScope } from '@src/lib/workspaces/matching'
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import type { EditorSave } from '@src/lib/save/registry/contract'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/routePaths'
+import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 import {
+  type createWorkspaceTabs,
   historyForTab,
   newWorkspaceTabHistory,
-  recentProjectHref,
-  workspaceTabHistory,
   type WorkspaceTab,
-  type createWorkspaceTabs,
+  workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 export function showsWorkspaceTabs(path: string | undefined) {
   return (
@@ -84,16 +84,13 @@ export function createTabActions(
           return
         }
       }
-      // An edit can arrive while a different document is saving.
+      // An edit or another save can start while a different document is saving.
       if (unsaved().length) return
       if (replacement) {
         const target = targets[0]
         if (store.activeId.peek() !== target.id) return
         await router.navigate(replacement, {
-          state: {
-            ...workspaceTabHistory(target.id),
-            replaceProject: true,
-          },
+          state: { ...workspaceTabHistory(target.id), replaceProject: true },
         })
         return
       }
@@ -104,8 +101,8 @@ export function createTabActions(
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
         await router.navigate(neighbor?.href ?? PATHS.HOME, {
-          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
           replace: true,
+          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
         })
         if (!stillCurrent() || unsaved().length) return
       }
@@ -116,11 +113,19 @@ export function createTabActions(
   }
 
   return {
-    // Opening and selecting have different destinations regardless of which Areas are visible.
-    openProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
-      const href = recentProjectHref(entry, 'design')
-      if (href)
-        await getRouter()?.navigate(href, { state: newWorkspaceTabHistory })
+    openProject: async (
+      entry: Parameters<typeof recentProjectHref>[0],
+      contributedWorkspace?: string
+    ) => {
+      const router = getRouter()
+      if (!router) return
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
+      if (!href) return
+      if (tab && contributedWorkspace) return leaveTabs([tab], href)
+      await router.navigate(href, { state: newWorkspaceTabHistory })
     },
     selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
       const active = store.selection.peek()
