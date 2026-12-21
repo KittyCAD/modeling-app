@@ -102,8 +102,8 @@ impl ExecState {
                 ),
                 vec![range],
             ))),
-            EngineRestriction::SketchBlock => Err(KclError::new_invalid_expression(KclErrorDetails::new(
-                "Modeling commands communicating with the engine cannot be used inside a sketch block".to_owned(),
+            EngineRestriction::Block(message) => Err(KclError::new_invalid_expression(KclErrorDetails::new(
+                message.to_owned(),
                 vec![range],
             ))),
         }

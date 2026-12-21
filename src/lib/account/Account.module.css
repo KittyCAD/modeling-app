@@ -16,22 +16,54 @@
   color-scheme: dark;
 }
 .content {
-  --inset: clamp(0.5rem, 4cqi, 1.5rem);
+  --inset: min(1rem, 6cqi);
   max-inline-size: calc(min(100cqi, 52rem) - 2 * var(--inset));
   margin-inline: auto;
-  padding-block: var(--inset);
+  padding-block: 0.5rem 1rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: 1.5rem;
 }
 .section {
   display: grid;
   gap: 0.75rem;
   grid-template-columns: minmax(0, 1fr);
 }
-.section + .section {
-  @apply border-t b-4/50;
-  padding-block-start: 1.25rem;
+.profileHeader,
+.preference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.identity {
+  display: flex;
+  flex: 1 1 14rem;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+.scroll:has(.formActions) {
+  scroll-padding-block-end: 3.5rem;
+}
+.formActions {
+  @apply bg-default;
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+@container account (height < 12rem) or (width < 15rem) {
+  .formActions {
+    position: static;
+  }
+}
+.deletion {
+  @apply grid gap-3 border-t b-4/50 pt-4;
 }
 .area :is(p, dl, dd, ul, h3, h4) {
   margin: 0;
@@ -42,7 +74,8 @@
 }
 .fields {
   display: grid;
-  gap: 0.875rem 1rem;
+  gap: 0.75rem 1rem;
+  min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .fields label,
@@ -52,7 +85,7 @@
   gap: 0.25rem;
 }
 .fields input {
-  @apply rounded-md bg-2 border b-4/50 px-2 text-sm text-default focus-visible:outline-primary;
+  @apply rounded-lg bg-2 border b-4/50 px-2 text-sm text-default focus:outline focus:outline-1 focus:outline-primary disabled:opacity-60;
   min-width: 0;
   width: 100%;
   height: 2rem;
@@ -61,12 +94,87 @@
   margin-block-start: 0.25rem;
 }
 .tile {
-  @apply rounded-[10px] bg-2/60;
+  @apply rounded-xl bg-2/60;
   padding: 0.875rem;
 }
-.metric {
-  @apply text-xl font-medium tracking-tight tabular-nums;
+.overview {
+  @apply grid gap-4 rounded-xl bg-2/60 p-4;
+  grid-template-columns: minmax(0, 1fr);
+  background-image: radial-gradient(
+    ellipse 27rem 12rem at top left,
+    oklch(var(--_primary) / 10%),
+    transparent
+  );
 }
+.balance {
+  @apply grid gap-3 border-t b-4/50 pt-4;
+  grid-template-columns: minmax(0, 1fr);
+}
+.metric,
+.charges {
+  @apply text-2xl font-medium tracking-tight tabular-nums;
+}
+.charges {
+  @apply text-2;
+}
+.preference {
+  cursor: pointer;
+}
+.preference > span:first-child {
+  flex: 1 1 12rem;
+}
+.switchFace {
+  @apply inline-flex min-h-6 items-center gap-1.5 text-xs text-2;
+}
+.preference input:focus-visible + .switchFace {
+  @apply rounded outline outline-2 outline-offset-2 outline-primary;
+}
+.preference input:disabled + .switchFace {
+  @apply cursor-not-allowed opacity-50;
+}
+.payment {
+  @apply flex min-w-0 items-center gap-3;
+}
+.cardIcon {
+  @apply flex h-7 w-11 shrink-0 items-end justify-end rounded bg-3 p-1 text-[10px] font-semibold uppercase leading-none;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 17%,
+    oklch(var(--_primary) / 30%) 17% 33%,
+    transparent 33%
+  );
+}
+.mastercard {
+  @apply size-2 rounded-full bg-red-500;
+  margin-right: 5px;
+  box-shadow: 5px 0 var(--warn-40);
+}
+.invoiceActions {
+  @apply ml-auto flex flex-wrap items-center justify-end gap-2;
+}
+.status {
+  @apply rounded-md bg-2 px-2 py-0.5 text-xs capitalize text-2;
+}
+.status[data-status="paid"] {
+  @apply bg-succeed-40/10 text-succeed-70;
+}
+:global(.dark) .status[data-status="paid"] {
+  @apply text-succeed-20;
+}
+.status:is([data-status="open"], [data-status="pending"]) {
+  @apply bg-warn-30/15 text-warn-70;
+}
+:global(.dark) .status:is([data-status="open"], [data-status="pending"]) {
+  @apply text-warn-20;
+}
+.status:is([data-status="uncollectible"], [data-status="failed"]) {
+  @apply bg-destroy-40/10 text-destroy-70;
+}
+:global(.dark)
+  .status:is([data-status="uncollectible"], [data-status="failed"]) {
+  @apply text-destroy-20;
+}
+
 .entry {
   display: flex;
   flex-wrap: wrap;
@@ -88,10 +196,23 @@
   @apply bg-2/50 outline outline-1 -outline-offset-1 outline-color-4;
 }
 @container account (width < 24rem) {
-  .fields {
+  form .fields,
+  .section > .fields {
     grid-template-columns: minmax(0, 1fr);
   }
   .entry {
     padding-inline: 0.25rem;
+  }
+}
+
+@container account (width < 21rem) {
+  .balance .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .invoiceActions {
+    width: 100%;
+  }
+  .status {
+    margin-right: auto;
   }
 }

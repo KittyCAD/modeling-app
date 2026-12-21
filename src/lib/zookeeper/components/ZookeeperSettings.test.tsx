@@ -76,6 +76,9 @@ it('discards a pending save even if the same account signs back in', async () =>
   fireEvent.change(field, { target: { value: 'Pending edit' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save instructions' }))
   rerender(<ZookeeperSettings accountId={undefined} />)
+  expect(
+    screen.getByText('Sign in to manage personal Zookeeper instructions.')
+  ).toBeVisible()
   expect(screen.queryByRole('combobox')).toBeNull()
   rerender(<ZookeeperSettings accountId="alice" />)
   expect(
