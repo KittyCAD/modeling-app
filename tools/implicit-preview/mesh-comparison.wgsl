@@ -51,6 +51,7 @@ fn polygonize(@builtin(global_invocation_id) p: vec3u) {
     var n = 0u;
     while n < 15u && triangles[start + n] >= 0 { n++; }
     let offset = atomicAdd(&count, n);
+    if offset + n > arrayLength(&vertices) { return; }
     for (var i = 0u; i < n; i++) {
         let ends = edges[u32(triangles[start + i])];
         let a = distances[ends.x];

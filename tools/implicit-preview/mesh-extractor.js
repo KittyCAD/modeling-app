@@ -1,10 +1,12 @@
 import { triTable } from 'three/addons/objects/MarchingCubes.js'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import marcher from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
 import extraction from './mesh-comparison.wgsl?raw'
 import { BufferGeometry, BufferAttribute } from 'three'
 
 import { tubeGeometry } from './mesh-tube.js'
+import { weldMeshPositions } from './mesh-weld.js'
+
+const MAX_COMPACT_OUTPUT_BYTES = 64 * 1024 * 1024
 
 // Only standalone sweeps can bypass the field. A CSG root must retain its cuts.
 export function sweepMesh(tube, pass) {
@@ -112,6 +114,21 @@ export async function createExtractor(device, mode) {
     async extract(field, resolution, isCurrent) {
       const grid = gridFor(field.low, field.high, resolution)
       if (!gpu || resolution <= 64) return this.extractSlab(field, grid)
+      const storageLimit = Math.min(
+        device.limits.maxStorageBufferBindingSize,
+        device.limits.maxBufferSize
+      )
+      const outputLimit = Math.min(MAX_COMPACT_OUTPUT_BYTES, storageLimit - 4)
+      const sampleBytes = grid.cells.reduce((size, n) => size * (n + 1), 4)
+      if (sampleBytes <= storageLimit) {
+        // Keep one exact lattice and count the surface before allocating or
+        // reading vertices. A complicated surface can still use bounded slabs.
+        const compact = await this.extractSlab(field, grid, {
+          outputLimit,
+          isCurrent,
+        })
+        if (compact !== null) return compact
+      }
       // Bound the worst-case triangle buffer while leaving all tiles on one lattice.
       const [nx, ny, nz] = grid.cells
       const maxBytes = Math.min(
@@ -142,10 +159,11 @@ export async function createExtractor(device, mode) {
     },
     async extractSlab(
       { data, width },
-      { low: paddedLow, step, cells, startZ = 0 }
+      { low: paddedLow, step, cells, startZ = 0 },
+      compact
     ) {
       const sampleBytes = cells.reduce((product, n) => product * (n + 1), 4)
-      const vertexBytes = cells.reduce((product, n) => product * n, 15 * 16)
+      let vertexBytes = cells.reduce((product, n) => product * n, 15 * 16)
       const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
       const buffers = []
       const allocate = (size, usage) => {
@@ -158,10 +176,6 @@ export async function createExtractor(device, mode) {
         GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
       )
       const values = allocate(sampleBytes, storage)
-      const readback = allocate(
-        gpu ? vertexBytes + 4 : sampleBytes,
-        GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
-      )
       const textureSize = [width, data.length / (4 * width)]
       const texture = device.createTexture({
         size: textureSize,
@@ -180,7 +194,7 @@ export async function createExtractor(device, mode) {
           { bytesPerRow: width * 16 },
           textureSize
         )
-        const encoder = device.createCommandEncoder()
+        let encoder = device.createCommandEncoder()
         const group = device.createBindGroup({
           layout,
           entries: [
@@ -195,9 +209,10 @@ export async function createExtractor(device, mode) {
           group,
           ...cells.map((n) => Math.ceil((n + 1) / 4))
         )
-        if (polygonize) {
-          const vertices = allocate(vertexBytes, storage)
-          const count = allocate(4, storage)
+        const count = polygonize
+          ? allocate(4, storage | GPUBufferUsage.COPY_DST)
+          : null
+        const emit = (commands, vertices) => {
           const polygonGroup = device.createBindGroup({
             layout: polygonize.getBindGroupLayout(0),
             entries: [
@@ -209,11 +224,42 @@ export async function createExtractor(device, mode) {
             ],
           })
           dispatch(
-            encoder,
+            commands,
             polygonize,
             polygonGroup,
             ...cells.map((n) => Math.ceil(n / 4))
           )
+        }
+        if (compact) {
+          // Every nonempty case emits at least three vertices. One dummy
+          // vertex lets the regular polygonizer count without emitting.
+          emit(encoder, allocate(16, storage))
+          const size = allocate(
+            4,
+            GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+          )
+          encoder.copyBufferToBuffer(count, 0, size, 0, 4)
+          device.queue.submit([encoder.finish()])
+          await size.mapAsync(GPUMapMode.READ)
+          const vertices = new Uint32Array(size.getMappedRange())[0]
+          size.unmap()
+          if (!compact.isCurrent())
+            throw new DOMException('Preview superseded', 'AbortError')
+          if (vertices % 3 || vertices * 16 > vertexBytes)
+            throw Error('Invalid GPU triangle count')
+          if (!vertices) return new Float32Array()
+          vertexBytes = vertices * 16
+          if (vertexBytes > compact.outputLimit) return null
+          device.queue.writeBuffer(count, 0, new Uint32Array(1))
+          encoder = device.createCommandEncoder()
+        }
+        const readback = allocate(
+          gpu ? vertexBytes + 4 : sampleBytes,
+          GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+        )
+        if (polygonize) {
+          const vertices = allocate(vertexBytes, storage)
+          emit(encoder, vertices)
           encoder.copyBufferToBuffer(count, 0, readback, 0, 4)
           encoder.copyBufferToBuffer(vertices, 0, readback, 4, vertexBytes)
         } else {
@@ -224,12 +270,23 @@ export async function createExtractor(device, mode) {
         const mapped = readback.getMappedRange()
         if (gpu) {
           const count = new Uint32Array(mapped, 0, 1)[0]
-          if (count > vertexBytes / 16 || count % 3)
+          if (
+            count % 3 ||
+            count * 16 > vertexBytes ||
+            (compact && count * 16 !== vertexBytes)
+          )
             throw Error('Invalid GPU triangle count')
           const vertices = new Float32Array(mapped, 4, count * 4)
           const positions = new Float32Array(count * 3)
-          for (let i = 0; i < count; i++)
-            positions.set(vertices.subarray(i * 4, i * 4 + 3), i * 3)
+          for (
+            let from = 0, to = 0;
+            to < positions.length;
+            from += 4, to += 3
+          ) {
+            positions[to] = vertices[from]
+            positions[to + 1] = vertices[from + 1]
+            positions[to + 2] = vertices[from + 2]
+          }
           return positions
         }
         const valuesCopy = new Float32Array(mapped).slice()
@@ -250,7 +307,7 @@ export function finishGeometry(positions, smooth) {
   let geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   if (smooth) {
-    const indexed = mergeVertices(geometry, 1e-6)
+    const indexed = weldMeshPositions(positions)
     geometry.dispose()
     geometry = indexed
   }
