@@ -64,7 +64,6 @@ import {
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import {
-  areaVisibility,
   leaves,
   updateLayout,
   type LayoutLeaf,
@@ -646,14 +645,6 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       {children.map((c) => {
         const { child, index, items } = c
         const position = visible.indexOf(c)
-        // Arrange must always expose a way to recover a hidden placement.
-        if (
-          position < 0 &&
-          child.kind === 'area' &&
-          child.autoCollapse === 'hide' &&
-          !host.edit.arranging
-        )
-          return null
         if (position < 0 && child.kind === 'area' && !horizontal)
           return <AreaHeader key={child.id} host={host} layout={child} />
         if (position < 0)
@@ -701,7 +692,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 
 export function WorkspaceHost({
   tabs,
-  layout: savedLayout,
+  layout,
   context,
   areas,
   selection,
@@ -710,7 +701,6 @@ export function WorkspaceHost({
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -824,7 +814,6 @@ export function WorkspaceHost({
       update(
         updateLayout(layout, item.id, () => ({
           ...item,
-          autoCollapse: undefined,
           collapsed: !item.collapsed,
         }))
       ),

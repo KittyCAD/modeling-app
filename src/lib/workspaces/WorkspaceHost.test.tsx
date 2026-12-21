@@ -496,14 +496,9 @@ it('opens options from the Area picker by keyboard without changing the type', a
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it.each([
-  ['vertical', true],
-  ['horizontal', true],
-  ['horizontal', 'hide'],
-] as const)(
-  'keeps manual collapse and shows unread activity in a %s split with autoCollapse %s',
-  async (direction, autoCollapse) => {
-    const empty = signal(true)
+it.each(['vertical', 'horizontal'] as const)(
+  'keeps manual collapse and shows unread activity in a %s split',
+  async (direction) => {
     const badge = signal(0)
     const chats: AreaContribution = {
       scope: 'global',
@@ -511,7 +506,6 @@ it.each([
       label: 'Recent Chats',
       icon: 'chat',
       Component: () => <div>History</div>,
-      empty,
       badge,
     }
     function ExampleChats() {
@@ -521,7 +515,7 @@ it.each([
         kind: 'split',
         sizes: [40, 60],
         children: [
-          { ...area('recent', 'global', 'recent', true), autoCollapse },
+          area('recent', 'global', 'recent', true),
           area('usage', 'global'),
         ],
       })
@@ -536,14 +530,10 @@ it.each([
     }
     const user = userEvent.setup()
     render(<ExampleChats />)
-    const control = screen.queryByRole('button', {
+    const control = screen.getByRole('button', {
       name: 'Expand Recent Chats',
     })
-    if (autoCollapse === 'hide') expect(control).toBeNull()
-    else expect(control).toBeVisible()
-    act(() => {
-      empty.value = false
-    })
+    await user.click(control)
     await user.click(
       await screen.findByRole('button', { name: 'Collapse Recent Chats' })
     )

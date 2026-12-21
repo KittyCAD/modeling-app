@@ -98,6 +98,7 @@ export interface ZookeeperConversationProps {
     home?: boolean
     onIntroSweepEnd?: () => void
     existingChat?: boolean
+    onFirstPrompt?: () => void
     projectPicker?: ReactNode
     homeMode?: MlCopilotModeId
   }

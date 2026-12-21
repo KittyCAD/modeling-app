@@ -3,7 +3,6 @@ import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
-import { signal } from '@preact/signals-core'
 import {
   act,
   cleanup,
@@ -116,8 +115,7 @@ it('falls back to Home for the former Libraries link and keeps the composer avai
   ).toBeVisible()
 })
 
-it('reclaims empty chat space on Home and respects manual collapse when chats arrive', async () => {
-  const empty = signal(true)
+it('keeps Recent Chats reachable without replacing the Home prompt', async () => {
   const { providers } = await setup()
   await act(async () => {
     await registry.replace(providers, [
@@ -128,7 +126,6 @@ it('reclaims empty chat space on Home and respects manual collapse when chats ar
           id: 'zookeeper.recent',
           label: 'Recent Chats',
           icon: 'chat',
-          empty,
           Component: () => <div>History</div>,
         })
       ),
@@ -136,21 +133,10 @@ it('reclaims empty chat space on Home and respects manual collapse when chats ar
   })
   const prompt = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
   expect(screen.queryByRole('region', { name: 'Recent Chats' })).toBeNull()
-  expect(
-    screen.queryByRole('button', { name: 'Expand Recent Chats' })
-  ).toBeNull()
-  act(() => {
-    empty.value = false
-  })
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Recent Chats' }))
   expect(await screen.findByText('History')).toBeVisible()
   expect(screen.getByRole('textbox', { name: 'Ask Zookeeper' })).toBe(prompt)
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Recent Chats' }))
-  act(() => {
-    empty.value = true
-  })
-  act(() => {
-    empty.value = false
-  })
   expect(
     screen.getByRole('button', { name: 'Expand Recent Chats' })
   ).toBeVisible()

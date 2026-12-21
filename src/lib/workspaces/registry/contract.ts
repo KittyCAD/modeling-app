@@ -49,7 +49,6 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
-      empty?: ReadonlySignal<boolean>
       badge?: ReadonlySignal<number>
     }
 export type ProjectDestination = {

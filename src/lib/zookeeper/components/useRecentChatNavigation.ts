@@ -8,9 +8,9 @@ import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/routePaths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
+import { isHomePreview, workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { leaves, revealArea } from '@src/lib/workspaces/layout'
+import { collapseOthers, leaves, revealArea } from '@src/lib/workspaces/layout'
 import {
   conversationKey,
   type HomePrompt,
@@ -21,6 +21,7 @@ import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZo
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import {
   chatDestination,
+  matchesChatProject,
   homeTabId,
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
@@ -36,6 +37,15 @@ export function useRecentChatNavigation() {
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
+  function focusConversation() {
+    const arrangement = tabs?.selection.peek()?.arrangement
+    if (!arrangement) return
+    // Keep the conversation and its preview side by side, wherever they moved.
+    collapseOthers(
+      arrangement,
+      (item) => item.areaId === 'ttc' || item.areaId === 'kcl.modeling'
+    )
+  }
   function reveal(areaId: string) {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
@@ -67,7 +77,20 @@ export function useRecentChatNavigation() {
     const request = sessions.selection.peek()
     if (prompt) {
       const handoff = registry.required(zookeeperQuickPromptService)
-      return handoff.openOnHome(destination, prompt)
+      const sent = await handoff.openOnHome(destination, prompt)
+      const active = tabs.items
+        .peek()
+        .find((tab) => tab.id === tabs.activeId.peek())
+      if (
+        sent &&
+        sessions.selection.peek() === request &&
+        active &&
+        active.scope !== 'global' &&
+        isHomePreview(active) &&
+        matchesChatProject(active.opening.project.peek(), project)
+      )
+        focusConversation()
+      return sent
     }
     await router.navigate(destination.href, { state: destination.state })
     if (sessions.selection.peek() !== request) return false
@@ -154,6 +177,7 @@ export function useRecentChatNavigation() {
   return {
     open,
     workspacePrompt,
+    focusConversation,
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
       openProject(project, { prompt }),

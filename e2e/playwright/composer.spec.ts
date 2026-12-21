@@ -363,7 +363,7 @@ test(
     const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
     await expect(queue).toBeEnabled()
     await prompt.fill('Round the edges.')
-    // Recent Chats opens above the composer, leaving 196 x 280 and 196 x 215.
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     for (const height of [495, 400]) {
       await page.setViewportSize({ width: 840, height })
       await expect(queue).toBeInViewport({ ratio: 1 })
@@ -601,6 +601,10 @@ test(
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(prompt).toHaveValue('')
+    await expect(
+      page.getByRole('button', { name: 'Expand Manufacturing' })
+    ).toBeVisible()
+    await expect(page.locator('[data-area-type="kcl.modeling"]')).toBeVisible()
     await expect(project).toHaveValue('Cloud memory model')
     await project.click()
     await expect(
@@ -925,6 +929,7 @@ test(
     ).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await expect(
       page.getByRole('searchbox', { name: 'Search recent chats' })
     ).toBeVisible()
