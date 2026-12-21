@@ -1422,6 +1422,39 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
+  it('keeps the STEP prompt out of the previous chat summary', async () => {
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      actorState: 'ready-await',
+      actorContext: { conversationId: 'previous' },
+    })
+    executingEditor.value = kclManager
+    await flushPromises()
+    actor.emit('ready-await', { conversationId: 'previous' })
+    await flushPromises()
+    expect(controller.currentConversationId.value).toBe('previous')
+    const seen: string[] = []
+    const stop = controller.conversationDetails.subscribe((details) => {
+      const summary = details.get('previous')?.summary
+      if (summary) seen.push(summary)
+    })
+    const first = {
+      text: 'Reconstruct the attached STEP file',
+      attachments: [new File(['part'], 'cube.stp', { type: 'model/step' })],
+    }
+    await controller.startConversation(first)
+    actor.emit('await')
+    await flushPromises()
+    actor.emit('ready-await', { conversationId: 'new' })
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    )
+    stop()
+    expect(seen).not.toContain(first.text)
+  })
+
   it('sends the STEP only once the new project chat is ready', async () => {
     const { controller, actor, executingEditor, kclManager } = createHarness({
       scoped: true,

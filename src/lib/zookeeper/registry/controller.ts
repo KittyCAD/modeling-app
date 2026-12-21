@@ -1139,13 +1139,15 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.steeredId = null
-    this.queueSignal.value = first ? [first] : []
-    this.switchingQuickPrompt.value = undefined
-    this.pendingTurn.value = undefined
-    this.lookupLoaded = true
-    this.savedConversationId = conversationId
-    this.lastSavedConversationId = conversationId
-    this.currentConversationIdSignal.value = conversationId
+    batch(() => {
+      this.queueSignal.value = first ? [first] : []
+      this.switchingQuickPrompt.value = undefined
+      this.pendingTurn.value = undefined
+      this.lookupLoaded = true
+      this.savedConversationId = conversationId
+      this.lastSavedConversationId = conversationId
+      this.currentConversationIdSignal.value = conversationId
+    })
 
     let startingFreshConversation = false
     const startFreshConversation = () => {
