@@ -35,13 +35,7 @@ export function useAreaReveal(
   const area = request && choices.find((item) => item.id === request.areaId)
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
-    const result = openAndRevealArea(
-      arrangement,
-      area,
-      area.scope === 'project' && area.openBelow
-        ? { below: area.openBelow }
-        : undefined
-    )
+    const result = openAndRevealArea(arrangement, area)
     if (result instanceof Error) toast.error(result.message)
   }, [arrangement, area, request])
 }

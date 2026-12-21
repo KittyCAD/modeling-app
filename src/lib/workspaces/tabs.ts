@@ -145,6 +145,8 @@ export type ActiveWorkspace = WorkspaceManagement & {
   openFile?: (path: string, newTab?: boolean) => void
   workspace: Workspace
   arrangement: Arrangement
+  /** Area types compatible with this tab's current editor. */
+  fileAreas?: readonly { id: string }[]
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 

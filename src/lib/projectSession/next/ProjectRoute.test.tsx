@@ -1953,7 +1953,9 @@ describe('project screen', () => {
     )
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
-    expect(await screen.findByText('Choose a file')).toBeVisible()
+    await screen.findByRole('button', { name: 'Submit a New Job' })
+    expect(screen.queryByRole('region', { name: 'Project Files' })).toBeNull()
+    expect(screen.queryByText('Choose a file')).toBeNull()
     const tabs = services.required(workspaceTabsService)
     const id = tabs.activeId.peek()
     const layout = tabs.selection.peek()?.arrangement
@@ -1962,18 +1964,30 @@ describe('project screen', () => {
     await act(() => tabs.selectProject({ localProjectPath: root }))
     const file = (name: string) => screen.findByRole('treeitem', { name })
     const main = await file('main.kcl')
-    expect(await screen.findByText('Choose a file')).toBeVisible()
+    expect(screen.queryByText('Choose a file')).toBeNull()
+    expect(leaves(layout.get()).map((a) => a.areaId)).toEqual(['cad', 'files'])
     expect(tabs.items.peek()).toMatchObject([{ id, scope: 'project' }])
     expect(tabs.selection.peek()?.arrangement).toBe(layout)
     await userEvent.click(main)
     expect(await screen.findByText('Bound viewer')).toBeVisible()
+    expect(leaves(layout.get()).map((a) => a.areaId)).toEqual([
+      'cad',
+      'files',
+      'viewer',
+    ])
+    const placedViewer = leaves(layout.get()).find((a) => a.areaId === 'viewer')
+    if (!placedViewer) throw new Error('Expected viewer placement')
+    act(() => layout.set(removeArea(layout.get(), placedViewer.id)))
+    expect(screen.queryByText('Bound viewer')).toBeNull()
     const editors = services.required(editorsService)
     const original = editors.editors
       .peek()
       .find((item) => item.src.peek() === join(root, 'main.kcl'))
     if (!original) throw new Error('Expected main.kcl to be open')
     act(() => original.dispatch({ changes: { from: 0, insert: '// edit ' } }))
+    expect(screen.queryByText('Bound viewer')).toBeNull()
     await userEvent.click(await file('other.kcl'))
+    expect(await screen.findByText('Bound viewer')).toBeVisible()
     await waitFor(() =>
       expect(tabs.items.peek()).toMatchObject([
         { id, scope: 'file', file: 'other.kcl' },
@@ -2016,7 +2030,6 @@ describe('project screen', () => {
     await visibleForm()
     expect(tabs.selection.peek()?.arrangement.get()).toMatchObject({
       children: [
-        {},
         {},
         {
           direction: 'vertical',

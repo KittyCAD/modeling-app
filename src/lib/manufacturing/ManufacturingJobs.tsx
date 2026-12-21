@@ -263,11 +263,7 @@ function JobDetail({
       .get(workspaceAreasFacet)
       .find((a) => a.id === 'factory.part')
     if (arrangement && area?.scope === 'project') {
-      const result = openAndRevealArea(
-        arrangement,
-        area,
-        area.openBelow ? { below: area.openBelow } : undefined
-      )
+      const result = openAndRevealArea(arrangement, area)
       if (result instanceof Error) {
         toast.error(result.message)
         return

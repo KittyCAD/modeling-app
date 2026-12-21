@@ -1,18 +1,24 @@
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { computed, effect, signal } from '@preact/signals-core'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { lazy } from 'react'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import toast from 'react-hot-toast'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
+  workspaceTabsService,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import {
   createFactoryAccount,
@@ -139,14 +145,6 @@ const areas: AreaContribution[] = [
 
 // Every placement uses the same Tab, including when it has no file yet.
 function manufactureWorkspace(): WorkspaceCandidate {
-  const viewer = area('viewer', 'file')
-  const browser: Layout = {
-    kind: 'split',
-    id: 'manufacture-browser',
-    direction: 'vertical',
-    sizes: [77.356, 22.644],
-    children: [area('cad', 'global'), area('files', 'project')],
-  }
   return {
     priority: -1,
     workspace: {
@@ -159,12 +157,66 @@ function manufactureWorkspace(): WorkspaceCandidate {
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [20, 26.412, 30.588],
-        children: [browser, viewer, area('manufacturing', 'global')],
+        sizes: [60, 40],
+        children: [area('cad', 'global'), area('manufacturing', 'global')],
       },
     },
   }
 }
+
+// Remember selections per arrangement so layout edits and tab switches never
+// reopen a pane the user just removed. The arrangement owns the actual panes.
+const browsing = factory({
+  key: 'factory.browsing',
+  dependencies: {
+    tabs: observeService(workspaceTabsService),
+    choices: observe(workspaceAreasFacet),
+  },
+  create: ({ tabs, choices }) => ({
+    start() {
+      const seen = new WeakMap<
+        Arrangement,
+        { opening?: OpenProjectSession; file?: string }
+      >()
+      return effect(() => {
+        const store = tabs.current.value
+        const active = store?.selection.value
+        if (!active || active.workspace.id !== 'manufacture') return
+        const tab = store?.items.value.find((t) => t.id === active.tabId)
+        if (!tab || tab.scope === 'global' || tab.opening.signal.aborted) return
+        const { arrangement, fileAreas } = active
+        const previous = seen.get(arrangement)
+        const contributions = choices.value
+        const files = contributions.find((a) => a.id === 'files')
+        const viewer = contributions.find((a) => a.id === 'viewer')
+        const projectChanged = previous?.opening !== tab.opening
+        const file =
+          fileAreas?.some((a) => a.id === 'viewer') && viewer
+            ? tab.file
+            : undefined
+        const fileChanged = projectChanged || previous?.file !== file
+        untracked(() => {
+          if (projectChanged && files) {
+            const result = openAndRevealArea(arrangement, files, {
+              below: 'cad',
+            })
+            if (result instanceof Error) toast.error(result.message)
+          }
+          if (fileChanged && file && viewer) {
+            const result = openAndRevealArea(arrangement, viewer, {
+              afterColumn: 'files',
+            })
+            if (result instanceof Error) toast.error(result.message)
+          }
+        })
+        seen.set(arrangement, {
+          opening: files ? tab.opening : undefined,
+          file,
+        })
+      })
+    },
+  }),
+})
 
 export default createZdsPlugin({
   id: 'factory',
@@ -174,6 +226,7 @@ export default createZdsPlugin({
   items: [
     [
       account,
+      browsing,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
         side: 'end' as const,

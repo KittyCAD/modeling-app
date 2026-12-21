@@ -172,15 +172,8 @@ it('installs one removable Manufacture workspace without taking over file links'
     expect(projectWorkspace).toBe(home)
     const expectedLayout = {
       direction: 'horizontal',
-      sizes: [20, 26.412, 30.588],
-      children: [
-        {
-          direction: 'vertical',
-          children: [{ areaId: 'cad' }, { areaId: 'files', scope: 'project' }],
-        },
-        { areaId: 'viewer' },
-        { areaId: 'manufacturing' },
-      ],
+      sizes: [60, 40],
+      children: [{ areaId: 'cad' }, { areaId: 'manufacturing' }],
     }
     expect(home?.layout).toMatchObject(expectedLayout)
     expect(definitions.value).toHaveLength(1)

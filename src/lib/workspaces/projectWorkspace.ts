@@ -309,6 +309,7 @@ export function createProjectWorkspace(
         tabs,
         tabId,
         view,
+        fileAreas: context.available,
         workspace,
         arrangement,
         shared,
@@ -384,6 +385,7 @@ export function createProjectWorkspace(
             select,
             share,
             projectProblem,
+            fileAreas,
           } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
@@ -400,6 +402,7 @@ export function createProjectWorkspace(
                 )
               },
               openFile,
+              fileAreas,
               share,
               projectProblem,
             }
