@@ -4,6 +4,7 @@ interface ToggleProps {
   className?: string
   offLabel?: string
   onLabel?: string
+  'aria-labelledby'?: string
   name: string
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   checked: boolean
@@ -14,6 +15,7 @@ export const Toggle = ({
   className = '',
   offLabel = 'Off',
   onLabel = 'On',
+  'aria-labelledby': labelledBy,
   name = '',
   onChange,
   checked,
@@ -32,6 +34,7 @@ export const Toggle = ({
       </p>
       <input
         type="checkbox"
+        aria-labelledby={labelledBy}
         name={name}
         id={name}
         checked={checked}

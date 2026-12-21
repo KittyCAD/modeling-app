@@ -9,6 +9,7 @@ interface SettingsSectionProps extends React.HTMLProps<HTMLDivElement> {
   parentLevel?: SettingsLevel | 'default'
   onFallback?: () => void
   settingHasChanged?: boolean
+  headingId?: string
   headingClassName?: string
 }
 
@@ -22,6 +23,7 @@ export function SettingsSection({
   parentLevel,
   settingHasChanged,
   onFallback,
+  headingId,
   headingClassName = 'text-sm font-medium capitalize',
 }: SettingsSectionProps) {
   const resetLabel =
@@ -38,7 +40,9 @@ export function SettingsSection({
     >
       <div>
         <div className="flex items-center gap-2">
-          <h2 className={headingClassName}>{title}</h2>
+          <h2 id={headingId} className={headingClassName}>
+            {title}
+          </h2>
           {onFallback && parentLevel && settingHasChanged && (
             <ModifiedSettingButton
               title={title}

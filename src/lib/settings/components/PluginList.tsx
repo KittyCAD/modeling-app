@@ -6,17 +6,22 @@ import {
 } from '@src/lib/settings/components/usePreferences'
 import type { DynamicBooleanSetEvent } from '@src/lib/settings/settingsTypes'
 import { useSignals } from '@preact/signals-react/runtime'
-import { forwardRef } from 'react'
+import { forwardRef, useId } from 'react'
+import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
+import styles from './AllSettingsFields.module.css'
 
 export const PluginsList = forwardRef<HTMLDivElement>((_, scrollRef) => {
   const inputs = usePreferenceInputs()
   const preferences = usePluginPreferences(inputs)
   return (
-    <div className="relative overflow-y-auto pb-16">
-      <div ref={scrollRef} className="flex flex-col gap-12">
-        {preferences.map((item) => (
-          <PluginItem key={item.id} {...item} />
-        ))}
+    <div className="relative overflow-y-auto text-sm text-left">
+      <div ref={scrollRef} className="flex min-w-0 flex-col px-6 py-5">
+        <h2 className="text-lg font-bold">Plugins</h2>
+        <div className={styles.subsection}>
+          {preferences.map((item) => (
+            <PluginItem key={item.id} {...item} />
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -29,32 +34,36 @@ function PluginItem({
   id,
 }: ReturnType<typeof usePluginPreferences>[number]) {
   useSignals()
+  const headingId = useId()
   const app = useApp()
   const resolvedService = app.registry.required(plugin.service)
 
   return (
-    <div id={id} className="my-2">
-      <div className="flex gap-2 mb-2">
-        <h2 className="text-lg bold flex-1">{plugin.title}</h2>
-        <Toggle
-          name={`plugin-toggle-${plugin.id}`}
-          checked={resolvedService.active.value || false}
-          onChange={() => {
-            const nextActive = !resolvedService.active.value
-            const event: DynamicBooleanSetEvent = {
-              type: `set.${category}.${settingName}`,
-              data: {
-                level: 'user',
-                value: nextActive,
-              },
-            }
+    <SettingsSection
+      stacked
+      id={id}
+      headingId={headingId}
+      headingClassName="text-sm font-medium"
+      title={plugin.title}
+      description={plugin.description}
+    >
+      <Toggle
+        aria-labelledby={headingId}
+        name={`plugin-toggle-${plugin.id}`}
+        checked={resolvedService.active.value || false}
+        onChange={() => {
+          const nextActive = !resolvedService.active.value
+          const event: DynamicBooleanSetEvent = {
+            type: `set.${category}.${settingName}`,
+            data: {
+              level: 'user',
+              value: nextActive,
+            },
+          }
 
-            app.settings.actor.send(event)
-          }}
-          className="flex-none"
-        />
-      </div>
-      <p className="text-2 text-sm">{plugin.description}</p>
-    </div>
+          app.settings.actor.send(event)
+        }}
+      />
+    </SettingsSection>
   )
 }

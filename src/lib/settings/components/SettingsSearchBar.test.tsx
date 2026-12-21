@@ -4,23 +4,28 @@ import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidatio
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createPlugin, Registry } from 'plankton'
+import { Registry } from 'plankton'
+import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { settingsFacet } from '@src/registry/contracts/settings'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
 let router: ReturnType<typeof createMemoryRouter> | undefined
-const settings = createSettings()
+let settings = createSettings()
+const send = vi.fn()
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    settings: { useSettings: () => settings },
+    settings: { actor: { send }, useSettings: () => settings },
     userFeatures: { useContext: () => ({ featureIds: new Set() }) },
   }),
 }))
 
 afterEach(async () => {
   cleanup()
+  settings = createSettings()
+  send.mockClear()
   router?.dispose()
   router = undefined
   await registry?.dispose()
@@ -91,13 +96,33 @@ it.each([
 it('links a registered plugin search result to its actual toggle row', async () => {
   registry = new Registry()
   await registry.configure([
-    createPlugin({
+    ...createZdsPlugin({
+      id: 'first',
+      title: 'First plugin',
+      description: 'Another extension',
+      items: [],
+    }),
+    ...createZdsPlugin({
       id: 'sample-plugin',
       title: 'Sample plugin',
       description: 'Test extension',
       items: [],
+      defaultSetting: 'off',
+      activationSetting: { category: 'plugins', settingName: 'customKey' },
+    }),
+    ...createZdsPlugin({
+      id: 'hidden',
+      title: 'Hidden plugin',
+      description: 'Unavailable extension',
+      items: [],
+      activationSetting: {
+        category: 'plugins',
+        settingName: 'hidden',
+        hideOnPlatform: 'both',
+      },
     }),
   ])
+  settings = createSettings(registry.get(settingsFacet))
   router = createMemoryRouter([
     {
       path: '*',
@@ -117,12 +142,24 @@ it('links a registered plugin search result to its actual toggle row', async () 
     screen.queryByRole('option', { name: /project.*named views/i })
   ).toBeNull()
   await user.clear(search)
-  await user.type(search, 'Sample plugin')
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  expect(screen.getByRole('checkbox', { name: 'First plugin' })).toBeChecked()
+  await user.type(search, 'plugin')
+  await screen.findByRole('option', { name: /plugins.*first plugin/i })
+  expect(screen.queryByRole('option', { name: /hidden plugin/i })).toBeNull()
   await user.click(
     await screen.findByRole('option', { name: /plugins.*sample plugin/i })
   )
   expect(router.state.location.search).toBe('?tab=plugins')
+  const checkbox = screen.getByRole('checkbox', { name: 'Sample plugin' })
   expect(
     document.getElementById(router.state.location.hash.slice(1))
-  ).toContainElement(screen.getByRole('checkbox'))
+  ).toContainElement(checkbox)
+  expect(checkbox).not.toBeChecked()
+  checkbox.focus()
+  await user.keyboard(' ')
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    type: 'set.plugins.customKey',
+    data: { level: 'user', value: true },
+  })
 })
