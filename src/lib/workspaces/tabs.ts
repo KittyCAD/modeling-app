@@ -204,6 +204,7 @@ export function createWorkspaceTabs(
   // Bare Home and library links have no Tab ID. Remember which Home owned
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
+  let lastHomeEntry: string | undefined
   // Back and Forward can replay history state; only a pending request reveals a pane.
   let pendingReveal:
     | {
@@ -412,6 +413,7 @@ export function createWorkspaceTabs(
       return current
     },
     visitEmpty() {
+      lastHomeEntry = undefined
       if (!activeId.peek() && items.peek()[0] === initialHome)
         close(initialHome.id)
       activeId.value = undefined
@@ -423,6 +425,12 @@ export function createWorkspaceTabs(
       label = 'Home',
       designDraft = false
     ) {
+      // Closing can clear the selection before the next route mounts. Ignore
+      // the outgoing entry until navigation advances, including between two
+      // Home tabs with the same URL but different history keys.
+      if (locationKey && locationKey === lastHomeEntry && !activeId.peek())
+        return
+      lastHomeEntry = locationKey
       const current = items.peek()
       const entry = locationKey ? homeEntries.get(locationKey) : undefined
       const requested =
@@ -450,6 +458,15 @@ export function createWorkspaceTabs(
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
+      // A pending close tracks the outgoing tab by reference. A repeated
+      // route notification must not look like a different destination.
+      if (
+        previous?.scope === 'global' &&
+        previous.href === href &&
+        previous.label === label &&
+        activeId.peek() === id
+      )
+        return
       const destination =
         previous?.scope === 'global'
           ? { ...previous, href, label, designDraft }
@@ -470,6 +487,7 @@ export function createWorkspaceTabs(
       preferred?: string,
       replaceProject = false
     ) {
+      lastHomeEntry = undefined
       const href = publish(binding, requestedWorkspace)
       const preview = requestedWorkspace === 'home.preview'
       const previousTab = items

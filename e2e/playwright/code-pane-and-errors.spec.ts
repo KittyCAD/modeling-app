@@ -280,7 +280,7 @@ test(
     })
 
     await test.step('Clicking the logo takes us back to the projects page / home', async () => {
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
 
       await expect(
         page.getByTestId('project-link').filter({ hasText: 'bracket' })

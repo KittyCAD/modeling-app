@@ -1,7 +1,11 @@
+import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
-import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
+import {
+  homeWorkspace,
+  PLAYWRIGHT_TEST_SCOPE_KEY,
+} from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import {
   FILE_EXT,
@@ -391,11 +395,8 @@ test.describe('when using the file tree to', { tag: '@desktop' }, () => {
     })
 
     await test.step('Postcondition: opening and closing settings works', async () => {
-      const settingsOpenButton = page.getByRole('link', {
-        name: 'settings Settings',
-      })
       const settingsCloseButton = page.getByTestId('settings-close-button')
-      await settingsOpenButton.click()
+      await openUserSettings(page)
       await settingsCloseButton.click()
     })
   })
@@ -1273,7 +1274,7 @@ test(
       page,
       fs,
       scene,
-      cmdBar,
+      homePage,
       fileTree: fileTreeFixture,
       editor: editorFixture,
     },
@@ -1287,13 +1288,12 @@ test(
     await page.setViewportSize({ width: 1200, height: 500 })
 
     // Constants and locators
-    const projectCard = page.getByText(TEST_PROJECT_NAME)
     const projectMenuButton = page.getByTestId('project-sidebar-toggle')
     const folderToDelete = fileTreeFixture.folder('folderToDelete')
     const fileWithinFolder = fileTreeFixture.file('someFileWithin.kcl')
 
     await test.step('Open project and navigate into folderToDelete', async () => {
-      await projectCard.click()
+      await homePage.openProject(TEST_PROJECT_NAME)
       await scene.settled()
       await expect(projectMenuButton).toContainText('main.kcl')
       await editorFixture.closePane()
@@ -1315,12 +1315,13 @@ test(
     })
 
     await test.step('Check the app is back on the home view', async () => {
+      const projects = homeWorkspace(page).locator('[data-area-type="cad"]')
       await expect(
-        page.getByRole('heading', { name: 'Project Libraries' })
+        projects.getByRole('button', { name: 'Create Project', exact: true })
       ).toBeVisible()
       await expect(
-        page.getByRole('region', { name: 'Projects library', exact: true })
-      ).toContainText('No projects')
+        projects.getByText(TEST_PROJECT_NAME, { exact: true })
+      ).toHaveCount(0)
     })
   }
 )
@@ -1407,7 +1408,7 @@ test.describe(
       page,
       fs,
       scene,
-      cmdBar,
+      homePage,
       fileTree: fileTreeFixture,
       editor: editorFixture,
     }, testInfo) => {
@@ -1429,81 +1430,46 @@ test.describe(
       page.on('console', console.log)
 
       // Constants and locators
-      const projectCard = page.getByText('testProject')
       const otherFile = fileTreeFixture.file('other.kcl')
 
-      const badContent = 'this shit'
-      await test.step('Open project and make a change to the file', async () => {
-        await projectCard.click()
+      const code = editorFixture.codeContent
+      const edit = 'redoMarker'
+      await test.step('Edit the first file, undo, redo and undo again', async () => {
+        await homePage.openProject('testProject')
         await scene.settled()
+        await editorFixture.openPaneAndRevealCode()
+        const original = await code.innerText()
+        await code.focus()
+        await page.keyboard.type(edit)
+        await expect(code).toContainText(edit)
+        const edited = await code.innerText()
 
-        // Get the text in the code locator.
-        const originalText = await editorFixture.codeContent.innerText()
-        // Click in the editor and add some new lines.
-        await editorFixture.codeContent.click()
-
-        await page.keyboard.type(badContent)
-
-        // Ensure the content in the editor changed.
-        const newContent = await editorFixture.codeContent.innerText()
-
-        expect(originalText !== newContent)
-
-        // Now hit undo
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
-
-        // Hit redo.
-        await page.keyboard.down('Shift')
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-        await page.keyboard.up('Shift')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).toContainText(badContent)
-
-        // Now hit undo
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
+        await page.keyboard.press('ControlOrMeta+z')
+        await expect(code).toHaveText(original, { useInnerText: true })
+        await page.keyboard.press('ControlOrMeta+Shift+z')
+        await expect(code).toHaveText(edited, { useInnerText: true })
+        await page.keyboard.press('ControlOrMeta+z')
+        await expect(code).toHaveText(original, { useInnerText: true })
       })
 
       await test.step('navigate to other.kcl', async () => {
         await fileTreeFixture.openPane()
 
         await otherFile.click()
-        await scene.settled()
-        await editorFixture.openPaneAndRevealCode()
-        await expect(editorFixture.codeContent).toContainText(
-          'getOppositeEdge(thing)'
+        await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+          'other.kcl'
         )
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
+        await editorFixture.openPaneAndRevealCode()
+        await expect(code).toContainText('getOppositeEdge(thing)')
+        await expect(code).not.toContainText(edit)
       })
 
       await test.step('hit redo', async () => {
-        // Get the original content of the file.
-        const originalText = await editorFixture.codeContent.innerText()
-        // Now hit redo
-        await page.keyboard.down('Shift')
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-        await page.keyboard.up('Shift')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
+        const original = await code.innerText()
+        await code.focus()
+        await page.keyboard.press('ControlOrMeta+Shift+z')
+        await expect(code).toHaveText(original, { useInnerText: true })
+        await expect(code).not.toContainText(edit)
       })
     })
   }

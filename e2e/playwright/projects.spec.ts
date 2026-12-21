@@ -76,6 +76,10 @@ test.describe('Design project creation', () => {
       await homePage.projectButtonContinue.click()
 
       await expect(page).toHaveURL(/\/local\/.*library-bracket.*file=main\.kcl/)
+      await paneRegion(page, 'code')
+        .getByRole('combobox', { name: 'Area type' })
+        .fill('Libraries')
+      await page.getByRole('option', { name: 'Libraries', exact: true }).click()
       await libraries
         .getByRole('link', { name: 'Open Client Projects library' })
         .click()
@@ -220,7 +224,7 @@ async function clickProjectCardContextMenuItem(
 test(
   'refreshes external project changes when requested',
   { tag: ['@desktop', '@macos', '@windows'] },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, fs, folderSetupFn, homePage }) => {
     const appLogo = page.getByTestId('app-logo')
     await expect(appLogo).toBeVisible()
 
@@ -240,7 +244,7 @@ test(
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     const projectLinks = page.getByTestId('project-link')
-    await projectLinks.first().waitFor()
+    await homePage.projectsLoaded()
     await expect(projectLinks).toContainText(externalCreatedProjectName)
     const refresh = page.getByRole('button', { name: 'Refresh projects' })
     await expect(refresh).toHaveAttribute('aria-busy', 'false')
@@ -1092,7 +1096,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
           data: { level: 'user', value: libraries },
         })
       }, libraries)
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
       await expect(
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
@@ -1702,7 +1706,7 @@ test(
     await homePage.projectsLoaded()
 
     await test.step('We can change the root project directory', async () => {
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
       await page
         .getByRole('region', { name: 'Local Libraries' })
         .getByRole('link', { name: 'Manage in Settings' })
@@ -1758,12 +1762,12 @@ test(
       await page.getByTestId('project-directory-button').click()
       await handleFile
 
-      await homePage.projectsLoaded()
       await expect(page.getByTestId('project-directory-input')).toHaveValue(
         originalProjectDirName
       )
 
       await page.getByTestId('settings-close-button').click()
+      await homePage.projectsLoaded()
 
       await expect(page.getByText('bracket')).toBeVisible()
       await expect(page.getByText('router-template-slate')).toBeVisible()
@@ -1966,10 +1970,7 @@ test(
   {
     tag: '@desktop',
   },
-  async (
-    { context, page, fs, folderSetupFn, cmdBar, scene, editor: editorFixture },
-    testInfo
-  ) => {
+  async ({ page, fs, folderSetupFn, editor: editorFixture, homePage }) => {
     await folderSetupFn(async (dir) => {
       // rust/kcl-lib/e2e/executor/inputs/mike_stress_test.kcl
       const name = 'mike_stress_test'
@@ -1986,14 +1987,12 @@ test(
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
-    page.on('console', console.log)
-
-    await page.getByText('mike_stress_test').click()
+    await homePage.openProject('mike_stress_test')
 
     await test.step('select all in code editor, check its length', async () => {
-      await editorFixture.codeContent.click()
-      // expect u.codeLocator to have some text
+      await editorFixture.openPane()
       await expect(editorFixture.codeContent).toContainText('line(')
+      await editorFixture.codeContent.focus()
       await page.keyboard.down('ControlOrMeta')
       await page.keyboard.press('KeyA')
       await page.keyboard.up('ControlOrMeta')

@@ -1,3 +1,4 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   TEST_SETTINGS,
@@ -402,6 +403,7 @@ test.describe(
       async (
         {
           page,
+          homePage,
           folderSetupFn,
           scene: sceneFixture,
           editor: editorFixture,
@@ -434,8 +436,7 @@ test.describe(
         page.on('console', console.log)
 
         await test.step('Precondition: Open to second project file', async () => {
-          await expect(page.getByTestId('home-section')).toBeVisible()
-          await page.getByText('project-000').click()
+          await homePage.openProject('project-000')
           await sceneFixture.waitForSketchButtonEnabled()
           await editorFixture.openPaneAndRevealCode()
           await fileTreeFixture.openPane()
@@ -517,7 +518,7 @@ test.describe(
           await page.evaluate(() => {
             window.location.hash = '#/home'
           })
-          await expect(page.getByTestId('home-section')).toBeVisible()
+          await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')
           ).not.toBeVisible()
@@ -658,8 +659,8 @@ test.describe(
         await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
         // Selectors and constants
-        const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const darkBackgroundCss = 'oklch(0.26 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         // Sample the clear canvas. Plane coverage varies with pane width.
         const backgroundPixelIsColor = (color: [number, number, number]) =>
           sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
@@ -709,7 +710,7 @@ test.describe(
           },
         })
 
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const backgroundPixelIsLight = () =>
           scene.getGreatestPixDiff({ x: 1180, y: 20 }, [250, 250, 250])

@@ -107,7 +107,7 @@ export interface ZookeeperConversationProps {
   contexts: ZookeeperManagerPromptContext[]
   // Callers can provide a local component today, then swap to a remotely
   // authored source later without changing the conversation layout below.
-  welcomeMessage?: ReactNode | ((prompt: ComposerPrompt) => ReactNode)
+  welcomeMessage?: ReactNode
   onProcess: (
     request: string,
     mode: MlCopilotModeId | undefined,
@@ -1486,9 +1486,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 <>
                   {shouldShowWelcomeMessage && (
                     <div data-testid="ml-ephant-conversation-welcome-section">
-                      {typeof props.welcomeMessage === 'function'
-                        ? props.welcomeMessage(prompt)
-                        : props.welcomeMessage}
+                      {props.welcomeMessage}
                     </div>
                   )}
                   {(props.canLoadOlderMessages || props.olderMessagesError) && (
@@ -1663,11 +1661,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   <ZookeeperGreeting home heading={heading} />
                 </div>
                 <div className={homeStyles.welcome}>
-                  <ZookeeperAnnouncements
-                    home
-                    heading={heading}
-                    prompt={prompt}
-                  />
+                  <ZookeeperAnnouncements home heading={heading} />
                 </div>
               </div>
             )}

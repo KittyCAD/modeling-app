@@ -83,6 +83,8 @@ export function SearchablePicker({
         // Headless UI selects the highlighted row on blur, even when opening the Area menu.
         if (openingMenu.current) return
         setQuery('')
+        // Mouse selection keeps the input focused, so blur won't clear its text.
+        if (input.current) input.current.value = ''
         onChange(id)
       }}
     >
