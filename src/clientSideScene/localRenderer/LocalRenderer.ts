@@ -1,4 +1,11 @@
-import { publishLocalSceneMeasurements } from '@src/lib/kcl/scene/localSceneMeasurements'
+import {
+  viewportFormat,
+  type ViewportDetails,
+} from '@src/lib/engineConnection/viewport'
+import {
+  getLocalSceneMeasurementState,
+  publishLocalSceneMeasurements,
+} from '@src/lib/kcl/scene/localSceneMeasurements'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -286,6 +293,7 @@ export interface LocalRendererProps {
 
 export class LocalRenderer {
   private disposeLocalMeasurements?: () => void
+  private removeVisibilityHandler?: () => void
   private readonly container: HTMLDivElement
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
@@ -604,7 +612,7 @@ export class LocalRenderer {
     // The picker draws batched faces from their batches, not one by one.
     // Before they're merged, it has none: picking waits for the merge.
     const faceTargets: Mesh[] = []
-    this.currentModel?.traverse((object) => {
+    this.currentModel?.traverseVisible((object) => {
       if (
         (object as Mesh).isMesh &&
         typeof object.userData.faceUuid === 'string'
@@ -1618,9 +1626,8 @@ export class LocalRenderer {
       )
     }
     if (this.currentModel && !this.executionPreviewModel) {
-      bounds.union(
-        gltfToEngineBounds(new Box3().setFromObject(this.currentModel))
-      )
+      const visible = this.visibleModelBounds()
+      if (!visible.isEmpty()) bounds.union(gltfToEngineBounds(visible))
     }
     // Edges and sketch lines are only in the drawn model.
     if (this.drawnModel && !this.executionPreviewModel) {
@@ -1649,9 +1656,142 @@ export class LocalRenderer {
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
+  // Box3.setFromObject also visits bodies hidden by a local named view.
+  private visibleModelBounds() {
+    const bounds = new Box3()
+    this.currentModel?.updateWorldMatrix(true, true)
+    this.currentModel?.traverseVisible((object) => {
+      if (object instanceof Mesh) bounds.expandByObject(object)
+    })
+    return bounds
+  }
+
+  private async installViewportData(
+    gltf: KITTYCAD_GLTF,
+    generation: number | null,
+    details: Promise<ViewportDetails>
+  ) {
+    const current = () =>
+      !this.disposed &&
+      this.currentModel === gltf.scene &&
+      this.host.currentSceneGeneration() === generation
+    const { topology, hidden } = await details
+    if (!current()) return
+    gltf.userData.KITTYCAD = { ...gltf.userData.KITTYCAD, ...topology }
+    const visibility = new Map(
+      (topology.hiddenBodyIds ?? []).map((id) => [id, true])
+    )
+    const bodies = new Set(
+      topology.selectionTopology?.map((body) => body.bodyId)
+    )
+    let extra: KITTYCAD_GLTF | undefined
+    const apply = async (changes: ReadonlyMap<string, boolean>) => {
+      if (
+        !current() ||
+        this.host.executing.peek() ||
+        [...changes.keys()].some((id) => !bodies.has(id))
+      )
+        return false
+      if (
+        [...changes].every(
+          ([id, hide]) => (visibility.get(id) ?? false) === hide
+        )
+      )
+        return true
+      if (
+        hidden &&
+        !extra &&
+        topology.hiddenBodyIds?.some((id) => changes.get(id) === false)
+      ) {
+        const bytes = await hidden
+        if (!current()) return true
+        const parsed = (await this.gltfLoader.parseAsync(
+          bytes.slice().buffer,
+          ''
+        )) as KITTYCAD_GLTF
+        if (!current()) {
+          disposeObject3D(parsed.scene)
+          return true
+        }
+        fillEmptyBrepArrays(parsed)
+        const planes = assignFaceUuids(parsed)
+        try {
+          applyFaceDepthBias(parsed.scene, planes)
+        } catch (error) {
+          reportRejection(error)
+        }
+        extra = parsed
+        gltf.scene.add(parsed.scene)
+      }
+      for (const [id, hide] of changes) visibility.set(id, hide)
+      const hiddenBodyIds = [...visibility]
+        .filter(([, hide]) => hide)
+        .map(([id]) => id)
+      const edges = [gltf, ...(extra ? [extra] : [])].flatMap((part) => {
+        part.userData.KITTYCAD = {
+          ...part.userData.KITTYCAD,
+          hiddenBodyIds,
+          selectionTopology: topology.selectionTopology,
+        }
+        const source =
+          part.userData.gltfExtensions?.KITTYCAD_boundary_representation
+        const ids = new Map(
+          source?.solids.map((s) => [s.mesh, s.extras?.KITTYCAD?.uuid])
+        )
+        part.scene.traverse((object) => {
+          if (!(object instanceof Mesh)) return
+          const index = part.parser.associations.get(object)?.meshes
+          if (index === undefined) return
+          const id = ids.get(index)
+          if (id) object.visible = !visibility.get(id)
+          // The two GLBs have independent mesh index spaces.
+          if (part === extra) object.userData.bodyMeshIndex = -1 - index
+        })
+        return getBodyEdges(part).map((edge) => ({ ...edge, source }))
+      })
+      const gpu = this.gpu
+      gpu?.integerIdPicker.clearModel()
+      gpu?.selectionHighlightRenderer.clearModel()
+      this.bodyFacesById.clear()
+      this.engineEntityReferences.clear()
+      if (this.drawnFaces) {
+        for (const object of this.drawnFaces.objects) object.removeFromParent()
+        disposeDrawnFaces(this.drawnFaces)
+        this.drawnFaces = null
+      }
+      gltf.scene.updateMatrixWorld(true)
+      this.mergeFaces()
+      gpu?.edgeRenderer.buildEdges(gltf, edges)
+      this.drawnModel?.updateMatrixWorld(true)
+      this.modelBounds.copy(this.visibleModelBounds())
+      if (this.drawnModel) this.modelBounds.expandByObject(this.drawnModel)
+      this.updateAmbientOcclusionScale(this.modelBounds)
+      this.rebuildSelectionTargets()
+      this.invalidateBaseRender()
+      getLocalSceneMeasurementState(this.host.executionEvents)
+        .peek()
+        ?.setObjectsHidden?.(visibility)
+      return true
+    }
+    let queue = Promise.resolve(true)
+    const enqueue = (changes: ReadonlyMap<string, boolean>) => {
+      const run = () => apply(changes)
+      queue = queue.then(run, run)
+      return queue
+    }
+    this.host.commands.localVisibility = enqueue
+    this.removeVisibilityHandler = () => {
+      if (this.host.commands.localVisibility === enqueue)
+        this.host.commands.localVisibility = undefined
+    }
+    this.publishMeasurements(generation, gltf, visibility, hidden)
+  }
+
   private publishMeasurements(
     generation: number | null,
-    gltf: KITTYCAD_GLTF | undefined
+    gltf: KITTYCAD_GLTF | undefined,
+    overrides?: ReadonlyMap<string, boolean>,
+    hidden?: Promise<unknown>
   ) {
     this.disposeLocalMeasurements = publishLocalSceneMeasurements(
       this.host.executionEvents,
@@ -1664,8 +1804,9 @@ export class LocalRenderer {
           cmd,
         }),
       () => !this.disposed && this.host.currentSceneGeneration() === generation,
-      undefined,
-      true
+      overrides,
+      true,
+      hidden
     )
   }
 
@@ -2027,6 +2168,8 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.removeVisibilityHandler?.()
+    this.removeVisibilityHandler = undefined
     this.disposeLocalMeasurements?.()
     this.disposeLocalMeasurements = undefined
     this.clearExecutionPreview()
@@ -2070,7 +2213,7 @@ export class LocalRenderer {
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
-    currentModel.traverse((object) => {
+    currentModel.traverseVisible((object) => {
       // Faces, but not regions, which are never drawn.
       if (object instanceof Mesh && !object.userData.isSketchRegion) {
         faces.push(object)
@@ -2446,15 +2589,7 @@ export class LocalRenderer {
     this.rebuildSelectionTargets()
     if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        // UUIDs link the exported geometry to the artifact graph.
-        extras: ['geometry_uuids', 'sketches', 'regions'],
-        studio_viewport: true,
-      })
+      const files = await this.host.exportModel(viewportFormat())
       if (!isCurrent()) return
 
       const file = files?.find((file) => file.name.endsWith('.glb'))
@@ -2534,7 +2669,15 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      this.publishMeasurements(sceneGeneration, gltf)
+      if (file.details) {
+        void this.installViewportData(
+          gltf,
+          sceneGeneration,
+          file.details
+        ).catch(reportRejection)
+      } else {
+        this.publishMeasurements(sceneGeneration, gltf)
+      }
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return

@@ -23,6 +23,7 @@ export function legacyLocalRendererHost(
     defaultPlanes: () => manager.rustContext.defaultPlanes,
     hasErrors: () => manager.hasErrors(),
     exportModel: (format) =>
+      manager.engineCommandManager.exportViewport?.() ??
       manager.rustContext.export(
         format,
         jsAppSettings(manager.systemDeps.settings)

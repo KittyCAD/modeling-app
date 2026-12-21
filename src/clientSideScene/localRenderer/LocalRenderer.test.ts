@@ -1,3 +1,4 @@
+import type { ViewportDetails } from '@src/lib/engineConnection/viewport'
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
@@ -211,6 +212,9 @@ function fixture(
     },
     systemDeps: { settings: {} },
     engineCommandManager: {
+      localVisibility: undefined as
+        | undefined
+        | ((changes: ReadonlyMap<string, boolean>) => Promise<boolean>),
       sendSceneCommand: vi.fn(),
       sendCommand: vi
         .fn()
@@ -881,6 +885,84 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('displays before native data and reveals cached solids without re-exporting', async () => {
+    const f = fixture()
+    const details = Promise.withResolvers<ViewportDetails>()
+    const hidden = Promise.withResolvers<Uint8Array<ArrayBuffer>>()
+    const file = { ...triangleGlb(false, 'shown'), details: details.promise }
+    f.manager.rustContext.export.mockResolvedValue([file])
+    f.manager.execState.engineSceneGeneration = 1
+    f.done()
+    await f.renderer.modelLoadSettled
+    expect(f.state.currentModel?.children).toHaveLength(1)
+    const local = getLocalSceneMeasurementState(f.manager)
+    expect(local.value).toBeUndefined()
+    details.resolve({
+      topology: {
+        hiddenBodyIds: ['hidden'],
+        selectionTopology: [
+          {
+            bodyId: 'shown',
+            faces: [],
+            edges: [['a', 0, 1, []]],
+            edgeLengthsMm: [23],
+          },
+          { bodyId: 'hidden', faces: [], edges: [] },
+        ],
+      },
+      hidden: hidden.promise,
+    })
+    await details.promise
+    const result = await local.value!.sendModelingCommand({
+      type: 'edge_get_length',
+      edge_id: 'a',
+    })
+    expect(getModelingData(result, 'edge_get_length', 'missing')).toEqual({
+      type: 'data',
+      data: { length: 23 },
+    })
+    expect(local.value?.status).toBe('pending')
+    const manager = f.manager.engineCommandManager
+    hidden.resolve(triangleGlb(false, 'hidden').contents)
+    await manager.localVisibility!(
+      new Map([
+        ['shown', true],
+        ['hidden', false],
+      ])
+    )
+    expect(f.state.currentModel?.children[0].visible).toBe(false)
+    expect(f.state.currentModel?.children[1].children[0].visible).toBe(true)
+    await manager.localVisibility!(
+      new Map([
+        ['shown', false],
+        ['hidden', true],
+      ])
+    )
+    expect(f.state.currentModel?.children[0].visible).toBe(true)
+    expect(f.state.currentModel?.children[1].children[0].visible).toBe(false)
+    expect(f.manager.rustContext.export).toHaveBeenCalledTimes(1)
+    f.renderer.dispose()
+    expect(manager.localVisibility).toBeUndefined()
+  })
+
+  it('drops topology when a new scene has replaced the visible file', async () => {
+    const f = fixture()
+    const details = Promise.withResolvers<ViewportDetails>()
+    const file = { ...triangleGlb(), details: details.promise }
+    f.manager.rustContext.export.mockResolvedValueOnce([file])
+    f.manager.execState.engineSceneGeneration = 1
+    f.done()
+    await f.renderer.modelLoadSettled
+    f.manager.execState.engineSceneGeneration = 2
+    f.done()
+    await f.renderer.modelLoadSettled
+    details.resolve({ topology: { selectionTopology: [] } })
+    await details.promise
+    expect(getLocalSceneMeasurementState(f.manager).value?.generation).toBe(2)
+    expect(f.manager.engineCommandManager.localVisibility).toBeUndefined()
+    f.renderer.dispose()
+  })
 
   it('omits hidden solids and split edges from the drawn and picked scene', async () => {
     const f = fixture()
@@ -2322,7 +2404,7 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(withHiddenBody = false): ModelingAppFile {
+function triangleGlb(withHiddenBody = false, bodyId?: string): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
@@ -2330,7 +2412,12 @@ function triangleGlb(withHiddenBody = false): ModelingAppFile {
     // engine, it omits every empty array except curves3D.
     extensionsUsed: ['KITTYCAD_boundary_representation'],
     extensions: {
-      KITTYCAD_boundary_representation: { curves3D: [] },
+      KITTYCAD_boundary_representation: {
+        curves3D: [],
+        solids: bodyId
+          ? [{ mesh: 0, shells: [], extras: { KITTYCAD: { uuid: bodyId } } }]
+          : undefined,
+      },
     },
     scene: 0,
     scenes: [{ nodes: withHiddenBody ? [0, 1] : [0] }],

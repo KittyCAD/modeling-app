@@ -32,7 +32,11 @@ export type EdgeSelectionTarget = {
 export const SELECTION_INDEX_ATTRIBUTE = 'selectionIndex'
 
 // A B-rep edge to draw, and the ID it is picked and highlighted by.
-export type DrawnEdge = { index: number; uuid?: string }
+export type DrawnEdge = {
+  index: number
+  uuid?: string
+  source?: KITTYCAD_GLTF_BREP
+}
 
 // Sketch segments and region boundaries are B-rep edges too, but they are not
 // edges of a body.
@@ -132,18 +136,14 @@ export class EdgeRenderer {
 
   // TODO defer building if edges are not visible
   public buildEdges(gltf: KITTYCAD_GLTF, edges: DrawnEdge[]) {
-    const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
-    if (!brep) {
-      // assignFaceUuids has already warned. Leave no edges from an earlier model.
-      this.clearSelectionTargets()
-      this.setSegments([])
-      return
-    }
+    const primary =
+      gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
     const positions: number[] = []
     const positionsByUuid = new Map<string, number[]>()
     const rangesByUuid = new Map<string, EdgeSelectionTarget['ranges']>()
     this.clearSelectionTargets()
-    for (const { index, uuid } of edges) {
+    for (const { index, uuid, source: brep = primary } of edges) {
+      if (!brep) continue
       const edge = brep.edges[index]
       const curve = edge && brep.curves3D[edge.curve[0]]
       if (curve) {

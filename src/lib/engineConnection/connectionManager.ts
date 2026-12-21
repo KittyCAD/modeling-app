@@ -1,3 +1,5 @@
+import { exportViewport } from '@src/lib/engineConnection/viewport'
+import type ModelingAppFile from '@src/lib/modelingAppFile'
 import {
   isExecutionInterruption,
   staleExecutionError,
@@ -155,6 +157,7 @@ export class ConnectionManager extends EventTarget {
   pendingCommands: {
     [commandId: string]: PendingMessage & {
       onResponse?: (bytes: Uint8Array) => Promise<void>
+      onViewportFile?: (file: ModelingAppFile) => boolean | Error
     }
   } = {}
 
@@ -1039,6 +1042,10 @@ export class ConnectionManager extends EventTarget {
     return snapshot.type === 'take_snapshot' ? snapshot.data.contents : null
   }
 
+  exportViewport() {
+    return exportViewport(this)
+  }
+
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
@@ -1195,6 +1202,7 @@ export class ConnectionManager extends EventTarget {
       range: PendingMessage['range']
       idToRangeMap: PendingMessage['idToRangeMap']
       onResponse?: (bytes: Uint8Array) => Promise<void>
+      onViewportFile?: (file: ModelingAppFile) => boolean | Error
     },
     isSceneCommand = false
   ): Promise<[WebSocketResponse]> {
@@ -1252,6 +1260,7 @@ export class ConnectionManager extends EventTarget {
       idToRangeMap: message.idToRangeMap,
       isSceneCommand,
       onResponse: message.onResponse,
+      onViewportFile: message.onViewportFile,
     }
 
     // Final exports can be slow; only optional snapshots use the command timeout.
@@ -1340,9 +1349,42 @@ export class ConnectionManager extends EventTarget {
       if (
         !pending &&
         isExportResponse(message) &&
-        message.resp.data.files.some(isPreviewFile)
+        message.resp.data.files.some(
+          (file) =>
+            isPreviewFile(file) ||
+            ['viewport.glb', 'topology.json', 'hidden.glb'].includes(file.name)
+        )
       )
         return
+      if (pending?.onViewportFile) {
+        try {
+          if (!isExportResponse(message)) {
+            pending.reject([message])
+          } else {
+            const file = message.resp.data.files[0]
+            const done =
+              file?.contents instanceof Uint8Array
+                ? pending.onViewportFile({
+                    name: file.name,
+                    contents: file.contents as Uint8Array<ArrayBuffer>,
+                  })
+                : new Error('Missing viewport bytes')
+            if (done === false) {
+              // A later execution may reuse this scene. Let its cache finish
+              // without blocking the execution or cancelling the display.
+              pending.isSceneCommand = true
+              return
+            }
+            if (done instanceof Error)
+              pending.reject(new DOMException(done.message, 'DataError'))
+            else pending.resolve([message])
+          }
+        } catch (error) {
+          pending.reject(new DOMException(String(error), 'DataError'))
+        }
+        delete this.pendingCommands[message.request_id]
+        return
+      }
       const isNativePreview = pending?.command.type === 'preview_export'
       if (
         message.success &&
@@ -2146,11 +2188,15 @@ export class ConnectionManager extends EventTarget {
    * Hides the engine objects whose flag is true, shows the ones whose flag is
    * false, and sends them as one request.
    */
+  localVisibility?: (hidden: ReadonlyMap<string, boolean>) => Promise<boolean>
+
   async setObjectsHidden(hiddenByObjectId: ReadonlyMap<string, boolean>) {
     if (hiddenByObjectId.size === 0) {
       return
     }
 
+    if (this.localVisibility && (await this.localVisibility(hiddenByObjectId)))
+      return
     const requests: ModelingCmdReq[] = [...hiddenByObjectId].map(
       ([objectId, hidden]) => ({
         cmd_id: uuidv4(),

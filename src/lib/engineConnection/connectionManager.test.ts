@@ -242,6 +242,84 @@ function pendingWasmCommand(manager: ConnectionManager, requestId: string) {
 }
 
 describe('ConnectionManager', () => {
+  function viewportRequest() {
+    const manager = createConnectionManager()
+    const send = vi.fn()
+    manager.connection = { send } as unknown as Connection
+    const rust = { sendResponse: vi.fn().mockResolvedValue(undefined) }
+    const receive = manager.createMessageHandler(rust)
+    const first = manager.exportViewport()
+    const { cmd_id, cmd } = send.mock.calls[0][0]
+    expect(cmd.stream_viewport).toBe(true)
+    const part = (name: string, body = '') =>
+      receive(
+        new MessageEvent('message', {
+          data: encode({
+            success: true,
+            request_id: cmd_id,
+            resp: {
+              type: 'export',
+              data: {
+                files: [{ name, contents: new TextEncoder().encode(body) }],
+              },
+            },
+          }).slice().buffer,
+        })
+      )
+    return { manager, first, part, rust, cmd_id }
+  }
+
+  it('delivers the display, native data and hidden cache independently under one ID', async () => {
+    const { manager, first, part, rust, cmd_id } = viewportRequest()
+    part('viewport.glb')
+    const [file] = await first
+    expect(file.name).toBe('viewport.glb')
+    manager.rejectAllModelingCommands()
+    part(
+      'topology.json',
+      JSON.stringify({ selectionTopology: [], hiddenBodyIds: ['a'] })
+    )
+    const data = await file.details!
+    expect(data.topology.hiddenBodyIds).toEqual(['a'])
+    expect(manager.pendingCommands[cmd_id]).toBeDefined()
+    part('hidden.glb', 'abc')
+    expect(await data.hidden).toHaveLength(3)
+    expect(manager.pendingCommands[cmd_id]).toBeUndefined()
+    expect(manager.responseMap[cmd_id]).toBeUndefined()
+    expect(rust.sendResponse).not.toHaveBeenCalled()
+  })
+
+  it('accepts the original single GLB and closes streams without hidden geometry', async () => {
+    for (const name of ['output.glb', 'viewport.glb']) {
+      const { manager, first, part, cmd_id } = viewportRequest()
+      part(name)
+      const [file] = await first
+      if (name === 'viewport.glb')
+        part('topology.json', '{"selectionTopology":[]}')
+      expect((await file.details)?.hidden).toBeUndefined()
+      expect(manager.pendingCommands[cmd_id]).toBeUndefined()
+    }
+  })
+
+  it('rejects malformed topology without clearing the visible result', async () => {
+    const { manager, first, part, cmd_id } = viewportRequest()
+    part('viewport.glb')
+    const [file] = await first
+    part('topology.json', '{}')
+    await expect(file.details).rejects.toMatchObject({ name: 'DataError' })
+    expect(manager.pendingCommands[cmd_id]).toBeUndefined()
+  })
+
+  it('rejects interrupted viewport data and drops late parts', async () => {
+    const { manager, first, part, rust } = viewportRequest()
+    part('viewport.glb')
+    const [file] = await first
+    manager.rejectAllPendingCommands()
+    await expect(file.details).rejects.toBeDefined()
+    part('topology.json', '{}')
+    expect(rust.sendResponse).not.toHaveBeenCalled()
+  })
+
   it.each([false, true])(
     'retains ordinary exports but releases ephemeral native snapshots (native=%s)',
     async (native) => {

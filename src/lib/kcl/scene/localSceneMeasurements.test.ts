@@ -117,7 +117,7 @@ it('measures loaded geometry and uses prefetched body metrics after disconnect',
   ).toBeInstanceOf(Error)
 })
 
-it('uses visible solids for whole-scene analysis and keeps hidden solids cached', async () => {
+it.each([true, false])('caches hidden bodies (split %s)', async (split) => {
   const key = {}
   const state = getLocalSceneMeasurementState(key)
   const visibleBody = brep.solids[0]
@@ -133,7 +133,7 @@ it('uses visible solids for whole-scene analysis and keeps hidden solids cached'
       gltfExtensions: {
         KITTYCAD_boundary_representation: {
           ...brep,
-          solids: [visibleBody, hiddenBody],
+          solids: split ? [visibleBody] : [visibleBody, hiddenBody],
         },
       },
     },

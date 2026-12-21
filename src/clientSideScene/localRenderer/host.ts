@@ -3,6 +3,7 @@ import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ViewportFile } from '@src/lib/engineConnection/viewport'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 
@@ -24,6 +25,7 @@ export interface LocalRendererHost {
   readonly selectionFilter: ReadonlySignal<EntityType[]>
   readonly commands: Pick<
     ConnectionManager,
+    | 'localVisibility'
     | 'sendSceneCommand'
     | 'setLocalSelectionCommandHandler'
     | 'pendingCommands'
@@ -42,7 +44,7 @@ export interface LocalRendererHost {
   hasErrors: () => boolean
   exportModel: (
     format: Parameters<RustContext['export']>[0]
-  ) => ReturnType<RustContext['export']>
+  ) => Promise<ViewportFile[] | undefined>
   /** Return true once per scene to frame its first loaded model; renderer remounts share this decision. Omit for the legacy mount-owned camera. */
   claimInitialCameraFrame?: () => boolean
   /** Automatic fitting can move the camera after KCL has published its views. */

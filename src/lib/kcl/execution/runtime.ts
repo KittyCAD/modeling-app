@@ -54,7 +54,8 @@ type NativeEngine = Pick<
   | 'executionIsStale'
   | 'rejectAllModelingCommands'
   | 'waitForAllModelingCommands'
->
+> &
+  Partial<Pick<ConnectionManager, 'exportViewport'>>
 
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
@@ -484,7 +485,15 @@ export async function createKclRuntime(
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]
     ): ReturnType<LocalRendererHost['exportModel']> =>
-      enqueue(async () => native.export(JSON.stringify(format), settings())),
+      enqueue(async () => {
+        if (
+          format.type === 'gltf' &&
+          format.studio_viewport &&
+          engine.exportViewport
+        )
+          return engine.exportViewport()
+        return native.export(JSON.stringify(format), settings())
+      }),
     dispose() {
       if (disposing) return disposing
       disposing = (async () => {

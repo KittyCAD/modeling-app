@@ -284,20 +284,22 @@ export function publishLocalSceneMeasurements(
   send: SendCommand,
   isCurrent: () => boolean,
   hiddenOverrides?: ReadonlyMap<string, boolean>,
-  liveFallback = false
+  liveFallback = false,
+  hiddenGeometry?: Promise<unknown>
 ) {
   const state = getLocalSceneMeasurementState(key)
   const solids =
     gltf?.userData.gltfExtensions?.KITTYCAD_boundary_representation?.solids
+  const initiallyHidden = new Set(gltf?.userData.KITTYCAD?.hiddenBodyIds)
   const bodyIds = [
-    ...new Set(
-      solids?.flatMap((solid) => {
+    ...new Set([
+      ...(solids ?? []).flatMap((solid) => {
         const id = solid.extras?.KITTYCAD?.uuid
         return id ? [id] : []
-      })
-    ),
+      }),
+      ...initiallyHidden,
+    ]),
   ]
-  const initiallyHidden = new Set(gltf?.userData.KITTYCAD?.hiddenBodyIds)
   const visibleIds = (hidden?: ReadonlyMap<string, boolean>) =>
     bodyIds.filter((id) => !(hidden?.get(id) ?? initiallyHidden.has(id)))
   let visibleBodyIds = visibleIds(hiddenOverrides)
@@ -476,6 +478,11 @@ export function publishLocalSceneMeasurements(
   }
 
   const ready = Promise.resolve().then(async () => {
+    try {
+      if (hiddenGeometry) await hiddenGeometry
+    } catch {
+      failure = new Error('Hidden geometry is unavailable.')
+    }
     // Yield until after the browser has had a chance to draw the model.
     if (bodyIds.length && typeof requestAnimationFrame === 'function') {
       await new Promise<void>((resolve) => {
