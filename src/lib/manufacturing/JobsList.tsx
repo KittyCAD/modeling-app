@@ -8,7 +8,7 @@ import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import styles from '@src/lib/designAreas/DesignAreas.module.css'
+import { listStyles as styles } from '@src/lib/designAreas/listStyles'
 
 const jobDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
