@@ -116,42 +116,24 @@ it('moves a contributed item between groups once and keeps hidden items hidden w
   ])
 })
 
-it('places Activity after Environment on new and previously saved default bars', () => {
+it('defaults Activity to the start and remembers when a user moves it to the end', () => {
   const workspace = { ...definition, statusBar }
   const storage = memory()
-  const verify = () => {
-    const current = createArrangement(workspace, undefined, storage)
-    const bar = populate(
-      current.statusBar.value,
-      ['version', 'environment'],
-      ['modeling:screenshot', 'help']
-    )
-    expect(bar.start).toEqual([
-      { kind: 'item', itemId: 'version' },
-      { kind: 'item', itemId: 'environment' },
-      {
-        kind: 'launcher',
-        areaType: 'activity',
-        companionId: 'activity.unread',
-      },
-    ])
-    expect(bar.end).toEqual([
-      { kind: 'item', itemId: 'modeling:screenshot' },
-      { kind: 'item', itemId: 'help' },
-    ])
-  }
-  verify()
-  storage.setItem(
-    'zds.workspace.test',
-    JSON.stringify({
-      version: 4,
-      workspace: 'test',
-      defaultVersion: 1,
-      root: second,
-      statusBar: { start: [], end: statusBar.start, hidden: [] },
-    })
+  const open = () => createArrangement(workspace, undefined, storage)
+  const current = open()
+  const bar = populate(
+    current.statusBar.value,
+    ['version', 'environment'],
+    ['help']
   )
-  verify()
+  expect(bar.start).toEqual([
+    { kind: 'item', itemId: 'version' },
+    { kind: 'item', itemId: 'environment' },
+    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
+  ])
+  const moved = { start: [], end: statusBar.start, hidden: [] }
+  current.setStatus(moved)
+  expect(open().statusBar.value).toEqual(moved)
 })
 
 it('keeps an explicitly revealed placement open when it would automatically collapse', () => {
