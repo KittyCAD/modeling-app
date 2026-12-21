@@ -58,6 +58,13 @@ export function modelingSelectionActions(
   }
 
   const plane = getSelectedSketchTarget(selection)
+  const implicitFace =
+    plane &&
+    scene.machineInput?.manager.implicitFieldEnabled() &&
+    selection.graphSelections.some(
+      ({ entityRef }) =>
+        entityRef?.type === 'face' && entityRef.face_id === plane
+    )
   const enterSketch = () =>
     owner.commandDefinitions.value.find(
       (command) =>
@@ -67,6 +74,10 @@ export function modelingSelectionActions(
     !context.editor.readOnly.value &&
     !scene.selection.dialogOpen.value &&
     !scene.selection.internalPicking.value &&
+    // A visible implicit face can have an identity without an editable frame.
+    (!implicitFace ||
+      scene.sceneInfra?.localRenderer?.getImplicitSketchSupport(plane) !==
+        undefined) &&
     owner.modelingSnapshot.value.matches('idle')
   const command = enterSketch()
   if (plane && command && !command.disabled && canStartSketch()) {

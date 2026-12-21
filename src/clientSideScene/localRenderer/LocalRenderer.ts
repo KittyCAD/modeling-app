@@ -860,7 +860,7 @@ export class LocalRenderer {
     return filter.includes('face') || bodyType !== undefined
   }
 
-  private getLocalEntityReference(entityId: string) {
+  private getLocalEntityReference(entityId: string, target?: Mesh | null) {
     if (this.gpu?.planeRenderer.planes.has(entityId)) {
       return { type: 'plane' as const, plane_id: entityId }
     }
@@ -868,6 +868,23 @@ export class LocalRenderer {
       return { type: 'region' as const, region_id: entityId }
     const artifact = this.host.artifacts().get(entityId)
     if (!artifact) {
+      // Pattern faces may be recorded only on the pattern. Require both
+      // identities from the current picker's GLB before exposing a face.
+      const owner = target?.userData.selectionBodyUuid
+      if (
+        this.implicitSelectionToken &&
+        target?.userData.faceUuid === entityId &&
+        typeof owner === 'string'
+      ) {
+        const patterns = [...this.host.artifacts().values()].filter(
+          (candidate) =>
+            candidate.type === 'pattern' &&
+            candidate.copyIds.includes(owner) &&
+            candidate.copyFaceIds.includes(entityId)
+        )
+        if (patterns.length === 1)
+          return { type: 'face' as const, face_id: entityId }
+      }
       return undefined
     }
     return artifactToEntityRef(
@@ -1119,7 +1136,7 @@ export class LocalRenderer {
             ? { type: 'annotation', annotation_id: annotationId }
             : entityId
               ? this.isImplicit
-                ? this.getLocalEntityReference(entityId)
+                ? this.getLocalEntityReference(entityId, target)
                 : ((await this.getEngineEntityReference(entityId)) ??
                   this.getLocalEntityReference(entityId))
               : undefined)

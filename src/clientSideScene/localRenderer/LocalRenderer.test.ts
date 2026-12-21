@@ -10,7 +10,7 @@ import {
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
-import type { EntityType } from '@kittycad/lib'
+import type { EntityReference, EntityType } from '@kittycad/lib'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { KclManager } from '@src/lang/KclManager'
@@ -97,6 +97,10 @@ import type { Artifact } from '@src/lang/wasm'
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
   implicitBodyReferenceId(id: string): string
+  getLocalEntityReference(
+    id: string,
+    target?: Mesh | null
+  ): EntityReference | undefined
   capturePreviewFrame(): HTMLCanvasElement | undefined
   initialize(): Promise<void>
   scheduleRender(): void
@@ -514,6 +518,61 @@ describe('local GLB loading', () => {
         )
       }
       expect(f.state.implicitBodyReferenceId('turn')).toBe('turn')
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('resolves an implicit pattern face only with one current matching copy owner', () => {
+    const field = signal<ImplicitFieldView | null>(null)
+    const f = fixture(undefined, () => false, undefined, signal(false), field)
+    const pattern: Extract<Artifact, { type: 'pattern' }> = {
+      type: 'pattern',
+      id: 'pattern',
+      subType: 'linear',
+      sourceId: 'seed',
+      copyIds: ['copy'],
+      copyFaceIds: ['copy-cap'],
+      copyEdgeIds: [],
+      codeRef: {
+        range: [0, 0, 0],
+        pathToNode: [],
+        nodePath: { steps: [] },
+      },
+    }
+    const target = new Mesh()
+    target.userData.faceUuid = 'copy-cap'
+    target.userData.selectionBodyUuid = 'copy'
+    const resolve = () => f.state.getLocalEntityReference('copy-cap', target)
+    try {
+      const graph = f.manager.artifactGraph
+      graph.set(pattern.id, pattern)
+      graph.set('other-pattern', {
+        ...pattern,
+        id: 'other-pattern',
+        copyIds: ['other-copy'],
+      })
+      // A pick carries the engine's face ID, even when the graph has only
+      // pattern membership and no separate artifact for the copied face.
+      expect(graph.has('copy-cap')).toBe(false)
+      field.value = { kind: 'ready', token: 'current', field: null }
+      f.state.selectionGlbToken = 'current'
+      expect(resolve()).toEqual({ type: 'face', face_id: 'copy-cap' })
+
+      target.userData.faceUuid = 'different-face'
+      expect(resolve()).toBeUndefined()
+      target.userData.faceUuid = 'copy-cap'
+      target.userData.selectionBodyUuid = 'seed'
+      expect(resolve()).toBeUndefined()
+      target.userData.selectionBodyUuid = 'copy'
+
+      graph.set('other-pattern', { ...pattern, id: 'other-pattern' })
+      expect(resolve()).toBeUndefined()
+      graph.delete('other-pattern')
+
+      field.value = { kind: 'ready', token: 'new', field: null }
+      expect(f.renderer.implicitSelectionToken).toBeNull()
+      expect(resolve()).toBeUndefined()
     } finally {
       f.renderer.dispose()
     }
