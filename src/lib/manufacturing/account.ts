@@ -1,8 +1,11 @@
 import type { App } from '@src/lib/app'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { createSubmission, type Submission } from './submission'
+import {
+  createSubmission,
+  type Submission,
+} from '@src/lib/manufacturing/submission'
 import { type FactoryCustomerJobSummary, factory } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
 import {
   loadCatalog,
@@ -13,9 +16,12 @@ import {
 } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
 
-import type { FactoryDraft } from './draft'
+import { type FactoryDraft, draftActions } from '@src/lib/manufacturing/draft'
 
-export { type FactoryDraft, hasSubmissionChanges } from './draft'
+export {
+  type FactoryDraft,
+  hasSubmissionChanges,
+} from '@src/lib/manufacturing/draft'
 
 export interface RecentJob {
   id: string
@@ -138,7 +144,11 @@ export function createFactoryAccount(
     orgId,
     clientFor,
     lifetime: lifetime.signal,
-    draft,
+    draft: draft as ReadonlySignal<FactoryDraft>,
+    ...draftActions(
+      draft,
+      () => !lifetime.signal.aborted && !pending.peek() && !uncertain.peek()
+    ),
     canReplace(submission: FactoryDraft) {
       return (
         !lifetime.signal.aborted &&

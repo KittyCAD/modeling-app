@@ -36,7 +36,7 @@ import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { Manufacturing } from '@src/lib/manufacturing/JobsList'
 import { routerService } from '@src/registry/contracts/router'
 import styles from './Factory.module.css'
-import type { DraftPart } from './draft'
+import type { DraftPart } from '@src/lib/manufacturing/draft'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
@@ -290,7 +290,7 @@ function JobDetail({
         })),
       }
     })
-    account.draft.value = { parts, jobId: id, jobVersionId: version.id }
+    account.startRevision(draft, id, version.id, parts)
     back()
   }
   return (

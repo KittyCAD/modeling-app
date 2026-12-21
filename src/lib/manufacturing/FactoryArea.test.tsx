@@ -21,7 +21,7 @@ import {
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { Client, type ProjectAccessResponse } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { signal, type Signal } from '@preact/signals-core'
 import {
   act,
   cleanup,
@@ -43,6 +43,7 @@ import {
 import {
   createFactoryAccount,
   type FactoryDraft,
+  type FactoryAccount,
 } from '@src/lib/manufacturing/account'
 import { savedPart } from '@src/lib/manufacturing/project'
 import {
@@ -93,7 +94,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { type DraftPart, emptySpecs } from './draft'
+import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 
 const { checkBodies } = vi.hoisted(() => ({
   checkBodies: vi.fn<typeof checkJobBodies>(async () => new Map()),
@@ -419,7 +420,7 @@ it('summarizes local models in Review without showing snapshot details or checki
       { path: 'arm-shape.kcl', data: new Blob(['saved helper']) },
     ],
   }
-  account.draft.value = { parts: [specified(part)] }
+  seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
   await advanceToShipping()
   fillFactoryShipping()
@@ -468,6 +469,12 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
       target: { value: entry },
     }
   )
+}
+
+// These fixtures include malformed and stale snapshots the editor cannot produce.
+function seedDraft(account: FactoryAccount, fixture: FactoryDraft) {
+  const state = account.draft as Signal<FactoryDraft>
+  state.value = fixture
 }
 
 function specified(part: Part, notes = ''): DraftPart {
@@ -733,9 +740,9 @@ async function linkedAreas(files: string[], added: string[] = []) {
   })
   const account = await projectQuote(projects)
   if (added.length)
-    account.draft.value = {
+    seedDraft(account, {
       parts: added.map((entry) => specified(cloudPart(entry))),
-    }
+    })
   const area = openAssembly(projects, { files })
   const panes = (leftFile: string | null = 'pin.kcl') => (
     <>
@@ -753,7 +760,7 @@ async function linkedAreas(files: string[], added: string[] = []) {
 it('keeps unavailable revision choices visible until both are explicitly replaced', async () => {
   const account = await projectQuote()
   const first = specified(cloudPart('plate.kcl'))
-  account.draft.value = {
+  seedDraft(account, {
     jobId,
     parts: [
       {
@@ -766,7 +773,7 @@ it('keeps unavailable revision choices visible until both are explicitly replace
       },
       specified(cloudPart('pin.kcl')),
     ],
-  }
+  })
   render(<GlobalFactoryArea />)
   const [material] = await screen.findAllByLabelText('Material')
   const [finish] = screen.getAllByLabelText('Finish')
@@ -1008,7 +1015,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
     finishes: ['Anodized'],
     addresses: [],
   })
-  account.draft.value = draft
+  seedDraft(account, draft)
   const root = '/Fixture'
   const opening = projects.openProject({
     contents: {
@@ -1142,7 +1149,7 @@ it('ignores a stale discard after the shared submission changes', async () => {
   await screen.findByRole('dialog')
   const changed = { parts: [specified(part)] }
   act(() => {
-    account.draft.value = changed
+    seedDraft(account, changed)
   })
   clickButton('Discard and continue')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -1165,7 +1172,7 @@ it('does not discard a pending or unconfirmed submission on a new job request', 
   }
   const uncertainCopy = { ...draft, copyUncertain: true }
   act(() => {
-    account.draft.value = uncertainCopy
+    seedDraft(account, uncertainCopy)
   })
   clickButton('Submit a New Job')
   expect(account.draft.peek()).toBe(uncertainCopy)
@@ -1178,9 +1185,9 @@ it('keeps a pending part tied to its source project when filenames match', async
     writeFile: vi.fn(),
   })
   const account = await projectQuote(projects)
-  account.draft.value = {
+  seedDraft(account, {
     candidate: specified(cloudPart('pin.kcl'), 'Deburr edges'),
-  }
+  })
   const other = () =>
     openAssembly(projects, {
       root: '/Other',
@@ -1303,9 +1310,9 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   onTestFinished(visibility.attach(arrangement))
   const navigate = vi.fn()
   registry.required(routerService).setNavigate(navigate)
-  account.draft.value = {
+  seedDraft(account, {
     parts: [specified(cloudPart('pin.kcl'))],
-  }
+  })
   const entry = 'bracket.kcl'
   const files = ['pin.kcl', entry]
   let revision = 'multi-solid-save'
@@ -1573,9 +1580,9 @@ it('keeps the committed parts when browsing a different project', async () => {
     writeFile: vi.fn(),
   })
   const account = await projectQuote(projects)
-  account.draft.value = {
+  seedDraft(account, {
     parts: [specified(cloudPart('pin.kcl'))],
-  }
+  })
   const other = openAssembly(projects, {
     root: '/Other',
     id: '2b26ef44-a293-4de9-97eb-f464fac01100',
@@ -1639,7 +1646,7 @@ it.each(['raw KCL', 'project STEP', 'reviewed upload'])(
             expedited: false,
           }
         : undefined
-    account.draft.value = { parts: order ? [valid] : [stale], order }
+    seedDraft(account, { parts: order ? [valid] : [stale], order })
     render(<GlobalFactoryArea />)
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent(/KCL/)
@@ -1669,7 +1676,7 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   const { request } = mockCloudQuote(() => assemblyResponse(files))
   const arm = cloudPart('arm.kcl')
   arm.drawings = [{ path: 'detail:rev2.pdf', version: 'save' }]
-  account.draft.value = { parts: [specified(arm)] }
+  seedDraft(account, { parts: [specified(arm)] })
   const back = render(area('arm.kcl'))
   await screen.findByRole('button', { name: 'Edit arm.kcl' })
   await advanceToShipping()
@@ -1728,7 +1735,7 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const account = await projectQuote()
   const part = cloudPart('arm.kcl')
   part.drawings = [{ path: 'detail:rev2.pdf', version: 'older', pending: true }]
-  account.draft.value = { parts: [specified(part)] }
+  seedDraft(account, { parts: [specified(part)] })
   render(<GlobalFactoryArea />)
   const next = await screen.findByRole('button', { name: 'Next: Shipping' })
   fireEvent.click(next)
@@ -1986,11 +1993,11 @@ async function prepareProjectSubmission({
     })
     tabs.visitHome('/home?workspace=manufacture', 'home')
   }
-  account.draft.value = {
+  seedDraft(account, {
     opening: browseElsewhere ? opening : undefined,
     parts: parts.map((part) => specified(part)),
     projectRoot: root,
-  }
+  })
   render(
     <MemoryRouter>
       <GlobalFactoryArea />
@@ -2720,7 +2727,7 @@ function manufacturingList() {
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
   const account = await projectQuote()
   const unfinished = { parts: [cloudPart('another.kcl')] }
-  account.draft.value = unfinished
+  seedDraft(account, unfinished)
   const router = registry.required(routerService)
   router.setLocation({
     ...router.location.peek(),
@@ -3115,7 +3122,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   listCloudProjects.mockResolvedValue([project])
   await cloud.listProjects()
   const draft = { delivery: { recipient: 'Person' } }
-  account.draft.value = draft
+  seedDraft(account, draft)
   await registry.configure([
     provide(factoryService, signal({ account, generation: 1 })),
     provide(routerService, createRouterRegistryService()),
@@ -3242,7 +3249,7 @@ it('keeps a quote after editing a profile and releases it for a different user',
   const initial = state.peek()
   if (!('account' in initial)) throw new Error('Missing signed-in session')
   const draft = { parts: [cloudPart('main.kcl')] }
-  initial.account.draft.value = draft
+  seedDraft(initial.account, draft)
   user.value = { id: 'a', name: 'Edited' }
   expect(state.peek()).toBe(initial)
   expect(initial.account.draft.peek()).toBe(draft)
@@ -3278,7 +3285,7 @@ it('keeps the draft through credential and membership refresh but drops it on an
   const initial = state.peek()
   if (!('account' in initial)) throw new Error('Missing signed-in session')
   const draft = { parts: [cloudPart('main.kcl')] }
-  initial.account.draft.value = draft
+  seedDraft(initial.account, draft)
   token.value = 'second'
   loading.value = true
   current.value = undefined

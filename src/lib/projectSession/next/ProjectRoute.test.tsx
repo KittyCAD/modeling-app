@@ -2367,22 +2367,29 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     await screen.findByRole('region', { name: 'Project Files' })
-    const draft = {
-      opening: projects.currentSession.peek(),
-      projectRoot: bracket.contents.path,
-      parts: [
+    act(() => {
+      account.chooseCandidate(
+        account.draft.peek(),
         {
           project: { root: bracket.contents.path, pdfs: [] },
-          specs: { quantity: '1', material: '', finish: '', notes: '' },
           source: 'Bracket',
           entry: 'main.kcl',
           files: [{ path: 'main.kcl', data: new Blob(['// main']) }],
         },
-      ],
-    }
-    act(() => {
-      account.draft.value = draft
+        projects.currentSession.peek()
+      )
+      const draft = account.draft.peek()
+      if (!draft.candidate) throw new Error('Missing quote part')
+      account.savePart(draft, {
+        ...draft.candidate,
+        specs: {
+          ...draft.candidate.specs,
+          material: 'Aluminum',
+          finish: 'Anodized',
+        },
+      })
     })
+    const draft = account.draft.peek()
     const tabId = tabs.activeId.peek()
     if (!tabId) throw new Error('Missing project tab')
     const opening = projects.currentSession.peek()
@@ -2424,7 +2431,7 @@ describe('project screen', () => {
     expect(projects.currentSession.peek()).not.toBe(opening)
     expect(opening?.signal.aborted).toBe(false)
     act(() => {
-      account.draft.value = {}
+      account.discard(draft)
     })
     expect(opening?.signal.aborted).toBe(true)
   })

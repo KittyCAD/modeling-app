@@ -3,11 +3,7 @@ import {
   DiscardActions,
 } from '@src/lib/manufacturing/DiscardActions'
 import { ActionButton } from '@src/components/ActionButton'
-import {
-  sameProject,
-  selectionError,
-  stepExtension,
-} from '@src/lib/manufacturing/part'
+import { selectionError, stepExtension } from '@src/lib/manufacturing/part'
 import {
   Portal,
   StepUploadHelp,
@@ -31,7 +27,7 @@ import type {
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { PartPicker, type Binding } from '@src/lib/manufacturing/PartPicker'
 import styles from './Factory.module.css'
-import { emptySpecs } from './draft'
+import { selectModel } from '@src/lib/manufacturing/draft'
 
 function Request({
   account,
@@ -75,7 +71,8 @@ function Request({
     if (account?.pending.peek() || draft.peek() !== state) return
     setCanceling(undefined)
     setProblem('')
-    draft.value = {}
+    if (account) account.discard(state)
+    else local.value = {}
   }
   const body = useRef<HTMLDivElement>(null)
   const inDetails = state.jobId ? !choosing : state.shipping
@@ -101,11 +98,7 @@ function Request({
               type="button"
               variant="secondary"
               onClick={() => {
-                draft.value = {
-                  ...state,
-                  copyUncertain: false,
-                  order: undefined,
-                }
+                account?.confirmCopyMissing(state)
               }}
             >
               I checked and no copy appeared
@@ -303,57 +296,27 @@ function Request({
                         binding.opening.project.value.storage?.projectId
                   )}
                   select={(selected, projectRoot) => {
-                    if (
-                      draft.peek() !== state ||
-                      account?.pending.peek() ||
-                      account?.lifetime.aborted
-                    )
-                      return
-                    if (
-                      state.jobId &&
-                      (!selected.project?.id ||
-                        selected.project.id !== part?.project?.id)
-                    ) {
-                      setProblem(
-                        'Choose a saved KCL model from the submitted project.'
+                    if (draft.peek() !== state) return
+                    if (account) {
+                      const issue = account.selectModel(
+                        state,
+                        selected,
+                        binding?.opening,
+                        projectRoot
                       )
-                      return
-                    }
-                    const next = parts.slice()
-                    const index = picking ?? 0
-                    const before = next[index]
-                    const changed =
-                      before &&
-                      (before.entry !== selected.entry ||
-                        before.project.version !== selected.project.version)
-                    if (
-                      before?.drawings?.length &&
-                      sameProject(before.project, selected.project)
-                    ) {
-                      selected.drawings = before.drawings.map((d) => ({
-                        ...d,
-                        pending: changed || d.pending,
-                      }))
-                    }
-                    next.splice(index, 1, {
-                      ...selected,
-                      specs: before?.specs ?? emptySpecs,
-                    })
-                    const issue = selectionError(
-                      next,
-                      state.jobId ? 'revision' : 'submission'
-                    )
-                    if (issue) {
-                      setProblem(issue)
-                      return
-                    }
-                    setProblem('')
-                    draft.value = {
-                      ...state,
-                      opening: binding?.opening,
-                      parts: next,
-                      projectRoot: projectRoot ?? state.projectRoot,
-                      picking: undefined,
+                      setProblem(issue?.message ?? '')
+                    } else {
+                      const next = selectModel(
+                        state,
+                        selected,
+                        binding?.opening,
+                        projectRoot
+                      )
+                      if (next instanceof Error) setProblem(next.message)
+                      else {
+                        setProblem('')
+                        local.value = next
+                      }
                     }
                   }}
                 />
@@ -367,7 +330,7 @@ function Request({
                     onClick={() => {
                       setProblem('')
                       if (draft.peek() === state && !account?.pending.peek())
-                        draft.value = { ...state, picking: undefined }
+                        account?.pickModel(state)
                     }}
                   >
                     Cancel
@@ -382,7 +345,7 @@ function Request({
                 change={(index) => {
                   if (draft.peek() !== state || account.pending.peek()) return
                   setProblem('')
-                  draft.value = { ...state, picking: index }
+                  account.pickModel(state, index)
                 }}
                 order={order}
               />

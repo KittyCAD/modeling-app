@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react'
 import type { FactoryOptions } from '@src/lib/manufacturing/api'
-import type { PartFields } from './draft'
+import type { PartFields } from '@src/lib/manufacturing/draft'
 
 export function Specifications({
   catalog,

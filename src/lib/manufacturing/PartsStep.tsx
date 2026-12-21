@@ -31,7 +31,7 @@ import {
   type PartFields,
   type PartSpecs,
   specKeys,
-} from './draft'
+} from '@src/lib/manufacturing/draft'
 
 const otherProject = "Parts from other projects aren't supported at this time."
 const changedDraft = 'The quote changed in another pane. Try again.'
@@ -123,12 +123,7 @@ export function PartsStep({
           setProblem(issue)
           return
         }
-        account.draft.value = {
-          ...draft,
-          opening: binding?.opening,
-          candidate: { ...part, specs: emptySpecs },
-          projectRoot,
-        }
+        account.chooseCandidate(draft, part, binding?.opening)
         setRequest(undefined)
       },
     })
@@ -212,13 +207,7 @@ export function PartsStep({
 
   function clearSelection(focus: 'picker' | 'next' = 'picker') {
     if (!canEdit()) return
-    if (candidate)
-      account.draft.value = {
-        ...draft,
-        opening: parts.length ? draft.opening : undefined,
-        candidate: undefined,
-        projectRoot: parts[0]?.project.root,
-      }
+    if (candidate) account.clearCandidate(draft)
     setRequest(undefined)
     setProblem('')
     if (focus === 'next' && parts.length) nextButton.current?.focus()
@@ -262,25 +251,14 @@ export function PartsStep({
       return
     }
     focusEdit.current = true
-    account.draft.value = {
-      ...draft,
-      editing: { part, specs: partSpecs(part) },
-    }
+    account.editPart(draft, { part, specs: partSpecs(part) })
     setProblem('')
     setFeedback('')
   }
 
   function removePart(part: DraftPart) {
     if (!canEdit() || !parts.includes(part)) return
-    const remaining = parts.filter((item) => item !== part)
-    account.draft.value = {
-      ...draft,
-      parts: remaining,
-      order: undefined,
-      opening: remaining.length || candidate ? draft.opening : undefined,
-      projectRoot: remaining[0]?.project?.root ?? candidate?.project.root,
-      editing: edit?.part === part ? undefined : edit,
-    }
+    account.removePart(draft, part)
     setRequest(undefined)
     setProblem('')
     setFeedback(`Removed ${part.entry}.`)
@@ -288,18 +266,7 @@ export function PartsStep({
 
   function changeSpecs(next: PartSpecs) {
     if (!canEdit() || !part) return
-    if (edit) {
-      account.draft.value = { ...draft, editing: { ...edit, specs: next } }
-    } else {
-      account.draft.value = {
-        ...draft,
-        candidate: {
-          ...part,
-          specs: next.fields,
-          drawings: next.pdfs.map((path) => ({ path })),
-        },
-      }
-    }
+    account.changeSpecs(draft, next)
     setProblem('')
   }
 
@@ -365,16 +332,7 @@ export function PartsStep({
       setProblem(line.message)
       return
     }
-    account.draft.value = {
-      ...draft,
-      parts: edit
-        ? parts.map((item) => (item === edit.part ? picked : item))
-        : [...parts, picked],
-      candidate: edit ? candidate : undefined,
-      editing: undefined,
-      projectRoot: picked.project.root,
-      order: undefined,
-    }
+    account.savePart(draft, picked)
     setRequest(undefined)
     setProblem('')
     setFeedback(
@@ -390,7 +348,7 @@ export function PartsStep({
       return
     }
     if (selection) {
-      if (edit) account.draft.value = { ...draft, editing: undefined }
+      if (edit) account.editPart(draft)
       setProblem('Add this part or clear the selection to continue.')
       return
     }
@@ -657,7 +615,7 @@ export function PartsStep({
                     variant="ghost"
                     onClick={() => {
                       if (!canEdit()) return
-                      account.draft.value = { ...draft, editing: undefined }
+                      account.editPart(draft)
                       setProblem('')
                       heading.current?.focus()
                     }}

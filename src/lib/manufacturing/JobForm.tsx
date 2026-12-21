@@ -17,7 +17,7 @@ import { Specifications } from '@src/lib/manufacturing/Specifications'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { CloudReview, Submission } from './submission'
+import type { CloudReview, Submission } from '@src/lib/manufacturing/submission'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
@@ -30,7 +30,7 @@ import {
   type DraftPart,
   defaultRevision,
   type PartFields,
-} from './draft'
+} from '@src/lib/manufacturing/draft'
 import styles from './Factory.module.css'
 
 function addressLabel({ contact, postal }: Delivery) {
@@ -51,7 +51,8 @@ function addressLabel({ contact, postal }: Delivery) {
 
 // The same draft can be visible in more than one Area.
 function deliveryFields(account: FactoryAccount) {
-  const values = account.draft.value.delivery
+  const draft = account.draft.value
+  const values = draft.delivery
   function input(name: DeliveryField, fallback = '') {
     return {
       name,
@@ -68,12 +69,7 @@ function deliveryFields(account: FactoryAccount) {
               ? 'on'
               : ''
             : field.value
-        if (account.pending.peek()) return
-        const draft = account.draft.peek()
-        account.draft.value = {
-          ...draft,
-          delivery: { ...draft.delivery, [name]: value },
-        }
+        account.setDelivery(draft, name, value)
       },
     }
   }
@@ -193,7 +189,7 @@ export function JobForm({
   binding,
   order,
 }: {
-  parts: DraftPart[]
+  parts: readonly DraftPart[]
   account: FactoryAccount
   change: (index: number) => void
   binding?: Binding
@@ -212,20 +208,8 @@ export function JobForm({
   const addingParts = !draft.jobId && !draft.shipping && !order
 
   function showStep(shipping: boolean) {
-    if (
-      account.lifetime.aborted ||
-      account.draft.peek() !== draft ||
-      account.pending.peek()
-    )
-      return
-    if (shipping && (!parts.length || draft.candidate)) return
     setError('')
-    account.draft.value = {
-      ...draft,
-      editing: undefined,
-      order: undefined,
-      shipping,
-    }
+    account.showDetails(draft, shipping)
   }
   const drawingPending = parts.some((part) =>
     part.drawings?.some((file) => file.pending)
@@ -245,11 +229,6 @@ export function JobForm({
     } catch {
       setError('The project is saved. Find it in your Zoo Cloud library.')
     }
-  }
-
-  function updateParts(next: DraftPart[]) {
-    if (account.draft.peek() !== draft || account.pending.peek()) return
-    account.draft.value = { ...draft, parts: next }
   }
 
   useEffect(() => {
@@ -350,13 +329,9 @@ export function JobForm({
                     >
                   ) => {
                     const value = event.currentTarget.value
-                    updateParts(
-                      parts.map((item) =>
-                        item === part
-                          ? { ...item, specs: { ...part.specs, [name]: value } }
-                          : item
-                      )
-                    )
+                    account.revisePart(draft, part, {
+                      specs: { ...part.specs, [name]: value },
+                    })
                   },
                 })
                 return (
@@ -388,9 +363,7 @@ export function JobForm({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() =>
-                            updateParts(parts.filter((item) => item !== part))
-                          }
+                          onClick={() => account.removePart(draft, part)}
                         >
                           Remove part
                         </ActionButton>
@@ -416,11 +389,7 @@ export function JobForm({
                       part={part}
                       revision={!!draft.jobId}
                       update={(drawings) =>
-                        updateParts(
-                          parts.map((item) =>
-                            item === part ? { ...item, drawings } : item
-                          )
-                        )
+                        account.revisePart(draft, part, { drawings })
                       }
                     />
                   </section>

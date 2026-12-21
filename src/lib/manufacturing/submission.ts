@@ -1,9 +1,13 @@
 import type { App } from '@src/lib/app'
 import type { Signal } from '@preact/signals-core'
-import type { FactoryAccount } from './account'
-import type { Catalog, Order } from './api'
-import { type FactoryDraft, reviewOrder, reviewedDraft } from './draft'
-import { needsCloudLibrary } from './part'
+import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import type { Catalog, Order } from '@src/lib/manufacturing/api'
+import {
+  type FactoryDraft,
+  reviewOrder,
+  reviewedDraft,
+} from '@src/lib/manufacturing/draft'
+import { needsCloudLibrary } from '@src/lib/manufacturing/part'
 import { isErr } from '@src/lib/trap'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'

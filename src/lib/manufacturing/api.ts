@@ -11,7 +11,7 @@ import {
   type ModelFile,
   type Part,
 } from '@src/lib/manufacturing/part'
-import type { DraftPart } from './draft'
+import type { DraftPart } from '@src/lib/manufacturing/draft'
 
 export type Delivery = {
   contact: AddressContact
