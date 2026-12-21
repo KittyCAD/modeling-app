@@ -1,4 +1,8 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
+import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
+  expectActiveFile,
   projectHistoryButtons,
   readEditorCode,
   holdFileRead,
@@ -9,10 +13,7 @@ import {
   pauseAppClock,
   openLayoutPanes,
 } from '@e2e/playwright/lib/appTestUtils'
-import {
-  DefaultLayoutPaneID,
-  defaultLayoutConfig,
-} from '@src/lib/layout/configs/default'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { setZookeeperConversationInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -20,7 +21,10 @@ import {
   setup,
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
-import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import {
+  mockCloudStorage,
+  mockProjectEvents,
+} from '@e2e/playwright/lib/cloudStorageFixture'
 import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
@@ -28,83 +32,115 @@ import {
   zipProject,
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
-import { decode } from '@msgpack/msgpack'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 
+const librariesUrl = '/home?workspace=home'
 const projectId = '12902000-0000-4000-8000-000000000091'
+const isProjectUrl = (url: URL) => url.pathname === `/project/${projectId}`
+const otherProjectId = '12902000-0000-4000-8000-000000000093'
+
+async function mockSavedCloudChat(
+  context: BrowserContext,
+  page: Page,
+  testInfo: TestInfo
+) {
+  const conversationId = '12902000-0000-4000-8000-000000000094'
+  const title = 'Gear rack'
+  const prompt = 'Add relief holes'
+  const settings = setZookeeperConversationInProjectTomlContents(
+    projectToml(title),
+    CLOUD_ENVIRONMENT,
+    conversationId
+  )
+  if (settings instanceof Error) throw settings
+  await mockClientErrorReports(context)
+  await mockCloudStorage(context, {
+    // File units stay disabled until the modeling scene is ready.
+    mockModeling: !testInfo.tags.includes('@live-modeling'),
+    additionalProjects: [
+      {
+        id: otherProjectId,
+        title,
+        revision: '1',
+        files: {
+          'main.kcl': '@settings(kclVersion = 3.0)\n',
+          'project.toml': settings,
+        },
+      },
+    ],
+  })
+  await context.route('**/user/project-libraries**', (route) =>
+    route.fulfill({ json: { items: [], next_page: null } })
+  )
+  await page.route('**/ml/conversations?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: conversationId,
+            first_prompt: prompt,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            user_id: '12902000-0000-4000-8000-000000000001',
+          },
+        ],
+      } satisfies ConversationResultsPage,
+    })
+  )
+  await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+}
+
+test(
+  'Recent Chats shows another project’s saved chat when opening a project URL and after reload',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockSavedCloudChat(context, page, testInfo)
+    await setup(context, page, testInfo, [], {
+      reload: false,
+      useDefaultWorkspace: true,
+    })
+    async function expectProjectAndChat() {
+      await expect(
+        page.getByRole('heading', { name: 'Cloud memory model', level: 1 })
+      ).toBeVisible({ timeout: 45_000 })
+      await expect(
+        page
+          .getByRole('region', { name: 'Recent Chats' })
+          .getByRole('button', { name: /Gear rack.*Add relief holes/ })
+      ).toBeVisible({ timeout: 15_000 })
+    }
+    await page.goto(`/project/${projectId}`)
+    await expectProjectAndChat()
+    await page.reload()
+    await expectProjectAndChat()
+  }
+)
 
 test.describe(
   'Modeling project drawer',
   { tag: ['@web', '@zookeeper'] },
   () => {
-    const otherProjectId = '12902000-0000-4000-8000-000000000093'
     const drawer = (page: Page) =>
       page.getByRole('complementary', { name: 'Project drawer' })
     const otherProject = (page: Page) =>
       drawer(page).getByRole('button', { name: 'Open Gear rack' })
 
     test.beforeEach(async ({ context, page }, testInfo) => {
-      const conversationId = '12902000-0000-4000-8000-000000000094'
-      const title = 'Gear rack'
-      const prompt = 'Add relief holes'
-      const settings = setZookeeperConversationInProjectTomlContents(
-        projectToml(title),
-        CLOUD_ENVIRONMENT,
-        conversationId
-      )
-      if (settings instanceof Error) throw settings
-      await mockClientErrorReports(context)
-      await mockCloudStorage(context, {
-        additionalProjects: [
-          {
-            id: otherProjectId,
-            title,
-            revision: '1',
-            files: {
-              'main.kcl': '@settings(kclVersion = 3.0)\n',
-              'project.toml': settings,
-            },
-          },
-        ],
+      await mockSavedCloudChat(context, page, testInfo)
+      await setup(context, page, testInfo, [], {
+        reload: false,
+        useDefaultWorkspace: true,
       })
-      await context.route('**/user/project-libraries**', (route) =>
-        route.fulfill({ json: { items: [], next_page: null } })
-      )
-      await page.route('**/ml/conversations?**', (route) =>
-        route.fulfill({
-          json: {
-            items: [
-              {
-                id: conversationId,
-                first_prompt: prompt,
-                created_at: '2026-01-01T00:00:00Z',
-                updated_at: '2026-01-01T00:00:00Z',
-                user_id: '12902000-0000-4000-8000-000000000001',
-              },
-            ],
-          } satisfies ConversationResultsPage,
-        })
-      )
-      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
-      await setup(context, page, testInfo, [], { reload: false })
 
-      const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
-      await page.goto(`/file/${file}`)
-      await showProjectDrawer(page)
+      if (testInfo.tags.includes('@live-modeling')) {
+        await page.goto('/home')
+        await waitForAppLoad(page)
+        await applyTestSceneMode(page)
+      }
+      await page.goto(`/project/${projectId}`)
       await expectSavedChat(page)
     })
 
-    async function showProjectDrawer(page: Page) {
-      await expect(page.getByTestId('stream')).toBeVisible({ timeout: 20_000 })
-      await page.waitForFunction(() =>
-        window.app.settings.actor.getSnapshot().matches('idle')
-      )
-      // The shared test layout places Zookeeper in the left toolbar.
-      await page.evaluate(
-        (layout) => window.app.layout.set(layout),
-        defaultLayoutConfig
-      )
-    }
     async function expectSavedChat(page: Page) {
       await expect(otherProject(page)).toBeVisible({ timeout: 15_000 })
       await otherProject(page).focus()
@@ -119,42 +155,43 @@ test.describe(
       page,
     }) => {
       await page.reload()
-      await showProjectDrawer(page)
       await expectSavedChat(page)
     })
 
-    test('File units can be selected where the menu overlaps a project card', async ({
-      page,
-    }) => {
-      // Use a short viewport to put the project card behind the open menu.
-      await page.setViewportSize({ width: 1100, height: 450 })
-      const unitsMenu = page.getByRole('button', { name: 'File units' })
-      await unitsMenu.click()
-      const feet = page.getByRole('button', { name: 'Feet', exact: true })
-      await expect(feet).toBeVisible()
+    test(
+      'File units can be selected where the menu overlaps a project card',
+      { tag: '@live-modeling' },
+      async ({ page }) => {
+        // Keep the status bar compact so the units menu overlaps the project card.
+        await page.setViewportSize({ width: 1000, height: 450 })
+        const unitsMenu = page.getByRole('button', { name: 'File units' })
+        await unitsMenu.click()
+        const feet = page.getByRole('button', { name: 'Feet', exact: true })
+        await expect(feet).toBeVisible()
 
-      const card = await otherProject(page).boundingBox()
-      const option = await feet.boundingBox()
-      if (!card || !option) {
-        throw new Error('Expected the card and units option')
+        const card = await otherProject(page).boundingBox()
+        const option = await feet.boundingBox()
+        if (!card || !option) {
+          throw new Error('Expected the card and units option')
+        }
+        const left = Math.max(card.x, option.x)
+        const right = Math.min(card.x + card.width, option.x + option.width)
+        const top = Math.max(card.y, option.y)
+        const bottom = Math.min(card.y + card.height, option.y + option.height)
+        expect(right, 'horizontal overlap').toBeGreaterThan(left)
+        expect(bottom, 'vertical overlap').toBeGreaterThan(top)
+
+        await feet.click({
+          position: {
+            x: (left + right) / 2 - option.x,
+            y: (top + bottom) / 2 - option.y,
+          },
+        })
+        await expect(
+          page.getByText('Updated per-file units to ft.')
+        ).toBeVisible()
       }
-      const left = Math.max(card.x, option.x)
-      const right = Math.min(card.x + card.width, option.x + option.width)
-      const top = Math.max(card.y, option.y)
-      const bottom = Math.min(card.y + card.height, option.y + option.height)
-      expect(right, 'horizontal overlap').toBeGreaterThan(left)
-      expect(bottom, 'vertical overlap').toBeGreaterThan(top)
-
-      await feet.click({
-        position: {
-          x: (left + right) / 2 - option.x,
-          y: (top + bottom) / 2 - option.y,
-        },
-      })
-      await expect(
-        page.getByText('Updated per-file units to ft.')
-      ).toBeVisible()
-    })
+    )
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
       context,
@@ -181,7 +218,6 @@ test.describe(
 
       try {
         await page.reload()
-        await showProjectDrawer(page)
         await expect(
           drawer(page).getByRole('button', {
             name: 'New chat in Cloud memory model',
@@ -218,7 +254,7 @@ test(
       })
     )
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await page
       .getByRole('link', { name: 'Open Shared Designs library' })
       .click({ timeout: 90_000 })
@@ -306,7 +342,7 @@ test(
       return route.fallback()
     })
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     await expect(
       page.getByTestId('project-status-badge').filter({ hasText: 'View-only' })
@@ -323,13 +359,17 @@ test(
     ).toBeVisible()
 
     await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
-    const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
+    const zookeeper = paneRegion(page, 'ttc')
     const notice = zookeeper.getByRole('status')
     await expect(notice.getByText('This project is view-only')).toBeVisible()
     await expect(zookeeper.getByRole('alert')).toHaveCount(0)
     await expect(
       zookeeper.getByTestId('ml-ephant-conversation-input')
     ).toBeHidden()
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByTestId('command-bar-wrapper')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('command-bar-wrapper')).toBeHidden()
     await notice
       .getByRole('button', { name: 'Create an editable copy' })
       .click()
@@ -379,7 +419,7 @@ test(
     await setup(context, page, testInfo)
 
     try {
-      await page.goto('/home')
+      await page.goto(librariesUrl)
       const firstProject = page.getByText(project.title, { exact: true })
       const loading = page.getByRole('status', { name: 'Loading projects' })
       await expect(firstProject).toBeVisible({ timeout: 20_000 })
@@ -434,7 +474,7 @@ for (const startEmpty of [false, true]) {
         await route.fallback()
       })
       try {
-        await page.goto('/home')
+        await page.goto(librariesUrl)
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
         const cloudLibraries = page.getByRole('region', {
@@ -483,7 +523,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await waitForAppLoad(page)
     const refresh = page.getByRole('button', { name: 'Refresh projects' })
     await expect(refresh).toHaveAttribute('aria-busy', 'false')
@@ -493,7 +533,7 @@ test(
     await page.clock.install()
     await page.clock.pauseAt(new Date())
     remote.project.title = 'Changed elsewhere'
-    await page.getByTestId('home-sort-by-name').click()
+    await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {
       window.dispatchEvent(new Event('focus'))
       window.dispatchEvent(new Event('online'))
@@ -527,23 +567,20 @@ test(
 )
 
 test(
-  'polls revisions and reflects remote edits and deletions without reloading the page',
+  'picks up missed edits and deletions on return without checking while idle',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    const root = `/__zoo_cloud__/${projectId}`
-    await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await page.goto(`/project/${projectId}`)
     await waitForAppLoad(page)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
     await installPausedClock(page)
     const initialReads = { ...remote.reads }
     await page.clock.runFor(8_000)
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(initialReads.metadata)
+    expect(remote.reads.metadata).toBe(initialReads.metadata)
     expect(remote.reads.downloads).toBe(initialReads.downloads)
 
     remote.project.files['main.kcl'] =
@@ -551,7 +588,6 @@ test(
     remote.project.files['new.kcl'] =
       '@settings(kclVersion = 3.0)\n// new remote file\n'
     remote.project.revision = 'remote-edit'
-    // Refocusing performs an immediate check even after backing off.
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.clock.runFor(1)
     await expect(page.locator('.cm-content').first()).toContainText(
@@ -563,31 +599,29 @@ test(
     expect(remote.reads.downloads).toBe(initialReads.downloads + 1)
     const metadataAfterChange = remote.reads.metadata
     await page.clock.runFor(4_000)
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(metadataAfterChange)
+    expect(remote.reads.metadata).toBe(metadataAfterChange)
 
     await page.getByRole('treeitem', { name: 'new.kcl', exact: true }).click()
-    await expect(page).toHaveURL(/new\.kcl/)
+    await expectActiveFile(page, 'new.kcl')
     delete remote.project.files['new.kcl']
     remote.project.revision = 'remote-delete'
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.clock.runFor(1)
-    await expect(page).toHaveURL(/main\.kcl/)
+    await expectActiveFile(page, 'main.kcl')
     await expect(
       page.getByRole('treeitem', { name: 'new.kcl', exact: true })
     ).not.toBeVisible()
 
     await page.getByRole('treeitem', { name: 'parts', exact: true }).click()
     await page.getByRole('treeitem', { name: 'note.md', exact: true }).click()
-    await expect(page.locator('#code-pane').getByRole('textbox')).toContainText(
+    await expect(paneRegion(page, 'code').getByRole('textbox')).toContainText(
       'original'
     )
     remote.project.files['parts/note.md'] = 'text changed on another client'
     remote.project.revision = 'remote-text'
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await page.clock.runFor(1)
-    await expect(page.locator('#code-pane').getByRole('textbox')).toContainText(
+    await expect(paneRegion(page, 'code').getByRole('textbox')).toContainText(
       'text changed on another client'
     )
   }
@@ -599,39 +633,38 @@ test(
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
+    const notifyChange = await mockProjectEvents(page)
+    remote.project.files['dependency.kcl'] = '@settings(kclVersion = 3.0)\n'
     await setup(context, page, testInfo)
-    await page.goto(
-      `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-    )
+    await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    const release = await page.evaluateHandle(() => {
-      const project = window.app.project
-      if (!project) throw new Error('Missing project')
-      const original = project.reloadFilesFromStorage.bind(project)
-      const gate = Promise.withResolvers<undefined>()
-      project.reloadFilesFromStorage = async (...args) => {
-        await gate.promise
-        return original(...args)
-      }
-      return () => {
-        project.reloadFilesFromStorage = original
-        gate.resolve(undefined)
-      }
-    })
+    const release = await page
+      .getByTestId('native-file-menu')
+      .evaluateHandle((element) => {
+        const files = element.playwrightProject!.session.files
+        const read = files.readBytes
+        const gate = Promise.withResolvers<undefined>()
+        files.readBytes = async (path) => {
+          if (path === 'dependency.kcl') await gate.promise
+          return read(path)
+        }
+        return () => {
+          files.readBytes = read
+          gate.resolve(undefined)
+        }
+      })
     try {
       remote.project.files['main.kcl'] =
         '@settings(kclVersion = 3.0)\n// first external save\n'
       remote.project.revision = 'save-1'
       const firstDownload = remote.reads.downloads + 1
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await notifyChange(projectId)
       await expect.poll(() => remote.reads.downloads).toBe(firstDownload)
-      await page.clock.install()
       for (let save = 2; save <= 3; save++) {
         remote.project.files['main.kcl'] =
           `@settings(kclVersion = 3.0)\n// external save ${save}\n`
         remote.project.revision = `save-${save}`
-        // Keep the rebuild blocked through seven seconds of browser time.
-        await page.clock.fastForward(7_000)
+        await notifyChange(projectId)
         // New remote revisions must remain observable while Rust rebuilding is blocked.
         await expect
           .poll(() => remote.reads.downloads, {
@@ -651,16 +684,14 @@ test(
 )
 
 test(
-  'pauses cloud polling while hidden or offline and checks immediately on return',
+  'checks once when the tab becomes visible and stays idle when the network reconnects',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await page.clock.install()
     await mockClientErrorReports(context)
     await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto(
-      `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-    )
+    await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await pauseAppClock(page)
     const probes = await page.evaluateHandle((projectId) => {
@@ -723,9 +754,9 @@ test(
           }
         }, state)
         await page.clock.runFor(1)
-        await expect
-          .poll(() => probes.evaluate((probes) => probes.count()))
-          .toBeGreaterThan(before)
+        expect(await probes.evaluate((probes) => probes.count())).toBe(
+          state === 'hidden' ? before + 1 : before
+        )
       }
     } finally {
       await probes.evaluate((probes) => probes.restore())
@@ -734,15 +765,13 @@ test(
 )
 
 test(
-  'detects remote revisions during Zookeeper work or unsaved edits and applies them when safe',
+  'applies cloud saves during a Zookeeper prompt but keeps unsaved local edits',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto(
-      `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-    )
+    await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     const promptState = await page.evaluateHandle(
       () => window.zookeeperPromptRunningSignal
@@ -753,38 +782,33 @@ test(
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\n// remote while busy\n'
     remote.project.revision = 'remote-busy'
-    const initialDownloads = remote.reads.downloads
-    const initialMetadata = remote.reads.metadata
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect
-      .poll(() => remote.reads.metadata)
-      .toBeGreaterThan(initialMetadata)
-    expect(remote.reads.downloads).toBe(initialDownloads)
-    await expect(page.locator('.cm-content').first()).not.toContainText(
-      'remote while busy'
-    )
-    await promptState.evaluate((state) => {
-      state.value = false
-    })
     await expect(page.locator('.cm-content').first()).toContainText(
       'remote while busy'
     )
+    expect(remote.downloadRequests.at(-1)?.revision).toBe('remote-busy')
+    await promptState.evaluate((state) => {
+      state.value = false
+    })
 
-    await page.evaluate(() =>
-      window.app.singletons.kclManager.updateCodeEditor(
-        '@settings(kclVersion = 3.0)\n// unsaved local edits\n',
-        {
-          shouldExecute: false,
-          shouldWriteToDisk: false,
-          shouldResetCamera: false,
-        }
-      )
-    )
+    // Keep autosave from turning the local edit into a conflicting write.
+    await installPausedClock(page)
+    await page.getByTestId('native-file-menu').evaluate((element) => {
+      const editor = element.playwrightProject!.editor!
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\n// unsaved local edits\n',
+        },
+      })
+    })
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\n// competing remote edits\n'
     remote.project.revision = 'remote-dirty'
     const before = { ...remote.reads }
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.clock.runFor(1)
     await expect
       .poll(() => remote.reads.metadata)
       .toBeGreaterThan(before.metadata)
@@ -806,7 +830,7 @@ for (const kind of ['file', 'directory']) {
         '@settings(kclVersion = 3.0)\n// handle\n'
       await setup(context, page, testInfo)
       const root = `/__zoo_cloud__/${projectId}`
-      await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+      await page.goto(`/project/${projectId}`)
       await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
       await openLayoutPanes(page, DefaultLayoutPaneID.Files)
@@ -818,73 +842,52 @@ for (const kind of ['file', 'directory']) {
       })
       // Exercise navigation when deleting the executing file or its parent folder.
       await handle.click()
-      await expect(page).toHaveURL(/handle\.kcl/)
-      const history = await page.evaluateHandle(() => {
-        const manager = window.app.singletons.kclManager
-        const original = manager.addGlobalHistoryEvent.bind(manager)
-        let recorded = 0
-        manager.addGlobalHistoryEvent = (...args) => {
-          recorded += 1
-          return original(...args)
-        }
-        return {
-          count: () => recorded,
-          restore: () => {
-            manager.addGlobalHistoryEvent = original
-          },
-        }
-      })
+      await expectActiveFile(page, 'parts/handle.kcl')
       const target = kind === 'file' ? handle : parts
-      try {
-        await target.click({ button: 'right' })
-        await page.getByTestId('context-menu-delete').click()
-        await page.getByTestId('delete-confirmation').click()
-        await expect(target).not.toBeVisible()
-        await expect(page).toHaveURL(/main\.kcl/)
-        await expect.poll(() => remote.deletions.length).toBe(1)
-        expect(remote.deletions[0].paths.toSorted()).toEqual(
-          (kind === 'file'
-            ? ['parts/handle.kcl']
-            : ['parts/handle.kcl', 'parts/note.md']
-          ).toSorted()
-        )
-        expect(remote.uploads).toContain(remote.deletions[0].parentRevision)
-        expect(remote.project.files['main.kcl']).toBe(
-          '@settings(kclVersion = 3.0)\n'
-        )
-        expect(await history.evaluate((h) => h.count())).toBe(1)
-        expect(
-          await page.evaluate(async () => {
-            const storage = await navigator.storage.getDirectory()
-            try {
-              const userData = await storage.getDirectoryHandle('userData')
-              const archive = await userData.getDirectoryHandle('archive')
-              await archive.getDirectoryHandle('__zoo_cloud__')
-              return true
-            } catch (error) {
-              if (
-                error instanceof DOMException &&
-                error.name === 'NotFoundError'
-              )
-                return false
-              throw error
-            }
-          })
-        ).toBe(false)
-        await page.reload({ waitUntil: 'domcontentloaded' })
-        await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-        await expect
-          .poll(() =>
-            page.evaluate(
-              (path) => window.app.fileOperations.exists(path),
-              `${root}/${kind === 'file' ? 'parts/handle.kcl' : 'parts'}`
-            )
+      const { undo } = projectHistoryButtons(page)
+      await expect(undo).toBeDisabled()
+      await target.click({ button: 'right' })
+      await page.getByTestId('context-menu-delete').click()
+      await page.getByTestId('delete-confirmation').click()
+      await expect(target).not.toBeVisible()
+      await expectActiveFile(page, 'main.kcl')
+      await expect.poll(() => remote.deletions.length).toBe(1)
+      expect(remote.deletions[0].paths.toSorted()).toEqual(
+        (kind === 'file'
+          ? ['parts/handle.kcl']
+          : ['parts/handle.kcl', 'parts/note.md']
+        ).toSorted()
+      )
+      expect(remote.uploads).toContain(remote.deletions[0].parentRevision)
+      expect(remote.project.files['main.kcl']).toBe(
+        '@settings(kclVersion = 3.0)\n'
+      )
+      await expect(undo).toBeEnabled()
+      expect(
+        await page.evaluate(async () => {
+          const storage = await navigator.storage.getDirectory()
+          try {
+            const userData = await storage.getDirectoryHandle('userData')
+            const archive = await userData.getDirectoryHandle('archive')
+            await archive.getDirectoryHandle('__zoo_cloud__')
+            return true
+          } catch (error) {
+            if (error instanceof DOMException && error.name === 'NotFoundError')
+              return false
+            throw error
+          }
+        })
+      ).toBe(false)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await page.locator('.cm-content').first().waitFor({ state: 'visible' })
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (path) => window.app.fileOperations.exists(path),
+            `${root}/${kind === 'file' ? 'parts/handle.kcl' : 'parts'}`
           )
-          .toBe(false)
-      } finally {
-        // The page may have reloaded, replacing the captured manager.
-        await history.evaluate((h) => h.restore()).catch(() => {})
-      }
+        )
+        .toBe(false)
     }
   )
 }
@@ -915,13 +918,12 @@ test(
       )
       return root
     })
-    await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await page.goto(`/local/${encodeURIComponent(root)}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
     const note = page.getByRole('treeitem', { name: 'note.md', exact: true })
-    const historyBefore = await page.evaluate(
-      () => window.app.singletons.kclManager.globalHistoryView.undoDepth
-    )
+    const { undo, redo } = projectHistoryButtons(page)
+    await expect(undo).toBeDisabled()
     await note.click({ button: 'right' })
     await page.getByTestId('context-menu-delete').click()
     await page.getByTestId('delete-confirmation').click()
@@ -935,12 +937,7 @@ test(
         root
       )
     ).toBe(false)
-    expect(
-      await page.evaluate(
-        () => window.app.singletons.kclManager.globalHistoryView.undoDepth
-      )
-    ).toBe(historyBefore + 1)
-    const { undo, redo } = projectHistoryButtons(page)
+    await expect(undo).toBeEnabled()
     await undo.click()
     await expect(note).toBeVisible()
     expect(
@@ -955,13 +952,7 @@ test(
     await page.reload({ waitUntil: 'domcontentloaded' })
     await waitForAppLoad(page)
     await expect(page.locator('.cm-content').first()).toBeVisible()
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => window.app.singletons.kclManager.globalHistoryView.undoDepth
-        )
-      )
-      .toBe(0)
+    await expect(undo).toBeDisabled()
     expect(
       await page.evaluate(
         (root) =>
@@ -990,7 +981,7 @@ test(
           response.request().headers().authorization
         )
     })
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await expect(page.getByTestId('home-header')).toBeVisible({
       timeout: 30_000,
     })
@@ -1031,7 +1022,8 @@ test(
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(isProjectUrl)
+    await expectActiveFile(page, 'main.kcl')
     const root = `/__zoo_cloud__/${projectId}`
     await page.evaluate(async (root) => {
       await window.app.fileOperations.writeFile(
@@ -1042,7 +1034,8 @@ test(
     expect(remote.project.files['parts/note.md']).toBe('saved cloud edit')
     expect(remote.uploads).toContain('1')
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(isProjectUrl)
+    await expectActiveFile(page, 'main.kcl')
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await expect
       .poll(
@@ -1084,12 +1077,13 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
     await page
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    await expect(page).toHaveURL(isProjectUrl)
+    await expectActiveFile(page, 'main.kcl')
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
       .toBe(0)
@@ -1099,20 +1093,20 @@ test(
       .toBe(0)
     const uploadsBeforeEditing = remote.uploads.length
     const edit = async (comment: string) =>
-      page.evaluate((comment) => {
-        window.app.singletons.kclManager.updateCodeEditor(
-          `@settings(kclVersion = 3.0)\n// ${comment}\n`,
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: true,
-            shouldResetCamera: false,
-          }
-        )
+      page.getByTestId('native-file-menu').evaluate((element, comment) => {
+        const editor = element.playwrightProject!.editor!
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: `@settings(kclVersion = 3.0)\n// ${comment}\n`,
+          },
+        })
       }, comment)
     await edit('first')
-    await page.evaluate(async () => {
+    await page.getByTestId('native-file-menu').evaluate(async (element) => {
       await window.app.projectSession.writeThumbnail(
-        window.app.project!.path,
+        element.playwrightProject!.session.project.peek().contents.path,
         new TextEncoder().encode('first thumbnail')
       )
     })
@@ -1131,9 +1125,9 @@ test(
       .toBe(0)
     expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 1)
     expect(remote.project.files['thumbnail.png']).toBe('first thumbnail')
-    await page.evaluate(async () => {
+    await page.getByTestId('native-file-menu').evaluate(async (element) => {
       await window.app.projectSession.writeThumbnail(
-        window.app.project!.path,
+        element.playwrightProject!.session.project.peek().contents.path,
         new TextEncoder().encode('idle thumbnail')
       )
     })
@@ -1153,22 +1147,26 @@ test(
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
-    const remote = await mockCloudStorage(context)
+    const remote = await mockCloudStorage(context, { mockModeling: false })
     remote.project.files['other.kcl'] =
       '@settings(kclVersion = 3.0)\n// target buffer\n'
     await setup(context, page, testInfo)
-    await page.goto('/home')
+    await page.goto(librariesUrl)
+    await waitForAppLoad(page)
+    await applyTestSceneMode(page)
     await page
       .getByTestId('project-link')
       .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
       .click()
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    await expect(page).toHaveURL(/main\.kcl/)
+    await expectActiveFile(page, 'main.kcl')
     await openLayoutPanes(
       page,
       ...[DefaultLayoutPaneID.Code, DefaultLayoutPaneID.Files]
     )
-    const originalProject = await page.evaluateHandle(() => window.app.project)
+    const originalProject = await page
+      .getByTestId('native-file-menu')
+      .evaluateHandle((element) => element.playwrightProject!.session)
     const releaseBuffer = await holdFileRead(page, 'other.kcl')
     const save = Promise.withResolvers<undefined>()
     let blockedSave = false
@@ -1181,16 +1179,16 @@ test(
     })
     const releaseModeling = await holdModelingOpen(page)
     try {
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.updateCodeEditor(
-          '@settings(kclVersion = 3.0)\n// outgoing edit\n',
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: true,
-            shouldResetCamera: false,
-          }
-        )
-      )
+      await page.getByTestId('native-file-menu').evaluate((element) => {
+        const editor = element.playwrightProject!.editor!
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: '@settings(kclVersion = 3.0)\n// outgoing edit\n',
+          },
+        })
+      })
       await page
         .getByRole('treeitem', { name: 'other.kcl', exact: true })
         .click()
@@ -1198,7 +1196,10 @@ test(
         page.getByRole('status', { name: 'Loading file' })
       ).toBeVisible()
       await expect(
-        page.locator('#code-mirror-override').locator('..')
+        page
+          .locator('.cm-content')
+          .first()
+          .locator('xpath=ancestor::*[@inert][1]')
       ).toHaveAttribute('inert', '')
       await releaseBuffer.evaluate((release) => release())
       await expect(page.locator('.cm-content').first()).toContainText(
@@ -1210,20 +1211,22 @@ test(
       ).toBeHidden()
       expect(
         await originalProject.evaluate(
-          (project) => window.app.project === project
+          (session) =>
+            document.querySelector('[data-testid="native-file-menu"]')
+              ?.playwrightProject?.session === session
         )
       ).toBe(true)
       await expect.poll(() => blockedSave).toBe(true)
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.updateCodeEditor(
-          '@settings(kclVersion = 3.0)\n// target buffer edited\n',
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: false,
-            shouldSyncRust: true,
-          }
-        )
-      )
+      await page.getByTestId('native-file-menu').evaluate((element) => {
+        const editor = element.playwrightProject!.editor!
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: '@settings(kclVersion = 3.0)\n// target buffer edited\n',
+          },
+        })
+      })
       await page
         .getByRole('treeitem', { name: 'main.kcl', exact: true })
         .click()
@@ -1244,75 +1247,32 @@ test(
 )
 
 test(
-  'cloud MCP updates refresh authoritative files without uploading them',
+  'cloud project events update the editor and file tree without uploading the changes',
   { tag: ['@web', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     test.setTimeout(180_000)
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
-    let connected = false
-    let send: (message: object) => void = () => {
-      throw new Error('Zookeeper socket has not connected')
-    }
-    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
-      send = (message) => socket.send(JSON.stringify(message))
-      socket.onMessage((message) => {
-        const request =
-          typeof message === 'string' ? JSON.parse(message) : decode(message)
-        if (
-          request &&
-          typeof request === 'object' &&
-          'type' in request &&
-          request.type === 'list_modes'
-        ) {
-          connected = true
-          send({
-            conversation_id: {
-              conversation_id: '12902000-0000-4000-8000-000000000092',
-            },
-          })
-        }
-        if (
-          request &&
-          typeof request === 'object' &&
-          'type' in request &&
-          request.type === 'ping'
-        )
-          send({ pong: {} })
-      })
-    })
-    await setup(context, page, testInfo)
-    await page.goto('/home')
-    await page
-      .getByTestId('project-link')
-      .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
-      .click()
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
-    await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
+    const notifyChange = await mockProjectEvents(page)
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${projectId}?file=main.kcl`)
+    await waitForAppLoad(page)
+    await expectActiveFile(page, 'main.kcl')
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()), {
         timeout: 30_000,
       })
       .toBe(0)
+    await installPausedClock(page)
     const initialUploads = remote.uploads.length
-    // A save temporarily unwatches the editor; refresh must still apply its source.
-    await page.evaluate(() => window.app.singletons.kclManager.unwatch())
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\nwidth = 42\n'
     remote.project.files['new/data.bin'] = 'binary import'
     delete remote.project.files['parts/note.md']
     remote.project.revision = String(Number(remote.project.revision) + 1)
-    send({
-      tool_output: {
-        result: {
-          type: 'project_write_file',
-          call_id: 'cloud-write-1',
-          project_id: `cloud:${projectId}`,
-          ok: true,
-          output: cloudProjectResponse(remote.project),
-        },
-      },
-    })
+    await notifyChange(projectId)
+    await page.clock.runFor(5)
     await expect
       .poll(() => readEditorCode(page), {
         timeout: 30_000,
@@ -1329,7 +1289,9 @@ test(
             deleted: await window.app.fileOperations.exists(
               `${root}/parts/note.md`
             ),
-            id: window.app.project?.projectIORefSignal.value.cloudProjectId,
+            id: document
+              .querySelector('[data-testid="native-file-menu"]')
+              ?.playwrightProject?.session.project.peek().storage?.projectId,
           }),
           root
         )
@@ -1344,20 +1306,19 @@ test(
     const downloadsBeforeDeletion = remote.downloads.length
     delete remote.project.files['main.kcl']
     remote.project.revision = String(Number(remote.project.revision) + 1)
-    send({
-      tool_output: {
-        result: {
-          type: 'project_rm',
-          call_id: 'cloud-remove-1',
-          project_id: `cloud:${projectId}`,
-          ok: true,
-          output: cloudProjectResponse(remote.project),
-        },
-      },
-    })
+    await notifyChange(projectId)
+    await page.clock.runFor(5)
     await expect
-      .poll(() => page.evaluate(() => window.app.project?.files.length))
-      .toBe(0)
+      .poll(() =>
+        page
+          .getByTestId('native-file-menu')
+          .evaluate((element) =>
+            element
+              .playwrightProject!.session.project.peek()
+              .contents.children.some((file) => file.name === 'main.kcl')
+          )
+      )
+      .toBe(false)
     expect(
       await page.evaluate(
         async (root) => window.app.fileOperations.exists(`${root}/main.kcl`),

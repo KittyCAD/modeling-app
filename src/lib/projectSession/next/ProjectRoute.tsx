@@ -1,12 +1,14 @@
+import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { ProjectView } from '@src/lib/projectSession/next/ProjectView'
 
-/** Connect the experimental route to its selected project session. */
+/** Connect the route to its selected project session. */
 export function ProjectRoute({ inputs }: { inputs: ProjectShellInputs }) {
   useSignals()
+  useQueryParamEffects()
   const session = inputs.session.value
   if (session) return <ProjectView inputs={inputs} session={session} />
 

@@ -1,5 +1,6 @@
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import {
-  closeOnboardingModalIfPresent,
+  homeComposerPrompt,
   waitForAuthentication,
 } from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
@@ -30,10 +31,12 @@ export class HomePageFixture {
   projectTextName!: Locator
   sortByDateBtn!: Locator
   sortByNameBtn!: Locator
+  sortBySelect!: Locator
   appHeader!: Locator
-  tutorialBtn!: Locator
-
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    private readonly scene = new SceneFixture(page)
+  ) {
     this.page = page
 
     this.projectSection = this.page.getByTestId('home-section')
@@ -51,13 +54,58 @@ export class HomePageFixture {
 
     this.sortByDateBtn = this.page.getByTestId('home-sort-by-modified')
     this.sortByNameBtn = this.page.getByTestId('home-sort-by-name')
+    this.sortBySelect = this.page.getByLabel('Sort by', { exact: true })
     this.appHeader = this.page.getByTestId('app-header')
-    this.tutorialBtn = this.page.getByTestId('home-tutorial-button')
+  }
+
+  /** Direction toggle for ListSortControls; label is the next action. */
+  get sortDirectionButton() {
+    return this.page.getByRole('button', {
+      name: /Sort (ascending|descending)/,
+    })
+  }
+
+  expectSortBy = async (sortBy: HomePageState['sortBy']) => {
+    await expect.poll(this._serialiseSortBy).toEqual(sortBy)
+  }
+
+  /** Set field and direction via ListSortControls when present. */
+  setSortBy = async (sortBy: HomePageState['sortBy']) => {
+    const field = sortBy.startsWith('name') ? 'name' : 'recent'
+    if ((await this.sortBySelect.inputValue()) !== field) {
+      await this.sortBySelect.selectOption(field)
+    }
+    await expect.poll(this._serialiseSortBy).not.toEqual(null)
+    const current = await this._serialiseSortBy()
+    if (current === sortBy) return
+    // Name and recent invert which arrow means ":desc"; just toggle once.
+    if (current && current.endsWith('-desc') !== sortBy.endsWith('-desc')) {
+      await this.sortDirectionButton.click()
+    }
+    await this.expectSortBy(sortBy)
   }
 
   private _serialiseSortBy = async (): Promise<
     HomePageState['sortBy'] | null
   > => {
+    // Workspace Libraries use ListSortControls (select + direction button).
+    const listSortSelect = this.page.getByLabel('Sort by', { exact: true })
+    if (await listSortSelect.isVisible()) {
+      const field = await listSortSelect.inputValue()
+      // Button label is the next action, so "Sort descending" means currently ascending.
+      const ascending = await this.page
+        .getByRole('button', { name: 'Sort descending' })
+        .isVisible()
+      if (field === 'recent') {
+        return ascending ? 'last-modified-asc' : 'last-modified-desc'
+      }
+      if (field === 'name') {
+        // name:desc maps to ascending=true in ListSortControls / HomeHeader.
+        return ascending ? 'name-desc' : 'name-asc'
+      }
+      return null
+    }
+
     const [dateBtnDesc, dateBtnAsc, nameBtnDesc, nameBtnAsc] =
       await Promise.all([
         this.sortByDateBtn.getByLabel('arrow down').isVisible(),
@@ -147,8 +195,18 @@ export class HomePageFixture {
     const projects = grid
       .getByTestId('project-link')
       .or(grid.getByTestId('projects-none'))
-    // Initial listing is I/O readiness; use the configured action budget.
-    await libraryLink.or(projects).first().waitFor({ state: 'visible' })
+    const listing = libraryLink.or(projects).first()
+    const composer = homeComposerPrompt(this.page)
+    await listing.or(composer).first().waitFor({ state: 'visible' })
+    if (await composer.isVisible()) {
+      await this.page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .click()
+      await this.page
+        .getByRole('option', { name: 'Libraries', exact: true })
+        .click()
+      await listing.waitFor({ state: 'visible' })
+    }
     // Activate the link in one browser turn in case the grid has already opened.
     await libraryLink.evaluateAll(([link]) => {
       if (link instanceof HTMLAnchorElement) link.click()
@@ -166,9 +224,9 @@ export class HomePageFixture {
     await this.projectButtonNew.click()
     await this.projectTextName.fill(projectTitle)
     await this.projectButtonContinue.click()
-
-    // The stream visibility assertion also waits for project navigation.
-    await closeOnboardingModalIfPresent(this.page)
+    await expect(this.page.getByTestId('stream')).toBeVisible({
+      timeout: 10_000,
+    })
   }
 
   openProject = async (projectTitle: string) => {
@@ -180,9 +238,10 @@ export class HomePageFixture {
     await projectCard.click()
   }
 
+  /** Use createAndGoToProject instead to observe startup before modeling is ready. */
   goToModelingScene = async (name = 'test-project') => {
     await this.createAndGoToProject(name)
-    await closeOnboardingModalIfPresent(this.page)
+    await this.scene.settled()
   }
 
   isNativeFileMenuCreated = async () => {

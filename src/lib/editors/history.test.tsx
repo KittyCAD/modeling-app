@@ -1,12 +1,11 @@
-import '@src/lib/projectSession/next/testFeature'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { contribute, Registry, type InputOf } from 'plankton'
@@ -24,21 +23,20 @@ beforeEach(async () => {
     },
   } as unknown as Window['electron']
   registry = new Registry()
-  const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
-    defineEditorView({
-      id: 'modeling',
-      label: 'Modeling',
-      matches: '*',
-      priority: 1000,
-      Component: () => (
-        <div aria-label="Model background">
-          <input aria-label="Scene text field" />
-        </div>
-      ),
-    })
+  const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea({
+    id: 'modeling',
+    label: 'Modeling',
+    matches: '*',
+    priority: 1000,
+    Component: () => (
+      <div aria-label="Model background">
+        <input aria-label="Scene text field" />
+      </div>
+    ),
+  })
   await registry.configure([
     editorsExtension,
-    [contribute(editorViewsFacet, () => _editorViewsContribution)],
+    [contribute(workspaceAreasFacet, () => codeArea)],
   ])
 })
 afterEach(async () => {
@@ -52,12 +50,12 @@ function open() {
   const editors = registry.required(editorsService)
   const first = requireSuccess(editors.openEditor('/first.kcl', 'first'))
   const second = requireSuccess(editors.openEditor('/second.kcl', 'second'))
-  const left = requireSuccess(editors.createView(first))
-  const right = requireSuccess(editors.createView(second))
+  const left = requireSuccess(editors.createAreaGroup(first))
+  const right = requireSuccess(editors.createAreaGroup(second))
   render(
     <>
-      <EditorView instance={left} editors={editors} />
-      <EditorView instance={right} editors={editors} />
+      <EditorArea instance={left} editors={editors} />
+      <EditorArea instance={right} editors={editors} />
     </>
   )
   act(() =>
@@ -136,7 +134,7 @@ it('leaves text field history local instead of undoing the model', () => {
 it('handles native Code history after switching modes and stops routing to a closed view', async () => {
   const { editors, second, right } = open()
   act(() => {
-    requireSuccess(editors.setView(right.id, 'editors.code'))
+    requireSuccess(editors.selectArea(right.id, 'editors.code'))
   })
   right.codeView.peek()!.focus()
   menu('Edit.Undo')
@@ -144,7 +142,7 @@ it('handles native Code history after switching modes and stops routing to a clo
   menu('Edit.Redo')
   expect(second.contents.peek()).toBe('second changed')
   act(() => {
-    requireSuccess(editors.closeView(right.id))
+    requireSuccess(editors.closeAreaGroup(right.id))
   })
   menu('Edit.Undo')
   expect(second.contents.peek()).toBe('second changed')

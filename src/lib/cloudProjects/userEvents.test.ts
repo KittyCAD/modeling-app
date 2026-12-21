@@ -23,12 +23,11 @@ it('reconnects a stalled event stream and treats heartbeat comments as activity'
     })
   })
   vi.stubGlobal('fetch', fetch)
-  const onReady = vi.fn()
+  const onInvalidate = vi.fn()
   const disconnect = connectProjectEvents({
     baseUrl: 'https://api-review.dev.zoo.dev',
     token: '',
-    onReady,
-    onInvalidate: vi.fn(),
+    onInvalidate,
   })
   try {
     expect(fetch).toHaveBeenCalledWith(
@@ -40,19 +39,26 @@ it('reconnects a stalled event stream and treats heartbeat comments as activity'
     )
     const encode = (text: string) => new TextEncoder().encode(text)
     streams[0].enqueue(encode('event: ready\ndata: {}\n\n'))
-    await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith(true))
+    await vi.advanceTimersByTimeAsync(0)
 
     await vi.advanceTimersByTimeAsync(30_000)
     streams[0].enqueue(encode(': keep-alive\n\n'))
     await vi.advanceTimersByTimeAsync(44_999)
-    expect(onReady).toHaveBeenCalledExactlyOnceWith(true)
+    expect(fetch).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(1)
-    expect(onReady).toHaveBeenLastCalledWith(false)
+    expect(onInvalidate).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(fetch).toHaveBeenCalledTimes(2)
 
     streams[1].enqueue(encode('event: ready\ndata: {}\n\n'))
-    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true))
+    streams[1].enqueue(
+      encode(
+        'event: project_changed\ndata: {"type":"project_changed","project_id":"one"}\n\n'
+      )
+    )
+    await vi.waitFor(() =>
+      expect(onInvalidate).toHaveBeenCalledExactlyOnceWith('one')
+    )
   } finally {
     disconnect()
   }

@@ -13,13 +13,26 @@ test(
     const release = Promise.withResolvers<undefined>()
     let fail = true
     try {
-      await page.goto(
-        `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-      )
+      await page.goto(`/project/${projectId}`)
       const editor = page.locator('.cm-content').first()
       await editor.waitFor({ state: 'visible', timeout: 60_000 })
       const header = page.getByTestId('app-header')
       const breadcrumb = page.getByTestId('project-sidebar-toggle')
+      // The tab strip mounts after the editor and changes the project title position.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByRole('link', { name: 'main.kcl' })
+      ).toBeVisible()
+      // Modeling contributes controls on the opposite side of the same flex row.
+      await expect(
+        header.getByRole('combobox', { name: 'Workspace' })
+      ).toHaveValue('Modeling')
+      await expect(header.getByRole('button', { name: 'Share' })).toBeVisible()
+      await editor.press('ControlOrMeta+End')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
       const before = await breadcrumb.boundingBox()
       expect(before).not.toBeNull()
       const historyButtons = page.getByTestId('app-header-undo-redo')
@@ -40,16 +53,15 @@ test(
         await route.fallback()
       })
 
-      await editor.press('ControlOrMeta+End')
       await editor.press('Enter')
       await editor.pressSequentially('// edited contents')
 
       const status = header.getByRole('status')
-      await expect(status).toHaveText('Saving...')
+      await expect(status).toHaveText('Saving…')
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })
       ).toBeVisible()
-      await expect(page.locator('#statusbar')).not.toContainText('Saving...')
+      await expect(page.locator('#statusbar')).not.toContainText('Saving…')
       const saving = await status.boundingBox()
       expect(saving).not.toBeNull()
       expect(saving!.x).toBeGreaterThanOrEqual(before!.x + before!.width)
@@ -63,7 +75,8 @@ test(
       })
 
       release.resolve(undefined)
-      const retry = header.getByRole('button', { name: 'Save failed. Retry' })
+      await expect(status).toContainText('Save failed')
+      const retry = status.getByRole('button', { name: 'Retry' })
       await expect(retry).toBeVisible()
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })

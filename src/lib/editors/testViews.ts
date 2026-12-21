@@ -9,17 +9,19 @@ export function requireSuccess<T>(result: T | Error): T {
 
 export function presentation(editors: EditorsService, editor: Editor) {
   return (
-    editors.views.peek().find((view) => view.editor === editor) ??
-    requireSuccess(editors.createView(editor))
+    editors.areaGroups.peek().find((view) => view.editor === editor) ??
+    requireSuccess(editors.createAreaGroup(editor))
   )
 }
 export function codeSurface(editors: EditorsService, editor: Editor) {
   return (
-    editors.views
+    editors.areaGroups
       .peek()
       .find((view) => view.editor === editor && view.codeView.peek())
       ?.codeView.peek() ??
     presentation(editors, editor).codeView.peek() ??
-    requireSuccess(editors.createView(editor, 'editors.code')).codeView.peek()!
+    requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    ).codeView.peek()!
   )
 }

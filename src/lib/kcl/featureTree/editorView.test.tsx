@@ -2,18 +2,25 @@ import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
-  createFeatureTreeEditorMode,
+  createFeatureTreeArea,
   type ModelingFeatureTreeProps,
 } from '@src/lib/kcl/featureTree/editorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
-it('keeps same-document Feature Tree tabs attached to their own Modeling executions', () => {
+vi.mock('@src/lib/kcl/featureTree/FeatureTreeMenu', () => ({
+  FeatureTreeMenu: () => null,
+}))
+vi.mock('@src/lib/kcl/featureTree/FeatureTreeRows', () => ({
+  FeatureTreeRows: () => null,
+}))
+
+it('keeps same-document Feature Tree tabs attached to their own Modeling executions', async () => {
   const first = modelingTestContext()
   const second = modelingTestContext()
-  const instance = (): EditorViewInstance => ({
+  const instance = (): EditorAreaGroup => ({
     id: Symbol(),
     editor: first.editor,
     element: signal(undefined),
@@ -22,8 +29,8 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   const left = instance()
   const right = instance()
   const openModeling = vi.fn()
-  const mode = createFeatureTreeEditorMode(openModeling)
-  const bind = (view: EditorViewInstance) => {
+  const mode = createFeatureTreeArea(openModeling)
+  const bind = (view: EditorAreaGroup) => {
     const Bound = mode.view.bind({
       instance: view,
       editor: view.editor,
@@ -44,7 +51,7 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     return observeFeatureTreeExecution({
       editor: first.editor,
       scene: view.context.session.resource,
-      execution: view.viewState,
+      execution: view.areaState,
     })
   }
   const leftExecution = observe(first)
@@ -76,6 +83,7 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     </>
   )
   try {
+    await act(() => vi.dynamicImportSettled())
     const firstTab = within(screen.getByRole('region', { name: 'First tab' }))
     const secondTab = within(screen.getByRole('region', { name: 'Second tab' }))
     expect(firstTab.getByText('first.kcl')).toBeVisible()

@@ -39,12 +39,14 @@ export function KclViewControls({
   resource,
   target,
   shortcuts,
+  inspectionOnly = false,
   selectionActions,
 }: {
   settings: SettingsRegistryService
   sketching: boolean
   resource: KclSceneResource
   shortcuts?: CameraShortcutHints
+  inspectionOnly?: boolean
   selectionActions?: ModelingSelectionActions
   target: RefObject<HTMLDivElement | null>
 }) {
@@ -64,33 +66,41 @@ export function KclViewControls({
       disabled,
       centerDisabled: disabled || !selected,
     }),
-    <ContextMenuItem
-      key="view-source"
-      disabled={!selectionActions?.revealSource}
-      onClick={() => {
-        selectionActions?.revealSource?.().catch(reportRejection)
-      }}
-    >
-      View KCL source code
-    </ContextMenuItem>,
+    ...(inspectionOnly
+      ? []
+      : [
+          <ContextMenuItem
+            key="view-source"
+            disabled={!selectionActions?.revealSource}
+            onClick={() => {
+              selectionActions?.revealSource?.().catch(reportRejection)
+            }}
+          >
+            View KCL source code
+          </ContextMenuItem>,
+        ]),
     <ContextMenuDivider key="gizmo-divider" />,
     <ContextMenuItem key="gizmo-toggle" onClick={host.toggleGizmo}>
       {host.gizmoType.value === 'axis' ? 'Use cube gizmo' : 'Use axis gizmo'}
     </ContextMenuItem>,
-    <ContextMenuDivider key="sketch-divider" />,
-    <ContextMenuItem
-      key="start-sketch-on-selection"
-      disabled={!selectionActions?.startSketch}
-      onClick={selectionActions?.startSketch}
-    >
-      Start sketch on selection
-    </ContextMenuItem>,
-    ...sketchGridMenuItems(
-      settings,
-      sketching,
-      showSketchGrid.currentSignal.value,
-      snapToGrid.currentSignal.value
-    ),
+    ...(inspectionOnly
+      ? []
+      : [
+          <ContextMenuDivider key="sketch-divider" />,
+          <ContextMenuItem
+            key="start-sketch-on-selection"
+            disabled={!selectionActions?.startSketch}
+            onClick={selectionActions?.startSketch}
+          >
+            Start sketch on selection
+          </ContextMenuItem>,
+          ...sketchGridMenuItems(
+            settings,
+            sketching,
+            showSketchGrid.currentSignal.value,
+            snapToGrid.currentSignal.value
+          ),
+        ]),
   ]
   return (
     <>

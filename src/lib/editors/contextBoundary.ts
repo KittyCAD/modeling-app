@@ -4,7 +4,7 @@
  * before the current callback has finished acquiring or releasing resources.
  *
  * The `EditorsService` implementation shares one guard across its documents and views.
- * `createEditorModes` and `watchEditorCapabilities` wrap their setup and registered
+ * `createAreaBindings` and `watchEditorCapabilities` wrap their setup and registered
  * `onDispose` callbacks in `run`. During those callbacks,
  * `checkCanManageEditors` rejects service calls that open or close editors or
  * change their source, language, or selected mode, including for other editors.

@@ -2215,7 +2215,21 @@ describe('KclManager resolved views', () => {
 
   it('shows parser and execution errors in Logs and clears them after a successful run', async () => {
     const syntaxError = '@settings(kclVersion = 3.0)\nanswer = ('
-    expect(await kclManager.safeParse(syntaxError)).toBeNull()
+    const failureVisibleAtPublication = vi.fn()
+    const stopObserving = kclManager.diagnosticsSignal.subscribe(
+      (diagnostics) => {
+        if (diagnostics.some(({ severity }) => severity === 'error')) {
+          failureVisibleAtPublication(kclManager.hasErrors())
+        }
+      }
+    )
+    try {
+      expect(await kclManager.safeParse(syntaxError)).toBeNull()
+      expect(failureVisibleAtPublication).toHaveBeenCalledWith(true)
+      expect(failureVisibleAtPublication).not.toHaveBeenCalledWith(false)
+    } finally {
+      stopObserving()
+    }
     expect(kclManager.logsSignal.peek()).toEqual([
       expect.stringMatching(/Unexpected end of file/),
     ])
@@ -3058,6 +3072,46 @@ describe('KclManager diagnostics', () => {
       updateThumbnail: false,
     })
   })
+
+  it.each(['height = 10', 'height = ('])(
+    'discards the pending parse of "%s" after a programmatic file update',
+    async (source) => {
+      vi.spyOn(UserFeatures, 'waitForUserFeaturesSettled').mockResolvedValue(
+        undefined
+      )
+      const prefix = '@settings(kclVersion = 3.0)\n'
+      const { app, kclManager } = createKclManagerTestHarness(prefix + source)
+      try {
+        const instance = await kclManager.wasmInstancePromise
+        kclManager.engineCommandManager.started = true
+        const started = Promise.withResolvers<undefined>()
+        const finish = Promise.withResolvers<undefined>()
+        vi.spyOn(
+          kclManager.rustContext,
+          'parseForExecution'
+        ).mockImplementationOnce(async (code) => {
+          started.resolve(undefined)
+          await finish.promise
+          return parse(code, instance)
+        })
+        const execute = vi
+          .spyOn(kclManager, 'executeAst')
+          .mockResolvedValue(undefined)
+        const oldRun = kclManager.executeCode()
+        await started.promise
+        setEditorBuffer(kclManager, prefix + 'height = 20')
+        await kclManager.safeParse(kclManager.code)
+        finish.resolve(undefined)
+        await oldRun
+
+        expect(execute).not.toHaveBeenCalled()
+        expect(kclManager.hasParseErrors()).toBe(false)
+        expect(kclManager.hasEditsSinceLastExecutionSignal.peek()).toBe(true)
+      } finally {
+        await app.dispose()
+      }
+    }
+  )
 
   it('flushes a pending direct editor execution before starting a sketch', async () => {
     vi.useFakeTimers()
@@ -4881,6 +4935,30 @@ describe('reconnect execution queue', () => {
     manager.started = false
     kclManager.executeIsStale = null
     kclManager.isExecuting = false
+  })
+
+  it('discards a queued AST if a file update replaces its source before the engine is idle', async () => {
+    const prefix = '@settings(kclVersion = 3.0)\n'
+    const { app, kclManager } = createKclManagerTestHarness(
+      prefix + 'height = 10'
+    )
+    try {
+      const manager = kclManager.engineCommandManager
+      manager.started = true
+      const ast = await kclManager.safeParse(kclManager.code)
+      if (!ast) expect.fail('Expected the original source to parse')
+      kclManager.isExecuting = true
+      await kclManager.executeAst({ ast })
+      const replay = vi
+        .spyOn(kclManager, 'executeAst')
+        .mockResolvedValue(undefined)
+      setEditorBuffer(kclManager, prefix + 'height = 20')
+      kclManager.isExecuting = false
+      expect(replay).not.toHaveBeenCalled()
+      expect(kclManager.executeIsStale).toBeNull()
+    } finally {
+      await app.dispose()
+    }
   })
 
   it('does not start the queued execution while reconnect is pending', () => {

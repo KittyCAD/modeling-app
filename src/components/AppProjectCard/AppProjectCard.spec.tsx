@@ -1,3 +1,7 @@
+import { createTestWasmRegistryItem } from '@src/unitTestUtils'
+import { App } from '@src/lib/app'
+import { AppContext } from '@src/lib/boot'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
@@ -36,8 +40,6 @@ import {
   vi,
   type Mock,
 } from 'vitest'
-
-const environment = vi.hoisted(() => ({ projectShellEnabled: true }))
 
 const fileOperations = {
   stat: vi.fn().mockResolvedValue({}),
@@ -142,9 +144,12 @@ function createProjectActions({
       Boolean(
         project.localProjectPath && project.duplicateProjectIdPaths?.length
       ),
-    open: vi.fn().mockResolvedValue({
+    open: vi.fn(async (entry: HomeProjectEntry) => ({
+      address: entry.localProjectPath
+        ? { type: 'local' as const, path: entry.localProjectPath }
+        : { type: 'cloud' as const, projectId: 'project-123' },
       defaultFile: '/projects/old-cloud-title/main.kcl',
-    }),
+    })),
     duplicate: vi.fn().mockResolvedValue(undefined),
     rename,
     delete: deleteProject,
@@ -180,7 +185,6 @@ function renderProjectCard({
   render(
     <BrowserRouter>
       <AppProjectCard
-        projectShellEnabled={environment.projectShellEnabled}
         density={density}
         project={project}
         projectActions={projectActions}
@@ -210,7 +214,6 @@ function submitRenameProject() {
 
 describe('ProjectCard', () => {
   beforeEach(() => {
-    environment.projectShellEnabled = true
     vi.clearAllMocks()
     fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
@@ -301,7 +304,13 @@ describe('ProjectCard', () => {
         })
         expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
-          opening.resolve({ defaultFile: '/project/main.kcl' })
+          opening.resolve({
+            address:
+              kind === 'local'
+                ? { type: 'local', path: '/project' }
+                : { type: 'cloud', projectId: 'project-123' },
+            defaultFile: '/project/main.kcl',
+          })
           await opening.promise
         })
         expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
@@ -338,6 +347,10 @@ describe('ProjectCard', () => {
       const Editor = lazy(() => nextView.promise)
       const projectActions = createProjectActions()
       vi.mocked(projectActions.open).mockResolvedValue({
+        address:
+          kind === 'local'
+            ? { type: 'local', path: '/project' }
+            : { type: 'cloud', projectId: 'project-123' },
         defaultFile: '/project/main.kcl',
       })
       const project = cardProject(kind)
@@ -1170,38 +1183,14 @@ describe('ProjectCard', () => {
   })
 
   test.each([
-    {
-      name: 'flag-enabled Shift-click',
-      enabled: true,
-      shiftKey: true,
-      local: true,
-      standalone: true,
-    },
-    {
-      name: 'flag-enabled normal click',
-      enabled: true,
-      shiftKey: false,
-      local: true,
-      standalone: false,
-    },
-    {
-      name: 'flag-disabled Shift-click',
-      enabled: false,
-      shiftKey: true,
-      local: true,
-      standalone: false,
-    },
-    {
-      name: 'cloud-only Shift-click',
-      enabled: true,
-      shiftKey: true,
-      local: false,
-      standalone: true,
-    },
+    { local: true, shiftKey: false },
+    { local: true, shiftKey: true },
+    { local: false, shiftKey: false },
+    { local: false, shiftKey: true },
+    { local: true, shiftKey: false, ctrlKey: true },
   ])(
-    '$name uses the expected project route',
-    async ({ enabled, shiftKey, local, standalone }) => {
-      environment.projectShellEnabled = enabled
+    'uses the library without Workspaces (local $local, Shift $shiftKey, Ctrl $ctrlKey)',
+    async ({ local, shiftKey, ctrlKey = false }) => {
       window.history.replaceState({}, '', PATHS.HOME)
       const project = {
         ...cloudProject,
@@ -1212,33 +1201,82 @@ describe('ProjectCard', () => {
       } satisfies HomeProjectEntry
       const { projectActions } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
-      if (enabled) {
-        expect(link).toHaveAttribute(
-          'title',
-          'Shift-click to open in the new project shell'
-        )
-      } else {
-        expect(link).not.toHaveAttribute('title')
-      }
-      fireEvent.click(link, { shiftKey })
+      fireEvent.click(link, { shiftKey, ctrlKey })
       await waitFor(() =>
         expect(window.location.pathname).toBe(
-          standalone
-            ? local
-              ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
-              : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
-            : `${PATHS.FILE}/${encodeURIComponent(cloudProject.defaultFile)}`
+          local
+            ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
+            : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
         )
       )
-      if (standalone) {
-        expect(projectActions.open).not.toHaveBeenCalled()
-      } else {
-        expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
+      expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
+    }
+  )
+
+  test.each([
+    { kind: 'local', modifier: 'metaKey' },
+    { kind: 'cloud', modifier: 'ctrlKey' },
+  ] as const)(
+    'requests a separate app tab for a $kind card clicked with $modifier',
+    async ({ kind, modifier }) => {
+      const app = App.fromProvided({
+        registryOverrides: [createTestWasmRegistryItem()],
+      })
+      await app.registryReady
+      app.registry.required(workspaceTabsService).visitHome('/home')
+      vi.stubGlobal(
+        'URL',
+        class extends NativeURL {
+          static createObjectURL = createObjectURLMock
+          static revokeObjectURL = revokeObjectURLMock
+        }
+      )
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/home',
+            element: (
+              <AppContext.Provider value={app}>
+                <AppProjectCard
+                  project={{ ...cardProject(kind), defaultFile: undefined }}
+                  projectActions={createProjectActions()}
+                  fileOperations={fileOperations}
+                />
+              </AppContext.Provider>
+            ),
+          },
+          { path: '*', element: <p>Project destination</p> },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      render(<RouterProvider router={router} />)
+      try {
+        fireEvent.click(screen.getByTestId('project-link'), {
+          [modifier]: true,
+        })
+        await screen.findByText('Project destination')
+        expect(router.state.location.state).toMatchObject({
+          newWorkspaceTab: true,
+        })
+        expect(router.state.location.search).toBe('')
+      } finally {
+        router.dispose()
+        await app.dispose()
       }
     }
   )
 
-  test('Shift-click preserves disabled project cards', () => {
+  test('an empty local project stays disabled without Workspace navigation', () => {
+    const { projectActions } = renderProjectCard({
+      project: { ...cardProject('local'), defaultFile: undefined },
+    })
+    const link = screen.getByTestId('project-link')
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(link, { ctrlKey: true })
+    expect(projectActions.open).not.toHaveBeenCalled()
+  })
+
+  test('the workspace shell preserves disabled project cards', () => {
     window.history.replaceState({}, '', PATHS.HOME)
     const projectActions = createProjectActions({ canOpen: () => false })
     renderProjectCard({ projectActions })

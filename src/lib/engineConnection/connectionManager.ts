@@ -11,6 +11,7 @@ import {
   decode as msgpackDecode,
   encode as msgpackEncode,
 } from '@msgpack/msgpack'
+import { isPreviewFile } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
@@ -93,8 +94,19 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 let exportDecompressionFailed = false
 
 const RECONNECT_CAMERA_CAPTURE_TIMEOUT_MS = 300
-const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
-const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
+export const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
+export const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
+
+function hasImportPayload(command: EngineCommand) {
+  return command.type === 'modeling_cmd_req'
+    ? command.cmd.type === 'import_files'
+    : command.type === 'modeling_cmd_batch_req' &&
+        command.requests.some(({ cmd }) => cmd.type === 'import_files')
+}
+
+function diagnosticCommand(command: EngineCommand) {
+  return hasImportPayload(command) ? 'import_files' : command
+}
 
 /**
  * Commands the engine can only run in its graphics scene. A geometry-only
@@ -139,6 +151,7 @@ const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
 
 export type ConnectionSystemDeps = {
   settingsActor: SettingsActorType
+  onModelingVisibility?: (objectId: string, hidden: boolean) => void
 }
 
 export class ConnectionManager extends EventTarget {
@@ -270,6 +283,9 @@ export class ConnectionManager extends EventTarget {
     this.callbackOnUnitTestingConnection = null
     this.lastConnectionError = undefined
   }
+
+  executionBatchPreview?: (command: EngineCommand) => Promise<void>
+  endExecutionPreview?: () => void
 
   trackExecution(): () => void {
     const execution = Symbol('execution')
@@ -1082,9 +1098,7 @@ export class ConnectionManager extends EventTarget {
       EngineDebugger.addLog({
         label: 'sendSceneCommand',
         message: 'connection is undefined, you are too early',
-        metadata: {
-          command,
-        },
+        metadata: { command: diagnosticCommand(command) },
       })
       return Promise.resolve(null)
     }
@@ -1096,9 +1110,10 @@ export class ConnectionManager extends EventTarget {
           command.cmd.type === 'mouse_move' ||
           command.cmd.type === 'camera_drag_move' ||
           command.cmd.type === ('default_camera_perspective_settings' as any))
-      )
+      ) &&
+      !hasImportPayload(command)
     ) {
-      // highlight_set_entity, mouse_move and camera_drag_move are sent over the unreliable channel and are too noisy
+      // Keep file contents and high-frequency pointer events out of the command log.
       this.addCommandLog({
         type: CommandLogType.SendScene,
         data: command,
@@ -1204,9 +1219,12 @@ export class ConnectionManager extends EventTarget {
 
     const { promise, resolve, reject } = promiseFactory<any>()
     let isSettled = false
+    let commandTimeout: ReturnType<typeof setTimeout> | undefined
     const commandConnection = this.connection
 
-    const checkReconnectAfterSettlement = () => {
+    const onSettlement = () => {
+      isSettled = true
+      clearTimeout(commandTimeout)
       // The response handler resolves or rejects the command
       // before deleting it from pendingCommands.
       // Deferring the check lets that synchronous cleanup finish first.
@@ -1219,20 +1237,18 @@ export class ConnectionManager extends EventTarget {
 
     const wrappedResolved = (value: any) => {
       resolve(value)
-      isSettled = true
-      checkReconnectAfterSettlement()
+      onSettlement()
     }
     const wrappedReject = (value: any) => {
       reject(value)
-      isSettled = true
-      checkReconnectAfterSettlement()
+      onSettlement()
     }
 
     if (this.pendingCommands[id]) {
       const duplicateCommandMessage =
         'You are attempting to send the same command twice. Rejecting this attempt.'
       console.error(duplicateCommandMessage)
-      console.error(message)
+      console.error({ ...message, command: diagnosticCommand(message.command) })
       console.error(new Error().stack)
       reject(duplicateCommandMessage)
       return promise
@@ -1249,7 +1265,7 @@ export class ConnectionManager extends EventTarget {
       onResponse: message.onResponse,
     }
 
-    // For exports do not time out the command
+    // Final exports can be slow; only optional snapshots use the command timeout.
     let timeoutPendingCommand = true
     if (message.command.type === 'modeling_cmd_req') {
       const commandName = message.command.cmd.type
@@ -1259,10 +1275,11 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (timeoutPendingCommand) {
-      setTimeout(() => {
+      const diagnostic = diagnosticCommand(message.command)
+      commandTimeout = setTimeout(() => {
         if (!isSettled) {
           // TODO: Send this to a logging or error tracking service
-          const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
+          const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(diagnostic)}`
           console.error(errorMessage)
           wrappedReject(errorMessage)
           if (this.pendingCommands[id]?.promise === promise) {
@@ -1281,6 +1298,19 @@ export class ConnectionManager extends EventTarget {
       delete message.command.cmd.compression
     }
     this.connection.send(message.command)
+    const observe = this.systemDeps.onModelingVisibility
+    if (observe && !isSceneCommand) {
+      const { command } = message
+      const requests =
+        command.type === 'modeling_cmd_batch_req'
+          ? command.requests
+          : command.type === 'modeling_cmd_req'
+            ? [command]
+            : []
+      for (const { cmd } of requests) {
+        if (cmd.type === 'object_visible') observe(cmd.object_id, cmd.hidden)
+      }
+    }
 
     return promise
   }
@@ -1331,6 +1361,14 @@ export class ConnectionManager extends EventTarget {
       }
 
       const pending = this.pendingCommands[message.request_id]
+      // A timed-out or superseded snapshot can arrive after its caller is gone.
+      if (
+        !pending &&
+        isExportResponse(message) &&
+        message.resp.data.files.some(isPreviewFile)
+      )
+        return
+      const isNativePreview = pending?.command.type === 'preview_export'
       if (
         message.success &&
         pending?.isSceneCommand !== false &&
@@ -1348,9 +1386,11 @@ export class ConnectionManager extends EventTarget {
 
       // A connection can outlive the scene that sent a command. Route each
       // async reply to its original runtime, even during a scene handoff.
-      const delivery = pending?.onResponse
-        ? pending.onResponse(msgpackEncode(message))
-        : rustContext?.sendResponse(message)
+      const delivery = isNativePreview
+        ? undefined
+        : pending?.onResponse
+          ? pending.onResponse(msgpackEncode(message))
+          : rustContext?.sendResponse(message)
       delivery?.catch((error) => {
         console.warn('Error sending response to rust', error)
         EngineDebugger.addLog({
@@ -1386,7 +1426,11 @@ export class ConnectionManager extends EventTarget {
       pending.resolve([message])
       delete this.pendingCommands[message.request_id || '']
 
-      if (message.resp.type === 'export' && message.request_id) {
+      if (
+        message.resp.type === 'export' &&
+        message.request_id &&
+        !isNativePreview
+      ) {
         this.responseMap[message.request_id] = message.resp
       } else if (
         message.resp.type === 'modeling' &&
@@ -1959,17 +2003,41 @@ export class ConnectionManager extends EventTarget {
       throw staleExecutionError()
     }
 
-    // We purposely don't wait for a response here
-    this.sendCommand(id, {
-      command,
-      range,
-      idToRangeMap,
-      onResponse,
-    }).catch((e) => {
-      if (!isExecutionInterruption(e)) {
-        reportRejection(e)
-      }
-    })
+    const connection = this.connection
+    const importExecutions =
+      command.type === 'modeling_cmd_req' && command.cmd.type === 'import_files'
+        ? [...this.activeExecutions]
+        : []
+    // WASM continues immediately. Imports become eligible for a preview only
+    // after the engine has added the geometry.
+    this.sendCommand(id, { command, range, idToRangeMap, onResponse })
+      .then(([response]) => {
+        if (
+          response?.success &&
+          connection === this.connection &&
+          importExecutions.some((execution) =>
+            this.activeExecutions.has(execution)
+          )
+        ) {
+          this.offerExecutionPreview(command)
+        }
+      })
+      .catch((e) => {
+        if (!isExecutionInterruption(e)) {
+          reportRejection(e)
+        }
+      })
+  }
+
+  private offerExecutionPreview(command: EngineCommand) {
+    if (this.executionIsStale || this.activeExecutions.size === 0) return
+    try {
+      void this.executionBatchPreview?.(command).catch((error) => {
+        console.warn('Execution preview unavailable', error)
+      })
+    } catch (error) {
+      console.warn('Execution preview unavailable', error)
+    }
   }
 
   /**
@@ -2007,11 +2075,25 @@ export class ConnectionManager extends EventTarget {
       return Promise.reject(staleExecutionError())
     }
     try {
+      if (
+        command.type === 'modeling_cmd_req' &&
+        command.cmd.type === 'end_execution'
+      ) {
+        this.endExecutionPreview?.()
+      }
       const resp = await this.sendCommand(id, {
         command,
         range,
         idToRangeMap,
       })
+      if (
+        command.type === 'modeling_cmd_batch_req' ||
+        (command.type === 'modeling_cmd_req' &&
+          !isExecutionBoundaryCommand(command) &&
+          !command.cmd.type.includes('export'))
+      ) {
+        this.offerExecutionPreview(command)
+      }
       return msgpackEncode(resp[0])
     } catch (e) {
       if (isExecutionInterruption(e)) {
@@ -2045,26 +2127,21 @@ export class ConnectionManager extends EventTarget {
     )
   }
 
-  /**
-   * Reject all of the modeling pendingCommands created from sendModelingCommandFromWasm
-   * This interrupts the runtime of executeAst. Stops the AST processing and stops sending commands
-   * to the engine
-   */
   rejectAllModelingCommands() {
-    const pendingCommandCount = Object.values(this.pendingCommands).filter(
-      (pending) => !pending.isSceneCommand
-    ).length
+    // WASM also waits on preview exports, even though they're scene commands.
+    const interrupted = Object.entries(this.pendingCommands).filter(
+      ([, pending]) =>
+        !pending.isSceneCommand || pending.command.type === 'preview_export'
+    )
     EngineDebugger.addLog({
       label: 'connectionManager',
       message: 'interrupting stale modeling execution',
-      metadata: { pendingCommandCount },
+      metadata: { pendingCommandCount: interrupted.length },
     })
 
-    for (const [cmdId, pending] of Object.entries(this.pendingCommands)) {
-      if (!pending.isSceneCommand) {
-        pending.reject(staleExecutionError())
-        delete this.pendingCommands[cmdId]
-      }
+    for (const [cmdId, pending] of interrupted) {
+      pending.reject(staleExecutionError())
+      delete this.pendingCommands[cmdId]
     }
   }
 

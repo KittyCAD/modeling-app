@@ -1,4 +1,6 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { observeService } from '@src/registry/inputs'
+import { commandLauncherService } from '@src/lib/commands/launcher'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -68,6 +70,7 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     keymap: keymapObservations,
     commands: commandsObservations,
+    launcher: observeService(commandLauncherService),
     editors: editorsObservations,
   },
   key: 'keymap-extension',
@@ -75,6 +78,7 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
+    launcher,
     editors: editorsInputs,
   }) => {
     const fileOperations = () =>
@@ -100,10 +104,12 @@ const keymapExtension: Factory = defineFactory({
         'zds.commandPalette.open',
         {
           scopes: GLOBAL_COMMAND_SCOPES,
-          run: () =>
+          run: () => {
+            if (launcher.current.value?.open()) return
             commandsInputs.commandSystemService.current.value?.send({
               type: 'Open',
-            }),
+            })
+          },
         },
       ],
       [
@@ -180,8 +186,8 @@ const keymapExtension: Factory = defineFactory({
         nextFocusScope = EDITABLE_FOCUSED_COMMAND_SCOPE
       }
       const editorFocused =
-        editorViewForTarget(
-          editorsInputs.editorsService.current.value?.views.peek() ?? [],
+        areaGroupForTarget(
+          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
           target
         ) !== undefined
       const nextFocusScopes = editorFocused

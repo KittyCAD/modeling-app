@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
@@ -178,8 +177,8 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
   const { registry, workers, editors } = await setup()
   try {
     const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ext'))
-    const first = requireSuccess(editors.createView(editor))
-    const second = requireSuccess(editors.createView(editor))
+    const first = requireSuccess(editors.createAreaGroup(editor))
+    const second = requireSuccess(editors.createAreaGroup(editor))
     const view = first.codeView.peek()!
     const client = server()
     workers[0].publish({ ...client, requireDiagnosticVersion: true })
@@ -226,17 +225,17 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
       { ...issue, range: { start: issue.range.end, end: issue.range.start } },
     ])
     expect(diagnosticCount(view.state)).toBe(0)
-    editors.closeView(first.id)
+    editors.closeAreaGroup(first.id)
     expect(client.messages('didClose')).toHaveLength(0)
     client.notify(2, [issue])
     expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
-    const third = requireSuccess(editors.createView(editor))
+    const third = requireSuccess(editors.createAreaGroup(editor))
     await vi.waitFor(() =>
       expect(diagnosticCount(third.codeView.peek()!.state)).toBe(1)
     )
-    editors.closeView(third.id)
+    editors.closeAreaGroup(third.id)
     requireSuccess(editors.openEditor('/one/another.kcl', ''))
-    editors.closeView(second.id)
+    editors.closeAreaGroup(second.id)
     await vi.waitFor(() => expect(client.messages('didClose')).toHaveLength(1))
   } finally {
     await registry.dispose()
@@ -252,7 +251,9 @@ it('shares analysis across Code surfaces and refreshes only the reported version
         '// cafÃ©\nfn answer() {\n  return 42\n}'
       )
     )
-    const first = requireSuccess(editors.createView(editor)).codeView.peek()!
+    const first = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
     const client = server()
     workers[0].publish({ ...client, extensions: kclExtensions() })
     const folded = (view: typeof first) => {
@@ -260,7 +261,9 @@ it('shares analysis across Code surfaces and refreshes only the reported version
       return foldable(view.state, row.from, row.to)
     }
     await vi.waitFor(() => expect(folded(first)).not.toBeNull())
-    const second = requireSuccess(editors.createView(editor)).codeView.peek()!
+    const second = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
     await vi.waitFor(() => expect(folded(second)).toEqual(folded(first)))
     expect(client.messages('foldingRange')).toHaveLength(1)
 
@@ -283,7 +286,9 @@ it('rebinds live surfaces on rename and restart, and rejects a retired projectâ€
   const { registry, workers, editors, open } = await setup()
   try {
     const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'one'))
-    const view = requireSuccess(editors.createView(editor)).codeView.peek()!
+    const view = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
     const first = server()
     workers[0].publish(first)
     await vi.waitFor(() => expect(first.messages('didOpen')).toHaveLength(1))
@@ -375,7 +380,7 @@ it('starts a real JSON server only for JSON and clears its diagnostics after an 
     const json = requireSuccess(
       editors.openEditor('/one/config.json', '{"bad": }')
     )
-    const view = requireSuccess(editors.createView(json)).codeView.peek()!
+    const view = requireSuccess(editors.createAreaGroup(json)).codeView.peek()!
     await vi.waitFor(
       () => expect(diagnosticCount(view.state)).toBeGreaterThan(0),
       { timeout: 5000 }

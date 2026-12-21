@@ -169,17 +169,3 @@ export function createMountedFileOperations(
     },
   }
 }
-
-export type ProjectLocation =
-  | { readonly type: 'cloud'; readonly id: string }
-  | { readonly type: 'local'; readonly id: string }
-
-/** Only a remote 404 establishes absence. Authentication/network errors propagate. */
-export async function resolveProjectLocation(
-  id: string,
-  remoteExists: (id: string) => Promise<boolean>
-): Promise<ProjectLocation> {
-  if (id.startsWith('local:')) return { type: 'local', id: id.slice(6) }
-  if (id.startsWith('cloud:')) return { type: 'cloud', id: id.slice(6) }
-  return { type: (await remoteExists(id)) ? 'cloud' : 'local', id }
-}

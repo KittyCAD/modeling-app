@@ -1,24 +1,19 @@
-import { computed } from '@preact/signals-core'
-import { useSignals } from '@preact/signals-react/runtime'
+import type { MachineManager } from '@src/lib/MachineManager'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import { useApp } from '@src/lib/boot'
 import type { components } from '@src/lib/machine-api'
 
-export const useNetworkMachineStatus = (): StatusBarItemType => {
-  const app = useApp()
-  useSignals()
-  const machines = app.machineManager.machinesSignal.value
-  const machineCount = computed(
-    () => app.machineManager.machinesSignal.value.length
-  )
-  const reason = app.machineManager.noMachinesReason()
+export function networkMachineStatus(
+  manager: MachineManager
+): StatusBarItemType {
+  const machines = manager.machinesSignal.value
+  const reason = manager.noMachinesReason()
   return {
     id: 'network-machines',
     'data-testid': `network-machine-toggle`,
-    label: `${machineCount.value}`,
-    hideLabel: machineCount.value === 0,
+    label: `${machines.length}`,
+    hideLabel: machines.length === 0,
     toolTip: {
-      children: `Network machines (${machineCount.value}) ${reason ? `: ${reason}` : ''}`,
+      children: `Network machines (${machines.length}) ${reason ? `: ${reason}` : ''}`,
     },
     element: 'popover',
     icon: 'printer3d',
@@ -33,7 +28,8 @@ function NetworkMachinesPopoverContent({
 }) {
   return (
     <div
-      className="absolute left-2 bottom-full mb-1 w-64 flex flex-col gap-1 align-stretch bg-chalkboard-10 dark:bg-chalkboard-90 rounded shadow-lg border border-solid border-chalkboard-20/50 dark:border-chalkboard-80/50 text-sm"
+      data-status-popover
+      className="absolute left-0 mx-2 bottom-full mb-1 w-64 flex flex-col gap-1 align-stretch bg-chalkboard-10 dark:bg-chalkboard-90 rounded shadow-lg border border-solid border-chalkboard-20/50 dark:border-chalkboard-80/50 text-sm"
       data-testid="network-popover"
     >
       <div className="flex items-center justify-between p-2 rounded-t-sm bg-chalkboard-20 dark:bg-chalkboard-80">

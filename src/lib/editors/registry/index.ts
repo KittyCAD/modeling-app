@@ -1,15 +1,15 @@
+import { EditorView } from '@codemirror/view'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
-import type { EditorView as NativeEditorView } from '@codemirror/view'
 import {
   computed,
   type ReadonlySignal,
   type Signal,
   signal,
 } from '@preact/signals-core'
-import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
+import { CodeArea, CodeErrorIndicator } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
 import { createEditorClassification } from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
@@ -21,24 +21,23 @@ import {
   type HistoryCommand,
 } from '@src/lib/editors/history'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
-import { createEditorModes } from '@src/lib/editors/modes'
+import { createAreaBindings } from '@src/lib/editors/areaBindings'
 import {
   observations as editorsObservations,
   codeEditorsExtensionFacet,
   type Editor,
   type EditorsService,
-  type EditorViewInstance,
-  type EditorViewState,
+  type EditorAreaGroup,
+  type EditorAreaState,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import {
   observations as nextProjectSessionObservations,
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr } from '@src/lib/trap'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
 import {
@@ -60,7 +59,7 @@ interface EditorRecord {
   dispose: () => void
 }
 
-/** The service owns buffers; capability and mode lifecycles are scoped to each record. */
+/** The service owns buffers; capability and Area lifecycles are scoped to each record. */
 const extension: Factory = defineFactory({
   dependencies: {
     editors: editorsObservations,
@@ -75,16 +74,17 @@ const extension: Factory = defineFactory({
   }) => {
     const editors = signal<readonly Editor[]>([])
     const records = new Map<symbol, EditorRecord>()
-    const presentations = signal<readonly EditorViewInstance[]>([])
+    const presentations = signal<readonly EditorAreaGroup[]>([])
     const presentationRecords = new Map<
       symbol,
       {
-        instance: EditorViewInstance
-        modes: ReturnType<typeof createEditorModes>
+        instance: EditorAreaGroup
+        targets: Signal<ReadonlyMap<string, EditorAreaGroup>>
+        bindings: ReturnType<typeof createAreaBindings>
         dispose: () => void
       }
     >()
-    const closedViewState = signal<EditorViewState>({
+    const closedAreaState = signal<EditorAreaState>({
       available: [],
       selected: undefined,
       binding: {
@@ -92,7 +92,11 @@ const extension: Factory = defineFactory({
       },
     })
     const capabilities = editorsInputs.editorCapabilityFacet
-    const views = editorsInputs.editorViewsFacet
+    const fileAreas = computed(() =>
+      editorsInputs.workspaceAreasFacet.value.filter(
+        (area) => area.scope === 'file'
+      )
+    )
     const codeExtensions = editorsInputs.codeEditorsExtensionFacet
     const languages = editorsInputs.editorLanguagesFacet
     const contextBoundary = createEditorContextBoundary()
@@ -114,22 +118,14 @@ const extension: Factory = defineFactory({
       record.dispose()
     }
     let disposed = false
-    const viewToReveal = signal<{ id: symbol; modeId?: string } | undefined>(
+    const areaToReveal = signal<{ id: symbol; areaId?: string } | undefined>(
       undefined
     )
-    const dockedHosts = signal(0)
     const service: EditorsService = {
-      docked: computed(() => dockedHosts.value > 0),
-      attachDockedHost: () => {
-        dockedHosts.value += 1
-        return () => {
-          dockedHosts.value -= 1
-        }
-      },
       editors,
       openingFor: (editor) => records.get(editor.id)?.opening,
-      views: presentations,
-      viewsForProject: (
+      areaGroups: presentations,
+      areaGroupsForProject: (
         opening = nextProjectSessionInputs.projectSessionService.current.value
           ?.currentSession.value
       ) =>
@@ -138,41 +134,61 @@ const extension: Factory = defineFactory({
               (view) => service.openingFor(view.editor) === opening
             )
           : [],
-      viewToReveal,
-      revealView: (id, modeId) => {
-        if (presentationRecords.has(id)) viewToReveal.value = { id, modeId }
+      areaTarget: (ownerId, areaId) => {
+        const owner = presentationRecords.get(ownerId)
+        return owner?.targets.value.get(areaId) ?? owner?.instance
       },
-      consumeModeReveal: (request) => {
-        if (viewToReveal.peek() !== request) return false
-        viewToReveal.value = { id: request.id }
+      attachAreaTarget: (owner, areaId, target) => {
+        const targets = presentationRecords.get(owner.id)?.targets
+        if (!targets || target.editor !== owner.editor) return () => {}
+        targets.value = new Map(targets.peek()).set(areaId, target)
+        return () => {
+          if (targets.peek().get(areaId) !== target) return
+          const next = new Map(targets.peek())
+          next.delete(areaId)
+          targets.value = next
+        }
+      },
+      areaToReveal,
+      revealArea: (id, areaId) => {
+        if (presentationRecords.has(id)) areaToReveal.value = { id, areaId }
+      },
+      consumeAreaReveal: (request) => {
+        if (areaToReveal.peek() !== request) return false
+        areaToReveal.value = { id: request.id }
         return true
       },
-      createView: (editor, modeId) => {
+      createAreaGroup: (editor, areaId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (!records.has(editor.id)) return new Error('The editor is closed')
         const resources = createEditorCleanup()
-        const instance: EditorViewInstance = {
-          id: Symbol('editor-view'),
+        const instance: EditorAreaGroup = {
+          id: Symbol('editor-area-group'),
           editor,
           element: signal<HTMLElement | undefined>(undefined),
-          codeView: signal<NativeEditorView | undefined>(undefined),
+          codeView: signal<EditorView | undefined>(undefined),
         }
-        const modes = createEditorModes(instance, views, contextBoundary)
-        resources.onDispose(modes.dispose)
-        presentationRecords.set(instance.id, {
+        const bindings = createAreaBindings(
           instance,
-          modes,
+          fileAreas,
+          contextBoundary
+        )
+        resources.onDispose(bindings.dispose)
+        presentationRecords.set(instance.id, {
+          targets: signal(new Map<string, EditorAreaGroup>()),
+          instance,
+          bindings,
           dispose: resources.dispose,
         })
         presentations.value = [...presentations.peek(), instance]
-        if (modeId) modes.select(modeId)
-        else modes.refresh()
+        if (areaId) bindings.select(areaId)
+        else bindings.refresh()
         if (resources.closed || editor.signal.aborted)
           return new Error('The editor closed during view initialization')
         return instance
       },
-      closeView: (id) => {
+      closeAreaGroup: (id) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         const record = presentationRecords.get(id)
@@ -190,13 +206,16 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, contents) => {
+      openEditor: (src, contents, owner) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
         // A later project selection must not adopt resources being constructed for this opening.
         const opening =
+          owner ??
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
+        if (opening?.signal.aborted)
+          return new Error('The project opening is closed')
         const projectHistory =
           opening &&
           historyInputs.projectHistoryObservation.current.value?.forSession(
@@ -225,7 +244,9 @@ const extension: Factory = defineFactory({
         const readOnly: ReadonlySignal<boolean> = computed(() =>
           editorsInputs.editorReadOnlyPoliciesFacet.value.some(
             (policy) =>
-              policy.readOnly.value &&
+              (typeof policy.readOnly === 'function'
+                ? policy.readOnly(opening, source.value ?? '')
+                : policy.readOnly.value) &&
               matchesEditor(policy.matches, {
                 src: source.value ?? '',
                 contents: text.value,
@@ -286,7 +307,7 @@ const extension: Factory = defineFactory({
         record.source.value = src
         for (const presentation of presentationRecords.values())
           if (presentation.instance.editor === record.editor)
-            presentation.modes.refresh()
+            presentation.bindings.refresh()
       },
       setLanguage: (id, languageId) => {
         const blocked = contextBoundary.checkCanManageEditors()
@@ -296,21 +317,21 @@ const extension: Factory = defineFactory({
         const result = record.language.select(languageId)
         for (const presentation of presentationRecords.values())
           if (presentation.instance.editor === record.editor)
-            presentation.modes.refresh()
+            presentation.bindings.refresh()
         return result
       },
       // A departing React panel may render once more after its editor has closed.
-      viewState: (instance) =>
-        presentationRecords.get(instance.id)?.modes.state ?? closedViewState,
-      bindMode: (instance, modeId) =>
-        presentationRecords.get(instance.id)?.modes.bindMode(modeId),
-      observeBinding: (instance, modeId) =>
-        presentationRecords.get(instance.id)?.modes.observeBinding(modeId) ??
+      areaState: (instance) =>
+        presentationRecords.get(instance.id)?.bindings.state ?? closedAreaState,
+      bindArea: (instance, areaId, config) =>
+        presentationRecords.get(instance.id)?.bindings.bindArea(areaId, config),
+      observeBinding: (instance, areaId) =>
+        presentationRecords.get(instance.id)?.bindings.observeBinding(areaId) ??
         signal(undefined),
-      setView: (id, viewId) => {
+      selectArea: (id, viewId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
-        presentationRecords.get(id)?.modes.select(viewId)
+        presentationRecords.get(id)?.bindings.select(viewId)
       },
       closeEditor: (id) => {
         const blocked = contextBoundary.checkCanManageEditors()
@@ -331,30 +352,84 @@ const extension: Factory = defineFactory({
           ?.forSession(opening).run
       )
     })
-    const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
-      defineEditorView((host) => {
+    const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea(
+      (host) => {
         const surface = createCodeSurface(host, codeExtensions, (callback) =>
           contextBoundary.run(callback)
         )
-        const signal = host.instance.codeView as Signal<
-          NativeEditorView | undefined
-        >
+        const signal = host.instance.codeView as Signal<EditorView | undefined>
         signal.value = surface.view
         host.onDispose(() => {
           signal.value = undefined
         })
         return surface
-      })({
-        id: 'editors.code',
-        label: 'Code',
-        matches: '*',
-        priority: -100,
-        Component: ({ context, active }) =>
-          createElement(CodeMirrorView, {
-            ...context,
-            active,
-          }),
-      })
+      }
+    )({
+      id: 'editors.code',
+      Unbound: () =>
+        createElement(
+          'p',
+          { className: 'm-auto p-4 text-center text-sm text-2' },
+          'Select a file to edit its code.'
+        ),
+      Indicator: CodeErrorIndicator,
+      icon: 'code',
+      zookeeper: {
+        placement: 'right',
+        state(group) {
+          const editor = group?.codeView.value
+          if (!editor) return
+          const { doc, selection } = editor.state
+          return {
+            line: doc.lineAt(selection.main.head).number,
+            lines: doc.lines,
+            hasSelection: !selection.main.empty,
+          }
+        },
+        actions: [
+          {
+            id: 'revealLine',
+            label: 'Revealed a line in Code',
+            description:
+              'Scroll the code editor to a one-based line number without changing the selection.',
+            run(group, value) {
+              const editor = group?.codeView.peek()
+              const line = Number(value)
+              if (
+                !editor ||
+                !Number.isInteger(line) ||
+                line < 1 ||
+                line > editor.state.doc.lines
+              )
+                return new Error(
+                  'Choose an existing line in the open code editor.'
+                )
+              editor.dispatch({
+                effects: EditorView.scrollIntoView(
+                  editor.state.doc.line(line).from,
+                  { y: 'center' }
+                ),
+              })
+            },
+          },
+        ],
+      },
+      independentSurface: true,
+      focusPriority: 50,
+      label: 'Code',
+      matches: '*',
+      priority: -100,
+      Component: ({ context, active, editor, instance, workspaceRole }) =>
+        createElement(CodeArea, {
+          opening: service.openingFor(editor)?.signal,
+          isPreviewTarget: (ownerId: symbol) =>
+            workspaceRole !== 'additional' &&
+            service.areaTarget(ownerId, 'editors.code') === instance,
+          editor,
+          ...context,
+          active,
+        }),
+    })
     const _keymapEventOwnersContribution: InputOf<
       typeof keymapEventOwnersFacet
     > = {
@@ -375,7 +450,7 @@ const extension: Factory = defineFactory({
           id: 'editors.read-only',
           component: ReadOnlyIndicator,
         })),
-        contribute(editorViewsFacet, () => _editorViewsContribution),
+        contribute(workspaceAreasFacet, () => codeArea),
         contribute(
           keymapEventOwnersFacet,
           () => _keymapEventOwnersContribution
@@ -395,4 +470,4 @@ const extension: Factory = defineFactory({
     }
   },
 })
-export default withProjectShellFeature(extension, 'editors')
+export default extension

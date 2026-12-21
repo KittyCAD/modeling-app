@@ -1,3 +1,7 @@
+import {
+  WorkspaceStatus,
+  type StatusContext,
+} from '@src/lib/workspaces/WorkspaceStatus'
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
@@ -9,47 +13,59 @@ import { Fragment } from 'react/jsx-runtime'
 import type { ReactNode } from 'react'
 
 export function StatusBar({
+  workspace,
   globalItems,
   localItems,
-  activeFileRoutePath,
 }: {
+  workspace?: StatusContext
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
-  activeFileRoutePath?: string
 }) {
   return (
     <StatusBarFrame
       id="statusbar"
       className="box-content h-8 bg-chalkboard-20 dark:bg-chalkboard-90 text-chalkboard-80 dark:text-chalkboard-30 border-t-chalkboard-30 dark:border-t-chalkboard-80"
     >
-      <menu id="statusbar-globals" className="flex items-stretch">
-        {globalItems.map((item, index, arr) => (
-          <Fragment key={item.id}>
+      {workspace ? (
+        <WorkspaceStatus
+          key={JSON.stringify([
+            workspace.tabId,
+            workspace.arrangement.definition.id,
+          ])}
+          context={workspace}
+          start={globalItems}
+          end={localItems}
+          render={(item, side) => (
             <StatusBarItem
               {...item}
-              position="left"
-              activeFileRoutePath={activeFileRoutePath}
+              position={side === 'start' ? 'left' : 'right'}
             />
-            {index < arr.length - 1 && (
-              <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
-            )}
-          </Fragment>
-        ))}
-      </menu>
-      <menu id="statusbar-locals" className="flex items-stretch">
-        {localItems.map((item, index, arr) => (
-          <Fragment key={item.id}>
-            <StatusBarItem
-              {...item}
-              position="right"
-              activeFileRoutePath={activeFileRoutePath}
-            />
-            {index < arr.length - 1 && (
-              <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
-            )}
-          </Fragment>
-        ))}
-      </menu>
+          )}
+        />
+      ) : (
+        <>
+          <menu id="statusbar-globals" className="flex items-stretch">
+            {globalItems.map((item, index, arr) => (
+              <Fragment key={item.id}>
+                <StatusBarItem {...item} position="left" />
+                {index < arr.length - 1 && (
+                  <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
+                )}
+              </Fragment>
+            ))}
+          </menu>
+          <menu id="statusbar-locals" className="flex items-stretch">
+            {localItems.map((item, index, arr) => (
+              <Fragment key={item.id}>
+                <StatusBarItem {...item} position="right" />
+                {index < arr.length - 1 && (
+                  <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
+                )}
+              </Fragment>
+            ))}
+          </menu>
+        </>
+      )}
     </StatusBarFrame>
   )
 }
@@ -83,7 +99,6 @@ export const defaultStatusBarItemClassNames =
 function StatusBarItem(
   props: StatusBarItemType & {
     position: 'left' | 'middle' | 'right'
-    activeFileRoutePath?: string
   }
 ) {
   const location = useLocation()
@@ -167,11 +182,7 @@ function StatusBarItem(
         <ActionButton
           Element={props.element}
           to={
-            props.href instanceof Function
-              ? props.href(location, {
-                  activeFileRoutePath: props.activeFileRoutePath,
-                })
-              : props.href
+            props.href instanceof Function ? props.href(location) : props.href
           }
           iconStart={
             'icon' in props

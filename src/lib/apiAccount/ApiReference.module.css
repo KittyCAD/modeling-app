@@ -1,0 +1,74 @@
+.pane {
+  container: reference / size;
+  @apply h-full w-full min-h-0 overflow-auto text-sm text-default outline-none;
+}
+.body {
+  @apply mx-auto max-w-[72rem] px-4 py-3;
+  overflow-wrap: anywhere;
+}
+.jump,
+.intro button,
+.count button {
+  @apply inline-flex items-center gap-1 border-0 rounded m-0 bg-transparent text-xs text-default px-2 py-1 hover:bg-3;
+}
+.first,
+.links,
+.intro,
+.count {
+  @apply flex items-center flex-wrap gap-y-2 gap-x-4 text-2 text-sm py-3;
+}
+.first,
+.intro {
+  @apply border-b b-4;
+}
+.intro {
+  @apply mb-4 pt-0;
+}
+.first {
+  @apply border-t mt-3;
+}
+.first a,
+.intro button {
+  @apply font-semibold text-sm;
+}
+.index h3 {
+  @apply text-lg font-semibold mb-1 mt-2;
+}
+.body p {
+  @apply m-0 text-2;
+}
+.index input {
+  @apply w-full px-3 py-2 my-3 rounded-md border b-4 bg-2 text-default text-sm;
+}
+.filters {
+  @apply flex items-center flex-wrap gap-1.5 mb-3;
+}
+.filters strong {
+  @apply w-full text-sm font-medium mb-0.5;
+}
+.filters button {
+  @apply m-0 px-2 py-1.5 border b-4 rounded-md text-xs bg-transparent hover:bg-2 text-default;
+}
+.filters button[aria-pressed="true"] {
+  @apply border-primary bg-primary/10;
+}
+.count {
+  @apply justify-between py-1 text-xs min-h-9;
+}
+.index ul {
+  @apply m-0 p-0 list-none;
+}
+.index li {
+  @apply border-t b-4;
+}
+.index li a {
+  @apply flex justify-between no-underline p-2 text-2 hover:bg-2 font-normal text-xs;
+}
+.index code {
+  @apply block text-default text-sm mb-1 whitespace-normal;
+}
+@container reference (width < 44rem) {
+  .body {
+    @apply px-2;
+  }
+}

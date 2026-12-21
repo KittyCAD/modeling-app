@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { join } from 'path'
 import fsp from 'fs/promises'
 
@@ -12,31 +13,32 @@ test.describe('Code pane and errors', { tag: '@desktop' }, () => {
     page,
     homePage,
     scene,
-    cmdBar,
+    folderSetupFn,
     editor,
   }) => {
     // Load the app with the working starter code
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        'persistCode',
-        `@settings(defaultLengthUnit = in)
-// Extruded Triangle
-sketch001 = startSketchOn(XZ)
-  |> startProfile(at = [0, 0])
-  |> line(end = [10, 0])
-  |> line(end = [-5, 10])
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-extrude001 = extrude(sketch001, length = 5)`
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'valid-code')
+      await fsp.mkdir(root, { recursive: true })
+      await fsp.writeFile(
+        join(root, 'main.kcl'),
+        `@settings(kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region001 = region(segments = [sketch001.circle001])
+extrude001 = extrude(region001, length = 10mm)`
       )
     })
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.openProject('valid-code')
     await scene.settled()
 
     // Ensure no badge is present
-    const codeBadge = page.locator('#code-badge')
+    const codeBadge = page.getByRole('button', {
+      name: 'Show first code error',
+    })
     await expect(codeBadge).not.toBeVisible()
 
     // Delete a character to break the KCL
@@ -50,21 +52,28 @@ extrude001 = extrude(sketch001, length = 5)`
 
   test('When error is not in view you can click the badge to scroll to it', async ({
     page,
+    scene,
     homePage,
-    context,
+    folderSetupFn,
     editor,
   }) => {
     // Load the app with the working starter code
-    await context.addInitScript((code) => {
-      localStorage.setItem('persistCode', code)
-    }, TEST_CODE_LONG_WITH_ERROR_OUT_OF_VIEW)
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'long-file')
+      await fsp.mkdir(root, { recursive: true })
+      await fsp.writeFile(
+        join(root, 'main.kcl'),
+        TEST_CODE_LONG_WITH_ERROR_OUT_OF_VIEW
+      )
+    })
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.openProject('long-file')
+    await scene.settled({ expectError: true })
 
     // Ensure badge is present
-    const codePaneButtonHolder = page.locator('#code-button-holder')
-    await expect(codePaneButtonHolder).toContainText('notification', {
+    const badge = page.getByRole('button', { name: 'Show first code error' })
+    await expect(badge).toBeVisible({
       timeout: 20_000,
     })
     await expect(editor.codeContent).toBeVisible()
@@ -73,8 +82,6 @@ extrude001 = extrude(sketch001, length = 5)`
     await expect(page.locator('.cm-lint-marker-error')).not.toBeInViewport()
 
     // Click the badge.
-    const badge = page.locator('#code-badge')
-    await expect(badge).toBeVisible()
     await badge.click()
 
     // Ensure we have an error diagnostic.
@@ -111,9 +118,8 @@ extrude001 = extrude(sketch001, length = 5)`
   test(
     'KCL errors with functions show hints for the entire backtrace',
     { tag: '@web' },
-    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
+    async ({ page, homePage, cmdBar, editor, toolbar }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
 
       const code = `fn check(@x) {
   return assert(x, isGreaterThan = 0)
@@ -158,6 +164,7 @@ middle()`
   test('KCL errors from imported files show the import backtrace', async ({
     page,
     toolbar,
+    scene,
     homePage,
     folderSetupFn,
   }) => {
@@ -185,13 +192,9 @@ middle()`
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await homePage.openProject('broken-import')
+    await scene.settled({ expectError: true })
 
-    await test.step('Wait for execution to report the error', async () => {
-      const codePaneButtonHolder = page.locator('#code-button-holder')
-      await expect(codePaneButtonHolder).toContainText('notification', {
-        timeout: 20_000,
-      })
-    })
+    await expect(page.locator('.cm-lint-marker-error').first()).toBeVisible()
 
     // This shows all the diagnostics in a way that doesn't require the mouse
     // pointer hovering over a coordinate, which would be brittle.
@@ -265,8 +268,8 @@ test(
 
     // If they're open by default, we're not actually testing anything.
     await test.step('Pre-condition: panes are not already visible', async () => {
-      await expect(page.locator('#variables-pane')).not.toBeVisible()
-      await expect(page.locator('#logs-pane')).not.toBeVisible()
+      await expect(paneRegion(page, 'variables')).not.toBeVisible()
+      await expect(paneRegion(page, 'logs')).not.toBeVisible()
     })
 
     await test.step('Open multiple panes', async () => {
@@ -280,7 +283,7 @@ test(
 
       await expect(page.getByRole('link', { name: 'bracket' })).toBeVisible()
       await expect(page.getByText('router-template-slate')).toBeVisible()
-      await expect(page.getByText('Create project')).toBeVisible()
+      await expect(page.getByTestId('home-new-file')).toBeVisible()
     })
 
     await test.step('Opening the router-template project should load', async () => {
@@ -292,9 +295,9 @@ test(
     })
 
     await test.step('All panes opened before should be visible', async () => {
-      await expect(page.locator('#code-pane')).toBeVisible()
-      await expect(page.locator('#variables-pane')).toBeVisible()
-      await expect(page.locator('#logs-pane')).toBeVisible()
+      await expect(paneRegion(page, 'code')).toBeVisible()
+      await expect(paneRegion(page, 'variables')).toBeVisible()
+      await expect(paneRegion(page, 'logs')).toBeVisible()
     })
   }
 )

@@ -1,21 +1,18 @@
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 
-export function createDebugEditorView(
+export function createDebugArea(
   enabled: () => boolean,
-  openModeling: (instance: EditorViewInstance) => void
+  openModeling: (instance: EditorAreaGroup) => void
 ) {
-  const owners = new WeakMap<
-    EditorViewInstance,
-    ReturnType<typeof createSlot>
-  >()
+  const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof createSlot>>()
   function createSlot() {
     return signal<Pick<ModelingBehavior, 'presentation'> | undefined>()
   }
-  function slot(instance: EditorViewInstance) {
+  function slot(instance: EditorAreaGroup) {
     const existing = owners.get(instance)
     if (existing) return existing
     const owner = createSlot()
@@ -23,12 +20,15 @@ export function createDebugEditorView(
     return owner
   }
   return {
-    contribution: defineEditorView(({ instance }) => ({
+    contribution: defineEditorArea(({ instance }) => ({
       owner: slot(instance),
       openModeling: () => openModeling(instance),
     }))({
       id: 'kcl.debug',
+      zookeeper: { placement: 'bottom' },
+      enabled,
       label: 'Debug',
+      icon: 'bug',
       priority: -160,
       matches: ({ languageId }) => languageId === 'kcl',
       Component: function DebugEditorView({ context }) {
@@ -48,7 +48,7 @@ export function createDebugEditorView(
       },
     }),
     attach(
-      instance: EditorViewInstance,
+      instance: EditorAreaGroup,
       behavior: Pick<ModelingBehavior, 'presentation'>
     ) {
       const owner = slot(instance)

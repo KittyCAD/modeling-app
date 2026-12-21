@@ -290,7 +290,8 @@ code,
 :is(#code-mirror-override, .code-mirror-override) .cm-tooltip-hover,
 .cm-tooltip-hover,
 :is(#code-mirror-override, .code-mirror-override) .cm-signature-tooltip,
-.cm-signature-tooltip {
+.cm-signature-tooltip,
+.cm-lsp-signature-tooltip {
   @apply py-1 px-2;
   /* Preserve Tailwind max-w-md while preventing viewport overflow. */
   max-width: min(28rem, calc(100vw - 1rem));
@@ -301,7 +302,8 @@ code,
 :is(#code-mirror-override, .code-mirror-override) .cm-tooltip-hover pre,
 .cm-tooltip-hover pre,
 :is(#code-mirror-override, .code-mirror-override) .cm-signature-tooltip pre,
-.cm-signature-tooltip pre {
+.cm-signature-tooltip pre,
+.cm-lsp-signature-tooltip pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -550,11 +552,6 @@ code,
   /* Add an outline that matches the app foreground (or text) color */
   .outline-appForeground {
     @apply outline-chalkboard-100 dark:outline-chalkboard-10;
-  }
-
-  /* Highlight the active onboarding target without moving its outline. */
-  .onboarding-highlight {
-    @apply outline outline-2;
   }
 }
 

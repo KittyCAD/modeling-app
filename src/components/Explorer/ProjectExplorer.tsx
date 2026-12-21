@@ -1,3 +1,4 @@
+import { attachFileTree } from '@src/lib/projectExplorer/areaAutomation'
 import type { KCLError } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -193,6 +194,7 @@ export interface ProjectExplorerHost {
   errors: KCLError[]
   defaultUnit: Parameters<typeof newKclFile>[1]
   isCurrent: () => boolean
+  canWrite?: () => boolean
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
@@ -354,8 +356,10 @@ export function ProjectExplorerTree({
     isFileTreeInteractionDisabledRef.current = isPending
     setIsFileTreeMutationPending(isPending)
   }, [])
+  const canWrite = () =>
+    !readOnly && host.isCurrent() && (host.canWrite?.() ?? true)
   async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (!host.isCurrent()) return
+    if (!canWrite()) return
     setFileTreeMutationPending(true)
     try {
       await run()
@@ -494,6 +498,47 @@ export function ProjectExplorerTree({
     },
     []
   )
+  useEffect(() => {
+    const tree = fileExplorerContainer.current
+    if (!tree) return
+    return attachFileTree(tree, (path) => {
+      if (isFileTreeInteractionDisabled || isRenaming || isDeleting || fakeRow)
+        return new Error('Finish the current file operation first.')
+      const row = flattenProject(project.children ?? [], project.name).find(
+        (item) =>
+          fsZds.relative(project.path, item.path).replaceAll('\\', '/') === path
+      )
+      if (!row) return new Error('Choose an existing project file.')
+      const expanded = { ...openedRowsRef.current }
+      const parts = desktopSafePathSplit(row.parentPath)
+      while (parts.length) {
+        expanded[desktopSafePathJoin(parts)] = true
+        parts.pop()
+      }
+      setOpenedRowsWrapper(expanded)
+      setSelectedRowWrapper(row)
+      requestAnimationFrame(() => {
+        if (!tree.isConnected || selectedRowRef.current !== row) return
+        const index = rowsToRenderRef.current.findIndex(
+          (item) => item.path === row.path
+        )
+        if (index < 0) return
+        setActiveIndexWrapper(index)
+        tree
+          .querySelectorAll('[role="treeitem"]')
+          [index]?.scrollIntoView({ block: 'nearest' })
+      })
+    })
+  }, [
+    project,
+    isFileTreeInteractionDisabled,
+    isRenaming,
+    isDeleting,
+    fakeRow,
+    setActiveIndexWrapper,
+    setOpenedRowsWrapper,
+    setSelectedRowWrapper,
+  ])
   const focusProjectExplorer = useCallback(() => {
     keymap?.applyScope(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)
     fileExplorerContainer.current?.focus()
@@ -881,6 +926,7 @@ export function ProjectExplorerTree({
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
         for (const { file, relativePath } of supportedFiles) {
+          if (!canWrite()) return
           try {
             const destinationDirPath = relativePath
               ? joinOSPaths(targetPath, relativePath)
@@ -897,6 +943,7 @@ export function ProjectExplorerTree({
               preserveUnknownExtension: true,
             })
             const arrayBuffer = await file.arrayBuffer()
+            if (!canWrite()) return
             await fileOperations.writeFile(
               destinationPath,
               new Uint8Array(arrayBuffer)

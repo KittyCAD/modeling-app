@@ -15,6 +15,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const registry = vi.hoisted(() => ({
   observe: vi.fn(),
+  optional: vi.fn(),
   required: vi.fn(),
 }))
 
@@ -96,7 +97,7 @@ it.each([
     render(
       <ZookeeperProjectDrawer
         paneToggle={null}
-        session={signal(undefined)}
+        activeId={signal(undefined)}
         currentProject={currentProject}
         projectModificationTimes={signal(new Map())}
         history={{
@@ -179,6 +180,35 @@ function summary(id: string, label: string) {
   } as const
 }
 
+it('shows saved chats without an active project or a second sidebar toggle in the Global Area', () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([historyProject]))
+  const openProject = vi.fn(async () => {})
+  render(
+    <ZookeeperProjectDrawer
+      inWorkspace
+      paneToggle={null}
+      activeId={signal(undefined)}
+      currentProject={signal(undefined)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(false),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={drawerHome(() => [summary('saved', 'Saved prompt')])}
+      open={signal(false)}
+      openProject={openProject}
+      selectedKey={signal(undefined)}
+    />
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Hide project chats' })
+  ).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /History: Saved prompt/ }))
+  expect(openProject).toHaveBeenCalledExactlyOnceWith(historyProject, 'saved')
+})
+
 it('expands only the loaded chats with the project row’s More button', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([entry, historyProject]))
@@ -197,7 +227,7 @@ it('expands only the loaded chats with the project row’s More button', () => {
   render(
     <ZookeeperProjectDrawer
       paneToggle={null}
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{
@@ -255,7 +285,7 @@ it('shows project More at the bottom only when another project has conversations
   render(
     <ZookeeperProjectDrawer
       paneToggle={null}
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{ hasMore: signal(false), loading: signal(false), loadMore }}
@@ -309,7 +339,7 @@ it('loads older chats even when their project has no drawer row yet', async () =
   render(
     <ZookeeperProjectDrawer
       paneToggle={null}
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{ hasMore, loading, loadMore }}
@@ -381,7 +411,7 @@ it('remembers hidden projects and keeps the chat pane available', () => {
           Zookeeper
         </button>
       }
-      session={signal(undefined)}
+      activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
       history={{

@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { emptyExecState } from '@src/lang/wasm'
 import type {
@@ -70,6 +71,24 @@ it('disposes the scene only once when cleanup repeats', async () => {
     session.dispose()
     session.dispose()
     expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('drop')
+  } finally {
+    session.dispose()
+  }
+})
+
+it('hands off the connection when deleting the editor before its viewport detaches', async () => {
+  const resource = scene()
+  const session = createKclSession(async () => resource)
+  const detach = session.attach(container(), { acquire: vi.fn() })
+  try {
+    await session.execute(snapshot, runSignal())
+    session.dispose()
+    detach()
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('handoff')
+    expect(session.resource.peek()).toBeUndefined()
+    expect(session.state.peek().type).toBe('closed')
   } finally {
     session.dispose()
   }
@@ -209,6 +228,43 @@ it('bounds startup even when WASM initialization never settles', async () => {
   expect(await run).toBeInstanceOf(Error)
   expect(session.state.peek().type).toBe('error')
   session.dispose()
+})
+
+it('allows long executions with modeling replies but still times out a stalled run', async () => {
+  vi.useFakeTimers()
+  const resource = scene('local')
+  const pending = Promise.withResolvers<ReturnType<typeof emptyExecState>>()
+  vi.mocked(resource.runtime.execute)
+    .mockReturnValueOnce(pending.promise)
+    .mockReturnValueOnce(new Promise(() => {}))
+  const session = createKclSession(async () => resource)
+  session.attach(container())
+  try {
+    const first = session.execute(snapshot, runSignal())
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(45_000)
+      resource.runtime.events.dispatchEvent(
+        new Event(SceneExecutionEvents.ModelingResponse)
+      )
+    }
+    pending.resolve(emptyExecState())
+    expect(await first).not.toBeInstanceOf(Error)
+
+    const stalled = session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(30_000)
+    resource.runtime.events.dispatchEvent(
+      new Event(SceneExecutionEvents.ModelingResponse)
+    )
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(session.state.peek().type).toBe('ready')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await stalled).toMatchObject({
+      message: expect.stringContaining('KCL execution timed out'),
+    })
+    expect(resource.dispose).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
 })
 
 it('settles running and queued work on disconnect without starting another native execution', async () => {

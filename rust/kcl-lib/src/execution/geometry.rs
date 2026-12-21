@@ -1341,6 +1341,76 @@ pub struct Solid {
     pub meta: Vec<Metadata>,
 }
 
+/// the same for all PartInstances of the same Part.
+#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
+#[ts(export)]
+pub struct PartId(uuid::Uuid);
+
+impl PartId {
+    pub fn new(id: uuid::Uuid) -> Self {
+        Self(id)
+    }
+}
+
+impl std::ops::Deref for PartId {
+    type Target = uuid::Uuid;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// The Abstract definition of a Part.
+#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
+#[ts(export)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub struct Part {
+    pub id: PartId,
+    pub solid: Solid,
+    #[serde(skip)]
+    pub meta: Vec<Metadata>,
+}
+
+impl Part {
+    pub fn artifact_id(&self) -> ArtifactId {
+        (*self.id).into()
+    }
+}
+
+/// Unique for every PartInstance of the same Part.
+#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
+#[ts(export)]
+pub struct PartInstanceId(uuid::Uuid);
+
+impl PartInstanceId {
+    pub fn new(id: uuid::Uuid) -> Self {
+        Self(id)
+    }
+}
+
+impl std::ops::Deref for PartInstanceId {
+    type Target = uuid::Uuid;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// The Concrete instance of a Part.
+#[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
+#[ts(export)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub struct PartInstance {
+    pub part_id: PartId,
+    pub instance_id: PartInstanceId,
+    #[serde(skip)]
+    pub meta: Vec<Metadata>,
+}
+
+impl PartInstance {
+    pub fn artifact_id(&self) -> ArtifactId {
+        (*self.instance_id).into()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export)]
 pub struct CreatorFace {

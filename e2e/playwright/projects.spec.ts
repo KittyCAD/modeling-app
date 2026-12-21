@@ -1,7 +1,7 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
   executorInputPath,
@@ -465,7 +465,7 @@ test(
 test(
   'when code with error first loads you get errors in console',
   {
-    tag: '@desktop',
+    tag: '@web',
   },
   async (
     { context, page, editor, fs, folderSetupFn, homePage, scene, cmdBar },
@@ -515,7 +515,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ context, page, homePage, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/router-template-slate`, { recursive: true })
       let testFileData = await nodeFs.readFile(
@@ -571,7 +571,9 @@ test(
         await page.keyboard.press('ArrowLeft')
       }
 
-      await page.getByLabel('checkmark').last().click()
+      await homePage.projectCard
+        .getByRole('button', { name: 'Rename project', exact: true })
+        .click()
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(page.getByText('Successfully renamed')).not.toBeVisible()
@@ -613,7 +615,9 @@ test(
       await page.keyboard.press('Backspace')
       await page.keyboard.type('dismiss this text')
 
-      await page.getByLabel('close').last().click()
+      await homePage.projectCard
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
 
       await expect(page.getByText('updated name again')).toBeVisible()
     })
@@ -1015,7 +1019,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
       await expect(clientOption).toBeVisible()
       await cmdBar.currentArgumentInput.fill('Client Projects')
-      await expect(page.getByRole('option')).toHaveCount(1)
+      await expect(cmdBar.cmdBarElement.getByRole('option')).toHaveCount(1)
       await clientOption.click()
       await expect(cmdBar.currentArgumentInput).toHaveValue('Bracket')
       await cmdBar.currentArgumentInput.fill('Updated Client Bracket')
@@ -1273,7 +1277,7 @@ test(
     await expect(editorFixture.codeContent).toContainText('templateGap')
     await expect(editorFixture.codeContent).toContainText('minClampingDistance')
 
-    await page.getByRole('switch', { name: 'Project Files' }).click()
+    await fileTree.openPane()
     await fileTree.openFile('otherThingToClickOn.kcl')
 
     await expect(editorFixture.codeContent).toContainText(
@@ -1341,7 +1345,7 @@ test(
     await fileTreeFixture.openPane()
 
     // Find the current file
-    const filesPane = page.locator('#files-pane')
+    const filesPane = paneRegion(page, 'files')
     // Open the directory
     const nestedFolder = filesPane
       .getByTestId('file-pane-scroll-container')
@@ -1480,7 +1484,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, homePage, fs, folderSetupFn }) => {
     const projectData = [
       ['router-template-slate', 'cylinder.kcl'],
       ['bracket', 'focusrite_scarlett_mounting_bracket.kcl'],
@@ -1502,17 +1506,13 @@ test(
       }
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
+    await homePage.projectsLoaded()
 
     const getAllProjects = () => page.getByTestId('project-link').all()
 
-    page.on('console', console.log)
-
-    await test.step('should be shorted by modified initially', async () => {
-      const lastModifiedButton = page.getByRole('button', {
-        name: 'Last Modified',
-      })
-      await expect(lastModifiedButton).toBeVisible()
-      await expect(lastModifiedButton.getByLabel('arrow down')).toBeVisible()
+    await test.step('should be sorted by modified initially', async () => {
+      await homePage.expectSortBy('last-modified-desc')
+      await expect(homePage.sortBySelect).toHaveValue('recent')
     })
 
     const projectNamesOrderedByModified = [
@@ -1529,12 +1529,7 @@ test(
     })
 
     await test.step('Reverse modified order', async () => {
-      const lastModifiedButton = page.getByRole('button', {
-        name: 'Last Modified',
-      })
-      await lastModifiedButton.click()
-      await expect(lastModifiedButton).toBeVisible()
-      await expect(lastModifiedButton.getByLabel('arrow up')).toBeVisible()
+      await homePage.setSortBy('last-modified-asc')
     })
 
     await test.step('Check the order of the projects is has reversed', async () => {
@@ -1546,12 +1541,8 @@ test(
     })
 
     await test.step('Change order to by name', async () => {
-      const nameButton = page.getByRole('button', {
-        name: 'Name',
-      })
-      await nameButton.click()
-      await expect(nameButton).toBeVisible()
-      await expect(nameButton.getByLabel('arrow down')).toBeVisible()
+      await homePage.setSortBy('name-desc')
+      await expect(homePage.sortBySelect).toHaveValue('name')
     })
 
     const projectNamesOrderedByName = [
@@ -1568,12 +1559,7 @@ test(
     })
 
     await test.step('Reverse name order', async () => {
-      const nameButton = page.getByRole('button', {
-        name: 'Name',
-      })
-      await nameButton.click()
-      await expect(nameButton).toBeVisible()
-      await expect(nameButton.getByLabel('arrow up')).toBeVisible()
+      await homePage.setSortBy('name-asc')
     })
 
     await test.step('Check the order of the projects is by name reversed', async () => {
@@ -1870,7 +1856,7 @@ test(
 
       await scene.settled()
 
-      await page.getByTestId('files-pane-button').click()
+      await fileTreeFixture.openPane()
     })
 
     await test.step('check the last file is out of view initially, and can be scrolled to', async () => {
@@ -1912,7 +1898,6 @@ test(
     page.on('console', console.log)
 
     await page.getByText('mike_stress_test').click()
-    await closeOnboardingModalIfPresent(page)
 
     await test.step('select all in code editor, check its length', async () => {
       await editorFixture.codeContent.click()
@@ -2067,17 +2052,15 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     context,
     homePage,
     folderSetupFn,
-    scene: sceneFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
-    await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
@@ -2102,7 +2085,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     homePage,
     fs,
     folderSetupFn,
-    scene: sceneFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -2110,11 +2092,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
 
-    await sceneFixture.waitForSketchButtonEnabled()
-
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
-      await page.getByTestId('project-settings').click()
+      await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
