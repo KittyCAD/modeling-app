@@ -258,7 +258,10 @@ describe('ZookeeperConversation', () => {
       fireEvent.click(
         within(announcement).getByRole('button', { name: 'Try an example' })
       )
-      fireEvent.click(screen.getByRole('menuitem', { name }))
+      const panel = screen.getByRole('group', { name: 'Simulation examples' })
+      expect(within(panel).getAllByRole('button')).toHaveLength(3)
+      fireEvent.click(within(panel).getByRole('button', { name }))
+      expect(panel).not.toBeInTheDocument()
       expect(prompt).toHaveFocus()
     }
     choose(/bend/)
