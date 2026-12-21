@@ -1430,51 +1430,24 @@ test.describe(
       const projectCard = page.getByText('testProject')
       const otherFile = fileTreeFixture.file('other.kcl')
 
-      const badContent = 'this shit'
-      await test.step('Open project and make a change to the file', async () => {
+      const code = editorFixture.codeContent
+      const edit = 'redoMarker'
+      await test.step('Edit the first file, undo, redo and undo again', async () => {
         await projectCard.click()
         await scene.settled()
+        await editorFixture.openPaneAndRevealCode()
+        const original = await code.innerText()
+        await code.focus()
+        await page.keyboard.type(edit)
+        await expect(code).toContainText(edit)
+        const edited = await code.innerText()
 
-        // Get the text in the code locator.
-        const originalText = await editorFixture.codeContent.innerText()
-        // Click in the editor and add some new lines.
-        await editorFixture.codeContent.click()
-
-        await page.keyboard.type(badContent)
-
-        // Ensure the content in the editor changed.
-        const newContent = await editorFixture.codeContent.innerText()
-
-        expect(originalText !== newContent)
-
-        // Now hit undo
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
-
-        // Hit redo.
-        await page.keyboard.down('Shift')
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-        await page.keyboard.up('Shift')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).toContainText(badContent)
-
-        // Now hit undo
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
+        await page.keyboard.press('ControlOrMeta+z')
+        await expect(code).toHaveText(original, { useInnerText: true })
+        await page.keyboard.press('ControlOrMeta+Shift+z')
+        await expect(code).toHaveText(edited, { useInnerText: true })
+        await page.keyboard.press('ControlOrMeta+z')
+        await expect(code).toHaveText(original, { useInnerText: true })
       })
 
       await test.step('navigate to other.kcl', async () => {
@@ -1486,22 +1459,15 @@ test.describe(
         await expect(editorFixture.codeContent).toContainText(
           'getOppositeEdge(thing)'
         )
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
+        await expect(code).not.toContainText(edit)
       })
 
       await test.step('hit redo', async () => {
-        // Get the original content of the file.
-        const originalText = await editorFixture.codeContent.innerText()
-        // Now hit redo
-        await page.keyboard.down('Shift')
-        await page.keyboard.down('ControlOrMeta')
-        await page.keyboard.press('KeyZ')
-        await page.keyboard.up('ControlOrMeta')
-        await page.keyboard.up('Shift')
-
-        await page.waitForTimeout(100)
-        await expect(editorFixture.codeContent).toContainText(originalText)
-        await expect(editorFixture.codeContent).not.toContainText(badContent)
+        const original = await code.innerText()
+        await code.focus()
+        await page.keyboard.press('ControlOrMeta+Shift+z')
+        await expect(code).toHaveText(original, { useInnerText: true })
+        await expect(code).not.toContainText(edit)
       })
     })
   }
