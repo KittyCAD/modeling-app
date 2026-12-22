@@ -220,7 +220,7 @@ it.each([
     const href = '/project/' + projectId + '?workspace=manufacture&job=' + id
     expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
       state: {
-        workspaceTabId: expect.stringMatching(/^file-tab:/),
+        workspaceTabId: expect.stringMatching(/^project-tab:/),
         revealArea: { href, areaId: 'manufacturing', requestId: 'request' },
       },
     })

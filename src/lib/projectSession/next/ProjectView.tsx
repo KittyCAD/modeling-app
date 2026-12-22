@@ -19,16 +19,8 @@ import { filterStatusBarItemsForScopes } from '@src/lib/statusBar/registry/contr
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import {
-  defaultGlobalStatusBarItems,
-  defaultLocalStatusBarItems,
-} from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import { WorkspaceStatusBar } from '@src/lib/statusBar/WorkspaceStatusBar'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import {
-  autoUpdateDownloadProgressSignal,
-  autoUpdateReadySignal,
-} from '@src/lib/autoUpdate'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -87,7 +79,7 @@ export function ProjectView({
       }),
     [model]
   )
-  const modelingStatus = modelingStatusBarItems(model)
+  const modelingStatus = modelingStatusBarItems(model, 'project')
   const settings = inputs.settings.value
   useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
@@ -126,6 +118,12 @@ export function ProjectView({
       >
         <WorkspaceSelectionContext.Provider value={selected}>
           <AppHeader items={inputs.header} appearance="project-shell" />
+          <ProjectStatusBar
+            editor={active?.editor}
+            session={session}
+            inputs={inputs}
+            modelingStatus={modelingStatus}
+          />
         </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <HomePreviewContext.Provider value={homePreview}>
@@ -156,14 +154,6 @@ export function ProjectView({
           </main>
         </ProjectConversationProvider>
       </HomePreviewContext.Provider>
-      <WorkspaceSelectionContext.Provider value={selected}>
-        <ProjectStatusBar
-          editor={active?.editor}
-          session={session}
-          inputs={inputs}
-          modelingStatus={modelingStatus}
-        />
-      </WorkspaceSelectionContext.Provider>
     </div>
   )
 }
@@ -183,7 +173,8 @@ function ProjectStatusBar({
   const { metadata } = session.project.value
   const workspaceSelection = inputs.tabs.value?.selection.value
   return (
-    <StatusBar
+    <WorkspaceStatusBar
+      headerItems={inputs.header.end.value}
       workspace={
         workspaceSelection?.arrangement
           ? {
@@ -197,13 +188,6 @@ function ProjectStatusBar({
           : undefined
       }
       globalItems={[
-        ...defaultGlobalStatusBarItems({
-          autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
-          autoUpdateReady: autoUpdateReadySignal.value,
-          onRestartToUpdate: () => {
-            window.electron?.appRestart()
-          },
-        }),
         ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
           'project',
         ]),
@@ -220,7 +204,6 @@ function ProjectStatusBar({
             ]
           : []),
         ...modelingStatus.end,
-        ...defaultLocalStatusBarItems,
       ]}
     />
   )

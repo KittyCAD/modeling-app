@@ -1,4 +1,4 @@
-import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { HomeAppHeader } from '@src/lib/home/HomeAppHeader'
 import { APP_NAME } from '@src/lib/constants'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import accountMenu from '@src/lib/auth/registry/accountMenu'

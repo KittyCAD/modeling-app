@@ -4,9 +4,15 @@ import {
 } from '@src/lib/workspaces/WorkspaceStatus'
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
+import { gutter } from '@src/lib/workspaces/geometry'
+import styles from './StatusBar.module.css'
+import Tooltip, {
+  TooltipBelowContext,
+  type TooltipProps,
+} from '@src/components/Tooltip'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: status-bar links receive router location (useLocation).
 import { useLocation } from 'react-router-dom'
 import { statusBarTextClasses } from '@src/lib/statusBar/statusBarStyles'
@@ -14,16 +20,22 @@ export { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyl
 import type { ReactNode } from 'react'
 
 export function StatusBar({
+  position = 'bottom',
+  actions,
+  trailing,
   workspace,
   globalItems,
   localItems,
 }: {
+  position?: 'top' | 'bottom'
+  actions?: Record<'start' | 'end', ReactNode>
+  trailing?: ReactNode
   workspace?: StatusContext
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
 }) {
   return (
-    <StatusBarFrame id="statusbar">
+    <StatusBarFrame id="statusbar" top={position === 'top'}>
       {workspace ? (
         <WorkspaceStatus
           key={JSON.stringify([
@@ -31,6 +43,8 @@ export function StatusBar({
             workspace.arrangement.definition.id,
           ])}
           context={workspace}
+          top={position === 'top'}
+          actions={actions}
           start={globalItems}
           end={localItems}
           render={(item, side) => (
@@ -46,30 +60,49 @@ export function StatusBar({
             {globalItems.map((item) => (
               <StatusBarItem key={item.id} {...item} position="left" />
             ))}
+            {actions?.start}
           </menu>
           <menu id="statusbar-locals" className="flex items-center gap-1">
             {localItems.map((item) => (
               <StatusBarItem key={item.id} {...item} position="right" />
             ))}
+            {actions?.end}
           </menu>
         </>
       )}
+      {trailing}
     </StatusBarFrame>
   )
 }
 
 /** Shared status-bar chrome; each owner supplies its own identity and scoped items. */
 export function StatusBarFrame({
+  top = false,
   children,
   id,
   label,
   className = '',
 }: {
+  top?: boolean
   children: ReactNode
   id?: string
   label?: string
   className?: string
 }) {
+  // The canvas adds a gutter below this row in the same background color.
+  if (top)
+    return (
+      <section
+        id={id}
+        aria-label="Workspace status"
+        className={`${styles.top} relative z-30 flex flex-wrap min-h-9 shrink-0 items-center justify-between px-1 text-2`}
+        style={{ paddingTop: 4 + gutter / 2, paddingBottom: 4 - gutter / 2 }}
+      >
+        <TooltipBelowContext.Provider value={true}>
+          {children}
+        </TooltipBelowContext.Provider>
+      </section>
+    )
   return (
     <footer
       id={id}
@@ -235,5 +268,21 @@ export function StatusBarTextItem({
         />
       )}
     </div>
+  )
+}
+
+export function ScopeLabel({ project }: { project?: string }) {
+  const label = project ?? 'Global'
+  return (
+    <span className="inline-flex h-7 items-center gap-2 px-2 text-[13px] font-semibold text-default">
+      <CustomIcon
+        name={project ? 'folder' : 'globe'}
+        aria-hidden
+        className="h-4 w-4 shrink-0 text-primary"
+      />
+      <span className="max-w-[min(40vw,22rem)] truncate" title={label}>
+        {label}
+      </span>
+    </span>
   )
 }

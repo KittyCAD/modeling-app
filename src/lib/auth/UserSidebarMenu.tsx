@@ -1,3 +1,4 @@
+import { AccountDetailsContext } from '@src/lib/appHeader/AccountDetailsContext'
 import { Popover } from '@headlessui/react'
 import type { UserResponse } from '@kittycad/lib'
 import type { ActionButtonProps } from '@src/components/ActionButton'
@@ -10,7 +11,7 @@ import { isDesktop } from '@src/lib/isDesktop'
 import type { AccountSettingsSection } from '@src/lib/settings/registry/accountSettings'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 
 const UserSidebarMenu = ({
   user,
@@ -27,6 +28,7 @@ const UserSidebarMenu = ({
   onOpenAccount?: () => void
   onOpenSettings: (section: AccountSettingsSection) => void
 }) => {
+  const details = useContext(AccountDetailsContext)
   const platform = usePlatform()
   const displayedName = getDisplayName(user)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
@@ -54,6 +56,7 @@ const UserSidebarMenu = ({
                   <span className="flex-1">Manage Zoo account</span>
                   <CustomIcon
                     name="link"
+                    aria-hidden
                     className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
                   />
                 </>
@@ -80,62 +83,44 @@ const UserSidebarMenu = ({
           onClick: () => onOpenSettings('keybindings'),
         },
         'break',
-        {
-          id: 'request-feature',
-          Element: 'externalLink',
-          to: 'https://github.com/KittyCAD/modeling-app/discussions',
+        ...[
+          [
+            'request-feature',
+            'Request a feature',
+            'https://github.com/KittyCAD/modeling-app/discussions',
+          ],
+          [
+            'report-bug',
+            'Report a bug',
+            'https://github.com/KittyCAD/modeling-app/issues/new/choose',
+          ],
+          ['community', 'Ask the community', 'https://discord.gg/JQEpHR7Nt2'],
+          ['kcl-lang', 'KCL docs', withSiteBaseURL('/docs/kcl-lang')],
+          [
+            'kcl-samples',
+            'KCL code samples',
+            withSiteBaseURL('/docs/kcl-samples'),
+          ],
+          [
+            'release-notes',
+            'Release notes',
+            'https://github.com/KittyCAD/modeling-app/releases',
+          ],
+        ].map(([id, label, to]) => ({
+          id,
+          Element: 'externalLink' as const,
+          to,
           children: (
             <>
-              <span className="flex-1">Request a feature</span>
+              <span className="flex-1">{label}</span>
               <CustomIcon
                 name="link"
+                aria-hidden
                 className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
               />
             </>
           ),
-        },
-        {
-          id: 'report-bug',
-          Element: 'externalLink',
-          to: 'https://github.com/KittyCAD/modeling-app/issues/new/choose',
-          children: (
-            <>
-              <span className="flex-1">Report a bug</span>
-              <CustomIcon
-                name="link"
-                className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-              />
-            </>
-          ),
-        },
-        {
-          id: 'community',
-          Element: 'externalLink',
-          to: 'https://discord.gg/JQEpHR7Nt2',
-          children: (
-            <>
-              <span className="flex-1">Ask the community</span>
-              <CustomIcon
-                name="link"
-                className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-              />
-            </>
-          ),
-        },
-        {
-          id: 'release-notes',
-          Element: 'externalLink',
-          to: 'https://github.com/KittyCAD/modeling-app/releases',
-          children: (
-            <>
-              <span className="flex-1">Release notes</span>
-              <CustomIcon
-                name="link"
-                className="w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-              />
-            </>
-          ),
-        },
+        })),
         {
           id: 'check-for-updates',
           Element: 'button',
@@ -237,7 +222,7 @@ const UserSidebarMenu = ({
       </Popover.Button>
       <Popover.Panel
         data-testid="user-dropdown"
-        className="studio-menu z-10 absolute top-full right-0 mt-1 pb-1 w-48"
+        className={`studio-menu z-10 absolute top-full right-0 mt-1 pb-1 ${details ? 'w-64 max-h-[85vh] overflow-y-auto' : 'w-48'}`}
       >
         {({ close }) => (
           <>
@@ -280,6 +265,7 @@ const UserSidebarMenu = ({
                 )
               })}
             </ul>
+            {details}
           </>
         )}
       </Popover.Panel>
