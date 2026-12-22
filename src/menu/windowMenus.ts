@@ -27,7 +27,14 @@ export type NativeMenuItemSnapshot = {
   label: string
 }
 
+import type { NativeItem } from '@src/lib/nativeMenus/items'
 export class WindowMenuManager {
+  private readonly commands = new WeakMap<BrowserWindow, NativeItem[]>()
+  setCommands(target: BrowserWindow, items: NativeItem[]) {
+    this.commands.set(target, items)
+    if (!isMac || BrowserWindow.getFocusedWindow() === target)
+      this.rebuildWindowMenu(target)
+  }
   private readonly windowMenuPages = new WeakMap<BrowserWindow, AppMenuPage>()
   private readonly disabledWindowMenuIds = new WeakMap<
     BrowserWindow,
@@ -39,6 +46,7 @@ export class WindowMenuManager {
   constructor(private readonly actions: FileMenuActions) {}
 
   clearWindow(targetWindow: BrowserWindow) {
+    this.commands.delete(targetWindow)
     this.windowMenuPages.delete(targetWindow)
     this.disabledWindowMenuIds.delete(targetWindow)
     this.windowMenus.delete(targetWindow.id)
@@ -120,10 +128,15 @@ export class WindowMenuManager {
       menu = buildAndSetMenuForProjectPage(
         targetWindow,
         this.actions,
-        page === 'project' ? 'native' : page
+        page === 'project' ? 'native' : page,
+        this.commands.get(targetWindow)
       )
     } else if (page === 'modeling') {
-      menu = buildAndSetMenuForModelingPage(targetWindow, this.actions)
+      menu = buildAndSetMenuForModelingPage(
+        targetWindow,
+        this.actions,
+        this.commands.get(targetWindow)
+      )
     } else {
       menu = buildAndSetMenuForFallback(targetWindow, this.actions)
     }
