@@ -338,6 +338,12 @@ export const settingsMachine = setup({
         return
       }
       const eventParts = settingPath.split('.') as [keyof SettingsType, string]
+      if (settingPath === 'layout.workspaces') {
+        toast.success('Updated personal Workspaces.', {
+          id: `${event.type}.success`,
+        })
+        return
+      }
       if (settingPath === 'app.libraries') {
         toast.success('Updated project libraries.', {
           id: `${event.type}.success`,
