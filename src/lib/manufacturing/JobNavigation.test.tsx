@@ -1,8 +1,17 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signal } from '@preact/signals-core'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import type { Layout } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import {
@@ -258,6 +267,58 @@ it('opens the job in the URL, follows its revision, and links the next job', asy
   expect(await screen.findByText('2')).toBeVisible()
   fireEvent.click(screen.getByText('All jobs'))
   expect(location.peek().search).toBe('?workspace=manufacture')
+})
+
+it('keeps the URL job in the first visible pane and other selections local', async () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  const other = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
+  jobs.value = [{ id: other, title: 'Bracket', status: 'New' }]
+  location.value = {
+    ...location.peek(),
+    search: '?workspace=manufacture&job=' + id,
+  }
+  detail.mockImplementation(async (jobId: string) => ({
+    job: { id: jobId, status: 'new' },
+  }))
+  const arrangement = {
+    get: (): Layout => ({
+      kind: 'split',
+      id: 'split',
+      direction: 'horizontal',
+      sizes: [20, 40, 40],
+      children: [
+        area('hidden', 'global', 'manufacturing', true),
+        area('left', 'global', 'manufacturing'),
+        area('right', 'global', 'manufacturing'),
+      ],
+    }),
+  }
+  render(
+    <MemoryRouter>
+      <section aria-label="Left">
+        <Manufacturing placement={{ id: 'left', arrangement }} />
+      </section>
+      <section aria-label="Right">
+        <Manufacturing placement={{ id: 'right', arrangement }} />
+      </section>
+    </MemoryRouter>
+  )
+  const left = within(screen.getByRole('region', { name: 'Left' }))
+  const right = within(screen.getByRole('region', { name: 'Right' }))
+  expect(await left.findByText('Job 26ff3cf1')).toBeVisible()
+  expect(detail).toHaveBeenCalledOnce()
+  fireEvent.click(right.getByText('Bracket'))
+  fireEvent.click(right.getByText('View Job Details'))
+  expect(await right.findByText('Job c2965d7f')).toBeVisible()
+  fireEvent.click(right.getByText('All jobs'))
+  expect(right.getByText('Bracket')).toBeVisible()
+  expect(left.getByText('Job 26ff3cf1')).toBeVisible()
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(left.getByText('All jobs'))
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    '/home?workspace=manufacture',
+    { replace: true, state: null }
+  )
 })
 
 it('shows notes for every submitted part and marks blank notes as None', async () => {
