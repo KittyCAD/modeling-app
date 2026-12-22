@@ -2369,7 +2369,7 @@ describe('project screen', () => {
       await router.navigate('/local/%2Fprojects%2FBracket?workspace=modeling')
     })
     expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
-    expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
+    expect(await screen.findByTestId('project-sidebar-toggle')).toBeVisible()
     expect(view.context.preview?.value).toBe(false)
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {
