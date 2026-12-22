@@ -360,9 +360,8 @@ export function PartsStep({
             <ActionButton
               Element="button"
               type="button"
-              size="sm"
               variant="secondary"
-              className="justify-self-start"
+              className="min-w-0 justify-self-start outline outline-1 -outline-offset-1 outline-color-4"
               onClick={() => {
                 if (canEdit())
                   account.pickModel(draft, parts.indexOf(edit.part))
