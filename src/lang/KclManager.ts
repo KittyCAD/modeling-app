@@ -2897,6 +2897,7 @@ export class KclManager extends File {
     const { logs, errors, execState, isInterrupted } = await executeAstMock({
       ast: newAst,
       rustContext: this.rustContext,
+      usePrevMemory: false,
     })
 
     this.logs = executionResultMessages({
