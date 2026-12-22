@@ -1347,7 +1347,7 @@ description: Artifact commands bracket.kcl
       "command": {
         "type": "make_plane",
         "origin": {
-          "x": 9.775347184188837,
+          "x": 9.775347184188835,
           "y": 38.099999999999994,
           "z": 0.0
         },
@@ -1584,7 +1584,7 @@ description: Artifact commands bracket.kcl
       "command": {
         "type": "make_plane",
         "origin": {
-          "x": 9.775347184188837,
+          "x": 9.775347184188835,
           "y": -38.099999999999994,
           "z": 0.0
         },
