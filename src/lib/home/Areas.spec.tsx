@@ -44,7 +44,9 @@ it('renders Welcome and Libraries without Home and keeps sorting inside the proj
   const view = render(<RouterProvider router={router} />)
   try {
     expect(await screen.findByTestId('home-new-file')).toBeVisible()
-    expect(screen.queryByRole('button', { name: /Try Home/ })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /Try the new layout/ })
+    ).toBeNull()
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sort by' }), {
       target: { value: 'name' },
     })

@@ -16,6 +16,17 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
+import { signal } from '@preact/signals-core'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  settingsFacet,
+  settingsService,
+} from '@src/registry/contracts/settings'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { isDesignDraft, historyForTab } from '@src/lib/workspaces/tabs'
@@ -136,8 +147,9 @@ it('tries Home from Welcome in the same Libraries tab and returns on Back', asyn
   const ids = tabs.items.peek().map((tab) => tab.id)
   const sidebar = within(await within(welcome).findByRole('complementary'))
   const invitation = sidebar.getByRole('button', {
-    name: /NEW Meet the new Zoo Home.*Try Home/,
+    name: 'Try the new layout',
   })
+  expect(invitation).toHaveAccessibleDescription('NEW Meet the new Zoo Home')
   expect(sidebar.getAllByRole('button')[0]).toBe(invitation)
   fireEvent.click(invitation)
   expect(
@@ -147,9 +159,114 @@ it('tries Home from Welcome in the same Libraries tab and returns on Back', asyn
   expect(tabs.items.peek().map((tab) => tab.id)).toEqual(ids)
   expect(router.state.location.search).toBe('?sort_by=name')
   await act(() => router.navigate(-1))
-  expect(await screen.findByRole('button', { name: /Try Home/ })).toBeVisible()
+  expect(
+    await screen.findByRole('button', { name: /Try the new layout/ })
+  ).toBeVisible()
   expect(tabs.activeId.peek()).toBe('home:second')
   expect(tabs.selection.peek()?.workspace.id).toBe('home.library')
+})
+
+async function setupInvitation() {
+  const { router, providers } = await setup()
+  const settings = createTestSettings()
+  settings.current.value = createSettings(registry.get(settingsFacet))
+  const startup = settings.current.value.layout.startupWorkspace
+  startup.user = 'libraries'
+  const save = vi.spyOn(settings, 'send').mockImplementation(() => {})
+  const user = signal({ id: 'first' })
+  await act(async () => {
+    await registry.replace(providers, [
+      provide(settingsService, settings),
+      provide(authService, { user } as unknown as AuthRegistryService),
+    ])
+    await router.navigate('/home?workspace=home.library', {
+      state: { workspaceTabId: 'home:second' },
+    })
+  })
+  async function tryHome() {
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Try the new layout/ })
+    )
+    await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+  }
+  return { router, startup, save, user, tryHome }
+}
+
+const startupPrompt = () =>
+  screen.queryByRole('region', { name: 'Startup workspace' })
+
+it('only changes the user startup setting when Make default is chosen', async () => {
+  const { tryHome, save } = await setupInvitation()
+  await tryHome()
+  const accept = await screen.findByRole('button', { name: 'Make default' })
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(accept)
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    type: 'set.layout.startupWorkspace',
+    data: { level: 'user', value: 'home' },
+  })
+  expect(startupPrompt()).toBeNull()
+  expect(registry.required(workspaceTabsService).activeId.value).toBe(
+    'home:second'
+  )
+})
+
+it.each(['Not now', 'Dismiss startup workspace prompt'])(
+  'offers Home again on the next invitation after %s',
+  async (name) => {
+    const { tryHome, router, save } = await setupInvitation()
+    await tryHome()
+    fireEvent.click(await screen.findByRole('button', { name }))
+    expect(startupPrompt()).toBeNull()
+    await act(() => router.navigate(-1))
+    await tryHome()
+    expect(startupPrompt()).toBeVisible()
+    expect(save).not.toHaveBeenCalled()
+  }
+)
+
+it('expires the prompt on navigation without replaying it on Forward', async () => {
+  const { tryHome, router } = await setupInvitation()
+  await tryHome()
+  expect(startupPrompt()).toBeVisible()
+  await act(() => router.navigate(-1))
+  expect(startupPrompt()).toBeNull()
+  await act(() => router.navigate(1))
+  expect(startupPrompt()).toBeNull()
+})
+
+it.each(['automatic', 'home'] as const)(
+  'skips the prompt when %s already starts in Home',
+  async (preference) => {
+    const { tryHome, startup } = await setupInvitation()
+    startup.user = preference
+    await tryHome()
+    expect(startupPrompt()).toBeNull()
+  }
+)
+
+it('does not offer to change startup after an ordinary Home selection', async () => {
+  await setupInvitation()
+  const tabs = registry.required(workspaceTabsService)
+  await act(async () => {
+    await tabs.selection.peek()?.select('home.dashboard')
+  })
+  expect(tabs.selection.peek()?.workspace.id).toBe('home.dashboard')
+  expect(startupPrompt()).toBeNull()
+})
+
+it('clears the prompt when the account changes', async () => {
+  const { tryHome, user } = await setupInvitation()
+  await tryHome()
+  expect(startupPrompt()).toBeVisible()
+  act(() => {
+    user.value = { id: 'second' }
+  })
+  expect(startupPrompt()).toBeNull()
+  act(() => {
+    user.value = { id: 'first' }
+  })
+  expect(startupPrompt()).toBeNull()
 })
 
 it('isolates the draft tab and releases it when switching to another workspace', async () => {
