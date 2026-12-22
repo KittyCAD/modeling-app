@@ -327,9 +327,33 @@ export async function openKclScene({
             })
           }
           if (stageNative) {
+            const replaySignal = AbortSignal.any([
+              request,
+              signal,
+              AbortSignal.timeout(45_000),
+            ])
+            const timer = localHost.firstFrame
+            const timing = timer?.peek()
+            if (timer && timing?.mode === 'implicit')
+              timer.value = { ...timing, nativeHandoffMs: null }
+            const clearPendingHandoff = () => {
+              replaySignal.removeEventListener('abort', clearPendingHandoff)
+              const current = timer?.peek()
+              if (
+                timer &&
+                current &&
+                current.started === timing?.started &&
+                current.nativeHandoffMs === null
+              ) {
+                timer.value = { ...current, nativeHandoffMs: undefined }
+              }
+            }
+            replaySignal.addEventListener('abort', clearPendingHandoff, {
+              once: true,
+            })
             const promote = await stageNative(
               captured.sources,
-              AbortSignal.any([request, signal, AbortSignal.timeout(45_000)]),
+              replaySignal,
               current,
               async (size, lifetime, onDisconnect) => {
                 const scene = await openKclScene({
@@ -386,8 +410,17 @@ export async function openKclScene({
                   throw formatError(error)
                 }
               }
-            )
-            if (promote) return { kind: 'editable' as const, promote }
+            ).catch((error: unknown) => {
+              clearPendingHandoff()
+              throw error
+            })
+            if (promote) {
+              return {
+                kind: 'editable' as const,
+                promote: () => promote().finally(clearPendingHandoff),
+              }
+            }
+            clearPendingHandoff()
             return
           }
           const disconnected = new AbortController()

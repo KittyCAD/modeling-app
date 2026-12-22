@@ -135,42 +135,43 @@ export function GeometryModeItem({
     context.session.resource.value?.runtime.executing.value ||
     context.interactions.busy.value ||
     context.interactions.active.value?.id !== 'kcl.modeling'
+  const controlClass =
+    defaultStatusBarItemClassNames +
+    ' bg-transparent cursor-pointer disabled:cursor-default'
   return (
-    <select
-      aria-label="Geometry execution mode"
-      title={
-        handedOff
-          ? 'This view is editing the B-rep result from background execution. Choose Implicit to start a new preview.'
-          : fallback
-            ? 'Implicit execution was unavailable. The engine is using B-rep. Choose Implicit to retry.'
-            : 'Switch geometry engine and rerun this file. New files in this tab use your choice.'
-      }
-      className={
-        defaultStatusBarItemClassNames +
-        ' bg-transparent cursor-pointer disabled:cursor-default'
-      }
-      disabled={disabled}
-      value={handedOff ? 'handoff' : fallback ? 'fallback' : active}
-      onChange={(event) => {
-        const value = event.currentTarget.value
-        if (value === 'implicit' || value === 'brep') {
-          control.switchTo(value)
-        }
-      }}
-    >
-      {handedOff && (
-        <option disabled value="handoff">
-          B-rep (handoff)
-        </option>
+    <>
+      <select
+        aria-label="Geometry execution mode"
+        title="Choose an execution mode for this tab. Your choice is used after reload."
+        className={controlClass}
+        disabled={disabled}
+        value={control.preferred.value}
+        onChange={(event) => {
+          const value = event.currentTarget.value
+          if (value === 'implicit' || value === 'brep') {
+            control.switchTo(value)
+          }
+        }}
+      >
+        <option value="implicit">Implicit</option>
+        <option value="brep">B-rep</option>
+      </select>
+      {(handedOff || fallback) && (
+        <button
+          type="button"
+          className={controlClass}
+          disabled={disabled}
+          title={
+            handedOff
+              ? 'Editing the background B-rep result. Click to rerun in Implicit.'
+              : 'Implicit execution was unavailable. Click to retry Implicit.'
+          }
+          onClick={() => control.switchTo('implicit')}
+        >
+          {handedOff ? 'B-rep (handoff)' : 'B-rep (fallback)'}
+        </button>
       )}
-      {fallback && (
-        <option disabled value="fallback">
-          B-rep (fallback)
-        </option>
-      )}
-      <option value="implicit">Implicit</option>
-      <option value="brep">B-rep</option>
-    </select>
+    </>
   )
 }
 
@@ -179,28 +180,43 @@ export function FirstFrameItem({ context }: { context: ModelingViewContext }) {
   const run = context.session.resource.value?.localHost?.firstFrame?.value
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
-    if (!run || run.elapsedMs != null) return
+    if (!run || (run.elapsedMs != null && run.nativeHandoffMs !== null)) return
     const tick = () => setNow(performance.now())
     tick()
     const id = setInterval(tick, 100)
     return () => clearInterval(id)
   }, [run])
   if (!run) return null
-  const seconds = (run.elapsedMs ?? Math.max(0, now - run.started)) / 1000
+  const elapsed = Math.max(0, now - run.started)
+  const seconds = (run.elapsedMs ?? elapsed) / 1000
   return (
-    <span
-      data-testid="first-frame-time"
-      className={
-        defaultStatusBarItemClassNames + ' tabular-nums whitespace-nowrap'
-      }
-      title="KCL start to the first frame of the whole model, including export, transfer and rendering. Partial marks the earliest in-progress geometry. Excludes connection setup, later refinement and native handoff."
-    >
-      {run.mode === 'implicit' ? 'Implicit' : 'B-rep'} ·{' '}
-      {run.partialMs != null &&
-        `Partial ${(run.partialMs / 1000).toFixed(2)} s · `}
-      {run.elapsedMs == null ? 'Rendering' : 'First frame'} {seconds.toFixed(2)}{' '}
-      s
-    </span>
+    <>
+      <span
+        data-testid="first-frame-time"
+        className={
+          defaultStatusBarItemClassNames + ' tabular-nums whitespace-nowrap'
+        }
+        title="KCL start to the first frame of the whole model, including export, transfer and rendering. Partial marks the earliest in-progress geometry. Excludes connection setup, later refinement and native handoff."
+      >
+        {run.mode === 'implicit' ? 'Implicit' : 'B-rep'} ·{' '}
+        {run.partialMs != null &&
+          `Partial ${(run.partialMs / 1000).toFixed(2)} s · `}
+        {run.elapsedMs == null ? 'Rendering' : 'First frame'}{' '}
+        {seconds.toFixed(2)} s
+      </span>
+      {run.nativeHandoffMs !== undefined && (
+        <span
+          data-testid="native-handoff-time"
+          className={
+            defaultStatusBarItemClassNames + ' tabular-nums whitespace-nowrap'
+          }
+          title="Time from the start of implicit KCL execution until the editable native B-rep takes over."
+        >
+          {run.nativeHandoffMs === null ? 'Waiting for B-rep' : 'B-rep handoff'}{' '}
+          {((run.nativeHandoffMs ?? elapsed) / 1000).toFixed(2)} s
+        </span>
+      )}
+    </>
   )
 }
 

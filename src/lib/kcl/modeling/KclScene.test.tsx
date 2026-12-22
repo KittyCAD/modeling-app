@@ -282,20 +282,36 @@ it('keeps displayed selection and analysis available when the model is out of da
 it('distinguishes an automatic B-rep fallback from an explicit mode and offers retry', async () => {
   const view = modelingTestContext()
   const preferred = signal<'implicit' | 'brep'>('implicit')
+  const handedOff = signal(false)
   const switchTo = vi.fn()
   Object.assign(view.context, {
-    geometryMode: { preferred, active: () => 'brep', switchTo },
+    geometryMode: {
+      preferred,
+      active: () => 'brep',
+      hasNativeHandoff: () => handedOff.value,
+      switchTo,
+    },
   })
   try {
     view.resource.runtime.executing.value = false
     render(<KclScene context={view.context} />)
     const control = await screen.findByLabelText('Geometry execution mode')
-    expect(control).toHaveDisplayValue('B-rep (fallback)')
+    expect(control).toHaveDisplayValue('Implicit')
     expect(control).toBeEnabled()
-    fireEvent.change(control, { target: { value: 'implicit' } })
+    fireEvent.click(screen.getByRole('button', { name: 'B-rep (fallback)' }))
     expect(switchTo).toHaveBeenCalledWith('implicit')
     await act(async () => {
+      handedOff.value = true
+    })
+    expect(control).toHaveDisplayValue('Implicit')
+    expect(
+      screen.getByRole('button', { name: 'B-rep (handoff)' })
+    ).toBeVisible()
+    fireEvent.change(control, { target: { value: 'brep' } })
+    expect(switchTo).toHaveBeenLastCalledWith('brep')
+    await act(async () => {
       preferred.value = 'brep'
+      handedOff.value = false
       view.areaState.value = { ...view.areaState.value, running: true }
     })
     expect(control).toHaveDisplayValue('B-rep')
@@ -460,13 +476,30 @@ it('labels first frame by the execution that drew it and resets for a new run', 
     const timer = await screen.findByTestId('first-frame-time')
     expect(timer).toHaveTextContent('Implicit · Rendering')
     await act(async () => {
-      firstFrame.value = { mode: 'implicit', started: 10, elapsedMs: 1234 }
+      firstFrame.value = {
+        mode: 'implicit',
+        started: performance.now(),
+        elapsedMs: 1234,
+        nativeHandoffMs: null,
+      }
     })
     expect(timer).toHaveTextContent('Implicit · First frame 1.23 s')
+    expect(screen.getByTestId('native-handoff-time')).toHaveTextContent(
+      'Waiting for B-rep'
+    )
+    await act(async () => {
+      const run = firstFrame.peek()
+      if (run) firstFrame.value = { ...run, nativeHandoffMs: 2780 }
+    })
+    expect(timer).toHaveTextContent('Implicit · First frame 1.23 s')
+    expect(screen.getByTestId('native-handoff-time')).toHaveTextContent(
+      'B-rep handoff 2.78 s'
+    )
     await act(async () => {
       firstFrame.value = { mode: 'brep', started: performance.now() }
     })
     expect(timer).toHaveTextContent('B-rep · Rendering')
+    expect(screen.queryByTestId('native-handoff-time')).toBeNull()
     await act(async () => {
       firstFrame.value = {
         mode: 'brep',

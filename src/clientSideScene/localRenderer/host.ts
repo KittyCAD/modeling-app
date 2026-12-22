@@ -13,6 +13,8 @@ export type FirstFrameTiming = {
   started: number
   partialMs?: number
   elapsedMs?: number
+  /** Time from execution start to editable native handoff. Null while replaying. */
+  nativeHandoffMs?: number | null
 }
 
 /** Only the execution owner may publish a field to the local presentation. */

@@ -520,11 +520,16 @@ export function createKclSession<
               )
               element.appendChild(next.element)
               forceNative = true
-              // Keep the foreground result when the background scene takes ownership.
+              // Keep the first frame and record when the editable scene takes ownership.
               if (next.localHost?.firstFrame) {
                 const timing = active.localHost?.firstFrame?.peek()
                 next.localHost.firstFrame.value =
-                  timing?.elapsedMs != null ? timing : null
+                  timing?.elapsedMs != null
+                    ? {
+                        ...timing,
+                        nativeHandoffMs: performance.now() - timing.started,
+                      }
+                    : null
               }
               nativeHandoff = true
               resource.value = next

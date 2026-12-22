@@ -67,8 +67,9 @@ Use the bottom-left geometry menu beside the camera icon to switch between
 **Implicit** and **B-rep**. Switching replaces the engine connection and
 reruns the current file with the same camera. The choice applies to newly
 opened files in this tab and survives a reload. **B-rep (fallback)** means
-the implicit connection or operation was unavailable. Choose **Implicit**
-to retry. This menu requires the local renderer and the development server
+the implicit connection or operation was unavailable. Click the indicator
+to retry. **B-rep (handoff)** indicates that background native replay took
+over. Both indicators leave the menu set to **Implicit**. This menu requires the local renderer and the development server
 flag `VITE_ZOO_IMPLICIT_FIELD=1`, which the gallery launcher sets.
 
 For a live timing comparison, use the bottom-left menu to run the same file in
@@ -79,7 +80,9 @@ initial coarse mesh for Implicit and the native GLB for B-rep. Both estimates
 include export, transfer, rendering, GPU completion and two animation frames.
 They exclude connection setup, later refinement and background handoff. Keep
 the tab visible. The original timing stays labelled **Implicit** after
-**B-rep (handoff)**. A manual mode change starts a fresh measurement.
+**B-rep (handoff)**. The **B-rep handoff** timer measures from the same
+start to the point when the editable native scene takes over. A manual
+mode change starts a fresh measurement.
 
 Start with the ball bearing in main.kcl, then open 03 Tractor/01-tractor.kcl
 for a visual example. Open 08 Fillets/11-skew-cylinders.kcl for the rolling-ball example.
