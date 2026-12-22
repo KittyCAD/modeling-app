@@ -175,6 +175,21 @@ describe('ZDS field snapshot', () => {
     expect(shell.data[2 * stride + 15]).toBe(13)
     expect(shell.data[2 * stride + 23]).toBe(0)
     expect(shell.data[2 * stride + 31]).toBe(3)
+    const slot = { ...scene.nodes[0], op: 'subtract' }
+    const opened = packField({
+      ...scene,
+      nodes: [loft, cutter, slot],
+    })
+    expect(opened.data[2 * opened.width * 4 + 11]).toBe(-1)
+    for (const nodes of [
+      [loft, slot],
+      [loft, slot, cutter],
+      [loft, cutter, slot, slot],
+    ]) {
+      expect(() => packField({ ...scene, nodes })).toThrow(
+        'Mixed loft operations'
+      )
+    }
     expect(() => packField({ ...scene, nodes: [cutter] })).toThrow()
     expect(() => packField({ ...scene, nodes: [loft, cutter, loft] })).toThrow()
     const spans = (changes = {}) =>

@@ -165,8 +165,8 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             }
             let scale=textureLoad(rows,vec2i(5,i),0).z;
             let gap=max(select(nearest,-nearest,inside)*scale,max(-axial,axial-height));
-            if z.w==13.0 { return max(result,-gap); }
-            result=gap;
+            if z.w==13.0 { result=max(result,-gap); }
+            else { result=gap; }
             continue;
         }
         if z.w==8.0 {

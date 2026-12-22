@@ -276,7 +276,13 @@ function validateBody(s: FieldBody) {
       continue
     }
     const isLoft = n.op === 'loft' || n.op === 'subtractLoft'
-    if (isLoft !== (s.nodes[0]?.op === 'loft')) {
+    const loftBody = s.nodes[0]?.op === 'loft'
+    const capSlot =
+      loftBody &&
+      n.op === 'subtract' &&
+      index === s.nodes.length - 1 &&
+      s.nodes[index - 1]?.op === 'subtractLoft'
+    if (isLoft !== loftBody && !capSlot) {
       throw Error('Mixed loft operations')
     }
     if (isLoft) {
