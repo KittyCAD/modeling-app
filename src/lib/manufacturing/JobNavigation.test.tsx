@@ -8,8 +8,13 @@ import { routerService } from '@src/registry/contracts/router'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
+const target = signal<{ tabId: string }>()
 const tabStore = {
-  selection: signal(undefined),
+  selection: signal<{
+    tabId: string
+    workspace: { id: string }
+    projectHref: () => string
+  }>(),
   items: signal<{ id: string; scope: 'global'; href: string }[]>([]),
   requestArea: (href: string, areaId: string) => ({
     href,
@@ -40,7 +45,7 @@ vi.mock('@src/lib/boot', () => ({
         if (service === factoryService)
           return signal({
             generation: 1,
-            view: { target: signal(undefined), open: vi.fn(), close: vi.fn() },
+            view: { target, open: vi.fn(), close: vi.fn() },
             account: {
               history: jobs,
               detail,
@@ -73,6 +78,8 @@ afterEach(() => {
   detail.mockReset()
   startRevision.mockReset()
   tabStore.items.value = []
+  tabStore.selection.value = undefined
+  target.value = undefined
   navigate.mockReset()
 })
 it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
@@ -146,12 +153,26 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
   )
 })
 
-it.each(['', '?workspace=manufacture'])(
-  'opens a linked job with the project entrypoint from %s',
-  (search) => {
+it.each([
+  ['', undefined],
+  ['?workspace=manufacture', undefined],
+  ['?workspace=manufacture', 'same'],
+  ['?workspace=manufacture', 'other'],
+] as const)(
+  'opens a linked job with the project entrypoint from %s with draft %s',
+  (search, draft) => {
     const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
     const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
     location.value = { ...location.peek(), search }
+    if (draft) {
+      const id = draft === 'same' ? projectId : 'other'
+      target.value = { tabId: 'quote' }
+      tabStore.selection.value = {
+        tabId: 'quote',
+        workspace: { id: 'manufacture' },
+        projectHref: () => '/project/' + id + '?scope=project',
+      }
+    }
     projects.value = [{ id: projectId, title: 'Assembly' }]
     jobs.value = [
       { id, projectId, title: 'Plate', status: 'New', partCount: 2 },
@@ -166,7 +187,8 @@ it.each(['', '?workspace=manufacture'])(
     const href = '/project/' + projectId + '?workspace=manufacture&job=' + id
     expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
       state: {
-        workspaceTabId: expect.stringMatching(/^file-tab:/),
+        workspaceTabId:
+          draft === 'same' ? 'quote' : expect.stringMatching(/^file-tab:/),
         revealArea: { href, areaId: 'manufacturing', requestId: 'request' },
       },
     })

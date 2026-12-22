@@ -90,20 +90,29 @@ export function useOpenManufacture() {
     )
   }
   async function open(destination?: Destination) {
+    const view = registry.required(factoryService).peek().view
     if (destination && 'job' in destination) {
       const { job, projectId, select } = destination
       if (projectId && hasCloudProject(projectId)) {
         // The project route resolves its primary file. A job can pin several
         // models from different saves, none of which has to be the entrypoint.
-        const project = projectWorkspaceHref(
-          { scope: 'project', project: { kind: 'cloud', id: projectId } },
-          'manufacture'
-        )
+        const binding = {
+          scope: 'project',
+          project: { kind: 'cloud', id: projectId },
+        } as const
+        const project = projectWorkspaceHref(binding, 'manufacture')
         const tabs = registry.required(workspaceTabsService)
+        const active = tabs.selection.peek()
+        const keepDraft =
+          select &&
+          active &&
+          view.target.peek()?.tabId === active.tabId &&
+          active.projectHref?.() ===
+            projectWorkspaceHref({ ...binding, projectOnly: true })
         const href = project + '&' + new URLSearchParams({ job }).toString()
         await registry.required(routerService).navigate(href, {
           state: {
-            workspaceTabId: newProjectTabId(),
+            workspaceTabId: keepDraft ? active.tabId : newProjectTabId(),
             revealArea: tabs.requestArea(href, 'manufacturing'),
           },
         })
@@ -115,7 +124,6 @@ export function useOpenManufacture() {
     const tab = tabs.selection.peek()
     const start =
       destination && 'action' in destination ? destination : undefined
-    const view = registry.required(factoryService).peek().view
     if (start) {
       const state = registry.required(factoryService)
       const value = state.peek()
