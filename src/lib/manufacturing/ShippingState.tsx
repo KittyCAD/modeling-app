@@ -29,8 +29,10 @@ export function ShippingState({
   const [panel, setPanel] = useState<HTMLElement | null>(null)
   const leaving = useRef(false)
   const search = query.trim().toLowerCase()
-  const options = states.filter(({ label }) =>
-    label.toLowerCase().includes(search)
+  const options = states.filter(
+    ({ code, label }) =>
+      label.toLowerCase().includes(search) ||
+      (code === 'DC' && 'district of columbia'.includes(search))
   )
   // AR must lead Arizona when searching by postal code.
   const exact = search.toUpperCase()
