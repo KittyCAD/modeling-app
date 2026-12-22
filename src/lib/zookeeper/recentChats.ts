@@ -1,6 +1,12 @@
+import { signal } from '@preact/signals-core'
+import {
+  parseResourceName,
+  type ResourceDirectory,
+} from '@src/lib/resources/directory'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   firstPromptKey,
+  type DraftRequest,
   type FirstPrompt,
 } from '@src/lib/zookeeper/composerDrafts'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
@@ -10,6 +16,52 @@ import {
   type ProjectConversationSummary,
 } from '@src/lib/zookeeper/registry/projectConversations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+
+export const chatViews = ['Recent', 'By project'] as const
+type ChatView = (typeof chatViews)[number]
+
+const viewFile = parseResourceName('chat-view.txt')
+
+/** Storage supplies an initial value. Subsequent choices seed newly opened
+ * Areas without changing another Area's current view. */
+export function createChatViewPreference(
+  directory?: Pick<ResourceDirectory, 'read' | 'write'>
+) {
+  const initial = signal<ChatView>('Recent')
+  let latest: ChatView | undefined
+  let writes = Promise.resolve()
+  return {
+    async load() {
+      if (!directory || viewFile instanceof Error) return
+      try {
+        const saved = await directory.read(viewFile)
+        if (saved === 'By project') initial.value = saved
+      } catch {
+        // Unavailable storage leaves the session default in effect.
+      }
+    },
+    open() {
+      const selected = signal(latest)
+      return {
+        get view() {
+          return selected.value ?? initial.value
+        },
+        choose(next: ChatView) {
+          selected.value = next
+          latest = next
+          if (!directory || viewFile instanceof Error) return
+          // Serialize rapid toggles so the last choice wins on disk too.
+          writes = writes
+            .then(() => directory.write(viewFile, next))
+            .catch(() => {
+              // Keep the choice in memory and allow the next write to retry.
+            })
+          return writes
+        },
+      }
+    },
+  }
+}
 
 export interface RecentChat {
   key: string
@@ -27,7 +79,8 @@ export function chatRows(
   summaries: (
     project: HomeProjectEntry
   ) => readonly ProjectConversationSummary[],
-  drafts: readonly FirstPrompt[]
+  drafts: readonly FirstPrompt[],
+  requested?: DraftRequest
 ) {
   const rows = new Map<string, RecentChat>()
   const byPath = new Map<string, HomeProjectEntry>()
@@ -46,22 +99,26 @@ export function chatRows(
       })
     }
   }
-  for (const draft of drafts) {
-    const project = draft.projectPath
-      ? byPath.get(draft.projectPath)
-      : undefined
-    if (draft.projectPath && !project) continue
-    const key = firstPromptKey(draft.projectPath)
+  function addDraft(projectPath?: string, draft?: FirstPrompt) {
+    const project = projectPath ? byPath.get(projectPath) : undefined
+    if (projectPath && !project) return
+    const key = firstPromptKey(projectPath)
     rows.set(key, {
       key,
       project,
       projectName: project ? getHomeProjectDisplayName(project) : 'New project',
-      label: summarizePrompt(draft.text) ?? 'Attachment',
+      label: draft ? (summarizePrompt(draft.text) ?? 'Attachment') : 'New chat',
       status: 'idle',
-      updatedAt: draft.updatedAt,
+      updatedAt: draft?.updatedAt ?? 0,
     })
   }
-  return [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  for (const draft of drafts) addDraft(draft.projectPath, draft)
+  if (requested && !rows.has(requested.key)) addDraft(requested.projectPath)
+  const pinned = requested && rows.get(requested.key)
+  if (pinned) rows.delete(pinned.key)
+  const sorted = [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  if (pinned) sorted.unshift(pinned)
+  return sorted
 }
 
 export function filterChats(rows: readonly RecentChat[], search: string) {
@@ -72,6 +129,18 @@ export function filterChats(rows: readonly RecentChat[], search: string) {
       label.toLowerCase().includes(query) ||
       projectName.toLowerCase().includes(query)
   )
+}
+
+export function chatsByProject(rows: readonly RecentChat[]) {
+  const groups = new Map<string, RecentChat[]>()
+  for (const row of rows) {
+    const path = row.project ? conversationProjectPath(row.project) : undefined
+    const key = firstPromptKey(path)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return groups
 }
 
 // Historical responses are a baseline, including replays that resolve an unknown status.

@@ -1,9 +1,7 @@
-import { type Announcement, meta } from '@kittycad/lib'
+import type { Announcement } from '@kittycad/lib'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { AnnouncementPopup } from '@src/lib/announcements/AnnouncementPopup'
-import { collectApiPages } from '@src/lib/apiPagination'
-import { createKCClient } from '@src/lib/kcClient'
-import { useEffect, useState } from 'react'
+import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 
 export function Announcements({
   token,
@@ -14,41 +12,7 @@ export function Announcements({
   popupUserId?: string
   suspendShortcuts?: () => () => void
 }) {
-  const [announcements, setAnnouncements] = useState<Announcement[]>([])
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function fetchAnnouncements() {
-      try {
-        const client = createKCClient(token, undefined, {
-          signal: controller.signal,
-        })
-        const result = await collectApiPages(
-          meta.get_announcements_pager({ client })
-        )
-        if (!controller.signal.aborted) {
-          setAnnouncements(result)
-        }
-      } catch (e) {
-        if (controller.signal.aborted) return
-        console.error('Error fetching announcements:', e)
-      }
-    }
-
-    void fetchAnnouncements()
-
-    return () => {
-      controller.abort()
-    }
-  }, [token])
-
-  // The API returns active announcements newest first. Dismissal should never
-  // reveal a backlog of older popups.
-  const popup = announcements.find((item) => item.tag === 'zds_popup')
-  const banners = announcements.filter(
-    (item) => item.tag !== 'zds_popup' && item.tag !== 'zds_hotspot'
-  )
+  const { popup, banners } = useAnnouncements(token)
 
   return (
     <>

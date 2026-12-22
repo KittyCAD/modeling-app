@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import usePlatform from '@src/hooks/usePlatform'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
@@ -19,9 +20,12 @@ export const CommandBarOpenButton = memo(function CommandBarOpenButton({
   )
 
   return (
-    <button
+    <ActionButton
+      Element="button"
       type="button"
-      className="flex gap-1 items-center py-0 pl-0.5 pr-1 sm:pr-0.5 m-0 text-primary dark:text-inherit bg-chalkboard-10/80 dark:bg-chalkboard-100/50 hover:bg-chalkboard-10 dark:hover:bg-chalkboard-100 border border-solid border-primary/50 hover:border-primary active:border-primary"
+      variant="ghost"
+      size="sm"
+      className="shrink-0"
       data-command-scope-preserve-focus="true"
       onPointerDown={(event) => event.preventDefault()}
       onClick={open}
@@ -30,13 +34,13 @@ export const CommandBarOpenButton = memo(function CommandBarOpenButton({
       data-expect-interaction-ms={interactions.commandPaletteOpen.budgetMs}
       data-onboarding-id="command-bar-open-button"
     >
-      <CustomIcon name="command" className="w-5 h-5" />
+      <CustomIcon name="command" aria-hidden="true" />
       <span>Commands</span>
       {commandPaletteKeybinding && (
-        <kbd className="hidden sm:block dark:bg-chalkboard-80 font-mono rounded-sm text-primary/70 dark:text-inherit inline-block px-1">
+        <kbd className="ml-1 hidden rounded bg-default/60 px-1 font-mono text-xs text-2 dark:bg-2 sm:block">
           {commandPaletteKeybinding}
         </kbd>
       )}
-    </button>
+    </ActionButton>
   )
 })

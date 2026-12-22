@@ -1,4 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import {
   pendingFileOpen,
   filePreview,
@@ -64,7 +65,7 @@ export function CodeErrorIndicator({
       type="button"
       aria-label="Show first code error"
       title="Show first code error"
-      className="m-0 min-w-5 rounded-full border-0 bg-red-600 px-1 text-xs text-white"
+      className="m-0 min-w-5 rounded-full border-0 bg-red-600 px-1 text-xs text-white hover:bg-red-700 focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
       onClick={() => {
         reveal()
         // A collapsed Area needs to rejoin the document before CodeMirror can measure it.
@@ -121,7 +122,11 @@ export function CodeArea({
         </AreaMenu>
       )}
       {loading && (
-        <div role="status" aria-label="Loading file">
+        <div
+          role="status"
+          aria-label="Loading file"
+          className="p-3 text-[13px] text-2"
+        >
           Loading file…
         </div>
       )}
@@ -131,7 +136,10 @@ export function CodeArea({
           {preview.openAnyway && (
             <button
               type="button"
-              className="action-button"
+              className={getActionButtonClasses({
+                variant: 'primary',
+                size: 'sm',
+              })}
               onClick={preview.openAnyway}
             >
               Open anyway
@@ -140,7 +148,10 @@ export function CodeArea({
           {preview.importFile && (
             <button
               type="button"
-              className="action-button"
+              className={getActionButtonClasses({
+                variant: 'primary',
+                size: 'sm',
+              })}
               onClick={preview.importFile}
             >
               Import in current file

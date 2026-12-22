@@ -1,0 +1,50 @@
+.view {
+  @apply m-0 rounded-none border-none bg-transparent px-1 py-1.5 text-xs font-medium text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary;
+}
+
+.view[aria-pressed="true"] {
+  @apply text-default;
+  box-shadow: inset 0 -2px currentColor;
+}
+
+.project + .project {
+  @apply mt-1 border-0 border-t border-solid b-4/50;
+}
+
+.project ul button {
+  padding-block: 0.3125rem;
+}
+
+@container designArea (width < 14rem) {
+  .age {
+    display: none;
+  }
+
+  .project ul {
+    padding-inline-start: 0.5rem;
+  }
+
+  .project > button {
+    padding-inline: 0.25rem;
+    gap: 0.125rem;
+  }
+}
+
+.list {
+  min-height: 8rem;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .question {
+  border-radius: 50%;
+  background-color: var(--chat-action-bg);
+  line-height: 1rem;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark))
+  .unreadCheck {
+  color: var(--chat-unread-check);
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .unreadDot {
+  box-shadow: inset 0 0 0 2px var(--chat-action-bg);
+}
