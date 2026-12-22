@@ -170,13 +170,14 @@ export function useRecentChatNavigation() {
         preview ||
         tabs.selection.peek()?.workspace.id !== 'home.dashboard'
       ) {
+        const href = PATHS.HOME + '?workspace=home.dashboard'
         const openHome = () =>
-          router.navigate(PATHS.HOME, {
+          router.navigate(href, {
             state: {
               ...workspaceTabHistory(homeTabId(tabs)),
               revealArea:
                 action.kind !== 'picker'
-                  ? tabs.requestArea(PATHS.HOME, recentChats.areaId, {
+                  ? tabs.requestArea(href, recentChats.areaId, {
                       keepVisibleIn: 'home.dashboard',
                     })
                   : undefined,

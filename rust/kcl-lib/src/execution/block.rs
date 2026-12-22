@@ -1,4 +1,15 @@
-//! Lexical scope for consumers that open a standard library module in a block.
+//! Scope and engine restrictions for a single execution of a code block.
+//!
+//! The consumer chooses a [`BlockLanguage`]. For a sketch this opens
+//! `std::solver` and forbids modeling commands that contact the engine
+//! while the body runs. The consumer can solve the sketch and send commands
+//! after [`BlockScope::finish`] restores the previous restriction.
+//!
+//! Each execution creates a fresh environment for module aliases and a
+//! child environment for body locals. In KCL 4 and later, lookup checks
+//! locals, captured lexical bindings, module exports, then the prelude.
+//! For example, a captured `line` prevents the scope from installing an
+//! alias for `std::solver::line`. In KCL 1 through 3 the solver alias wins.
 
 use indexmap::IndexMap;
 
@@ -14,11 +25,14 @@ use crate::modules::ModulePath;
 use crate::modules::ModulePathExt as _;
 use crate::parsing::ast::types::ImportPath;
 
+/// The module to open and the diagnostic for engine use inside the block.
 pub(super) struct BlockLanguage {
     pub module: &'static [&'static str],
     pub engine_restriction: &'static str,
 }
 
+/// Held by the machine until the body completes or unwinds. Each successful
+/// [`Self::enter`] must be paired with [`Self::finish`] or [`Self::restore`].
 #[derive(Debug)]
 pub(super) struct BlockScope {
     previous_restriction: Option<&'static str>,
@@ -60,6 +74,8 @@ impl BlockScope {
         })
     }
 
+    /// Collect only the body's direct bindings. Restore the scope even if
+    /// reading the locals fails.
     pub fn finish(self, exec_state: &mut ExecState) -> Result<IndexMap<String, KclValue>, KclError> {
         let locals = exec_state.stack().find_all_in_current_env();
         let restored = self.restore(exec_state);
@@ -68,6 +84,7 @@ impl BlockScope {
         Ok(locals.into_iter().collect())
     }
 
+    /// Leave the scope without collecting bindings, including during unwind.
     pub fn restore(self, exec_state: &mut ExecState) -> Result<(), KclError> {
         if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
             exec_state.mod_local.pipe_value = self.previous_pipe_value;
