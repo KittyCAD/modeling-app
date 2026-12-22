@@ -1500,54 +1500,27 @@ impl LanguageServer for Backend {
             return Ok(None);
         }
 
-        // Add more to the completions if we have more.
-        let Some(ast) = self
+        let ast = self
             .ast_map
-            .get(params.text_document_position.text_document.uri.as_ref())
-        else {
-            completions.extend(
-                StdlibItems {
-                    items: &self.stdlib_completions,
-                    version: Default::default(),
-                    assembly_modules: Vec::new(),
-                }
-                .values()
-                .cloned(),
-            );
-            completions.extend(self.kcl_keywords.values().cloned());
-            return Ok(Some(CompletionResponse::Array(completions)));
-        };
-
+            .get(params.text_document_position.text_document.uri.as_ref());
         let position = position_to_char_index(cursor, current_code);
-        if ast.ast.in_comment(position) {
+        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(position)) {
             // If we are in a code comment we don't want to show completions.
             return Ok(None);
         }
 
-        let stdlib = self.stdlib_completions_for_position(&ast, position);
-        // Editors replace only the word after `::`, leaving the qualifier in
-        // place.
-        if let Some(prefix) = line_prefix.strip_suffix(last_word).and_then(|s| s.strip_suffix("::"))
-            && let Some(module) = prefix.rsplit(|c: char| !c.is_alphanumeric() && c != '_').next()
-            && stdlib.assembly_modules.iter().any(|name| name == module)
-        {
-            let members = ASSEMBLY_ITEMS
-                .into_iter()
-                .filter_map(|name| stdlib.get(name).cloned())
-                .collect();
-            return Ok(Some(CompletionResponse::Array(members)));
-        }
-        completions.extend(stdlib.values().cloned());
-        for module in &stdlib.assembly_modules {
-            for name in ASSEMBLY_ITEMS {
-                if let Some(mut item) = stdlib.get(name).cloned() {
-                    item.label = format!("{module}::{name}");
-                    item.insert_text = item.insert_text.map(|text| format!("{module}::{text}"));
-                    completions.push(item);
-                }
-            }
+        let stdlib = ast
+            .as_ref()
+            .map(|ast| self.stdlib_completions_for_position(ast, position))
+            .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_completions));
+        match stdlib.completions(line_prefix) {
+            StdlibCompletions::MembersOnly(items) => return Ok(Some(CompletionResponse::Array(items))),
+            StdlibCompletions::InScope(items) => completions.extend(items),
         }
         completions.extend(self.kcl_keywords.values().cloned());
+        let Some(ast) = ast else {
+            return Ok(Some(CompletionResponse::Array(completions)));
+        };
 
         // If we're inside a CallExpression or something where a function parameter label could be completed,
         // then complete it.
@@ -1619,11 +1592,7 @@ impl LanguageServer for Backend {
         let stdlib_signatures = ast
             .as_ref()
             .map(|ast| self.stdlib_signatures_for_position(ast, pos))
-            .unwrap_or(StdlibItems {
-                items: &self.stdlib_signatures,
-                version: Default::default(),
-                assembly_modules: Vec::new(),
-            });
+            .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_signatures));
 
         // Get the character at the position.
         let Some(ch) = current_code.chars().nth(pos) else {
@@ -1966,6 +1935,14 @@ struct StdlibItems<'a, T> {
 }
 
 impl<'a, T> StdlibItems<'a, T> {
+    fn without_ast(items: &'a HashMap<String, T>) -> Self {
+        Self {
+            items,
+            version: Default::default(),
+            assembly_modules: Vec::new(),
+        }
+    }
+
     fn for_position(items: &'a HashMap<String, T>, ast: &Program, position: usize) -> Self {
         // The prelude imports the items. Only a whole-module import binds a qualifier.
         let assembly_modules = ast
@@ -1992,9 +1969,17 @@ impl<'a, T> StdlibItems<'a, T> {
         }
     }
 
+    fn strip_assembly_qualifier<'n>(&self, name: &'n str) -> Option<&'n str> {
+        let (module, member) = name.rsplit_once("::")?;
+        self.assembly_modules
+            .iter()
+            .any(|name| name == module)
+            .then_some(member)
+    }
+
     fn assembly_member<'n>(&self, name: &'n str) -> Option<&'n str> {
-        let (module, member) = name.split_once("::")?;
-        (self.assembly_modules.iter().any(|name| name == module) && ASSEMBLY_ITEMS.contains(&member)).then_some(member)
+        self.strip_assembly_qualifier(name)
+            .filter(|member| ASSEMBLY_ITEMS.contains(member))
     }
 
     fn get(&self, name: &str) -> Option<&'a T> {
@@ -2011,6 +1996,45 @@ impl<'a, T> StdlibItems<'a, T> {
             .iter()
             .filter(|(name, _)| block_builtin_available(name, self.version))
             .map(|(_, item)| item)
+    }
+}
+
+enum StdlibCompletions {
+    MembersOnly(Vec<CompletionItem>),
+    InScope(Vec<CompletionItem>),
+}
+
+impl StdlibItems<'_, CompletionItem> {
+    fn completion_name(line_prefix: &str) -> &str {
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut before = line_prefix.trim_end_matches(is_ident);
+        while let Some(prefix) = before.strip_suffix("::") {
+            before = prefix.trim_end_matches(is_ident);
+        }
+        &line_prefix[before.len()..]
+    }
+
+    fn assembly_items(&self) -> impl Iterator<Item = CompletionItem> {
+        ASSEMBLY_ITEMS.into_iter().filter_map(|name| self.get(name).cloned())
+    }
+
+    fn completions(&self, line_prefix: &str) -> StdlibCompletions {
+        let name = Self::completion_name(line_prefix);
+        if self.strip_assembly_qualifier(name).is_some() {
+            // Editors replace only the word after `::`, leaving the qualifier in
+            // place.
+            return StdlibCompletions::MembersOnly(self.assembly_items().collect());
+        }
+
+        let mut items: Vec<_> = self.values().cloned().collect();
+        for module in &self.assembly_modules {
+            for mut item in self.assembly_items() {
+                item.label = format!("{module}::{}", item.label);
+                item.insert_text = item.insert_text.map(|text| format!("{module}::{text}"));
+                items.push(item);
+            }
+        }
+        StdlibCompletions::InScope(items)
     }
 }
 
