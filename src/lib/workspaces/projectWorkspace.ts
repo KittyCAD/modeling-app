@@ -210,7 +210,12 @@ export function createProjectWorkspace(
               return createArrangement(
                 definition,
                 definition.id === 'modeling' ? saved : undefined,
-                undefined,
+                definition.id === homePreview.id
+                  ? {
+                      getItem: (key) => window.localStorage.getItem(key),
+                      setItem: () => {},
+                    }
+                  : undefined,
                 () => inputs.areas.value,
                 namespace
               )

@@ -60,11 +60,7 @@ the lock. Saved and shared Workspace definitions exclude file locks.
 
 ## Configure an Area placement
 
-A Workspace can supply settings when it adds an Area. For example, Home uses the same Modeling contribution as the Modeling Workspace.
-
-```ts
-{ ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } satisfies ModelingConfig }
-```
+Home uses the same Modeling Area as Design. It uses the workspace context to show a slim preview, including when you add the Area manually.
 
 Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each file Area defines its settings type and parses saved values before using them. It reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving a placement keeps the settings. Changing the Area type clears them.
 

@@ -10,10 +10,15 @@ const isModelingConfig = Schema.is(ModelingConfig)
 
 /** Preview belongs to this placement. A retained scene must lose its picks when editing resumes. */
 export function modelingPreview(
-  { config, onDispose }: Pick<EditorAreaHost, 'config' | 'onDispose'>,
+  {
+    config,
+    workspaceId,
+    onDispose,
+  }: Pick<EditorAreaHost, 'config' | 'workspaceId' | 'onDispose'>,
   clearSelection: () => void
 ) {
   const preview = computed(() => {
+    if (workspaceId?.value === 'home.preview') return true
     const settings = config?.value
     return isModelingConfig(settings) && settings.preview
   })

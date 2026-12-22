@@ -571,7 +571,7 @@ test(
 )
 
 test(
-  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  'Zookeeper switches sketch tools in Design after opening a Home preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context, { mockModeling: false })
@@ -608,20 +608,15 @@ sketch001 = sketch(on = XY) {
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: project.title }).click()
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    await expect(viewer).toBeVisible({ timeout: 30000 })
+    await expect(
+      viewer.getByRole('button', { name: 'Start Sketch' })
+    ).toHaveCount(0)
+    await viewer.getByRole('button', { name: 'Open in Design' }).click()
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch' })
     ).toBeVisible({ timeout: 30000 })
-    const more = viewer.getByRole('button', { name: 'More', exact: true })
-    const less = viewer.getByRole('button', { name: 'Less', exact: true })
-    const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
-    await expect(extrude).toBeHidden()
-    await more.press('Enter')
-    await expect(extrude).toBeVisible()
-    await expect(extrude).toBeEnabled()
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await less.click()
-    await expect(extrude).toBeHidden()
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await page.getByRole('button', { name: 'Expand Zookeeper' }).click()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
@@ -634,7 +629,7 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(page).not.toHaveURL(/workspace=home\.preview/)
     await expect(prompt).toBeVisible()
   }
 )
@@ -727,8 +722,8 @@ test(
     await prompt.waitFor()
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
-    ).toBeVisible()
-    await expect(viewer).toHaveCount(0)
+    ).toHaveCount(0)
+    await expect(viewer).toBeVisible()
   }
 )
 

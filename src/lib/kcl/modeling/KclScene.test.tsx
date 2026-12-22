@@ -1,3 +1,4 @@
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -147,6 +148,39 @@ it.each(['local', 'streamed'] as const)(
     expect(header.classList.contains('dark')).toBe(false)
   }
 )
+
+it('hides editing tools in a Home Modeling Area without preview settings', () => {
+  const view = modelingTestContext()
+  const attachCommands = vi.fn(() => () => {})
+  const offerCommandsInPalette = vi.fn(() => () => {})
+  view.context.behavior.presentation = signal({
+    Component: () => <div role="toolbar" aria-label="Modeling tools" />,
+    pickingEnabled: signal(true),
+    attachCommands,
+    offerCommandsInPalette,
+  })
+  try {
+    const scene = <KclScene context={view.context} workspaceRole="primary" />
+    const { rerender } = render(
+      <HomePreviewContext.Provider value={true}>
+        {scene}
+      </HomePreviewContext.Provider>
+    )
+    expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    expect(attachCommands).not.toHaveBeenCalled()
+    expect(offerCommandsInPalette).not.toHaveBeenCalled()
+    rerender(
+      <HomePreviewContext.Provider value={false}>
+        {scene}
+      </HomePreviewContext.Provider>
+    )
+    expect(
+      screen.getByRole('toolbar', { name: 'Modeling tools' })
+    ).toBeVisible()
+  } finally {
+    view.dispose()
+  }
+})
 
 it('keeps camera controls and geometry picking active in Home without offering editing shortcuts', async () => {
   const view = modelingTestContext()
