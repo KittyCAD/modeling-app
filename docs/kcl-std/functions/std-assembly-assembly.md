@@ -46,11 +46,7 @@ profile = sketch(on = XY) {
 disk = extrude(region(segments = [profile.rim]), length = 3mm)
 spacer = assembly::part(disk)
 
-fn define(body: Block): assembly::AssemblyDefinition {
-  return assembly::assembly(block = body)
-}
-
-pair = define() {
+pair = assembly::assembly() {
   first = partInstance(spacer)
   second = partInstance(spacer)
 }
