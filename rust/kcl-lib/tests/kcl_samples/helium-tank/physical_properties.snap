@@ -5,7 +5,7 @@ description: Physical properties helium-tank.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 1.3101052611927457,
+      "x": 1.3101052611927455,
       "y": 1.968500000000006,
       "z": 387.3505878927005
     },
@@ -24,6 +24,6 @@ description: Physical properties helium-tank.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 1458.5963860735696
+    "value": 1458.5963860735685
   }
 }

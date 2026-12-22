@@ -12,7 +12,7 @@ description: Physical properties router-template-slate.kcl
     "dimensions": {
       "x": 61.500625000000625,
       "y": 150.61,
-      "z": 150.60999999999999
+      "z": 150.61
     },
     "unit": "mm"
   },

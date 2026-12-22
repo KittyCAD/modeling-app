@@ -6,8 +6,8 @@ description: Physical properties router-template-cross-bar.kcl
   "bounding_box": {
     "center": {
       "x": -0.0003983530770881316,
-      "y": 15.939999999999777,
-      "z": 15.939999999999777
+      "y": 15.939999999999776,
+      "z": 15.939999999999776
     },
     "dimensions": {
       "x": 205.26098900814873,

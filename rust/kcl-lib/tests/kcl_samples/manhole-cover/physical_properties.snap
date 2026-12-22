@@ -24,6 +24,6 @@ description: Physical properties manhole-cover.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 9572.735554722081
+    "value": 9572.73555472208
   }
 }

@@ -18,7 +18,7 @@ description: Physical properties stylized-firetruck.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 102316491.91804889
+    "value": 102316491.91804887
   },
   "weight": {
     "material_density": 1000.0,

@@ -11,7 +11,7 @@ description: Physical properties engine-valve.kcl
     },
     "dimensions": {
       "x": 30.000000008537157,
-      "y": 95.00000000426857,
+      "y": 95.00000000426856,
       "z": 80.0
     },
     "unit": "mm"

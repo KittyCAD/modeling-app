@@ -10,7 +10,7 @@ description: Physical properties gas-impeller.kcl
       "z": 32.5
     },
     "dimensions": {
-      "x": 211.17766992120454,
+      "x": 211.17766992120457,
       "y": 213.98030644582428,
       "z": 65.0
     },
@@ -18,7 +18,7 @@ description: Physical properties gas-impeller.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 125592.09905668639
+    "value": 125592.0990566864
   },
   "weight": {
     "material_density": 1000.0,

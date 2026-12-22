@@ -10,9 +10,9 @@ description: Physical properties gridfinity-bins-stacking-lip.kcl
       "z": 9.148010835643476
     },
     "dimensions": {
-      "x": 100.80000000000001,
+      "x": 100.8,
       "y": 151.2,
-      "z": 19.246021671286954
+      "z": 19.24602167128695
     },
     "unit": "mm"
   },

@@ -6,7 +6,7 @@ description: Physical properties cold-plate.kcl
   "bounding_box": {
     "center": {
       "x": 6.85800000076199,
-      "y": -0.0000000005102549494040431,
+      "y": -0.000000000510254949404043,
       "z": 16.66880746426706
     },
     "dimensions": {

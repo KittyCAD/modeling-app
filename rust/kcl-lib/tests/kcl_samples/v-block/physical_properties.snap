@@ -18,7 +18,7 @@ description: Physical properties v-block.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 20443.179689891622
+    "value": 20443.179689891625
   },
   "weight": {
     "material_density": 1000.0,

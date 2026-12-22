@@ -18,7 +18,7 @@ description: Physical properties gdt-tutorial.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 99999.99962747097
+    "value": 99999.99962747096
   },
   "weight": {
     "material_density": 1000.0,

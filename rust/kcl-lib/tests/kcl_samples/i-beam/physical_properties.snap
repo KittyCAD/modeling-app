@@ -11,7 +11,7 @@ description: Physical properties i-beam.kcl
     },
     "dimensions": {
       "x": 81.16824000000007,
-      "y": 1828.8000000000002,
+      "y": 1828.8,
       "z": 121.92000000000002
     },
     "unit": "mm"

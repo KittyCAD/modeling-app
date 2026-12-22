@@ -11,8 +11,8 @@ description: Physical properties gingerbread-man-cookie-cutter.kcl
     },
     "dimensions": {
       "x": 728.5114023374399,
-      "y": 1006.7171204476299,
-      "z": 100.00000000000001
+      "y": 1006.71712044763,
+      "z": 100.0
     },
     "unit": "mm"
   },

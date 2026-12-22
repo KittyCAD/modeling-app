@@ -12,7 +12,7 @@ description: Physical properties inner-thread.kcl
     "dimensions": {
       "x": 12.0,
       "y": 12.0,
-      "z": 11.499999999650003
+      "z": 11.499999999650004
     },
     "unit": "mm"
   },

@@ -10,8 +10,8 @@ description: Physical properties golf-tee.kcl
       "z": 35.0
     },
     "dimensions": {
-      "x": 14.600000000000001,
-      "y": 14.600000000000001,
+      "x": 14.6,
+      "y": 14.6,
       "z": 70.0
     },
     "unit": "mm"
