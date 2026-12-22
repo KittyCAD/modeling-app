@@ -4,7 +4,7 @@ description: Result of unparsing kcl4_assembly_nested.kcl
 ---
 @settings(kclVersion = "4.0-preview")
 
-create = assembly::assembly
+create = assembly
 fn save(body: Block) {
   return body
 }
@@ -15,6 +15,6 @@ fn run(body: Block) {
 saved = save() {
   fail("The nested body must not run")
 }
-assembly::assembly() {
+assembly() {
   run(body = saved)
 }

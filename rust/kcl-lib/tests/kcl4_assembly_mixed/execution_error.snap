@@ -7,7 +7,7 @@ KCL InvalidExpression error
   × invalid expression: Modeling commands communicating with the engine cannot
   │ be used inside an assembly block
     ╭─[9:3]
-  8 │ assembly::assembly() {
+  8 │ assembly() {
   9 │   sketch(on = XZ) {}
     ·   ─────────┬────────
     ·            ╰── tests/kcl4_assembly_mixed/input.kcl
@@ -18,10 +18,10 @@ KCL InvalidExpression error
   │     × invalid expression: Modeling commands communicating with the engine
   │     │ cannot be used inside an assembly block
   │       ╭─[9:3]
-  │     8 │ assembly::assembly() {
+  │     8 │ assembly() {
   │     9 │   sketch(on = XZ) {}
   │       ·   ─────────┬────────
-  │       ·            ╰── in assembly::assembly()
+  │       ·            ╰── in assembly()
   │    10 │ }
   │       ╰────
   ╰─▶ KCL InvalidExpression error
@@ -30,7 +30,7 @@ KCL InvalidExpression error
         │ cannot be used inside an assembly block
           ╭─[8:1]
         7 │     assert(profile.marker, isEqualTo = 2)
-        8 │ ╭─▶ assembly::assembly() {
+        8 │ ╭─▶ assembly() {
         9 │ │     sketch(on = XZ) {}
        10 │ ├─▶ }
           · ╰──── tests/kcl4_assembly_mixed/input.kcl

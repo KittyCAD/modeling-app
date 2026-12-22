@@ -759,7 +759,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
             PrimitiveType::Block => write!(f, "Block"),
-            PrimitiveType::AssemblyDefinition => write!(f, "assembly::AssemblyDefinition"),
+            PrimitiveType::AssemblyDefinition => write!(f, "AssemblyDefinition"),
             PrimitiveType::Part => write!(f, "Part"),
             PrimitiveType::PartInstance => write!(f, "PartInstance"),
             PrimitiveType::Sheet => write!(f, "Sheet"),

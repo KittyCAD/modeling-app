@@ -5,7 +5,7 @@ description: Result of unparsing kcl4_assembly_exit.kcl
 @settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 
 before = 1
-assembly::assembly() {
+assembly() {
   local = 2
   exit()
   fail("Execution continued inside the block")

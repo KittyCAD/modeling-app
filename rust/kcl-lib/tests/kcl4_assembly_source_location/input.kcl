@@ -4,4 +4,4 @@ import make from "lib.kcl"
 
 saved = make()
 later = 7
-assembly::assembly(block = saved)
+assembly(block = saved)

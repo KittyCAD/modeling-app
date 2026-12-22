@@ -4,4 +4,4 @@ description: Result of unparsing kcl4_assembly_missing_block.kcl
 ---
 @settings(kclVersion = "4.0-preview")
 
-assembly::assembly()
+assembly()

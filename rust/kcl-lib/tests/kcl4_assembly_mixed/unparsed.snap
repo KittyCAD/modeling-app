@@ -5,13 +5,13 @@ description: Result of unparsing kcl4_assembly_mixed.kcl
 @settings(kclVersion = "4.0-preview")
 
 profile = sketch(on = XY) {
-  definition = assembly::assembly() {
+  definition = assembly() {
     on = 1
   }
   marker = 2
 }
 assert(profile.marker, isEqualTo = 2)
-assembly::assembly() {
+assembly() {
   sketch(on = XZ) {
   }
 }
