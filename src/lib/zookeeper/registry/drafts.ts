@@ -1,14 +1,14 @@
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { authService } from '@src/lib/auth/registry/contract'
+import { createComposerDrafts } from '@src/lib/zookeeper/composerDrafts'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { observeService } from '@src/registry/inputs'
 import { personalCollectionsFacet } from '@src/lib/resources/registry/contract'
 import { personalStorage } from '@src/lib/resources/registry/personal'
-import { createComposerDrafts } from '@src/lib/zookeeper/composerDrafts'
 import {
   draftPersistence,
   draftsNamespace,
 } from '@src/lib/zookeeper/draftPersistence'
-import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { contribute, factory, provide, service } from 'plankton'
 
 export const composerDraftService = service<{
