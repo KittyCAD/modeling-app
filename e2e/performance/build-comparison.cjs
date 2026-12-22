@@ -12,8 +12,8 @@ const path = require('node:path')
  * @property {string | null} prHeadCommit
  * @property {string | null} eventBaseCommit
  * @property {string} harnessCommit
- * @property {'base' | 'bootstrap-candidate'} harnessSource
- * @property {'base' | 'candidate'} harnessVariant
+ * @property {'candidate'} harnessSource
+ * @property {'candidate'} harnessVariant
  * @property {'manual-aa' | 'none'} calibration
  * @property {'none' | 'first' | 'warm' | 'stall'} calibrationFault
  */
@@ -38,6 +38,38 @@ const INSTRUMENTATION = [
   'src/registry/extensions/interactionPerformance/index.ts',
   'src/registry/contracts/interactionPerformance.ts',
 ]
+
+// Only the rollout baseline lacks navigation marks. Pin both Git blobs so
+// the overlay can add exactly the reviewed timing statements and can never
+// substitute a candidate runtime with other behavior. Remove after rollout.
+const NAVIGATION_ROLLOUT = [
+  {
+    name: 'src/lib/wasmRuntime.ts',
+    before: 'af15a3899b73d5bbfbb54911a6bb98790ab9566c',
+    after: '1b42a49e82386f8c974ec4d4c66a55b7a5682421',
+  },
+  {
+    name: 'src/lib/kcl/execution/runtime.ts',
+    before: 'b420719579e232ccadeaacd4c7a202f7e7162079',
+    after: '4fc29a3880d99e7533be74e09cbbe5c9ba796000',
+  },
+]
+
+function rolloutFiles(root, harnessRoot, variant) {
+  if (variant !== 'base') return []
+  const files = []
+  for (const { name, before, after } of NAVIGATION_ROLLOUT) {
+    if (git(root, 'ls-tree', 'HEAD', '--', name).split(/\s+/)[2] !== before)
+      continue
+    requireEqual(
+      git(harnessRoot, 'hash-object', name),
+      after,
+      'Timing-only overlay'
+    )
+    files.push(name)
+  }
+  return files
+}
 const LOCKFILES = ['package-lock.json', 'rust/Cargo.lock']
 const WORKLOAD = 'rust/kcl-lib/tests/named_views_hide_extrude/input.kcl'
 const WASM_MANIFEST = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
@@ -136,11 +168,9 @@ function resolvePlan(root, eventName, event, candidateRef) {
       throw new Error('Event base is not an ancestor of the tested baseline')
     }
   }
-  const harnessSource = hasComparison(root, baseCommit)
-    ? 'base'
-    : 'bootstrap-candidate'
-  const harnessCommit = harnessSource === 'base' ? baseCommit : candidateCommit
-  if (!hasComparison(root, harnessCommit))
+  // Run a single reviewed version of the fixtures, overlay, and scoring code.
+  // A PR that updates the UI and its driver must exercise that driver on both apps.
+  if (!hasComparison(root, candidateCommit))
     throw new Error('Selected harness has no comparison entrypoint')
   return {
     schemaVersion: 1,
@@ -149,9 +179,9 @@ function resolvePlan(root, eventName, event, candidateRef) {
     candidateCommit,
     prHeadCommit,
     eventBaseCommit,
-    harnessCommit,
-    harnessSource,
-    harnessVariant: harnessSource === 'base' ? 'base' : 'candidate',
+    harnessCommit: candidateCommit,
+    harnessSource: 'candidate',
+    harnessVariant: 'candidate',
     calibration: eventName === 'workflow_dispatch' ? 'manual-aa' : 'none',
     calibrationFault,
   }
@@ -171,13 +201,9 @@ function readPlan(file) {
           (value) => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
         )
       : plan.prHeadCommit === null && plan.eventBaseCommit === null) ||
-    !['base', 'bootstrap-candidate'].includes(plan.harnessSource) ||
-    plan.harnessVariant !==
-      (plan.harnessSource === 'base' ? 'base' : 'candidate') ||
-    plan.harnessCommit !==
-      (plan.harnessSource === 'base'
-        ? plan.baseCommit
-        : plan.candidateCommit) ||
+    plan.harnessSource !== 'candidate' ||
+    plan.harnessVariant !== 'candidate' ||
+    plan.harnessCommit !== plan.candidateCommit ||
     (plan.event === 'workflow_dispatch' &&
       plan.baseCommit !== plan.candidateCommit) ||
     plan.calibration !==
@@ -338,7 +364,10 @@ function prepare(root, harnessRoot, plan, variant) {
   source(root, expectedSource(plan, variant))
   harnessIdentity(harnessRoot, plan)
   verifyWasm(root, expectedSource(plan, variant))
-  for (const name of INSTRUMENTATION) {
+  for (const name of [
+    ...INSTRUMENTATION,
+    ...rolloutFiles(root, harnessRoot, variant),
+  ]) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
     if (path.resolve(root) !== path.resolve(harnessRoot))
       fs.copyFileSync(path.join(harnessRoot, name), path.join(root, name))
@@ -347,10 +376,15 @@ function prepare(root, harnessRoot, plan, variant) {
 
 function createAppManifest(root, harnessRoot, plan, variant) {
   const identity = harnessIdentity(harnessRoot, plan)
+  const rollout = rolloutFiles(root, harnessRoot, variant)
   const changed = git(root, 'diff', '--name-only', 'HEAD', '--')
     .split('\n')
     .filter(Boolean)
-  if (changed.some((name) => !INSTRUMENTATION.includes(name)))
+  if (
+    changed.some(
+      (name) => !INSTRUMENTATION.includes(name) && !rollout.includes(name)
+    )
+  )
     throw new Error(
       'Application source changed outside the instrumentation overlay'
     )
@@ -361,9 +395,17 @@ function createAppManifest(root, harnessRoot, plan, variant) {
     identity.instrumentation,
     'Instrumentation overlay'
   )
+  const navigationOverlay = committedHashes(harnessRoot, rollout)
+  for (const name of rollout)
+    requireEqual(
+      fileHash(root, name),
+      navigationOverlay[name],
+      'Navigation overlay'
+    )
   const manifest = {
     schemaVersion: 1,
     variant,
+    navigationOverlay,
     ...source(root, expectedSource(plan, variant)),
     plan,
     harness: identity,
@@ -395,6 +437,11 @@ function verifyApp(root, harnessRoot, plan, variant) {
   )
   requireEqual(manifest.plan, plan, 'Application build plan')
   requireEqual(
+    manifest.navigationOverlay,
+    committedHashes(harnessRoot, rolloutFiles(root, harnessRoot, variant)),
+    'Navigation overlay'
+  )
+  requireEqual(
     manifest.harness,
     harnessIdentity(harnessRoot, plan),
     'Application harness'
@@ -418,9 +465,8 @@ function verifyApp(root, harnessRoot, plan, variant) {
 }
 
 function verifyPair(baseRoot, candidateRoot, plan) {
-  const harnessRoot = plan.harnessVariant === 'base' ? baseRoot : candidateRoot
-  const base = verifyApp(baseRoot, harnessRoot, plan, 'base')
-  const candidate = verifyApp(candidateRoot, harnessRoot, plan, 'candidate')
+  const base = verifyApp(baseRoot, candidateRoot, plan, 'base')
+  const candidate = verifyApp(candidateRoot, candidateRoot, plan, 'candidate')
   requireEqual(base.harness, candidate.harness, 'Paired harness identity')
   if (plan.calibration === 'manual-aa') {
     requireEqual(base.build, candidate.build, 'A/A application build identity')
