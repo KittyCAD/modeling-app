@@ -5,25 +5,25 @@ description: Physical properties ball-bearing.kcl
 {
   "bounding_box": {
     "center": {
-      "x": -0.00000000006350120429488014,
+      "x": -0.00000000006350120429488015,
       "y": 0.0,
       "z": 0.0
     },
     "dimensions": {
-      "x": 49.52999999984759,
-      "y": 49.52999999984759,
+      "x": 49.5299999998476,
+      "y": 49.529999999847604,
       "z": 12.389208878470034
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 7059.526838579751
+    "value": 7059.531323296349
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 5.276229677044404
+    "value": 5.276219765361241
   }
 }

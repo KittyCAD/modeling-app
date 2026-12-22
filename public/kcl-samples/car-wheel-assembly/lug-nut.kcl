@@ -30,6 +30,7 @@ lugNutSketch = sketch(on = customPlane) {
   coincident([line3.end, line4.start])
   coincident([line4.end, line5.start])
   coincident([line5.end, line1.start])
+  horizontal(line2)
 }
 
 lugNutRegion = region(segments = [lugNutSketch.line1, lugNutSketch.arc1])
