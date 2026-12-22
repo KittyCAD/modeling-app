@@ -18,7 +18,7 @@ description: Physical properties flange.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 30493.84910127628
+    "value": 30493.849101276282
   },
   "weight": {
     "material_density": 1000.0,

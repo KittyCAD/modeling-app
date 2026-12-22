@@ -24,6 +24,6 @@ description: Physical properties stylized-mini-bus.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 11840106.000823049
+    "value": 11840106.000823047
   }
 }

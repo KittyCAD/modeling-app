@@ -24,6 +24,6 @@ description: Physical properties sheet-metal-bracket.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 125.75674876270152
+    "value": 125.75674876270153
   }
 }

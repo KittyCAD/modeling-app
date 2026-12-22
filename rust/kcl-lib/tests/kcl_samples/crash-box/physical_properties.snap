@@ -6,7 +6,7 @@ description: Physical properties crash-box.kcl
   "bounding_box": {
     "center": {
       "x": 0.00000000007065636964398436,
-      "y": -0.0000000003195737008354626,
+      "y": -0.00000000031957370083546266,
       "z": -600.0000000000001
     },
     "dimensions": {

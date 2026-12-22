@@ -6,7 +6,7 @@ description: Physical properties socket-head-cap-screw.kcl
   "bounding_box": {
     "center": {
       "x": 0.0,
-      "y": -10.287,
+      "y": -10.286999999999999,
       "z": 0.0
     },
     "dimensions": {

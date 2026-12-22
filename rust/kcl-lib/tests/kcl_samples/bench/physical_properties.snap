@@ -18,7 +18,7 @@ description: Physical properties bench.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 21421.26118297363
+    "value": 21421.261182973634
   },
   "weight": {
     "material_density": 1000.0,
