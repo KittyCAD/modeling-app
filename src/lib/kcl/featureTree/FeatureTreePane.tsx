@@ -99,7 +99,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService

@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema'
 import { getOrUndefined } from 'effect/Option'
-import { type Location, createPath } from 'react-router-dom'
+import { type Entry, pathOf } from '@src/lib/navigation/entry'
 import { PATHS } from '@src/lib/routePaths'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { persistentQuery } from '@src/lib/navigation/launch'
@@ -70,7 +70,7 @@ function destination(
   return { kind: 'other', path: base }
 }
 
-export function visitFor(entry: Location): Visit {
+export function visitFor(entry: Entry): Visit {
   const shell = shellAddress(entry.pathname)
   const { dialog } = shell
   const params = persistentQuery(entry.search)
@@ -135,13 +135,13 @@ function address(visit: Visit, internal: boolean): Address {
 }
 
 export function publicPath(visit: Visit) {
-  return createPath(address(visit, false))
+  return pathOf(address(visit, false))
 }
 
-export function restoreVisit(state: unknown): Location | undefined {
+export function restoreVisit(state: unknown): Entry | undefined {
   const visit = getOrUndefined(decode(state))
   if (!visit) return
-  const location: Location = {
+  const location: Entry = {
     ...address(visit, true),
     key: visit.key,
     state: {
@@ -161,9 +161,9 @@ export function restoreVisit(state: unknown): Location | undefined {
   return location
 }
 
-export function initialEntry(input: Address, state: unknown): Location {
+export function initialEntry(input: Address, state: unknown): Entry {
   const restored = restoreVisit(state)
-  if (restored && publicPath(visitFor(restored)) === createPath(input))
+  if (restored && publicPath(visitFor(restored)) === pathOf(input))
     return restored
   return {
     hash: input.hash,

@@ -14,7 +14,7 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {

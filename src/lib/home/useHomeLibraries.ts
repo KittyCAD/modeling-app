@@ -11,7 +11,7 @@ import {
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
 import { useCallback, useState } from 'react'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 export function useHomeLibraries() {
   const { registry, settings, commands } = useApp()

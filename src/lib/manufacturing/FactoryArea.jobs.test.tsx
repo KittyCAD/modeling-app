@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   projectQuote,
   listCloudProjects,
@@ -19,10 +20,10 @@ import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { contribute, provide } from 'plankton'
 import { expect, it, vi } from 'vitest'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
+
 import { selectedTab } from '@src/lib/workspaces/tabs'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
@@ -32,8 +33,8 @@ import {
   createJobView,
 } from '@src/lib/manufacturing/registry/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 it('restores job identity across history without fetching invalid IDs or discarding a draft', async () => {
   const account = await projectQuote(undefined, undefined, jobExtensions)
@@ -43,13 +44,12 @@ it('restores job identity across history without fetching invalid IDs or discard
     .spyOn(account, 'detail')
     .mockResolvedValue({ job, is_expedited: false })
   const tabs = registry.required(workspaceTabsService)
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={registry.required(routerService)} />
             <ConnectedJobs />
           </>
         ),
@@ -57,7 +57,9 @@ it('restores job identity across history without fetching invalid IDs or discard
     ],
     { initialEntries: ['/home?job=' + jobId] }
   )
-  render(<RouterProvider router={router} />)
+  render(
+    <TestView service={registry.required(routerService)} router={router} />
+  )
   await screen.findByText('In production')
   expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
   const id = tabs.activeId.peek()
@@ -68,7 +70,7 @@ it('restores job identity across history without fetching invalid IDs or discard
   })
   clickButton('All jobs')
   await screen.findByRole('button', { name: 'Refresh jobs' })
-  expect(router.state.location.search).toBe('?workspace=manufacture')
+  expect(router.entry.search).toBe('?workspace=manufacture')
   expect(selectedTab(tabs)).toMatchObject({ id, label: 'Manufacture' })
   await act(() => router.navigate(-1))
   await screen.findByText('In production')
@@ -91,7 +93,7 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
       factoryService,
       signal({ account, generation: 1, view: createJobView() })
     ),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
   ])
   const request = vi
     .fn<typeof fetch>()
@@ -179,9 +181,9 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
 
 it('opens a linked personal job even if it is not on the first page, and can retry a failed detail', async () => {
   const account = createFactoryAccount('test', false, 'Personal account')
-  const router = createRouterRegistryService()
-  router.setLocation({
-    ...router.location.peek(),
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     search: '?workspace=manufacture&job=' + jobId,
   })
   await registry.configure([
@@ -240,7 +242,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
       factoryService,
       signal({ account, generation: 1, view: createJobView() })
     ),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
     provide(cloudStorageService, cloud),
     contribute(projectLibraryTypesFacet, () => ({
       type: 'cloud' as const,
@@ -282,10 +284,8 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     )
   vi.stubGlobal('fetch', request)
   await account.refresh()
-  const router = createMemoryRouter([
-    { path: '*', element: manufacturingList() },
-  ])
-  render(<RouterProvider router={router} />)
+  const router = testNavigation([{ path: '*', element: manufacturingList() }])
+  render(<TestView router={router} />)
   for (const value of ['Pocket Plate', jobId, '']) {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
     expect(screen.getByRole('button', { name: 'Pocket Plate' })).toBeVisible()
@@ -300,7 +300,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(request).toHaveBeenCalledTimes(1)
   fireEvent.click(open())
   await vi.waitFor(() =>
-    expect(router.state.location).toMatchObject({
+    expect(router.entry).toMatchObject({
       pathname: '/project/' + id,
       search: '?workspace=manufacture',
       state: { newWorkspaceTab: true },
@@ -308,16 +308,16 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   )
   expect(account.draft.peek()).toBe(draft)
   const route = registry.required(routerService)
-  route.setNavigate((href) => {
+  route.connect((href) => {
     const url = new URL(String(href), 'https://test.invalid')
-    route.setLocation({
-      ...route.location.peek(),
+    route.commit({
+      ...selectionEntry(route.selection.peek()),
       pathname: url.pathname,
       search: url.search,
     })
   })
   clickButton('View Job Details')
-  expect(route.location.peek()).toMatchObject({
+  expect(selectionEntry(route.selection.peek())).toMatchObject({
     pathname: '/home',
     search: '?workspace=manufacture&job=' + jobId,
   })
@@ -329,12 +329,9 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(screen.queryByText(/^Latest /)).toBeNull()
   expect(screen.queryByText('Updated')).toBeNull()
   expect(request).toHaveBeenCalledTimes(2)
-  expect(open()).toHaveAttribute(
-    'href',
-    '/project/' + id + '?workspace=manufacture'
-  )
+  expect(open()).toHaveAttribute('href', '/project/' + id)
   clickButton('All jobs')
-  expect(route.location.peek()).toMatchObject({
+  expect(selectionEntry(route.selection.peek())).toMatchObject({
     pathname: '/home',
     search: '?workspace=manufacture',
   })

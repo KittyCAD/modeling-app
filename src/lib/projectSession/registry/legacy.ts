@@ -11,7 +11,7 @@ import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import { openProjectFile } from '@src/lib/navigation/selection'
 import { PATHS } from '@src/lib/routePaths'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'

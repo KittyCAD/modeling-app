@@ -1,11 +1,6 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import type { UserResponse } from '@kittycad/lib'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import {
-  Route,
-  RouterProvider,
-  createMemoryRouter,
-  createRoutesFromElements,
-} from 'react-router-dom'
 
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { describe, expect, test, vi } from 'vitest'
@@ -127,17 +122,7 @@ describe('UserSidebarMenu tests', () => {
 })
 
 function TestWrap({ children }: { children: React.ReactNode }) {
-  // wrap in router and xState context
-  // We have to use a memory router in the testing environment,
-  // and we have to use the createMemoryRouter function instead of <MemoryRouter /> as of react-router v6.4
-  const router = createMemoryRouter(
-    createRoutesFromElements(
-      <Route path="/local/:id" element={<>{children}</>} />
-    ),
-    {
-      initialEntries: ['/local/new'],
-      initialIndex: 0,
-    }
+  return (
+    <TestNavigation initialEntries={['/local/new']}>{children}</TestNavigation>
   )
-  return <RouterProvider router={router} />
 }

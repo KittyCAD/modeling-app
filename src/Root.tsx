@@ -13,9 +13,9 @@ import { useApp } from '@src/lib/boot'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { useSelector } from '@xstate/react'
 import { useLayoutEffect } from 'react'
-import { Outlet } from 'react-router-dom'
+import type { ReactNode } from 'react'
 
-function RootLayout() {
+function RootLayout({ children }: { children: ReactNode }) {
   useEffect(installScrollbars, [])
   const app = useApp()
   const shininess = useSelector(
@@ -54,7 +54,7 @@ function RootLayout() {
         <Auth>
           <AppStateProvider>
             <ReduceMotionContext.Provider value={reduceMotion}>
-              <Outlet />
+              {children}
             </ReduceMotionContext.Provider>
           </AppStateProvider>
         </Auth>

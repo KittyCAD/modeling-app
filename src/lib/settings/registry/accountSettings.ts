@@ -2,7 +2,7 @@ import { openSettings } from '@src/lib/settings/navigation'
 import {
   routerService,
   type RouterRegistryService,
-} from '@src/registry/contracts/router'
+} from '@src/lib/navigation/registry/contract'
 import { observeService } from '@src/registry/inputs'
 import { factory } from 'plankton'
 

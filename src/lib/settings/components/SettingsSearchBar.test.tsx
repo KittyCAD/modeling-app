@@ -1,19 +1,22 @@
+import {
+  testNavigation,
+  TestView,
+  TestDialog,
+} from '@src/test-setup/navigation'
 import { SettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { signal } from '@preact/signals-core'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
-import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Registry } from 'plankton'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { settingsFacet } from '@src/registry/contracts/settings'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
-let router: ReturnType<typeof createMemoryRouter> | undefined
+let router: ReturnType<typeof testNavigation> | undefined
 let settings = createSettings()
 const send = vi.fn()
 const account = signal<{ id: string } | undefined>(undefined)
@@ -51,32 +54,24 @@ it.each([
   async (route, base) => {
     registry = new Registry()
     const load = vi.fn(() => null)
-    router = createMemoryRouter(
+    router = testNavigation(
       [
         {
           path: route,
           loader: load,
-          shouldRevalidate: createProjectRouteRevalidation(
-            route,
-            ['/settings', '/telemetry'],
-            route.includes(':path') ? 'path' : 'id'
-          ),
           element: (
             <>
               <input aria-label="Editor draft" defaultValue="saved code" />
-              <Outlet />
+              <TestDialog />
             </>
           ),
-          children: [
-            {
-              path: 'settings',
-              element: (
-                <SettingsNavigation>
-                  <SettingsSearchBar hasOpenProject />
-                </SettingsNavigation>
-              ),
-            },
-          ],
+          dialogs: {
+            '/settings': (
+              <SettingsNavigation>
+                <SettingsSearchBar hasOpenProject />
+              </SettingsNavigation>
+            ),
+          },
         },
       ],
       {
@@ -85,7 +80,7 @@ it.each([
         ],
       }
     )
-    render(<RouterProvider router={router} />)
+    render(<TestView router={router} />)
     const draft = await screen.findByRole('textbox', { name: 'Editor draft' })
     fireEvent.change(draft, { target: { value: 'unsaved code' } })
     const user = userEvent.setup()
@@ -93,11 +88,11 @@ it.each([
     await user.click(
       await screen.findByRole('option', { name: /project.*default unit/i })
     )
-    const query = new URLSearchParams(router.state.location.search)
+    const query = new URLSearchParams(router.entry.search)
     expect(query.get('pool')).toBe('existing')
     expect(query.getAll('tag')).toEqual(['one', 'two'])
     expect(query.get('tab')).toBe('project')
-    expect(router.state.location.hash).toBe('#defaultUnit')
+    expect(router.entry.hash).toBe('#defaultUnit')
     expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(draft)
     expect(draft).toHaveValue('unsaved code')
     await user.clear(screen.getByRole('combobox'))
@@ -106,7 +101,7 @@ it.each([
       await screen.findByRole('option', { name: /project.*default unit/i })
     )
     expect(load).toHaveBeenCalledTimes(1)
-    await act(() => router!.revalidate())
+    await act(() => router!.refresh())
     expect(load).toHaveBeenCalledTimes(2)
   }
 )
@@ -141,7 +136,7 @@ it('links a registered plugin search result to its actual toggle row', async () 
     }),
   ])
   settings = createSettings(registry.get(settingsFacet))
-  router = createMemoryRouter([
+  router = testNavigation([
     {
       path: '*',
       element: (
@@ -154,7 +149,7 @@ it('links a registered plugin search result to its actual toggle row', async () 
       ),
     },
   ])
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   const user = userEvent.setup()
   const search = screen.getByRole('combobox')
   await user.type(search, 'Named Views')
@@ -170,11 +165,11 @@ it('links a registered plugin search result to its actual toggle row', async () 
   await user.click(
     await screen.findByRole('option', { name: /plugins.*sample plugin/i })
   )
-  expect(router.state.location.search).toBe('?tab=plugins')
+  expect(router.entry.search).toBe('?tab=plugins')
   const checkbox = screen.getByRole('checkbox', { name: 'Sample plugin' })
-  expect(
-    document.getElementById(router.state.location.hash.slice(1))
-  ).toContainElement(checkbox)
+  expect(document.getElementById(router.entry.hash.slice(1))).toContainElement(
+    checkbox
+  )
   expect(checkbox).not.toBeChecked()
   checkbox.focus()
   await user.keyboard(' ')
@@ -189,7 +184,7 @@ it.each([
   ['Allow proactive Workspace changes', 'zookeeperWorkspaces'],
 ])('only offers %s when the editor has an account', async (title, id) => {
   registry = new Registry()
-  router = createMemoryRouter([
+  router = testNavigation([
     {
       path: '*',
       element: (
@@ -199,7 +194,7 @@ it.each([
       ),
     },
   ])
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   const user = userEvent.setup()
   await user.type(screen.getByRole('combobox'), title)
   const result = () =>
@@ -217,6 +212,6 @@ it.each([
     account.value = { id: 'test' }
   })
   await user.click(screen.getByRole('option', { name: new RegExp(title, 'i') }))
-  expect(router.state.location.search).toBe('?tab=user')
-  expect(router.state.location.hash).toBe('#' + id)
+  expect(router.entry.search).toBe('?tab=user')
+  expect(router.entry.hash).toBe('#' + id)
 })

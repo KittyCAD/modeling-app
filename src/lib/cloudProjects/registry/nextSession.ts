@@ -33,7 +33,7 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { selectedShell } from '@src/lib/navigation/selection'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'

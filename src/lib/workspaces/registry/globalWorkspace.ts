@@ -8,7 +8,7 @@ import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { userFeaturesService } from '@src/registry/contracts/userFeatures'
 
 export function globalWorkspaceFor(registry: Registry) {

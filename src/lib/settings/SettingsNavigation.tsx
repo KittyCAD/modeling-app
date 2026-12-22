@@ -1,3 +1,4 @@
+import { reportRejection } from '@src/lib/trap'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
   readSettingsSection,
@@ -6,8 +7,7 @@ import {
   withoutSettings,
   type SettingsSection,
 } from '@src/lib/settings/navigation'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: Settings dialog route adapter (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
 
 type Navigation = {
   section: SettingsSection
@@ -25,8 +25,7 @@ export function useSettingsNavigation() {
 
 /** The route adapter restores direct links and history visits. Fields only select typed sections. */
 export function SettingsNavigation({ children }: { children: ReactNode }) {
-  const location = useLocation()
-  const navigate = useNavigate()
+  const { entry: location, navigate } = useNavigation()
   const [initial] = useState(() => readSettingsSection(location))
   const visit = settingsVisit(location.state)
   const navigation: Navigation = {
@@ -34,12 +33,17 @@ export function SettingsNavigation({ children }: { children: ReactNode }) {
     select(section) {
       const { to, state } = settingsLink(location, section)
       if (to !== location.pathname + location.search + location.hash)
-        void navigate(to, { state, replace: true })
+        void Promise.resolve(navigate(to, { state, replace: true })).catch(
+          reportRejection
+        )
     },
     close() {
-      if (visit?.fromApp) return void navigate(-1)
+      if (visit?.fromApp)
+        return void Promise.resolve(navigate(-1)).catch(reportRejection)
       const { pathname, search, state } = withoutSettings(location)
-      void navigate(pathname + search, { replace: true, state })
+      void Promise.resolve(
+        navigate(pathname + search, { replace: true, state })
+      ).catch(reportRejection)
     },
   }
   return <Context.Provider value={navigation}>{children}</Context.Provider>

@@ -25,12 +25,8 @@ import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 import { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import { browserNavigationService } from '@src/lib/navigation/registry'
 import { useMemo, useLayoutEffect } from 'react'
-import { RouterProvider } from 'react-router-dom'
+import { NavigationView } from '@src/lib/navigation/NavigationView'
 
-/**
- * All routes in the app, used in src/lib/index.tsx
- * @returns RouterProvider
- */
 export const Router = () => {
   useSignals()
   const app = useApp()
@@ -39,67 +35,54 @@ export const Router = () => {
       createBrowserBoundary(
         [
           {
-            id: PATHS.INDEX,
-            element: <RootLayout />,
-            // Gotcha: declaring errorElement on the root will unmount the element causing our forever React components to unmount.
-            // Leave errorElement on the child components, this allows for the entire react context on error pages as well.
-            children: [
-              {
-                path: PATHS.INDEX,
-                errorElement: <ErrorPage />,
-                loader: baseLoader({ app }),
-              },
-              ...createWorkspaceRoutes({
-                inputs: workspaceShellInputs(app.registry),
-                global: {
-                  controller: globalWorkspaceFor(app.registry),
-                  loader: homeLoader({ app }),
-                  settings: <Settings />,
-                  effects: <GlobalWorkspaceEffects />,
+            path: PATHS.INDEX,
+            loader: baseLoader({ app }),
+          },
+          ...createWorkspaceRoutes({
+            inputs: workspaceShellInputs(app.registry),
+            global: {
+              controller: globalWorkspaceFor(app.registry),
+              loader: homeLoader({ app }),
+              settings: <Settings />,
+              effects: <GlobalWorkspaceEffects />,
+            },
+            project: projectLoader({ app }),
+            local: localLoader({ app }),
+          }),
+          {
+            path: '/file/:id/*',
+            loader: redirectFileBookmark({ app }),
+          },
+          {
+            path: PATHS.SIGN_IN,
+            element: <SignIn />,
+          },
+          ...(IS_STAGING_OR_DEBUG
+            ? [
+                {
+                  path: '/error-page-test',
+                  loader: () => {
+                    // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+                    throw new Error('Manual ErrorPage test')
+                  },
+                  element: <></>,
                 },
-                project: projectLoader({ app }),
-                local: localLoader({ app }),
-              }),
-              {
-                path: '/file/:id/*',
-                loader: redirectFileBookmark({ app }),
-                errorElement: <ErrorPage />,
-              },
-              {
-                path: PATHS.SIGN_IN,
-                errorElement: <ErrorPage />,
-                element: <SignIn />,
-              },
-              ...(IS_STAGING_OR_DEBUG
-                ? [
-                    {
-                      path: '/error-page-test',
-                      errorElement: <ErrorPage />,
-                      loader: () => {
-                        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-                        throw new Error('Manual ErrorPage test')
-                      },
-                      element: <></>,
-                    },
-                    {
-                      path: '/layout',
-                      errorElement: <ErrorPage />,
-                      element: <TestLayout />,
-                    },
-                  ]
-                : []),
-              {
-                path: '*',
-                element: (
-                  <main className="flex h-screen flex-col items-center justify-center gap-4">
-                    <h1 className="text-4xl font-bold">Page not found</h1>
-                    <ActionButton Element="link" to={PATHS.HOME}>
-                      Go Home
-                    </ActionButton>
-                  </main>
-                ),
-              },
-            ],
+                {
+                  path: '/layout',
+                  element: <TestLayout />,
+                },
+              ]
+            : []),
+          {
+            path: '*',
+            element: (
+              <main className="flex h-screen flex-col items-center justify-center gap-4">
+                <h1 className="text-4xl font-bold">Page not found</h1>
+                <ActionButton Element="link" to={PATHS.HOME}>
+                  Go Home
+                </ActionButton>
+              </main>
+            ),
           },
         ],
         window,
@@ -114,7 +97,11 @@ export const Router = () => {
   return (
     <NetworkStatusProvider engineCommandManager={app.engineCommandManager}>
       <MachineApiController />
-      <RouterProvider router={boundary.router} />
+      <NavigationView
+        navigation={boundary.navigation}
+        layout={(view) => <RootLayout>{view}</RootLayout>}
+        renderError={(error) => <ErrorPage error={error} />}
+      />
     </NetworkStatusProvider>
   )
 }

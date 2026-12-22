@@ -1,12 +1,13 @@
+import type { Entry } from '@src/lib/navigation/entry'
 import { buildDialogUrl, PATHS, projectRoute } from '@src/lib/routePaths'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import {
   ASK_TO_OPEN_QUERY_PARAM,
   PROJECT_ID_QUERY_PARAM,
 } from '@src/lib/constants'
 
-/** Temporary projection of the router entry while the shell still publishes through React Router.
+/** Identify the shell and optional dialog for an entry.
  * Match the resource first. A library can itself be called "settings".
  */
 export function shellAddress(pathname: string) {
@@ -28,14 +29,46 @@ export function shellAddress(pathname: string) {
   }
 }
 
+/** In-memory feature inputs, including commands that must never enter browser history. */
+export function selectionFor({ pathname, search, hash, state, key }: Entry) {
+  return {
+    shell: shellAddress(pathname),
+    key,
+    state,
+    options: [...new URLSearchParams(search)],
+    anchor: hash?.slice(1),
+  }
+}
+export type Selection = ReturnType<typeof selectionFor>
+
+/** Compose an internal destination for workspace and dialog publishers. */
+export function selectionEntry({
+  shell,
+  options,
+  key,
+  state,
+  anchor,
+}: Selection): Entry {
+  const query = new URLSearchParams(options).toString()
+  return {
+    pathname: shell.dialog
+      ? (shell.base === '/' ? '' : shell.base) + shell.dialog
+      : shell.base,
+    search: query ? '?' + query : '',
+    hash: anchor ? '#' + anchor : '',
+    key,
+    state,
+  }
+}
+
 export function selectedShell(
-  router?: Pick<RouterRegistryService, 'location'>
+  router?: Pick<RouterRegistryService, 'selection'>
 ) {
-  if (router) return shellAddress(router.location.value.pathname)
+  return router?.selection.value.shell
 }
 
 export function openTelemetry(router: RouterRegistryService) {
-  const { pathname, search } = router.location.peek()
+  const { pathname, search } = selectionEntry(router.selection.peek())
   const { base } = shellAddress(pathname)
   const destination = buildDialogUrl(base, PATHS.TELEMETRY, search)
   if (destination !== pathname + search) return router.navigate(destination)
@@ -48,7 +81,7 @@ export function openProjectFile(
   file?: string,
   subRoute = ''
 ) {
-  const params = new URLSearchParams(router.location.peek().search)
+  const params = new URLSearchParams(router.selection.peek().options)
   params.delete('file')
   if (file) params.set('file', file)
   params.delete(ASK_TO_OPEN_QUERY_PARAM)

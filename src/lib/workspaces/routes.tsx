@@ -1,12 +1,9 @@
-import { ErrorPage } from '@src/components/ErrorPage'
-import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
+import type { Load, Screen } from '@src/lib/navigation/navigation'
 import { PATHS } from '@src/lib/routePaths'
 import { WorkspaceRoute } from '@src/lib/workspaces/WorkspaceRoute'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
 import { Telemetry } from '@src/routes/Telemetry'
-import type { RouteObject, LoaderFunction } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 
@@ -19,69 +16,46 @@ export function createWorkspaceRoutes({
   global,
 }: {
   inputs: WorkspaceShellInputs
-  project: LoaderFunction
-  local: LoaderFunction
+  project: Load
+  local: Load
   global?: {
     controller: ReturnType<typeof createGlobalWorkspace>
-    loader: LoaderFunction
+    loader: Load
     settings: ReactNode
     effects?: ReactNode
   }
-}): RouteObject[] {
-  const routes: (Pick<
-    RouteObject,
-    'id' | 'path' | 'loader' | 'shouldRevalidate'
-  > & {
+}): Screen[] {
+  function workspace(
+    path: string,
+    loader: Load,
     unbound?: typeof global
-  })[] = [
-    { id: PATHS.PROJECT, parameter: 'id', loader: project },
-    { id: PATHS.LOCAL, parameter: 'path', loader: local },
-  ].map(({ id, parameter, loader }) => ({
-    id,
-    path: `${id}/:${parameter}`,
-    loader,
-    shouldRevalidate: createProjectRouteRevalidation(
-      `${id}/:${parameter}`,
-      [PATHS.SETTINGS, PATHS.TELEMETRY],
-      parameter
-    ),
-  }))
-  if (global) {
-    routes.push(
-      {
-        id: PATHS.HOME,
-        path: PATHS.HOME,
-        loader: global.loader,
-        unbound: global,
-      },
-      {
-        id: PATHS.LIBRARY,
-        path: PATHS.LIBRARY + '/:libraryId',
-        loader: global.loader,
-        unbound: global,
-      }
-    )
-  }
-  return routes.map(({ unbound, ...route }) => {
+  ): Screen {
     return {
-      ...route,
-      errorElement: <ErrorPage />,
+      path,
+      loader,
       element: (
         <WorkspaceRoute inputs={inputs} global={unbound?.controller}>
           {unbound?.effects}
         </WorkspaceRoute>
       ),
-      children: [
-        {
-          path: makeUrlPathRelative(PATHS.SETTINGS),
-          element: unbound ? (
-            unbound.settings
-          ) : (
-            <ProjectSettings currentSession={inputs.session} />
-          ),
-        },
-        { path: makeUrlPathRelative(PATHS.TELEMETRY), element: <Telemetry /> },
-      ],
+      dialogs: {
+        [PATHS.SETTINGS]: unbound ? (
+          unbound.settings
+        ) : (
+          <ProjectSettings currentSession={inputs.session} />
+        ),
+        [PATHS.TELEMETRY]: <Telemetry />,
+      },
     }
-  })
+  }
+  const screens = [
+    workspace(PATHS.PROJECT + '/:id', project),
+    workspace(PATHS.LOCAL + '/:path', local),
+  ]
+  if (global)
+    screens.push(
+      workspace(PATHS.HOME, global.loader, global),
+      workspace(PATHS.LIBRARY + '/:libraryId', global.loader, global)
+    )
+  return screens
 }

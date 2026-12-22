@@ -12,7 +12,7 @@ import { keymapService } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { useEffect, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 export function GlobalWorkspaceEffects() {
   useSignals()

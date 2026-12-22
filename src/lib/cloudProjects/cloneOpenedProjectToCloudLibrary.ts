@@ -9,7 +9,7 @@ import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import type { NavigateFunction } from 'react-router-dom'
+import type { Navigate } from '@src/lib/navigation/entry'
 
 /** Create a cloud project without changing the source, then open the new project. */
 export async function cloneOpenedProjectToCloudLibrary({
@@ -27,7 +27,7 @@ export async function cloneOpenedProjectToCloudLibrary({
     | undefined
   entries: readonly HomeProjectEntry[]
   projectPath: string
-  navigate: NavigateFunction
+  navigate: Navigate
   title: string
 }): Promise<{ defaultFile: string; projectPath: string } | Error> {
   const homeProject = findHomeProjectByPath(entries, projectPath)

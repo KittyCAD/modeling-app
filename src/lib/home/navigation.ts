@@ -1,11 +1,13 @@
-import { shellAddress } from '@src/lib/navigation/selection'
+import { reportRejection } from '@src/lib/trap'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { settingsLink } from '@src/lib/settings/navigation'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 
 /** Library Areas outside Home keep their own sort and selection. */
 export function libraryNavigation(router: RouterRegistryService) {
-  const entry = router.location.value
-  const shell = shellAddress(entry.pathname)
+  const selected = router.selection.value
+  const entry = selectionEntry(selected)
+  const shell = selected.shell
   return {
     onHome: shell.kind === 'home' || shell.kind === 'library',
     dashboard: shell.kind === 'home' && !shell.dialog,
@@ -19,10 +21,12 @@ export function libraryNavigation(router: RouterRegistryService) {
     setSort(sort: string) {
       const params = new URLSearchParams(entry.search)
       params.set('sort_by', sort)
-      void router.navigate(
-        { ...entry, search: params.toString() },
-        { state: entry.state }
-      )
+      void Promise.resolve(
+        router.navigate(
+          { ...entry, search: params.toString() },
+          { state: entry.state, replace: true }
+        )
+      ).catch(reportRejection)
     },
   }
 }

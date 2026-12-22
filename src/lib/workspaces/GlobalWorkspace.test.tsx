@@ -1,3 +1,4 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
@@ -12,7 +13,6 @@ import {
   within,
 } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
@@ -26,10 +26,9 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import homeProjects from '@src/registry/extensions/homeProjects'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 const send = vi.fn()
@@ -65,7 +64,7 @@ function Home() {
 }
 
 async function setup() {
-  const routes = createRouterRegistryService()
+  const routes = createNavigationService()
   const providers = slot([])
   await registry.configure([
     workspaces,
@@ -77,13 +76,12 @@ async function setup() {
     providers,
     provide(routerService, routes),
   ])
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={routes} />
             <Home />
           </>
         ),
@@ -91,7 +89,7 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView service={routes} router={router} />)
   await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }
@@ -212,11 +210,9 @@ it('keeps a job selected when its navigation provider is disabled', async () => 
   expect(screen.getByRole('status').textContent).toBe(
     'This job is unavailable. Manufacturing is disabled.'
   )
-  expect(router.state.location.search).toBe('?job=missing')
-  await act(async () => {
-    fireEvent.click(screen.getByRole('link', { name: 'Open Home' }))
-  })
-  expect(router.state.location.search).toBe('')
+  expect(router.entry.search).toBe('?job=missing')
+  fireEvent.click(screen.getByRole('link', { name: 'Open Home' }))
+  expect(router.entry.search).toBe('')
   expect(screen.queryByText(/This job is unavailable/)).toBeNull()
 })
 

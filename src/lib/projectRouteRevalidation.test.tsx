@@ -1,14 +1,16 @@
+import {
+  testNavigation,
+  TestView,
+  TestDialog,
+} from '@src/test-setup/navigation'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
-// eslint-disable-next-line zds/no-react-router-hooks -- Exercise React Router's real loader-data consumer in this route-policy test.
-import { useLoaderData } from 'react-router-dom'
-import type { FormMethod, LoaderFunctionArgs } from 'react-router-dom'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
+import type { LoadInput } from '@src/lib/navigation/navigation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
 
 function EditorRoute() {
-  const { fileId } = useLoaderData<{ fileId: string }>()
+  const fileId = useNavigation().entry.pathname
   const [draft, setDraft] = useState('saved code')
   return (
     <>
@@ -20,47 +22,41 @@ function EditorRoute() {
           onChange={(event) => setDraft(event.target.value)}
         />
       </label>
-      <Outlet />
+      <TestDialog />
     </>
   )
 }
 
-const routers = new Set<ReturnType<typeof createMemoryRouter>>()
+const routers = new Set<ReturnType<typeof testNavigation>>()
 afterEach(() => {
   for (const router of routers) router.dispose()
   routers.clear()
 })
 
 async function openEditor(initialEntry = '/local/main.kcl') {
-  const loader = vi.fn(({ params }: LoaderFunctionArgs) => ({
+  const loader = vi.fn(({ params }: LoadInput) => ({
     fileId: params.id ?? '',
   }))
-  const action = vi.fn(() => ({ saved: true }))
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
-        id: 'file',
         path: '/local/:id',
         loader,
-        shouldRevalidate: createProjectRouteRevalidation(
-          '/local/:id',
-          '/settings'
-        ),
         element: <EditorRoute />,
-        children: [
-          { path: 'settings', element: <h2>Settings</h2>, action },
-          { path: 'telemetry', element: <h2>Telemetry</h2> },
-        ],
+        dialogs: {
+          '/settings': <h2>Settings</h2>,
+          '/telemetry': <h2>Telemetry</h2>,
+        },
       },
     ],
     { initialEntries: [initialEntry] }
   )
   routers.add(router)
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   const input = await screen.findByRole('textbox', { name: 'Editor draft' })
   fireEvent.change(input, { target: { value: 'unsaved code' } })
   expect(loader).toHaveBeenCalledTimes(1)
-  return { router, loader, action, input }
+  return { router, loader, input }
 }
 
 describe('project route Settings revalidation', () => {
@@ -80,9 +76,7 @@ describe('project route Settings revalidation', () => {
       ]) {
         await act(() => router.navigate(destination))
         expect(
-          router.state.location.pathname +
-            router.state.location.search +
-            router.state.location.hash
+          router.entry.pathname + router.entry.search + router.entry.hash
         ).toBe(destination)
         expect(loader).toHaveBeenCalledTimes(1)
         expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(
@@ -133,19 +127,19 @@ describe('project route Settings revalidation', () => {
     expect(loader).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps default loading for the telemetry child route', async () => {
+  it('retains the project when switching dialogs', async () => {
     const { router, loader } = await openEditor(
       '/local/main.kcl/settings?tab=user'
     )
     await act(() => router.navigate('/local/main.kcl/telemetry'))
-    expect(loader).toHaveBeenCalledTimes(2)
+    expect(loader).toHaveBeenCalledTimes(1)
   })
 
   it('reloads explicit revalidation', async () => {
     const { router, loader } = await openEditor(
       '/local/main.kcl/settings?tab=user'
     )
-    await act(() => router.revalidate())
+    await act(() => router.refresh())
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
   })
 
@@ -155,23 +149,4 @@ describe('project route Settings revalidation', () => {
     await act(() => router.navigate(url))
     expect(loader).toHaveBeenCalledTimes(2)
   })
-
-  it.each(['GET', 'POST'] satisfies FormMethod[])(
-    'keeps loader revalidation for a %s form submission',
-    async (formMethod) => {
-      const { router, loader, action } = await openEditor(
-        '/local/main.kcl/settings?tab=user'
-      )
-      const formData = new FormData()
-      formData.set('tab', 'project')
-      await act(() =>
-        router.navigate('/local/main.kcl/settings?tab=project', {
-          formMethod,
-          formData,
-        })
-      )
-      expect(loader).toHaveBeenCalledTimes(2)
-      expect(action).toHaveBeenCalledTimes(formMethod === 'POST' ? 1 : 0)
-    }
-  )
 })

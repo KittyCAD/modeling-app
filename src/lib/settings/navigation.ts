@@ -1,9 +1,9 @@
-import { shellAddress } from '@src/lib/navigation/selection'
+import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import * as Schema from 'effect/Schema'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
-import type { Location } from 'react-router-dom'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import type { Entry } from '@src/lib/navigation/entry'
 
 const settingsTab = Schema.Literal('user', 'project', 'keybindings', 'plugins')
 export type SettingsTab = typeof settingsTab.Type
@@ -16,8 +16,8 @@ export const settingsVisitSchema = Schema.Struct({
 })
 /** The only shareable Settings state is where to look. Edits stay with the settings actor. */
 export type SettingsSection = { tab?: SettingsTab; target?: string }
-type Address = Pick<Location, 'pathname' | 'search'> &
-  Partial<Pick<Location, 'hash' | 'state' | 'key'>>
+type Address = Pick<Entry, 'pathname' | 'search'> &
+  Partial<Pick<Entry, 'hash' | 'state' | 'key'>>
 
 export function inSettings({ pathname }: Address) {
   return shellAddress(pathname).dialog === PATHS.SETTINGS
@@ -57,7 +57,7 @@ export function readSettingsSection(location: Address): SettingsSection {
   return section
 }
 
-export function withoutSettings(location: Location): Location {
+export function withoutSettings(location: Entry): Entry {
   const { base, dialog } = shellAddress(location.pathname)
   if (dialog !== PATHS.SETTINGS) return location
   const params = new URLSearchParams(location.search)
@@ -99,7 +99,7 @@ export function openSettings(
   router: RouterRegistryService,
   section?: SettingsSection
 ) {
-  const location = router.location.peek()
+  const location = selectionEntry(router.selection.peek())
   if (!section && inSettings(location)) return
   const { to, ...options } = settingsLink(location, section)
   if (to === location.pathname + location.search + location.hash) return

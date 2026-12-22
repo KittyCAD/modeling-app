@@ -17,7 +17,7 @@ import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import { openSettings } from '@src/lib/settings/navigation'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import {
   GetDesktopAppLink,
   OpenInDesktopAppLink,

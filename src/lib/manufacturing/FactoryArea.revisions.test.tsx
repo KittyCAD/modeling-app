@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   registry,
   jobExtensions,
@@ -24,11 +25,11 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import workspaces from '@src/lib/workspaces/registry'
 
 import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { partsOf } from '@src/lib/manufacturing/draft'
 
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
@@ -65,7 +66,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
       },
     },
   })
-  render(<MemoryRouter>{manufacturingList(jobId)}</MemoryRouter>)
+  render(<TestNavigation>{manufacturingList(jobId)}</TestNavigation>)
   const start = () => clickButton('Revise job')
   await screen.findByText('model-save')
   start()
@@ -112,7 +113,7 @@ it.each(['unbound', 'other project'])(
     const projects = testProjects()
     const account = await projectQuote(projects, undefined, [workspaces])
     const navigate = vi.fn()
-    registry.required(routerService).setNavigate(navigate)
+    registry.required(routerService).connect(navigate)
     const draft = {
       jobId,
       jobVersionId: 'job-save',
@@ -253,11 +254,13 @@ it.each([
     vi.stubGlobal('fetch', request)
     await account.refresh()
     const router = registry.required(routerService)
-    const history = render(<MemoryRouter>{manufacturingList()}</MemoryRouter>)
+    const history = render(
+      <TestNavigation>{manufacturingList()}</TestNavigation>
+    )
     clickButton(/Job c2965d7f/)
     clickButton('View Job Details')
     await screen.findByText('model-2')
-    expect(router.location.peek().search).toBe(
+    expect(selectionEntry(router.selection.peek()).search).toBe(
       '?workspace=manufacture&job=' + jobId
     )
     const revise = screen.queryByRole('button', { name: 'Revise job' })
@@ -382,7 +385,9 @@ it.each([
     clickButton('Submit another job')
     await waitFor(() => expect(account.draft.peek()).toEqual({}))
     expect(screen.queryByText('Job revised')).toBeNull()
-    expect(router.location.peek().search).toBe('?workspace=manufacture')
+    expect(selectionEntry(router.selection.peek()).search).toBe(
+      '?workspace=manufacture'
+    )
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'
     )

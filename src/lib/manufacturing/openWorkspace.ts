@@ -21,7 +21,7 @@ import {
   workspaceIdForTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 type Destination =
   | { job: string }

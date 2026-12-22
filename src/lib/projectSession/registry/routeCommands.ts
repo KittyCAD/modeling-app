@@ -6,7 +6,7 @@ import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { contribute, factory, type InputOf } from 'plankton'
 
 /** Commands capture the opening offered by the palette and reject it after a project switch. */

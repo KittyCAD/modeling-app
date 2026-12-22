@@ -1,6 +1,6 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { projectRoute } from '@src/lib/routePaths'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
@@ -342,7 +342,7 @@ export class App implements AppSubsystems {
     const generation = ++this.fileRouteLoadGeneration
     return () => {
       if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
+        // Navigation models cancelled loads as rejected AbortErrors.
         // eslint-disable-next-line suggest-no-throw/suggest-no-throw
         throw new DOMException('Superseded file route load', 'AbortError')
       }

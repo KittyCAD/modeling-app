@@ -19,8 +19,7 @@ import {
 } from '@src/registry/contracts/markdownEditor'
 import { memo, useMemo } from 'react'
 
-// eslint-disable-next-line zds/no-react-router-hooks -- The legacy route owns navigation after making a cloud copy.
-import { useNavigate } from 'react-router-dom'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
 
 export interface PublishButtonProps {
   project: Project
@@ -73,7 +72,7 @@ export const PublishButton = memo(function PublishButton({
   markdownEditor,
 }: PublishButtonProps) {
   useSignals()
-  const navigate = useNavigate()
+  const { navigate } = useNavigation()
   const status = useProjectStatus(cloudStorage, project.cloudProjectId, token)
   const willCloneProjectToCloud =
     project.libraryType !== CLOUD_PROJECT_LIBRARY_TYPE

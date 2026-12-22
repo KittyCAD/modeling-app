@@ -5,7 +5,7 @@ import {
   type ApiToken,
 } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useRef, useState, type ComponentType } from 'react'

@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { shellAddress } from '@src/lib/navigation/selection'
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
@@ -55,8 +56,8 @@ export function createProjectWorkspace(
   let published: { key: string; href: string } | undefined
   let displayed: { key: string; tabId: string; editor?: Editor } | undefined
   const current = computed(() => {
-    const { location: currentLocation, navigate } = inputs.router.value
-    const location = currentLocation.value
+    const { selection, navigate } = inputs.router.value
+    const location = selectionEntry(selection.value)
     const tabs =
       location.pathname.startsWith(PATHS.LOCAL + '/') ||
       location.pathname.startsWith(PATHS.PROJECT + '/')
@@ -302,7 +303,7 @@ export function createProjectWorkspace(
         if (value) merged.set(key, value)
         else merged.delete(key)
       }
-      // Replacing only history state makes React Router reload the same URL on dialog close.
+      // Replacing only history state reloads the same URL on dialog close.
       if (
         merged.toString() === location.search.slice(1) &&
         !location.state?.replaceProject

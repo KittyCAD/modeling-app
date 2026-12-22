@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { inSettings, readSettingsSection } from '@src/lib/settings/navigation'
 import {
   createProjectResultReceiver,
@@ -165,7 +166,8 @@ export function connectApplication(
           .filter((leaf) => !leaf.collapsed)
           .map((leaf) => leaf.areaId)
     )
-    const location = inputs.router()?.location.peek()
+    const selected = inputs.router()?.selection.peek()
+    const location = selected && selectionEntry(selected)
     return {
       interaction: activeInteraction(deps),
       settingsSection:

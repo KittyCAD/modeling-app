@@ -5,7 +5,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import { createContext } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 import type { settingsLink } from '@src/lib/settings/navigation'
 
 type Selection = WorkspaceManagement & {

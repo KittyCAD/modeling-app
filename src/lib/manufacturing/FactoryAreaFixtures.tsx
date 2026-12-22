@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { useLayoutEffect } from 'react'
 import workspaces from '@src/lib/workspaces/registry'
 import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
@@ -40,8 +41,8 @@ import {
   factoryService,
   createJobView,
 } from '@src/lib/manufacturing/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 import type { Part } from '@src/lib/manufacturing/part'
 
@@ -224,7 +225,7 @@ export async function projectQuote(
       factoryService,
       signal({ account, generation: 1, view: createJobView() })
     ),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
   ])
   const options = { materials: ['Aluminum'], finishes: ['Anodized'] }
   vi.spyOn(account, 'catalog').mockResolvedValue({ ...options, addresses: [] })
@@ -349,8 +350,8 @@ export function ConnectedJobs() {
 
 export function manufacturingList(id?: string) {
   const router = registry.required(routerService)
-  router.setLocation({
-    ...router.location.peek(),
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     pathname: '/home',
     search: '?workspace=manufacture' + (id ? '&job=' + id : ''),
   })

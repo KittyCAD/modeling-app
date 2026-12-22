@@ -1,3 +1,5 @@
+import { computed } from '@preact/signals-core'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   settingsService,
   settingsFacet,
@@ -11,7 +13,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isDesktop } from '@src/lib/isDesktop'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { observeService, observe } from '@src/registry/inputs'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
@@ -227,8 +229,12 @@ export default [
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
+      const entry = computed(() => {
+        const current = router.current.value
+        return current && selectionEntry(current.selection.value)
+      })
       const store = createWorkspaceTabs(
-        () => router.current.value?.location.value,
+        () => entry.value,
         () => definitions.value
       )
       const actions = createTabActions(

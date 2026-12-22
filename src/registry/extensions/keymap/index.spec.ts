@@ -1,5 +1,6 @@
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -449,7 +450,10 @@ describe('keymap extension', () => {
         }),
         { source: 'global' }
       )
-      expect(registry.required(routerService).getLocation().pathname).toBe(
+      expect(
+        selectionEntry(registry.required(routerService).selection.peek())
+          .pathname
+      ).toBe(
         new URL(pathname, window.location.origin).pathname.replace(
           '/telemetry',
           '/settings'
@@ -457,7 +461,8 @@ describe('keymap extension', () => {
       )
       expect(
         new URLSearchParams(
-          registry.required(routerService).getLocation().search
+          selectionEntry(registry.required(routerService).selection.peek())
+            .search
         ).get('pool')
       ).toBe(new URL(pathname, window.location.origin).searchParams.get('pool'))
     } finally {
@@ -482,7 +487,7 @@ describe('keymap extension', () => {
         },
       ])
       const navigate = vi.fn()
-      const reset = registry.required(routerService).setNavigate(navigate)
+      const reset = registry.required(routerService).connect(navigate)
       try {
         registry.required(keymapService).handleKeyDown(
           new KeyboardEvent('keydown', {
@@ -495,8 +500,10 @@ describe('keymap extension', () => {
         )
         expect(navigate).not.toHaveBeenCalled()
         expect(
-          registry.required(routerService).getLocation().pathname +
-            registry.required(routerService).getLocation().search
+          selectionEntry(registry.required(routerService).selection.peek())
+            .pathname +
+            selectionEntry(registry.required(routerService).selection.peek())
+              .search
         ).toBe(url)
       } finally {
         reset()
@@ -531,7 +538,7 @@ describe('keymap extension', () => {
     ).toBe(true)
     expect(
       new URLSearchParams(
-        registry.required(routerService).getLocation().search
+        selectionEntry(registry.required(routerService).selection.peek()).search
       ).get('tab')
     ).toBe('keybindings')
     await registry.dispose()
@@ -1221,7 +1228,7 @@ async function createRegistryWithKeymapItems(
     [provide(fileOperationsService, testFileOperations)],
     provide(
       routerService,
-      createRouterRegistryService({
+      createNavigationService({
         pathname: window.location.pathname,
         search: window.location.search,
         hash: window.location.hash,

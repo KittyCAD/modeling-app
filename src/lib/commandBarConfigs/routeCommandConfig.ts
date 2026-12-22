@@ -1,8 +1,10 @@
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import { reportRejection } from '@src/lib/trap'
+import { openTelemetry } from '@src/lib/navigation/selection'
 import { openSettings } from '@src/lib/settings/navigation'
 
 import type { Command } from '@src/lib/commandTypes'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { PATHS } from '@src/lib/paths'
 
 export function createRouteCommands(
   router: RouterRegistryService,
@@ -17,8 +19,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      const path = webSafeJoin([PATHS.HOME, PATHS.TELEMETRY])
-      void router.navigate(path)
+      void Promise.resolve(openTelemetry(router)).catch(reportRejection)
     },
   }
 
@@ -31,7 +32,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      void router.navigate(PATHS.HOME)
+      void Promise.resolve(router.navigate(PATHS.HOME)).catch(reportRejection)
     },
   }
 
@@ -44,7 +45,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      void openSettings(router)
+      void Promise.resolve(openSettings(router)).catch(reportRejection)
     },
   }
 

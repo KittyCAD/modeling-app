@@ -6,14 +6,14 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signal } from '@preact/signals-core'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Layout } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import {
   createJobView,
   factoryService,
@@ -192,9 +192,9 @@ it.each(['', '?workspace=manufacture'])(
       { id, projectId, title: 'Plate', status: 'New', partCount: 2 },
     ]
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <Manufacturing />
-      </MemoryRouter>
+      </TestNavigation>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Assembly' }))
     fireEvent.click(screen.getByText('View Job Details'))
@@ -249,9 +249,9 @@ it('opens the job in the URL, follows its revision, and links the next job', asy
     }
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <Manufacturing />
-    </MemoryRouter>
+    </TestNavigation>
   )
   expect(await screen.findByText('2')).toBeVisible()
   act(() => {
@@ -302,14 +302,14 @@ it('shows the selected job in the first visible pane and routes other job reques
   }
   selectJob(id, arrangement)
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <section aria-label="Left">
         <Manufacturing placement={{ id: 'left', arrangement }} />
       </section>
       <section aria-label="Right">
         <Manufacturing placement={{ id: 'right', arrangement }} />
       </section>
-    </MemoryRouter>
+    </TestNavigation>
   )
   const left = within(screen.getByRole('region', { name: 'Left' }))
   const right = within(screen.getByRole('region', { name: 'Right' }))
@@ -341,9 +341,9 @@ it('shows notes for every submitted part and marks blank notes as None', async (
     },
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <Manufacturing />
-    </MemoryRouter>
+    </TestNavigation>
   )
   const labels = await screen.findAllByText('Notes')
   expect(labels.map((label) => label.nextElementSibling?.textContent)).toEqual([

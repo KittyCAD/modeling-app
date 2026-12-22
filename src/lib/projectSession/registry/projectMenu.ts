@@ -30,7 +30,7 @@ import {
   keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { observe, observeService } from '@src/registry/inputs'
 import {
   PROJECT_ARCHIVE_COMMAND,

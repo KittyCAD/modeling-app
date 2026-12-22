@@ -4,7 +4,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useLayoutEffect } from 'react'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { PATHS } from '@src/lib/routePaths'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 export function GlobalWorkspace({
   controller,

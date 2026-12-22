@@ -1,11 +1,14 @@
-import { createProjectRouteRevalidation } from '@src/lib/projectRouteRevalidation'
+import {
+  testNavigation,
+  TestView,
+  TestDialog,
+} from '@src/test-setup/navigation'
 import { Telemetry } from '@src/routes/Telemetry'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
-let router: ReturnType<typeof createMemoryRouter> | undefined
+let router: ReturnType<typeof testNavigation> | undefined
 afterEach(() => {
   cleanup()
   router?.dispose()
@@ -24,30 +27,23 @@ it.each(
   'closes Telemetry with $method under $route without replacing the project',
   async ({ route, base, method }) => {
     const loader = vi.fn(() => null)
-    router = createMemoryRouter(
+    router = testNavigation(
       [
         {
           path: route,
           loader,
-          shouldRevalidate: createProjectRouteRevalidation(
-            route,
-            route.startsWith('/file')
-              ? '/settings'
-              : ['/settings', '/telemetry'],
-            route.includes(':path') ? 'path' : 'id'
-          ),
           element: (
             <>
               <input aria-label="Editor draft" defaultValue="unsaved code" />
-              <Outlet />
+              <TestDialog />
             </>
           ),
-          children: [{ path: 'telemetry', element: <Telemetry /> }],
+          dialogs: { '/telemetry': <Telemetry /> },
         },
       ],
       { initialEntries: [`${base}/telemetry?pool=existing`] }
     )
-    render(<RouterProvider router={router} />)
+    render(<TestView router={router} />)
     const editor = await screen.findByRole('textbox', {
       name: 'Editor draft',
       hidden: true,
@@ -64,7 +60,7 @@ it.each(
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     )
-    expect(router.state.location.pathname + router.state.location.search).toBe(
+    expect(router.entry.pathname + router.entry.search).toBe(
       `${base}?pool=existing`
     )
     expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(editor)

@@ -2,7 +2,7 @@ import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { computed } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/routePaths'
@@ -118,8 +118,10 @@ export function createTabActions(
               ? historyForTab(neighbor)
               : { emptyWorkspace: true },
             replace: true,
+            onCommit: () => {
+              switched = true
+            },
           })
-          switched = true
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
@@ -131,12 +133,9 @@ export function createTabActions(
 
   async function selectTab(tab: WorkspaceTab) {
     const router = getRouter()
-    if (
-      !router ||
-      store.activeId.peek() === tab.id ||
-      !store.items.peek().includes(tab)
-    )
-      return
+    if (!router || !store.items.peek().includes(tab)) return
+    // The old tab stays selected while its replacement loads.
+    if (store.activeId.peek() === tab.id) return router.cancelPending()
     await transitionTab(store, tab, () => {
       // The transition callback can run after a close, rebind or provider change.
       if (getRouter() !== router || !store.items.peek().includes(tab)) return
@@ -164,7 +163,7 @@ export function createTabActions(
   return {
     canNavigate: computed(() => !!getRouter()),
     visible: computed(() =>
-      showsWorkspaceTabs(getRouter()?.location.value.pathname)
+      showsWorkspaceTabs(getRouter()?.selection.value.shell.base)
     ),
     selectTab,
     openGlobal: async (
