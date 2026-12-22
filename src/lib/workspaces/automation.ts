@@ -26,7 +26,7 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
-> & { openBelow?: string; hideOnReveal?: string }
+>
 
 /** Workspace commands and Area actions must agree on what this opening can use. */
 export function workspaceCommandAreas({
@@ -128,22 +128,13 @@ export function fitsCanvas(before: Layout, after: Layout) {
 export function openAndRevealArea(
   arrangement: Arrangement,
   area: AvailableArea,
-  position:
-    | { below: string; placementId?: string }
-    | { afterColumn: string }
-    | 'rightmost'
-    | undefined = area.openBelow ? { below: area.openBelow } : undefined
+  position?: { below: string } | { afterColumn: string } | 'rightmost'
 ) {
   const root = arrangement.get()
   const items = leaves(root)
   const sibling =
     position && position !== 'rightmost' && 'below' in position
-      ? items.find(
-          (item) =>
-            item.areaId === position.below &&
-            !item.collapsed &&
-            (!position.placementId || item.id === position.placementId)
-        )
+      ? items.find((item) => item.areaId === position.below && !item.collapsed)
       : undefined
   const column =
     typeof position === 'object' && 'afterColumn' in position
@@ -160,15 +151,6 @@ export function openAndRevealArea(
   )
   if (!target) return new Error('Could not open ' + area.label)
   if (opened !== root) arrangement.set(opened)
-  if (sibling && area.hideOnReveal === sibling.areaId) {
-    arrangement.cover.value = {
-      placementId: target.id,
-      areaId: area.id,
-      hidden: sibling,
-    }
-  } else if (area.id === arrangement.cover.peek()?.hidden.areaId) {
-    arrangement.cover.value = undefined
-  }
   arrangement.revealPlacement(target.id)
   return target.id
 }

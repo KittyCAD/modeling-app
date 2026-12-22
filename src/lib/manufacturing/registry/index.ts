@@ -25,6 +25,7 @@ import {
   type FactoryAccount,
 } from '@src/lib/manufacturing/account'
 import {
+  createJobView,
   factoryService,
   type FactoryState,
 } from '@src/lib/manufacturing/registry/contract'
@@ -36,11 +37,14 @@ const account = factory({
     projects: observeService(projectSessionService),
   },
   create: ({ auth, projects }) => {
+    const view = createJobView()
     const state = signal<FactoryState>({
+      view,
       message: 'Checking Zoo Manufacturing access…',
     })
     // An organization refresh can temporarily hide the quote without ending its lifetime.
     const session = signal<{
+      view: typeof view
       userId: string
       account: FactoryAccount
       generation: number
@@ -61,6 +65,7 @@ const account = factory({
           return release
         })
         function clearSession() {
+          if (session.peek()) view.close()
           session.peek()?.account.dispose()
           session.value = undefined
         }
@@ -72,17 +77,19 @@ const account = factory({
           if (!identity || !userId || !identity.isLoggedIn.value) {
             clearSession()
             state.value = {
+              view,
               message: 'Sign in to submit a Zoo Manufacturing job.',
             }
             return
           }
           if (prior && prior.userId !== userId) clearSession()
           if (organization?.loading.value) {
-            state.value = { message: 'Checking your organization…' }
+            state.value = { view, message: 'Checking your organization…' }
             return
           }
           if (organization?.error.value) {
             state.value = {
+              view,
               message:
                 'Could not verify the delivery account. Reopen Manufacture after reconnecting.',
             }
@@ -103,7 +110,7 @@ const account = factory({
             org?.id,
             () => 'account' in state.peek()
           )
-          const next = { userId, account, generation: ++generation }
+          const next = { view, userId, account, generation: ++generation }
           session.value = next
           state.value = next
           void account.refresh()
@@ -125,22 +132,6 @@ const areas: AreaContribution[] = [
     label: 'Manufacturing',
     icon: 'factory',
     Component: lazy(() => import('@src/lib/manufacturing/ManufacturingJobs')),
-  },
-  {
-    id: 'factory.part',
-    openBelow: 'manufacturing',
-    hideOnReveal: 'manufacturing',
-    Unbound: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/FactoryArea'))
-        .GlobalFactoryArea,
-    })),
-    scope: 'project',
-    label: 'New Manufacturing Job',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/FactoryArea'))
-        .ProjectFactoryArea,
-    })),
   },
 ]
 

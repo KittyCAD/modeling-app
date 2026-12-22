@@ -1906,42 +1906,37 @@ describe('project screen', () => {
     if (!tab) throw new Error('Missing project tab')
     const start = (workspace: string) =>
       act(async () => {
-        await tabs.selection.peek()?.select(workspace, 'factory.part')
+        await tabs.selection.peek()?.select(workspace, 'manufacturing')
       })
-    const visibleForm = () =>
-      screen.findByRole('button', { name: 'Collapse New Manufacturing Job' })
-    const collapsedForm = () =>
-      screen.findByRole('button', { name: 'Expand New Manufacturing Job' })
     const current = () =>
       router.state.location.pathname + router.state.location.search
-
     await start('manufacture')
-    expect(await visibleForm()).toBeVisible()
+    const jobs = await screen.findByTestId('area-manufacturing')
+    const layout = tabs.selection.peek()?.arrangement
+    if (!layout) throw new Error('Missing Manufacture layout')
+    const before = layout.get()
+    fireEvent.click(
+      await within(jobs).findByRole('button', { name: 'Submit a New Job' })
+    )
+    expect(
+      await within(jobs).findByRole('button', { name: 'All jobs' })
+    ).toBeVisible()
+    expect(layout.get()).toBe(before)
     expect(current()).toBe(model + 'manufacture')
-    expect(screen.queryByTestId('area-manufacturing')).toBeNull()
     expect(tabs.activeId.peek()).toBe(tab)
-    fireEvent.click(await visibleForm())
-    expect(await collapsedForm()).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Manufacturing' })
+    )
     await act(() => router.navigate(-1))
     expect(current()).toBe(model + 'modeling')
     await act(() => router.navigate(1))
-    expect(await collapsedForm()).toBeVisible()
-
-    await start('manufacture')
-    expect(await visibleForm()).toBeVisible()
-    const layout = tabs.selection.peek()?.arrangement
-    if (!layout) throw new Error('Missing Manufacture layout')
-    const job = leaves(layout.get()).find(
-      (item) => item.areaId === 'factory.part'
-    )
-    if (!job) throw new Error('Missing job form')
-    act(() => layout.set(removeArea(layout.get(), job.id)))
-    expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
     expect(
-      screen.queryByRole('region', { name: 'New Manufacturing Job' })
-    ).toBeNull()
+      await screen.findByRole('button', { name: 'Expand Manufacturing' })
+    ).toBeVisible()
     await start('manufacture')
-    expect(await visibleForm()).toBeVisible()
+    expect(
+      await screen.findByRole('button', { name: 'All jobs' })
+    ).toBeVisible()
 
     act(() =>
       tabs.selection.peek()?.openFile?.('/projects/Bracket/drawing.pdf')
@@ -1951,7 +1946,9 @@ describe('project screen', () => {
       router.navigate(drawing + 'code', { state: workspaceTabHistory(tab) })
     )
     await start('manufacture')
-    expect(await visibleForm()).toBeVisible()
+    expect(
+      await screen.findByRole('button', { name: 'All jobs' })
+    ).toBeVisible()
     expect(current()).toBe(drawing + 'manufacture')
     expect(tabs.activeId.peek()).toBe(tab)
   })
@@ -2072,7 +2069,7 @@ describe('project screen', () => {
     expect(original.contents.peek()).toBe('// edit // first')
   })
   it.for(['global', 'project'])(
-    'covers the initiating jobs pane during a revision in a %s tab',
+    'uses the initiating jobs pane during a revision in a %s tab',
     async (scope, { onTestFinished }) => {
       const job = {
         id: '26ff3cf1-6ba5-4794-a7b6-6b0780f076de',
@@ -2141,88 +2138,63 @@ describe('project screen', () => {
       )
       fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
       await screen.findByRole('button', { name: 'Edit pin.kcl' })
+      fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Resume draft' })
+      )
+      expect(
+        await screen.findByRole('button', { name: 'Edit pin.kcl' })
+      ).toBeVisible()
       const cancel = screen.getByRole('button', {
         name: 'Discard job revision',
       })
-      expect(screen.queryByTestId('area-manufacturing')).toBeNull()
+      expect(screen.getByTestId('area-manufacturing')).toContainElement(cancel)
       fireEvent.click(cancel)
       fireEvent.click(
         await screen.findByRole('button', { name: 'Discard revision' })
       )
       expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
-      expect(screen.queryByTestId('area-factory.part')).toBeNull()
+      expect(
+        await screen.findByRole('button', { name: 'Submit a New Job' })
+      ).toBeVisible()
     }
   )
-  it('opens a collapsed global quote pane only on a new request', async ({
+  it('switches only the initiating Manufacturing pane without editing the layout', async ({
     onTestFinished,
   }) => {
     await services.replace(menuEntries, [manufacture])
-    const href = '/home?workspace=manufacture'
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
-      initialEntries: [href],
+      initialEntries: ['/home?workspace=manufacture'],
     })
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
+    await screen.findByRole('button', { name: 'Submit a New Job' })
     const tabs = services.required(workspaceTabsService)
-    const visibleForm = () =>
-      screen.findByRole('button', { name: 'Collapse New Manufacturing Job' })
-    const collapsedForm = () =>
-      screen.findByRole('button', { name: 'Expand New Manufacturing Job' })
-    expect(
-      screen.queryByRole('region', { name: 'New Manufacturing Job' })
-    ).toBeNull()
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Submit a New Job' })
-    )
-    await visibleForm()
-    expect(screen.queryByTestId('area-manufacturing')).toBeNull()
-    expect(tabs.selection.peek()?.arrangement.get()).toMatchObject({
-      children: [
-        {},
-        {
-          direction: 'vertical',
-          children: [{ areaId: 'manufacturing' }, { areaId: 'factory.part' }],
-        },
-      ],
-    })
-    fireEvent.click(await visibleForm())
-    expect(await collapsedForm()).toBeVisible()
-    expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
-    fireEvent.click(await collapsedForm())
-    expect(await visibleForm()).toBeVisible()
-    expect(screen.getByTestId('area-manufacturing')).toBeVisible()
-    fireEvent.click(await visibleForm())
-    const id = tabs.activeId.peek()
-    if (!id) throw new Error('Missing Manufacture tab')
-    await act(() =>
-      router.navigate(href, {
-        state: {
-          ...workspaceTabHistory(id),
-          revealArea: tabs.requestArea(href, 'factory.part'),
-        },
-      })
-    )
-    expect(await visibleForm()).toBeVisible()
-    expect(screen.queryByTestId('area-manufacturing')).toBeNull()
-    expect(screen.getAllByTestId('area-factory.part')).toHaveLength(1)
-    expect(tabs.activeId.peek()).toBe(id)
     const layout = tabs.selection.peek()?.arrangement
     if (!layout) throw new Error('Missing Manufacture layout')
-    const prior = layout.get()
     act(() =>
       layout.set(
-        changeType(prior, 'cad', { areaId: 'manufacturing', scope: 'global' })
+        changeType(layout.get(), 'cad', {
+          areaId: 'manufacturing',
+          scope: 'global',
+        })
       )
     )
-    expect(await screen.findByTestId('area-manufacturing')).toHaveAttribute(
-      'data-area-id',
-      'cad'
+    const before = layout.get()
+    const [first, second] = await screen.findAllByTestId('area-manufacturing')
+    fireEvent.click(
+      await within(second).findByRole('button', { name: 'Submit a New Job' })
     )
-    act(() => layout.set(prior))
-    fireEvent.click(await visibleForm())
-    await act(() => router.navigate(-1))
-    await act(() => router.navigate(1))
-    expect(await collapsedForm()).toBeVisible()
+    const back = await within(second).findByRole('button', { name: 'All jobs' })
+    expect(
+      within(first).getByRole('button', { name: 'Submit a New Job' })
+    ).toBeVisible()
+    expect(layout.get()).toBe(before)
+    fireEvent.click(back)
+    expect(
+      await within(second).findByRole('button', { name: 'Submit a New Job' })
+    ).toBeVisible()
+    expect(layout.get()).toBe(before)
   })
   it('keeps import and export shortcuts out of the Modeling header', async () => {
     await services.replace(menuEntries, [

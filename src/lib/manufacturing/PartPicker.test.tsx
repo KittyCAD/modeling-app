@@ -8,7 +8,10 @@ import {
 } from '@testing-library/react'
 import { signal } from '@preact/signals-core'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import {
+  factoryService,
+  createJobView,
+} from '@src/lib/manufacturing/registry/contract'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { provide, Registry } from 'plankton'
@@ -192,7 +195,7 @@ it('routes a KCL model that imports STEP to the portal without reading or select
 async function openPickerProject() {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal')
-  const factoryState = signal({ account, generation: 1 })
+  const factoryState = signal({ account, generation: 1, view: createJobView() })
   const projects = createProjectSessionService({
     readFile: vi.fn(async (path: string) =>
       new TextEncoder().encode(
@@ -328,7 +331,12 @@ it.each(['tab file', 'project listing', 'active project', 'account'])(
         })
       else if (change === 'active project')
         openBracket(projects, ['main.kcl'], 'another-project')
-      else factoryState.value = { account: another, generation: 2 }
+      else
+        factoryState.value = {
+          account: another,
+          generation: 2,
+          view: createJobView(),
+        }
       await reading
     })
     expect(select).not.toHaveBeenCalled()

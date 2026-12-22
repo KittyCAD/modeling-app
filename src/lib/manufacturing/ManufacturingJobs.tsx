@@ -1,10 +1,9 @@
 import {
   type GlobalAreaProps,
   workspaceTabsService,
-  workspaceAreasFacet,
 } from '@src/lib/workspaces/registry/contract'
-import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import toast from 'react-hot-toast'
+import { leaves } from '@src/lib/workspaces/layout'
+import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -24,6 +23,7 @@ import {
   DiscardActions,
   discardCopy,
 } from '@src/lib/manufacturing/DiscardActions'
+import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
@@ -39,7 +39,9 @@ import {
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
+  selectedTab,
   selectedProject,
+  workspaceIdFromSearch,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
@@ -113,7 +115,7 @@ function CloudProject({
             className="h-4 w-4 shrink-0 text-2"
           />
           <strong className="truncate font-medium" title={project?.title ?? id}>
-            {project?.title || 'Cloud project · ' + id.slice(-8)}
+            {cloudProjectLabel(id, project?.title)}
           </strong>
         </div>
       )}
@@ -257,23 +259,14 @@ function JobDetail({
       setReplacing(draft)
       return
     }
-    const arrangement =
-      registry.optional(workspaceTabsService)?.selection.value?.arrangement
-    if (placement && placement.arrangement !== arrangement) return
-    const area = registry
-      .get(workspaceAreasFacet)
-      .find((a) => a.id === 'factory.part')
-    if (arrangement && area?.scope === 'project') {
-      const result = openAndRevealArea(arrangement, area, {
-        below: 'manufacturing',
-        placementId: placement?.id,
-      })
-      if (result instanceof Error) {
-        toast.error(result.message)
-        return
-      }
-    }
+    const active = registry.optional(workspaceTabsService)?.selection.peek()
+    if (placement && placement.arrangement !== active?.arrangement) return
     if (!resume) account.startRevision(draft, revision)
+    if (active)
+      registry
+        .required(factoryService)
+        .peek()
+        .view.open(active.tabId, placement?.id)
     back()
   }
   return (
@@ -453,9 +446,13 @@ function History({
     )
 
   const projects = registry.optional(cloudStorageService)?.projects.value
+  const draft = account.draft.value
+  const canResume =
+    hasSubmissionChanges(draft) || !!draft.candidate || !!draft.receipt
   const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (
     <Manufacturing
+      placementId={placement?.id}
       inWorkspace={inWorkspace}
       notice={
         loading
@@ -465,6 +462,19 @@ function History({
             : undefined
       }
       history={{
+        resume:
+          inWorkspace && placement && canResume
+            ? () => {
+                const active = registry
+                  .optional(workspaceTabsService)
+                  ?.selection.peek()
+                if (active?.arrangement === placement.arrangement)
+                  registry
+                    .required(factoryService)
+                    .peek()
+                    .view.open(active.tabId, placement.id)
+              }
+            : undefined,
         jobs: jobs.map((job) => {
           const title = job.projectId && titles.get(job.projectId)
           return title ? { ...job, title } : job
@@ -523,10 +533,38 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   const params = new URLSearchParams(
     registry.optional(routerService)?.location.value.search
   )
-  const workspace =
-    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ??
-    params.get('workspace')
+  const tabs = registry.optional(workspaceTabsService)
+  const selection = tabs?.selection.value
+  const workspace = selection?.workspace.id ?? workspaceIdFromSearch(params)
   const inWorkspace = workspace === 'manufacture'
+  const target = state.view.target.value
+  if (
+    target &&
+    tabs &&
+    placement &&
+    inWorkspace &&
+    selection?.tabId === target.tabId &&
+    selection.arrangement === placement.arrangement
+  ) {
+    const pane =
+      target.placementId ??
+      leaves(placement.arrangement.get()).find(
+        (item) => item.areaId === 'manufacturing' && !item.collapsed
+      )?.id
+    if (pane === placement.id) {
+      const tab = selectedTab(tabs)
+      return (
+        <JobFormView
+          onBack={() => state.view.close()}
+          binding={
+            tab && tab.scope !== 'global'
+              ? { opening: tab.opening, activePath: tab.file }
+              : undefined
+          }
+        />
+      )
+    }
+  }
   const job = inWorkspace && params.get('job')
   const initial = job && validate(job) ? job : undefined
   return 'account' in state ? (
@@ -538,6 +576,10 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       inWorkspace={inWorkspace}
     />
   ) : (
-    <Manufacturing inWorkspace={inWorkspace} notice={state.message} />
+    <Manufacturing
+      placementId={placement?.id}
+      inWorkspace={inWorkspace}
+      notice={state.message}
+    />
   )
 }

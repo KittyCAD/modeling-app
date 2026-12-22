@@ -40,7 +40,11 @@ import {
   needsCloudLibrary,
   type Part,
 } from '@src/lib/manufacturing/part'
-import { partFromListing, savedDrawings } from '@src/lib/manufacturing/project'
+import {
+  cloudProjectLabel,
+  partFromListing,
+  savedDrawings,
+} from '@src/lib/manufacturing/project'
 import { changedModels } from '@src/lib/manufacturing/modelChange'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
@@ -255,8 +259,7 @@ function QuoteProject({
   const title = part?.project.root
     ? part.source
     : (bound?.storage?.projectId === id ? bound?.metadata.title : undefined) ||
-      cloud?.title ||
-      (id && 'Cloud project · ' + id.slice(-8))
+      (id && cloudProjectLabel(id, cloud?.title))
   if (!title || (!part && bound?.version)) return null
   let location = 'Local'
   if (id) {

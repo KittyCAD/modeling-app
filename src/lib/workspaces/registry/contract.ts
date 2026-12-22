@@ -21,8 +21,7 @@ export type OpenWorkspaceFile = (
   destination?: 'newTab' | 'newWindow'
 ) => void
 
-export type AreaActions = { closeArea?: () => void }
-export type ProjectAreaProps = AreaActions & {
+export type ProjectAreaProps = {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: OpenWorkspaceFile
@@ -46,11 +45,7 @@ export type AreaContribution =
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
       /** Rendered when no compatible project or file is bound. */
-      Unbound?: ComponentType<AreaActions>
-      /** Prefer this sibling when opening a missing Area. */
-      openBelow?: string
-      /** Temporarily hide this peer when navigation explicitly reveals this Area. */
-      hideOnReveal?: string
+      Unbound?: ComponentType
     }
   | {
       scope: 'global'

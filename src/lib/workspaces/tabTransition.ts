@@ -3,6 +3,7 @@ import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition
 import { PATHS } from '@src/lib/routePaths'
 import {
   isDesignDraft,
+  workspaceIdForTab,
   newWorkspaceTabHistory,
   workspaceTabHistory,
   type createWorkspaceTabs,
@@ -81,11 +82,8 @@ export function openHomeTab(
     if (draft) return isDesignDraft(tab)
     if (isDesignDraft(tab)) return false
     if (tab.scope !== 'global') return false
-    const [path, query] = tab.href.split('?')
-    return (
-      path === PATHS.HOME &&
-      new URLSearchParams(query).get('workspace') === workspace
-    )
+    const [path] = tab.href.split('?')
+    return path === PATHS.HOME && workspaceIdForTab(tab) === workspace
   })
   const search = new URLSearchParams(existing?.href.split('?')[1])
   search.set('workspace', workspace)

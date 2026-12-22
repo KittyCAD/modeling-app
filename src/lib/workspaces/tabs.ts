@@ -51,12 +51,19 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
-export function isHomePreview(tab: WorkspaceTab) {
-  return (
-    tab.scope !== 'global' &&
-    new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-      'home.preview'
+export function workspaceIdFromSearch(search: URLSearchParams) {
+  return search.get('workspace')
+}
+
+/** The URL records the visible Workspace, which can differ from the preferred one. */
+export function workspaceIdForTab(tab: WorkspaceTab) {
+  return workspaceIdFromSearch(
+    new URL(tab.href, 'https://app.zoo.dev').searchParams
   )
+}
+
+export function isHomePreview(tab: WorkspaceTab) {
+  return tab.scope !== 'global' && workspaceIdForTab(tab) === 'home.preview'
 }
 
 export function isDesignDraft(tab: WorkspaceTab) {
@@ -131,11 +138,15 @@ export function workspaceHistory(
 }
 
 export function historyForTab(tab: WorkspaceTab) {
-  const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
+  const workspace = workspaceIdForTab(tab)
   const history = workspaceHistory(tab.id, workspace, tab.preferred)
   return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
+
+export function newProjectTabId(key: string = crypto.randomUUID()) {
+  return 'file-tab:' + key
+}
 
 export function workspaceTabId(state: unknown, locationKey: string) {
   if (
@@ -154,7 +165,7 @@ export function workspaceTabId(state: unknown, locationKey: string) {
   ) {
     if (state.newWorkspaceTab === 'file')
       return `independent-file:${locationKey}`
-    return `file-tab:${locationKey}`
+    return newProjectTabId(locationKey)
   }
 }
 

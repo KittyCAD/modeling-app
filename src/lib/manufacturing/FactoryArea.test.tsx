@@ -64,14 +64,14 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { createEditorSave } from '@src/lib/save/save'
-import { presentation, requireSuccess } from '@src/lib/editors/testViews'
+import { requireSuccess } from '@src/lib/editors/testViews'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import {
-  ProjectFactoryArea,
-  GlobalFactoryArea,
-} from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import {
+  factoryService,
+  createJobView,
+} from '@src/lib/manufacturing/registry/contract'
 import {
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
@@ -157,11 +157,7 @@ it('installs one removable Manufacture workspace without taking over file links'
   const project = { kind: 'cloud' as const, id: 'project' }
   for (let i = 0; i < 2; i++) {
     await registry.replace(extensions, manufacture)
-    expect(areas.value.map((area) => area.id)).toEqual([
-      'cad',
-      'manufacturing',
-      'factory.part',
-    ])
+    expect(areas.value.map((area) => area.id)).toEqual(['cad', 'manufacturing'])
     for (const id of ['home', 'modeling', 'code']) {
       const available = areaChoices(
         areas.value,
@@ -170,10 +166,11 @@ it('installs one removable Manufacture workspace without taking over file links'
       ).choices.map(({ id }) => id)
       expect(available).toContain('manufacturing')
       expect(available).toContain('cad')
-      expect(available).toContain('factory.part')
     }
     const compatible = areaChoices(areas.value, 'file', [])
-    expect(compatible.choices.map((item) => item.id)).toContain('factory.part')
+    expect(compatible.choices.map((item) => item.id)).not.toContain(
+      'factory.part'
+    )
     expect(compatible.choices.map((item) => item.id)).not.toContain(
       'factory.jobs'
     )
@@ -253,7 +250,7 @@ it('summarizes local models in Review without showing snapshot details or checki
     ],
   }
   seedDraft(account, { parts: [specified(part)] })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   const source = () =>
     screen.getByRole('heading', { name: 'Project: Assembly' })
   expect(source()).toBeVisible()
@@ -370,7 +367,10 @@ async function projectQuote(
     ...(savedRevision
       ? [provide(cloudStorageService, { ...testCloud(), savedRevision })]
       : []),
-    provide(factoryService, signal({ account, generation: 1 })),
+    provide(
+      factoryService,
+      signal({ account, generation: 1, view: createJobView() })
+    ),
     provide(routerService, createRouterRegistryService()),
   ])
   const options = { materials: ['Aluminum'], finishes: ['Anodized'] }
@@ -416,13 +416,8 @@ function openAssembly(
   })
   const service = registry.required(editorsService)
   return (name: string) => {
-    const editor = requireSuccess(service.openEditor(root + '/' + name, ''))
-    return (
-      <ProjectFactoryArea
-        opening={opening}
-        active={presentation(service, editor)}
-      />
-    )
+    requireSuccess(service.openEditor(root + '/' + name, ''))
+    return <JobFormView binding={{ opening, activePath: name }} />
   }
 }
 
@@ -460,7 +455,7 @@ it('never presents a historical cloud version as a local model for a new quote',
       caseSensitive: true,
     },
   })
-  render(<ProjectFactoryArea opening={opening} />)
+  render(<JobFormView binding={{ opening }} />)
   await waitFor(() =>
     expect(screen.queryByText(/Loading Zoo Manufacturing options/)).toBeNull()
   )
@@ -644,7 +639,7 @@ it('shows custom notes errors on the field and clears them when corrected', asyn
     jobVersionId: 'job-save',
     parts: [specified(cloudPart('pin.kcl'))],
   })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
   fillField('Finish', other)
   const notes = screen.getByLabelText<HTMLTextAreaElement>('Notes (required)')
@@ -696,7 +691,7 @@ it.each(['Keep submitted version', 'Update model'])(
           })),
         })
       )
-    render(<GlobalFactoryArea />)
+    render(<JobFormView />)
     const warning = await screen.findByText('Model has changed')
     expect(warning.closest('li')).toHaveTextContent('pin.kcl')
     expect(screen.queryByRole('button', { name: 'Update model' })).toBeNull()
@@ -830,7 +825,7 @@ it('drops a revision warning when the rejected model is removed', async () => {
       specified(cloudPart('arm.kcl')),
     ],
   })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   checkBodies.mockResolvedValueOnce(new MultipleSolidsError(pair))
   fireEvent.click(
     await screen.findByRole('button', { name: 'Update job for review' })
@@ -849,7 +844,7 @@ it('drops a revision warning when the rejected model is removed', async () => {
     'temporarily unavailable'
   )
 
-  const other = render(<GlobalFactoryArea />)
+  const other = render(<JobFormView />)
   const pane = within(other.container)
   fireEvent.click(
     await pane.findByRole('button', { name: 'Update job for review' })
@@ -859,7 +854,7 @@ it('drops a revision warning when the rejected model is removed', async () => {
   vi.spyOn(account, 'submit').mockReturnValueOnce(response.promise)
   fireEvent.click(await pane.findByRole('button', { name: 'Submit revision' }))
   other.unmount()
-  const reopened = render(<GlobalFactoryArea />)
+  const reopened = render(<JobFormView />)
   await act(async () =>
     response.resolve({ kind: 'rejected', message: 'Check the revision' })
   )
@@ -891,7 +886,7 @@ it('keeps unavailable revision choices visible until both are explicitly replace
       specified(cloudPart('pin.kcl')),
     ],
   })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
   fillField('Quantity', '8')
   expect(
@@ -1178,7 +1173,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
   render(
     <>
       <ManufacturingJobs />
-      <ProjectFactoryArea opening={opening} />
+      <JobFormView binding={{ opening }} />
       <ModalContainer enterTimeout={0} exitTimeout={0} />
     </>
   )
@@ -1197,7 +1192,7 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   expect(screen.getByText(/Parts from other projects/)).toBeVisible()
   const before = request.mock.calls.length
   clickButton('Submit a New Job')
-  expect(select).toHaveBeenCalledWith('manufacture', 'factory.part')
+  expect(select).toHaveBeenCalledWith('manufacture', 'manufacturing')
   expect(picker).toBeEnabled()
   expect(picker).toHaveValue('')
   expect(
@@ -1261,7 +1256,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     await start()
     clickButton(kind === 'revision' ? 'Discard revision' : 'Discard job')
     await waitFor(() =>
-      expect(select).toHaveBeenCalledWith('manufacture', 'factory.part')
+      expect(select).toHaveBeenCalledWith('manufacture', 'manufacturing')
     )
     const picker = await screen.findByRole('combobox', {
       name: 'Project Files',
@@ -1429,7 +1424,7 @@ it.each([false, true])(
     const project = within(
       render(openAssembly(projects, { files })('main.kcl')).container
     )
-    const other = within(render(<GlobalFactoryArea />).container)
+    const other = within(render(<JobFormView />).container)
     if (hasPart) {
       fireEvent.click(await project.findByRole('button', { name: 'Add part' }))
     }
@@ -1500,7 +1495,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
       scope: 'file',
       file: { project: { kind: 'cloud', id: cloudProjectId }, path: 'pin.kcl' },
     },
-    view.props.opening,
+    view.props.binding.opening,
     projects.retain,
     'manufacture'
   )
@@ -1532,7 +1527,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     name: 'Ask Zookeeper for help',
   })
   fireEvent.click(help)
-  expect(forProject).toHaveBeenCalledWith(view.props.opening)
+  expect(forProject).toHaveBeenCalledWith(view.props.binding.opening)
   expect(visible.value).toBe(true)
   expect(
     await screen.findByText(
@@ -1596,9 +1591,9 @@ it('uses the latest saved cloud version at confirmation for every selected model
   const { request, projectPath } = mockCloudQuote(() =>
     assemblyResponse(files, revision)
   )
-  const closeArea = vi.fn()
+  const onBack = vi.fn()
   const form = openAssembly(projects, { files })('pin.kcl')
-  render(<ProjectFactoryArea {...form.props} closeArea={closeArea} />)
+  render(<JobFormView {...form.props} onBack={onBack} />)
   await chooseModel('pin.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
@@ -1710,9 +1705,9 @@ it('uses the latest saved cloud version at confirmation for every selected model
       { path: 'bracket.kcl', project_version_id: revision, quantity: 1 },
     ],
   })
-  expect(closeArea).not.toHaveBeenCalled()
+  expect(onBack).not.toHaveBeenCalled()
   clickButton('Close')
-  expect(closeArea).toHaveBeenCalledOnce()
+  expect(onBack).toHaveBeenCalledOnce()
   expect(account.draft.peek()).toEqual({})
 })
 
@@ -1741,7 +1736,7 @@ it('keeps the committed parts when browsing a different project', async () => {
 
 it('sends file uploads to the portal and never starts an upload from a drop', async () => {
   const account = await projectQuote()
-  const view = render(<GlobalFactoryArea />)
+  const view = render(<JobFormView />)
   const portal = await screen.findByRole('link', {
     name: 'Zoo Manufacturing web portal',
   })
@@ -1778,7 +1773,7 @@ it.each(['raw KCL', 'project STEP'])(
 it('selects a delivery state by name or abbreviation and validates phone and ZIP', async () => {
   const account = await projectQuote()
   seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   await advanceToShipping()
   const state = screen.getByRole('combobox', { name: 'State' })
   expect(state).toBeInvalid()
@@ -1892,7 +1887,7 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const part = cloudPart('arm.kcl')
   part.drawings = [{ path: 'detail:rev2.pdf', version: 'older', pending: true }]
   seedDraft(account, { parts: [specified(part)] })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   const next = await screen.findByRole('button', { name: 'Next: Shipping' })
   fireEvent.click(next)
   expect(screen.queryByLabelText('Recipient')).toBeNull()
@@ -2046,7 +2041,10 @@ async function prepareProjectSubmission({
       matches: '*' as const,
       setup: saving.setup,
     })),
-    provide(factoryService, signal({ account, generation: 1 })),
+    provide(
+      factoryService,
+      signal({ account, generation: 1, view: createJobView() })
+    ),
     provide(routerService, router),
     provide(workspaceTabsService, tabs),
     provide(projectSessionService, projects),
@@ -2152,7 +2150,7 @@ async function prepareProjectSubmission({
   })
   render(
     <MemoryRouter>
-      <GlobalFactoryArea />
+      <JobFormView />
     </MemoryRouter>
   )
   await screen.findByRole('button', { name: 'Next: Shipping' })
@@ -2738,7 +2736,7 @@ it('resumes an acknowledged cloud copy in a fresh Area after the local source cl
   closeProject()
   render(
     <MemoryRouter>
-      <GlobalFactoryArea />
+      <JobFormView />
     </MemoryRouter>
   )
   clickButton('Confirm and submit')
@@ -2767,7 +2765,7 @@ it('prepares, saves and retries a quote with no mounted Manufacturing Areas', as
   expect(rejected.opening).toBeUndefined()
   expect(rejected.order?.parts[0].project.id).toBe('copy')
   expect(rejected.order?.delivery?.revision_id).toBe('address-revision')
-  const resumed = render(<GlobalFactoryArea />)
+  const resumed = render(<JobFormView />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Retry quote')
   resumed.unmount()
   await submission.approve(quote, 'shared')
@@ -2948,7 +2946,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
     parts: [{ entry: 'main.kcl' }],
   })
   const revision = account.draft.peek()
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   await screen.findByRole('button', { name: 'Edit main.kcl' })
   clickButton('Discard job revision')
   const dialog = await screen.findByRole('dialog', {
@@ -2981,7 +2979,7 @@ it.each(['unbound', 'other project'])(
     seedDraft(account, draft)
     const view = render(
       source === 'unbound' ? (
-        <GlobalFactoryArea />
+        <JobFormView />
       ) : (
         openAssembly(projects, { id: 'unrelated', root: '/Other' })('pin.kcl')
       )
@@ -2996,7 +2994,10 @@ it.each(['unbound', 'other project'])(
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith(href, {
         state: expect.objectContaining({
-          revealArea: expect.objectContaining({ href, areaId: 'factory.part' }),
+          revealArea: expect.objectContaining({
+            href,
+            areaId: 'manufacturing',
+          }),
         }),
       })
     )
@@ -3244,9 +3245,11 @@ it.each([
       return
     }
     expect(await screen.findByText('Job revised')).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: 'Submit another job' })
-    ).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
+    clickButton('Submit another job')
+    await waitFor(() => expect(account.draft.peek()).toEqual({}))
+    expect(screen.queryByText('Job revised')).toBeNull()
+    expect(navigate).not.toHaveBeenCalled()
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'
     )
@@ -3272,7 +3275,10 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   registry = new Registry()
   const account = createFactoryAccount('test', true, 'Workshop')
   await registry.configure([
-    provide(factoryService, signal({ account, generation: 1 })),
+    provide(
+      factoryService,
+      signal({ account, generation: 1, view: createJobView() })
+    ),
     provide(routerService, createRouterRegistryService()),
   ])
   const request = vi
@@ -3368,7 +3374,10 @@ it('opens a linked personal job even if it is not on the first page, and can ret
     search: '?workspace=manufacture&job=' + jobId,
   })
   await registry.configure([
-    provide(factoryService, signal({ account, generation: 1 })),
+    provide(
+      factoryService,
+      signal({ account, generation: 1, view: createJobView() })
+    ),
     provide(routerService, router),
   ])
   const request = vi
@@ -3416,7 +3425,10 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   await registry.configure([
     workspaces,
     provide(projectSessionService, projects),
-    provide(factoryService, signal({ account, generation: 1 })),
+    provide(
+      factoryService,
+      signal({ account, generation: 1, view: createJobView() })
+    ),
     provide(routerService, createRouterRegistryService()),
     provide(cloudStorageService, cloud),
     contribute(projectLibraryTypesFacet, () => ({
@@ -3651,7 +3663,7 @@ it('copies the retained quote source without replacing an unrelated tab', async 
     expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
       state: {
         workspaceTabId: expect.stringMatching(/^file-tab:/),
-        revealArea: expect.objectContaining({ href, areaId: 'factory.part' }),
+        revealArea: expect.objectContaining({ href, areaId: 'manufacturing' }),
       },
     })
   )
@@ -3719,7 +3731,7 @@ it('picks revision PDFs without changing the submitted model or silently replaci
   const { request } = mockCloudQuote(() =>
     assemblyResponse(['pin.kcl', 'detail.pdf', 'second.pdf'], 'project-save')
   )
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
   const picker = await screen.findByLabelText('Supporting PDF')
   vi.stubGlobal(
@@ -3804,7 +3816,7 @@ it('returns directly to Review with updated parts and the verified delivery', as
   seedDraft(account, {
     parts: [specified(cloudPart('pin.kcl')), specified(cloudPart('shaft.kcl'))],
   })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   await advanceToShipping()
   fillFactoryShipping()
   fireEvent.click(screen.getByLabelText('Request expedited shipping'))
@@ -3872,7 +3884,7 @@ it.each([
         addresses: replacement ? [{ ...delivery, revision_id: 'other' }] : [],
       })
     seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
-    const view = render(<GlobalFactoryArea />)
+    const view = render(<JobFormView />)
     fireEvent.click(
       await screen.findByRole('button', { name: 'Next: Shipping' })
     )
@@ -3885,7 +3897,7 @@ it.each([
       ).toBeEnabled()
     }
     view.unmount()
-    render(<GlobalFactoryArea />)
+    render(<JobFormView />)
     if (action === 'Edit part details') await advanceToShipping()
     else fireEvent.click(await screen.findByRole('button', { name: action }))
     expect(await screen.findByLabelText('Recipient')).toBeVisible()
@@ -3953,7 +3965,7 @@ it.each(['expedited', 'recipient', 'city'])(
 it('blocks unverified addresses and allows a retry without submitting a job', async () => {
   const account = await projectQuote()
   seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   await advanceToShipping()
   fillFactoryShipping()
   verify.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({
@@ -3999,7 +4011,7 @@ it('checks saved addresses and only reviews an explicitly accepted correction wi
     ],
   })
   seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   fireEvent.click(await screen.findByRole('button', { name: 'Next: Shipping' }))
   const suggested = { ...postal, street1: '100 SAMPLE ST' }
   verify.mockResolvedValue({ status: 'verified', postal: suggested })
@@ -4031,12 +4043,12 @@ it('checks saved addresses and only reviews an explicitly accepted correction wi
 it('shares one verification request and ignores a late answer after replacing the draft', async () => {
   const account = await projectQuote()
   seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
-  render(<GlobalFactoryArea />)
+  render(<JobFormView />)
   await advanceToShipping()
   fillFactoryShipping()
   const pending = Promise.withResolvers<Awaited<ReturnType<typeof verify>>>()
   verify.mockReturnValueOnce(pending.promise)
-  const second = within(render(<GlobalFactoryArea />).container)
+  const second = within(render(<JobFormView />).container)
   const buttons = await screen.findAllByRole('button', { name: 'Next: Review' })
   await second.findByRole('button', { name: 'Next: Review' })
   fireEvent.click(buttons[0])

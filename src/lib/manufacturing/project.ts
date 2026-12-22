@@ -28,6 +28,10 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import isEqual from 'react-fast-compare'
 import { v4 } from 'uuid'
 
+export function cloudProjectLabel(id: string, title?: string | null) {
+  return title || 'Cloud project · ' + id.slice(-8)
+}
+
 function canTransfer(access: ProjectAccessResponse) {
   return (
     access.scope === 'personal' &&
