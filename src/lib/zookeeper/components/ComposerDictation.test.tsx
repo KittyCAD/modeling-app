@@ -1,3 +1,4 @@
+import { ComposerDictation as PaletteDictation } from '@src/lib/composer/ComposerDictation'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signal } from '@preact/signals-core'
@@ -9,7 +10,7 @@ import {
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
-import { mockMicrophone } from '@src/lib/zookeeper/testUtils'
+import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
 import {
   ComposerDictation,
   discardDictation,
@@ -202,6 +203,52 @@ it('releases the microphone when a signed-in draft leaves a mounted Home Area', 
     ui.unmount()
     discardDictation()
     await registry.dispose()
+    audio.restore()
+  }
+})
+
+it('releases chat dictation when the palette takes the microphone and ignores late results', async () => {
+  const audio = mockMicrophone()
+  const chat = vi.fn()
+  const palette = vi.fn()
+  try {
+    render(
+      <>
+        <ComposerDictation
+          disabled={false}
+          onTranscript={chat}
+          onActiveChange={() => {}}
+        />
+        <PaletteDictation
+          disabled={false}
+          onTranscript={palette}
+          onActiveChange={() => {}}
+        />
+      </>
+    )
+    const [chatButton, paletteButton] = screen.getAllByRole('button', {
+      name: 'Start dictation',
+    })
+    fireEvent.click(chatButton)
+    await screen.findByText('Listening for dictation')
+    const late = audio.recognition.onresult
+    fireEvent.click(paletteButton)
+    await screen.findByText('Listening for dictation')
+    expect(chatButton).toHaveAttribute('aria-pressed', 'false')
+    expect(audio.stopTrack).toHaveBeenCalledOnce()
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+    const result = {
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript: 'new prompt' } }],
+    }
+    act(() => {
+      late?.(result)
+      audio.recognition.onresult?.(result)
+      audio.recognition.onend?.()
+    })
+    expect(chat).not.toHaveBeenCalled()
+    expect(palette.mock.calls).toEqual([['new prompt']])
+  } finally {
     audio.restore()
   }
 })

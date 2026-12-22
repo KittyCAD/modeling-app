@@ -1,60 +1,8 @@
+import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ComposerDictation } from '@src/lib/composer/ComposerDictation'
 import { Composer } from '@src/lib/composer/Composer'
-
-function mockMicrophone() {
-  const stopTrack = vi.fn()
-  const track = { stop: stopTrack }
-  const stream = { getTracks: () => [track], getAudioTracks: () => [track] }
-  const getUserMedia = vi
-    .fn<() => Promise<typeof stream>>()
-    .mockResolvedValue(stream)
-  const abort = vi.fn()
-  const finish = vi.fn()
-  const close = vi.fn(async () => {})
-  const context = {
-    close,
-    resume: vi.fn(async () => {}),
-    createAnalyser: () => ({ fftSize: 32 }),
-    createMediaStreamSource: () => ({ connect: vi.fn() }),
-  }
-  const recognition = {
-    start: vi.fn(),
-    stop: finish,
-    abort,
-    onresult: null as
-      | ((event: {
-          resultIndex: number
-          results: Array<{ isFinal: boolean; 0: { transcript: string } }>
-        }) => void)
-      | null,
-    onerror: null as ((event: { error: string }) => void) | null,
-    onend: null as (() => void) | null,
-  }
-
-  vi.stubGlobal('AudioContext', function () {
-    return context
-  })
-  vi.stubGlobal('SpeechRecognition', function () {
-    return recognition
-  })
-  const originalMediaDevices = Object.getOwnPropertyDescriptor(
-    navigator,
-    'mediaDevices'
-  )
-  Object.defineProperty(navigator, 'mediaDevices', {
-    configurable: true,
-    value: { getUserMedia },
-  })
-  const restore = () => {
-    if (originalMediaDevices)
-      Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices)
-    else Reflect.deleteProperty(navigator, 'mediaDevices')
-  }
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  return { restore, getUserMedia, stream, recognition, stopTrack, close }
-}
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -276,6 +224,34 @@ it('remembers a successful on-device retry across Composer remounts', async () =
     expect(audio.recognition.start).toHaveBeenCalledOnce()
     expect(localSpeech).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+  } finally {
+    vi.doUnmock('./localSpeech')
+    audio.restore()
+  }
+})
+
+it('uses local recognition on Electron even when Chromium exposes a speech API', async () => {
+  const audio = mockMicrophone()
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron/40')
+  const localSpeech = vi.fn(() => () => {})
+  vi.doMock('./localSpeech', () => ({
+    englishModel: async () => ({}),
+    localSpeech,
+  }))
+  try {
+    const ui = render(
+      <ComposerDictation
+        disabled={false}
+        onTranscript={vi.fn()}
+        onActiveChange={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    expect(localSpeech).toHaveBeenCalledOnce()
+    expect(audio.recognition.start).not.toHaveBeenCalled()
+    ui.unmount()
+    expect(audio.stopTrack).toHaveBeenCalledOnce()
   } finally {
     vi.doUnmock('./localSpeech')
     audio.restore()
