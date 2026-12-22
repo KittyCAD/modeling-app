@@ -1,3 +1,4 @@
+import { observeResize } from '@src/lib/observeResize'
 import { useComposerCard } from '@src/lib/composer/useComposerCard'
 import { autoUpdate } from '@floating-ui/dom'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -85,6 +86,7 @@ export function Composer(props: Props) {
   const pill = useRef<HTMLDivElement>(null)
   const results = useRef<HTMLDivElement>(null)
   const list = useId()
+  const inlineSpace = useRef<HTMLSpanElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
   const initial = useRef(props)
@@ -420,6 +422,33 @@ export function Composer(props: Props) {
       return false
     }
   })
+  const measurePrompt = useCallback(() => {
+    const space = inlineSpace.current
+    const editor = view.current
+    if (!space || !editor) return
+    // The middle column stays the same width in both layouts. Comparing the
+    // text to that space keeps the wider editor from immediately collapsing.
+    const available = space.getBoundingClientRect().width
+    const doc = editor.state.doc
+    let expanded = doc.lines > 1
+    const line = editor.contentDOM.firstElementChild
+    if (!expanded && doc.length && line && available) {
+      const range = document.createRange()
+      range.selectNodeContents(line)
+      const bounds = range.getBoundingClientRect()
+      expanded =
+        bounds.width > available ||
+        bounds.height > parseFloat(getComputedStyle(line).lineHeight) + 1
+    }
+    space.parentElement?.toggleAttribute('data-expanded', expanded)
+  }, [])
+  useLayoutEffect(() => {
+    const space = inlineSpace.current
+    const editor = view.current
+    if (space && editor)
+      return observeResize([space, editor.contentDOM], measurePrompt)
+  }, [measurePrompt])
+  useLayoutEffect(measurePrompt, [measurePrompt, text])
   return (
     <div
       className={styles.composer}
@@ -442,80 +471,83 @@ export function Composer(props: Props) {
             onPointerDown={() => dismiss(false)}
           />
           {attachments.menu}
-          {props.controls?.map(({ id, Component }) => (
-            <Component
-              key={id}
-              surface={surface}
-              disabled={!!disabled || pending || dictating}
-            />
-          ))}
-          <ComposerDictation
-            preference={props.dictation}
-            disabled={!!disabled || pending}
-            onActiveChange={setDictating}
-            onTranscript={(value) => {
-              const editor = view.current
-              if (!editor) return
-              const { from, to } = editor.state.selection.main
-              const space =
-                from > 0 && !/\s/.test(editor.state.sliceDoc(from - 1, from))
-                  ? ' '
-                  : ''
-              insert(from, to, space + value)
-            }}
-          />
-          {!props.hideSend &&
-            (stop ? (
-              <button
-                type="button"
-                ref={sendButton}
-                className={styles.send}
-                aria-label="Stop response"
-                title="Stop response"
-                data-testid={stop.testId}
-                onClick={stop.run}
-              >
-                <svg aria-hidden width="18" height="18" viewBox="0 0 20 20">
-                  <rect
-                    x="4"
-                    y="4"
-                    width="12"
-                    height="12"
-                    rx="2"
-                    fill="currentColor"
-                  />
-                </svg>
-              </button>
-            ) : (
-              <button
-                type="button"
-                ref={sendButton}
-                className={styles.send}
-                disabled={
-                  attachments.loading ||
-                  dictating ||
-                  disabled ||
-                  pending ||
-                  (!active && (menu !== undefined || !props.onSubmit))
-                }
-                aria-label={active?.label ?? props.sendLabel ?? 'Send'}
-                data-testid={props.sendId}
-                onClick={() => void execute(active)}
-              >
-                <svg
-                  aria-hidden
-                  width="18"
-                  height="18"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                >
-                  <path d="M10 16V4m-5 5 5-5 5 5" />
-                </svg>
-              </button>
+          <span ref={inlineSpace} className={styles.inlineSpace} aria-hidden />
+          <div className={styles.actions}>
+            {props.controls?.map(({ id, Component }) => (
+              <Component
+                key={id}
+                surface={surface}
+                disabled={!!disabled || pending || dictating}
+              />
             ))}
+            <ComposerDictation
+              preference={props.dictation}
+              disabled={!!disabled || pending}
+              onActiveChange={setDictating}
+              onTranscript={(value) => {
+                const editor = view.current
+                if (!editor) return
+                const { from, to } = editor.state.selection.main
+                const space =
+                  from > 0 && !/\s/.test(editor.state.sliceDoc(from - 1, from))
+                    ? ' '
+                    : ''
+                insert(from, to, space + value)
+              }}
+            />
+            {!props.hideSend &&
+              (stop ? (
+                <button
+                  type="button"
+                  ref={sendButton}
+                  className={styles.send}
+                  aria-label="Stop response"
+                  title="Stop response"
+                  data-testid={stop.testId}
+                  onClick={stop.run}
+                >
+                  <svg aria-hidden width="18" height="18" viewBox="0 0 20 20">
+                    <rect
+                      x="4"
+                      y="4"
+                      width="12"
+                      height="12"
+                      rx="2"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  ref={sendButton}
+                  className={styles.send}
+                  disabled={
+                    attachments.loading ||
+                    dictating ||
+                    disabled ||
+                    pending ||
+                    (!active && (menu !== undefined || !props.onSubmit))
+                  }
+                  aria-label={active?.label ?? props.sendLabel ?? 'Send'}
+                  data-testid={props.sendId}
+                  onClick={() => void execute(active)}
+                >
+                  <svg
+                    aria-hidden
+                    width="18"
+                    height="18"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  >
+                    <path d="M10 16V4m-5 5 5-5 5 5" />
+                  </svg>
+                </button>
+              ))}
+          </div>
         </div>
         {attachments.chips}
       </div>

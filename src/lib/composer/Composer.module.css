@@ -46,7 +46,7 @@
   outline-offset: -2px;
 }
 .editor {
-  flex: 1;
+  grid-area: 1 / 2;
   min-width: 0;
   margin-block: auto;
 }
@@ -152,20 +152,48 @@
   }
 }
 .row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.375rem;
+}
+.inlineSpace {
+  grid-area: 1 / 2;
+  height: 0;
+  pointer-events: none;
+}
+.actions {
+  grid-area: 1 / 3;
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 0.375rem;
 }
-/* Keep the editor first in keyboard order while the menu leads visually. */
-.attachmentMenu,
+.attachmentMenu {
+  grid-area: 1 / 1;
+}
 .pins {
   order: -1;
 }
-.attachmentMenu {
-  flex-shrink: 0;
+.row[data-expanded] {
+  row-gap: 0.375rem;
 }
-.editor:not(:has(+ .attachmentMenu)) {
-  margin-left: 0.5rem;
+.row[data-expanded] .editor {
+  grid-area: 1 / 1 / 2 / -1;
+  margin-inline: 0.5rem;
+}
+.row[data-expanded] :is(.attachmentMenu, .inlineSpace, .actions) {
+  grid-row: 2;
+}
+.row[data-expanded] :global(.cm-scroller) {
+  max-height: min(32vh, calc(6lh + 0.56rem));
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+@container (height < 23rem) {
+  .row[data-expanded] :global(.cm-scroller) {
+    max-height: calc(2lh + 0.56rem);
+  }
 }
 .pill[data-dragging="true"] {
   border-color: var(--chat-accent);

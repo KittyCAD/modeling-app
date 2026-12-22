@@ -908,36 +908,52 @@ test(
 )
 
 test(
-  'a Home prompt starts at two lines, grows to four and scrolls on the fifth',
+  'Home gives wrapped prompts the full row and keeps the controls below scrolling text',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const size = () =>
-      prompt.evaluate((field) => {
-        const style = getComputedStyle(field)
-        const padding =
-          parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
-        return {
-          lines: (field.clientHeight - padding) / parseFloat(style.lineHeight),
-          scrolls: field.scrollHeight > field.clientHeight,
-        }
-      })
-    await prompt.focus()
-    expect(await size()).toEqual({ lines: 2, scrolls: false })
+    const attach = page.getByRole('button', { name: 'Add attachment' })
+    const send = page.getByRole('button', { name: /^Send( message)?$/ })
+    const layout = async () => {
+      const field = await prompt.boundingBox()
+      const plus = await attach.boundingBox()
+      const submit = await send.boundingBox()
+      if (!field || !plus || !submit) return 'hidden'
+      if (
+        field.y + field.height <= Math.min(plus.y, submit.y) &&
+        field.x < plus.x + plus.width &&
+        field.x + field.width > submit.x
+      )
+        return 'expanded'
+      if (field.x >= plus.x + plus.width && field.x + field.width <= submit.x)
+        return 'compact'
+      return 'overlap'
+    }
+    await prompt.fill('A hinge')
+    await expect.poll(layout).toBe('compact')
+    await prompt.fill(
+      'Draw a hinge for a cabinet door with a removable pin and mounting holes.'
+    )
+    await expect.poll(layout).toBe('expanded')
+    await prompt.fill('A hinge')
+    await expect.poll(layout).toBe('compact')
     await prompt.fill('one\ntwo')
-    expect(await size()).toEqual({ lines: 2, scrolls: false })
-    await prompt.fill('one\ntwo\nthree')
-    expect(await size()).toEqual({ lines: 3, scrolls: false })
-    await prompt.fill('one\ntwo\nthree\nfour')
-    expect(await size()).toEqual({ lines: 4, scrolls: false })
-    await prompt.fill('one\ntwo\nthree\nfour\nfive')
-    expect(await size()).toEqual({ lines: 4, scrolls: true })
+    await expect.poll(layout).toBe('expanded')
+    await prompt.fill('A very long prompt with multiple lines. '.repeat(30))
+    await expect.poll(layout).toBe('expanded')
+    await expect
+      .poll(() =>
+        prompt.evaluate((field) => {
+          const scroller = field.closest('.cm-scroller')!
+          return scroller.scrollHeight > scroller.clientHeight
+        })
+      )
+      .toBe(true)
+    await expect(send).toBeInViewport({ ratio: 1 })
     await prompt.clear()
-    expect(await size()).toEqual({ lines: 2, scrolls: false })
-    await page.setViewportSize({ width: 360, height: 760 })
-    await prompt.fill('one\ntwo\nthree\nfour')
-    expect(await size()).toEqual({ lines: 4, scrolls: false })
+    await expect.poll(layout).toBe('compact')
+    await expect(prompt).toBeFocused()
   }
 )
 
