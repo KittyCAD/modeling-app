@@ -90,7 +90,12 @@ import {
 import { emptyStatus } from '@src/lib/workspaces/status'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
+import {
+  partsOf,
+  pendingPartsOf,
+  type DraftPart,
+  emptySpecs,
+} from '@src/lib/manufacturing/draft'
 
 const { checkBodies } = vi.hoisted(() => ({
   checkBodies: vi.fn<typeof checkJobBodies>(async () => new Map()),
@@ -349,7 +354,7 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
 // These fixtures include malformed and stale snapshots the editor cannot produce.
 function pendingDraft(part: DraftPart) {
   return {
-    pendingParts: [{ id: 'pending', position: 0, entry: part.entry, part }],
+    parts: [{ id: 'pending', entry: part.entry, part }],
   }
 }
 
@@ -544,12 +549,12 @@ it('opens each part in an empty card and only commits explicitly added models', 
   expect(screen.queryByLabelText('Recipient')).toBeNull()
   expect(next()).toBeEnabled()
   expect(request).not.toHaveBeenCalled()
-  expect(account.draft.peek().parts).toBeUndefined()
+  expect(partsOf(account.draft.peek())).toHaveLength(0)
 
   choose('pin.kcl')
   await screen.findByLabelText('Material')
   expect(screen.queryByRole('button', { name: 'Edit pin.kcl' })).toBeNull()
-  expect(account.draft.peek().parts).toBeUndefined()
+  expect(partsOf(account.draft.peek())).toHaveLength(0)
   expect(next()).toBeEnabled()
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
@@ -681,7 +686,7 @@ it.each(['Cancel', 'Done'])(
     expect(rows()[0]).toHaveTextContent('pin.kclIncomplete')
     expect(rows()[1]).toHaveTextContent('bracket.kclQty')
     expect(screen.getByText('1 remaining')).toBeVisible()
-    expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual([
+    expect(partsOf(account.draft.peek()).map((part) => part.entry)).toEqual([
       'bracket.kcl',
     ])
     clickButton('Next: Shipping')
@@ -701,7 +706,7 @@ it.each(['Cancel', 'Done'])(
       fillField('Quantity', '4')
       clickButton('Update Part')
       expect(rows()[0]).toHaveTextContent('pin.kclQty 4')
-      expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual(
+      expect(partsOf(account.draft.peek()).map((part) => part.entry)).toEqual(
         files
       )
     }
@@ -810,7 +815,7 @@ it.each(['Keep submitted version', 'Update model'])(
       expect(screen.queryByText('Model has changed')).toBeNull()
       clickButton('Update Part')
       expect(checkBodies).not.toHaveBeenCalled()
-      expect(account.draft.peek().parts?.[1]).toMatchObject({
+      expect(partsOf(account.draft.peek())[1]).toMatchObject({
         project: { version: 'save' },
         specs: { quantity: 7 },
         drawings: pin.drawings,
@@ -1015,7 +1020,7 @@ it('keeps unavailable revision choices visible until both are explicitly replace
   fillField('Finish', 'Anodized')
   clickButton('Update Part')
   await waitFor(() =>
-    expect(account.draft.peek().parts?.[0].specs).toMatchObject({
+    expect(partsOf(account.draft.peek())[0].specs).toMatchObject({
       material: 'Aluminum',
       finish: 'Anodized',
     })
@@ -1382,7 +1387,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
       screen.getByRole('heading', { name: 'Project: Fixture' })
     ).toBeVisible()
     expect(screen.getByLabelText('1 part')).toBeVisible()
-    expect(account.draft.peek().pendingParts).toHaveLength(1)
+    expect(pendingPartsOf(account.draft.peek())).toHaveLength(1)
     expect(request).toHaveBeenCalledTimes(reads)
   }
 )
@@ -1601,7 +1606,7 @@ it('keeps unfinished specs across a rejected switch and another valid selection'
   await chooseModel('pair.kcl')
   expect(await screen.findByRole('alert')).toHaveTextContent('pair.kcl')
   expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
-  expect(account.draft.peek().parts).toBeUndefined()
+  expect(partsOf(account.draft.peek())).toHaveLength(0)
   await chooseModel('second.kcl')
   expect(await screen.findByLabelText('Quantity')).toHaveValue(12)
   expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr')
@@ -1724,7 +1729,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(account.draft.peek()).toBe(draft)
   expect(screen.queryByLabelText('Material')).toBeNull()
   expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
-  expect(account.draft.peek().pendingParts?.[0]?.part).toBeUndefined()
+  expect(pendingPartsOf(account.draft.peek())[0]?.part).toBeUndefined()
   clickButton('Cancel')
   expect(await advanceToShipping()).toBeVisible()
   clickButton('Back')
@@ -1735,7 +1740,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(await screen.findByLabelText('Material')).toBeEnabled()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(
-    account.draft.peek().pendingParts?.[0]?.part?.project.version
+    pendingPartsOf(account.draft.peek())[0]?.part?.project.version
   ).toBeUndefined()
   expect(
     screen.queryByRole('button', { name: 'Ask Zookeeper for help' })
@@ -1904,7 +1909,7 @@ it('keeps the committed parts when browsing a different project', async () => {
   expect(screen.queryByRole('option', { name: 'mount.kcl' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Edit pin.kcl' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Add a Part' })).toBeNull()
-  expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual([
+  expect(partsOf(account.draft.peek()).map((part) => part.entry)).toEqual([
     'pin.kcl',
   ])
 })
@@ -1922,7 +1927,7 @@ it('sends file uploads to the portal and never starts an upload from a drop', as
     fireEvent.drop(portal, {
       dataTransfer: { files: [new File(['model'], name)] },
     })
-    expect(account.draft.peek().parts).toBeUndefined()
+    expect(partsOf(account.draft.peek())).toHaveLength(0)
   }
   expect(
     screen.queryByRole('button', { name: 'Next: Shipping' })
@@ -1943,7 +1948,7 @@ it.each(['raw KCL', 'project STEP'])(
     const signal = new AbortController().signal
     account.startPartRead(account.draft.peek(), id, part.entry, signal)
     account.finishPartRead(id, signal, part)
-    const card = account.draft.peek().pendingParts?.[0]
+    const card = pendingPartsOf(account.draft.peek())[0]
     expect(card?.issue).toBeInstanceOf(Error)
     expect(card?.part).toBeUndefined()
     expect(account.catalog).not.toHaveBeenCalled()
@@ -2059,7 +2064,7 @@ it('preserves the draft and retries body validation after a rejected confirmatio
     await screen.findByRole('combobox', { name: 'Project Files' })
   ).toHaveValue('')
   expect(screen.getByRole('option', { name: 'arm.kcl' })).toBeEnabled()
-  expect(account.draft.peek().pendingParts).toHaveLength(1)
+  expect(pendingPartsOf(account.draft.peek())).toHaveLength(1)
   expect(
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
   ).toHaveLength(2)
@@ -2074,14 +2079,14 @@ it('lets a new job replace an outdated drawing with the current saved PDF', asyn
   const next = await screen.findByRole('button', { name: 'Next: Shipping' })
   fireEvent.click(next)
   expect(screen.queryByLabelText('Recipient')).toBeNull()
-  expect(account.draft.peek().parts?.[0].drawings).toEqual(part.drawings)
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual(part.drawings)
   clickButton('Edit arm.kcl')
   expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull()
   const pdf = chooseSupportingPdf('detail:rev2.pdf')
   expect(pdf).not.toBeChecked()
   fireEvent.click(pdf)
   clickButton('Update Part')
-  expect(account.draft.peek().parts?.[0].drawings).toEqual([
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual([
     { path: 'detail:rev2.pdf' },
   ])
   expect(await advanceToShipping()).toBeVisible()
@@ -2344,7 +2349,7 @@ async function prepareProjectSubmission({
     const pdf = chooseSupportingPdf(drawing)
     if (!pdf.checked) fireEvent.click(pdf)
     clickButton('Update Part')
-    expect(account.draft.peek().parts?.[0].drawings).toEqual([
+    expect(partsOf(account.draft.peek())[0].drawings).toEqual([
       { path: drawing },
     ])
   }
@@ -3144,7 +3149,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   expect(account.draft.peek()).toBe(revision)
   clickButton('Discard job revision')
   clickButton('Discard revision')
-  expect(account.draft.peek().parts).toBeUndefined()
+  expect(partsOf(account.draft.peek())).toHaveLength(0)
 })
 
 it.each(['unbound', 'other project'])(
@@ -3313,7 +3318,7 @@ it.each([
     const revise = screen.queryByRole('button', { name: 'Revise job' })
     if (entry === 'plate.step') {
       expect(revise).toBeNull()
-      expect(account.draft.peek().parts).toBeUndefined()
+      expect(partsOf(account.draft.peek())).toHaveLength(0)
       expect(request).toHaveBeenCalledTimes(2)
       return
     }
@@ -3367,7 +3372,6 @@ it.each([
       ).toBe(false)
       return
     }
-    const originalParts = account.draft.peek().parts
     view.rerender(area('main.kcl'))
     clickButton('Add a Part')
     const picker = () => screen.getByRole('combobox', { name: 'Project Files' })
@@ -3375,6 +3379,7 @@ it.each([
     expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
     expect(screen.queryByRole('option', { name: 'plate.kcl' })).toBeNull()
     clickButton('Cancel')
+    const originalParts = account.draft.peek().parts
     clickButton('Edit pin.kcl')
     clickButton('Replace model')
     expect(picker()).toHaveFocus()
@@ -3392,7 +3397,7 @@ it.each([
     expect(account.draft.peek().parts).toBe(originalParts)
     fillField('Quantity', '3')
     clickButton('Update Part')
-    expect(account.draft.peek().parts?.[1].project.version).toBe('model-3')
+    expect(partsOf(account.draft.peek())[1].project.version).toBe('model-3')
     expect(
       screen.getByRole('button', { name: 'Update job for review' })
     ).toBeEnabled()
@@ -3906,7 +3911,7 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
   expect(screen.queryByRole('checkbox', { name: 'before.pdf' })).toBeNull()
   fireEvent.click(replacement)
   clickButton('Update Part')
-  expect(account.draft.peek().parts?.[0].drawings).toEqual([
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual([
     { path: 'after.pdf' },
   ])
   clickButton('Return to Review')
@@ -3940,14 +3945,14 @@ it('picks revision PDFs without changing the submitted model or silently replaci
     vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
   )
   fireEvent.change(picker, { target: { value: drawing.path } })
-  expect(account.draft.peek().parts?.[0].drawings).toEqual([drawing])
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual([drawing])
   fireEvent.change(picker, { target: { value: drawing.path } })
-  expect(account.draft.peek().parts?.[0].drawings).toEqual([drawing])
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual([drawing])
   expect(
     screen.getByRole('button', { name: 'Update job for review' })
   ).toBeDisabled()
   clickButton('Update Part')
-  expect(account.draft.peek().parts?.[0].drawings).toEqual([
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual([
     { path: drawing.path, version: 'project-save' },
   ])
   clickButton('Edit pin.kcl')

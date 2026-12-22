@@ -1,3 +1,4 @@
+import { pendingPartsOf } from '@src/lib/manufacturing/draft'
 import { isErr } from '@src/lib/trap'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -109,7 +110,7 @@ export function usePartPicker({
   )
   const [localRead] = useState(() => signal<AbortSignal>())
   const readingPart = account?.readingPart ?? localRead
-  const cards = account?.draft.value.pendingParts
+  const cards = account && pendingPartsOf(account.draft.value)
   const card = cards?.find((item) => item.id === cardId)
   const busy = cardId ? !!card?.reading : !!readingPart.value
   const [status, setStatus] = useState<{
@@ -160,7 +161,7 @@ export function usePartPicker({
     if (signal.aborted) return
     if (cardId && account) {
       const draft = account.draft.peek()
-      if (draft.pendingParts?.find((item) => item.id === cardId) !== card)
+      if (pendingPartsOf(draft).find((item) => item.id === cardId) !== card)
         return
       const issue = account.startPartRead(draft, cardId, entry, signal, opening)
       if (issue) {
@@ -181,7 +182,8 @@ export function usePartPicker({
     const stillOwnsSelection = () => {
       if (
         cardId &&
-        account?.draft.peek().pendingParts?.find((item) => item.id === cardId)
+        account &&
+        pendingPartsOf(account.draft.peek()).find((item) => item.id === cardId)
           ?.reading !== signal
       )
         return false
@@ -342,14 +344,14 @@ export function ProjectFilesSelect({
 
 export function RevisionModelPicker({
   binding,
-  parts,
-  index,
+  model,
+  otherParts,
   select,
   onBack,
 }: {
   binding?: Binding
-  parts: readonly Part[]
-  index: number
+  model: Part
+  otherParts: readonly Part[]
   select: (part: Part) => void
   onBack: () => void
 }) {
@@ -364,15 +366,15 @@ export function RevisionModelPicker({
   } = usePartPicker({ binding, select, revision: true })
   const linked =
     project?.storage?.projectId &&
-    project.storage.projectId === parts[index]?.project.id
+    project.storage.projectId === model.project.id
   const available = linked
     ? entries.filter(
         (entry) =>
           !cards?.some((card) => card.entry === entry) &&
-          !parts.some((part, i) => i !== index && part.entry === entry)
+          !otherParts.some((part) => part.entry === entry)
       )
     : []
-  const [choice, choose] = useState(parts[index]?.entry ?? '')
+  const [choice, choose] = useState(model.entry)
   const selected = available.includes(choice) ? choice : ''
   return (
     <div className={styles.stack}>

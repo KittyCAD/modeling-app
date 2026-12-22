@@ -21,6 +21,8 @@ import {
 } from '@src/lib/manufacturing/AddressConfirmation'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
 import {
+  isPending,
+  pendingPartsOf,
   type DeliveryField,
   type DraftPart,
   defaultRevision,
@@ -371,7 +373,7 @@ export function JobForm({
     </ActionButton>
   )
   const drawingPending = pendingDrawings(parts)
-  const hasCards = !!draft.pendingParts?.length
+  const hasCards = !!draft.parts?.some(isPending)
   const incomplete =
     hasCards ||
     draft.picking !== undefined ||
@@ -595,7 +597,7 @@ export function JobForm({
               pending ||
               drawingPending ||
               (!hasCards && (unchanged || incomplete)) ||
-              !!draft.pendingParts?.some((card) => card.reading)
+              !!pendingPartsOf(draft).some((card) => card.reading)
             }
             onClick={() => {
               if (checkPending()) void run(submission.review(catalog))
@@ -612,7 +614,7 @@ export function JobForm({
       <QuoteProject
         account={account}
         binding={binding}
-        part={parts[0] ?? draft.pendingParts?.find((card) => card.part)?.part}
+        part={parts[0] ?? pendingPartsOf(draft).find((card) => card.part)?.part}
       />
       {!catalog &&
         (error ? (

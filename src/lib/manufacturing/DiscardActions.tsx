@@ -1,13 +1,17 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { type FactoryDraft, partsOf } from '@src/lib/manufacturing/draft'
+import {
+  pendingPartsOf,
+  type FactoryDraft,
+  partsOf,
+} from '@src/lib/manufacturing/draft'
 import { Dialog } from '@headlessui/react'
 import { create, type InstanceProps } from 'react-modal-promise'
 
 export function discardCopy(draft: FactoryDraft) {
   const source =
     draft.opening?.project.peek().metadata.title ??
-    (partsOf(draft)[0] ?? draft.pendingParts?.find((card) => card.part)?.part)
+    (partsOf(draft)[0] ?? pendingPartsOf(draft).find((card) => card.part)?.part)
       ?.source
   return draft.jobId
     ? {
