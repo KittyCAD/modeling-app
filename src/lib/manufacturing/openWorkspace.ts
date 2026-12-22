@@ -123,7 +123,7 @@ export function useOpenManufacture() {
         if (!resume) {
           if (!account.canReplace(draft)) return
           if (hasSubmissionChanges(draft)) {
-            const accepted = await confirmDiscard({
+            const choice = await confirmDiscard({
               copy: discardCopy(draft),
               project:
                 active && active.scope !== 'global'
@@ -131,13 +131,14 @@ export function useOpenManufacture() {
                   : undefined,
             })
             if (
+              choice === 'close' ||
               state.peek() !== value ||
               registry.optional(workspaceTabsService) !== tabs ||
               tabs.selection.peek() !== tab ||
               !account.canReplace(draft)
             )
               return
-            resume = !accepted
+            resume = choice === 'resume'
           }
         }
         if (resume) {

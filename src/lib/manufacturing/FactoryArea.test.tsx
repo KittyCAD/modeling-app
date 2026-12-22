@@ -1326,9 +1326,9 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     expect(select).not.toHaveBeenCalled()
     expect(account.draft.peek()).toBe(draft)
     expect(
-      within(dialog).getByRole('button', { name: 'Go back' })
+      within(dialog).getByRole('button', { name: 'Resume Draft' })
     ).toHaveFocus()
-    clickButton('Go back')
+    clickButton('Resume Draft')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(account.draft.peek()).toBe(draft)
     expect(account.catalog).toHaveBeenCalledTimes(1)

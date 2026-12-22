@@ -2408,12 +2408,12 @@ describe('project screen', () => {
     router.dispose()
   })
   it.for([
-    { mode: 'rebind', action: 'Go back', revision: true },
-    { mode: 'separate tab', action: 'Go back', revision: true },
-    { mode: 'rebind', action: 'Go back', revision: false },
+    { mode: 'rebind', action: 'Submit a New Job', revision: true },
+    { mode: 'separate tab', action: 'Submit a New Job', revision: true },
+    { mode: 'rebind', action: 'Submit a New Job', revision: false },
     { mode: 'rebind', action: 'Resume draft', revision: false },
     { mode: 'cloud order only', action: 'Resume draft', revision: false },
-    { mode: 'same project', action: 'Go back', revision: false },
+    { mode: 'same project', action: 'Submit a New Job', revision: false },
     { mode: 'separate tab', action: 'Resume draft', revision: false },
   ])(
     'returns to Review on $action ($mode, revision: $revision)',
@@ -2534,11 +2534,29 @@ describe('project screen', () => {
         await waitFor(() =>
           expect(router.state.location.pathname).toBe('/project/other')
         )
-      if (action === 'Go back')
+      if (action === 'Submit a New Job') {
+        const start = await screen.findByRole('button', { name: action })
+        fireEvent.click(start)
+        if (mode === 'rebind') {
+          const dialog = await screen.findByRole('dialog')
+          if (revision) {
+            fireEvent.keyDown(dialog, { key: 'Escape' })
+          } else {
+            fireEvent.click(
+              within(dialog).getByRole('button', { name: 'Close' })
+            )
+          }
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+          expect(router.state.location.pathname).toBe('/project/other')
+          expect(account.draft.peek()).toBe(draft)
+          fireEvent.click(start)
+        }
         fireEvent.click(
-          await screen.findByRole('button', { name: 'Submit a New Job' })
+          await screen.findByRole('button', { name: 'Resume Draft' })
         )
-      fireEvent.click(await screen.findByRole('button', { name: action }))
+      } else {
+        fireEvent.click(await screen.findByRole('button', { name: action }))
+      }
       await waitFor(() => {
         const { pathname, search } = router.state.location
         expect(pathname).toBe('/project/source')

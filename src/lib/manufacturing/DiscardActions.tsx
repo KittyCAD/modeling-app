@@ -1,4 +1,5 @@
 import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { type FactoryDraft, partsOf } from '@src/lib/manufacturing/draft'
 import { Dialog } from '@headlessui/react'
 import { create, type InstanceProps } from 'react-modal-promise'
@@ -40,22 +41,36 @@ export function discardCopy(draft: FactoryDraft) {
       }
 }
 
-type Confirmation = InstanceProps<boolean> & {
+type DraftChoice = 'close' | 'resume' | 'discard'
+
+type Confirmation = InstanceProps<DraftChoice> & {
   copy: ReturnType<typeof discardCopy>
   project?: string
 }
 
-export const confirmDiscard = create<Confirmation, boolean>(
+export const confirmDiscard = create<Confirmation, DraftChoice>(
   function ConfirmDiscard({ isOpen, onResolve, copy, project }) {
-    const keep = () => onResolve(false)
+    const close = () => onResolve('close')
     return (
-      <Dialog open={isOpen} onClose={keep} className="fixed inset-0 z-50">
+      <Dialog open={isOpen} onClose={close} className="fixed inset-0 z-50">
         <div aria-hidden="true" className="fixed inset-0 bg-black/40" />
         <div className="fixed inset-0 flex items-center justify-center p-4">
           <Dialog.Panel className="studio-dialog flex max-h-full w-full min-w-0 max-w-md flex-col gap-3 overflow-auto p-4 text-sm text-default [overflow-wrap:anywhere]">
-            <Dialog.Title className="text-base font-semibold">
-              {copy.title}
-            </Dialog.Title>
+            <header className="flex items-start justify-between gap-3">
+              <Dialog.Title className="text-base font-semibold">
+                {copy.title}
+              </Dialog.Title>
+              <ActionButton
+                Element="button"
+                type="button"
+                variant="ghost"
+                iconOnly
+                aria-label="Close"
+                onClick={close}
+              >
+                <CustomIcon name="close" aria-hidden className="size-4" />
+              </ActionButton>
+            </header>
             <Dialog.Description>
               {copy.description} Discard it to start a new job
               {project && (
@@ -69,8 +84,9 @@ export const confirmDiscard = create<Confirmation, boolean>(
             <div className="flex flex-wrap justify-end gap-2">
               <DiscardActions
                 action={copy.action}
-                keep={keep}
-                discard={() => onResolve(true)}
+                keepLabel="Resume Draft"
+                keep={() => onResolve('resume')}
+                discard={() => onResolve('discard')}
               />
             </div>
           </Dialog.Panel>
@@ -83,11 +99,13 @@ export const confirmDiscard = create<Confirmation, boolean>(
 export function DiscardActions({
   action,
   disabled,
+  keepLabel = 'Go back',
   keep,
   discard,
 }: {
   action: string
   disabled?: boolean
+  keepLabel?: string
   keep: () => void
   discard: () => void
 }) {
@@ -102,7 +120,7 @@ export function DiscardActions({
         disabled={disabled}
         onClick={keep}
       >
-        Go back
+        {keepLabel}
       </ActionButton>
       <ActionButton
         Element="button"
