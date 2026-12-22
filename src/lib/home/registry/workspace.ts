@@ -8,6 +8,7 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
+import { userFeaturesService } from '@src/registry/contracts/userFeatures'
 
 export function homeWorkspaceFor(registry: Registry) {
   return createHomeWorkspace({
@@ -16,5 +17,9 @@ export function homeWorkspaceFor(registry: Registry) {
     definitions: registry.observe(workspaceDefinitionsFacet),
     areas: registry.observe(workspaceAreasFacet),
     companions: registry.observe(companionsFacet),
+    homebase: computed(() => {
+      const features = registry.optional(userFeaturesService)
+      return features ? features.has('zds_homebase', false) : true
+    }),
   })
 }

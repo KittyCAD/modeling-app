@@ -1,3 +1,9 @@
+import {
+  HomePreviewContext,
+  HomePreviewDesignActionContext,
+} from '@src/lib/projectSession/next/HomePreviewContext'
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -17,25 +23,29 @@ function useModelingHeader(resource: KclSceneResource | undefined) {
   const menu = useContext(AreaMenuTarget)
   const appearance = resource?.preferences.appearance.value
   const streamed = resource?.presentation === 'streamed'
+  let backgroundColor: string | undefined
+  let forceDark = false
+  if (appearance) {
+    const { theme, viewportRendering } = appearance
+    if (streamed) {
+      forceDark = getViewportTheme(theme, viewportRendering) !== theme
+      const { r, g, b } = getViewportBackgroundColor(theme, viewportRendering)
+      backgroundColor = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
+    } else {
+      backgroundColor = getThemeBackgroundColor(theme)
+    }
+  }
   useLayoutEffect(() => {
     const header = menu?.closest('header')
-    if (!header || !appearance) return
-
-    const { theme, viewportRendering } = appearance
-    const forceDark =
-      streamed && getViewportTheme(theme, viewportRendering) !== theme
-    if (streamed) {
-      const { r, g, b } = getViewportBackgroundColor(theme, viewportRendering)
-      header.style.backgroundColor = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
-    } else {
-      header.style.backgroundColor = getThemeBackgroundColor(theme)
-    }
+    if (!header || !backgroundColor) return
+    header.style.backgroundColor = backgroundColor
     if (forceDark) header.classList.add('dark')
     return () => {
       header.style.removeProperty('background-color')
       if (forceDark) header.classList.remove('dark')
     }
-  }, [menu, appearance, streamed])
+  }, [menu, backgroundColor, forceDark])
+  return { backgroundColor, forceDark }
 }
 
 /**
@@ -55,7 +65,7 @@ export function KclScene({
   const viewport = useRef<HTMLDivElement>(null)
   const { session } = context
   const resource = session.resource.value
-  useModelingHeader(resource)
+  const appearance = useModelingHeader(resource)
   useEffect(() => {
     const element = viewport.current
     if (!element || !resource || !isPlaywright()) return
@@ -78,9 +88,10 @@ export function KclScene({
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
   const preview =
-    context.preview?.value &&
-    context.interactions.active.value?.id !== 'kcl.sketch'
+    useContext(HomePreviewContext) ||
+    (context.preview?.value && interaction?.id !== 'kcl.sketch')
   const BehaviorView = behavior?.Component
+  const openDesign = useContext(HomePreviewDesignActionContext)
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
@@ -96,7 +107,7 @@ export function KclScene({
   }, [editingSketch])
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
+    <div className="relative flex h-full min-h-0 w-full flex-col">
       <Viewer
         inspectionOnly={false}
         context={context}
@@ -110,13 +121,30 @@ export function KclScene({
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
-        {BehaviorView && (
+        {BehaviorView && !preview && (
           <Suspense fallback={null}>
             <BehaviorView />
           </Suspense>
         )}
       </Viewer>
-      {!workspaceRole && <ModelingStatusBar context={context} />}
+      {openDesign && (
+        <div className="flex items-center justify-end border-t b-4 p-2">
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={openDesign}
+          >
+            <CustomIcon name="arrowRight" aria-hidden="true" />
+            <span>Open in Design</span>
+          </ActionButton>
+        </div>
+      )}
+      <ModelingStatusBar
+        context={context}
+        workspace={workspaceRole ? appearance : undefined}
+      />
     </div>
   )
 }

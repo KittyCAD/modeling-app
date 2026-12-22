@@ -212,6 +212,7 @@ export const collectProjectFiles = async (args: {
   warnIfProjectExceeds64Mb?: boolean
   skipUnreadableFiles?: boolean
   kclOnly?: boolean
+  exclude?: (relativePath: string) => boolean
 }) => {
   let projectFiles: FileMeta[] = [
     {
@@ -289,6 +290,8 @@ export const collectProjectFiles = async (args: {
       const fileNameWithExtension = normalizeRelativePath(
         fsZds.relative(basePath, absolutePathToFileNameWithExtension) ?? ''
       )
+
+      if (args.exclude?.(fileNameWithExtension)) return
 
       filePromises.push(
         Promise.resolve()

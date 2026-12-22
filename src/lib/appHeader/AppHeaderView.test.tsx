@@ -1,4 +1,4 @@
-import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { HomeAppHeader } from '@src/lib/home/HomeAppHeader'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'

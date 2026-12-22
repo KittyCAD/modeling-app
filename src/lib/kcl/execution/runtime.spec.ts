@@ -14,6 +14,7 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   createKclRuntime,
   evaluateVariables,
+  snapshotHasModelGeometry,
   type KclRuntime,
 } from '@src/lib/kcl/execution/runtime'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
@@ -556,6 +557,34 @@ it('captures native settings before waiting behind an earlier execution', async 
     { settings: { modeling: { base_unit: 'mm' } } },
     { settings: { modeling: { base_unit: 'in' } } },
   ])
+})
+
+it('distinguishes a starter file and setup values from the first model geometry', async () => {
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const hasGeometry = (text: string) =>
+    snapshotHasModelGeometry(
+      snapshot(text),
+      Promise.resolve(wasm),
+      settings.configuration.peek(),
+      new AbortController().signal
+    )
+  const settingsLine = '@settings(defaultLengthUnit = mm, kclVersion = 3.0)'
+  await expect(hasGeometry(settingsLine)).resolves.toBe(false)
+  await expect(
+    hasGeometry(settingsLine + '\nradiusValue = 10mm')
+  ).resolves.toBe(false)
+  await expect(
+    hasGeometry(`${settingsLine}
+radiusValue = 10mm
+profile = sketch(on = XY) {
+  perimeter = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([perimeter.center, ORIGIN])
+  radius(perimeter) == radiusValue
+  horizontal([perimeter.center, perimeter.start])
+}
+body = extrude(region(segments = [profile.perimeter]), length = 5mm)
+`)
+  ).resolves.toBe(true)
 })
 
 it('evaluates Variables from captured imports without exposing a native context', async () => {
