@@ -13,6 +13,7 @@ import {
   reportComparisonRun,
 } from '@e2e/performance/comparison-report'
 import type { ComparisonAttempt } from '@e2e/performance/comparison-report'
+import type { NavigationTiming } from '@e2e/performance/navigation-report'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
 import { reportInteractions } from '@src/lib/interactionPerformance/report'
 import type {
@@ -81,6 +82,31 @@ function measurement(
   })
 }
 
+function navigation() {
+  const timing: NavigationTiming = {
+    journey: 'open',
+    wasmStartMs: -500,
+    wasmReadyMs: -300,
+    tabMs: 70,
+    contentMs: 150,
+    connectedMs: 380,
+    executionStartMs: 370,
+    executionDoneMs: 550,
+    toolbarMs: 560,
+    modelMs: 580,
+  }
+  return [
+    JSON.stringify(timing),
+    JSON.stringify({
+      ...timing,
+      journey: 'reload',
+      wasmStartMs: 50,
+      wasmReadyMs: 210,
+    }),
+    JSON.stringify({ ...timing, journey: 'switch' }),
+  ]
+}
+
 function attempts(candidateDelay = 0): ComparisonAttempt[] {
   const results = COMPARISON_PLAN.map(
     (session): ComparisonAttempt => ({
@@ -90,6 +116,7 @@ function attempts(candidateDelay = 0): ComparisonAttempt[] {
       expectedStatus: 'passed',
       retry: 0,
       repeatIndex: 0,
+      navigation: session.context === 'modeling' ? navigation() : [],
       measurements: [
         measurement(
           capture(
@@ -113,6 +140,7 @@ function attempts(candidateDelay = 0): ComparisonAttempt[] {
         expectedStatus: 'passed',
         retry: 0,
         repeatIndex: 0,
+        navigation: [],
         measurements: [measurement(snapshot, scenario)],
       })
     }
@@ -121,6 +149,88 @@ function attempts(candidateDelay = 0): ComparisonAttempt[] {
 }
 
 describe('serialized comparison report consumer', () => {
+  it('compares content before and after WASM and execution within each renderer', () => {
+    const input = attempts()
+    for (const row of input.filter((row) =>
+      row.testId.endsWith('/candidate/modeling')
+    )) {
+      const [open, reload, tab] = navigation()
+      row.navigation = [
+        open,
+        JSON.stringify({ ...JSON.parse(reload), contentMs: 600 }),
+        tab,
+      ]
+    }
+    const result = reportComparisonRun(input)
+    // Navigation timings are reported separately from the calibrated click rule.
+    expect(result.status).toBe('no-regression')
+    expect(result.navigation).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          journey: 'reload',
+          metric: 'contentMinusWasmReadyMs',
+          baseMedianMs: -60,
+          candidateMedianMs: 390,
+          medianDeltaMs: 450,
+          completePairs: 10,
+        }),
+        expect.objectContaining({
+          journey: 'reload',
+          metric: 'contentMinusExecutionStartMs',
+          baseMedianMs: -220,
+          candidateMedianMs: 230,
+        }),
+        expect.objectContaining({
+          journey: 'reload',
+          metric: 'contentMinusExecutionDoneMs',
+          baseMedianMs: -400,
+          candidateMedianMs: 50,
+        }),
+        expect.objectContaining({
+          journey: 'switch',
+          metric: 'contentMs',
+          medianDeltaMs: 0,
+        }),
+      ])
+    )
+    expect(result.captures[1].navigation[0].wasmReadyMs).toBe(-300)
+  })
+
+  it('keeps the other pairs and control results when a retained-tab observation is missing', () => {
+    const input = attempts()
+    input[1].navigation = navigation().slice(0, 2)
+    const report = reportComparisonRun(input)
+    expect(report.status).toBe('invalid')
+    expect(
+      report.navigation.find((row) => row.journey === 'switch')
+    ).toMatchObject({ completePairs: 9 })
+    expect(
+      report.navigation.find((row) => row.journey === 'open')
+    ).toMatchObject({ completePairs: 10 })
+    expect(report.strata.every((row) => row.completePairs === 10)).toBe(true)
+  })
+
+  it('rejects duplicate or reordered journeys, interrupted observations and impossible execution times', () => {
+    const [open, reload, tab] = navigation()
+    for (const invalid of [
+      [open, reload, tab, tab],
+      [open, tab, reload],
+      [open, reload, null],
+      [open, reload, JSON.stringify({ ...JSON.parse(tab), interrupted: true })],
+      [
+        open,
+        reload,
+        JSON.stringify({ ...JSON.parse(tab), executionStartMs: 700 }),
+      ],
+      [open, reload, JSON.stringify({ ...JSON.parse(tab), contentMs: -1 })],
+      [open, reload, JSON.stringify({ ...JSON.parse(tab), modelMs: null })],
+    ]) {
+      const input = attempts()
+      input[1].navigation = invalid
+      expect(reportComparisonRun(input).status).toBe('invalid')
+    }
+  })
+
   it('accepts complete passing evidence and preserves intentional missing-click probe captures', () => {
     const result = reportComparisonRun(attempts())
     expect(result.status).toBe('no-regression')
@@ -307,6 +417,9 @@ for (const row of rows) {
       body: row.measurements[0],
       contentType: 'application/json',
     })
+    for (const body of row.navigation) {
+      await info.attach('project-navigation', { body, contentType: 'application/json' })
+    }
   })
 }
 `
@@ -351,7 +464,10 @@ for (const row of rows) {
       throw error
     })
     const report: unknown = raw === null ? null : JSON.parse(raw)
-    return { exitCode, output, report }
+    const summary = await readFile(join(directory, 'summary.md'), 'utf8').catch(
+      () => ''
+    )
+    return { exitCode, output, report, summary }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -366,6 +482,12 @@ describe('Playwright comparison reporter', () => {
     async ({ delay, expected, exitCode }) => {
       const result = await runReporter(attempts(delay), [])
       expect(result.exitCode, result.output).toBe(exitCode)
+      expect(result.summary).toContain(
+        '| reload | Content relative to WASM ready | -60.0 ms | -60.0 ms | 0.0 ms | 10/10 |'
+      )
+      expect(result.summary).toContain(
+        '| switch | Usable content | 150.0 ms | 150.0 ms | 0.0 ms | 10/10 |'
+      )
       expect(result.report).toMatchObject({
         status: expected,
         collectionErrors: [],

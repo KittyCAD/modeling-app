@@ -10,6 +10,21 @@ import type {
   TestResult,
 } from '@playwright/test/reporter'
 
+const navigationLabels = {
+  wasmStartMs: 'WASM fetch started',
+  wasmReadyMs: 'WASM ready',
+  tabMs: 'Active project tab',
+  contentMs: 'Usable content',
+  connectedMs: 'Connected viewport observed',
+  executionStartMs: 'First KCL execution started',
+  executionDoneMs: 'First KCL execution finished',
+  toolbarMs: 'Extrude enabled',
+  modelMs: 'Local model settled',
+  contentMinusWasmReadyMs: 'Content relative to WASM ready',
+  contentMinusExecutionStartMs: 'Content relative to KCL start',
+  contentMinusExecutionDoneMs: 'Content relative to KCL finish',
+}
+
 /** Decide performance only after the complete, unchanged collection schedule. */
 export default class InteractionSummaryReporter implements Reporter {
   private sections: string[] = []
@@ -41,6 +56,14 @@ export default class InteractionSummaryReporter implements Reporter {
   }
 
   onTestEnd(test: TestCase, result: TestResult) {
+    const attachments = (name: string) =>
+      result.attachments
+        .filter((attachment) => attachment.name === name)
+        .map((attachment) =>
+          attachment.contentType === 'application/json'
+            ? (attachment.body?.toString('utf8') ?? null)
+            : null
+        )
     this.attempts.push({
       testId: test.id,
       project: test.parent.project()?.name ?? '',
@@ -48,13 +71,8 @@ export default class InteractionSummaryReporter implements Reporter {
       expectedStatus: test.expectedStatus,
       retry: result.retry,
       repeatIndex: test.repeatEachIndex,
-      measurements: result.attachments
-        .filter((attachment) => attachment.name === 'interaction-measurements')
-        .map((attachment) =>
-          attachment.contentType === 'application/json'
-            ? (attachment.body?.toString('utf8') ?? null)
-            : null
-        ),
+      measurements: attachments('interaction-measurements'),
+      navigation: attachments('project-navigation'),
     })
     const summary = result.attachments.find(
       (attachment) => attachment.name === 'interaction-summary'
@@ -105,8 +123,22 @@ export default class InteractionSummaryReporter implements Reporter {
             `Unavailable presentation strata: **${report.unavailablePresentationStrata}**. Missing entries remain unknown, not zero or evidence of slowness. Incomplete coverage is inconclusive and fails the check unless another stratum already demonstrates a regression.`,
             `Absolute 150 ms target breaches: **${report.targetBreaches.length}**. Every breach and raw capture remains in comparison.json; the target is reported separately from added slowness.`,
             'Harness probes run after collection; their intentional delays or missing data must be rejected by their own passing assertions.',
-            '| Context | Interaction | Phase | Metric | Paired median increase | Slower pairs | Complete pairs | Result |\n| --- | --- | --- | --- | --- | --- | --- | --- |',
-            table.join('\n'),
+            '### Project navigation',
+            'Medians from pointerdown or document start for reload. Content means editable Code on open and enabled destination Files on reload and switch. Negative offsets mean content appeared before WASM or execution. Warm clicks reuse WASM. Navigation latency is diagnostic while thresholds are calibrated.',
+            [
+              '| Journey | Milestone | Base | Candidate | Paired change | Pairs |',
+              '| --- | --- | ---: | ---: | ---: | ---: |',
+              ...report.navigation.map(
+                (row) =>
+                  `| ${row.journey} | ${navigationLabels[row.metric]} | ${ms(row.baseMedianMs)} | ${ms(row.candidateMedianMs)} | ${ms(row.medianDeltaMs)} | ${row.completePairs}/10 |`
+              ),
+            ].join('\n'),
+            '### Control interactions',
+            [
+              '| Context | Interaction | Phase | Metric | Paired median increase | Slower pairs | Complete pairs | Result |',
+              '| --- | --- | --- | --- | --- | --- | --- | --- |',
+              ...table,
+            ].join('\n'),
             ...report.collectionErrors.map(
               (error) => `Collection error: ${error}`
             ),

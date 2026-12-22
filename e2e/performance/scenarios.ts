@@ -2,7 +2,12 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from '@playwright/test'
 import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
-import type { Locator, Page } from '@playwright/test'
+import {
+  measureProject,
+  otherProject,
+  projectName,
+} from '@e2e/performance/navigation'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
 import type { ComparisonContext } from '@e2e/performance/comparison'
 import { panes } from '@src/lib/interactionPerformance/outcomes'
@@ -41,31 +46,28 @@ export async function prepareHome({
   await expect(page.getByTestId('command-bar-wrapper')).toBeHidden()
 }
 
-export async function prepareModeling({
-  page,
-  homePage,
-  scene,
-  fs,
-  folderSetupFn,
-}: ScenarioFixtures) {
-  const projectName = 'interaction-performance'
+export async function prepareModeling(
+  { page, homePage, scene, fs, folderSetupFn }: ScenarioFixtures,
+  testInfo?: TestInfo
+) {
   await folderSetupFn(async (dir) => {
-    const projectDir = path.join(dir, projectName)
-    await fs.mkdir(projectDir, { recursive: true })
-    await fs.writeFile(
-      path.join(projectDir, 'main.kcl'),
-      new Uint8Array(
-        await readFile(
-          path.join(
-            'rust',
-            'kcl-lib',
-            'tests',
-            'named_views_hide_extrude',
-            'input.kcl'
-          )
+    const model = new Uint8Array(
+      await readFile(
+        path.join(
+          'rust',
+          'kcl-lib',
+          'tests',
+          'named_views_hide_extrude',
+          'input.kcl'
         )
       )
     )
+    for (const name of [projectName, otherProject]) {
+      const projectDir = path.join(dir, name)
+      await fs.mkdir(projectDir, { recursive: true })
+      await fs.writeFile(path.join(projectDir, 'main.kcl'), model)
+      await fs.writeFile(path.join(projectDir, name + '.txt'), new Uint8Array())
+    }
   })
   await homePage.waitForAuthentication()
   await page.waitForFunction(() =>
@@ -74,7 +76,13 @@ export async function prepareModeling({
   // Select the scored viewport before loading the model.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setBodyDimensions({ width: 1200, height: 800 })
-  await homePage.openProject(projectName)
+  if (testInfo) {
+    await homePage.projectsLoaded()
+    const project = homePage.projectCard.filter({
+      has: page.getByText(projectName, { exact: true }),
+    })
+    await measureProject(page, testInfo, { journey: 'open', target: project })
+  } else await homePage.openProject(projectName)
   await scene.connectionEstablished()
   await scene.settled()
   await expect
