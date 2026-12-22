@@ -18,7 +18,10 @@ import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
 import { ArrangeBarPortal } from '@src/lib/workspaces/ArrangeBarTarget'
 import { Divider } from '@src/lib/workspaces/Divider'
 import { emptyId, gutter, grid, areaRadius } from '@src/lib/workspaces/geometry'
-import { resizeHandles } from '@src/lib/workspaces/areaResize'
+import {
+  resizeHandles,
+  type ResizeHandle,
+} from '@src/lib/workspaces/areaResize'
 import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
 import { projectPlacement } from '@src/lib/workspaces/areaDrag'
 import {
@@ -49,6 +52,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type HTMLAttributes,
 } from 'react'
 import {
   Panel,
@@ -474,6 +478,37 @@ function AreaHeader({
   )
 }
 
+// Corners resize with the pointer. Straight edges are keyboard separators
+// so pointer gestures along a shared edge still reach the divider.
+function resizeHandleProps(
+  handle: ResizeHandle,
+  edit: Editing,
+  item: LayoutLeaf,
+  label: string
+): HTMLAttributes<HTMLDivElement> {
+  if (handle.includes('-'))
+    return { onPointerDown: (event) => edit.start(event, item, handle) }
+  const horizontal = handle === 'left' || handle === 'right'
+  return {
+    role: 'separator',
+    tabIndex: 0,
+    'aria-label': `Resize ${label} ${handle} edge`,
+    'aria-orientation': horizontal ? 'vertical' : 'horizontal',
+    onKeyDown(event) {
+      if (event.ctrlKey || event.metaKey) return
+      const delta =
+        event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
+          ? -grid
+          : event.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
+            ? grid
+            : 0
+      if (!delta) return
+      event.preventDefault()
+      edit.resize(item, handle, horizontal ? delta : 0, horizontal ? 0 : delta)
+    },
+  }
+}
+
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const area = host.areas.find(
@@ -539,48 +574,14 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging &&
         !host.edit.source &&
-        resizeHandles.map((handle) => {
-          if (handle.includes('-'))
-            return (
-              <div
-                key={handle}
-                data-resize={handle}
-                className={styles.resizeHandle}
-                onPointerDown={(event) =>
-                  host.edit.start(event, layout, handle)
-                }
-              />
-            )
-          const horizontal = handle === 'left' || handle === 'right'
-          return (
-            <div
-              key={handle}
-              data-resize={handle}
-              className={styles.resizeHandle}
-              role="separator"
-              tabIndex={0}
-              aria-label={`Resize ${label} ${handle} edge`}
-              aria-orientation={horizontal ? 'vertical' : 'horizontal'}
-              onKeyDown={(event) => {
-                const delta =
-                  event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
-                    ? -grid
-                    : event.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
-                      ? grid
-                      : 0
-                if (delta && !event.ctrlKey && !event.metaKey) {
-                  event.preventDefault()
-                  host.edit.resize(
-                    layout,
-                    handle,
-                    horizontal ? delta : 0,
-                    horizontal ? 0 : delta
-                  )
-                }
-              }}
-            />
-          )
-        })}
+        resizeHandles.map((handle) => (
+          <div
+            key={handle}
+            data-resize={handle}
+            className={styles.resizeHandle}
+            {...resizeHandleProps(handle, host.edit, layout, label)}
+          />
+        ))}
       <div
         inert={arranging || !!source}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
