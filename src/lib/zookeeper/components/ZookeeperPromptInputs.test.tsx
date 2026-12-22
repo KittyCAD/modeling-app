@@ -67,3 +67,43 @@ it('shows Snapshot and Zoodle in the Home composer only while capture is availab
   expect(snapshot()).toBeNull()
   expect(zoodle()).toBeNull()
 })
+
+it('asks which Modeling pane to annotate when two are available', async () => {
+  const onAnnotateScreenshot = vi.fn()
+  const viewports = ['left', 'right'].map((id, index) => ({
+    id,
+    label: `Modeling pane ${index + 1}`,
+    target: document.createElement('div'),
+    captureScreenshot: vi.fn(),
+  }))
+  const props = {
+    onAnnotateScreenshot,
+    onAttachFiles: vi.fn(),
+    onCaptureScreenshot: vi.fn(),
+    onSetMode: vi.fn(),
+  }
+  const composer = { autoFocus: false, zoodleViewports: viewports }
+  const { rerender } = render(
+    <ZookeeperExtraInputs {...props} composer={composer} />
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+  expect(onAnnotateScreenshot).not.toHaveBeenCalled()
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'Modeling pane 2' })
+  )
+  expect(onAnnotateScreenshot).toHaveBeenCalledWith(viewports[1])
+
+  rerender(
+    <ZookeeperExtraInputs
+      {...props}
+      composer={{ ...composer, zoodleViewports: viewports.slice(0, 1) }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+  expect(onAnnotateScreenshot.mock.calls).toEqual([
+    [viewports[1]],
+    [viewports[0]],
+  ])
+  expect(screen.queryByRole('menu')).toBeNull()
+})
