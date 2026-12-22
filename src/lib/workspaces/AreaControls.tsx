@@ -156,7 +156,7 @@ export function AreaControls({
                     ?.focus()
                 }
               }}
-              className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+              className="studio-menu fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto p-1 text-sm"
             >
               {item.areaId !== emptyId &&
                 action('Move or swap', () => edit.pick(item.id))}

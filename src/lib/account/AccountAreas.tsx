@@ -4,6 +4,7 @@ import { authService } from '@src/lib/auth/registry/contract'
 import { Profile } from '@src/lib/account/Profile'
 import { Billing } from '@src/lib/account/Billing'
 import { LoadStatus } from '@src/lib/account/resources'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Account.module.css'
 
 function AccountView({ billing }: { billing: boolean }) {
@@ -14,7 +15,9 @@ function AccountView({ billing }: { billing: boolean }) {
   const membership = auth.organization
   const org = membership.current.value
   if (!auth.isLoggedIn.value || !user)
-    return <p className="p-4">Sign in to manage your Zoo account.</p>
+    return (
+      <p className={areaNotice.info}>Sign in to manage your Zoo account.</p>
+    )
   const Content = billing ? Billing : Profile
   return (
     <div className={styles.area} data-reading-surface>

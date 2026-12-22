@@ -1,3 +1,4 @@
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { ToggleTrack } from '@src/components/Toggle/Toggle'
 import styles from './Account.module.css'
 import {
@@ -84,7 +85,10 @@ export function LoadStatus({
   retry: () => void
 }) {
   return failed ? (
-    <div role="alert" className="flex flex-wrap items-center gap-2">
+    <div
+      role="alert"
+      className={`flex flex-wrap items-center gap-2 ${areaNotice.inlineError}`}
+    >
       Unable to load {label}.{' '}
       <ActionButton Element="button" variant="secondary" onClick={retry}>
         Try again

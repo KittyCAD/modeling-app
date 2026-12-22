@@ -255,7 +255,13 @@ export function ComposerDictation({
   const active = phase !== 'idle'
   return (
     <>
-      <div className="flex min-w-0 grow items-center justify-end gap-1">
+      <div
+        className={
+          active
+            ? 'flex w-24 min-w-0 items-center gap-1'
+            : 'flex min-w-0 items-center'
+        }
+      >
         {!active && idleContent ? (
           idleContent
         ) : (
@@ -287,7 +293,7 @@ export function ComposerDictation({
               start(identity, onTranscript, setProblem)
             }
           }}
-          className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded border-0 bg-default p-0 disabled:opacity-60"
+          className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent p-0 text-2 enabled:hover:bg-3 enabled:hover:text-default focus-visible:outline-primary disabled:opacity-60"
         >
           <svg
             viewBox="0 0 20 20"

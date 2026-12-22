@@ -1,9 +1,22 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
+import {
+  supportsScope,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
+import { recentChats } from '@src/lib/workspaces/presets'
 import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import {
+  collapseOthers,
+  leaves,
+  type Layout,
+  type Arrangement,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
 import {
   batch,
+  computed,
   effect,
   type ReadonlySignal,
   type Signal,
@@ -14,7 +27,7 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { PATHS } from '@src/lib/routePaths'
+import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
@@ -24,6 +37,7 @@ export type WorkspaceTab =
       readonly id: string
       readonly href: string
       readonly scope: 'global'
+      readonly designDraft?: boolean
       readonly label: string
       readonly query: Signal<string>
       readonly preferred?: never
@@ -45,7 +59,15 @@ export function isHomePreview(tab: WorkspaceTab) {
   )
 }
 
-function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
+export function isDesignDraft(tab: WorkspaceTab) {
+  return tab.scope === 'global' && tab.designDraft === true
+}
+
+function homeTab(
+  id: string,
+  href: string,
+  label = 'Home'
+): Extract<WorkspaceTab, { scope: 'global' }> {
   return { id, href, label, scope: 'global', query: signal('') }
 }
 export function recentProjectHref(
@@ -110,9 +132,10 @@ export function workspaceHistory(
 
 export function historyForTab(tab: WorkspaceTab) {
   const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
-  return workspaceHistory(tab.id, workspace, tab.preferred)
+  const history = workspaceHistory(tab.id, workspace, tab.preferred)
+  return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
-export const newWorkspaceTabHistory = { newWorkspaceTab: true }
+export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
 
 export function workspaceTabId(state: unknown, locationKey: string) {
   if (
@@ -127,30 +150,97 @@ export function workspaceTabId(state: unknown, locationKey: string) {
     state &&
     typeof state === 'object' &&
     'newWorkspaceTab' in state &&
-    state.newWorkspaceTab === true
+    (state.newWorkspaceTab === true || state.newWorkspaceTab === 'file')
   ) {
+    if (state.newWorkspaceTab === 'file')
+      return `independent-file:${locationKey}`
     return `file-tab:${locationKey}`
   }
+}
+
+// Explicit file tabs keep their identity through navigation and history replay.
+export function isIndependentFileTab(id: string) {
+  return id.startsWith('independent-file:')
+}
+
+function groupKey(tab: WorkspaceTab) {
+  return tab.scope === 'global' ||
+    isHomePreview(tab) ||
+    isIndependentFileTab(tab.id)
+    ? tab.id
+    : tab.opening
 }
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
-  openFile?: (path: string, newTab?: boolean) => void
+  projectHref?: (workspace?: string) => string
+  openFile?: OpenWorkspaceFile
   workspace: Workspace
   arrangement: Arrangement
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 
+export function selectedTab(tabs: ReturnType<typeof createWorkspaceTabs>) {
+  return tabs.items.value.find((item) => item.id === tabs.activeId.value)
+}
+
+/** A Design draft shares its URL with an ordinary Design tab. Carry its
+ * identity across the settings dialog so closing it restores the same layout. */
+export function settingsReturnDestination(
+  tabs: ReturnType<typeof createWorkspaceTabs> | undefined,
+  location: Pick<Location, 'pathname' | 'search'>
+) {
+  const active = tabs && selectedTab(tabs)
+  if (
+    location.pathname === PATHS.HOME_SETTINGS &&
+    active &&
+    isDesignDraft(active)
+  )
+    return { href: active.href, state: historyForTab(active) }
+  return {
+    href: buildDialogReturnUrl(
+      location.pathname,
+      PATHS.SETTINGS,
+      location.search
+    ),
+    state: undefined,
+  }
+}
+
 export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
-  const tab = tabs.items.value.find((item) => item.id === tabs.activeId.value)
+  const tab = selectedTab(tabs)
   return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
 }
 
-export function createWorkspaceTabs(location?: () => Location | undefined) {
+type ProjectMenuPosition = { tabId: string; left: number; top: number }
+
+export function createWorkspaceTabs(
+  location?: () => Location | undefined,
+  definitions?: () => readonly WorkspaceCandidate[]
+) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
+  const projectMenu = signal<ProjectMenuPosition>()
+  const lastSelected = new WeakMap<OpenProjectSession, string>()
+  const groups = computed(() => {
+    const grouped = new Map<OpenProjectSession | string, WorkspaceTab[]>()
+    for (const tab of items.value) {
+      const key = groupKey(tab)
+      const group = grouped.get(key)
+      if (group) group.push(tab)
+      else grouped.set(key, [tab])
+    }
+    return Array.from(grouped, ([key, members]) => ({
+      members,
+      tab:
+        members.find(
+          (t) =>
+            t.id === (typeof key === 'string' ? key : lastSelected.get(key))
+        ) ?? members[0],
+    }))
+  })
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
   const selection = signal<ActiveWorkspace>()
@@ -163,9 +253,15 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
   // Bare Home and library links have no Tab ID. Remember which Home owned
   // each history entry so Back can distinguish identical /home destinations.
   const homeEntries = new Map<string, string>()
+  let lastHomeEntry: string | undefined
   // Back and Forward can replay history state; only a pending request reveals a pane.
   let pendingReveal:
-    | { href: string; areaId: string; requestId: string }
+    | {
+        href: string
+        areaId: string
+        requestId: string
+        keepVisibleIn?: string
+      }
     | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
@@ -174,6 +270,9 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
 
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
+    if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
+    const key = groupKey(tab)
+    if (typeof key !== 'string') lastSelected.set(key, tab.id)
     const previous = items.peek()
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
@@ -184,6 +283,7 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
   }
 
   function close(id: string, replacing = false) {
+    if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
     if (replacing) layouts.get(id)?.delete('home.starting')
     if (!replacing) {
       batch(() => {
@@ -219,20 +319,66 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
 
   return {
     items,
+    groups,
+    projectMenu,
+    setProjectMenu(request?: ProjectMenuPosition) {
+      projectMenu.value = request
+    },
     reorder(id: string, index: number) {
-      const next = items.peek().slice()
-      const from = next.findIndex((t) => t.id === id)
+      const next = groups.peek().slice()
+      const from = next.findIndex(({ tab }) => tab.id === id)
       if (from < 0 || from === index || index < 0 || index >= next.length)
         return
       next.splice(index, 0, ...next.splice(from, 1))
-      items.value = next
+      items.value = next.flatMap((group) => group.members)
     },
     activeId,
+    // Multi-scope layouts keep their identity. A family of distinct presets
+    // can instead supply its own project layout (e.g. Design).
+    get projectDestination() {
+      const active = selection.value?.workspace
+      if (!active) return
+      if (supportsScope(active, 'project')) return active.id
+      if (!active.globalId) return
+      return definitions?.().find(
+        ({ workspace }) =>
+          workspace.globalId === active.globalId &&
+          workspace.defaultScope === 'project'
+      )?.workspace.id
+    },
     get selection(): WorkspaceSelection {
       return selection
     },
-    requestArea(href: string, areaId: string) {
-      pendingReveal = { href, areaId, requestId: crypto.randomUUID() }
+    focusConversation(source?: Layout) {
+      const active = selection.peek()
+      if (!active) return
+      // A Home send can switch tabs. Carry an open Chats panel into the
+      // preview without overriding a manual fold in the destination.
+      const keepChatsOpen =
+        source &&
+        leaves(source).some(
+          (item) => item.areaId === recentChats.areaId && !item.collapsed
+        )
+      collapseOthers(
+        active.arrangement,
+        (item) =>
+          item.areaId === 'ttc' ||
+          item.areaId === 'kcl.modeling' ||
+          item.areaId === recentChats.areaId,
+        keepChatsOpen ? recentChats.areaId : undefined
+      )
+    },
+    requestArea(
+      href: string,
+      areaId: string,
+      options?: { keepVisibleIn: string }
+    ) {
+      pendingReveal = {
+        href,
+        areaId,
+        requestId: crypto.randomUUID(),
+        ...options,
+      }
       return pendingReveal
     },
     // Only the destination host can claim a request. A history entry on its
@@ -244,14 +390,22 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
         !route ||
         !pendingReveal ||
         active?.arrangement !== arrangement ||
-        route.state?.workspaceTabId !== active.tabId ||
-        route.state?.revealArea?.requestId !== pendingReveal.requestId ||
-        route.pathname + route.search !== pendingReveal.href
+        workspaceTabId(route.state, route.key) !== active.tabId ||
+        route.state?.revealArea?.requestId !== pendingReveal.requestId
       )
         return
+      if (pendingReveal.keepVisibleIn) {
+        // Project entrypoint resolution can add the file to the original URL.
+        if (
+          active.workspace.id !== pendingReveal.keepVisibleIn ||
+          route.pathname !== pendingReveal.href.split('?')[0]
+        )
+          return
+      } else if (route.pathname + route.search !== pendingReveal.href) return
       const request = pendingReveal
       return {
         areaId: request.areaId,
+        keepVisible: !!request.keepVisibleIn,
         consume() {
           if (
             pendingReveal !== request ||
@@ -327,6 +481,7 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       return current
     },
     visitEmpty() {
+      lastHomeEntry = undefined
       if (!activeId.peek() && items.peek()[0] === initialHome)
         close(initialHome.id)
       activeId.value = undefined
@@ -335,15 +490,26 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       href: string,
       requestedId?: string,
       locationKey?: string,
-      label = 'Home'
+      label = 'Home',
+      designDraft = false
     ) {
+      // Closing can clear the selection before the next route mounts. Ignore
+      // the outgoing entry until navigation advances, including between two
+      // Home tabs with the same URL but different history keys.
+      if (locationKey && locationKey === lastHomeEntry && !activeId.peek())
+        return
+      lastHomeEntry = locationKey
       const current = items.peek()
       const entry = locationKey ? homeEntries.get(locationKey) : undefined
       const requested =
         requestedId === 'home' || requestedId?.startsWith('home:')
           ? requestedId
           : undefined
+      // A Back entry or a second click may still request a different id for
+      // the single unassigned prompt. Keep its Design tab if it is open.
+      const draft = designDraft ? current.find(isDesignDraft) : undefined
       const candidate =
+        draft?.id ??
         entry ??
         requested ??
         current.find(
@@ -360,10 +526,20 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
+      // A pending close tracks the outgoing tab by reference. A repeated
+      // route notification must not look like a different destination.
+      if (
+        previous?.scope === 'global' &&
+        previous.href === href &&
+        previous.label === label &&
+        isDesignDraft(previous) === designDraft &&
+        activeId.peek() === id
+      )
+        return
       const destination =
         previous?.scope === 'global'
-          ? { ...previous, href, label }
-          : homeTab(id, href, label)
+          ? { ...previous, href, label, designDraft }
+          : { ...homeTab(id, href, label), designDraft }
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)
@@ -380,6 +556,7 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
       preferred?: string,
       replaceProject = false
     ) {
+      lastHomeEntry = undefined
       const href = publish(binding, requestedWorkspace)
       const preview = requestedWorkspace === 'home.preview'
       const previousTab = items
@@ -399,15 +576,16 @@ export function createWorkspaceTabs(location?: () => Location | undefined) {
             ? previousTabId && !previousTab
               ? previousTabId
               : 'home:' + crypto.randomUUID()
-            : previousTabId?.startsWith('file-tab:')
+            : previousTabId &&
+                (previousTabId.startsWith('file-tab:') ||
+                  isIndependentFileTab(previousTabId))
               ? previousTabId
               : (items
                   .peek()
                   .find(
                     (tab) =>
                       tab.scope !== 'global' &&
-                      !isHomePreview(tab) &&
-                      tab.opening === opening &&
+                      groupKey(tab) === opening &&
                       tab.file === file
                   )?.id ?? 'tab:' + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)

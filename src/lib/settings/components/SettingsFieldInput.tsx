@@ -146,7 +146,7 @@ export function SettingsFieldInput({
           disabled={disabled}
           name={name}
           data-testid={name}
-          className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-[156px]"
+          className="studio-field h-7 px-2 text-xs border w-full max-w-[156px]"
           value={value}
           onChange={(event) => changeOption(event.target.value)}
         >
@@ -170,7 +170,7 @@ export function SettingsFieldInput({
           name={`${category}-${settingName}`}
           data-testid={`${category}-${settingName}`}
           type="text"
-          className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-sm"
+          className="studio-field h-7 px-2 text-xs border w-full max-w-sm"
           defaultValue={String(effectiveValue)}
           onBlur={(e) => {
             if (effectiveValue !== e.target.value) {
@@ -202,7 +202,7 @@ export function SettingsFieldInput({
           data-testid={`${category}-${settingName}`}
           type="number"
           step="any"
-          className="h-7 px-2 text-xs bg-transparent border rounded b-4 w-full max-w-32 disabled:opacity-50 disabled:pointer-events-none"
+          className="studio-field h-7 px-2 text-xs border w-full max-w-32 disabled:opacity-50 disabled:pointer-events-none"
           defaultValue={Number(effectiveValue)}
           min={min}
           disabled={!setting.isEnabled(context)}

@@ -1,13 +1,13 @@
+import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { Popover, Portal } from '@headlessui/react'
 import { useId } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { useApp } from '@src/lib/boot'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import { reportRejection } from '@src/lib/trap'
-import { libraryView } from '@src/lib/home/libraryView'
 import { PATHS } from '@src/lib/routePaths'
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
+import { reportRejection } from '@src/lib/trap'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { routerService } from '@src/registry/contracts/router'
 
 export function LibraryFilter({
@@ -53,7 +53,7 @@ export function LibraryFilter({
           focus
           role="group"
           aria-label="Project libraries"
-          className="workspaceDropdown fixed z-50 flex max-h-[min(20rem,45vh)] w-60 max-w-[calc(100vw-1rem)] flex-col rounded-lg border b-4 bg-default p-1 text-xs text-default shadow-lg"
+          className="studio-menu fixed z-50 flex max-h-[min(20rem,45vh)] w-60 max-w-[calc(100vw-1rem)] flex-col p-1 text-xs"
           style={{
             positionAnchor: anchorName,
             right: 'clamp(0.5rem, anchor(right), 100vw - 15.5rem)',

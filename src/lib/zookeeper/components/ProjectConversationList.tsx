@@ -139,10 +139,7 @@ function ProjectRow({
           New chat
         </button>
       )}
-      <div
-        data-project-thumbnail=""
-        className="relative col-start-2 row-start-2 aspect-square self-start rounded-md"
-      >
+      <div className="relative col-start-2 row-start-2 aspect-square self-start rounded-md">
         <button
           type="button"
           aria-label={hasConversations ? `Open ${title}` : newChatLabel}
@@ -158,7 +155,7 @@ function ProjectRow({
             if (pendingQuestion) onQuestionLeave()
           }}
           onClick={() => onOpenProject(row)}
-          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${emphasizeNewChat ? 'bg-ml-green text-black hover:bg-ml-green/90' : 'bg-3'}`}
+          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${emphasizeNewChat ? 'bg-chat text-on-chat hover:bg-chat/90' : 'bg-3'}`}
         >
           {!hasConversations ? (
             <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs font-medium">
@@ -183,7 +180,7 @@ function ProjectRow({
           {isWorking && (
             <span
               aria-label="In progress"
-              className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary animate-pulse motion-reduce:animate-none"
+              className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary app-motion:animate-pulse"
             />
           )}
           {compact && row.conversations[0] && (
@@ -198,7 +195,6 @@ function ProjectRow({
         {hasConversations && <ProjectThumbnailProgress path={path} />}
       </div>
       <div
-        data-project-conversations=""
         ref={conversationList}
         className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden overflow-y-auto ${compact ? 'invisible' : ''}`}
         aria-hidden={compact}
@@ -237,7 +233,7 @@ function ProjectRow({
             type="button"
             aria-label={`More conversations in ${title}`}
             onClick={() => setShowAll(true)}
-            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline"
+            className="m-0 h-6 px-1 py-0 text-xs text-link hover:underline"
           >
             More
           </button>

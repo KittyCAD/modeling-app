@@ -29,7 +29,6 @@ import {
   appHeaderStartItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import { ProjectSessionMenu } from '@src/lib/projectSession/next/ProjectSessionMenu'
 import { observe, observeService } from '@src/registry/inputs'
 import { projectMenuCommands } from '@src/lib/projectSession/registry/menuCommands'
 import { projectMenuActions } from '@src/lib/projectSession/registry/projectMenu'
@@ -51,6 +50,10 @@ import {
   type Factory,
 } from 'plankton'
 
+const ProjectSessionMenu = lazy(async () => ({
+  default: (await import('@src/lib/projectSession/next/ProjectSessionMenu'))
+    .ProjectSessionMenu,
+}))
 const ProjectHistoryHeaderItem = lazy(() =>
   import('@src/lib/projectSession/next/ProjectHistoryHeaderItem').then(
     ({ ProjectHistoryHeaderItem }) => ({ default: ProjectHistoryHeaderItem })
@@ -104,10 +107,7 @@ export const createProjectSessionExtension = (
           Suspense,
           { fallback: null },
           createElement(ProjectHistoryHeaderItem, {
-            session,
             history: forSession(session),
-            editors: editors.current.value,
-            save: save.current.value,
             keymap: keymap.current.value,
             keymapScopes: scopes.value,
           })
@@ -135,11 +135,15 @@ export const createProjectSessionExtension = (
         const session = header?.session
         useSignals()
         if (!session || service.currentSession.value !== session) return null
-        return createElement(ProjectSessionMenu, {
-          session,
-          activeEditor: header.activeEditor,
-          items: menuItems.value,
-        })
+        return createElement(
+          Suspense,
+          { fallback: null },
+          createElement(ProjectSessionMenu, {
+            session,
+            activeEditor: header.activeEditor,
+            items: menuItems.value,
+          })
+        )
       }
       return {
         start: () =>
@@ -189,9 +193,9 @@ export const createProjectSessionExtension = (
             Component: ProjectMenuHeaderItem,
           })),
           provide(projectHistoryService, { forSession }),
-          contribute(appHeaderStartItemsFacet, () => ({
+          contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.history',
-            order: 30,
+            order: 9,
             Component: HistoryHeader,
           })),
           projectRouteCommands(service),
