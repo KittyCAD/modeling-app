@@ -199,6 +199,7 @@ export const kclEditorsExtension = factory({
       const editors = editorsInput.editorsService.required()
       const result = editors.selectArea(instance.id, 'kcl.modeling')
       if (isErr(result)) reportRejection(result)
+      else editors.revealArea(instance.id, 'kcl.modeling')
     }
     const bodies = createBodiesArea()
     const featureTree = createFeatureTreeArea(openModeling)
