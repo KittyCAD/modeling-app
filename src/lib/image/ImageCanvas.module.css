@@ -1,5 +1,5 @@
 .viewport {
-  @apply relative h-full w-full min-h-0 min-w-0 flex-1 overflow-hidden bg-2;
+  @apply relative h-full w-full min-h-0 min-w-0 flex-1 overflow-hidden;
 }
 .canvas.canvas {
   @apply h-full w-full cursor-grab;
