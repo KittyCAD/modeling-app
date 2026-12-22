@@ -12,6 +12,7 @@ import {
 } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
+import type { LocalSceneMeasurementState } from '@src/lib/kcl/scene/localSceneMeasurements'
 
 beforeAll(async () => {
   // Keep the cold import of the real status controls outside DOM query timeouts.
@@ -274,6 +275,68 @@ it('keeps displayed selection and analysis available when the model is out of da
       )
     )
     expect(view.context.render).not.toHaveBeenCalled()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('updates the status-bar distance on disconnect and reconnect with the same selection', async () => {
+  const view = modelingTestContext('local')
+  const connected = signal(true)
+  const model = view.resource.selection.model.peek()!
+  const items = signal<readonly ActiveSelectionItem[]>(
+    ['body-a', 'body-b'].map((id) => ({
+      kind: 'model',
+      value: { model, reference: { type: 'solid3d', solid3d_id: id } },
+    }))
+  )
+  const localMeasurement = signal<LocalSceneMeasurementState | undefined>({
+    generation: view.resource.runtime.state.peek().engineSceneGeneration,
+    status: 'ready',
+    sendModelingCommand: async (command) => {
+      if (command.type !== 'entity_get_distance') {
+        return new Error('Expected a distance request')
+      }
+      const distance = command.distance_type?.type === 'euclidean' ? 12 : 5
+      return {
+        resp: {
+          type: 'modeling',
+          data: {
+            modeling_response: {
+              type: command.type,
+              data: { min_distance: distance, max_distance: distance },
+            },
+          },
+        },
+      }
+    },
+  })
+  view.context.session.resource.value = {
+    ...view.resource,
+    isConnected: () => connected.peek(),
+    exactMeasurementAvailable: () => connected.value,
+    localMeasurement,
+  }
+  const context = {
+    ...view.context,
+    selection: { ...view.context.selection, items },
+  }
+  try {
+    const { MeasurementItem } = await import(
+      '@src/lib/kcl/modeling/statusItemViews'
+    )
+    render(<MeasurementItem context={context} />)
+    await screen.findByRole('button', { name: /Measure: 3D distance: 12 mm/ })
+
+    act(() => {
+      connected.value = false
+    })
+    await screen.findByRole('button', { name: /Measure: X distance: 5 mm/ })
+
+    act(() => {
+      connected.value = true
+    })
+    await screen.findByRole('button', { name: /Measure: 3D distance: 12 mm/ })
   } finally {
     view.dispose()
   }
