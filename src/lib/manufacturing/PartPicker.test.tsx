@@ -1,3 +1,4 @@
+import { pendingPartsOf } from '@src/lib/manufacturing/draft'
 import {
   act,
   cleanup,
@@ -369,14 +370,14 @@ it('analyzes each pending selection independently and ignores canceled results',
   await act(() => other.result.current.chooseProjectPart('flange.kcl'))
   expect(checkBodies).toHaveBeenCalledTimes(2)
   const selected = () =>
-    account.draft.peek().pendingParts?.map((card) => card.part?.entry)
+    pendingPartsOf(account.draft.peek()).map((card) => card.part?.entry)
   expect(selected()).toEqual([undefined, 'flange.kcl'])
   unmount()
   expect(vi.mocked(checkBodies).mock.calls[0][3].aborted).toBe(true)
   response.resolve(new Map())
   await read
   expect(selected()).toEqual([undefined, 'flange.kcl'])
-  expect(account.draft.peek().pendingParts?.[0].reading).toBeUndefined()
+  expect(pendingPartsOf(account.draft.peek())[0].reading).toBeUndefined()
   other.unmount()
   account.dispose()
 })

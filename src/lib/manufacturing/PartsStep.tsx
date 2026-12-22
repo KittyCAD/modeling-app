@@ -10,9 +10,10 @@ import type {
 } from '@src/lib/manufacturing/account'
 import type { Catalog } from '@src/lib/manufacturing/api'
 import {
+  partsOf,
+  pendingPartsOf,
   availablePDFs,
   canReturnToReview,
-  orderedParts,
   configure,
   pendingDrawings,
   type DraftPart,
@@ -327,9 +328,10 @@ export function PartsStep({
 }) {
   useSignals()
   const draft = account.draft.value
-  const parts = draft.parts ?? []
+  const parts = partsOf(draft)
   const returning = canReturnToReview(draft, catalog)
-  const { editing: edit, pendingParts: cards = [] } = draft
+  const { editing: edit } = draft
+  const cards = pendingPartsOf(draft)
   const first = parts[0] ?? cards.find((card) => card.part)?.part
   const [warning, setWarning] = useState<{
     draft: FactoryDraft
@@ -380,7 +382,7 @@ export function PartsStep({
   const canPick = cards.length < availableModels.length
   const part = edit?.model
   const dirty = hasPartEdits(draft)
-  const rows = orderedParts(draft)
+  const rows = draft.parts ?? []
   const incomplete = new Set(
     parts.filter(
       (part) =>
@@ -514,8 +516,8 @@ export function PartsStep({
       <div id={id + '-editor'}>
         <RevisionModelPicker
           binding={binding}
-          parts={parts.map((item) => (item === edit.part ? edit.model : item))}
-          index={draft.picking}
+          model={edit.model}
+          otherParts={parts.filter((item) => item !== edit.part)}
           select={(selected) => {
             const latest = account.draft.peek()
             if (latest.editing !== edit || latest.picking !== draft.picking)
@@ -530,7 +532,7 @@ export function PartsStep({
           }}
           onBack={() => {
             focusEdit.current = true
-            account.pickModel(draft)
+            account.pickModel(draft, false)
           }}
         />
       </div>
@@ -549,8 +551,7 @@ export function PartsStep({
               variant="secondary"
               className="min-w-0 justify-self-start outline outline-1 -outline-offset-1 outline-color-4"
               onClick={() => {
-                if (canEdit())
-                  account.pickModel(draft, parts.indexOf(edit.part))
+                if (canEdit()) account.pickModel(draft, true)
               }}
             >
               Replace model

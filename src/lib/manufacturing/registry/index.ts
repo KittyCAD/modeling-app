@@ -1,3 +1,4 @@
+import { isPending } from '@src/lib/manufacturing/draft'
 import {
   type OpenProjectSession,
   projectSessionService,
@@ -202,7 +203,7 @@ const browsing = factory({
               state.view.target.value?.tabId === tab.id
             ) {
               const draft = state.account.draft.value
-              if (hasSubmissionChanges(draft) || draft.pendingParts?.length) {
+              if (hasSubmissionChanges(draft) || draft.parts?.some(isPending)) {
                 state.view.close()
               }
             }

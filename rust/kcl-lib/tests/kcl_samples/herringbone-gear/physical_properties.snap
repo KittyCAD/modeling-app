@@ -5,12 +5,12 @@ description: Physical properties herringbone-gear.kcl
 {
   "bounding_box": {
     "center": {
-      "x": -0.017074028219152382,
+      "x": -0.017074028219154158,
       "y": -0.003304864524972473,
       "z": 4.0
     },
     "dimensions": {
-      "x": 26.954717241442022,
+      "x": 26.954717241442026,
       "y": 26.99078473104263,
       "z": 8.0
     },
@@ -18,12 +18,12 @@ description: Physical properties herringbone-gear.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 2314.9372703027484
+    "value": 2314.9372704732787
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 3.6669966546282633
+    "value": 3.6669966540361445
   }
 }

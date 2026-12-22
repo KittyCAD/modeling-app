@@ -25,7 +25,7 @@ import {
 } from '@src/lib/manufacturing/DiscardActions'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { cloudProjectLabel } from '@src/lib/manufacturing/project'
-import { revisionFor } from '@src/lib/manufacturing/draft'
+import { isPending, revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
   Manufacturing,
@@ -455,7 +455,7 @@ function History({
   const draft = account.draft.value
   const canResume =
     hasSubmissionChanges(draft) ||
-    !!draft.pendingParts?.length ||
+    !!draft.parts?.some(isPending) ||
     !!draft.receipt
   const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (

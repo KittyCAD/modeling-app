@@ -5,10 +5,12 @@ import { signal } from '@preact/signals-core'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import {
+  createJobView,
+  factoryService,
+} from '@src/lib/manufacturing/registry/contract'
 import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
-const target = signal<{ tabId: string }>()
 const tabStore = {
   selection: signal<{
     tabId: string
@@ -29,10 +31,32 @@ const detail = vi.fn()
 const startRevision = vi.fn()
 const jobs = signal<RecentJob[]>([])
 const projects = signal<{ id: string; title: string }[]>([])
+const factory = signal({
+  generation: 1,
+  view: createJobView(),
+  account: {
+    history: jobs,
+    detail,
+    startRevision,
+    rememberSubmission: vi.fn(),
+    pending: signal(false),
+    readingPart: signal(undefined),
+    uncertain: signal(false),
+    lifetime: new AbortController().signal,
+    loading: signal(false),
+    failed: signal(false),
+    nextPage: signal(undefined),
+    draft: signal({}),
+    canReplace: () => true,
+    discard: vi.fn(),
+  },
+})
+
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry: {
       optional: (service: unknown) => {
+        if (service === factoryService) return factory
         if (service === cloudStorageService && projects.value.length)
           return { projects, projectListStatus: signal('loaded') }
         if (service === workspaceTabsService) return tabStore
@@ -42,28 +66,7 @@ vi.mock('@src/lib/boot', () => ({
       observe: () => signal(new Map()),
       required: (service: unknown) => {
         if (service === workspaceTabsService) return tabStore
-        if (service === factoryService)
-          return signal({
-            generation: 1,
-            view: { target, open: vi.fn(), close: vi.fn() },
-            account: {
-              history: jobs,
-              detail,
-              startRevision,
-              rememberSubmission: vi.fn(),
-              pending: signal(false),
-              readingPart: signal(undefined),
-              uncertain: signal(false),
-              lifetime: new AbortController().signal,
-              loading: signal(false),
-              failed: signal(false),
-              nextPage: signal(undefined),
-              draft: signal({}),
-              canReplace: () => true,
-              discard: vi.fn(),
-            },
-          })
-
+        if (service === factoryService) return factory
         if (service === routerService) return { navigate }
         throw new Error('Unexpected service')
       },
@@ -72,6 +75,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 afterEach(() => {
   cleanup()
+  factory.peek().view.close()
   jobs.value = []
   projects.value = []
   location.value = { pathname: '/home', search: '', state: null }
@@ -79,7 +83,6 @@ afterEach(() => {
   startRevision.mockReset()
   tabStore.items.value = []
   tabStore.selection.value = undefined
-  target.value = undefined
   navigate.mockReset()
 })
 it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
@@ -100,7 +103,7 @@ it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
   expect(openWorkspace()).not.toBe(firstTab)
 })
 
-it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
+it('reveals jobs and new quotes in the existing Manufacturing tab', async () => {
   const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
   tabStore.items.value = [
     {
@@ -137,7 +140,10 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
       },
     }
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
+  })
+  expect(factory.peek().view.target.peek()?.tabId).toBe('home:existing')
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&action=new-job',
     {
@@ -160,17 +166,17 @@ it.each([
   ['?workspace=manufacture', 'other'],
 ] as const)(
   'opens a linked job with the project entrypoint from %s with draft %s',
-  (search, draft) => {
+  async (search, draft) => {
     const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
     const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
     location.value = { ...location.peek(), search }
     if (draft) {
-      const id = draft === 'same' ? projectId : 'other'
-      target.value = { tabId: 'quote' }
+      const activeProject = draft === 'same' ? projectId : 'other'
+      factory.peek().view.open('quote', 'form')
       tabStore.selection.value = {
         tabId: 'quote',
         workspace: { id: 'manufacture' },
-        projectHref: () => '/project/' + id + '?scope=project',
+        projectHref: () => '/project/' + activeProject + '?scope=project',
       }
     }
     projects.value = [{ id: projectId, title: 'Assembly' }]
@@ -183,7 +189,15 @@ it.each([
       </MemoryRouter>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Assembly' }))
-    fireEvent.click(screen.getByText('View Job Details'))
+    await act(async () => {
+      fireEvent.click(screen.getByText('View Job Details'))
+    })
+    if (draft) {
+      expect(factory.peek().view.target.peek()).toEqual({
+        tabId: 'quote',
+        placementId: 'form',
+      })
+    }
     const href = '/project/' + projectId + '?workspace=manufacture&job=' + id
     expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
       state: {
@@ -309,3 +323,29 @@ it('shows notes for every submitted part and marks blank notes as None', async (
     description,
   ])
 })
+
+it.each(['account', 'draft', 'view', 'navigation'])(
+  'ignores a delayed form request after a newer %s change',
+  async (change) => {
+    const route = Promise.withResolvers<undefined>()
+    navigate.mockReturnValueOnce(route.promise)
+    const { account, view } = factory.peek()
+    render(<Manufacturing />)
+    fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
+    expect(navigate).toHaveBeenCalledOnce()
+    await act(async () => {
+      if (change === 'account')
+        factory.value = { ...factory.peek(), generation: 2 }
+      if (change === 'draft') account.draft.value = {}
+      if (change === 'view') view.open('other')
+      if (change === 'navigation')
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Manufacturing Workspace' })
+        )
+      route.resolve(undefined)
+    })
+    expect(view.target.peek()?.tabId).toBe(
+      change === 'view' ? 'other' : undefined
+    )
+  }
+)
