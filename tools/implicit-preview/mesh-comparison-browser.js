@@ -169,6 +169,8 @@ export async function buildMesh(
     smooth = false,
     detailFor = () => resolution,
     parallel = false,
+    createMaterial = () =>
+      webgl ? new MeshStandardMaterial() : new MeshStandardNodeMaterial(),
     signal,
   } = {}
 ) {
@@ -227,8 +229,7 @@ export async function buildMesh(
     checkCurrent()
     for (const body of packed.bodies) {
       const geometry = geometryCache.get(body.prototype ?? body)
-      const Material = webgl ? MeshStandardMaterial : MeshStandardNodeMaterial
-      const material = new Material()
+      const material = createMaterial()
       applyFieldMeshMaterial(material, body.material)
       const mesh = new Mesh(geometry, material)
       mesh.userData.implicitBodyId = body.body

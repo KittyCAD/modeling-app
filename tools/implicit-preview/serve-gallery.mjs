@@ -103,7 +103,13 @@ const server = await createServer({
     const meshPass = this.host.meshPass
     if (meshPass) meshPass.value = 32
     const {passes, detailFor} = meshDetailPlan(packed)
-    void buildMesh(gpu.device, packed, 'gpu', 32, false, { isCurrent, signal, parallel: true, detailFor: detailFor(32) }).then(async ({model: root}) => {
+    const createMaterial = () => new ModelMaterial({
+      backfaceColor: this.backfaceColor,
+      style: this.modelStyle,
+    })
+    void buildMesh(gpu.device, packed, 'gpu', 32, false, {
+      isCurrent, signal, parallel: true, createMaterial, detailFor: detailFor(32),
+    }).then(async ({model: root}) => {
       if (!isCurrent()) {
         disposeObject3D(root)
         return
@@ -147,7 +153,7 @@ const server = await createServer({
         for (const detail of passes) {
           if (meshPass) meshPass.value = detail
           const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', detail, false, {
-            isCurrent: isCurrentModel, signal, parallel: true, smooth: true,
+            isCurrent: isCurrentModel, signal, parallel: true, smooth: true, createMaterial,
             detailFor: detailFor(detail),
           })
           if (!isCurrentModel()) {

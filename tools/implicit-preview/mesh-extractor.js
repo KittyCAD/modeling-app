@@ -1,4 +1,4 @@
-import { triTable } from 'three/addons/objects/MarchingCubes.js'
+import { outwardTriangles } from './mesh-triangles.js'
 import marcher from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
 import extraction from './mesh-comparison.wgsl?raw'
 import { BufferGeometry, BufferAttribute } from 'three'
@@ -100,11 +100,11 @@ export async function createExtractor(device, mode) {
     : null
   const table = gpu
     ? device.createBuffer({
-        size: triTable.byteLength,
+        size: outwardTriangles.byteLength,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
       })
     : null
-  if (table) device.queue.writeBuffer(table, 0, triTable)
+  if (table) device.queue.writeBuffer(table, 0, outwardTriangles)
 
   return {
     dispose() {

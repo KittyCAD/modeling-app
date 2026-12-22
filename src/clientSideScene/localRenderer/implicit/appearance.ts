@@ -1,5 +1,5 @@
 import { isArray } from '@src/lib/utils'
-import { DoubleSide, FrontSide, SRGBColorSpace } from 'three'
+import { DoubleSide, FrontSide } from 'three'
 import type { MeshStandardNodeMaterial } from 'three/webgpu'
 
 export type FieldMaterial = {
@@ -53,13 +53,16 @@ export function applyFieldMaterial(
   material.transparent = material.opacity < 1
   material.depthWrite = !material.transparent
   if (style) {
-    material.color.setRGB(...style.baseColor, SRGBColorSpace)
+    // The native GLB exporter passes through the ModelingCmd RGB as linear
+    // baseColorFactor. Field packets carry the same command RGB.
+    material.color.setRGB(...style.baseColor)
     material.metalness = style.metalness
     material.roughness = style.roughness
   } else {
-    material.color.set('#9da7b0')
-    material.metalness = 0
-    material.roughness = 1
+    // Match the Engine GLB exporter for an unstyled solid.
+    material.color.setRGB(0.9, 0.9, 0.9)
+    material.metalness = 1
+    material.roughness = 0.7
   }
 }
 

@@ -70,13 +70,12 @@ describe('field appearances', () => {
     expect(a.material).toBe(b.material)
     expect(a.material).not.toBe(c.material)
     expect(c.material.depthNode).toBe(a.material.depthNode)
-    expect(a.material.color.getHexString()).toBe('cc261a')
-    expect(c.material.color.getHexString()).toBe('1a4dbf')
+    expect(a.material.color.toArray()).toEqual(red.baseColor)
+    expect(c.material.color.toArray()).toEqual(blue.baseColor)
     expect(c.material.roughness).toBe(0.35)
     expect(c.material.metalness).toBe(0.5)
-    expect(d.material.color.getHexString()).toBe('9da7b0')
-    expect(d.material.metalness).toBe(0)
-    expect(d.material.roughness).toBe(1)
+    expect(d.material.color.toArray()).toEqual([0.9, 0.9, 0.9])
+    expect(d.material).toMatchObject({ metalness: 1, roughness: 0.7 })
     expect(a.material).toMatchObject({
       opacity: 1,
       transparent: false,

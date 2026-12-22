@@ -1,5 +1,5 @@
 import { sampleCpu } from './mesh-comparison-cpu.js'
-import { triTable } from 'three/addons/objects/MarchingCubes.js'
+import { outwardTriangles } from './mesh-triangles.js'
 
 const corners = [
   [0, 0, 0],
@@ -41,8 +41,8 @@ self.onmessage = ({ data: { values: sampled, field, low, step, cells } }) => {
           distances[i] = values[base + offsets[i]]
           if (distances[i] < 0) mask |= 1 << i
         }
-        for (let i = mask * 16; triTable[i] >= 0; i++) {
-          const [a, b] = edges[triTable[i]]
+        for (let i = mask * 16; outwardTriangles[i] >= 0; i++) {
+          const [a, b] = edges[outwardTriangles[i]]
           const t = distances[a] / (distances[a] - distances[b])
           const position = [x, y, z].map((origin, axis) => {
             const u = corners[a][axis]

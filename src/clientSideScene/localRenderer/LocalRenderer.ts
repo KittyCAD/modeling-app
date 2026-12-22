@@ -411,6 +411,11 @@ export class LocalRenderer {
   // Shared by all model materials, so a new model size doesn't rebuild their
   // shaders. In renderGroup for the same reason as backfaceColor.
   private readonly retroCadGridSpacing = uniform(0.01).setGroup(renderGroup)
+  private readonly modelStyle: ModelStyle = {
+    current: () => this.settings.viewportRendering,
+    output: (style, lit) =>
+      modelStyleOutput(style, this.retroCadGridSpacing, lit),
+  }
   private phosphorPipeline: {
     camera: PerspectiveCamera | OrthographicCamera
     pipeline: RenderPipeline
@@ -499,11 +504,10 @@ export class LocalRenderer {
       this.disposers.push(this.sectionControl.dispose)
     }
     this.backfaceColor.value.set(props.backfaceColor)
-    const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
-      current: () => this.settings.viewportRendering,
-      output: (style, lit) =>
-        modelStyleOutput(style, this.retroCadGridSpacing, lit),
-    })
+    const materialPlugin = modelMaterialPlugin(
+      this.backfaceColor,
+      this.modelStyle
+    )
     this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
