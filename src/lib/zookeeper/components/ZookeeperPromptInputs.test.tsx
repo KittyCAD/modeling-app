@@ -1,12 +1,6 @@
 import { ZookeeperExtraInputs } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ConversationQuestionPreview } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
