@@ -1,3 +1,4 @@
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { Setting } from '@src/lib/settings/Setting'
@@ -29,12 +30,11 @@ function setup({ connected = true } = {}) {
     })
   ).start()
   const events: string[] = []
-  const router = {
-    getLocation: () => ({ pathname: '/local/some-project/settings' }),
-    navigate: vi.fn(async (to: string) => {
-      events.push(`navigate ${to}`)
-    }),
-  }
+  const router = createNavigationService()
+  void router.navigate('/local/some-project/settings')
+  router.connect(async (to) => {
+    events.push(`navigate ${to}`)
+  })
   vi.mocked(useApp).mockReturnValue({
     settings: { actor },
     registry: { required: () => router },
