@@ -453,6 +453,10 @@ it('uses the inline header for a one-off move without starting an Arrange draft'
     ])
     await user.click(menu.getByRole('menuitem', { name: 'Move or swap…' }))
     expect(header.getByText('Moving Welcome')).toBeVisible()
+    expect(
+      screen.getByText('Getting started').closest('[inert]')
+    ).not.toBeNull()
+    expect(screen.getByText('API calls').closest('[inert]')).not.toBeNull()
     expect(header.queryByRole('button', { name: 'Arrange' })).toBeNull()
     expect(current.arranging.value).toBe(false)
   }
@@ -460,6 +464,7 @@ it('uses the inline header for a one-off move without starting an Arrange draft'
   await user.click(header.getByRole('button', { name: 'Cancel move' }))
   expect(header.getByRole('button', { name: 'Arrange' })).toBeVisible()
   expect(current.canUndo()).toBe(false)
+  expect(screen.getByText('Getting started').closest('[inert]')).toBeNull()
   act(() => name.focus())
   await user.keyboard('{Shift>}{F10}{/Shift}')
   await waitFor(() => expect(screen.getByRole('menu')).toHaveFocus())
@@ -575,6 +580,12 @@ it('edits the layout from the header while keeping Area content mounted and iner
   expect(screen.getByText('Welcome')).toBeVisible()
   await user.click(tools.getByRole('button', { name: 'Add Area' }))
   await user.click(tools.getByText('Usage'))
+  expect(tools.getByText('Placing Usage')).toBeVisible()
+  expect(screen.queryByText('API calls')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'swap Welcome' })).toBeNull()
+  expect(back()).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'below Welcome' }))
+  expect(current.get()).toMatchObject({ direction: 'vertical' })
   expect(screen.getByText('API calls').closest('[inert]')).not.toBeNull()
   await user.click(tools.getByRole('button', { name: 'Back' }))
   expect(screen.queryByText('API calls')).toBeNull()
@@ -724,23 +735,30 @@ it('resizes an Area through a nested empty column, cancels a preview, and undoes
   })
   expect(view.container.querySelectorAll('[data-resize]')).toHaveLength(8)
   expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(1)
-  edge.setPointerCapture = vi.fn()
-  edge.hasPointerCapture = () => false
+  const corner = view.container.querySelector<HTMLElement>(
+    '[data-resize="top-right"]'
+  )
+  if (!corner) throw new Error('Missing corner')
+  corner.setPointerCapture = vi.fn()
+  corner.hasPointerCapture = () => false
   const pointer = {
     pointerId: 1,
     button: 0,
     isPrimary: true,
     clientX: 408,
-    clientY: 210,
+    clientY: 44,
   }
   fireEvent.pointerDown(edge, pointer)
-  fireEvent.pointerMove(edge, { ...pointer, clientX: 815 })
+  fireEvent.pointerUp(edge, { ...pointer, clientX: 300 })
+  expect(current.canUndo()).toBe(false)
+  fireEvent.pointerDown(corner, pointer)
+  fireEvent.pointerMove(corner, { ...pointer, clientX: 815 })
   expect(screen.getByText('· Resize')).toBeVisible()
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(current.canUndo()).toBe(false)
   expect(screen.queryByText('· Resize')).toBeNull()
-  fireEvent.pointerDown(edge, pointer)
-  fireEvent.pointerUp(edge, { ...pointer, clientX: 815 })
+  fireEvent.pointerDown(corner, pointer)
+  fireEvent.pointerUp(corner, { ...pointer, clientX: 815 })
   expect(screen.queryByRole('region', { name: 'Empty Area' })).toBeNull()
   expect(screen.getByText('Getting started')).toBe(content)
   await act(async () => current.undo())
@@ -906,6 +924,82 @@ it('fills or removes a specific empty space directly', async () => {
   expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(2)
 })
 
+it('lets a toolbar addition pick a specific gap and cancel without touching history', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'place',
+    label: 'Place',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: {
+      kind: 'split',
+      id: 'row',
+      direction: 'horizontal',
+      sizes: [1, 2, 3, 1],
+      children: [
+        empty('first'),
+        area('welcome', 'global'),
+        empty('last'),
+        area('docs', 'global', 'usage', true),
+      ],
+    },
+  })
+  current.begin()
+  render(<WorkspaceWithHeader current={current} />)
+  const tools = within(screen.getByRole('toolbar', { name: 'Arrange layout' }))
+  async function start() {
+    await user.click(tools.getByRole('button', { name: 'Add Area' }))
+    await user.click(tools.getByRole('option', { name: 'Usage' }))
+    expect(screen.getAllByRole('button', { name: 'Place here' })).toHaveLength(
+      2
+    )
+    expect(screen.queryByRole('button', { name: /swap/i })).toBeNull()
+    expect(current.canUndo()).toBe(false)
+  }
+  await start()
+  await user.click(tools.getByRole('button', { name: 'Cancel placement' }))
+  await start()
+  await user.click(screen.getAllByRole('button', { name: 'Place here' })[1])
+  expect(current.get()).toMatchObject({
+    sizes: [1, 2, 3, 1],
+    children: [
+      { id: 'first' },
+      { id: 'welcome' },
+      { areaId: 'usage' },
+      { id: 'docs', collapsed: true },
+    ],
+  })
+  await user.click(tools.getByRole('button', { name: 'Back' }))
+  expect(leaves(current.get()).map((item) => item.id)).toEqual([
+    'first',
+    'welcome',
+    'last',
+    'docs',
+  ])
+  expect(current.canUndo()).toBe(false)
+})
+
+it('offers a place for a new Area even when only a collapsed ribbon remains', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'collapsed',
+    label: 'Collapsed',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: area('welcome', 'global', 'welcome', true),
+  })
+  current.begin()
+  render(<WorkspaceWithHeader current={current} />)
+  await user.click(screen.getByRole('button', { name: 'Add Area' }))
+  await user.click(screen.getByRole('option', { name: 'Usage' }))
+  await user.click(screen.getByRole('button', { name: 'Place here' }))
+  expect(leaves(current.get())).toMatchObject([
+    { areaId: 'welcome', collapsed: true },
+    { areaId: 'usage', collapsed: false },
+  ])
+  expect(screen.getByRole('region', { name: 'Usage' })).toBeVisible()
+})
+
 it('groups compatible Areas for Add Area and adds only a confirmed selection', async () => {
   const user = userEvent.setup()
   const current = createArrangement(
@@ -972,6 +1066,31 @@ it('groups compatible Areas for Add Area and adds only a confirmed selection', a
   expect(toolbar.getByText('Usage')).toBeVisible()
   expect(toolbar.queryByText('Welcome')).toBeNull()
   await user.keyboard('{Enter}')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'left Welcome' })).toHaveFocus()
+  )
+  expect(current.canUndo()).toBe(false)
+  const left = screen.getByRole('button', { name: 'left Welcome' })
+  const surface = left.closest('[data-layout-surface]')
+  expect(surface).toHaveAttribute('data-keyboard-targets')
+  await user.hover(screen.getByRole('button', { name: 'below Welcome' }))
+  expect(surface).not.toHaveAttribute('data-keyboard-targets')
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'right Welcome' })).toHaveFocus()
+  expect(surface).toHaveAttribute('data-keyboard-targets')
+  await user.keyboard('{Escape}')
+  expect(toolbar.getByRole('button', { name: 'Add Area' })).toHaveFocus()
+  expect(current.canUndo()).toBe(false)
+  await user.click(toolbar.getByRole('button', { name: 'Add Area' }))
+  await user.keyboard('usage{Enter}')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'left Welcome' })).toHaveFocus()
+  )
+  await user.keyboard('{Enter}')
+  expect(leaves(current.get()).map((item) => item.areaId)).toEqual([
+    'usage',
+    'welcome',
+  ])
   expect(screen.getByText('API calls')).toBeVisible()
   await user.click(toolbar.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByText('API calls')).toBeNull()

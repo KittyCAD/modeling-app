@@ -281,22 +281,24 @@
   height: 100%;
 }
 .resizeHandle {
-  --hit: 7px;
   --corner: 15px;
   position: absolute;
   z-index: 32;
   touch-action: none;
   user-select: none;
 }
+/* Straight edges remain keyboard controls. Pointer resizing uses the shared
+   divider, or a corner for independent changes. */
+.resizeHandle:not([data-resize*="-"]) {
+  pointer-events: none;
+}
 .resizeHandle:is([data-resize="left"], [data-resize="right"]) {
   inset-block: var(--corner);
-  width: var(--hit);
-  cursor: ew-resize;
+  width: 3px;
 }
 .resizeHandle:is([data-resize="top"], [data-resize="bottom"]) {
   inset-inline: var(--corner);
-  height: var(--hit);
-  cursor: ns-resize;
+  height: 3px;
 }
 .resizeHandle[data-resize$="left"] {
   left: 0;
@@ -350,7 +352,7 @@
   border-bottom-right-radius: var(--area-radius);
 }
 .area:hover .resizeHandle[data-resize*="-"]::before {
-  opacity: 0.3;
+  opacity: 0.5;
 }
 .area .resizeHandle:is(:hover, :active)::before {
   opacity: 0.7;
@@ -360,7 +362,6 @@
 }
 @media (pointer: coarse) {
   .resizeHandle {
-    --hit: 11px;
     --corner: 20px;
   }
   .resizeHandle[data-resize*="-"]::before {
@@ -387,6 +388,12 @@
   position: absolute;
   inset: calc((var(--gutter) - 10px) / 2);
   z-index: 10;
+}
+.canvas[data-arranging] .divider[aria-orientation="horizontal"]::after {
+  inset: 0 -6px;
+}
+.canvas[data-arranging] .divider[aria-orientation="vertical"]::after {
+  inset: -6px 0;
 }
 .divider:is(:hover, :focus-visible, :active)::before {
   content: "";
@@ -430,10 +437,11 @@
 .canvas[data-arranging] .area > header [data-collapse] {
   opacity: 1;
 }
-.canvas[data-arranging] .area > [inert] {
+.canvas:is([data-arranging], [data-placing]) .area > div[inert] {
   opacity: 0.17;
 }
-.canvas[data-arranging] :is(.area > header, [data-rail-id], .identity) {
+.canvas[data-arranging]:not([data-placing])
+  :is(.area > header, [data-rail-id], .identity) {
   @apply cursor-grab touch-none select-none active:cursor-grabbing;
 }
 .emptyActions {
@@ -480,4 +488,89 @@
   .identity > span {
     display: none;
   }
+}
+
+.canvas[data-placing] header[inert] > :not(:first-child) {
+  display: none;
+}
+.canvas[data-placing] .area[data-destination]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid oklch(var(--_primary) / 38%);
+}
+.targets {
+  @apply absolute inset-x-0 bottom-0 top-9 z-30 bg-primary/[0.035];
+  container-type: size;
+}
+.targets button {
+  @apply absolute m-0 grid cursor-pointer place-items-center border-0 bg-transparent p-0;
+}
+.targets [data-move-target="above"] {
+  @apply inset-x-0 top-0 h-1/4;
+}
+.targets [data-move-target="below"] {
+  @apply inset-x-0 bottom-0 h-1/4;
+}
+.targets [data-move-target="left"] {
+  @apply left-0 top-1/4 h-1/2 w-1/4;
+}
+.targets [data-move-target="right"] {
+  @apply right-0 top-1/4 h-1/2 w-1/4;
+}
+.targets [data-move-target="swap"] {
+  @apply inset-1/4;
+}
+.targets[data-adding]
+  :is([data-move-target="left"], [data-move-target="right"]) {
+  @apply w-1/2;
+}
+.targets button > span {
+  @apply pointer-events-none relative z-10 grid place-items-center rounded-lg border b-4 bg-default text-default shadow-sm;
+  width: clamp(16px, 22cqmin, 32px);
+  aspect-ratio: 1;
+}
+.targets svg {
+  width: 65%;
+  height: 65%;
+}
+@media (hover: hover) {
+  [data-layout-surface]:not([data-keyboard-targets])
+    .targets:not(:hover)
+    button
+    > span,
+  [data-keyboard-targets] .targets:not(:focus-within) button > span {
+    opacity: 0;
+  }
+}
+[data-layout-surface]:not([data-keyboard-targets]) .targets button:hover,
+[data-keyboard-targets] .targets button:focus-visible {
+  & > span {
+    @apply border-transparent bg-primary text-white;
+  }
+  &::before {
+    content: "";
+    @apply pointer-events-none absolute border border-primary/60 bg-primary/[0.08];
+  }
+}
+.targets [data-move-target="above"]::before {
+  inset: 0 0 -100%;
+}
+.targets [data-move-target="below"]::before {
+  inset: -100% 0 0;
+}
+.targets [data-move-target="left"]::before {
+  inset: -50% -100% -50% 0;
+}
+.targets [data-move-target="right"]::before {
+  inset: -50% 0 -50% -100%;
+}
+.targets[data-adding]
+  :is([data-move-target="left"], [data-move-target="right"])::before {
+  inset: -50% 0;
+}
+.targets [data-move-target="swap"]::before {
+  inset: -50%;
 }

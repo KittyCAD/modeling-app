@@ -14,6 +14,7 @@ import {
   type PointerEvent,
   type MouseEventHandler,
 } from 'react'
+import styles from './AreaHeader.module.css'
 import type { LayoutLeaf, Layout } from '@src/lib/workspaces/layout'
 import {
   edges,
@@ -39,9 +40,9 @@ export type Editing = {
   ) => void
   root: Layout
   update: (layout: Layout) => void
-  source?: string
-  pick: (id?: string) => void
-  drop: (target: string, edge: Destination) => void
+  source?: { kind: 'move' | 'add'; item: LayoutLeaf }
+  pick: (source?: Editing['source']) => void
+  drop: (target: LayoutLeaf, edge: Destination) => void
   arranging: boolean
   hasOtherArea: boolean
 }
@@ -154,7 +155,7 @@ export function AreaControls({
 
   useLayoutEffect(() => {
     if (!keyboardMove.current) return
-    if (edit.source !== item.id) {
+    if (edit.source?.item.id !== item.id) {
       keyboardMove.current = false
       focusTrigger()
       return
@@ -263,7 +264,7 @@ export function AreaControls({
                   <CustomIcon name="move" aria-hidden />,
                   (event) => {
                     keyboardMove.current = event.detail === 0
-                    edit.pick(item.id)
+                    edit.pick({ kind: 'move', item })
                   }
                 )}
               {pins.map((pin) => action(pin.label, pinIcon, pin.run))}
@@ -310,6 +311,13 @@ export function AreaControls({
   )
 }
 
+const targetIcons = {
+  left: 'arrowLeft',
+  right: 'arrowRight',
+  above: 'arrowUp',
+  below: 'arrowDown',
+} as const
+
 export function Targets({
   item,
   edit,
@@ -319,48 +327,43 @@ export function Targets({
   edit: Editing
   label: string
 }) {
-  const [over, setOver] = useState<Destination>()
-  const positions = {
-    left: 'left-0 top-1/4 h-1/2 w-1/4',
-    right: 'right-0 top-1/4 h-1/2 w-1/4',
-    above: 'top-0 inset-x-0 h-1/4',
-    below: 'bottom-0 inset-x-0 h-1/4',
-    swap: 'inset-1/4',
-  }
-  const preview = {
-    left: 'inset-y-0 left-0 w-1/2',
-    right: 'inset-y-0 right-0 w-1/2',
-    above: 'inset-x-0 top-0 h-1/2',
-    below: 'inset-x-0 bottom-0 h-1/2',
-    swap: 'inset-0',
-  }
+  const adding = edit.source?.kind === 'add'
+  const actions: readonly Destination[] = adding ? edges : [...edges, 'swap']
   return (
-    <div className="absolute inset-0 z-30 bg-default/70">
-      {over && (
-        <div
-          className={
-            'pointer-events-none absolute border border-primary/60 bg-primary/[0.07] ' +
-            preview[over]
-          }
-        />
-      )}
-      {([...edges, 'swap'] as const).map((edge) => (
+    <div className={styles.targets} data-adding={adding || undefined}>
+      {actions.map((edge) => (
         <button
           key={edge}
-          data-move-target=""
+          data-move-target={edge}
           type="button"
-          className={
-            'absolute m-0 grid place-items-center overflow-hidden rounded border-0 bg-transparent p-0 hover:bg-primary/5 focus-visible:outline focus-visible:outline-primary ' +
-            positions[edge]
-          }
           aria-label={edge + ' ' + label}
-          onFocus={() => setOver(edge)}
-          onMouseEnter={() => setOver(edge)}
-          onMouseLeave={() => setOver(undefined)}
-          onClick={() => edit.drop(item.id, edge)}
+          title={
+            edge === 'swap'
+              ? 'Swap with ' + label
+              : (adding ? 'Place ' : 'Move ') +
+                (edge === 'left' || edge === 'right'
+                  ? edge + ' of '
+                  : edge + ' ') +
+                label
+          }
+          onClick={() => edit.drop(item, edge)}
         >
-          <span className="pointer-events-none max-w-full truncate rounded-md border b-4 bg-default px-2.5 py-1 text-xs font-medium capitalize shadow-sm">
-            {edge}
+          <span>
+            {edge === 'swap' ? (
+              <svg
+                viewBox="0 0 20 20"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+                aria-hidden
+              >
+                <path d="M3 6h14l-3-3M17 14H3l3 3" />
+              </svg>
+            ) : (
+              <CustomIcon name={targetIcons[edge]} aria-hidden />
+            )}
           </span>
         </button>
       ))}

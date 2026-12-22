@@ -101,7 +101,9 @@ it('moves into empty space without duplicating the placement or deleting the sou
     sizes: [1, 1, 2],
   }
   const options = layoutCandidates(tree, source, bounds, new Set())
-  const result = options({ x: 600, y: 300, alt: false })[0].value.layout
+  const fit = options({ x: 600, y: 300, alt: false })[0].value
+  expect(fit.highlight).toEqual(measureLayout(tree, bounds).get('gap'))
+  const result = fit.layout
   expect(validLayout(result)).toBe(true)
   expect(leaves(result)[0].areaId).toBe(emptyId)
   expect(leaves(result).filter((a) => a.areaId !== emptyId)).toEqual([
@@ -170,17 +172,21 @@ it('uses the original footprint as free space and slides along a neighbor inside
   expect(along.boxes.get(right.id)).toEqual({ ...bounds, x: 406, width: 400 })
 })
 
-it('rejects a gap narrower than the Area without shrinking it or disturbing another Area', () => {
+it('fits the Area to a narrower gap, leaving the original slot empty and its neighbor fixed', () => {
   const tree = {
     ...root,
     sizes: [400, 200, 194],
     children: [source, right, empty()],
   }
   const move = layoutCandidates(tree, source, bounds, new Set())
-  const blocked = move({ x: 684, y: 300, alt: false })[0].value
-  expect(blocked.layout).toBe(tree)
-  expect(blocked.action).toBe('No room')
-  expect(blocked.highlight).toBeUndefined()
+  const fit = move({ x: 684, y: 300, alt: false })[0].value
+  const before = measureLayout(tree, bounds)
+  expect(fit.action).toBe('Fill space')
+  expect(fit.highlight).toEqual(before.get(tree.children[2].id))
+  expect(fit.boxes.get(source.id)).toEqual(fit.highlight)
+  expect(fit.boxes.get(right.id)).toEqual(before.get(right.id))
+  expect(leaves(fit.layout)).toEqual([tree.children[2], right, source])
+  expect(validLayout(fit.layout)).toBe(true)
   expect(
     move({ x: 506, y: 300, alt: false }).some((c) => c.value.action === 'swap')
   ).toBe(true)
@@ -432,6 +438,28 @@ it('lifts a collapsed Area from a rail into the visible split', () => {
     direction: 'vertical',
     children: [right, source],
   })
+})
+
+it('expands a dragged ribbon to fill a gap and previews its final rectangle', () => {
+  const closed = { ...source, collapsed: true }
+  const gap = empty('gap')
+  const tree = { ...root, children: [closed, right, gap], sizes: [1, 1, 1] }
+  const rails = new Map<string, typeof bounds>()
+  measureLayout(tree, bounds, new Set(), rails)
+  const drag = layoutCandidates(
+    tree,
+    closed,
+    bounds,
+    new Set(),
+    undefined,
+    rails
+  )
+  const result = drag({ x: 720, y: 180, alt: false })[0].value
+  expect(leaves(result.layout)).toEqual([gap, right, source])
+  expect(result.highlight).toEqual(
+    measureLayout(result.layout, bounds).get(source.id)
+  )
+  expect(validLayout(result.layout)).toBe(true)
 })
 
 it('aligns corner and divider snaps with the same cell edge and gutter', () => {

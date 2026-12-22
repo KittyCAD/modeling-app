@@ -1,4 +1,4 @@
-import { snap, type Rect } from '@src/lib/dragging/gesture'
+import type { Rect } from '@src/lib/dragging/gesture'
 import {
   emptyId,
   leaves,
@@ -143,44 +143,6 @@ export function placeInSpace(item: Layout, space: Rect, rect: Rect): Layout {
     rect.height,
     space.height - y - rect.height
   )
-}
-
-export function floatInSpace(
-  space: Rect,
-  source: Rect,
-  x: number,
-  y: number,
-  alt: boolean
-): Rect {
-  function axis(
-    start: number,
-    length: number,
-    desired: number,
-    center: number
-  ) {
-    const size = Math.min(
-      length,
-      Math.max(grid - gutter, alt ? desired : snapEnd(desired))
-    )
-    const raw = center - size / 2
-    const pos = alt
-      ? raw
-      : snap(
-          raw,
-          [start, start + length - size, Math.round(raw / grid) * grid],
-          9
-        )
-    const offset = Math.min(length - size, Math.max(0, pos - start))
-    const before = offset < Math.max(12, length * 0.05) ? 0 : offset
-    const after =
-      length - offset - size < Math.max(12, length * 0.05)
-        ? 0
-        : length - offset - size
-    return [start + before, length - before - after]
-  }
-  const [left, width] = axis(space.x, space.width, source.width, x)
-  const [top, height] = axis(space.y, space.height, source.height, y)
-  return { x: left, y: top, width, height }
 }
 
 /** Once the adjacent panel reaches its minimum the divider pushes the next one. */

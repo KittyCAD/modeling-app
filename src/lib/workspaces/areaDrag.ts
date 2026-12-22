@@ -7,14 +7,11 @@ import {
   type Rect,
 } from '@src/lib/dragging/gesture'
 import {
-  empty,
   contains,
   emptyId,
-  floatInSpace,
   grid,
   gutter,
   measureLayout,
-  placeInSpace,
 } from '@src/lib/workspaces/geometry'
 import {
   bottom,
@@ -127,7 +124,7 @@ function moveInSpace(
  * For each possible split or swap, `measureLayout` predicts where the dragged
  * Area would land without mounting another Editor or scene. We measure these
  * layouts once per gesture and use their geometry to rank and preview drops.
- * Placement inside a gap follows the pointer continuously.
+ * Gaps fit the Area by default. Alt allows free positioning at its current size.
  */
 export function layoutCandidates(
   root: Layout,
@@ -160,11 +157,24 @@ export function layoutCandidates(
     start && !source.collapsed && !adding
       ? moveInSpace(start, bounds, obstacles, grab)
       : undefined
-  const targets = leaves(root).flatMap((item) => {
+  const targets = leaves(root).flatMap<{
+    item: LayoutLeaf
+    box: Rect
+    options: (point: Point) => Candidate<Preview>[]
+  }>((item) => {
     const box = item.collapsed ? rails.get(item.id) : original.get(item.id)
     if (!box || (item.collapsed && adding)) return []
+    if (item.areaId === emptyId) {
+      const layout = adding
+        ? updateLayout(root, item.id, () => source)
+        : moveArea(base, source.id, item.id, 'swap')
+      const value = measure(layout, adding ? 'Add' : 'Fill space')
+      return [
+        { item, box, options: () => [{ key: item.id, value, distance: 0 }] },
+      ]
+    }
     let actions: readonly Destination[] = []
-    if (item.id !== source.id && item.areaId !== emptyId) {
+    if (item.id !== source.id) {
       if (item.collapsed) actions = ['swap']
       else actions = adding ? edges : [...edges, 'swap']
     }
@@ -204,18 +214,11 @@ export function layoutCandidates(
     const { x, y } = point
     if (!contains(bounds, x, y)) return []
     const target = targets.find((t) => contains(t.box, x, y))
-    if (adding && target?.item.areaId === emptyId) {
-      const layout = updateLayout(root, target.item.id, () => source)
-      return [
-        { key: target.item.id, value: measure(layout, 'Add'), distance: 0 },
-      ]
-    }
     if (!start && !adding) return []
     if (
       move &&
-      (!target ||
-        target.item.id === source.id ||
-        target.item.areaId === emptyId)
+      (target?.item.id === source.id ||
+        (point.alt && (!target || target.item.areaId === emptyId)))
     ) {
       const rect = move(point)
       if (rect) {
@@ -234,15 +237,6 @@ export function layoutCandidates(
           ]
         }
       }
-      if (target?.item.areaId === emptyId) {
-        return [
-          {
-            key: 'blocked',
-            distance: 0,
-            value: { layout: root, boxes: original, action: 'No room' },
-          },
-        ]
-      }
     }
     if (!target) {
       // Let the gesture's existing 6px preference hold the previous edge while
@@ -256,7 +250,7 @@ export function layoutCandidates(
         return edge ? [{ ...edge, distance }] : []
       })
     }
-    const { item, box, options } = target
+    const { item, options } = target
     if (item.id === source.id)
       return [
         {
@@ -265,21 +259,6 @@ export function layoutCandidates(
           value: { layout: root, boxes: original, action: 'Keep position' },
         },
       ]
-    if (start && source.collapsed && item.areaId === emptyId) {
-      const rect = floatInSpace(box, start, x, y, point.alt)
-      const replace = updateLayout(
-        updateLayout(root, source.id, () => empty()),
-        item.id,
-        () => placeInSpace(lifted, box, rect)
-      )
-      return [
-        {
-          key: item.id,
-          distance: 0,
-          value: measure(replace, 'Place in space'),
-        },
-      ]
-    }
     return options(point)
   }
 }

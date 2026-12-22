@@ -14,14 +14,7 @@ import { AddAreaMenu } from '@src/lib/workspaces/AddAreaMenu'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import type { Point } from '@src/lib/dragging/gesture'
 import type { Editing } from '@src/lib/workspaces/AreaControls'
-import {
-  emptyId,
-  leaves,
-  updateLayout,
-  type Arrangement,
-  type LayoutLeaf,
-} from '@src/lib/workspaces/layout'
-import { insertArea } from '@src/lib/workspaces/layoutEdits'
+import type { Arrangement, LayoutLeaf } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import styles from './ArrangeBar.module.css'
@@ -90,21 +83,19 @@ export function ArrangeBar({
     document.addEventListener('pointerdown', outside, true)
     return () => document.removeEventListener('pointerdown', outside, true)
   }, [open])
+  const adding = edit.source?.kind === 'add'
+  const wasAdding = useRef(false)
+  useLayoutEffect(() => {
+    if (wasAdding.current && !adding)
+      trigger.current?.focus({ preventScroll: true })
+    wasAdding.current = adding
+  }, [adding])
   function add(type: AreaContribution) {
-    const items = leaves(edit.root)
-    const gap = items.find((a) => a.areaId === emptyId)
-    const target = items.find((a) => !a.collapsed) ?? items[0]
-    const item = placement(type)
-    edit.update(
-      gap
-        ? updateLayout(edit.root, gap.id, () => item)
-        : insertArea(edit.root, target.id, item, 'right')
-    )
     close()
-    trigger.current?.focus()
+    edit.pick({ kind: 'add', item: placement(type) })
   }
   if (!current || edit.source) {
-    const source = leaves(edit.root).find((item) => item.id === edit.source)
+    const source = edit.source?.item
     const name =
       areas.find((type) => type.id === source?.areaId)?.label ?? 'Area'
     return (
@@ -115,9 +106,13 @@ export function ArrangeBar({
         aria-label="Arrange layout"
       >
         <span className={styles.mode}>
-          <CustomIcon name="move" className="h-4 w-4 shrink-0" aria-hidden />
+          <CustomIcon
+            name={adding ? 'plus' : 'move'}
+            className="h-4 w-4 shrink-0"
+            aria-hidden
+          />
           <span className="max-w-44 truncate" role="status">
-            Moving {name}
+            {adding ? 'Placing' : 'Moving'} {name}
           </span>
         </span>
         {current && (
@@ -139,7 +134,7 @@ export function ArrangeBar({
             className="h-4 w-4"
             aria-hidden
           />
-          Cancel move
+          {adding ? 'Cancel placement' : 'Cancel move'}
         </ActionButton>
       </div>
     )

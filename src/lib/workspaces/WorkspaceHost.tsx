@@ -32,6 +32,7 @@ import {
 import {
   canRemoveGap,
   changeType,
+  insertArea,
   moveArea,
   removeArea,
 } from '@src/lib/workspaces/layoutEdits'
@@ -320,6 +321,7 @@ function AreaHeader({
   return (
     <header
       ref={header}
+      inert={!!host.edit.source}
       data-rail-id={layout.collapsed ? layout.id : undefined}
       onPointerDown={(event) => {
         if (draggable && event.target === event.currentTarget)
@@ -402,7 +404,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
             type="button"
             className="absolute inset-0 border border-dashed border-primary/40 bg-primary/[0.04]"
             data-move-target=""
-            onClick={() => host.edit.drop(layout.id, 'swap')}
+            onClick={() => host.edit.drop(layout, 'swap')}
           >
             Place here
           </button>
@@ -436,7 +438,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       </section>
     )
   const label = area?.label ?? layout.areaId
-  const arranging = host.arrangement?.arranging.value
+  const { arranging, source } = host.edit
   return (
     <section
       data-testid={`area-${layout.areaId}`}
@@ -445,6 +447,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       tabIndex={-1}
       data-area-id={layout.id}
       data-area-type={layout.areaId}
+      data-destination={source && source.item.id !== layout.id ? '' : undefined}
       className={`${styles.area} ${styles.tile} bg-default`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
@@ -469,7 +472,11 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
                   ? 'vertical'
                   : 'horizontal'
             }
-            onPointerDown={(event) => host.edit.start(event, layout, handle)}
+            onPointerDown={
+              handle.includes('-')
+                ? (event) => host.edit.start(event, layout, handle)
+                : undefined
+            }
             onKeyDown={(event) => {
               const horizontal = handle === 'left' || handle === 'right'
               const delta =
@@ -491,7 +498,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
           />
         ))}
       <div
-        inert={arranging}
+        inert={arranging || !!source}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         <AreaMenuTarget.Provider value={target}>
@@ -509,10 +516,8 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
           </Suspense>
         </AreaMenuTarget.Provider>
       </div>
-      {host.edit.source && host.edit.source !== layout.id ? (
-        <div className="absolute inset-x-0 bottom-0 top-9">
-          <Targets edit={host.edit} item={layout} label={label} />
-        </div>
+      {source && source.item.id !== layout.id ? (
+        <Targets edit={host.edit} item={layout} label={label} />
       ) : arranging ? (
         <div
           aria-hidden
@@ -567,6 +572,7 @@ function Rail({
       ref={ref}
       role="toolbar"
       aria-label="Collapsed areas"
+      inert={host.edit.source?.kind === 'add'}
       data-rail-id={items.length === 1 ? items[0].id : undefined}
       onPointerDown={(event) => {
         if (
@@ -585,7 +591,9 @@ function Rail({
           (a) => a.id === item.areaId && a.scope === item.scope
         )
         const label = area?.label ?? item.areaId
-        const swapping = !!host.edit.source && host.edit.source !== item.id
+        const swapping =
+          host.edit.source?.kind === 'move' &&
+          host.edit.source.item.id !== item.id
         const action = swapping ? `Swap with ${label}` : `Expand ${label}`
         return (
           <div
@@ -607,7 +615,8 @@ function Rail({
               data-move-target={swapping ? '' : undefined}
               data-rail-id={items.length === 1 ? undefined : item.id}
               onPointerDown={(e) => {
-                if (host.edit.arranging) host.edit.start(e, item)
+                if (host.edit.arranging && !host.edit.source)
+                  host.edit.start(e, item)
               }}
               style={{
                 writingMode,
@@ -618,7 +627,7 @@ function Rail({
               aria-expanded={swapping ? undefined : false}
               title={swapping ? action : label}
               onClick={() =>
-                swapping ? host.edit.drop(item.id, 'swap') : host.toggle(item)
+                swapping ? host.edit.drop(item, 'swap') : host.toggle(item)
               }
               className="relative m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
             >
@@ -756,7 +765,12 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       {children.map((c) => {
         const { child, index, items } = c
         const position = visible.indexOf(c)
-        if (position < 0 && child.kind === 'area' && !horizontal)
+        if (
+          position < 0 &&
+          child.kind === 'area' &&
+          !horizontal &&
+          !host.edit.source
+        )
           return <AreaHeader key={child.id} host={host} layout={child} />
         if (position < 0)
           return (
@@ -773,22 +787,18 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
           )
         return (
           <Fragment key={child.id}>
-            {position > 0 &&
-              !(
-                host.edit.arranging &&
-                (minimums[position] === 0 || minimums[position - 1] === 0)
-              ) && (
-                <Divider
-                  group={group}
-                  index={position}
-                  minimums={minimums}
-                  model={host.edit.root}
-                  horizontal={horizontal}
-                  arranging={host.edit.arranging}
-                  track={host.edit.track}
-                  commit={resize}
-                />
-              )}
+            {position > 0 && !host.edit.source && (
+              <Divider
+                group={group}
+                index={position}
+                minimums={minimums}
+                model={host.edit.root}
+                horizontal={horizontal}
+                arranging={host.edit.arranging}
+                track={host.edit.track}
+                commit={resize}
+              />
+            )}
             <Panel
               className={`flex min-h-0 min-w-0 flex-col ${host.edit.arranging ? 'app-motion:transition-[flex-grow] app-motion:duration-[50ms] app-motion:ease-out' : ''}`}
               id={child.id}
@@ -822,7 +832,7 @@ export function WorkspaceHost({
       : []
   const [placement] = useState(createAreaPlacement)
   const reduceMotion = useReducedMotion()
-  const [source, pick] = useState<string>()
+  const [source, pick] = useState<Editing['source']>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
   // Preserve missing contributions in the document and expose them in Arrange.
@@ -870,6 +880,30 @@ export function WorkspaceHost({
   const drag = useLayoutDrag(layout, disabled, update)
   useLayoutEffect(() => {
     const surface = drag.surface.current
+    if (!source || !surface) return
+    if (source.kind === 'add') {
+      surface
+        .querySelector<HTMLButtonElement>('[data-move-target]')
+        ?.focus({ preventScroll: true })
+    }
+    // A stationary pointer can remain over a different target as the user tabs.
+    const followFocus = () =>
+      surface.toggleAttribute(
+        'data-keyboard-targets',
+        !!surface.querySelector('[data-move-target]:focus-visible')
+      )
+    const followPointer = () => surface.removeAttribute('data-keyboard-targets')
+    followFocus()
+    surface.addEventListener('focusin', followFocus)
+    surface.addEventListener('pointermove', followPointer)
+    return () => {
+      surface.removeEventListener('focusin', followFocus)
+      surface.removeEventListener('pointermove', followPointer)
+      followPointer()
+    }
+  }, [source, drag.surface])
+  useLayoutEffect(() => {
+    const surface = drag.surface.current
     if (surface)
       placement.animateChanges(
         surface,
@@ -913,7 +947,14 @@ export function WorkspaceHost({
     arranging,
     hasOtherArea: items.length > 1,
     drop(target, edge) {
-      if (source) update(moveArea(layout, source, target, edge))
+      if (!source) return
+      if (source.kind === 'move') {
+        update(moveArea(layout, source.item.id, target.id, edge))
+      } else if (target.areaId === emptyId) {
+        update(updateLayout(layout, target.id, () => source.item))
+      } else if (edge !== 'swap') {
+        update(insertArea(layout, target.id, source.item, edge))
+      }
       pick(undefined)
     },
   }
@@ -941,6 +982,7 @@ export function WorkspaceHost({
       <div
         data-workspace-canvas=""
         data-arranging={arranging || undefined}
+        data-placing={source?.kind}
         data-reduce-motion={reduceMotion || undefined}
         className={styles.canvas}
         style={
@@ -957,6 +999,18 @@ export function WorkspaceHost({
           className={`relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
         >
           <Tree node={layout} host={host} />
+          {source?.kind === 'add' &&
+            items.length > 0 &&
+            items.every((item) => item.collapsed) && (
+              <button
+                type="button"
+                data-move-target=""
+                className="flex-1 rounded-lg border border-dashed border-primary/40 bg-primary/[0.04] hover:bg-primary/10"
+                onClick={() => edit.drop(items[0], 'below')}
+              >
+                Place here
+              </button>
+            )}
           {(arranging || source) && (
             <ArrangeBarPortal>
               <ArrangeBar
