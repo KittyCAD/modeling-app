@@ -1,3 +1,4 @@
+import type { KclValueView } from '@src/lang/wasm'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -568,4 +569,28 @@ export async function evaluateVariables(
   } finally {
     context.free()
   }
+}
+
+export async function snapshotHasModelGeometry(
+  ...input: Parameters<typeof evaluateVariables>
+) {
+  const values = await evaluateVariables(...input)
+  return (
+    !(values instanceof Error) &&
+    Object.values(values.variables).some(containsModelGeometry)
+  )
+}
+
+function containsModelGeometry(value: KclValueView | undefined): boolean {
+  if (!value) return false
+  if (value.type === 'Tuple' || value.type === 'HomArray')
+    return value.value.some(containsModelGeometry)
+  if (value.type === 'Object')
+    return Object.values(value.value).some(containsModelGeometry)
+  return (
+    value.type === 'Solid' ||
+    value.type === 'Sketch' ||
+    value.type === 'Helix' ||
+    value.type === 'ImportedGeometry'
+  )
 }

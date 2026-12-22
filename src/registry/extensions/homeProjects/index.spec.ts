@@ -152,6 +152,13 @@ describe('home project actions', () => {
           title: 'Bracket-copy',
           remoteProjectId: 'copy',
         },
+        {
+          ...project,
+          id: 'other',
+          title: 'Plate',
+          remoteProjectId: 'other',
+          libraryIds: [destination.id],
+        },
       ]),
       contribute(projectLibraryTypesFacet, () => ({
         type: library.type,
@@ -195,6 +202,13 @@ describe('home project actions', () => {
       await actions.duplicateToLibrary(project, destination.id)
       expect(copy).toHaveBeenLastCalledWith(
         expect.objectContaining({ requestedProjectTitle: undefined })
+      )
+      await actions.duplicateToLibrary(
+        { ...project, title: 'Plate', readWriteAccess: false },
+        destination.id
+      )
+      expect(copy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requestedProjectTitle: 'Plate-copy' })
       )
     } finally {
       await registry.dispose()

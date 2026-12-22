@@ -3,7 +3,7 @@
 // Categories: Medical & Assistive
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 boltSize = 4.5
@@ -80,7 +80,7 @@ region001 = region(segments = [sketch001.arc1, sketch001.arc2])
 plateRevolve = revolve(
   region001,
   axis = Y,
-  angle = 65,
+  angle = 65deg,
   symmetric = true,
 )
 hide(sketch001)

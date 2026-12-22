@@ -1,4 +1,4 @@
-import type { EditorAreaMetadata } from '@src/lib/editors/registry/contract'
+import type { AreaContext } from '@src/lib/workspaces/registry/contract'
 import type { LayoutLeaf } from '@src/lib/workspaces/layout'
 
 export type PresentationOwners = Map<
@@ -10,10 +10,7 @@ export type PresentationOwners = Map<
  * visible command target can change independently of that resource lifetime. */
 export function planPresentations(
   items: readonly LayoutLeaf[],
-  available: readonly Pick<
-    EditorAreaMetadata,
-    'id' | 'focusPriority' | 'independentSurface'
-  >[],
+  contextFor: (item: LayoutLeaf) => AreaContext,
   previous: PresentationOwners
 ) {
   const nextOwners: PresentationOwners = new Map()
@@ -25,11 +22,15 @@ export function planPresentations(
   }
   const duplicates = new Set<string>()
   const commands = new Map<string, string>()
-  let primary: string | undefined
-  let priority = -Infinity
+  const primary = new Map<symbol, { id: string; priority: number }>()
   for (const item of items) {
     if (item.scope !== 'file') continue
-    const area = available.find((a) => a.id === item.areaId)
+    const context = contextFor(item)
+    if (context.scope === 'global' || !context.active) continue
+    const view = context.active
+    const area = context.editors
+      .areaState(view)
+      .value.available.find((a) => a.id === item.areaId)
     if (!area) continue
     const prior = previous.get(item.id)
     // A newly inserted placement can claim a vacant shared group. A surviving
@@ -43,15 +44,17 @@ export function planPresentations(
     if (item.collapsed) continue
     if (!commands.has(area.id) || item.id === owner)
       commands.set(area.id, item.id)
-    if ((area.focusPriority ?? 0) > priority) {
-      primary = item.id
-      priority = area.focusPriority ?? 0
-    }
+    const priority = area.focusPriority ?? 0
+    if (
+      !independent &&
+      priority > (primary.get(view.id)?.priority ?? -Infinity)
+    )
+      primary.set(view.id, { id: item.id, priority })
   }
   return {
     nextOwners,
     duplicates,
-    primary,
+    primary: new Set(Array.from(primary.values(), (item) => item.id)),
     commandOwners: new Set(commands.values()),
   }
 }

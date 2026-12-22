@@ -399,14 +399,18 @@ const homeProjectActions = defineFactory({
         if (
           requestedProjectTitle === undefined &&
           target.library.type === CLOUD_PROJECT_LIBRARY_TYPE &&
-          target.library.id === target.sourceLibrary.id
+          target.sourceLibrary.type === CLOUD_PROJECT_LIBRARY_TYPE
         ) {
-          requestedProjectTitle = getUniqueDuplicateProjectName(
-            getHomeProjectDisplayName(project),
-            homeProjectsInputs.homeProjectEntriesFacet.value
-              .filter((entry) => entry.libraryIds?.includes(targetLibraryId))
-              .map(getHomeProjectDisplayName)
-          )
+          const title = getHomeProjectDisplayName(project)
+          const titles = homeProjectsInputs.homeProjectEntriesFacet.value
+            .filter((entry) => entry.libraryIds?.includes(targetLibraryId))
+            .map(getHomeProjectDisplayName)
+          if (
+            target.library.id === target.sourceLibrary.id ||
+            titles.some((name) => name.toLowerCase() === title.toLowerCase())
+          ) {
+            requestedProjectTitle = getUniqueDuplicateProjectName(title, titles)
+          }
         }
         const result = await cloneTo.run({
           library: target.library,

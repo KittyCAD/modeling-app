@@ -1,3 +1,4 @@
+import { prepareHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -168,11 +169,13 @@ export function ProjectZookeeperConnection({
             saving
           ),
           refreshOpening: refreshProject,
+          prepareModelReveal: () => prepareHomeModelReveal(registry, opening),
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
             ((current) =>
               connectApplication(commands, {
+                projects,
                 accountId: currentAccount,
                 inputs: applicationInputs(registry),
                 activity,
