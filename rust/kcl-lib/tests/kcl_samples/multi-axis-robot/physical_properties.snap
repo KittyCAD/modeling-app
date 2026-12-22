@@ -10,7 +10,7 @@ description: Physical properties multi-axis-robot.kcl
       "z": 546.0364999999998
     },
     "dimensions": {
-      "x": 807.0749130952256,
+      "x": 807.0749130952257,
       "y": 1147.826,
       "z": 1098.1689999999996
     },
@@ -24,6 +24,6 @@ description: Physical properties multi-axis-robot.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 15073.25302959648
+    "value": 15073.253029899646
   }
 }

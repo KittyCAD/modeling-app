@@ -18,12 +18,12 @@ description: Physical properties pipe-flange-assembly.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 258728.23481324047
+    "value": 258728.23481322272
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 876.6471635367895
+    "value": 876.647161971301
   }
 }

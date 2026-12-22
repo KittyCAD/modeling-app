@@ -7,23 +7,23 @@ description: Physical properties hand-trolley.kcl
     "center": {
       "x": 0.0,
       "y": 18.195959541704795,
-      "z": 651.8878250000005
+      "z": 651.8878250000007
     },
     "dimensions": {
       "x": 703.5800000106544,
       "y": 528.5167809165904,
-      "z": 1312.4243500000007
+      "z": 1312.4243500000011
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 2721714.919750063
+    "value": 2721731.352399836
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 16899.262776320553
+    "value": 16899.18360268461
   }
 }

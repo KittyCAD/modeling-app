@@ -18,12 +18,12 @@ description: Physical properties car-wheel-assembly.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 2746383.0844547437
+    "value": 2746388.32903803
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 18139.92514000397
+    "value": 18139.723037199292
   }
 }

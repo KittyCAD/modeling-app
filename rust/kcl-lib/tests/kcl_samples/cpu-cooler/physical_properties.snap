@@ -18,12 +18,12 @@ description: Physical properties cpu-cooler.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 672907.020784408
+    "value": 672907.0280947596
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 522.626102627059
+    "value": 522.6261242749606
   }
 }
