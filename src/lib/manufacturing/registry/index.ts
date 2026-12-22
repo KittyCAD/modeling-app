@@ -22,6 +22,7 @@ import { observe, observeService } from '@src/registry/inputs'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import {
   createFactoryAccount,
+  hasSubmissionChanges,
   type FactoryAccount,
 } from '@src/lib/manufacturing/account'
 import {
@@ -167,8 +168,9 @@ const browsing = factory({
   dependencies: {
     tabs: observeService(workspaceTabsService),
     choices: observe(workspaceAreasFacet),
+    manufacturing: observeService(factoryService),
   },
-  create: ({ tabs, choices }) => ({
+  create: ({ tabs, choices, manufacturing }) => ({
     start() {
       const seen = new WeakMap<
         Arrangement,
@@ -192,6 +194,19 @@ const browsing = factory({
             : undefined
         const fileChanged = projectChanged || previous?.file !== file
         untracked(() => {
+          if (projectChanged && previous?.opening) {
+            const state = manufacturing.current.value?.value
+            if (
+              state &&
+              'account' in state &&
+              state.view.target.value?.tabId === tab.id
+            ) {
+              const draft = state.account.draft.value
+              if (hasSubmissionChanges(draft) || draft.pendingParts?.length) {
+                state.view.close()
+              }
+            }
+          }
           if (projectChanged && files) {
             const result = openAndRevealArea(arrangement, files, {
               below: 'cad',

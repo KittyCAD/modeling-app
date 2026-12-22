@@ -2521,6 +2521,13 @@ describe('project screen', () => {
         ;(account.draft as { value: FactoryDraft }).value = draft
       })
       const tabId = tabs.activeId.peek()
+      if (mode === 'rebind') {
+        if (!tabId) throw new Error('Missing source tab')
+        act(() => state.view.open(tabId))
+        await screen.findByRole('button', {
+          name: revision ? 'Submit revision' : 'Confirm and submit',
+        })
+      }
       if (mode === 'rebind' || mode === 'cloud order only')
         await act(() => tabs.selectProject({ remoteProjectId: 'other' }))
       else if (mode === 'separate tab')
@@ -2534,6 +2541,11 @@ describe('project screen', () => {
         await waitFor(() =>
           expect(router.state.location.pathname).toBe('/project/other')
         )
+      if (mode === 'rebind') {
+        await screen.findByRole('button', { name: 'Resume draft' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(account.draft.peek()).toBe(draft)
+      }
       if (action === 'Submit a New Job') {
         const start = await screen.findByRole('button', { name: action })
         fireEvent.click(start)
@@ -2684,6 +2696,8 @@ describe('project screen', () => {
     const draft = account.draft.peek()
     const tabId = tabs.activeId.peek()
     if (!tabId) throw new Error('Missing project tab')
+    act(() => state.view.open(tabId))
+    await screen.findByRole('button', { name: 'Edit main.kcl' })
     const opening = projects.currentSession.peek()
     const dialog = { name: 'Switch projects?' }
 
@@ -2698,6 +2712,7 @@ describe('project screen', () => {
         new URLSearchParams(router.state.location.search).get('file')
       ).toBe('other.kcl')
     )
+    expect(screen.getByRole('button', { name: 'Edit main.kcl' })).toBeVisible()
     expect(screen.queryByRole('dialog', dialog)).toBeNull()
     const chooseWorkspace = (workspace: string) =>
       act(async () => {
