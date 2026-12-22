@@ -13,8 +13,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
-vi.mock('@src/hooks/useQueryParamEffects', () => ({
-  useQueryParamEffects: () => {},
+vi.mock('@src/lib/navigation/useLaunchEffects', () => ({
+  useLaunchEffects: () => {},
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
