@@ -1,4 +1,5 @@
 import { observeResize } from '@src/lib/observeResize'
+import { useComposerCard } from '@src/lib/composer/useComposerCard'
 import { autoUpdate } from '@floating-ui/dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
@@ -12,6 +13,7 @@ import {
   useRef,
   useState,
   type ClipboardEventHandler,
+  type ReactNode,
 } from 'react'
 import type {
   ComposerAction,
@@ -22,6 +24,10 @@ import type {
 import styles from './Composer.module.css'
 
 export interface Props {
+  mode?: (
+    clearDraft: () => void,
+    collapse: (done: () => void) => void
+  ) => ReactNode
   surface: Surface
   label: string
   placeholder?: string
@@ -110,8 +116,13 @@ export function Composer(props: Props) {
     selected !== undefined && actions[selected] && !actions[selected].disabled
       ? selected
       : first
+  const inMode = !!props.mode
+  const { card, collapse } = useComposerCard(pill, inMode)
   const open =
-    !dismissed && !pending && (actions.length > 0 || surface === 'palette')
+    !inMode &&
+    !dismissed &&
+    !pending &&
+    (actions.length > 0 || surface === 'palette')
   const active = dismissed
     ? actions.find((action) => action.message && !action.disabled)
     : actions[index]
@@ -173,6 +184,16 @@ export function Composer(props: Props) {
       boundary.removeEventListener('focusin', outside, true)
     }
   }, [open, surface])
+  const previousMode = useRef(false)
+  useLayoutEffect(() => {
+    if (
+      previousMode.current &&
+      !inMode &&
+      document.activeElement === document.body
+    )
+      view.current?.focus()
+    previousMode.current = inMode
+  }, [inMode])
   function clearDraft() {
     const editor = view.current
     if (!editor) return
@@ -387,6 +408,8 @@ export function Composer(props: Props) {
     <div className={styles.composer} data-surface={surface} aria-busy={pending}>
       <div
         ref={pill}
+        inert={inMode}
+        style={inMode ? { visibility: 'hidden' } : undefined}
         className={styles.pill}
         onPasteCapture={props.onPasteCapture}
       >
@@ -461,6 +484,17 @@ export function Composer(props: Props) {
           </div>
         </div>
       </div>
+      {props.mode && (
+        <div
+          ref={card}
+          popover="manual"
+          className={styles.card}
+          role="dialog"
+          aria-label="Command"
+        >
+          {props.mode(clearDraft, collapse)}
+        </div>
+      )}
       {open && (
         <div
           ref={results}

@@ -1,0 +1,107 @@
+.form {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  --line: color-mix(in srgb, currentColor 16%, transparent);
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 0;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.field {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  min-width: 0;
+}
+.field[data-wide="true"],
+.field:only-child {
+  grid-column: 1 / -1;
+}
+.field label {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.field :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  border-radius: 0.8rem;
+  color: inherit;
+  font: inherit;
+}
+.field :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--chat-accent);
+  outline-offset: 1px;
+}
+.field small {
+  line-height: 1.4;
+}
+.run {
+  border: none;
+  background: var(--chat-accent);
+  color: var(--chat-on-accent);
+  font-weight: 500;
+  border-radius: 2rem;
+  flex: none;
+  margin: 0;
+  padding: 0.3125rem 0.875rem;
+}
+.run:disabled {
+  opacity: 0.5;
+}
+.run:hover:enabled {
+  background: color-mix(in srgb, var(--chat-accent) 90%, black);
+}
+@container (width < 25rem) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dropdown {
+  position: relative;
+  min-width: 0;
+}
+.dropdown select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  text-overflow: ellipsis;
+}
+.dropdown::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0.875rem;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.form :is(p, small) {
+  margin: 0;
+}
+@container (width >= 20rem) {
+  .field:only-child:not([data-wide="true"]) {
+    grid-template-columns: fit-content(35%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.625rem;
+  }
+  .field:only-child:not([data-wide="true"]):has(> small) {
+    grid-template-columns: fit-content(30%) minmax(0, 1fr) fit-content(32%);
+    overflow-wrap: anywhere;
+  }
+}

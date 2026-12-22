@@ -1,14 +1,29 @@
+import { CommandForm } from '@src/lib/composer/CommandForm'
+import { formContext } from '@src/lib/composer/resolveForm'
+import {
+  isModelingDialogCommand,
+  isCommandSubmitPromise,
+} from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
 import { Composer, type Props } from '@src/lib/composer/Composer'
-import { commandBehavior } from '@src/lib/composer/registry/commands'
+import { commandBehavior, disabled } from '@src/lib/composer/registry/commands'
 import {
+  inlineComposerService,
+  composerInputsFacet,
   composerControlsFacet,
   composerBehaviorsFacet,
 } from '@src/lib/composer/registry/contract'
-import { useMemo } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useLayoutEffect,
+} from 'react'
 
+const noRenderers = [] as const
 export function CommandComposer({
   options,
   inline = false,
@@ -18,17 +33,100 @@ export function CommandComposer({
 >) {
   useSignals()
   const { commands, registry } = useApp()
-  const behavior = useMemo(
-    () =>
-      commandBehavior(options, (command) => {
-        if (inline) commands.send({ type: 'Open' })
-        commands.send({ type: 'Select command', data: { command } })
-      }),
-    [commands, inline, options]
+  const [executing, setExecuting] = useState(false)
+  const renderers = registry?.observe(composerInputsFacet).value ?? noRenderers
+  const [form, setForm] = useState<{
+    initial: ReturnType<typeof formContext>
+    source?: Command
+  }>()
+  const close = useCallback(() => {
+    setForm(undefined)
+    if (!inline) commands.send({ type: 'Close' })
+  }, [commands, inline])
+  const supported = useCallback(
+    (command: Command) =>
+      command.args &&
+      !isModelingDialogCommand(command) &&
+      Object.values(command.args).every(
+        (arg) =>
+          arg.hidden === true ||
+          renderers.some((r) => r.id === (arg.renderer ?? arg.inputType))
+      ),
+    [renderers]
   )
-  const contributed = registry.observe(composerBehaviorsFacet).value
+  const valid =
+    form?.initial.selectedCommand &&
+    supported(form.initial.selectedCommand) &&
+    (!form.source || (options.includes(form.source) && !disabled(form.source)))
+  useLayoutEffect(() => {
+    if (inline && valid)
+      return registry?.optional(inlineComposerService)?.registerForm()
+  }, [inline, valid, registry])
+  useEffect(() => {
+    if (form && !valid) close()
+  }, [form, valid, close])
+  const choose = useCallback(
+    (command: Command, argDefaultValues?: Record<string, unknown>) => {
+      const source = options.includes(command) ? command : undefined
+      if (command.prepare) {
+        const captured = command.prepare()
+        if (!captured) return
+        command = { ...captured, prepare: undefined }
+      }
+      if (supported(command)) {
+        setForm({
+          source,
+          initial: formContext(
+            commands.actor.getSnapshot().context,
+            command,
+            argDefaultValues
+          ),
+        })
+        return 'form' as const
+      }
+      if (inline) {
+        // The command bar closes at submission, before async work finishes.
+        const selected = command
+        command = {
+          ...selected,
+          onSubmit(...args) {
+            const result = selected.onSubmit(...args)
+            if (!isCommandSubmitPromise(result)) return result
+            setExecuting(true)
+            return Promise.resolve(result).finally(() => setExecuting(false))
+          },
+        }
+        commands.send({ type: 'Open' })
+      }
+      commands.send({
+        type: 'Select command',
+        data: argDefaultValues ? { command, argDefaultValues } : { command },
+      })
+    },
+    [commands, inline, supported, options]
+  )
+  const behavior = useMemo(
+    () => commandBehavior(options, choose),
+    [choose, options]
+  )
+  const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
   return (
     <Composer
+      mode={
+        form && valid
+          ? (clear, collapse) => (
+              <CommandForm
+                initial={form.initial}
+                renderers={renderers}
+                onCancel={() => collapse(() => setForm(undefined))}
+                onClose={() => {
+                  clear()
+                  close()
+                }}
+              />
+            )
+          : undefined
+      }
       surface={inline ? 'inline' : 'palette'}
       label="Composer"
       placeholder="Search commands"
@@ -36,8 +134,9 @@ export function CommandComposer({
       testId={inline ? undefined : 'cmd-bar-search'}
       onClose={inline ? undefined : () => commands.send({ type: 'Close' })}
       {...props}
+      disabled={props.disabled || executing}
       controls={[
-        ...registry.observe(composerControlsFacet).value,
+        ...(registry?.observe(composerControlsFacet).value ?? []),
         ...(props.controls ?? []),
       ]}
     />

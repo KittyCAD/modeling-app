@@ -135,6 +135,8 @@ export type Command<
   groupId: T['id']
   needsReview: boolean
   operation?: Operation
+  /** Action label for a command with a single form submission. */
+  submitLabel?: string
   reviewMessage?:
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)
@@ -202,6 +204,7 @@ export type CommandArgumentConfig<
 > = {
   /** Whether to offer this argument in the current machine context. */
   available?: (context: C) => boolean
+  renderer?: string
   displayName?: string
   description?: string
   /** Reference documentation shown on demand, separate from command-bar hints. */
@@ -393,6 +396,7 @@ export type CommandArgument<
   OutputType,
   T extends AnyStateMachine = AnyStateMachine,
 > = {
+  renderer?: string
   displayName?: string
   description?: string
   /** Reference documentation shown on demand, separate from command-bar hints. */

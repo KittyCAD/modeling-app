@@ -7,11 +7,12 @@ import type { Command } from '@src/lib/commandTypes'
 import { commandKey, sortCommands } from '@src/lib/commandUtils'
 import type { ComposerBehavior } from '@src/lib/composer/registry/contract'
 import { disabled } from '@src/lib/commands/disabled'
+export { disabled }
 import Fuse from 'fuse.js'
 
 export function commandBehavior(
   options: Command[],
-  choose: (command: Command) => void
+  choose: (command: Command) => 'form' | undefined
 ): ComposerBehavior {
   const history = readCommandPaletteUsage()
   const sorted = [...options]
@@ -42,8 +43,7 @@ export function commandBehavior(
           run: () => {
             if (disabled(command)) return false
             recordCommandPaletteUsage(command)
-            choose(command)
-            return surface !== 'palette'
+            return choose(command) !== 'form' && surface !== 'palette'
           },
         })
       )

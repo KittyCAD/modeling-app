@@ -1,3 +1,9 @@
+import {
+  composerInputsFacet,
+  type ArgumentRenderer,
+} from '@src/lib/composer/registry/contract'
+import { defineOperation, operationCommand } from '@src/lib/commands/operation'
+import { Effect, Schema } from 'effect'
 import { COMMAND_PALETTE_USAGE_STORAGE_KEY } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -6,11 +12,25 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
+  forms: new Set<symbol>(),
+  registerForm() {
+    const id = Symbol()
+    this.forms.add(id)
+    return () => {
+      this.forms.delete(id)
+    }
+  },
+  renderers: [] as ArgumentRenderer[],
 }))
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
-    registry: { observe: () => ({ value: [] }) },
+    registry: {
+      observe: (facet: unknown) => ({
+        value: facet === composerInputsFacet ? mocks.renderers : [],
+      }),
+      optional: () => mocks,
+    },
     commands: {
       send: mocks.send,
       actor: { getSnapshot: () => ({ context: {} }) },
@@ -45,7 +65,7 @@ function searchForReset() {
 
 beforeEach(() => {
   mocks.send.mockClear()
-
+  mocks.renderers = []
   globalThis.localStorage.removeItem(COMMAND_PALETTE_USAGE_STORAGE_KEY)
 })
 
@@ -117,4 +137,89 @@ test('keyboard selection follows filtered order and skips disabled commands', as
     type: 'Select command',
     data: { command: resetView },
   })
+})
+
+test('the command chip and Escape restore the same editor, query and cursor', () => {
+  const cancel = vi.fn()
+  const item: Command = {
+    ...command('rename', 'Rename'),
+    description: 'Rename the current project',
+    onCancel: cancel,
+    args: { name: { inputType: 'string', required: true } },
+  }
+  mocks.renderers = [
+    { id: 'string', Component: ({ props }) => <input {...props} /> },
+  ]
+  render(<CommandComposer inline options={[item]} initialText="Rename" />)
+  const input = screen.getByRole('textbox')
+  const editor = EditorView.findFromDOM(input)!
+  act(() => editor.dispatch({ selection: { anchor: 2 } }))
+  for (const exit of ['chip', 'escape']) {
+    fireEvent.click(
+      screen.getByRole('option', { name: /Rename the current project/ })
+    )
+    expect(mocks.forms.size).toBe(1)
+    expect(screen.getByRole('dialog')).toHaveAttribute('popover', 'manual')
+    expect(screen.queryByText('About this command')).toBeNull()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    const field = screen.getByLabelText('Name')
+    expect(field).toHaveFocus()
+    if (exit === 'chip')
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    else fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.forms.size).toBe(0)
+    expect(input).toHaveFocus()
+    expect(input).toHaveTextContent('Rename')
+    expect(editor.state.selection.main.anchor).toBe(2)
+  }
+  expect(cancel).toHaveBeenCalledTimes(2)
+})
+
+test('inline forms use a contributed renderer and run the same operation as a headless caller', async () => {
+  const run = vi.fn()
+  const rename = defineOperation(
+    Schema.Struct({ name: Schema.Trim }),
+    ({ name }) => Effect.sync(() => run(name))
+  )
+  const item = operationCommand(
+    {
+      ...command('rename', 'Rename'),
+      args: {
+        name: { inputType: 'string', renderer: 'demo.name', required: true },
+      },
+    },
+    rename
+  )
+  mocks.renderers = [
+    {
+      id: 'demo.name',
+      Component: ({ props, update }) => (
+        <input
+          {...props}
+          placeholder="Name here"
+          onChange={(e) => update(e.target.value)}
+        />
+      ),
+    },
+  ]
+  const chat = vi.fn()
+  render(
+    <CommandComposer
+      inline
+      options={[item]}
+      initialText="Rename"
+      onSubmit={chat}
+    />
+  )
+  fireEvent.click(screen.getByRole('option', { name: 'Rename' }))
+  fireEvent.change(await screen.findByPlaceholderText('Name here'), {
+    target: { value: '  Part  ' },
+  })
+  fireEvent.click(screen.getByText('Run'))
+  await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith('Part'))
+  await Effect.runPromise(rename.invoke({ name: '  Part  ' }))
+  expect(run.mock.calls).toEqual([['Part'], ['Part']])
+  expect(chat).not.toHaveBeenCalled()
+  expect(mocks.send).not.toHaveBeenCalled()
 })
