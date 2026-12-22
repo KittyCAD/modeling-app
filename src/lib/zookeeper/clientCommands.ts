@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { TurnInstructions } from '@src/lib/zookeeper/applicationContext'
 import { isRecord } from '@src/lib/utils'
 
@@ -39,11 +40,13 @@ export interface ApplicationAutomation {
   execute?(
     request: ClientRequest,
     next: () => Promise<unknown>,
-    connected: () => boolean
+    connected: () => boolean,
+    requestId?: string
   ): Promise<unknown>
 }
 
 export interface ClientCommandTransport {
+  readonly accountId?: ReadonlySignal<string | undefined>
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
   openArea?(
@@ -52,7 +55,8 @@ export interface ClientCommandTransport {
   ): Promise<unknown>
   prepareTurn?(
     correlationId: string,
-    conversationId: string
+    conversationId: string,
+    projectId?: string
   ): Promise<TurnInstructions>
   advertise(ws: WebSocket): void
   handleRequest(ws: WebSocket, message: unknown): boolean
@@ -120,7 +124,7 @@ export function createClientCommands(
           })
         )
       }
-      async function run(request: ClientRequest) {
+      async function run(request: ClientRequest, requestId: string) {
         if (catalog_revision !== revision)
           return new ClientCommandError('The command catalog changed.')
         if (advertisedToken !== undefined && advertisedToken !== token)
@@ -129,14 +133,15 @@ export function createClientCommands(
           ? await automation.execute(
               request,
               () => execute(request),
-              () => connected() && token === getApiToken()
+              () => connected() && token === getApiToken(),
+              requestId
             )
           : await execute(request)
         if (token !== getApiToken())
           return new ClientCommandError('The account changed. Search again.')
         return result
       }
-      void run({ command_id, arguments: args }).then(
+      void run({ command_id, arguments: args }, request_id).then(
         (result) =>
           respond(
             result instanceof ClientCommandError

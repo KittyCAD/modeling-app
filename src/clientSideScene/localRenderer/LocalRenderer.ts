@@ -1023,7 +1023,6 @@ export class LocalRenderer {
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
     this.applyEdgeStyle()
-    this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     this.invalidateBaseRender()
   }
 
@@ -2213,7 +2212,6 @@ export class LocalRenderer {
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
-    integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     // Outside the GLB's scene, so annotations don't affect picking or model bounds.
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)
@@ -2421,8 +2419,9 @@ export class LocalRenderer {
   private showNativePreviewNotice(text: string) {
     const notice = document.createElement('div')
     notice.textContent = text
+    notice.style.bottom = 'calc(0.75rem + var(--modeling-footer-height, 0px))'
     notice.className =
-      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+      'pointer-events-none absolute left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = notice
     this.container.append(notice)

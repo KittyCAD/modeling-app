@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import {
+  proactiveWorkspaceChanges,
+  setProactiveWorkspaceChanges,
+} from '@src/lib/zookeeper/workspacePreferences'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import {
@@ -7,9 +11,7 @@ import {
   type InstructionSettings,
   instructionsChanged,
   loadInstructionSettings,
-  proactiveWorkspaceChanges,
   saveInstructionSettings,
-  setProactiveWorkspaceChanges,
 } from '@src/lib/zookeeper/applicationInstructions'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
@@ -27,7 +29,8 @@ export function ZookeeperSettings({
   accountId: string | undefined
   files?: FileOperationsRegistryService
 }) {
-  if (!accountId) return null
+  if (!accountId)
+    return <p>Sign in to manage personal Zookeeper instructions.</p>
   return <AccountSettings key={accountId} accountId={accountId} files={files} />
 }
 
@@ -40,15 +43,24 @@ function AccountSettings({
 }) {
   const [latest, setLatest] = useState<InstructionSettings>()
   const [draft, setDraft] = useState<Draft>()
-  const [proactive, setProactive] = useState(proactiveWorkspaceChanges)
+  const [proactive, setProactive] = useState(() =>
+    proactiveWorkspaceChanges(accountId)
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const active = useRef(false)
+  useLayoutEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
   const path = latest?.path
   useEffect(() => {
     let generation = 0
     function refresh() {
       const request = ++generation
-      setProactive(proactiveWorkspaceChanges())
+      setProactive(proactiveWorkspaceChanges(accountId))
       void loadInstructionSettings(accountId, files).then((current) => {
         if (request === generation) setLatest(current)
       })
@@ -83,9 +95,13 @@ function AccountSettings({
       draft.original,
       mode,
       text,
-      files
+      files,
+      () => active.current
     )
-    setLatest(await loadInstructionSettings(accountId, files))
+    if (!active.current) return
+    const current = await loadInstructionSettings(accountId, files)
+    if (!active.current) return
+    setLatest(current)
     setSaving(false)
     setError(problem?.message ?? '')
     if (!problem) setDraft(undefined)
@@ -98,9 +114,6 @@ function AccountSettings({
       : undefined)
   return (
     <>
-      <h2 id="category-zookeeper" className="mt-6 text-xl font-bold">
-        Zookeeper
-      </h2>
       <section
         id="zookeeperInstructions"
         className="flex flex-col gap-3 rounded-lg border b-4 p-4 text-sm"
@@ -213,7 +226,7 @@ function AccountSettings({
             checked={proactive}
             onChange={(event) => {
               const enabled = event.target.checked
-              const problem = setProactiveWorkspaceChanges(enabled)
+              const problem = setProactiveWorkspaceChanges(accountId, enabled)
               setError(problem?.message ?? '')
               if (!problem) setProactive(enabled)
             }}

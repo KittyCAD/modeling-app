@@ -1,4 +1,5 @@
-import { homeAreaContent } from '@src/lib/home/registry'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import type { createHomeWorkspace } from '@src/lib/home/workspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useLayoutEffect, type ReactNode } from 'react'
@@ -9,27 +10,31 @@ import { Link } from 'react-router-dom'
 export function HomeWorkspace({
   controller,
   header,
-  welcome,
-  children,
 }: {
   controller: ReturnType<typeof createHomeWorkspace>
   header: ReactNode
-  welcome: ReactNode
-  children: ReactNode
 }) {
   useSignals()
   useLayoutEffect(() => controller.connect(), [controller])
   const screen = controller.screen.value
-  if (!screen) return <p role="status">No compatible Workspace is available.</p>
-  if (screen.kind === 'empty')
+  if (!screen)
     return (
       <>
         {header}
+        <p role="status">No compatible Workspace is available.</p>
+      </>
+    )
+  if (screen.kind === 'empty')
+    return (
+      <>
+        <WorkspaceSelectionContext.Provider value={undefined}>
+          {header}
+        </WorkspaceSelectionContext.Provider>
         <main className="grid flex-1 place-items-center">
           <Link
             replace
             to={PATHS.HOME}
-            className="rounded px-3 py-2 text-sm hover:bg-3"
+            className={getActionButtonClasses({ variant: 'primary' })}
           >
             Open Home
           </Link>
@@ -41,15 +46,17 @@ export function HomeWorkspace({
   const layout = arrangement?.get() ?? workspace.layout
   return (
     <>
-      {header}
-      <main className="isolate flex min-h-0 flex-1 flex-col">
+      <WorkspaceSelectionContext.Provider value={selection}>
+        {header}
+      </WorkspaceSelectionContext.Provider>
+      <main aria-label="Home" className="isolate flex min-h-0 flex-1 flex-col">
         <WorkspaceHost
           key={JSON.stringify([tabId, workspace.id])}
           context={{
             scope: 'global',
-            content: homeAreaContent(welcome, children),
           }}
           areas={controller.areas.value}
+          tabs={controller.tabs.value}
           selection={controller.tabs.value.selection}
           companions={controller.companions.value}
           arrangement={arrangement}

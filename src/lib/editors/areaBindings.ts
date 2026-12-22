@@ -1,4 +1,10 @@
-import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import type { AreaConfig } from '@src/lib/workspaces/layout'
+import {
+  computed,
+  signal,
+  type ReadonlySignal,
+  type Signal,
+} from '@preact/signals-core'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
@@ -42,6 +48,22 @@ export function createAreaBindings(
   >(undefined)
   const bindingRevision = signal(0)
   const additional = new Set<string>()
+  // Settings belong to a placement, even if a plugin replaces the provider for its Area.
+  const settingsByArea = new Map<
+    string,
+    { config: Signal<AreaConfig>; workspaceId: Signal<string | undefined> }
+  >()
+  function settingsFor(id: string) {
+    let settings = settingsByArea.get(id)
+    if (!settings) {
+      settings = {
+        config: signal<AreaConfig>(),
+        workspaceId: signal<string>(),
+      }
+      settingsByArea.set(id, settings)
+    }
+    return settings
+  }
   function acquire(area: EditorAreaContribution) {
     let instance = instances.get(area)
     if (!instance) {
@@ -50,6 +72,7 @@ export function createAreaBindings(
       try {
         component = contextBoundary.run(() =>
           area.bind({
+            ...settingsFor(area.id),
             editor,
             instance: presentation,
             onDispose: (callback) =>
@@ -104,6 +127,7 @@ export function createAreaBindings(
   lifetime.onDispose(() => {
     const pending = [...instances.values()]
     instances.clear()
+    settingsByArea.clear()
     for (const instance of pending) instance.dispose()
   })
   // Providers can dispatch CodeMirror effects, so never bind from its document update listener.
@@ -134,10 +158,19 @@ export function createAreaBindings(
         const area = options.value.available.find((item) => item.id === id)
         return area ? instances.get(area)?.binding : undefined
       }),
-    bindArea: (id: string) => {
-      if (additional.has(id)) return
-      additional.add(id)
-      refresh()
+    bindArea: (id: string, settings?: AreaConfig, workspace?: string) => {
+      const { config, workspaceId } = settingsFor(id)
+      if (settings) config.value = settings
+      if (workspace) workspaceId.value = workspace
+      if (!additional.has(id)) {
+        additional.add(id)
+        refresh()
+      }
+      return () => {
+        if (settings && config.peek() === settings) config.value = undefined
+        if (workspace && workspaceId.peek() === workspace)
+          workspaceId.value = undefined
+      }
     },
     select: (id: string) => {
       if (options.peek().available.some((area) => area.id === id))

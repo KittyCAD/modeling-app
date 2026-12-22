@@ -1,14 +1,17 @@
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import { PATHS } from '@src/lib/routePaths'
 import type { EditorSave } from '@src/lib/save/registry/contract'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
-  type createWorkspaceTabs,
   historyForTab,
-  type WorkspaceTab,
+  isReusableProjectTab,
+  recentProjectHref,
   workspaceTabHistory,
+  type WorkspaceTab,
+  type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 export function showsWorkspaceTabs(path: string | undefined) {
   return (
@@ -28,7 +31,10 @@ export function createTabActions(
   getSave: () => EditorSave | undefined
 ) {
   let closing = false
-  async function close(targets: readonly WorkspaceTab[]) {
+  async function leaveTabs(
+    targets: readonly WorkspaceTab[],
+    replacement?: string
+  ) {
     const router = getRouter()
     if (!router || !targets.length || closing) return
     closing = true
@@ -78,19 +84,37 @@ export function createTabActions(
           return
         }
       }
-      // An edit or another save can start while a different document is saving.
+      // An edit can arrive while a different document is saving.
       if (unsaved().length) return
+      if (replacement) {
+        const target = targets[0]
+        if (store.activeId.peek() !== target.id) return
+        await router.navigate(replacement, {
+          state: {
+            ...workspaceTabHistory(target.id),
+            replaceProject: true,
+          },
+        })
+        return
+      }
       const current = store.items.peek()
       const index = current.findIndex((tab) => tab.id === store.activeId.peek())
       if (index >= 0 && ids.has(current[index].id)) {
         const neighbor =
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
-        await router.navigate(neighbor?.href ?? PATHS.HOME, {
-          replace: true,
-          state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
+        let switched = false
+        await transitionTab(store, neighbor ?? 'empty', async () => {
+          if (!stillCurrent() || unsaved().length) return
+          await router.navigate(neighbor?.href ?? PATHS.HOME, {
+            state: neighbor
+              ? historyForTab(neighbor)
+              : { emptyWorkspace: true },
+            replace: true,
+          })
+          switched = true
         })
-        if (!stillCurrent() || unsaved().length) return
+        if (!switched || !stillCurrent() || unsaved().length) return
       }
       for (const id of ids) store.close(id)
     } finally {
@@ -98,17 +122,62 @@ export function createTabActions(
     }
   }
 
+  function activateOpenProject(href: string, router: RouterRegistryService) {
+    const destination = new URL(href, 'https://app.zoo.dev')
+    const open = store.items.peek().find((tab) => {
+      if (!isReusableProjectTab(tab)) return false
+      const url = new URL(tab.href, destination)
+      return (
+        url.pathname === destination.pathname &&
+        url.searchParams.get('version') ===
+          destination.searchParams.get('version')
+      )
+    })
+    if (open)
+      return transitionTab(store, open, () =>
+        router.navigate(open.href, { state: historyForTab(open) })
+      )
+  }
+
   return {
+    // Opening and selecting have different destinations regardless of which Areas are visible.
+    openProject: async (
+      entry: Parameters<typeof recentProjectHref>[0],
+      contributedWorkspace?: string
+    ) => {
+      const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
+      const router = getRouter()
+      if (!href || !router) return
+      const tab = store.items
+        .peek()
+        .find((item) => item.id === store.activeId.peek())
+      const activated = activateOpenProject(href, router)
+      if (activated) return activated
+      if (tab && contributedWorkspace) return leaveTabs([tab], href)
+      await openNewTab(store, router.navigate, href)
+    },
+    selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
+      const active = store.selection.peek()
+      const destination = store.projectDestination
+      if (!active || !destination) return
+      const tab = store.items.peek().find((item) => item.id === active.tabId)
+      if (!tab || tab.id !== store.activeId.peek()) return
+      const href = recentProjectHref(entry, destination, true)
+      // Selection rebinds this workspace even if another tab shows the project.
+      if (href) await leaveTabs([tab], href)
+    },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await router.navigate(PATHS.HOME, {
-        replace: !store.items.peek().length,
-        state: workspaceTabHistory('home:' + crypto.randomUUID()),
-      })
+      await transitionTab(store, 'new', () =>
+        router.navigate(PATHS.HOME + '?workspace=home.dashboard', {
+          replace: !store.items.peek().length,
+          state: workspaceTabHistory('home:' + crypto.randomUUID()),
+        })
+      )
     },
     closeTab: (id = store.activeId.peek()) =>
-      close(store.items.peek().filter((tab) => tab.id === id)),
-    closeAll: () => close(store.items.peek()),
+      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
+    closeAll: () => leaveTabs(store.items.peek()),
   }
 }

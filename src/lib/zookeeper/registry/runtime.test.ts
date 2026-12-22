@@ -19,6 +19,8 @@ import {
 } from '@src/lib/workspaces/registry/visibility'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { newProjectDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import {
   projectSessionService as shellSession,
   type ProjectSessionService as ShellSession,
@@ -270,6 +272,7 @@ async function homePromptFixture(registry: Registry) {
   })
   await registry.configure([
     zookeeperRuntimeRegistryItem,
+    workspaceVisibility,
     homeComposerHandoff,
     composerDrafts,
     provide(shellSession, projects),
@@ -283,23 +286,33 @@ async function homePromptFixture(registry: Registry) {
   const attachment = new File(['private'], 'drawing.txt')
   const open = () =>
     projects.openProject({
-      contents: { path, name: 'Shared', children: [] },
+      contents: {
+        path,
+        name: 'Shared',
+        children: [
+          { name: 'main.kcl', path: path + '/main.kcl', children: null },
+        ],
+      },
       metadata: { title: 'Shared', readWriteAccess: true },
     })
-  function send() {
+  function send(design = false) {
+    const tabs = createWorkspaceTabs()
+    if (design)
+      tabs.visitHome(
+        '/home?workspace=design',
+        'home:draft',
+        undefined,
+        'Design',
+        true
+      )
+    else tabs.visitHome('/home')
     sessions.select(project)
-    return prompts.openOnHome(
-      {
-        href: '/local/%2Fshared?workspace=home.preview',
-        state: { workspaceTabId: 'home' },
-      },
-      {
-        projectPath: path,
-        text: 'Private instructions',
-        mode: 'fast',
-        attachments: [attachment],
-      }
-    )
+    return prompts.openWithDraft(newProjectDestination(tabs, project), {
+      projectPath: path,
+      text: 'Private instructions',
+      mode: 'fast',
+      attachments: [attachment],
+    })
   }
   const sendOrQueue = vi
     .fn<ZookeeperSessionController['sendOrQueue']>()
@@ -488,19 +501,34 @@ it('keeps newer Home edits separate from a prompt the new project rejected', asy
   expect(draft.attachments()[0].file).toBe(attachment)
 })
 
-it.each([true, false])(
-  'acknowledges a Home draft only after its controller answers (accepted: %s)',
-  async (accepted) => {
+it.each([
+  { design: false, accepted: true },
+  { design: false, accepted: false },
+  { design: true, accepted: true },
+  { design: true, accepted: false },
+])(
+  'acknowledges a draft only after its controller answers (design: $design, accepted: $accepted)',
+  async ({ design, accepted }) => {
     await using registry = new Registry()
     const { open, send, router, prompts, controller, sendOrQueue, attachment } =
       await homePromptFixture(registry)
     const answered = vi.fn()
     const opening = open()
-    const done = send().then(answered)
-    expect(router.getLocation().state).toMatchObject({
-      workspaceTabId: 'home',
-      newHomeProject: true,
-    })
+    const done = send(design).then(answered)
+    const { state, pathname } = router.getLocation()
+    if (design) {
+      expect(pathname).toBe('/local/%2Fshared?workspace=modeling')
+      expect(state).toMatchObject({
+        workspaceTabId: 'home:draft',
+        revealArea: { areaId: 'zookeeper.recent', keepVisibleIn: 'modeling' },
+      })
+      expect(state).not.toHaveProperty('newHomeProject')
+    } else {
+      expect(state).toMatchObject({
+        workspaceTabId: 'home',
+        newHomeProject: true,
+      })
+    }
     await Promise.resolve()
     expect(answered).not.toHaveBeenCalled()
     sendOrQueue.mockReturnValue(accepted)
@@ -903,7 +931,7 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
     ),
 }))
 
-it('reveals the current chat locally and waits for the destination controller when switching projects from the Workspace drawer', async () => {
+it('reveals the current chat locally and waits for the destination controller when switching projects from the sidebar', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
   const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
@@ -953,11 +981,14 @@ it('reveals the current chat locally and waits for the destination controller wh
       layout: area('chat', 'project', 'ttc', true),
     })
     registry.required(workspaceVisibilityService).attach(arrangement)
-    const drawer = registry
-      .get(workspaceAreasFacet)
-      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
-    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
-    render(createElement(drawer.Component))
+    expect(registry.get(workspaceAreasFacet)).not.toContainEqual(
+      expect.objectContaining({ id: ZOOKEEPER_PROJECT_DRAWER })
+    )
+    const Drawer = registry
+      .get(layoutPaneToolbarsFacet)
+      .get(ZOOKEEPER_PROJECT_DRAWER)
+    if (!Drawer) throw new Error('Missing sidebar drawer')
+    render(createElement(Drawer))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     expect(bracket.openConversation).toHaveBeenCalledExactlyOnceWith('bracket')
     expect(arrangement.get()).toMatchObject({
@@ -1014,7 +1045,7 @@ it('reads saved chat metadata for other projects when the shell opens directly',
   }
 })
 
-it('opens a project from the Global drawer and reveals a missing chat Area once', async () => {
+it('switches projects from the sidebar and reveals a missing chat Area once', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
   router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
@@ -1025,10 +1056,10 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
       state: options?.state,
     })
   })
-  const currentProject = signal<{
-    contents: { path: string }
-    metadata: object
-  }>()
+  const currentProject = signal({
+    contents: { path: '/housing' },
+    metadata: {},
+  })
   try {
     await registry.configure([
       workspaceVisibility,
@@ -1045,11 +1076,11 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
         }),
       } as unknown as HomeProjectActionsService),
     ])
-    const drawer = registry
-      .get(workspaceAreasFacet)
-      .find((area) => area.id === ZOOKEEPER_PROJECT_DRAWER)
-    if (drawer?.scope !== 'global') throw new Error('Missing global drawer')
-    render(createElement(drawer.Component))
+    const Drawer = registry
+      .get(layoutPaneToolbarsFacet)
+      .get(ZOOKEEPER_PROJECT_DRAWER)
+    if (!Drawer) throw new Error('Missing sidebar drawer')
+    render(createElement(Drawer))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     await waitFor(() =>
       expect(router.getLocation().pathname).toBe('/local/%2Fbracket')
@@ -1057,11 +1088,11 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
     currentProject.value = { contents: { path: '/bracket' }, metadata: {} }
     const arrangement = createArrangement(
       {
-        id: 'drawer-only',
+        id: 'files-only',
         defaultScope: 'project',
         defaultVersion: 1,
-        label: 'Drawer',
-        layout: area('drawer', 'global', ZOOKEEPER_PROJECT_DRAWER),
+        label: 'Files',
+        layout: area('files', 'project'),
       },
       undefined,
       { getItem: () => null, setItem: vi.fn() }
@@ -1078,7 +1109,7 @@ it('opens a project from the Global drawer and reveals a missing chat Area once'
     fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
     expect(arrangement.get()).toMatchObject({
       children: [
-        { id: 'drawer' },
+        { id: 'files' },
         { areaId: 'ttc', scope: 'project', collapsed: false },
       ],
     })
@@ -1885,4 +1916,87 @@ describe('Zookeeper runtime', () => {
     await Promise.all([firstDisposal, secondDisposal])
     expect(secondDisposalFinished).toBe(true)
   })
+})
+
+it('reveals project chat, protects an unsent first draft and reports declined sends', async () => {
+  await using registry = new Registry()
+  const {
+    prompts,
+    open,
+    controller,
+    sendOrQueue,
+    sessions,
+    project,
+    isLoggedIn,
+  } = await homePromptFixture(registry)
+  const opening = open()
+  const layout = createArrangement({
+    id: 'test',
+    label: 'Test',
+    defaultScope: 'project',
+    defaultVersion: 1,
+    layout: {
+      kind: 'area',
+      id: 'chat',
+      scope: 'project',
+      areaId: 'ttc',
+      collapsed: true,
+    },
+  })
+  registry.required(workspaceVisibilityService).attach(layout)
+  const chat = () => prompts.forProject(opening)!
+  expect(chat().ask('Help')?.message).toMatch(/Connect/)
+  expect(layout.reveal.peek()?.placementId).toBe('chat')
+  layout.set({
+    kind: 'area',
+    scope: 'project',
+    areaId: 'files',
+    id: 'files',
+    collapsed: false,
+  })
+  expect(chat().reveal()).toBeUndefined()
+  expect(layout.get()).toMatchObject({
+    direction: 'horizontal',
+    children: [{ areaId: 'files' }, { areaId: 'ttc' }],
+  })
+  const withChat = layout.get()
+  expect(chat().reveal()).toBeUndefined()
+  expect(layout.get()).toBe(withChat)
+  const clearing = signal(false)
+  const detach = prompts.attach(
+    {
+      ...controller,
+      showManualConnect: signal(false),
+      isClearingChat: clearing,
+      queue: signal([]),
+      actor: {
+        getSnapshot: () => ({ context: {} }),
+      } as ZookeeperSessionController['actor'],
+    },
+    opening,
+    () => project.path + '/main.kcl'
+  )
+  const key = firstPromptKey(project.path)
+  const draft = registry.required(composerDraftService).current.peek().get(key)
+  const close = sessions.attachDialog()
+  sessions.setActiveKey(key)
+  draft.setText('unfinished')
+  expect(chat().ask('Help')?.message).toMatch(/unsent/)
+  expect(draft.text()).toBe('unfinished')
+  draft.setText('')
+  clearing.value = true
+  expect(chat().ask('Help')?.message).toMatch(/Wait/)
+  clearing.value = false
+  isLoggedIn.value = false
+  expect(chat().ask('Help')?.message).toMatch(/Connect/)
+  isLoggedIn.value = true
+  expect(sendOrQueue).not.toHaveBeenCalled()
+  sendOrQueue.mockReturnValueOnce(false)
+  expect(chat().ask('Help')?.message).toMatch(/Could not ask/)
+  expect(chat().ask('Help')).toBeUndefined()
+  const stale = chat()
+  detach()
+  expect(stale.ask('Help')).toBeInstanceOf(Error)
+  expect(sendOrQueue).toHaveBeenCalledTimes(2)
+  close()
 })

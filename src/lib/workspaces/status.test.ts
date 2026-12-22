@@ -115,3 +115,39 @@ it('moves a contributed item between groups once and keeps hidden items hidden w
     version,
   ])
 })
+
+it('removes old Activity launchers while preserving Activity Area links and other placements', () => {
+  const pin = linked(first, 'activity.unread')
+  const launcher = {
+    kind: 'launcher',
+    areaType: 'activity',
+    companionId: 'activity.unread',
+  } as const
+  for (const side of ['start', 'end'] as const) {
+    const statusBar = {
+      ...emptyStatus,
+      [side]: [launcher, pin],
+      hidden: ['units'],
+    }
+    const current = createArrangement(
+      { ...definition, statusBar },
+      undefined,
+      memory()
+    )
+    expect(current.statusBar.value).toEqual({ ...statusBar, [side]: [pin] })
+  }
+})
+
+it('reveals a collapsed placement in the saved layout', () => {
+  const current = createArrangement(
+    {
+      ...definition,
+      layout: { ...first, collapsed: true },
+    },
+    undefined,
+    memory()
+  )
+  current.revealPlacement(first.id)
+  expect(leaves(current.get())[0].collapsed).toBe(false)
+  expect(current.reveal.peek()?.placementId).toBe(first.id)
+})

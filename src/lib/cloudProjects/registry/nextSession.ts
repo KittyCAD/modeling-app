@@ -17,7 +17,10 @@ import {
   editorsService,
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -67,7 +70,16 @@ const extension = factory({
     })
     // TODO: relax this restriction for cloud documents when a CRDT extension
     // provides offline editing and reconciliation on reconnect.
-    const readOnly = computed(() => cloudProject.value && offline.value)
+    const readOnly = (opening: OpenProjectSession | undefined) => {
+      if (!offline.value) return false
+      // A retained tab keeps its backing when another project owns the route.
+      if (
+        opening &&
+        opening !== observed.projects.current.value?.currentSession.value
+      )
+        return opening.project.value.storage?.type === 'cloud'
+      return cloudProject.value
+    }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
       if (!cloudProject.value) return null
@@ -135,6 +147,7 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
+          workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),

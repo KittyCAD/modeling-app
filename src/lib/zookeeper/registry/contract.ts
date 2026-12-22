@@ -1,6 +1,8 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import type {
   ApplicationAutomation,
+  ClientCommandDefinition,
+  ClientCommandError,
   ClientCommandTransport,
 } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -12,7 +14,7 @@ import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabiliti
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
-import { contract, service } from 'plankton'
+import { contract, Facet, service } from 'plankton'
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
@@ -36,11 +38,9 @@ export interface ZookeeperHomeService {
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
   }
-  watchProject: (path: string) => () => void
   conversationsFor(
     project: HomeProjectEntry
   ): readonly ProjectConversationSummary[]
-  isPreviewLoading(project: HomeProjectEntry): boolean
   cancelConversation(
     project: HomeProjectEntry,
     conversationId: string
@@ -70,11 +70,18 @@ export interface HomePrompt {
   text: string
   mode?: string
   attachments: File[]
-  composerTop?: number
 }
 
 export const zookeeperQuickPromptService = service<{
-  openOnHome: (
+  /** Bound to the displayed project conversation. Never navigates to another tab. */
+  forProject(opening: OpenProjectSession):
+    | {
+        readonly visible: boolean
+        reveal(): Error | undefined
+        ask(prompt: string): Error | undefined
+      }
+    | undefined
+  openWithDraft: (
     destination: { href: string; state: object },
     prompt: HomePrompt
   ) => Promise<boolean>
@@ -85,7 +92,8 @@ export const zookeeperQuickPromptService = service<{
   ) => Promise<void>
   attach: (
     controller: ZookeeperSessionController,
-    opening?: OpenProjectSession
+    opening?: OpenProjectSession,
+    activePath?: () => string | undefined
   ) => () => void
 }>('zookeeper.quickPrompt')
 
@@ -102,4 +110,23 @@ export interface ProjectClientCommands {
 
 export const projectClientCommandsService = service<ProjectClientCommands>(
   'zookeeper.projectClientCommands'
+)
+
+/** Lookups can return reference data during editing. Only Zookeeper may
+ * present the result, after checking the active turn and user permissions. */
+type AreaLookup = {
+  command: ClientCommandDefinition
+  instructions: string
+  lookup: (args: Record<string, unknown>) => Promise<
+    | ClientCommandError
+    | {
+        result: Record<string, unknown>
+        display: { area_id: string; action: string; value: string }
+      }
+  >
+}
+
+export const areaLookupsFacet = new Facet<AreaLookup, readonly AreaLookup[]>(
+  'zookeeper.areaLookups',
+  (lookups) => lookups
 )

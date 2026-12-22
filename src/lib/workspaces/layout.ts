@@ -1,3 +1,5 @@
+import { createFileLocks } from '@src/lib/workspaces/fileLocks'
+import type { Scope } from '@src/lib/workspaces/scope'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
@@ -8,6 +10,12 @@ import {
 import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import isEqual from 'react-fast-compare'
+import {
+  area as presetArea,
+  modeling,
+  stackDesignFiles,
+  withFiles,
+} from '@src/lib/workspaces/presets'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
@@ -16,13 +24,16 @@ import {
   type WorkspaceSnapshot as Snapshot,
   type HistoryStep,
 } from '@src/lib/workspaces/history'
-import { Scope } from '@src/lib/workspaces/scope'
 
 // A reserved placement has no mounted contribution or resource binding.
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
   id: string
+  /** The corresponding global destination for a scope-specific preset. */
+  globalId?: string
+  /** Scopes where this same layout can stay open as the Tab changes context. */
+  scopes?: readonly Scope[]
   label: string
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
@@ -39,14 +50,25 @@ const area = Schema.Struct({
   kind: Schema.Literal('area'),
   id,
   areaId: id,
-  scope: Scope,
+  scope: Schema.Literal('global', 'project', 'file'),
 })
 const leaf = Schema.Struct({
   ...area.fields,
   collapsed: Schema.Boolean,
-  autoCollapse: Schema.optional(Schema.Boolean),
+  /** Saved with the placement. The Area interprets its own settings. */
+  config: Schema.optional(
+    Schema.Record({
+      key: Schema.String,
+      value: Schema.Union(
+        Schema.Boolean,
+        Schema.String,
+        Schema.Number.pipe(Schema.finite())
+      ),
+    })
+  ),
 })
 export type LayoutLeaf = typeof leaf.Type
+export type AreaConfig = LayoutLeaf['config']
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
   | LayoutLeaf
@@ -129,12 +151,15 @@ const workspaceDocument = Schema.Union(
 const decodeDocument = Schema.decodeUnknownSync(workspaceDocument)
 
 type Bindings = readonly Pick<AreaContribution, 'id' | 'scope'>[]
-function knownAreas(layout: Layout, areas?: Bindings): boolean {
-  return layout.kind === 'area'
-    ? layout.areaId === emptyId ||
-        !areas ||
-        areas.some((a) => a.id === layout.areaId && a.scope === layout.scope)
-    : layout.children.every((c) => knownAreas(c, areas))
+export function hasArea(item: LayoutLeaf, areas: Bindings) {
+  return (
+    item.areaId === emptyId ||
+    areas.some((a) => a.id === item.areaId && a.scope === item.scope)
+  )
+}
+
+function unavailable(layout: Layout, areas: Bindings) {
+  return leaves(layout).filter((item) => !hasArea(item, areas))
 }
 
 const formerIds: Record<string, string> = {
@@ -230,19 +255,14 @@ function migrateV1(
 /** A saved tree owns its shape. Provider availability can change after parsing. */
 // Saved documents and live edits share these rules. For example, a list of
 // numeric weights only makes sense if each child has exactly one weight.
-export function validLayout(root: Layout, scope: Scope): boolean {
+export function validLayout(root: Layout): boolean {
   const ids = new Set<string>()
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
-    if (node.kind === 'area')
-      return (
-        node.scope === 'global' ||
-        node.scope === scope ||
-        (node.scope === 'project' && scope === 'file')
-      )
+    if (node.kind === 'area') return true
     return (
       node.children.length > 0 &&
       node.sizes.length === node.children.length &&
@@ -253,31 +273,48 @@ export function validLayout(root: Layout, scope: Scope): boolean {
   }
   return visit(root)
 }
-// Match only the original two-pane defaults. Resizing, replacing or
+// Match only the original stock defaults. Resizing, replacing or
 // collapsing a pane is a choice to keep the saved arrangement.
 function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
-  if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && version === 2
-  if (!home && !(workspace.id === 'api' && version === 1)) return
-  return {
-    kind: 'split',
-    id: workspace.id,
-    direction: 'horizontal',
-    sizes: home ? [26, 74] : [45, 55],
-    children: (home
-      ? ['home.welcome', 'home.libraries']
-      : ['api.tokens', 'api.usage']
-    ).map((id) => ({
-      kind: 'area',
-      id,
-      areaId: id,
-      scope: 'global',
-      collapsed: false,
-    })),
+  function split(sizes: number[], ...ids: string[]): Layout {
+    return {
+      kind: 'split',
+      id: workspace.id,
+      direction: 'horizontal',
+      sizes,
+      children: ids.map((id) => presetArea(id, 'global')),
+    }
   }
+  if (workspace.defaultVersion === 2 && version === 1) {
+    if (workspace.id === 'manufacture')
+      return split([60, 40], 'cad', 'manufacturing')
+    // Classic Libraries restores Welcome beside the stock single-pane layout.
+    if (workspace.id === 'home.library')
+      return presetArea('home.libraries', 'global')
+  }
+  if (workspace.defaultVersion !== 3) return
+  if (workspace.id === 'home') {
+    if (version === 2) return split([26, 74], 'home.welcome', 'home.libraries')
+    if (version === 3)
+      return split([24, 52, 24], 'home.welcome', 'home.libraries', 'interface')
+  }
+  if (workspace.id === 'api' && version === 1)
+    return split([45, 55], 'api.tokens', 'api.usage')
+}
+
+export function arrangementKey(workspace: Workspace, namespace?: string) {
+  return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
+}
+
+// Pre-Design tabs stored the editor by itself. Wrap that tree once so its
+// placements, split weights and status links survive the new browser column.
+function previousDesignLayout(workspace: Workspace): Layout | undefined {
+  if (workspace.defaultVersion !== 2) return
+  if (workspace.id === 'modeling') return modeling
+  if (workspace.id === 'project') return withFiles(presetArea('ttc', 'project'))
 }
 
 // Upgrade the two old Interface presets. Custom layouts can still include
@@ -327,21 +364,25 @@ function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
     : { ...preset, sizes: [main, sidebar] }
 }
 
-// The reference map reuses the Playground placement. Keep just one copy
-// when a saved layout also includes the old Recipes pane.
-function mergeApiPanes(root: Layout): Layout {
+// Limit cleanup to built-ins removed from previously available layouts.
+// Other unavailable Areas may belong to temporarily disabled extensions.
+const retiredAreas = new Map<string, string | null>([
+  ['api.recipes', 'api.playground'],
+  ['zookeeper.projectDrawer', null],
+])
+
+// Preserve split weights and reuse a placement only if its replacement is absent.
+function migrateAreas(root: Layout): Layout {
   const items = leaves(root)
-  const legacy = items.filter((item) => item.areaId === 'api.recipes')
-  if (!legacy.length) return root
-  const reuse = items.some((item) => item.areaId === 'api.playground')
-    ? undefined
-    : legacy[0]
+  if (!items.some((item) => retiredAreas.has(item.areaId))) return root
+  const ids = new Set(items.map((item) => item.areaId))
   function visit(node: Layout): Layout | undefined {
     if (node.kind === 'area') {
-      if (node.areaId !== 'api.recipes') return node
-      return node === reuse
-        ? { ...node, areaId: 'api.playground', scope: 'global' }
-        : undefined
+      const areaId = retiredAreas.get(node.areaId)
+      if (areaId === undefined) return node
+      if (areaId === null || ids.has(areaId)) return
+      ids.add(areaId)
+      return { ...node, areaId, scope: 'global' }
     }
     const children: Layout[] = []
     const sizes: number[] = []
@@ -360,11 +401,8 @@ function mergeApiPanes(root: Layout): Layout {
       sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
     }
   }
-  return visit(root) ?? root
-}
-
-export function arrangementKey(workspace: Workspace, namespace?: string) {
-  return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
+  // A workspace containing only Project Drawer now opens Projects.
+  return visit(root) ?? presetArea(items[0].id, 'global', 'cad')
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
@@ -376,12 +414,14 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  const fileLocks = createFileLocks()
   const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
+  let addDesignBrowser = false
   try {
     // Personal defaults live in Settings. A Tab's unsaved edits must not
     // become the starting layout for another Tab.
@@ -389,55 +429,94 @@ export function createArrangement(
     const raw = storage?.getItem(key) ?? null
     if (raw !== null) {
       const parsed = decodeDocument(JSON.parse(raw))
-      const previous = previousPair(workspace, parsed.defaultVersion)
+      const pair = previousPair(workspace, parsed.defaultVersion)
+      const previous =
+        parsed.defaultVersion === 1
+          ? previousDesignLayout(workspace)
+          : undefined
       const upgradeInterface =
         ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
         [1, 2].includes(parsed.defaultVersion)
-      const candidate =
-        parsed.version === 1
-          ? migrateV1(previous ?? layout, parsed.root)
-          : parsed.root
       // Home used version 1 both before and after Recent Chats was added.
       // Only the original single Area needs the new split.
       const previousHome =
         workspace.id === 'home.composer' &&
         workspace.defaultVersion === 2 &&
         parsed.defaultVersion === 1
+      const restored =
+        parsed.version === 1
+          ? migrateV1(previous ?? pair ?? layout, parsed.root)
+          : parsed.root
       if (
         parsed.workspace === workspace.id &&
-        (previous ||
-          upgradeInterface ||
+        (pair ||
           previousHome ||
+          previous ||
+          upgradeInterface ||
           parsed.defaultVersion === workspace.defaultVersion) &&
-        candidate &&
-        validLayout(candidate, workspace.defaultScope)
+        restored &&
+        validLayout(restored)
       ) {
+        let updated = restored
         if (
           previousHome &&
-          candidate.kind === 'area' &&
-          candidate.id === 'home.composer' &&
-          candidate.areaId === 'home.composer'
-        ) {
-          layout = updateLayout(layout, candidate.id, () => candidate)
-        } else if (!previous || !isEqual(candidate, previous)) {
-          layout = upgradeInterface
-            ? upgradeInterfaceLayout(candidate, layout)
-            : candidate
-        }
+          restored.kind === 'area' &&
+          restored.id === 'home.composer' &&
+          restored.areaId === 'home.composer'
+        )
+          updated = updateLayout(layout, restored.id, () => restored)
+        const removedViewer =
+          workspace.id === 'manufacture' &&
+          parsed.version === 4 &&
+          parsed.removedAreas?.includes('viewer')
+        if (pair && !removedViewer && isEqual(restored, pair)) updated = layout
+        else if (upgradeInterface)
+          updated = upgradeInterfaceLayout(updated, workspace.layout)
+        else if (previous) addDesignBrowser = true
+        layout = validLayout(updated) ? updated : restored
         if (parsed.version === 4) {
           statusBar = parsed.statusBar
           for (const areaId of parsed.removedAreas ?? [])
-            removedAreas.add(areaId)
+            if (!retiredAreas.has(areaId)) removedAreas.add(areaId)
           if (parsed.removedComposer) removedAreas.add('ttc')
           for (const id of parsed.manualCollapses ?? []) manualCollapses.add(id)
         }
       } else writable = false
-    } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
+    } else if (legacy) {
+      const previous = previousDesignLayout(workspace)
+      const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
+      if (migrated) {
+        layout = migrated
+        addDesignBrowser = !!previous
+      }
+    }
   } catch {
     writable = false
   }
-  layout = mergeApiPanes(layout)
+  // A saved arrangement may predate settings added to a default placement.
+  // Keep the user's layout and any explicit override on the same Area type.
+  if (layout !== workspace.layout) {
+    for (const preset of leaves(workspace.layout)) {
+      if (!preset.config) continue
+      layout = updateLayout(layout, preset.id, (node) =>
+        node.kind === 'area' &&
+        node.areaId === preset.areaId &&
+        node.scope === preset.scope &&
+        !node.config
+          ? { ...node, config: preset.config }
+          : node
+      )
+    }
+  }
+  layout = migrateAreas(layout)
+  if (
+    addDesignBrowser &&
+    !leaves(layout).some((item) => item.areaId === 'home.libraries')
+  ) {
+    const updated = stackDesignFiles(layout)
+    if (validLayout(updated)) layout = updated
+  }
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -455,10 +534,17 @@ export function createArrangement(
   const navigationRevision = signal(0)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
-  const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
+  const draft = signal<
+    ReturnType<typeof history> & { initial: Snapshot; restoreLocks: () => void }
+  >()
   const arranging = computed(() => !!draft.value)
   function begin() {
-    if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
+    if (!draft.peek())
+      draft.value = {
+        ...history(),
+        initial: current.peek(),
+        restoreLocks: fileLocks.checkpoint(),
+      }
   }
   function finish(submit: boolean) {
     const session = draft.peek()
@@ -468,6 +554,8 @@ export function createArrangement(
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
+      else if (!submit) session.restoreLocks()
+      else fileLocks.retain(leaves(session.initial.root))
     })
   }
   const submit = () => finish(true)
@@ -479,6 +567,7 @@ export function createArrangement(
   )
   function apply(next: Snapshot) {
     if (!draft.peek()) {
+      fileLocks.retain(leaves(next.root))
       const remaining = new Set(leaves(next.root).map((item) => item.areaId))
       for (const { areaId } of leaves(current.peek().root)) {
         if (areaId !== emptyId && !remaining.has(areaId))
@@ -488,8 +577,11 @@ export function createArrangement(
     }
     current.value = next
     if (draft.peek() || !writable || !storage) return
-    const available = bindings()
-    if (!knownAreas(next.root, available) || !knownAreas(saved, available)) {
+    const installed = bindings()
+    if (
+      installed &&
+      !isEqual(unavailable(next.root, installed), unavailable(saved, installed))
+    ) {
       problem.value =
         'An Area is unavailable. The saved arrangement has been preserved.'
       return
@@ -517,7 +609,7 @@ export function createArrangement(
   }
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
-    if (!validLayout(next.root, workspace.defaultScope)) return
+    if (!validLayout(next.root)) return
     if (next === previous) {
       apply(next)
       return
@@ -530,14 +622,7 @@ export function createArrangement(
     if (!changed && !draft.peek()) {
       const old = leaves(previous.root)
       for (const item of leaves(next.root)) {
-        if (
-          item.collapsed &&
-          old.some(
-            (a) =>
-              a.id === item.id &&
-              (!a.collapsed || (a.autoCollapse && !item.autoCollapse))
-          )
-        )
+        if (item.collapsed && old.some((a) => a.id === item.id && !a.collapsed))
           manualCollapses.add(item.id)
       }
     }
@@ -563,7 +648,7 @@ export function createArrangement(
     const rebased: Snapshot[] = []
     for (const snapshot of [...later.map((item) => item.snapshot), latest]) {
       const next = revertSnapshot(step.snapshot, after, snapshot)
-      if (!next || !validLayout(next.root, workspace.defaultScope)) return false
+      if (!next || !validLayout(next.root)) return false
       rebased.push(next)
     }
     later.forEach((item, i) => {
@@ -599,6 +684,7 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(
       root: Layout,
@@ -645,7 +731,12 @@ export function createArrangement(
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
       if (item.collapsed)
-        set(updateLayout(root, item.id, () => ({ ...item, collapsed: false })))
+        set(
+          updateLayout(root, item.id, () => ({
+            ...item,
+            collapsed: false,
+          }))
+        )
       reveal.value = { placementId }
     },
     set,
@@ -690,7 +781,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: mergeApiPanes(structuredClone(definition.layout)),
+        root: migrateAreas(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
@@ -722,19 +813,43 @@ export function revealArea(root: Layout, areaId: string): Layout {
   }))
 }
 
-// Resolve automatic visibility without writing history or overriding a user's toggle.
-export function areaVisibility(
-  root: Layout,
-  areas: readonly AreaContribution[]
+// Other Areas may have folded on the first Home prompt without changing the layout.
+function withoutCollapses(node: Layout): Layout {
+  return node.kind === 'area'
+    ? { ...node, collapsed: false }
+    : { ...node, children: node.children.map(withoutCollapses) }
+}
+
+/** Carry a visible Area across a preset change without overriding user edits. */
+export function revealDefaultArea(arrangement: Arrangement, areaId: string) {
+  const root = arrangement.get()
+  const target = leaves(root).find((item) => item.areaId === areaId)
+  if (
+    !target?.collapsed ||
+    arrangement.arranging.peek() ||
+    arrangement.manuallyCollapsed(target.id) ||
+    !isEqual(
+      withoutCollapses(root),
+      withoutCollapses(arrangement.definition.layout)
+    )
+  )
+    return root
+  return revealArea(root, areaId)
+}
+
+/** Collapse peers in a single undoable edit. Never leave the workspace blank. */
+export function collapseOthers(
+  arrangement: Arrangement,
+  keep: (item: LayoutLeaf) => boolean,
+  reveal?: string
 ) {
-  let layout = root
-  for (const item of leaves(root)) {
-    if (!item.autoCollapse) continue
-    const area = areas.find((a) => a.id === item.areaId)
-    if (area?.scope !== 'global' || !area.empty) continue
-    const collapsed = area.empty.value
-    if (collapsed !== item.collapsed)
-      layout = updateLayout(layout, item.id, () => ({ ...item, collapsed }))
-  }
-  return layout
+  if (arrangement.arranging.peek()) return
+  const root = arrangement.get()
+  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
+  const open = leaves(next).filter((item) => !item.collapsed)
+  const others = open.filter((item) => !keep(item))
+  if (others.length === open.length) return
+  for (const item of others)
+    next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
+  if (next !== root) arrangement.set(next)
 }

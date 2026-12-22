@@ -1,3 +1,4 @@
+import { areaLookupsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { Registry } from 'plankton'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command } from '@src/lib/commandTypes'
@@ -72,6 +73,7 @@ export function paletteCommands(
 export function applicationInputs(registry: Registry) {
   const tabs = () => registry.optional(workspaceTabsService)
   return {
+    lookups: registry.observe(areaLookupsFacet),
     commandSystem: () => registry.optional(commandSystemService),
     scopes: () =>
       registry.optional(commandScopeService)?.getCurrentScopes() ?? [],

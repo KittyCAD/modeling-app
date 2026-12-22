@@ -16,6 +16,8 @@ import { markdownExecutorCapability } from '@src/lib/markdown/executor'
 import { MarkdownPreview } from '@src/lib/markdown/MarkdownPreview'
 import { factory, contribute, type InputOf } from 'plankton'
 
+import { projectDocumentLinks } from '@src/lib/markdown/projectLinks'
+
 const language = {
   id: 'markdown',
   matches: '.md',
@@ -34,8 +36,11 @@ const editorExtensions = {
 
 /** Markdown syntax and parsing stay usable without an installed executor service. */
 const extension = factory({
-  dependencies: { executors: executorObservations },
-  create: ({ executors }) => {
+  dependencies: {
+    executors: executorObservations,
+    links: projectDocumentLinks,
+  },
+  create: ({ executors, links }) => {
     const preview = defineEditorArea(
       executionContext(
         markdownExecutorCapability,
@@ -48,7 +53,10 @@ const extension = factory({
       icon: 'file',
       matches: '.md',
       Component: ({ context }) =>
-        createElement(MarkdownPreview, { executor: context.executor }),
+        createElement(MarkdownPreview, {
+          executor: context.executor,
+          followProjectLink: links.follow,
+        }),
     })
     return {
       items: [

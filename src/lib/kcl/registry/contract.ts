@@ -1,3 +1,4 @@
+import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -16,7 +17,7 @@ import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Facet, contract, service } from 'plankton'
-import type { ReadonlySignal, Signal } from '@preact/signals-core'
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
@@ -28,6 +29,10 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import type { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
+
+export const { kclGeometryService } = contract({
+  kclGeometryService: service<KclGeometryService>('kcl.geometry'),
+})
 
 /** Execution results and progress that view contributions can observe.
  * Signals remain owned by the runtime; executing, publishing, and disposing
@@ -75,7 +80,7 @@ export type ModelingSceneAccess = Pick<
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
-  preview?: Signal<boolean>
+  preview?: ReadonlySignal<boolean>
   readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
@@ -110,9 +115,16 @@ export interface ModelingViewRuntime extends ModelingViewContext {
 export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
+  /** Standalone views use side. Workspace controls default to the same side of the project bar. */
+  workspace?: 'hidden' | { location: 'area' | 'project'; side: 'start' | 'end' }
   order: number
 } & (
-  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      Component: ComponentType<{
+        context: ModelingViewContext
+        projectBar?: boolean
+      }>
+    }
   | {
       textItem: (
         context: ModelingViewContext

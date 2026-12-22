@@ -8,7 +8,10 @@ import type {
 import { CopyTextButton, Draggable } from '@kittycad/ui-components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
+import {
+  defaultStatusBarItemClassNames,
+  statusBarIconClasses,
+} from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import type { SceneToolsHost } from './sceneToolsHost'
 import {
@@ -870,7 +873,11 @@ export function MeasurementStatusBarItemView({
     <div className="relative flex">
       <button
         type="button"
-        className={`${defaultStatusBarItemClassNames} max-w-[32vw] gap-1`}
+        className={
+          summary
+            ? `${defaultStatusBarItemClassNames} max-w-[32vw]`
+            : statusBarIconClasses
+        }
         data-testid="measurement-status"
         aria-expanded={isOpen}
         aria-label={summary ? `Measure: ${summary}` : 'Measure'}
@@ -923,7 +930,7 @@ export function MeasurementDraggablePanelView({
       data-testid="measurement-draggable-panel"
       style={{
         position: 'absolute',
-        bottom: 8,
+        bottom: 'calc(8px + var(--modeling-footer-height, 0px))',
         left: 8,
         width: 320,
         zIndex: 20,

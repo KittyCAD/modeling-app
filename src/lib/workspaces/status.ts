@@ -67,6 +67,9 @@ export function pruneStatus(bar: StatusLayout, root: Layout): StatusLayout {
   }
   visit(root)
   const keep = (p: StatusPlacement) => {
+    // Older layouts included the global Activity tray. Keep links to actual Activity Areas.
+    if (p.kind === 'launcher' && p.companionId === 'activity.unread')
+      return false
     if (p.kind !== 'area') return true
     const leaf = placements.get(p.placementId)
     return leaf?.areaId === p.areaType && leaf.scope === p.scope
@@ -84,13 +87,16 @@ export function populate(
   for (const p of [...bar.start, ...bar.end])
     if (p.kind === 'item') known.add(p.itemId)
   const fill = (side: Side, ids: readonly string[]) => {
-    const entries = [...bar[side]]
+    const entries: StatusPlacement[] = []
     for (const itemId of ids)
       if (!known.has(itemId)) {
         entries.push({ kind: 'item', itemId })
         known.add(itemId)
       }
-    return entries
+    // Keep launchers after the default left controls until items are explicitly placed.
+    if (side === 'start' && bar.start.every((p) => p.kind === 'launcher'))
+      return [...entries, ...bar.start]
+    return [...bar[side], ...entries]
   }
   return { ...bar, start: fill('start', start), end: fill('end', end) }
 }

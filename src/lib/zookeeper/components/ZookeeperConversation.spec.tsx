@@ -54,10 +54,15 @@ vi.mock('@src/lib/desktop', () => ({
   DESKTOP_OS_INFO: null,
 }))
 
+vi.mock('@src/lib/announcements/useAnnouncements', () => ({
+  useAnnouncements: () => ({ banners: [], loading: false, failed: false }),
+}))
+
 // Mock useSingletons which requires heavy initialization
 vi.mock('@src/lib/boot', () => ({
   useApp: () => {
     return {
+      auth: { useToken: () => '' },
       registry: bootMockState.registry,
       commands: bootMockState.commands,
     }
@@ -69,6 +74,7 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
+import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
@@ -204,6 +210,22 @@ describe('ZookeeperConversation', () => {
     }
   }
 
+  test('keeps the prompt and attachments when the controller cannot accept a send', async () => {
+    const { prompt, onProcess } = renderComposer([])
+    onProcess.mockReturnValue(false)
+    fireEvent.change(prompt, { target: { value: 'Trace this bracket' } })
+    const image = new File(['image'], 'bracket.png', { type: 'image/png' })
+    fireEvent.paste(prompt, { clipboardData: { files: [image] } })
+    const preview = await screen.findByRole('img', {
+      name: 'Attachment preview',
+    })
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(onProcess).toHaveBeenCalledOnce()
+    expect(onProcess.mock.calls[0][2]).toHaveLength(1)
+    expect(prompt).toHaveValue('Trace this bracket')
+    expect(preview).toBeVisible()
+  })
+
   test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
     const audio = mockMicrophone()
     try {
@@ -234,6 +256,42 @@ describe('ZookeeperConversation', () => {
       audio.restore()
       vi.unstubAllGlobals()
     }
+  })
+
+  test('the project announcement only offers dismissal and leaves the draft intact', () => {
+    const { prompt, onProcess } = renderComposer([], {
+      composer: { autoFocus: false },
+      welcomeMessage: <ZookeeperConversationWelcome />,
+    })
+    expect(prompt).toHaveAttribute('placeholder', 'Describe your design...')
+    const announcement = screen.getByRole('region', {
+      name: 'New Simulations on Pro and up',
+    })
+    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
+    fireEvent.click(
+      within(announcement).getByRole('button', {
+        name: 'Dismiss announcements',
+      })
+    )
+    expect(announcement).toHaveAttribute('aria-hidden', 'true')
+    expect(prompt).toHaveValue('Use aluminum.')
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('the live feed remains available as an alternative to the simulation announcement', () => {
+    renderComposer([], {
+      composer: { autoFocus: false },
+      welcomeMessage: <ZookeeperConversationWelcome announcement="feed" />,
+    })
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: "Here's what's new in Zoo:",
+      })
+    ).toBeVisible()
+    expect(screen.getByText('No announcements right now.')).toBeVisible()
+    expect(screen.queryByText(/Simulations on Pro/)).toBeNull()
   })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
@@ -885,7 +943,7 @@ describe('ZookeeperConversation', () => {
         "Zookeeper couldn't load this conversation after 3 attempts.",
       connectionFailed: true,
       onNewChat,
-      onProcess: () => {},
+      onProcess: () => true,
       onReconnect,
       onCancel: () => {},
       needsReconnect: true,
@@ -960,7 +1018,7 @@ describe('ZookeeperConversation', () => {
       conversation: interruptedConversation,
       interruptedTurnAwaitingResume: true,
       onResumeInterruptedTurn,
-      onProcess: () => {},
+      onProcess: () => true,
       onReconnect: () => {},
       onCancel: () => {},
       needsReconnect: false,
@@ -1016,7 +1074,7 @@ describe('ZookeeperConversation', () => {
         accessDeniedCode="payment_method_failed"
         connectionFailed={true}
         onNewChat={vi.fn()}
-        onProcess={() => {}}
+        onProcess={() => true}
         onReconnect={() => {}}
         onCheckBilling={onCheckBilling}
         onOpenBilling={onOpenBilling}
@@ -1033,7 +1091,7 @@ describe('ZookeeperConversation', () => {
     )
 
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveClass('border-ml-green', 'bg-ml-green/10')
+    expect(alert).toHaveClass('bg-2', 'b-3/40')
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(
@@ -1091,7 +1149,7 @@ describe('ZookeeperConversation', () => {
         connectionError="Account access denied."
         accessDeniedCode={code}
         connectionFailed={true}
-        onProcess={() => {}}
+        onProcess={() => true}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={true}
@@ -1173,7 +1231,7 @@ describe('ZookeeperConversation', () => {
         isLoading={true}
         conversation={undefined}
         loadingMessage="Connecting to Zookeeper (attempt 2 of 3)..."
-        onProcess={() => {}}
+        onProcess={() => true}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1212,6 +1270,7 @@ describe('ZookeeperConversation', () => {
             },
           ],
         }
+        return true
       }
     )
 
@@ -1677,7 +1736,256 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('follows new activity rows until the reader scrolls away', () => {
+  test('keeps activity toggles pinned only when already at the bottom', () => {
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={{
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Inspect the project' },
+              responses: [
+                {
+                  activity: { kind: 'commentary', text: 'Checking the model.' },
+                },
+                { end_of_stream: { whole_response: 'Done.' } },
+              ],
+              deltasAggregated: 'Done.',
+            },
+          ],
+        }}
+        contexts={[]}
+        onProcess={vi.fn()}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+      />
+    )
+    const scroll = screen.getByTestId('zookeeper-conversation-scroll')
+    let top = 699.5
+    Object.defineProperties(scroll, {
+      clientHeight: { value: 300 },
+      scrollHeight: {
+        get: () =>
+          scroll.textContent?.includes('Hide activity') ? 1250 : 1000,
+      },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = Math.min(value, scroll.scrollHeight - scroll.clientHeight)
+        },
+      },
+    })
+
+    fireEvent.click(screen.getByText('View activity'))
+    expect(scroll.scrollTop).toBe(950)
+    fireEvent.click(screen.getByText('Hide activity'))
+    expect(scroll.scrollTop).toBe(700)
+
+    scroll.scrollTop = 690
+    fireEvent.scroll(scroll)
+    fireEvent.click(screen.getByText('View activity'))
+    expect(scroll.scrollTop).toBe(690)
+    fireEvent.click(screen.getByText('Hide activity'))
+    expect(scroll.scrollTop).toBe(690)
+  })
+
+  test('keeps the bottom visible as the prompt grows or the thread rewraps unless the reader scrolled up', ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers()
+    let resize = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(element: Element) {
+          if (
+            element.getAttribute('data-testid') ===
+            'zookeeper-conversation-scroll'
+          ) {
+            resize = this.callback
+          }
+        }
+        disconnect() {}
+      }
+    )
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={{
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Inspect the project' },
+              responses: [{ end_of_stream: { whole_response: 'Done.' } }],
+              deltasAggregated: 'Done.',
+            },
+          ],
+        }}
+        contexts={[]}
+        onProcess={vi.fn()}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+      />
+    )
+    const scroll = screen.getByTestId('zookeeper-conversation-scroll')
+    let height = 300
+    let width = 360
+    let contentHeight = 1000
+    let top = 700
+    Object.defineProperties(scroll, {
+      scrollHeight: { get: () => contentHeight },
+      clientWidth: { get: () => width },
+      clientHeight: { get: () => height },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = Math.min(value, contentHeight - height)
+        },
+      },
+    })
+    resize()
+    vi.advanceTimersToNextFrame()
+    height = 280
+    resize()
+    expect(scroll.scrollTop).toBe(700)
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(720)
+
+    scroll.scrollTop = 710
+    fireEvent.scroll(scroll)
+    height = 260
+    resize()
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(710)
+
+    scroll.scrollTop = 740
+    fireEvent.scroll(scroll)
+    height = 240
+    resize()
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(760)
+
+    width = 278
+    contentHeight = 1120
+    resize()
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(880)
+
+    scroll.scrollTop = 850
+    fireEvent.scroll(scroll)
+    width = 196
+    contentHeight = 1300
+    resize()
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(850)
+  })
+
+  test('eases a live turn into view and yields to manual scrolling', ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers()
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: no-preference)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      onProcess: vi.fn(),
+      onCancel: vi.fn(),
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      contexts: [],
+      hasPromptCompleted: false,
+      isProcessing: true,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+    }
+    const request = { type: 'user' as const, content: 'Inspect the project' }
+    const exchange: Conversation['exchanges'][number] = {
+      request,
+      responses: [],
+      deltasAggregated: '',
+    }
+    const { rerender } = render(
+      <ZookeeperConversation {...props} conversation={{ exchanges: [] }} />
+    )
+    const scroll = screen.getByTestId('zookeeper-conversation-scroll')
+    let height = 400
+    Object.defineProperties(scroll, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => height },
+      scrollTop: { value: 0, writable: true },
+    })
+
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        conversation={{ exchanges: [exchange] }}
+      />
+    )
+    act(() => {
+      vi.advanceTimersByTime(80)
+    })
+    expect(scroll.scrollTop).toBeGreaterThan(0)
+    expect(scroll.scrollTop).toBeLessThan(200)
+    fireEvent.scroll(scroll)
+
+    const update = (text: string) => {
+      height += 40
+      exchange.responses.push({
+        activity: { kind: 'commentary', text } satisfies ZookeeperActivity,
+      })
+      rerender(
+        <ZookeeperConversation
+          {...props}
+          conversation={{ exchanges: [exchange] }}
+        />
+      )
+    }
+    update('Checking the model.')
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(scroll.scrollTop).toBe(240)
+
+    update('Checking the edges.')
+    act(() => {
+      vi.advanceTimersByTime(64)
+    })
+    fireEvent.wheel(scroll, { deltaY: -100 })
+    scroll.scrollTop = 120
+    fireEvent.scroll(scroll)
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(scroll.scrollTop).toBe(120)
+  })
+
+  test('follows activity and errors until the reader scrolls away', () => {
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
       activity({ kind: 'commentary', text: 'Checking the project.' }),
@@ -1696,7 +2004,9 @@ describe('ZookeeperConversation', () => {
       onRemoveFromQueue: vi.fn(),
       onSteer: vi.fn(),
     }
-    const renderConversation = (messages: typeof responses) => (
+    const renderConversation = (
+      messages: Conversation['exchanges'][number]['responses']
+    ) => (
       <ZookeeperConversation
         {...conversationProps}
         conversation={{
@@ -1745,6 +2055,12 @@ describe('ZookeeperConversation', () => {
         }),
       ])
     )
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    scrollPane.scrollTop = 775
+    fireEvent.scroll(scrollPane)
+    const failure = { error: { detail: 'Request failed.' } }
+    rerender(renderConversation([...responses, started, failure]))
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
@@ -1941,35 +2257,52 @@ describe('ZookeeperConversation', () => {
     expect(within(attachments).getByText('+ more')).toBeInTheDocument()
   })
 
-  test('renders a provided welcome message when the conversation is empty', () => {
-    render(
+  test('hides the welcome message on the first request and restores it for a new chat', () => {
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      welcomeMessage: <div>Welcome content</div>,
+      onProcess: vi.fn(),
+      onReconnect: vi.fn(),
+      onCancel: vi.fn(),
+      needsReconnect: false,
+      hasPromptCompleted: true,
+      contexts: [],
+      isProcessing: false,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    expect(screen.getByText('Welcome content')).toBeInTheDocument()
+
+    rerender(
       <ZookeeperConversation
-        isLoading={false}
-        conversation={{ exchanges: [] }}
-        welcomeMessage={
-          <div data-testid="custom-welcome-message">Welcome content</div>
-        }
-        onProcess={vi.fn()}
-        onReconnect={() => {}}
-        onCancel={() => {}}
-        needsReconnect={false}
-        disabled={false}
-        hasPromptCompleted={true}
-        contexts={[]}
-        isProcessing={false}
-        queue={[]}
-        onRemoveFromQueue={() => {}}
-        onSteer={() => {}}
+        {...props}
+        isProcessing
+        hasPromptCompleted={false}
+        conversation={{
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Render a bracket' },
+              responses: [],
+              deltasAggregated: '',
+            },
+          ],
+        }}
       />
     )
-
-    expect(screen.getByTestId('custom-welcome-message')).toBeInTheDocument()
+    expect(screen.getByText('Render a bracket')).toBeInTheDocument()
     expect(
-      screen.queryByTestId('ml-request-chat-bubble')
+      screen.queryByTestId('ml-ephant-conversation-welcome-section')
     ).not.toBeInTheDocument()
+
+    rerender(<ZookeeperConversation {...props} />)
+    expect(screen.getByText('Welcome content')).toBeInTheDocument()
+    expect(screen.queryByText('Render a bracket')).not.toBeInTheDocument()
   })
 
-  test('renders a provided welcome message above conversation exchanges', () => {
+  test('keeps the welcome message hidden when opening an existing conversation', () => {
     render(
       <ZookeeperConversation
         isLoading={false}
@@ -2008,16 +2341,10 @@ describe('ZookeeperConversation', () => {
       />
     )
 
-    const welcome = screen.getByTestId('custom-welcome-message')
-    const requestBubble = screen.getByTestId('ml-request-chat-bubble')
-
+    expect(screen.getByTestId('ml-request-chat-bubble')).toBeInTheDocument()
     expect(
-      welcome.compareDocumentPosition(requestBubble) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    expect(
-      screen.getByTestId('ml-ephant-conversation-welcome-section')
-    ).toHaveClass('border-b')
+      screen.queryByTestId('custom-welcome-message')
+    ).not.toBeInTheDocument()
   })
 
   test('renders the Makeathon announcement in the Zookeeper pane', () => {

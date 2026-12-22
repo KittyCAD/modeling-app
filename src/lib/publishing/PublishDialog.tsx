@@ -232,7 +232,7 @@ export function PublishDialog({
   return (
     <Popover.Panel
       static
-      className="fixed right-4 top-16 z-20 flex max-h-[calc(100dvh-7rem)] w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded border border-chalkboard-30/80 bg-chalkboard-10/95 text-sm text-chalkboard-100 shadow-2xl backdrop-blur-sm dark:border-chalkboard-80/60 dark:bg-chalkboard-90/95 dark:text-chalkboard-10"
+      className="studio-dialog fixed right-4 top-16 z-20 flex max-h-[calc(100dvh-7rem)] w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden text-sm text-default"
     >
       <div className="shrink-0 border-b border-chalkboard-20/70 bg-chalkboard-20/70 px-4 py-4 text-chalkboard-100 dark:border-chalkboard-80/70 dark:bg-chalkboard-80/70 dark:text-chalkboard-10">
         <div className="min-w-0">
@@ -361,9 +361,10 @@ export function PublishDialog({
                   <p>{categoriesError}</p>
                   <div>
                     <ActionButton
+                      variant="secondary"
+                      size="sm"
                       Element="button"
                       type="button"
-                      className="py-0.5"
                       onClick={() => {
                         void loadCategories()
                       }}
@@ -493,14 +494,13 @@ export function PublishDialog({
               )}
             </div>
             <ActionButton
+              variant="primary"
+              size="md"
               Element="button"
               type="submit"
               disabled={submitDisabled || needsAdditionalCategory}
-              iconStart={{
-                icon: 'share',
-                bgClassName: '!bg-transparent',
-              }}
-              className="shrink-0 self-end whitespace-nowrap py-1 pl-0.5 pr-1.5 sm:self-auto !rounded-md"
+              iconStart={{ icon: 'share' }}
+              className="shrink-0 self-end whitespace-nowrap sm:self-auto"
             >
               {isSubmitting
                 ? 'Submitting...'

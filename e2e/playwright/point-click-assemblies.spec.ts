@@ -519,153 +519,139 @@ test.describe(
       )
     })
 
-    test(
-      `Import foreign parts into assembly and delete them`,
-      { tag: '@skipLocalEngine' },
-      async ({
-        fs,
-        folderSetupFn,
-        page,
-        homePage,
-        scene,
-        editor,
-        toolbar,
-        cmdBar,
-        fileTree,
-      }) => {
-        const complexPlmFileName = 'cube_Complex-PLM_Name_-001.sldprt'
-        const camelCasedSolidworksFileName = 'cubeComplexPLMName001'
+    test(`Import foreign parts into assembly and delete them`, async ({
+      fs,
+      folderSetupFn,
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      cmdBar,
+      fileTree,
+    }) => {
+      const complexPlmFileName = 'cube_Complex-PLM_Name_-001.sldprt'
+      const camelCasedSolidworksFileName = 'cubeComplexPLMName001'
 
-        await test.step('Setup parts and expect empty assembly scene', async () => {
-          const projectName = 'assembly'
-          await folderSetupFn(async (dir) => {
-            const bracketDir = await fs.join(dir, projectName)
-            await fs.mkdir(bracketDir, { recursive: true })
-            await Promise.all([
-              fs.mkdir(await fs.join(bracketDir, 'folder.prt')),
-              fs.writeFile(
-                await fs.join(bracketDir, 'cube.step'),
-                // Valid trailing whitespace pushes the STEP file beyond the editor's size limit.
-                new TextEncoder().encode(
-                  (await fsp.readFile(testsInputPath('cube.step'), 'utf-8')) +
-                    ' '.repeat(MAX_EDITOR_TEXT_FILE_BYTES)
-                )
-              ),
-              fs.writeFile(
-                await fs.join(bracketDir, complexPlmFileName),
-                Uint8Array.from(
-                  await fsp.readFile(testsInputPath('cube.sldprt'))
-                )
-              ),
-              fs.writeFile(
-                await fs.join(bracketDir, 'main.kcl'),
-                new TextEncoder().encode('')
-              ),
-            ])
-          })
-          await homePage.openProject(projectName)
-          await scene.settled()
-        })
-
-        await test.step('Import step part as module', async () => {
-          await toolbar.openPane(DefaultLayoutPaneID.Files)
-          await fileTree.openFile('cube.step')
-          await expect(
-            paneRegion(page, 'code').getByRole('button', {
-              name: 'Import in current file',
-              exact: true,
-            })
-          ).toBeVisible()
-          await insertPartIntoAssembly(
-            'cube.step',
-            'cube',
-            toolbar,
-            cmdBar,
-            page
-          )
-          await toolbar.openPane(DefaultLayoutPaneID.Code)
-          await editor.expectEditor.toContain(
-            `
-          @(targetRepresentation = mesh)
-          import "cube.step" as cube
-        `,
-            { shouldNormalise: true }
-          )
-          await toolbar.closePane(DefaultLayoutPaneID.Code)
-          await scene.settled()
-
-          await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
-        })
-
-        await test.step('Import second foreign part from the binary-file preview', async () => {
-          await toolbar.openPane(DefaultLayoutPaneID.Files)
-          await fileTree.expectFileTreeState([
-            'folder.prt',
-            complexPlmFileName,
-            'cube.step',
-            'main.kcl',
+      await test.step('Setup parts and expect empty assembly scene', async () => {
+        const projectName = 'assembly'
+        await folderSetupFn(async (dir) => {
+          const bracketDir = await fs.join(dir, projectName)
+          await fs.mkdir(bracketDir, { recursive: true })
+          await Promise.all([
+            fs.mkdir(await fs.join(bracketDir, 'folder.prt')),
+            fs.writeFile(
+              await fs.join(bracketDir, 'cube.step'),
+              // Valid trailing whitespace pushes the STEP file beyond the editor's size limit.
+              new TextEncoder().encode(
+                (await fsp.readFile(testsInputPath('cube.step'), 'utf-8')) +
+                  ' '.repeat(MAX_EDITOR_TEXT_FILE_BYTES)
+              )
+            ),
+            fs.writeFile(
+              await fs.join(bracketDir, complexPlmFileName),
+              Uint8Array.from(await fsp.readFile(testsInputPath('cube.sldprt')))
+            ),
+            fs.writeFile(
+              await fs.join(bracketDir, 'main.kcl'),
+              new TextEncoder().encode('')
+            ),
           ])
-          const importAction = page.getByRole('button', {
+        })
+        await homePage.openProject(projectName)
+        await scene.settled()
+      })
+
+      await test.step('Import step part as module', async () => {
+        await toolbar.openPane(DefaultLayoutPaneID.Files)
+        await fileTree.openFile('cube.step')
+        await expect(
+          paneRegion(page, 'code').getByRole('button', {
             name: 'Import in current file',
             exact: true,
           })
-          const folder = page.getByRole('treeitem', {
-            name: 'folder.prt',
+        ).toBeVisible()
+        await insertPartIntoAssembly('cube.step', 'cube', toolbar, cmdBar, page)
+        await toolbar.openPane(DefaultLayoutPaneID.Code)
+        await editor.expectEditor.toContain(
+          `
+          @(targetRepresentation = mesh)
+          import "cube.step" as cube
+        `,
+          { shouldNormalise: true }
+        )
+        await toolbar.closePane(DefaultLayoutPaneID.Code)
+        await scene.settled()
+
+        await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
+      })
+
+      await test.step('Import second foreign part from the binary-file preview', async () => {
+        await toolbar.openPane(DefaultLayoutPaneID.Files)
+        await fileTree.expectFileTreeState([
+          'folder.prt',
+          complexPlmFileName,
+          'cube.step',
+          'main.kcl',
+        ])
+        const importAction = page.getByRole('button', {
+          name: 'Import in current file',
+          exact: true,
+        })
+        const folder = page.getByRole('treeitem', {
+          name: 'folder.prt',
+          exact: true,
+        })
+        await folder.click()
+        await expect(folder).toHaveAttribute('aria-expanded', 'true')
+        await folder.click({ button: 'right' })
+        await expect(page.getByTestId('context-menu-rename')).toBeVisible()
+        await expect(importAction).not.toBeVisible()
+        await page.keyboard.press('Escape')
+
+        await fileTree.openFile(complexPlmFileName)
+        await paneRegion(page, 'code')
+          .getByRole('button', {
+            name: 'Import in current file',
             exact: true,
           })
-          await folder.click()
-          await expect(folder).toHaveAttribute('aria-expanded', 'true')
-          await folder.click({ button: 'right' })
-          await expect(page.getByTestId('context-menu-rename')).toBeVisible()
-          await expect(importAction).not.toBeVisible()
-          await page.keyboard.press('Escape')
+          .click()
 
-          await fileTree.openFile(complexPlmFileName)
-          await paneRegion(page, 'code')
-            .getByRole('button', {
-              name: 'Import in current file',
-              exact: true,
-            })
-            .click()
+        // Check getPathFilenameInVariableCase output
+        const parsedValueFromFile =
+          await cmdBar.currentArgumentInput.inputValue()
+        expect(parsedValueFromFile).toEqual(camelCasedSolidworksFileName)
 
-          // Check getPathFilenameInVariableCase output
-          const parsedValueFromFile =
-            await cmdBar.currentArgumentInput.inputValue()
-          expect(parsedValueFromFile).toEqual(camelCasedSolidworksFileName)
-
-          // Continue on with the flow
-          await page.keyboard.insertText('cubeSw')
-          await cmdBar.progressCmdBar()
-          await cmdBar.expectState({
-            stage: 'review',
-            headerArguments: { Path: complexPlmFileName, LocalName: 'cubeSw' },
-            commandName: 'Import',
-          })
-          await cmdBar.progressCmdBar()
-          await toolbar.closePane(DefaultLayoutPaneID.Files)
-          await toolbar.openPane(DefaultLayoutPaneID.Code)
-          await editor.expectEditor.toContain(
-            `
+        // Continue on with the flow
+        await page.keyboard.insertText('cubeSw')
+        await cmdBar.progressCmdBar()
+        await cmdBar.expectState({
+          stage: 'review',
+          headerArguments: { Path: complexPlmFileName, LocalName: 'cubeSw' },
+          commandName: 'Import',
+        })
+        await cmdBar.progressCmdBar()
+        await toolbar.closePane(DefaultLayoutPaneID.Files)
+        await toolbar.openPane(DefaultLayoutPaneID.Code)
+        await editor.expectEditor.toContain(
+          `
           import "cube.step" as cube
           import "${complexPlmFileName}" as cubeSw
         `,
-            { shouldNormalise: true }
-          )
-          await scene.settled()
+          { shouldNormalise: true }
+        )
+        await scene.settled()
 
-          await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
-        })
+        await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
+      })
 
-        await test.step('Module feature tree items do not offer delete', async () => {
-          await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-          await toolbar.openFeatureTreeOperationContextMenu('cube', 0)
-          await expect(page.getByText('View KCL source code')).toBeVisible()
-          await expect(
-            page.getByTestId('context-menu-delete')
-          ).not.toBeVisible()
-        })
-      }
-    )
+      await test.step('Module feature tree items do not offer delete', async () => {
+        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+        await toolbar.openFeatureTreeOperationContextMenu('cube', 0)
+        await expect(page.getByText('View KCL source code')).toBeVisible()
+        await expect(page.getByTestId('context-menu-delete')).not.toBeVisible()
+      })
+    })
   }
 )
 
@@ -673,89 +659,85 @@ test.describe(
   'Point-and-click assemblies tests',
   { tag: ['@desktop', '@macos', '@windows'] },
   () => {
-    test(
-      'Assembly gets reexecuted when imported models are updated externally',
-      { tag: '@skipLocalEngine' },
-      async ({
-        folderSetupFn,
-        page,
-        homePage,
-        scene,
-        toolbar,
-        cmdBar,
-        tronApp,
-      }) => {
-        if (!tronApp) throwTronAppMissing()
+    test('Assembly gets reexecuted when imported models are updated externally', async ({
+      folderSetupFn,
+      page,
+      homePage,
+      scene,
+      toolbar,
+      cmdBar,
+      tronApp,
+    }) => {
+      if (!tronApp) throwTronAppMissing()
 
-        const projectName = 'assembly'
+      const projectName = 'assembly'
 
-        await test.step('Setup parts and expect imported model', async () => {
-          await folderSetupFn(async (dir) => {
-            const projectDir = path.join(dir, projectName)
-            await fsp.mkdir(projectDir, { recursive: true })
-            await Promise.all([
-              fsp.copyFile(
-                executorInputPath('cube.kcl'),
-                path.join(projectDir, 'cube.kcl')
+      await test.step('Setup parts and expect imported model', async () => {
+        await folderSetupFn(async (dir) => {
+          const projectDir = path.join(dir, projectName)
+          await fsp.mkdir(projectDir, { recursive: true })
+          await Promise.all([
+            fsp.copyFile(
+              executorInputPath('cube.kcl'),
+              path.join(projectDir, 'cube.kcl')
+            ),
+            fsp.copyFile(
+              executorInputPath(
+                path.join('mcmaster-parts', '98017a257-washer.step')
               ),
-              fsp.copyFile(
-                executorInputPath(
-                  path.join('mcmaster-parts', '98017a257-washer.step')
-                ),
-                path.join(projectDir, 'foreign.step')
-              ),
-              fsp.writeFile(
-                path.join(projectDir, 'main.kcl'),
-                `
+              path.join(projectDir, 'foreign.step')
+            ),
+            fsp.writeFile(
+              path.join(projectDir, 'main.kcl'),
+              `
 import "cube.kcl" as cube
 import "foreign.step" as foreign
 cube
 foreign
   |> translate(x = 40, z = 10)`
-              ),
-            ])
-          })
-          await page.setBodyDimensions({ width: 1000, height: 500 })
-          await homePage.openProject(projectName)
-          await scene.settled()
-          await toolbar.closePane(DefaultLayoutPaneID.Code)
+            ),
+          ])
         })
+        await page.setBodyDimensions({ width: 1000, height: 500 })
+        await homePage.openProject(projectName)
+        await scene.settled()
+        await toolbar.closePane(DefaultLayoutPaneID.Code)
+      })
 
-        await test.step('Change imported kcl file and expect change', async () => {
-          await doAndWaitForImageDiff(
-            page,
-            async () => {
-              await folderSetupFn(async (dir) => {
-                // Append appearance to the cube.kcl file
-                await fsp.appendFile(
-                  path.join(dir, projectName, 'cube.kcl'),
-                  `\n  |> appearance(color = "#ff0000")`
-                )
-              })
-              await scene.settled()
-              await toolbar.closePane(DefaultLayoutPaneID.Code)
-            },
-            300
-          )
-        })
-
-        await test.step('Change imported step file and expect change', async () => {
-          // Expect pipe to take over the red cube but leave some space where the washer was
-          await doAndWaitForImageDiff(page, async () => {
+      await test.step('Change imported kcl file and expect change', async () => {
+        await doAndWaitForImageDiff(
+          page,
+          async () => {
             await folderSetupFn(async (dir) => {
-              // Replace the washer with a pipe
-              await fsp.copyFile(
-                executorInputPath(
-                  path.join('mcmaster-parts', '1120t74-pipe.step')
-                ),
-                path.join(dir, projectName, 'foreign.step')
+              // Append appearance to the cube.kcl file
+              await fsp.appendFile(
+                path.join(dir, projectName, 'cube.kcl'),
+                `\n  |> appearance(color = "#ff0000")`
               )
             })
             await scene.settled()
             await toolbar.closePane(DefaultLayoutPaneID.Code)
+          },
+          300
+        )
+      })
+
+      await test.step('Change imported step file and expect change', async () => {
+        // Expect pipe to take over the red cube but leave some space where the washer was
+        await doAndWaitForImageDiff(page, async () => {
+          await folderSetupFn(async (dir) => {
+            // Replace the washer with a pipe
+            await fsp.copyFile(
+              executorInputPath(
+                path.join('mcmaster-parts', '1120t74-pipe.step')
+              ),
+              path.join(dir, projectName, 'foreign.step')
+            )
           })
+          await scene.settled()
+          await toolbar.closePane(DefaultLayoutPaneID.Code)
         })
-      }
-    )
+      })
+    })
   }
 )

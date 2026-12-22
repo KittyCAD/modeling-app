@@ -30,7 +30,7 @@ export type Editing = {
     resize?: boolean
   ) => void
   root: Layout
-  update: (layout: Layout) => void
+  update: (layout: Layout, duplicateOf?: string) => void
   source?: string
   pick: (id?: string) => void
   drop: (target: string, edge: Destination) => void
@@ -117,6 +117,7 @@ export function AreaControls({
           <Menu.Button
             ref={trigger}
             hidden={!direct}
+            data-header-action=""
             aria-label={
               item.areaId === emptyId ? 'Add Area' : 'Arrange ' + label
             }
@@ -156,16 +157,16 @@ export function AreaControls({
                     ?.focus()
                 }
               }}
-              className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+              className="studio-menu fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto p-1 text-sm"
             >
               {item.areaId !== emptyId &&
                 action('Move or swap', () => edit.pick(item.id))}
               {edit.pins(item).map((pin) => action(pin.label, pin.run))}
               {action('Duplicate to right', () =>
-                edit.update(duplicateArea(edit.root, item.id, 'right'))
+                edit.update(duplicateArea(edit.root, item.id, 'right'), item.id)
               )}
               {action('Split below', () =>
-                edit.update(duplicateArea(edit.root, item.id, 'below'))
+                edit.update(duplicateArea(edit.root, item.id, 'below'), item.id)
               )}
               {action('Add space to right', () =>
                 edit.update(insertArea(edit.root, item.id, empty(), 'right'))

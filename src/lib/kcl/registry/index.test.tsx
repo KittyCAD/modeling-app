@@ -1,3 +1,6 @@
+import step from '@src/lib/step/registry'
+import viewer from '@src/lib/viewer/registry'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
@@ -36,7 +39,10 @@ import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -1095,3 +1101,93 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
     await registry.dispose()
   }
 })
+
+it.each([false, true])(
+  'previews a retained STEP opening without a Modeling area (local rendering: %s)',
+  async (local) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    const settings = createTestSettings()
+    settings.current.peek().modeling.useLocalRenderer.user = local
+    const scene = createTestKclScene(local ? 'local' : 'streamed')
+    vi.mocked(openKclScene).mockImplementation(async () => scene)
+    const projects = createProjectSessionService(testFileOperations)
+    const registry = new Registry()
+    const name = local ? 'bracket.STP' : 'bracket.step'
+    const opening = projects.openProject({
+      contents: {
+        name: 'A',
+        path: '/A',
+        children: [{ name, path: '/A/' + name, children: null }],
+      },
+      metadata: { title: 'A', readWriteAccess: true },
+    })
+    const bytes = new Uint8Array([0, 255, 55])
+    const read = vi.spyOn(opening.files, 'readBytes').mockResolvedValue(bytes)
+    const release = requireSuccess(projects.retain(opening))
+    try {
+      await registry.configure([
+        testCommands,
+        testKeymap,
+        userFeaturesExtension,
+        editorsExtension,
+        executorsExtension,
+        viewer,
+        step,
+        provide(projectSessionService, projects),
+        provide(fileOperationsService, testFileOperations),
+        provide(settingsService, settings),
+        contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+      ])
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/A/' + name, 'ISO-10303-21;')
+      )
+      expect(editor.readOnly.value).toBe(true)
+      projects.openProject({
+        contents: { name: 'B', path: '/B', children: [] },
+        metadata: { title: 'B', readWriteAccess: true },
+      })
+      const active = requireSuccess(editors.createAreaGroup(editor, 'viewer'))
+      const preview = registry
+        .get(workspaceDefinitionsFacet)
+        .find(({ workspace }) => workspace.id === 'step.preview')
+      if (!preview) throw new Error('Missing STEP workspace')
+      const mounted = render(
+        <WorkspaceHost
+          layout={preview.workspace.layout}
+          context={{ scope: 'file', opening, editors, active }}
+          areas={registry.get(workspaceAreasFacet)}
+          update={() => {}}
+        />
+      )
+      try {
+        await vi.waitFor(() =>
+          expect(scene.runtime.execute).toHaveBeenCalledOnce()
+        )
+        expect(await screen.findByRole('textbox')).toHaveTextContent(
+          'ISO-10303-21;'
+        )
+        expect(read).toHaveBeenCalledWith(name)
+        expect(openKclScene).toHaveBeenCalledWith(
+          expect.objectContaining({
+            presentation: scene.presentation,
+            kclVersion: '3.0',
+          })
+        )
+        const { src, files } = vi.mocked(scene.runtime.execute).mock.calls[0][0]
+        expect(new TextDecoder().decode(files.get(src))).toContain(
+          'import "part.step" as previewModel'
+        )
+        expect(files.get('/preview/part.step')).toEqual(bytes)
+        expect(files.size).toBe(2)
+      } finally {
+        mounted.unmount()
+      }
+    } finally {
+      release()
+      await registry.dispose()
+      projects.closeProject()
+    }
+  }
+)

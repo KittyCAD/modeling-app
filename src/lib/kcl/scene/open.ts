@@ -17,7 +17,10 @@ import {
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import {
+  ConnectionManager,
+  type ConnectionSystemDeps,
+} from '@src/lib/engineConnection/connectionManager'
 import {
   EngineConnectionEvents,
   EngineConnectionManagerEvents,
@@ -35,6 +38,7 @@ import {
 } from '@src/lib/kcl/scene/scenePresentation'
 import {
   connectScene,
+  type SceneConnection,
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -462,6 +466,7 @@ function watchConnection(
 }
 
 export interface KclGeometryResource {
+  readonly send?: SceneConnection['send']
   readonly presentation: 'geometry-only'
   readonly runtime: KclRuntime
   readonly isConnected: () => boolean
@@ -470,6 +475,7 @@ export interface KclGeometryResource {
 
 /** Open the native execution resources used by Modeling without allocating a viewport. */
 export async function openKclGeometryExecution({
+  onModelingVisibility,
   wasm,
   settings,
   nativeSettings,
@@ -487,8 +493,12 @@ export async function openKclGeometryExecution({
   signal: AbortSignal
   onDisconnect: (error: Error) => void
   kclVersion?: KclVersion
-}): Promise<KclGeometryResource | Error> {
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  onModelingVisibility?: ConnectionSystemDeps['onModelingVisibility']
+}): Promise<(KclGeometryResource & Pick<SceneConnection, 'send'>) | Error> {
+  const manager = new ConnectionManager({
+    settingsActor: settings.actor,
+    onModelingVisibility,
+  })
   const connection = await connectScene({
     manager,
     token: token ?? '',
@@ -535,6 +545,7 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
+      send: connection.send,
       runtime,
       isConnected: watch.isConnected,
       dispose,

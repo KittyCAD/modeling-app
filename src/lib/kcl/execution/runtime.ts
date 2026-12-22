@@ -1,3 +1,4 @@
+import type { KclValueView } from '@src/lang/wasm'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -91,6 +92,11 @@ export async function createKclRuntime(
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
   const failed = signal(false)
   const events = new EventTarget()
+  const reportModelingResponse = () => {
+    if (executing.peek() && !disposed) {
+      events.dispatchEvent(new Event(SceneExecutionEvents.ModelingResponse))
+    }
+  }
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
@@ -117,8 +123,13 @@ export async function createKclRuntime(
         return engine.geometryOnly
       },
       startNewSession: engine.startNewSession.bind(engine),
-      sendModelingCommandFromWasm:
-        engine.sendModelingCommandFromWasm.bind(engine),
+      async sendModelingCommandFromWasm(
+        ...args: Parameters<NativeEngine['sendModelingCommandFromWasm']>
+      ) {
+        const response = await engine.sendModelingCommandFromWasm(...args)
+        reportModelingResponse()
+        return response
+      },
       fireModelingCommandFromWasm(
         id: string,
         range: string,
@@ -132,6 +143,7 @@ export async function createKclRuntime(
           ranges,
           (bytes) =>
             nativeContextHost.deliverResponse(async () => {
+              reportModelingResponse()
               await native.sendResponse(bytes)
             })
         )
@@ -557,4 +569,28 @@ export async function evaluateVariables(
   } finally {
     context.free()
   }
+}
+
+export async function snapshotHasModelGeometry(
+  ...input: Parameters<typeof evaluateVariables>
+) {
+  const values = await evaluateVariables(...input)
+  return (
+    !(values instanceof Error) &&
+    Object.values(values.variables).some(containsModelGeometry)
+  )
+}
+
+function containsModelGeometry(value: KclValueView | undefined): boolean {
+  if (!value) return false
+  if (value.type === 'Tuple' || value.type === 'HomArray')
+    return value.value.some(containsModelGeometry)
+  if (value.type === 'Object')
+    return Object.values(value.value).some(containsModelGeometry)
+  return (
+    value.type === 'Solid' ||
+    value.type === 'Sketch' ||
+    value.type === 'Helix' ||
+    value.type === 'ImportedGeometry'
+  )
 }

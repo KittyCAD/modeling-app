@@ -21,7 +21,11 @@ export const ProjectFilePath = Schema.String.pipe(
 
 export type TabBinding =
   | { readonly scope: 'global' }
-  | { readonly scope: 'project'; readonly project: ProjectRef }
+  | {
+      readonly scope: 'project'
+      readonly project: ProjectRef
+      readonly projectOnly?: boolean
+    }
   | {
       readonly scope: 'file'
       readonly file: {

@@ -17,7 +17,6 @@ import {
 } from '@src/lib/zookeeper/clientCommands'
 import {
   emptyId,
-  areaVisibility,
   layoutSchema,
   leaves,
   validLayout,
@@ -26,7 +25,7 @@ import {
 } from '@src/lib/workspaces/layout'
 import { saveWorkspace } from '@src/lib/workspaces/library'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
+import { supportsScope, WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import {
   type AvailableArea,
   type Intent,
@@ -226,11 +225,7 @@ function parseJson<A>(text: string, schema: Schema.Schema<A>, field: string) {
   }
 }
 
-function readLayout(
-  text: string,
-  context: Context,
-  scope: Workspace['defaultScope']
-) {
+function readLayout(text: string, context: Context) {
   const root = parseJson(text, layoutSchema, 'layout_json')
   if (root instanceof ClientCommandError) return root
   let count = 0
@@ -242,7 +237,7 @@ function readLayout(
         node.children.every((child) => bounded(child, depth + 1)))
     )
   }
-  if (!bounded(root, 0) || !validLayout(root, scope))
+  if (!bounded(root, 0) || !validLayout(root))
     return new ClientCommandError(
       'Use unique ids, matching positive split weights and compatible scopes (up to 80 nodes and 12 levels).'
     )
@@ -277,13 +272,13 @@ export function createWorkspaceCommands(deps: {
     if (
       !context ||
       current.tabId !== context.tab.id ||
-      current.workspace.defaultScope !== context.tab.scope
+      !supportsScope(current.workspace, context.tab.scope)
     )
       return
     // Home preview also offers global destinations in the header. Project
     // commands must stay on the same binding so the switch can be undone.
-    const options = current.options.filter(
-      (w) => w.defaultScope === context.tab.scope
+    const options = current.options.filter((w) =>
+      supportsScope(w, context.tab.scope)
     )
     return { ...context, current, options }
   }
@@ -297,7 +292,7 @@ export function createWorkspaceCommands(deps: {
     return {
       active: active.definition.id,
       scope: context.tab.scope,
-      layout: areaVisibility(active.get(), context.areas),
+      layout: active.get(),
       statusBar: active.statusBar.peek(),
       arranging: active.arranging.peek(),
       compatible: context.options.map(({ id, label }) => ({ id, label })),
@@ -609,7 +604,7 @@ export function createWorkspaceCommands(deps: {
       return new ClientCommandError('Choose file, project or global scope.')
     const proposed =
       typeof args.layout_json === 'string'
-        ? readLayout(args.layout_json, context, scope)
+        ? readLayout(args.layout_json, context)
         : undefined
     if (proposed instanceof ClientCommandError) return proposed
     if (command_id === 'workspaces.preview' && proposed) {
@@ -654,7 +649,7 @@ export function createWorkspaceCommands(deps: {
       fileRules = rules.length ? rules : undefined
     }
     const root = proposed ?? own?.layout ?? layout
-    if (!validLayout(root, scope))
+    if (!validLayout(root))
       return new ClientCommandError(
         'Provide a layout_json that matches the requested scope.'
       )
@@ -662,6 +657,7 @@ export function createWorkspaceCommands(deps: {
       id: own?.id ?? 'user.' + scope + '.' + crypto.randomUUID(),
       label: name,
       defaultScope: scope,
+      scopes: own?.scopes,
       defaultVersion: own?.defaultVersion ?? 1,
       layout: root,
       fileRules,

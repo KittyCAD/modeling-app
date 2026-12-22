@@ -255,7 +255,7 @@ export function ArrangeBar({
         Cancel
       </button>
       <button type="button" className={styles.submit} onClick={current.submit}>
-        Submit
+        Done
       </button>
     </div>
   )

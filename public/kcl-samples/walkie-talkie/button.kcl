@@ -1,7 +1,7 @@
 // Walkie Talkie Button
 // Button for the walkie talkie
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import buttonWidth, buttonHeight, buttonThickness from "parameters.kcl"
 
@@ -28,6 +28,7 @@ export fn button() {
   result = chamfer(
     buttonBlank,
     length = .050,
+    tangentChain = false,
     edges = [
       {
         sideFaces = [

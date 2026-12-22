@@ -1,5 +1,7 @@
+import { attachEditorSurface } from '@src/lib/editors/focus'
 import type { Signal } from '@preact/signals-core'
-import { useEffect, useMemo, useRef } from 'react'
+import type { AreaConfig } from '@src/lib/workspaces/layout'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type {
   EditorAreaGroup,
@@ -8,24 +10,33 @@ import type {
 
 /** Render the selected contribution while the editor retains its buffer and resources. */
 export function EditorArea({
+  config,
   instance,
   editors,
   active = true,
   presentationLifetime,
   areaId,
   primary = true,
+  documentHistory,
   workspaceRole,
+  workspaceId,
 }: {
+  config?: AreaConfig
   instance: EditorAreaGroup
   editors: EditorsService
   active?: boolean
   presentationLifetime?: AbortSignal
   areaId?: string
   primary?: boolean
+  documentHistory?: boolean
   workspaceRole?: 'primary' | 'additional'
+  workspaceId?: string
 }) {
   useSignals()
   const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (root.current) return attachEditorSurface(root.current, instance)
+  }, [instance])
   useEffect(() => {
     if (!primary) return
     const element = instance.element as Signal<HTMLElement | undefined>
@@ -45,9 +56,11 @@ export function EditorArea({
     () => areaId && editors.observeBinding?.(instance, areaId),
     [editors, instance, areaId]
   )
-  useEffect(() => {
-    if (preferred) editors.bindArea?.(instance, preferred.id)
-  }, [editors, instance, preferred])
+  const preferredId = preferred?.id
+  useLayoutEffect(() => {
+    if (preferredId)
+      return editors.bindArea?.(instance, preferredId, config, workspaceId)
+  }, [editors, instance, preferredId, config, workspaceId])
   if (areaId && !preferred) return null
   const binding =
     preferred && preferred !== selected && requestedBinding
@@ -56,6 +69,7 @@ export function EditorArea({
   return (
     <div
       ref={root}
+      data-document-history={documentHistory || undefined}
       tabIndex={-1}
       className="flex h-full min-h-0 w-full min-w-0 outline-none"
       onPointerDownCapture={(event) => {

@@ -61,7 +61,7 @@ it('moves into empty space without duplicating the placement or deleting the sou
   }
   const options = layoutCandidates(tree, source, bounds, new Set())
   const result = options({ x: 600, y: 300, alt: false })[0].value.layout
-  expect(validLayout(result, 'global')).toBe(true)
+  expect(validLayout(result)).toBe(true)
   expect(leaves(result)[0].areaId).toBe(emptyId)
   expect(leaves(result).filter((a) => a.areaId !== emptyId)).toEqual([
     right,
@@ -82,7 +82,7 @@ it('keeps an inset Area inside its frame throughout free movement', () => {
       fc.integer({ min: 0, max: 599 }),
       (x, y) => {
         const { layout, boxes } = options({ x, y, alt: false })[0].value
-        expect(validLayout(layout, 'global')).toBe(true)
+        expect(validLayout(layout)).toBe(true)
         expect(leaves(layout).filter((a) => a.areaId !== emptyId)).toEqual([
           source,
         ])
@@ -123,7 +123,7 @@ it('grows straight down through empty space without snapping the untouched width
     width: 400,
     height: 600,
   })
-  expect(validLayout(result.layout, 'global')).toBe(true)
+  expect(validLayout(result.layout)).toBe(true)
 })
 
 it('uses the corner grab offset and can undo a partial resize in the same drag', () => {

@@ -1,12 +1,16 @@
 import type { InputOf } from 'plankton'
 import type { navigationFacet } from '@src/lib/workspaces/registry/contract'
-import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import {
+  projectWorkspaceHref,
+  workspaceIdFromSearch,
+} from '@src/lib/workspaces/tabs'
 
 type Navigation = InputOf<typeof navigationFacet>
 export const projectNavigation = {
   read: (url: URL) => ({
     file: url.searchParams.get('file'),
-    workspace: url.searchParams.get('workspace'),
+    ...(url.searchParams.get('scope') === 'project' && { projectOnly: true }),
+    workspace: workspaceIdFromSearch(url.searchParams),
   }),
   publish: projectWorkspaceHref,
 } satisfies Navigation

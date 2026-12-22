@@ -1,4 +1,8 @@
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  HomePreviewContext,
+  HomePreviewDesignActionContext,
+} from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
@@ -15,16 +19,8 @@ import { filterStatusBarItemsForScopes } from '@src/lib/statusBar/registry/contr
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import {
-  defaultGlobalStatusBarItems,
-  defaultLocalStatusBarItems,
-} from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import { WorkspaceStatusBar } from '@src/lib/statusBar/WorkspaceStatusBar'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import {
-  autoUpdateDownloadProgressSignal,
-  autoUpdateReadySignal,
-} from '@src/lib/autoUpdate'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -64,15 +60,13 @@ export function ProjectView({
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const homePreview = selected.workspace?.id === 'home.preview'
-  useLayoutEffect(() => {
-    if (!homePreview || !model?.preview) return
-    const preview = model.preview
-    preview.value = true
-    return () => {
-      model.selection.clear()
-      preview.value = false
-    }
-  }, [homePreview, model])
+  const openDesign =
+    homePreview && selected.options.some((option) => option.id === 'modeling')
+      ? () =>
+          void Promise.resolve(selected.select('modeling')).catch(
+            reportRejection
+          )
+      : undefined
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -85,7 +79,7 @@ export function ProjectView({
       }),
     [model]
   )
-  const modelingStatus = modelingStatusBarItems(model)
+  const modelingStatus = modelingStatusBarItems(model, 'project')
   const settings = inputs.settings.value
   useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
@@ -122,7 +116,15 @@ export function ProjectView({
             : { session, activeEditor: active?.editor, hasValidModel }
         }
       >
-        <AppHeader items={inputs.header} appearance="project-shell" />
+        <WorkspaceSelectionContext.Provider value={selected}>
+          <AppHeader items={inputs.header} appearance="project-shell" />
+          <ProjectStatusBar
+            editor={active?.editor}
+            session={session}
+            inputs={inputs}
+            modelingStatus={modelingStatus}
+          />
+        </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <HomePreviewContext.Provider value={homePreview}>
         <ProjectConversationProvider
@@ -135,27 +137,23 @@ export function ProjectView({
             aria-label="Editor views"
             className="isolate flex min-h-0 flex-1 flex-col"
           >
-            <ProjectLayout
-              key={selected.tabId}
-              selected={selected}
-              active={active}
-              editors={editors}
-              settings={settings}
-              opening={session}
-              visibility={inputs.visibility.value}
-              areas={inputs.areas.value}
-              companions={inputs.companions.value}
-              definitions={inputs.definitions.value}
-            />
+            <HomePreviewDesignActionContext.Provider value={openDesign}>
+              <ProjectLayout
+                key={selected.tabId}
+                selected={selected}
+                active={active}
+                editors={editors}
+                settings={settings}
+                opening={session}
+                visibility={inputs.visibility.value}
+                areas={inputs.areas.value}
+                companions={inputs.companions.value}
+                definitions={inputs.definitions.value}
+              />
+            </HomePreviewDesignActionContext.Provider>
           </main>
         </ProjectConversationProvider>
       </HomePreviewContext.Provider>
-      <ProjectStatusBar
-        editor={active?.editor}
-        session={session}
-        inputs={inputs}
-        modelingStatus={modelingStatus}
-      />
     </div>
   )
 }
@@ -175,7 +173,8 @@ function ProjectStatusBar({
   const { metadata } = session.project.value
   const workspaceSelection = inputs.tabs.value?.selection.value
   return (
-    <StatusBar
+    <WorkspaceStatusBar
+      headerItems={inputs.header.end.value}
       workspace={
         workspaceSelection?.arrangement
           ? {
@@ -189,13 +188,6 @@ function ProjectStatusBar({
           : undefined
       }
       globalItems={[
-        ...defaultGlobalStatusBarItems({
-          autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
-          autoUpdateReady: autoUpdateReadySignal.value,
-          onRestartToUpdate: () => {
-            window.electron?.appRestart()
-          },
-        }),
         ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
           'project',
         ]),
@@ -212,7 +204,6 @@ function ProjectStatusBar({
             ]
           : []),
         ...modelingStatus.end,
-        ...defaultLocalStatusBarItems,
       ]}
     />
   )

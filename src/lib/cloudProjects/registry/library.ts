@@ -101,6 +101,12 @@ import {
   type Factory,
 } from 'plankton'
 
+// Safari's Date.parse returns NaN for some timestamp formats.
+function parseTime(value: unknown) {
+  const time = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isNaN(time) ? undefined : time
+}
+
 /** Cloud library entries come from the server; configured legacy disk paths are never opened. */
 export default defineFactory({
   dependencies: {
@@ -284,10 +290,7 @@ export default defineFactory({
           ],
           readWriteAccess: project.access?.can_edit ?? true,
           deleteRemoteOnDelete: true,
-          modified:
-            typeof project.updated_at === 'string'
-              ? Date.parse(project.updated_at)
-              : undefined,
+          modified: parseTime(project.updated_at),
         })
       )
     })

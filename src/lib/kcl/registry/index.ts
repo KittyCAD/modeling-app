@@ -1,3 +1,11 @@
+import { sceneFactory } from '@src/lib/kcl/registry/scene'
+import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
+import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
+import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import { lazy } from 'react'
+const EmptyViewer = lazy(async () => ({
+  default: (await import('@src/lib/kcl/EmptyViewer')).EmptyViewer,
+}))
 import {
   trackProjectThumbnail,
   type ProjectThumbnailState,
@@ -44,21 +52,13 @@ import { createMeasurementToolService } from '@src/registry/extensions/engineSce
 import { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
 import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
 import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
-import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
-import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import {
   kclExecutionSettingsExtension,
   kclExecutionSettingsFactory,
 } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { factory, contribute, provide } from 'plankton'
-import {
-  signal,
-  effect,
-  untracked,
-  batch,
-  computed,
-} from '@preact/signals-core'
+import { signal, effect, computed } from '@preact/signals-core'
 import {
   KCLError,
   KclParseFailure,
@@ -80,33 +80,20 @@ import {
   executorCapabilityFacet,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
-import {
-  createKclViewExecution,
-  type KclViewExecution,
-} from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
+import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
-import { createKclSession } from '@src/lib/kcl/modeling/session'
-import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection } from '@src/lib/trap'
-import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
-import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
-import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/lib/auth/registry/contract'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
-import {
-  readKclFileExtensions,
-  readKclVersion,
-} from '@src/lib/kcl/execution/nativeInputs'
-import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
+import { readKclFileExtensions } from '@src/lib/kcl/execution/nativeInputs'
 import { getResolvedTheme, Themes } from '@src/lib/theme'
 
 /**
@@ -120,8 +107,10 @@ export const kclEditorsExtension = factory({
     correspondence: correspondenceExtension,
     namedViews: namedViewsArea,
     modelExportActions: modelingViewActions,
+    openScene: sceneFactory,
     camera: cameraCommands,
     render: renderCommands,
+    bindGeometry: kclGeometryExtension,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
@@ -138,8 +127,10 @@ export const kclEditorsExtension = factory({
     correspondence,
     namedViews,
     modelExportActions,
+    openScene,
     camera,
     render,
+    bindGeometry,
     nativeSettings,
     sources,
     projectsInput,
@@ -180,23 +171,30 @@ export const kclEditorsExtension = factory({
         settingsInput.settingsService.current.value?.current.value.app.theme
           .currentSignal.value ?? Themes.System
       )
-    const logs = createLogsView(readTheme)
+    const showDebugPanel = () =>
+      settingsInput.settingsService.current.value?.current.value.debug.showPanel
+        .currentSignal.value ?? false
+    const logs = createLogsView(readTheme, showDebugPanel)
     const variablesView = defineVariablesArea({
       capability: execution.capability,
+      enabled: showDebugPanel,
       getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
       readTheme,
     })
-    const drawingsView = defineDrawingsArea({
-      capability: execution.capability,
-      getExecutors: () => executorsInput.executorsService.required(),
-      getSettings: () => settingsInput.settingsService.required(),
-      getWasm,
-      getToken: () => auth.authService.current.value?.token.peek(),
-      nativeSettings,
-      attachRender: render.attach,
-    })
+    const drawingsView = defineDrawingsArea(
+      createReadOnlyGeometry({
+        bind: bindGeometry,
+        capability: execution.capability,
+        getExecutors: () => executorsInput.executorsService.required(),
+        getSettings: () => settingsInput.settingsService.required(),
+        getWasm,
+        getToken: () => auth.authService.current.value?.token.peek(),
+        nativeSettings,
+        attachRender: render.attach,
+      })
+    )
     function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
       const result = editors.selectArea(instance.id, 'kcl.modeling')
@@ -204,93 +202,19 @@ export const kclEditorsExtension = factory({
     }
     const bodies = createBodiesArea()
     const featureTree = createFeatureTreeArea(openModeling)
-    const debug = createDebugArea(
-      () =>
-        settingsInput.settingsService.current.value?.current.value.debug
-          .showPanel.currentSignal.value ?? false,
-      openModeling
-    )
+    const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
     )
-    const modelingView = defineEditorArea(({ editor, instance, onDispose }) => {
+    const modelingView = defineEditorArea((host) => {
+      const { editor, instance, onDispose } = host
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
-      const executors = executorsInput.executorsService.required()
-      const lease = executors.acquireExecutor(editor)
-      if (isErr(lease)) return lease
-      onDispose(lease.release)
-      const { executor } = lease
-      const settings = settingsInput.settingsService.required()
-      const preferences = createScenePresentationPreferences(
-        () => settings.current.value
+      const scene = openScene(
+        { editor, instance, onDispose },
+        execution.capability
       )
-      onDispose(preferences.dispose)
-      const choosePresentation = (): ScenePresentation =>
-        settings.current.value.modeling.useLocalRenderer.currentSignal.value
-          ? 'local'
-          : 'streamed'
-      const presentation = signal(untracked(choosePresentation))
-      const settingsRevision = nativeSettings.revision(
-        () => presentation.value === 'local'
-      )
-      const viewId = uuidv4()
-      let viewExecution: KclViewExecution | undefined
-      const session = createKclSession(
-        async (size, signal, onDisconnect, connectionPolicy) => {
-          const wasm = getWasm()
-          const renderer = presentation.peek()
-          const version = await readKclVersion(
-            executor.result(execution.capability).peek().requested?.contents ??
-              executor.editor.contents.peek(),
-            wasm
-          )
-          if (signal.aborted)
-            return new Error('The KCL scene closed while opening')
-          return openKclScene({
-            wasm,
-            settings,
-            nativeSettings,
-            preferences,
-            token: auth.authService.current.value?.token.peek(),
-            presentation: renderer,
-            kclVersion: isErr(version) ? undefined : version,
-            size,
-            signal,
-            connectionPolicy,
-            onDisconnect: (error) => {
-              if (
-                !(
-                  error instanceof SceneDisconnected &&
-                  error.details.reconnectRequested === true
-                )
-              )
-                void reportClientError({
-                  code: ClientErrorCode.EngineDisconnect,
-                  message: error.message,
-                  dedupeKey: `kcl-scene:${viewId}:${error.message}`,
-                  extra: {
-                    ...(error instanceof SceneDisconnected
-                      ? error.details
-                      : {}),
-                    source: 'KclScene',
-                    kclSourceLength: executor.editor.contents.peek().length,
-                    viewId,
-                    currentFileName: executor.editor.src.peek(),
-                    renderer,
-                  },
-                })
-              onDisconnect(error)
-            },
-          })
-        },
-        () =>
-          viewExecution?.refresh(
-            getAutomaticallyRenderEnabledFromSettings(settings.current.peek())
-          ),
-        () =>
-          viewExecution?.state.peek().running ?? executor.output.peek().running
-      )
-      onDispose(session.dispose)
+      if (isErr(scene)) return scene
+      const { executor, settings, session, viewExecution } = scene
       const opening = editorsInput.editorsService.current
         .peek()
         ?.openingFor(editor)
@@ -322,21 +246,6 @@ export const kclEditorsExtension = factory({
           })
         )
       }
-      viewExecution = createKclViewExecution(
-        executor,
-        execution.capability,
-        session,
-        () => settingsRevision.value,
-        () => nativeSettings.configuration.peek()
-      )
-      onDispose(viewExecution.dispose)
-      // Source capture can be debounced or wait for imports. Interrupt stale
-      // engine work as soon as the shared editor changes.
-      onDispose(
-        editor.subscribe((update) => {
-          if (update.docChanged) session.resource.peek()?.runtime.interrupt()
-        })
-      )
       onDispose(
         logs.track(
           editor,
@@ -344,52 +253,6 @@ export const kclEditorsExtension = factory({
         )
       )
       onDispose(freshness.track(instance, viewExecution.state))
-      onDispose(
-        acquireKclExecutionPolicy(
-          executor,
-          execution.capability,
-          viewExecution,
-          () =>
-            getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
-              reactive: true,
-            }),
-          () => settingsRevision.value
-        )
-      )
-      // A new Promise can represent the same module during startup. Only a
-      // replacement module invalidates the scene's native context.
-      let sceneWasm = wasmInput.wasmPromiseFacet.peek()
-      onDispose(
-        effect(() => {
-          const wasm = wasmInput.wasmPromiseFacet.value
-          if (!wasm || sceneWasm === wasm) return
-          let active = true
-          void Promise.all([sceneWasm, wasm])
-            .then(([previous, next]) => {
-              if (!active) return
-              sceneWasm = wasm
-              if (previous !== next) session.replaceScene()
-            })
-            .catch(reportRejection)
-          return () => {
-            active = false
-          }
-        })
-      )
-      onDispose(
-        effect(() => {
-          const renderer = choosePresentation()
-          untracked(() => {
-            if (presentation.peek() === renderer) return
-            // Publish the renderer and replace the attempt before native execution
-            // observes the new revision. All views still lease the same executor.
-            batch(() => {
-              presentation.value = renderer
-              session.replaceScene()
-            })
-          })
-        })
-      )
       const measurement = createMeasurementToolService()
       const physicalAnalysis = createPhysicalAnalysisService()
       onDispose(() => {
@@ -400,7 +263,7 @@ export const kclEditorsExtension = factory({
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
-        preview: signal(false),
+        preview: modelingPreview(host, () => context.selection.clear()),
         settings,
         get behavior() {
           return behavior
@@ -535,6 +398,7 @@ export const kclEditorsExtension = factory({
       return context
     })({
       id: 'kcl.modeling',
+      Unbound: EmptyViewer,
       zookeeper: {
         placement: 'right',
         state(group) {
@@ -613,6 +477,11 @@ export const kclEditorsExtension = factory({
           () => streamedSketchPresentation
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
+        contribute(sceneSourcesFacet, () => ({
+          id: 'kcl',
+          matches: ({ languageId }) => languageId === 'kcl',
+          open: (host) => openScene(host, execution.capability),
+        })),
         contribute(workspaceAreasFacet, () => modelingView),
         contribute(workspaceAreasFacet, () => namedViews.contribution),
         contribute(workspaceAreasFacet, () => debug.contribution),

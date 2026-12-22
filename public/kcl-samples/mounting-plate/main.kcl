@@ -2,7 +2,7 @@
 // A flat support plate with four mounting holes, a center opening, and rounded vertical corners.
 // Categories: Mechanical Components; Industrial & Manufacturing
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 plateLength = 10
 plateWidth = 6
@@ -63,6 +63,7 @@ plateWithHoles = extrude(plateRegion, length = plateThickness)
 part = fillet(
   plateWithHoles,
   radius = filletRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

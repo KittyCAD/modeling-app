@@ -5,11 +5,13 @@ const areaIds = {
   code: 'editors.code',
   bodies: 'kcl.bodies',
   files: 'files',
+  libraries: 'home.libraries',
   'feature-tree': 'kcl.feature-tree',
   variables: 'kcl.variables',
   logs: 'kcl.logs',
   debug: 'kcl.debug',
   ttc: 'ttc',
+  'recent-chats': 'zookeeper.recent',
   'named-views': 'kcl.named-views',
 }
 export type PaneId = keyof typeof areaIds
@@ -62,4 +64,9 @@ export async function openVariablesPane(page: Page) {
 
 export async function openLogsPane(page: Page) {
   await openPane(page, 'logs')
+}
+
+export async function expandChats(page: Page) {
+  await openPane(page, 'recent-chats')
+  return paneRegion(page, 'recent-chats')
 }

@@ -605,8 +605,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "sourceRange": []
           },
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "tag": {
             "commentStart": 312,
@@ -617,8 +617,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "line1"
           },
           "to": [
-            -0.000000000000013330041814373163,
-            11.999999999999996
+            -0.00000000000000003466972192590853,
+            12.0
           ],
           "type": "ToPoint",
           "units": "in"
@@ -629,8 +629,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "sourceRange": []
           },
           "from": [
-            0.000000000000013328713150078228,
-            0.0000000000000030469122162151693
+            0.000000000000000033963479000578145,
+            0.00000000000000000782450634953307
           ],
           "tag": {
             "commentStart": 487,
@@ -641,8 +641,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "line2"
           },
           "to": [
-            3.2500000000000266,
-            0.000000000000006093769865178192
+            3.25,
+            0.000000000000000015634333358187706
           ],
           "type": "ToPoint",
           "units": "in"
@@ -653,8 +653,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "sourceRange": []
           },
           "from": [
-            -0.000000000000026659640740647972,
-            11.999999999999995
+            -0.00000000000000006910402954337254,
+            12.0
           ],
           "tag": {
             "commentStart": 669,
@@ -665,8 +665,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "line3"
           },
           "to": [
-            1.49999999999996,
-            11.999999999999986
+            1.5,
+            12.0
           ],
           "type": "ToPoint",
           "units": "in"
@@ -677,8 +677,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "sourceRange": []
           },
           "from": [
-            2.0099415109641403,
-            11.489930515974109
+            2.0099852273740595,
+            11.489982610444446
           ],
           "tag": {
             "commentStart": 849,
@@ -689,8 +689,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "line4"
           },
           "to": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
           "type": "ToPoint",
           "units": "in"
@@ -702,14 +702,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            51.329941511783794,
-            10.990069350215544
+            51.329985227332045,
+            10.989878094964782
           ],
           "from": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
-          "radius": 49.32000000101538,
+          "radius": 49.320000000068724,
           "tag": {
             "commentStart": 998,
             "end": 1002,
@@ -719,8 +719,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc1"
           },
           "to": [
-            3.2500000000058193,
-            -0.00000000007364953091837378
+            3.2499999999583977,
+            -0.000000000005645262035613996
           ],
           "type": "Arc",
           "units": "in"
@@ -732,14 +732,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            51.329941511783794,
-            10.990069350215544
+            51.329985227332045,
+            10.989878094964782
           ],
           "from": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
-          "radius": 49.32000000101538,
+          "radius": 49.320000000068724,
           "tag": {
             "commentStart": 998,
             "end": 1002,
@@ -749,8 +749,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc1"
           },
           "to": [
-            3.2500000000058193,
-            -0.00000000007364953091837378
+            3.2499999999583977,
+            -0.000000000005645262035613996
           ],
           "type": "Arc",
           "units": "in"
@@ -762,14 +762,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            51.329941511783794,
-            10.990069350215544
+            51.329985227332045,
+            10.989878094964782
           ],
           "from": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
-          "radius": 49.32000000101538,
+          "radius": 49.320000000068724,
           "tag": {
             "commentStart": 998,
             "end": 1002,
@@ -779,8 +779,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc1"
           },
           "to": [
-            3.2500000000058193,
-            -0.00000000007364953091837378
+            3.2499999999583977,
+            -0.000000000005645262035613996
           ],
           "type": "Arc",
           "units": "in"
@@ -792,14 +792,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            51.329941511783794,
-            10.990069350215544
+            51.329985227332045,
+            10.989878094964782
           ],
           "from": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
-          "radius": 49.32000000101538,
+          "radius": 49.320000000068724,
           "tag": {
             "commentStart": 998,
             "end": 1002,
@@ -809,8 +809,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc1"
           },
           "to": [
-            3.2500000000058193,
-            -0.00000000007364953091837378
+            3.2499999999583977,
+            -0.000000000005645262035613996
           ],
           "type": "Arc",
           "units": "in"
@@ -822,14 +822,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            51.329941511783794,
-            10.990069350215544
+            51.329985227332045,
+            10.989878094964782
           ],
           "from": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
-          "radius": 49.32000000101538,
+          "radius": 49.320000000068724,
           "tag": {
             "commentStart": 998,
             "end": 1002,
@@ -839,8 +839,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc1"
           },
           "to": [
-            3.2500000000058193,
-            -0.00000000007364953091837378
+            3.2499999999583977,
+            -0.000000000005645262035613996
           ],
           "type": "Arc",
           "units": "in"
@@ -852,14 +852,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            51.329941511783794,
-            10.990069350215544
+            51.329985227332045,
+            10.989878094964782
           ],
           "from": [
-            2.0099415109638232,
-            10.989930515974105
+            2.009985227374059,
+            10.989982610444446
           ],
-          "radius": 49.32000000101538,
+          "radius": 49.320000000068724,
           "tag": {
             "commentStart": 998,
             "end": 1002,
@@ -869,8 +869,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc1"
           },
           "to": [
-            3.2500000000058193,
-            -0.00000000007364953091837378
+            3.2499999999583977,
+            -0.000000000005645262035613996
           ],
           "type": "Arc",
           "units": "in"
@@ -882,14 +882,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            1.4999415109869134,
-            11.490000000094131
+            1.4999852273742915,
+            11.490000000000954
           ],
           "from": [
-            2.0099415109529457,
-            11.489930515974113
+            2.0099852273739454,
+            11.489982610444446
           ],
-          "radius": 0.5100000046994079,
+          "radius": 0.5100000002961211,
           "tag": {
             "commentStart": 2090,
             "end": 2094,
@@ -899,8 +899,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "arc2"
           },
           "to": [
-            1.5000000000001186,
-            12.000000001439652
+            1.5000000000000024,
+            12.000000000083125
           ],
           "type": "Arc",
           "units": "in"
@@ -939,12 +939,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
       },
       "start": {
         "from": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "to": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "units": "in",
         "tag": null,
@@ -1018,14 +1018,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            4.053933701540574,
-            1.0000000000000067
+            4.053937003622758,
+            1.0
           ],
           "from": [
-            4.789654146647422,
-            0.32271466377871777
+            4.78965703933554,
+            0.32271421906912295
           ],
-          "radius": 1.0000000000043014,
+          "radius": 1.0000000000001823,
           "tag": {
             "commentStart": 1186,
             "end": 1193,
@@ -1035,8 +1035,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle1"
           },
           "to": [
-            4.789654146647422,
-            0.32271466377871777
+            4.78965703933554,
+            0.32271421906912295
           ],
           "type": "Circle",
           "units": "in"
@@ -1048,14 +1048,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            4.053933701540574,
-            1.0000000000000067
+            4.053937003622758,
+            1.0
           ],
           "from": [
-            4.789654146647422,
-            0.32271466377871777
+            4.78965703933554,
+            0.32271421906912295
           ],
-          "radius": 1.0000000000043014,
+          "radius": 1.0000000000001823,
           "tag": {
             "commentStart": 1186,
             "end": 1193,
@@ -1065,8 +1065,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle1"
           },
           "to": [
-            4.789654146647422,
-            0.32271466377871777
+            4.78965703933554,
+            0.32271421906912295
           ],
           "type": "Circle",
           "units": "in"
@@ -1078,14 +1078,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            4.053933701540574,
-            1.0000000000000067
+            4.053937003622758,
+            1.0
           ],
           "from": [
-            4.789654146647422,
-            0.32271466377871777
+            4.78965703933554,
+            0.32271421906912295
           ],
-          "radius": 1.0000000000043014,
+          "radius": 1.0000000000001823,
           "tag": {
             "commentStart": 1186,
             "end": 1193,
@@ -1095,8 +1095,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle1"
           },
           "to": [
-            4.789654146647422,
-            0.32271466377871777
+            4.78965703933554,
+            0.32271421906912295
           ],
           "type": "Circle",
           "units": "in"
@@ -1135,12 +1135,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
       },
       "start": {
         "from": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "to": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "units": "in",
         "tag": null,
@@ -1214,14 +1214,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.6810224616454765,
-            2.9649267689335828
+            3.681033712844712,
+            2.96492827750387
           ],
           "from": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
-          "radius": 1.0000000000642484,
+          "radius": 1.0000000000018874,
           "tag": {
             "commentStart": 1303,
             "end": 1310,
@@ -1231,8 +1231,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle2"
           },
           "to": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
           "type": "Circle",
           "units": "in"
@@ -1244,14 +1244,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.6810224616454765,
-            2.9649267689335828
+            3.681033712844712,
+            2.96492827750387
           ],
           "from": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
-          "radius": 1.0000000000642484,
+          "radius": 1.0000000000018874,
           "tag": {
             "commentStart": 1303,
             "end": 1310,
@@ -1261,8 +1261,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle2"
           },
           "to": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
           "type": "Circle",
           "units": "in"
@@ -1274,14 +1274,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.6810224616454765,
-            2.9649267689335828
+            3.681033712844712,
+            2.96492827750387
           ],
           "from": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
-          "radius": 1.0000000000642484,
+          "radius": 1.0000000000018874,
           "tag": {
             "commentStart": 1303,
             "end": 1310,
@@ -1291,8 +1291,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle2"
           },
           "to": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
           "type": "Circle",
           "units": "in"
@@ -1304,14 +1304,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.6810224616454765,
-            2.9649267689335828
+            3.681033712844712,
+            2.96492827750387
           ],
           "from": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
-          "radius": 1.0000000000642484,
+          "radius": 1.0000000000018874,
           "tag": {
             "commentStart": 1303,
             "end": 1310,
@@ -1321,8 +1321,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle2"
           },
           "to": [
-            4.603867987766742,
-            2.5797565013291623
+            4.603871842953396,
+            2.5797402901246134
           ],
           "type": "Circle",
           "units": "in"
@@ -1361,12 +1361,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
       },
       "start": {
         "from": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "to": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "units": "in",
         "tag": null,
@@ -1440,14 +1440,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.3897429879178054,
-            4.943602151177161
+            3.3897622438523514,
+            4.943604838076228
           ],
           "from": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
-          "radius": 1.0000000001505187,
+          "radius": 1.0000000000001457,
           "tag": {
             "commentStart": 1423,
             "end": 1430,
@@ -1457,8 +1457,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle3"
           },
           "to": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
           "type": "Circle",
           "units": "in"
@@ -1470,14 +1470,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.3897429879178054,
-            4.943602151177161
+            3.3897622438523514,
+            4.943604838076228
           ],
           "from": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
-          "radius": 1.0000000001505187,
+          "radius": 1.0000000000001457,
           "tag": {
             "commentStart": 1423,
             "end": 1430,
@@ -1487,8 +1487,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle3"
           },
           "to": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
           "type": "Circle",
           "units": "in"
@@ -1500,14 +1500,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.3897429879178054,
-            4.943602151177161
+            3.3897622438523514,
+            4.943604838076228
           ],
           "from": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
-          "radius": 1.0000000001505187,
+          "radius": 1.0000000000001457,
           "tag": {
             "commentStart": 1423,
             "end": 1430,
@@ -1517,8 +1517,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle3"
           },
           "to": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
           "type": "Circle",
           "units": "in"
@@ -1530,14 +1530,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.3897429879178054,
-            4.943602151177161
+            3.3897622438523514,
+            4.943604838076228
           ],
           "from": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
-          "radius": 1.0000000001505187,
+          "radius": 1.0000000000001457,
           "tag": {
             "commentStart": 1423,
             "end": 1430,
@@ -1547,8 +1547,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle3"
           },
           "to": [
-            4.385503969985048,
-            5.035580773114644
+            4.38552417863541,
+            5.035573143689582
           ],
           "type": "Circle",
           "units": "in"
@@ -1587,12 +1587,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
       },
       "start": {
         "from": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "to": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "units": "in",
         "tag": null,
@@ -1666,14 +1666,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.18059429813933,
-            6.93263629509621
+            3.1806216007138017,
+            6.932639828063839
           ],
           "from": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
-          "radius": 1.000000001052158,
+          "radius": 1.0000000000035796,
           "tag": {
             "commentStart": 1543,
             "end": 1550,
@@ -1683,8 +1683,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle4"
           },
           "to": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
           "type": "Circle",
           "units": "in"
@@ -1696,14 +1696,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.18059429813933,
-            6.93263629509621
+            3.1806216007138017,
+            6.932639828063839
           ],
           "from": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
-          "radius": 1.000000001052158,
+          "radius": 1.0000000000035796,
           "tag": {
             "commentStart": 1543,
             "end": 1550,
@@ -1713,8 +1713,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle4"
           },
           "to": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
           "type": "Circle",
           "units": "in"
@@ -1726,14 +1726,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.18059429813933,
-            6.93263629509621
+            3.1806216007138017,
+            6.932639828063839
           ],
           "from": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
-          "radius": 1.000000001052158,
+          "radius": 1.0000000000035796,
           "tag": {
             "commentStart": 1543,
             "end": 1550,
@@ -1743,8 +1743,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle4"
           },
           "to": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
           "type": "Circle",
           "units": "in"
@@ -1756,14 +1756,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.18059429813933,
-            6.93263629509621
+            3.1806216007138017,
+            6.932639828063839
           ],
           "from": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
-          "radius": 1.000000001052158,
+          "radius": 1.0000000000035796,
           "tag": {
             "commentStart": 1543,
             "end": 1550,
@@ -1773,8 +1773,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle4"
           },
           "to": [
-            4.170323544586792,
-            6.789681684009845
+            4.170347087146028,
+            6.78965919471214
           ],
           "type": "Circle",
           "units": "in"
@@ -1813,12 +1813,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
       },
       "start": {
         "from": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "to": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "units": "in",
         "tag": null,
@@ -1892,14 +1892,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.0539347042566547,
-            8.928621602504387
+            3.0539700815902187,
+            8.92862564783088
           ],
           "from": [
-            3.9550636659793095,
-            9.36217274704122
+            3.9550898998183945,
+            9.362195795822029
           ],
-          "radius": 1.0000000002922733,
+          "radius": 1.0000000000163232,
           "tag": {
             "commentStart": 1663,
             "end": 1670,
@@ -1909,8 +1909,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle5"
           },
           "to": [
-            3.9550636659793095,
-            9.36217274704122
+            3.9550898998183945,
+            9.362195795822029
           ],
           "type": "Circle",
           "units": "in"
@@ -1922,14 +1922,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.0539347042566547,
-            8.928621602504387
+            3.0539700815902187,
+            8.92862564783088
           ],
           "from": [
-            3.9550636659793095,
-            9.36217274704122
+            3.9550898998183945,
+            9.362195795822029
           ],
-          "radius": 1.0000000002922733,
+          "radius": 1.0000000000163232,
           "tag": {
             "commentStart": 1663,
             "end": 1670,
@@ -1939,8 +1939,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle5"
           },
           "to": [
-            3.9550636659793095,
-            9.36217274704122
+            3.9550898998183945,
+            9.362195795822029
           ],
           "type": "Circle",
           "units": "in"
@@ -1952,14 +1952,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
           },
           "ccw": true,
           "center": [
-            3.0539347042566547,
-            8.928621602504387
+            3.0539700815902187,
+            8.92862564783088
           ],
           "from": [
-            3.9550636659793095,
-            9.36217274704122
+            3.9550898998183945,
+            9.362195795822029
           ],
-          "radius": 1.0000000002922733,
+          "radius": 1.0000000000163232,
           "tag": {
             "commentStart": 1663,
             "end": 1670,
@@ -1969,8 +1969,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             "value": "circle5"
           },
           "to": [
-            3.9550636659793095,
-            9.36217274704122
+            3.9550898998183945,
+            9.362195795822029
           ],
           "type": "Circle",
           "units": "in"
@@ -2009,12 +2009,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
       },
       "start": {
         "from": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "to": [
-          -0.0000000000000000004428880983028583,
-          0.00000000000000000005501783810362672
+          -0.00000000000000000023541430844350067,
+          0.000000000000000000014221542751058208
         ],
         "units": "in",
         "tag": null,
@@ -2410,8 +2410,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0000000000000000004428880983028583,
-              0.00000000000000000005501783810362672
+              -0.00000000000000000023541430844350067,
+              0.000000000000000000014221542751058208
             ],
             "tag": {
               "commentStart": 312,
@@ -2422,8 +2422,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "line1"
             },
             "to": [
-              -0.000000000000013330041814373163,
-              11.999999999999996
+              -0.00000000000000003466972192590853,
+              12.0
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2434,8 +2434,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "sourceRange": []
             },
             "from": [
-              0.000000000000013328713150078228,
-              0.0000000000000030469122162151693
+              0.000000000000000033963479000578145,
+              0.00000000000000000782450634953307
             ],
             "tag": {
               "commentStart": 487,
@@ -2446,8 +2446,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "line2"
             },
             "to": [
-              3.2500000000000266,
-              0.000000000000006093769865178192
+              3.25,
+              0.000000000000000015634333358187706
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2458,8 +2458,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "sourceRange": []
             },
             "from": [
-              -0.000000000000026659640740647972,
-              11.999999999999995
+              -0.00000000000000006910402954337254,
+              12.0
             ],
             "tag": {
               "commentStart": 669,
@@ -2470,8 +2470,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "line3"
             },
             "to": [
-              1.49999999999996,
-              11.999999999999986
+              1.5,
+              12.0
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2482,8 +2482,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "sourceRange": []
             },
             "from": [
-              2.0099415109641403,
-              11.489930515974109
+              2.0099852273740595,
+              11.489982610444446
             ],
             "tag": {
               "commentStart": 849,
@@ -2494,8 +2494,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "line4"
             },
             "to": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2507,14 +2507,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              51.329941511783794,
-              10.990069350215544
+              51.329985227332045,
+              10.989878094964782
             ],
             "from": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
-            "radius": 49.32000000101538,
+            "radius": 49.320000000068724,
             "tag": {
               "commentStart": 998,
               "end": 1002,
@@ -2524,8 +2524,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc1"
             },
             "to": [
-              3.2500000000058193,
-              -0.00000000007364953091837378
+              3.2499999999583977,
+              -0.000000000005645262035613996
             ],
             "type": "Arc",
             "units": "in"
@@ -2537,14 +2537,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              51.329941511783794,
-              10.990069350215544
+              51.329985227332045,
+              10.989878094964782
             ],
             "from": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
-            "radius": 49.32000000101538,
+            "radius": 49.320000000068724,
             "tag": {
               "commentStart": 998,
               "end": 1002,
@@ -2554,8 +2554,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc1"
             },
             "to": [
-              3.2500000000058193,
-              -0.00000000007364953091837378
+              3.2499999999583977,
+              -0.000000000005645262035613996
             ],
             "type": "Arc",
             "units": "in"
@@ -2567,14 +2567,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              51.329941511783794,
-              10.990069350215544
+              51.329985227332045,
+              10.989878094964782
             ],
             "from": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
-            "radius": 49.32000000101538,
+            "radius": 49.320000000068724,
             "tag": {
               "commentStart": 998,
               "end": 1002,
@@ -2584,8 +2584,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc1"
             },
             "to": [
-              3.2500000000058193,
-              -0.00000000007364953091837378
+              3.2499999999583977,
+              -0.000000000005645262035613996
             ],
             "type": "Arc",
             "units": "in"
@@ -2597,14 +2597,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              51.329941511783794,
-              10.990069350215544
+              51.329985227332045,
+              10.989878094964782
             ],
             "from": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
-            "radius": 49.32000000101538,
+            "radius": 49.320000000068724,
             "tag": {
               "commentStart": 998,
               "end": 1002,
@@ -2614,8 +2614,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc1"
             },
             "to": [
-              3.2500000000058193,
-              -0.00000000007364953091837378
+              3.2499999999583977,
+              -0.000000000005645262035613996
             ],
             "type": "Arc",
             "units": "in"
@@ -2627,14 +2627,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              51.329941511783794,
-              10.990069350215544
+              51.329985227332045,
+              10.989878094964782
             ],
             "from": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
-            "radius": 49.32000000101538,
+            "radius": 49.320000000068724,
             "tag": {
               "commentStart": 998,
               "end": 1002,
@@ -2644,8 +2644,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc1"
             },
             "to": [
-              3.2500000000058193,
-              -0.00000000007364953091837378
+              3.2499999999583977,
+              -0.000000000005645262035613996
             ],
             "type": "Arc",
             "units": "in"
@@ -2657,14 +2657,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              51.329941511783794,
-              10.990069350215544
+              51.329985227332045,
+              10.989878094964782
             ],
             "from": [
-              2.0099415109638232,
-              10.989930515974105
+              2.009985227374059,
+              10.989982610444446
             ],
-            "radius": 49.32000000101538,
+            "radius": 49.320000000068724,
             "tag": {
               "commentStart": 998,
               "end": 1002,
@@ -2674,8 +2674,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc1"
             },
             "to": [
-              3.2500000000058193,
-              -0.00000000007364953091837378
+              3.2499999999583977,
+              -0.000000000005645262035613996
             ],
             "type": "Arc",
             "units": "in"
@@ -2687,14 +2687,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              1.4999415109869134,
-              11.490000000094131
+              1.4999852273742915,
+              11.490000000000954
             ],
             "from": [
-              2.0099415109529457,
-              11.489930515974113
+              2.0099852273739454,
+              11.489982610444446
             ],
-            "radius": 0.5100000046994079,
+            "radius": 0.5100000002961211,
             "tag": {
               "commentStart": 2090,
               "end": 2094,
@@ -2704,8 +2704,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "arc2"
             },
             "to": [
-              1.5000000000001186,
-              12.000000001439652
+              1.5000000000000024,
+              12.000000000083125
             ],
             "type": "Arc",
             "units": "in"
@@ -2744,12 +2744,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
         },
         "start": {
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "to": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "units": "in",
           "tag": null,
@@ -2879,14 +2879,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              4.053933701540574,
-              1.0000000000000067
+              4.053937003622758,
+              1.0
             ],
             "from": [
-              4.789654146647422,
-              0.32271466377871777
+              4.78965703933554,
+              0.32271421906912295
             ],
-            "radius": 1.0000000000043014,
+            "radius": 1.0000000000001823,
             "tag": {
               "commentStart": 1186,
               "end": 1193,
@@ -2896,8 +2896,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle1"
             },
             "to": [
-              4.789654146647422,
-              0.32271466377871777
+              4.78965703933554,
+              0.32271421906912295
             ],
             "type": "Circle",
             "units": "in"
@@ -2909,14 +2909,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              4.053933701540574,
-              1.0000000000000067
+              4.053937003622758,
+              1.0
             ],
             "from": [
-              4.789654146647422,
-              0.32271466377871777
+              4.78965703933554,
+              0.32271421906912295
             ],
-            "radius": 1.0000000000043014,
+            "radius": 1.0000000000001823,
             "tag": {
               "commentStart": 1186,
               "end": 1193,
@@ -2926,8 +2926,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle1"
             },
             "to": [
-              4.789654146647422,
-              0.32271466377871777
+              4.78965703933554,
+              0.32271421906912295
             ],
             "type": "Circle",
             "units": "in"
@@ -2939,14 +2939,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              4.053933701540574,
-              1.0000000000000067
+              4.053937003622758,
+              1.0
             ],
             "from": [
-              4.789654146647422,
-              0.32271466377871777
+              4.78965703933554,
+              0.32271421906912295
             ],
-            "radius": 1.0000000000043014,
+            "radius": 1.0000000000001823,
             "tag": {
               "commentStart": 1186,
               "end": 1193,
@@ -2956,8 +2956,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle1"
             },
             "to": [
-              4.789654146647422,
-              0.32271466377871777
+              4.78965703933554,
+              0.32271421906912295
             ],
             "type": "Circle",
             "units": "in"
@@ -2996,12 +2996,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
         },
         "start": {
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "to": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "units": "in",
           "tag": null,
@@ -3145,14 +3145,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.6810224616454765,
-              2.9649267689335828
+              3.681033712844712,
+              2.96492827750387
             ],
             "from": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
-            "radius": 1.0000000000642484,
+            "radius": 1.0000000000018874,
             "tag": {
               "commentStart": 1303,
               "end": 1310,
@@ -3162,8 +3162,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle2"
             },
             "to": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
             "type": "Circle",
             "units": "in"
@@ -3175,14 +3175,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.6810224616454765,
-              2.9649267689335828
+              3.681033712844712,
+              2.96492827750387
             ],
             "from": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
-            "radius": 1.0000000000642484,
+            "radius": 1.0000000000018874,
             "tag": {
               "commentStart": 1303,
               "end": 1310,
@@ -3192,8 +3192,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle2"
             },
             "to": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
             "type": "Circle",
             "units": "in"
@@ -3205,14 +3205,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.6810224616454765,
-              2.9649267689335828
+              3.681033712844712,
+              2.96492827750387
             ],
             "from": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
-            "radius": 1.0000000000642484,
+            "radius": 1.0000000000018874,
             "tag": {
               "commentStart": 1303,
               "end": 1310,
@@ -3222,8 +3222,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle2"
             },
             "to": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
             "type": "Circle",
             "units": "in"
@@ -3235,14 +3235,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.6810224616454765,
-              2.9649267689335828
+              3.681033712844712,
+              2.96492827750387
             ],
             "from": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
-            "radius": 1.0000000000642484,
+            "radius": 1.0000000000018874,
             "tag": {
               "commentStart": 1303,
               "end": 1310,
@@ -3252,8 +3252,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle2"
             },
             "to": [
-              4.603867987766742,
-              2.5797565013291623
+              4.603871842953396,
+              2.5797402901246134
             ],
             "type": "Circle",
             "units": "in"
@@ -3292,12 +3292,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
         },
         "start": {
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "to": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "units": "in",
           "tag": null,
@@ -3441,14 +3441,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.3897429879178054,
-              4.943602151177161
+              3.3897622438523514,
+              4.943604838076228
             ],
             "from": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
-            "radius": 1.0000000001505187,
+            "radius": 1.0000000000001457,
             "tag": {
               "commentStart": 1423,
               "end": 1430,
@@ -3458,8 +3458,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle3"
             },
             "to": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
             "type": "Circle",
             "units": "in"
@@ -3471,14 +3471,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.3897429879178054,
-              4.943602151177161
+              3.3897622438523514,
+              4.943604838076228
             ],
             "from": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
-            "radius": 1.0000000001505187,
+            "radius": 1.0000000000001457,
             "tag": {
               "commentStart": 1423,
               "end": 1430,
@@ -3488,8 +3488,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle3"
             },
             "to": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
             "type": "Circle",
             "units": "in"
@@ -3501,14 +3501,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.3897429879178054,
-              4.943602151177161
+              3.3897622438523514,
+              4.943604838076228
             ],
             "from": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
-            "radius": 1.0000000001505187,
+            "radius": 1.0000000000001457,
             "tag": {
               "commentStart": 1423,
               "end": 1430,
@@ -3518,8 +3518,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle3"
             },
             "to": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
             "type": "Circle",
             "units": "in"
@@ -3531,14 +3531,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.3897429879178054,
-              4.943602151177161
+              3.3897622438523514,
+              4.943604838076228
             ],
             "from": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
-            "radius": 1.0000000001505187,
+            "radius": 1.0000000000001457,
             "tag": {
               "commentStart": 1423,
               "end": 1430,
@@ -3548,8 +3548,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle3"
             },
             "to": [
-              4.385503969985048,
-              5.035580773114644
+              4.38552417863541,
+              5.035573143689582
             ],
             "type": "Circle",
             "units": "in"
@@ -3588,12 +3588,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
         },
         "start": {
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "to": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "units": "in",
           "tag": null,
@@ -3737,14 +3737,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.18059429813933,
-              6.93263629509621
+              3.1806216007138017,
+              6.932639828063839
             ],
             "from": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
-            "radius": 1.000000001052158,
+            "radius": 1.0000000000035796,
             "tag": {
               "commentStart": 1543,
               "end": 1550,
@@ -3754,8 +3754,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle4"
             },
             "to": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
             "type": "Circle",
             "units": "in"
@@ -3767,14 +3767,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.18059429813933,
-              6.93263629509621
+              3.1806216007138017,
+              6.932639828063839
             ],
             "from": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
-            "radius": 1.000000001052158,
+            "radius": 1.0000000000035796,
             "tag": {
               "commentStart": 1543,
               "end": 1550,
@@ -3784,8 +3784,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle4"
             },
             "to": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
             "type": "Circle",
             "units": "in"
@@ -3797,14 +3797,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.18059429813933,
-              6.93263629509621
+              3.1806216007138017,
+              6.932639828063839
             ],
             "from": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
-            "radius": 1.000000001052158,
+            "radius": 1.0000000000035796,
             "tag": {
               "commentStart": 1543,
               "end": 1550,
@@ -3814,8 +3814,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle4"
             },
             "to": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
             "type": "Circle",
             "units": "in"
@@ -3827,14 +3827,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.18059429813933,
-              6.93263629509621
+              3.1806216007138017,
+              6.932639828063839
             ],
             "from": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
-            "radius": 1.000000001052158,
+            "radius": 1.0000000000035796,
             "tag": {
               "commentStart": 1543,
               "end": 1550,
@@ -3844,8 +3844,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle4"
             },
             "to": [
-              4.170323544586792,
-              6.789681684009845
+              4.170347087146028,
+              6.78965919471214
             ],
             "type": "Circle",
             "units": "in"
@@ -3884,12 +3884,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
         },
         "start": {
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "to": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "units": "in",
           "tag": null,
@@ -4019,14 +4019,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.0539347042566547,
-              8.928621602504387
+              3.0539700815902187,
+              8.92862564783088
             ],
             "from": [
-              3.9550636659793095,
-              9.36217274704122
+              3.9550898998183945,
+              9.362195795822029
             ],
-            "radius": 1.0000000002922733,
+            "radius": 1.0000000000163232,
             "tag": {
               "commentStart": 1663,
               "end": 1670,
@@ -4036,8 +4036,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle5"
             },
             "to": [
-              3.9550636659793095,
-              9.36217274704122
+              3.9550898998183945,
+              9.362195795822029
             ],
             "type": "Circle",
             "units": "in"
@@ -4049,14 +4049,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.0539347042566547,
-              8.928621602504387
+              3.0539700815902187,
+              8.92862564783088
             ],
             "from": [
-              3.9550636659793095,
-              9.36217274704122
+              3.9550898998183945,
+              9.362195795822029
             ],
-            "radius": 1.0000000002922733,
+            "radius": 1.0000000000163232,
             "tag": {
               "commentStart": 1663,
               "end": 1670,
@@ -4066,8 +4066,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle5"
             },
             "to": [
-              3.9550636659793095,
-              9.36217274704122
+              3.9550898998183945,
+              9.362195795822029
             ],
             "type": "Circle",
             "units": "in"
@@ -4079,14 +4079,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
             },
             "ccw": true,
             "center": [
-              3.0539347042566547,
-              8.928621602504387
+              3.0539700815902187,
+              8.92862564783088
             ],
             "from": [
-              3.9550636659793095,
-              9.36217274704122
+              3.9550898998183945,
+              9.362195795822029
             ],
-            "radius": 1.0000000002922733,
+            "radius": 1.0000000000163232,
             "tag": {
               "commentStart": 1663,
               "end": 1670,
@@ -4096,8 +4096,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               "value": "circle5"
             },
             "to": [
-              3.9550636659793095,
-              9.36217274704122
+              3.9550898998183945,
+              9.362195795822029
             ],
             "type": "Circle",
             "units": "in"
@@ -4136,12 +4136,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
         },
         "start": {
           "from": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "to": [
-            -0.0000000000000000004428880983028583,
-            0.00000000000000000005501783810362672
+            -0.00000000000000000023541430844350067,
+            0.000000000000000000014221542751058208
           ],
           "units": "in",
           "tag": null,
@@ -4233,7 +4233,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.0099415106358247,
+                        "n": 2.0099852273908647,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4243,7 +4243,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 10.989930515974102,
+                        "n": 10.989982610444446,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4255,7 +4255,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.25000000000004,
+                        "n": 3.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4265,7 +4265,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000009140625241996538,
+                        "n": 0.000000000000000023446468864668093,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4277,7 +4277,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 51.3299415114558,
+                        "n": 51.32998522734885,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4287,7 +4287,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 10.990069350215553,
+                        "n": 10.989878094964777,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4397,7 +4397,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.0099415109529457,
+                        "n": 2.0099852273739454,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4407,7 +4407,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.489930515974113,
+                        "n": 11.489982610444446,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4419,7 +4419,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.4999999999999467,
+                        "n": 1.5,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4429,7 +4429,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.999999999941194,
+                        "n": 11.999999999999405,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4441,7 +4441,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 1.4999415109869132,
+                        "n": 1.4999852273742915,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4451,7 +4451,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.490000000094131,
+                        "n": 11.490000000000954,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4561,7 +4561,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 4.789654146647422,
+                        "n": 4.78965703933554,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4571,7 +4571,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 0.32271466377871777,
+                        "n": 0.32271421906912295,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4583,7 +4583,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 4.053933701540574,
+                        "n": 4.053937003622758,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4593,7 +4593,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 1.0000000000000067,
+                        "n": 1.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4689,7 +4689,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 4.603867987766742,
+                        "n": 4.603871842953396,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4699,7 +4699,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 2.5797565013291623,
+                        "n": 2.5797402901246134,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4711,7 +4711,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 3.6810224616454765,
+                        "n": 3.681033712844712,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4721,7 +4721,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 2.9649267689335828,
+                        "n": 2.96492827750387,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4817,7 +4817,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 4.385503969985048,
+                        "n": 4.38552417863541,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4827,7 +4827,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 5.035580773114644,
+                        "n": 5.035573143689582,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4839,7 +4839,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 3.3897429879178054,
+                        "n": 3.3897622438523514,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4849,7 +4849,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 4.943602151177161,
+                        "n": 4.943604838076228,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4945,7 +4945,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 4.170323544586792,
+                        "n": 4.170347087146028,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4955,7 +4955,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 6.789681684009845,
+                        "n": 6.78965919471214,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4967,7 +4967,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 3.18059429813933,
+                        "n": 3.1806216007138017,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4977,7 +4977,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 6.93263629509621,
+                        "n": 6.932639828063839,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5073,7 +5073,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 3.9550636659793095,
+                        "n": 3.9550898998183945,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5083,7 +5083,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 9.36217274704122,
+                        "n": 9.362195795822029,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5095,7 +5095,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "center": [
                       {
-                        "n": 3.0539347042566547,
+                        "n": 3.0539700815902187,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5105,7 +5105,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 8.928621602504387,
+                        "n": 8.92862564783088,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5201,7 +5201,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.0000000000000000004428880983028583,
+                        "n": -0.00000000000000000023541430844350067,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5211,7 +5211,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000000005501783810362672,
+                        "n": 0.000000000000000000014221542751058208,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5223,7 +5223,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.000000000000013330041814373163,
+                        "n": -0.00000000000000003466972192590853,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5233,7 +5233,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.999999999999996,
+                        "n": 12.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5329,7 +5329,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.000000000000013328713150078228,
+                        "n": 0.000000000000000033963479000578145,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5339,7 +5339,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000000030469122162151693,
+                        "n": 0.00000000000000000782450634953307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5351,7 +5351,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.2500000000000266,
+                        "n": 3.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5361,7 +5361,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000006093769865178192,
+                        "n": 0.000000000000000015634333358187706,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5457,7 +5457,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.000000000000026659640740647972,
+                        "n": -0.00000000000000006910402954337254,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5467,7 +5467,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.999999999999995,
+                        "n": 12.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5479,7 +5479,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.49999999999996,
+                        "n": 1.5,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5489,7 +5489,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.999999999999986,
+                        "n": 12.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5585,7 +5585,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 2.0099415109641403,
+                        "n": 2.0099852273740595,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5595,7 +5595,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 11.489930515974109,
+                        "n": 11.489982610444446,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5607,7 +5607,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.0099415109638232,
+                        "n": 2.009985227374059,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5617,7 +5617,7 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                         }
                       },
                       {
-                        "n": 10.989930515974105,
+                        "n": 10.989982610444446,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5716,8 +5716,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.0000000000000000004428880983028583,
-                    0.00000000000000000005501783810362672
+                    -0.00000000000000000023541430844350067,
+                    0.000000000000000000014221542751058208
                   ],
                   "tag": {
                     "commentStart": 312,
@@ -5728,8 +5728,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.000000000000013330041814373163,
-                    11.999999999999996
+                    -0.00000000000000003466972192590853,
+                    12.0
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5740,13 +5740,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.000000000000013330041814373163,
-                    11.999999999999996
+                    -0.00000000000000003466972192590853,
+                    12.0
                   ],
                   "tag": null,
                   "to": [
-                    0.000000000000013328713150078228,
-                    0.0000000000000030469122162151693
+                    0.000000000000000033963479000578145,
+                    0.00000000000000000782450634953307
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5757,8 +5757,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.000000000000013328713150078228,
-                    0.0000000000000030469122162151693
+                    0.000000000000000033963479000578145,
+                    0.00000000000000000782450634953307
                   ],
                   "tag": {
                     "commentStart": 487,
@@ -5769,8 +5769,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "line2"
                   },
                   "to": [
-                    3.2500000000000266,
-                    0.000000000000006093769865178192
+                    3.25,
+                    0.000000000000000015634333358187706
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5781,13 +5781,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.2500000000000266,
-                    0.000000000000006093769865178192
+                    3.25,
+                    0.000000000000000015634333358187706
                   ],
                   "tag": null,
                   "to": [
-                    -0.000000000000026659640740647972,
-                    11.999999999999995
+                    -0.00000000000000006910402954337254,
+                    12.0
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5798,8 +5798,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.000000000000026659640740647972,
-                    11.999999999999995
+                    -0.00000000000000006910402954337254,
+                    12.0
                   ],
                   "tag": {
                     "commentStart": 669,
@@ -5810,8 +5810,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "line3"
                   },
                   "to": [
-                    1.49999999999996,
-                    11.999999999999986
+                    1.5,
+                    12.0
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5822,13 +5822,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.49999999999996,
-                    11.999999999999986
+                    1.5,
+                    12.0
                   ],
                   "tag": null,
                   "to": [
-                    2.0099415109641403,
-                    11.489930515974109
+                    2.0099852273740595,
+                    11.489982610444446
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5839,8 +5839,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    2.0099415109641403,
-                    11.489930515974109
+                    2.0099852273740595,
+                    11.489982610444446
                   ],
                   "tag": {
                     "commentStart": 849,
@@ -5851,8 +5851,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "line4"
                   },
                   "to": [
-                    2.0099415109638232,
-                    10.989930515974105
+                    2.009985227374059,
+                    10.989982610444446
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5864,14 +5864,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    51.329941511783794,
-                    10.990069350215544
+                    51.329985227332045,
+                    10.989878094964782
                   ],
                   "from": [
-                    2.0099415109638232,
-                    10.989930515974105
+                    2.009985227374059,
+                    10.989982610444446
                   ],
-                  "radius": 49.32000000101538,
+                  "radius": 49.320000000068724,
                   "tag": {
                     "commentStart": 998,
                     "end": 1002,
@@ -5881,8 +5881,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "arc1"
                   },
                   "to": [
-                    3.2500000000058193,
-                    -0.00000000007364953091837378
+                    3.2499999999583977,
+                    -0.000000000005645262035613996
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -5893,13 +5893,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.2500000000058193,
-                    -0.00000000007364953091837378
+                    3.2499999999583977,
+                    -0.000000000005645262035613996
                   ],
                   "tag": null,
                   "to": [
-                    4.789654146647422,
-                    0.32271466377871777
+                    4.78965703933554,
+                    0.32271421906912295
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5911,14 +5911,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    4.053933701540574,
-                    1.0000000000000067
+                    4.053937003622758,
+                    1.0
                   ],
                   "from": [
-                    4.789654146647422,
-                    0.32271466377871777
+                    4.78965703933554,
+                    0.32271421906912295
                   ],
-                  "radius": 1.0000000000043014,
+                  "radius": 1.0000000000001823,
                   "tag": {
                     "commentStart": 1186,
                     "end": 1193,
@@ -5928,8 +5928,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "circle1"
                   },
                   "to": [
-                    4.789654146647422,
-                    0.32271466377871777
+                    4.78965703933554,
+                    0.32271421906912295
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -5940,13 +5940,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.789654146647422,
-                    0.32271466377871777
+                    4.78965703933554,
+                    0.32271421906912295
                   ],
                   "tag": null,
                   "to": [
-                    4.603867987766742,
-                    2.5797565013291623
+                    4.603871842953396,
+                    2.5797402901246134
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5958,14 +5958,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    3.6810224616454765,
-                    2.9649267689335828
+                    3.681033712844712,
+                    2.96492827750387
                   ],
                   "from": [
-                    4.603867987766742,
-                    2.5797565013291623
+                    4.603871842953396,
+                    2.5797402901246134
                   ],
-                  "radius": 1.0000000000642484,
+                  "radius": 1.0000000000018874,
                   "tag": {
                     "commentStart": 1303,
                     "end": 1310,
@@ -5975,8 +5975,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "circle2"
                   },
                   "to": [
-                    4.603867987766742,
-                    2.5797565013291623
+                    4.603871842953396,
+                    2.5797402901246134
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -5987,13 +5987,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.603867987766742,
-                    2.5797565013291623
+                    4.603871842953396,
+                    2.5797402901246134
                   ],
                   "tag": null,
                   "to": [
-                    4.385503969985048,
-                    5.035580773114644
+                    4.38552417863541,
+                    5.035573143689582
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6005,14 +6005,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    3.3897429879178054,
-                    4.943602151177161
+                    3.3897622438523514,
+                    4.943604838076228
                   ],
                   "from": [
-                    4.385503969985048,
-                    5.035580773114644
+                    4.38552417863541,
+                    5.035573143689582
                   ],
-                  "radius": 1.0000000001505187,
+                  "radius": 1.0000000000001457,
                   "tag": {
                     "commentStart": 1423,
                     "end": 1430,
@@ -6022,8 +6022,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "circle3"
                   },
                   "to": [
-                    4.385503969985048,
-                    5.035580773114644
+                    4.38552417863541,
+                    5.035573143689582
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -6034,13 +6034,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.385503969985048,
-                    5.035580773114644
+                    4.38552417863541,
+                    5.035573143689582
                   ],
                   "tag": null,
                   "to": [
-                    4.170323544586792,
-                    6.789681684009845
+                    4.170347087146028,
+                    6.78965919471214
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6052,14 +6052,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    3.18059429813933,
-                    6.93263629509621
+                    3.1806216007138017,
+                    6.932639828063839
                   ],
                   "from": [
-                    4.170323544586792,
-                    6.789681684009845
+                    4.170347087146028,
+                    6.78965919471214
                   ],
-                  "radius": 1.000000001052158,
+                  "radius": 1.0000000000035796,
                   "tag": {
                     "commentStart": 1543,
                     "end": 1550,
@@ -6069,8 +6069,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "circle4"
                   },
                   "to": [
-                    4.170323544586792,
-                    6.789681684009845
+                    4.170347087146028,
+                    6.78965919471214
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -6081,13 +6081,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.170323544586792,
-                    6.789681684009845
+                    4.170347087146028,
+                    6.78965919471214
                   ],
                   "tag": null,
                   "to": [
-                    3.9550636659793095,
-                    9.36217274704122
+                    3.9550898998183945,
+                    9.362195795822029
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6099,14 +6099,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    3.0539347042566547,
-                    8.928621602504387
+                    3.0539700815902187,
+                    8.92862564783088
                   ],
                   "from": [
-                    3.9550636659793095,
-                    9.36217274704122
+                    3.9550898998183945,
+                    9.362195795822029
                   ],
-                  "radius": 1.0000000002922733,
+                  "radius": 1.0000000000163232,
                   "tag": {
                     "commentStart": 1663,
                     "end": 1670,
@@ -6116,8 +6116,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "circle5"
                   },
                   "to": [
-                    3.9550636659793095,
-                    9.36217274704122
+                    3.9550898998183945,
+                    9.362195795822029
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -6128,13 +6128,13 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.9550636659793095,
-                    9.36217274704122
+                    3.9550898998183945,
+                    9.362195795822029
                   ],
                   "tag": null,
                   "to": [
-                    2.0099415109529457,
-                    11.489930515974113
+                    2.0099852273739454,
+                    11.489982610444446
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6146,14 +6146,14 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                   },
                   "ccw": true,
                   "center": [
-                    1.4999415109869134,
-                    11.490000000094131
+                    1.4999852273742915,
+                    11.490000000000954
                   ],
                   "from": [
-                    2.0099415109529457,
-                    11.489930515974113
+                    2.0099852273739454,
+                    11.489982610444446
                   ],
-                  "radius": 0.5100000046994079,
+                  "radius": 0.5100000002961211,
                   "tag": {
                     "commentStart": 2090,
                     "end": 2094,
@@ -6163,8 +6163,8 @@ description: Variables in memory after executing fun-stacker-toy.kcl
                     "value": "arc2"
                   },
                   "to": [
-                    1.5000000000001186,
-                    12.000000001439652
+                    1.5000000000000024,
+                    12.000000000083125
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -6203,12 +6203,12 @@ description: Variables in memory after executing fun-stacker-toy.kcl
               },
               "start": {
                 "from": [
-                  -0.0000000000000000004428880983028583,
-                  0.00000000000000000005501783810362672
+                  -0.00000000000000000023541430844350067,
+                  0.000000000000000000014221542751058208
                 ],
                 "to": [
-                  -0.0000000000000000004428880983028583,
-                  0.00000000000000000005501783810362672
+                  -0.00000000000000000023541430844350067,
+                  0.000000000000000000014221542751058208
                 ],
                 "units": "in",
                 "tag": null,
