@@ -1,4 +1,6 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
+import type { OperationsByModule } from '@src/lang/wasm'
 import { signal } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
@@ -10,10 +12,113 @@ vi.mock('@src/lib/boot', () => ({
   useSingletons: vi.fn(),
 }))
 
-import { OperationItem } from '@src/lib/kcl/featureTree/FeatureTreePane'
+import * as actions from '@src/lib/kcl/featureTree'
+import {
+  FeatureTreeContents,
+  OperationItem,
+} from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 
 type OperationItemProps = ComponentProps<typeof OperationItem>
+
+it('selects from metadata and gets edit arguments only from the displayed execution', async () => {
+  const sourceRange: [number, number, number] = [0, 3, 0]
+  function snapshot(name: string) {
+    const metadata = {
+      type: 'VariableDeclaration' as const,
+      name,
+      sourceRange,
+      value: { type: 'String' as const, value: name },
+    }
+    const operation: Operation = {
+      ...metadata,
+      visibility: 'default',
+      nodePath: { steps: [] },
+    }
+    const featureTree = {
+      getRoots: vi.fn((): FeatureTreeRow[] => [
+        {
+          node: { type: 'VariableGroup', id: 0, childCount: 5 },
+          metadata: null,
+        },
+      ]),
+      getChildren: vi.fn((): FeatureTreeRow[] => [
+        { node: { type: 'Operation', id: 1 }, metadata },
+      ]),
+      getOperation: vi.fn(() => operation),
+    }
+    const operations: OperationsByModule = {
+      featureTree,
+      get map(): never {
+        throw new Error('Unexpected history scan')
+      },
+    }
+    return { operations, featureTree, operation }
+  }
+  const previous = snapshot('previous')
+  const current = snapshot('current')
+  const selectOperation = vi.fn()
+  const props = {
+    running: false,
+    hasUnrenderedChanges: false,
+    liveLatestOperationKey: null,
+    systemDeps: {
+      rustContext: { defaultPlanes: null },
+      kclManager: {
+        code: '"x"',
+        diagnosticsSignal: signal([]),
+        astSignal: signal({ body: [] }),
+        hasParseErrors: () => false,
+        wasmInstancePromise: Promise.resolve({}),
+        artifactGraph: new Map(),
+      },
+    },
+    rowHost: { fileOperations: testFileOperations, revealSource: vi.fn() },
+    modelingState: {
+      matches: () => false,
+      context: { selectionRanges: { otherSelections: [] } },
+    },
+    modelingActor: { getSnapshot: () => ({ matches: () => false }) },
+    editorSelection: EditorSelection.single(0),
+    selectOperation,
+  } as unknown as ComponentProps<typeof FeatureTreeContents>
+  const tree = (operations: OperationsByModule, readOnly: boolean) => (
+    <FeatureTreeContents
+      {...props}
+      model={{ operations, readOnly, code: '"x"' }}
+      hasParseErrors={readOnly}
+    />
+  )
+  const { rerender } = render(tree(previous.operations, true))
+  expect(previous.featureTree.getRoots).toHaveBeenCalledOnce()
+  expect(previous.featureTree.getChildren).not.toHaveBeenCalled()
+  await act(async () => {
+    fireEvent.click(screen.getByText('5 Parameters'))
+  })
+  expect(screen.getByRole('button', { name: /previous/ })).toBeDisabled()
+  await act(async () => {
+    rerender(tree(current.operations, false))
+  })
+  const row = screen.getByRole('button', { name: /current/ })
+  fireEvent.click(row)
+  expect(selectOperation).toHaveBeenCalledWith(sourceRange)
+  expect(current.featureTree.getOperation).not.toHaveBeenCalled()
+  const edit = vi
+    .spyOn(actions, 'prepareEditCommand')
+    .mockResolvedValue(undefined)
+  try {
+    await act(async () => {
+      fireEvent.doubleClick(row)
+    })
+    expect(current.featureTree.getOperation.mock.calls).toEqual([[1]])
+    expect(edit).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: current.operation })
+    )
+    expect(previous.featureTree.getOperation).not.toHaveBeenCalled()
+  } finally {
+    edit.mockRestore()
+  }
+})
 
 describe('imported feature tree menus', () => {
   it.each<Operation>([
@@ -72,6 +177,7 @@ describe('imported feature tree menus', () => {
       render(
         <OperationItem
           item={item}
+          getOperation={() => item}
           rowHost={{ fileOperations: testFileOperations, revealSource }}
           code=""
           isModuleOwned
@@ -82,7 +188,7 @@ describe('imported feature tree menus', () => {
           }
           modelingActor={{} as OperationItemProps['modelingActor']}
           onSelect={vi.fn()}
-          visibilityOperations={[]}
+          getVisibilityOperations={() => []}
           editorSelection={EditorSelection.single(0)}
           liveLatestOperationKey={null}
         />

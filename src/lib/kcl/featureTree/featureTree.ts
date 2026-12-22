@@ -20,6 +20,7 @@ import {
   enterEditFlow,
   getHideOpByArtifactId,
   type HideOperation,
+  type DisplayOperation,
 } from '@src/lib/operations'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
@@ -35,16 +36,19 @@ export interface FeatureTreeVisibilityState {
 }
 
 export function resolveFeatureTreeVisibility(input: {
-  item: Operation
-  operations: Operation[]
+  item: DisplayOperation
+  getVisibilityOperations: () => Operation[]
   artifactGraph: ArtifactGraph
 }): FeatureTreeVisibilityState {
-  const { item, operations, artifactGraph } = input
+  const { item, artifactGraph } = input
 
   if (item.type === 'StdLibCall' && item.name === 'helix') {
     const operationArtifact = findOperationArtifact(item, artifactGraph)
     const hideOperation = operationArtifact
-      ? getHideOpByArtifactId(operations, operationArtifact.id)
+      ? getHideOpByArtifactId(
+          input.getVisibilityOperations(),
+          operationArtifact.id
+        )
       : undefined
     return {
       canToggleVisibility: true,
@@ -63,7 +67,7 @@ export function resolveFeatureTreeVisibility(input: {
       canToggleVisibility: true,
       hideOperation: findSketchHideOperation({
         sketchBlockArtifact: artifact,
-        operations,
+        operations: input.getVisibilityOperations(),
         artifactGraph,
       }),
       targetArtifact: artifact,
