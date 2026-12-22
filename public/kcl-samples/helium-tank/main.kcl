@@ -3,7 +3,7 @@
 // Categories: Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 tankHeight = 2.5ft
 tankDiameter = 9
@@ -76,6 +76,7 @@ valveBodyRegion = region(segments = [valveBodySketch.circle1])
 valveBody = extrude(valveBodyRegion, length = 1.5, tagEnd = $capEnd001)
   |> fillet(
        radius = 0.1,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [

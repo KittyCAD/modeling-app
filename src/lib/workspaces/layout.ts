@@ -272,32 +272,36 @@ export function validLayout(root: Layout): boolean {
   }
   return visit(root)
 }
-// Match only the original two-pane defaults. Resizing, replacing or
+// Match only the original stock defaults. Resizing, replacing or
 // collapsing a pane is a choice to keep the saved arrangement.
 function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
-  function pair(sizes: number[], left: string, right: string): Layout {
+  function split(sizes: number[], ...ids: string[]): Layout {
     return {
       kind: 'split',
       id: workspace.id,
       direction: 'horizontal',
       sizes,
-      children: [presetArea(left, 'global'), presetArea(right, 'global')],
+      children: ids.map((id) => presetArea(id, 'global')),
     }
   }
-  if (
-    workspace.id === 'manufacture' &&
-    workspace.defaultVersion === 2 &&
-    version === 1
-  )
-    return pair([60, 40], 'cad', 'manufacturing')
+  if (workspace.defaultVersion === 2 && version === 1) {
+    if (workspace.id === 'manufacture')
+      return split([60, 40], 'cad', 'manufacturing')
+    // Classic Libraries restores Welcome beside the stock single-pane layout.
+    if (workspace.id === 'home.library')
+      return presetArea('home.libraries', 'global')
+  }
   if (workspace.defaultVersion !== 3) return
-  if (workspace.id === 'home' && version === 2)
-    return pair([26, 74], 'home.welcome', 'home.libraries')
+  if (workspace.id === 'home') {
+    if (version === 2) return split([26, 74], 'home.welcome', 'home.libraries')
+    if (version === 3)
+      return split([24, 52, 24], 'home.welcome', 'home.libraries', 'interface')
+  }
   if (workspace.id === 'api' && version === 1)
-    return pair([45, 55], 'api.tokens', 'api.usage')
+    return split([45, 55], 'api.tokens', 'api.usage')
 }
 
 export function arrangementKey(workspace: Workspace, namespace?: string) {

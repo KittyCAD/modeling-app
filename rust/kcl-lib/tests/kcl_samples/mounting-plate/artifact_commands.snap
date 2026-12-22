@@ -458,7 +458,8 @@ description: Artifact commands mounting-plate.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {

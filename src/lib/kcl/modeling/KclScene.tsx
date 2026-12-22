@@ -1,3 +1,9 @@
+import {
+  HomePreviewContext,
+  HomePreviewDesignActionContext,
+} from '@src/lib/projectSession/next/HomePreviewContext'
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -78,9 +84,10 @@ export function KclScene({
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
   const preview =
-    context.preview?.value &&
-    context.interactions.active.value?.id !== 'kcl.sketch'
+    useContext(HomePreviewContext) ||
+    (context.preview?.value && interaction?.id !== 'kcl.sketch')
   const BehaviorView = behavior?.Component
+  const openDesign = useContext(HomePreviewDesignActionContext)
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
@@ -110,12 +117,26 @@ export function KclScene({
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
-        {BehaviorView && (
+        {BehaviorView && !preview && (
           <Suspense fallback={null}>
             <BehaviorView />
           </Suspense>
         )}
       </Viewer>
+      {openDesign && (
+        <div className="flex items-center justify-end border-t b-4 p-2">
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={openDesign}
+          >
+            <CustomIcon name="arrowRight" aria-hidden="true" />
+            <span>Open in Design</span>
+          </ActionButton>
+        </div>
+      )}
       {!workspaceRole && <ModelingStatusBar context={context} />}
     </div>
   )

@@ -1,3 +1,4 @@
+import type { ZookeeperNewFileRequest } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
 import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -45,6 +46,7 @@ import {
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
+import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   fetchMigrationOriginal,
@@ -141,6 +143,7 @@ export type ZookeeperSessionControllerDependencies =
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
+      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -527,6 +530,8 @@ class SessionController implements ZookeeperSessionController {
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
+      prepareModelReveal:
+        'projectHost' in deps ? deps.prepareModelReveal : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
@@ -1268,6 +1273,7 @@ class SessionController implements ZookeeperSessionController {
     options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
     return collectProjectFiles({
+      exclude: isSavedResult,
       fileOperations: this.deps.fileOperations,
       selectedFileContents: contents,
       selectedFilePath: path,
