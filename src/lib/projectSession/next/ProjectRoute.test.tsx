@@ -2595,19 +2595,25 @@ describe('project screen', () => {
     render(<RouterProvider router={router} />)
     await screen.findByRole('region', { name: 'Project Files' })
     act(() => {
-      account.chooseCandidate(
-        account.draft.peek(),
-        {
-          project: { root: bracket.contents.path, pdfs: [] },
-          source: 'Bracket',
-          entry: 'main.kcl',
-          files: [{ path: 'main.kcl', data: new Blob(['// main']) }],
-        },
-        projects.currentSession.peek()
-      )
-      const draft = account.draft.peek()
-      if (!draft.candidate) throw new Error('Missing quote part')
-      account.changeSpecs(draft, {
+      const id = account.addPendingPart(account.draft.peek())
+      if (!id) throw new Error('Missing quote card')
+      const read = new AbortController().signal
+      expect(
+        account.startPartRead(
+          account.draft.peek(),
+          id,
+          'main.kcl',
+          read,
+          projects.currentSession.peek()
+        )
+      ).toBeUndefined()
+      account.finishPartRead(id, read, {
+        project: { root: bracket.contents.path, pdfs: [] },
+        source: 'Bracket',
+        entry: 'main.kcl',
+        files: [{ path: 'main.kcl', data: new Blob(['// main']) }],
+      })
+      account.changePendingSpecs(account.draft.peek(), id, {
         fields: {
           material: 'Aluminum',
           finish: 'Anodized',
@@ -2617,7 +2623,7 @@ describe('project screen', () => {
         pdfs: [],
       })
       expect(
-        account.savePart(account.draft.peek(), {
+        account.commitPendingPart(account.draft.peek(), id, {
           materials: ['Aluminum'],
           finishes: ['Anodized'],
           addresses: [],
