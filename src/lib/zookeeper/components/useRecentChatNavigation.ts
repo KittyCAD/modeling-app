@@ -284,7 +284,7 @@ export function useRecentChatNavigation() {
       pending.current = focusAreaControl(
         target,
         source,
-        'textarea[data-zookeeper-composer]:not([data-follow-up])'
+        '[data-zookeeper-composer]:not([data-follow-up]) [role="textbox"][contenteditable="true"]'
       )
   }
   return {

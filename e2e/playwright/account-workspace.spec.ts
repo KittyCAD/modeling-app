@@ -172,9 +172,9 @@ test(
       await expect(heading).toBeVisible()
       await page.getByRole('button', { name: 'Collapse Integrations' }).click()
       await home.click()
-      await prompt.fill(query)
+      await prompt.fill('/' + query)
       await page
-        .getByRole('listbox', { name: 'Command completions' })
+        .getByRole('listbox', { name: 'Suggestions' })
         .getByRole('option', { name: new RegExp(query) })
         .click()
       await expect(heading).toBeVisible()

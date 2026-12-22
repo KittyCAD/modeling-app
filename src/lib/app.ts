@@ -1,3 +1,4 @@
+import { creationTargets } from '@src/lib/homeProjects/create'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
@@ -63,7 +64,6 @@ import {
 import { keymapService } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import {
-  getProjectLibraryCreateProjectOperation,
   projectLibrariesService,
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
@@ -480,29 +480,14 @@ export class App implements AppSubsystems {
     const settings = getOnlySettingsFromContext(
       this.settings.actor.getSnapshot().context
     )
-    const libraries = projectLibrariesFromSettings(
+    const targets = creationTargets(
       settings.app.libraries.current,
       libraryTypes
     )
-    const targets = libraries.flatMap((library) => {
-      const createProject = getProjectLibraryCreateProjectOperation(
-        libraryTypes.get(library.type),
-        library
-      )
-      return createProject
-        ? [
-            {
-              library,
-              createProject,
-            },
-          ]
-        : []
-    })
-
     // Configured libraries exist but none can create a project — the user would
     // see an actionless Home. This should not happen (the cloud and directory
     // types are always-on); surface it rather than silently returning nothing.
-    if (targets.length === 0 && libraries.length > 0) {
+    if (targets.length === 0 && settings.app.libraries.current.length > 0) {
       console.warn(
         'No project library can create projects; the configured libraries have no available createProject handler.'
       )

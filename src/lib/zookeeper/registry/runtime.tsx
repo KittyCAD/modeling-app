@@ -1383,13 +1383,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     // follow the receiving project's current mode.
     function deliver(
       controller: ZookeeperSessionController,
-      prompt: HomePrompt | string
+      prompt: HomePrompt | string,
+      attachments: File[] = []
     ) {
       const mode = settingsInputs.settingsService.current.peek()?.current.peek()
         .app.zookeeperMode
       const message =
         typeof prompt === 'string'
-          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments: [] }
+          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments }
           : prompt
       try {
         return controller.sendOrQueue(
@@ -1405,7 +1406,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
     type Intent =
       | { type: 'select'; conversationId?: string }
-      | { type: 'prompt'; prompt: string }
+      | { type: 'prompt'; prompt: string; attachments?: File[] }
       | {
           type: 'compose'
           prompt: HomePrompt
@@ -1559,7 +1560,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           home.setPaneOpen(true)
-          deliver(controller, intent.prompt)
+          deliver(controller, intent.prompt, intent.attachments)
         })
         return () => {
           stopDestination?.()
@@ -1695,10 +1696,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             ).catch(reportRejection)
             return promise
           },
-          openWithPrompt(projectPath, prompt, address) {
+          openWithPrompt(projectPath, prompt, address, attachments) {
             return navigateToConversation(projectRoute(address), projectPath, {
               type: 'prompt',
               prompt,
+              attachments,
             })
           },
         }),

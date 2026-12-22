@@ -154,6 +154,10 @@ export interface QueuedMessage {
 }
 
 interface QueuedPrompt extends QueuedMessage {
+  selection?: {
+    editor: ModelingEditor
+    ranges: NonNullable<ModelingEditor['currentSelections']>
+  }
   context?: QueuedProjectContext
   quickConversationId?: string
   preparationFailed?: boolean
@@ -224,7 +228,8 @@ export interface ZookeeperSessionController {
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
-    attachments: File[]
+    attachments: File[],
+    selections?: ModelingEditor['currentSelections']
   ): boolean
   steer(id: string): void
   updateAuthToken(apiToken: string): void
@@ -769,9 +774,10 @@ class SessionController implements ZookeeperSessionController {
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
-    attachments: File[]
+    attachments: File[],
+    selections?: ModelingEditor['currentSelections']
   ) {
-    return this.enqueuePrompt(prompt, mode, attachments)
+    return this.enqueuePrompt(prompt, mode, attachments, {}, selections)
   }
 
   private enqueuePrompt(
@@ -781,7 +787,8 @@ class SessionController implements ZookeeperSessionController {
     {
       quickConversationId,
       migration,
-    }: Pick<QueuedPrompt, 'quickConversationId' | 'migration'> = {}
+    }: Pick<QueuedPrompt, 'quickConversationId' | 'migration'> = {},
+    selections?: ModelingEditor['currentSelections']
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return false
@@ -789,6 +796,10 @@ class SessionController implements ZookeeperSessionController {
 
     const project = this.getReadyZdsProject()
     const message: QueuedPrompt = {
+      selection:
+        this.editor && selections
+          ? { editor: this.editor, ranges: selections }
+          : undefined,
       id: migration?.request_id ?? crypto.randomUUID(),
       text: prompt,
       mode,
@@ -1302,8 +1313,10 @@ class SessionController implements ZookeeperSessionController {
     } = context
     let editorCode = capturedCode ?? ''
     const selections =
-      (zdsProject || context.shell) && kclManager
-        ? kclManager.currentSelections
+      (zdsProject || context.shell) &&
+      message.selection &&
+      message.selection.editor === kclManager
+        ? message.selection.ranges
         : null
     const isValidContext = () => {
       // A retained background chat can finish collecting the inputs captured

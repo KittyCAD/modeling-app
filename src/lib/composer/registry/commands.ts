@@ -42,6 +42,7 @@ export function commandBehavior(
           id: 'cmd:' + commandKey(command),
           label: String(command.displayName || command.name),
           description: command.description,
+          explicit: surface === 'conversation',
           disabled: disabled(command),
           testId: 'cmd-bar-option',
           run: () => {

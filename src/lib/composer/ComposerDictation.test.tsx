@@ -257,3 +257,49 @@ it('uses local recognition on Electron even when Chromium exposes a speech API',
     audio.restore()
   }
 })
+
+it('releases the first input when another Composer takes the microphone and ignores late results', async () => {
+  const audio = mockMicrophone()
+  const chat = vi.fn()
+  const palette = vi.fn()
+  try {
+    render(
+      <>
+        <ComposerDictation
+          disabled={false}
+          onTranscript={chat}
+          onActiveChange={() => {}}
+        />
+        <ComposerDictation
+          disabled={false}
+          onTranscript={palette}
+          onActiveChange={() => {}}
+        />
+      </>
+    )
+    const [chatButton, paletteButton] = screen.getAllByRole('button', {
+      name: 'Start dictation',
+    })
+    fireEvent.click(chatButton)
+    await screen.findByText('Listening for dictation')
+    const late = audio.recognition.onresult
+    fireEvent.click(paletteButton)
+    await screen.findByText('Listening for dictation')
+    expect(chatButton).toHaveAttribute('aria-pressed', 'false')
+    expect(audio.stopTrack).toHaveBeenCalledOnce()
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+    const result = {
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript: 'new prompt' } }],
+    }
+    act(() => {
+      late?.(result)
+      audio.recognition.onresult?.(result)
+      audio.recognition.onend?.()
+    })
+    expect(chat).not.toHaveBeenCalled()
+    expect(palette.mock.calls).toEqual([['new prompt']])
+  } finally {
+    audio.restore()
+  }
+})

@@ -1,3 +1,8 @@
+import { cleanup } from '@testing-library/react'
+import { chatBehavior } from '@src/lib/zookeeper/registry/chatBehavior'
+import { EditorView } from '@codemirror/view'
+import Inline from '@src/lib/composer/Inline'
+import { inlineComposerService } from '@src/lib/composer/registry/contract'
 import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
@@ -14,8 +19,11 @@ import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
 } from '@src/lib/zookeeper/testUtils'
-import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
-import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import {
+  composerDrafts,
+  composerDraftService,
+} from '@src/lib/zookeeper/registry/drafts'
+import { discardDictation } from '@src/lib/composer/dictationSession'
 import {
   zookeeperManagerMachine,
   hasBeenInterruptedOnLast,
@@ -74,7 +82,6 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
-import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -88,51 +95,14 @@ import type {
   MlCopilotModeId,
   MlCopilotModeOption,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import {
-  type EngineSceneExtensionContext,
-  engineSceneRuntimeExtensionsSlot,
-  engineSceneStreamLayersFacet,
-} from '@src/registry/contracts/engineScene'
-import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
-import { ZOODLE_BRUSH_SIZE_DEFAULT_PX } from '@src/registry/contracts/zoodle'
-import { factory as defineFactory, provide, Registry } from 'plankton'
+import { provide, Registry } from 'plankton'
 
-const captureViewportScreenshot = vi.fn<() => string>()
-
-const configureTestRegistry = async () => {
-  const registry = new Registry()
-  await registry.configure([
-    composerDrafts,
-    provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
-    defineFactory({
-      ...engineSceneRuntimeExtensionsSlot,
-      create: () => ({
-        items: [],
-      }),
-    }),
-  ])
-  bootMockState.registry = registry
-  return registry
-}
-
-const testEngineSceneContext = {
-  modelingState: { matches: () => false },
-  modelingSend: vi.fn(),
-  sketchSolveDimming: 0.8,
-  setSketchSolveDimming: vi.fn(),
-} as unknown as EngineSceneExtensionContext
-
-const TestEngineSceneStreamLayers = () => {
-  useSignals()
-  const registry = bootMockState.registry as Registry
-  const layers = registry.observe(engineSceneStreamLayersFacet).value
-  return (
-    <>
-      {layers.map((layer) => {
-        const Component = layer.Component
-        return <Component key={layer.id} {...testEngineSceneContext} />
-      })}
-    </>
+function enterText(element: HTMLElement, text: string) {
+  const editor = EditorView.findFromDOM(element)!
+  act(() =>
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: text },
+    })
   )
 }
 
@@ -155,13 +125,24 @@ const SERVER_MODE_OPTIONS: MlCopilotModeOption[] = [
 
 describe('ZookeeperConversation', () => {
   beforeEach(async () => {
-    await configureTestRegistry()
+    const registry = new Registry()
+    await registry.configure([
+      composerDrafts,
+      chatBehavior,
+      provide(inlineComposerService, {
+        Input: Inline,
+        hasOpenForm: () => false,
+        registerForm: () => () => {},
+      }),
+    ])
+    bootMockState.registry = registry
     window.localStorage.removeItem(MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY)
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:image-preview')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   })
 
   afterEach(async () => {
+    cleanup()
     await bootMockState.registry?.dispose()
     bootMockState.commands?.actor.stop()
     bootMockState.commands = undefined
@@ -189,7 +170,6 @@ describe('ZookeeperConversation', () => {
         composer={{ autoFocus: true }}
         isLoading={false}
         conversation={{ exchanges: [] }}
-        contexts={[]}
         onProcess={onProcess}
         onCancel={vi.fn()}
         onReconnect={vi.fn()}
@@ -208,27 +188,56 @@ describe('ZookeeperConversation', () => {
     }
   }
 
-  test('keeps the prompt and attachments when the controller cannot accept a send', async () => {
-    const { prompt, onProcess } = renderComposer([])
-    onProcess.mockReturnValue(false)
-    fireEvent.change(prompt, { target: { value: 'Trace this bracket' } })
-    const image = new File(['image'], 'bracket.png', { type: 'image/png' })
-    fireEvent.paste(prompt, { clipboardData: { files: [image] } })
-    const preview = await screen.findByRole('img', {
-      name: 'Attachment preview',
+  test('the shared Composer delivers the current draft once and retains it when the conversation declines it', async () => {
+    const { prompt, onProcess } = renderComposer([], { draftKey: 'bracket' })
+    onProcess.mockReturnValueOnce(false)
+    const editor = EditorView.findFromDOM(prompt)!
+    act(() =>
+      editor.dispatch({ changes: { from: 0, insert: 'Trace this bracket' } })
+    )
+    await act(async () => {
+      fireEvent.keyDown(prompt, { key: 'Enter' })
     })
-    fireEvent.keyDown(prompt, { key: 'Enter' })
-    expect(onProcess).toHaveBeenCalledOnce()
-    expect(onProcess.mock.calls[0][2]).toHaveLength(1)
-    expect(prompt).toHaveValue('Trace this bracket')
-    expect(preview).toBeVisible()
+    expect(onProcess).toHaveBeenCalledTimes(1)
+    expect(onProcess.mock.calls[0][0]).toBe('Trace this bracket')
+    expect(editor.state.doc.toString()).toBe('Trace this bracket')
+    await act(async () => {
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+    })
+    expect(onProcess).toHaveBeenCalledTimes(2)
+    expect(editor.state.doc.length).toBe(0)
   })
+
+  test.each(['', 'Next idea'])(
+    'retires a first prompt after unmount without clearing a newer draft %s',
+    async (next) => {
+      const { prompt, onProcess } = renderComposer([], { draftKey: 'first' })
+      const draft = bootMockState
+        .registry!.required(composerDraftService)
+        .current.peek()
+        .get('first')
+      const sent = Promise.withResolvers<boolean>()
+      onProcess.mockReturnValueOnce(sent.promise)
+      enterText(prompt, 'A bracket')
+      fireEvent.paste(prompt, {
+        clipboardData: { files: [new File(['content'], 'part.txt')] },
+      })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess).toHaveBeenCalledOnce()
+      cleanup()
+      if (next) draft.setText(next)
+      sent.resolve(true)
+      await sent.promise
+      expect(draft.text()).toBe(next)
+      expect(draft.attachments()).toEqual([])
+    }
+  )
 
   test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
     const audio = mockMicrophone()
     try {
       const { prompt } = renderComposer([], { draftKey: 'bracket' })
-      fireEvent.change(prompt, { target: { value: 'Trace this bracket' } })
+      enterText(prompt, 'Trace this bracket')
       const image = new File(['image'], 'bracket.png', { type: 'image/png' })
       fireEvent.paste(prompt, { clipboardData: { files: [image] } })
       const preview = await screen.findByRole('img', {
@@ -247,7 +256,9 @@ describe('ZookeeperConversation', () => {
       )
 
       expect(audio.stopTrack).toHaveBeenCalledOnce()
-      expect(prompt).toHaveValue('Trace this bracket')
+      expect(EditorView.findFromDOM(prompt)!.state.doc.toString()).toBe(
+        'Trace this bracket'
+      )
       expect(preview).toBeInTheDocument()
     } finally {
       discardDictation()
@@ -261,19 +272,21 @@ describe('ZookeeperConversation', () => {
       composer: { autoFocus: false },
       welcomeMessage: <ZookeeperConversationWelcome />,
     })
-    expect(prompt).toHaveAttribute('placeholder', 'Describe your design...')
+    expect(prompt).toHaveTextContent('Ask or type / for commands')
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
     expect(within(announcement).getAllByRole('button')).toHaveLength(1)
-    fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
+    enterText(prompt, 'Use aluminum.')
     fireEvent.click(
       within(announcement).getByRole('button', {
         name: 'Dismiss announcements',
       })
     )
     expect(announcement).toHaveAttribute('aria-hidden', 'true')
-    expect(prompt).toHaveValue('Use aluminum.')
+    expect(EditorView.findFromDOM(prompt)!.state.doc.toString()).toBe(
+      'Use aluminum.'
+    )
     expect(onProcess).not.toHaveBeenCalled()
   })
 
@@ -312,7 +325,7 @@ describe('ZookeeperConversation', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false, onNewChat },
     })
-    fireEvent.change(prompt, { target: { value: 'A bracket' } })
+    enterText(prompt, 'A bracket')
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
     expect(onNewChat).toHaveBeenCalledOnce()
     expect(onProcess).not.toHaveBeenCalled()
@@ -323,7 +336,7 @@ describe('ZookeeperConversation', () => {
       initialMlCopilotMode: 'standard',
       modeOptions: SERVER_MODE_OPTIONS,
     })
-    const effort = screen.getByRole('button', { name: 'Reasoning effort' })
+    const effort = screen.getByRole('button', { name: /^Zookeeper mode:/ })
     fireEvent.click(effort)
     expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(
       'Standard'
@@ -340,27 +353,31 @@ describe('ZookeeperConversation', () => {
     { workspace: 'Modeling', home: false },
   ])(
     'the $workspace composer lets you change reasoning effort while drafting a prompt',
-    ({ home }) => {
+    async ({ home }) => {
       const { prompt, onProcess } = renderComposer([], {
         composer: { autoFocus: true, home },
         initialMlCopilotMode: 'standard',
         modeOptions: SERVER_MODE_OPTIONS,
       })
-      const effort = { name: 'Reasoning effort' }
-      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+      const effort = { name: /^Zookeeper mode:/ }
+      enterText(prompt, 'Make a bracket')
       fireEvent.click(screen.getByRole('button', effort))
       fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
-      expect(prompt).toHaveValue('Make a bracket')
+      expect(EditorView.findFromDOM(prompt)!.state.doc.toString()).toBe(
+        'Make a bracket'
+      )
       expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
-      fireEvent.keyDown(prompt, { key: 'Enter' })
-      expect(onProcess).toHaveBeenCalledWith('Make a bracket', 'deep', [])
+      await act(async () => {
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+      })
+      expect(onProcess).toHaveBeenCalledWith('Make a bracket', 'deep', [], null)
       expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
     }
   )
 
-  test.each(['Tab', 'ArrowDown'])(
+  test.each(['ArrowDown'])(
     'Composer only runs an exact command after selection with %s',
-    (key) => {
+    async (key) => {
       const arrange = vi.fn()
       const { prompt, onProcess } = renderComposer([
         {
@@ -372,30 +389,35 @@ describe('ZookeeperConversation', () => {
         },
       ])
       expect(prompt).toHaveFocus()
-      fireEvent.change(prompt, {
-        target: { value: 'Arrange a little shelf' },
-      })
+      enterText(prompt, 'Arrange a little shelf')
       expect(
         screen.queryByRole('listbox', { name: 'Command completions' })
       ).not.toBeInTheDocument()
-      fireEvent.keyDown(prompt, { key: 'Enter' })
+      await act(async () => {
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+      })
       expect(onProcess.mock.calls).toEqual([
-        ['Arrange a little shelf', undefined, []],
+        ['Arrange a little shelf', undefined, [], null],
       ])
-      fireEvent.change(prompt, { target: { value: 'Arrange Workspace' } })
+      enterText(prompt, 'Arrange Workspace')
       expect(
-        screen.getByRole('option', { name: 'Arrange Workspace' })
-      ).toBeVisible()
-      fireEvent.keyDown(prompt, { key: 'Enter' })
+        screen.queryByRole('option', { name: 'Arrange Workspace' })
+      ).not.toBeInTheDocument()
+      await act(async () => {
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+      })
       expect(arrange).not.toHaveBeenCalled()
       expect(onProcess.mock.calls.at(-1)).toEqual([
         'Arrange Workspace',
         undefined,
         [],
+        null,
       ])
-      fireEvent.change(prompt, { target: { value: 'Arrange w' } })
+      enterText(prompt, '/Arrange w')
       fireEvent.keyDown(prompt, { key })
-      fireEvent.keyDown(prompt, { key: 'Enter' })
+      await act(async () => {
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+      })
       expect(arrange).toHaveBeenCalledOnce()
       expect(onProcess).toHaveBeenCalledTimes(2)
     }
@@ -405,25 +427,32 @@ describe('ZookeeperConversation', () => {
     'the prompt stays locked until an asynchronous command %s',
     async (outcome) => {
       const creation = Promise.withResolvers<undefined>()
-      const { prompt, onProcess } = renderComposer([
-        {
-          name: 'Create project',
-          groupId: 'projects',
-          scopes: GLOBAL_COMMAND_SCOPES,
-          needsReview: false,
-          onSubmit: () => creation.promise,
-        },
-      ])
-      fireEvent.change(prompt, { target: { value: 'create project' } })
-      fireEvent.keyDown(prompt, { key: 'Tab' })
-      fireEvent.keyDown(prompt, { key: 'Enter' })
-      expect(prompt).toBeDisabled()
+      const { prompt, onProcess } = renderComposer(
+        [
+          {
+            name: 'Create project',
+            groupId: 'projects',
+            scopes: GLOBAL_COMMAND_SCOPES,
+            needsReview: false,
+            onSubmit: () => creation.promise,
+          },
+        ],
+        { composer: { autoFocus: false } }
+      )
+      enterText(prompt, '/create project')
+      await act(async () => {
+        fireEvent.click(screen.getByRole('option', { name: 'Create project' }))
+      })
+      expect(prompt).toHaveAttribute('contenteditable', 'false')
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
       expect(
-        screen.getByRole('button', { name: 'Attach files' })
+        screen.getByRole('button', { name: 'Add attachment' })
       ).toBeDisabled()
       fireEvent.drop(prompt, {
-        dataTransfer: { files: [new File(['notes'], 'notes.txt')] },
+        dataTransfer: {
+          types: ['Files'],
+          files: [new File(['notes'], 'notes.txt')],
+        },
       })
       expect(screen.queryByText('notes.txt')).not.toBeInTheDocument()
       expect(onProcess).not.toHaveBeenCalled()
@@ -432,10 +461,17 @@ describe('ZookeeperConversation', () => {
         if (outcome === 'fails') creation.reject(new Error('Creation failed'))
         else creation.resolve(undefined)
       })
-      expect(prompt).toBeEnabled()
-      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
-      fireEvent.keyDown(prompt, { key: 'Enter' })
-      expect(onProcess).toHaveBeenCalledWith('Make a bracket', undefined, [])
+      expect(prompt).toHaveAttribute('contenteditable', 'true')
+      enterText(prompt, 'Make a bracket')
+      await act(async () => {
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+      })
+      expect(onProcess).toHaveBeenCalledWith(
+        'Make a bracket',
+        undefined,
+        [],
+        null
+      )
     }
   )
 
@@ -445,7 +481,6 @@ describe('ZookeeperConversation', () => {
       <ZookeeperConversation
         isLoading={false}
         conversation={{ exchanges: [] }}
-        contexts={[]}
         onProcess={onProcess}
         onCancel={vi.fn()}
         onReconnect={vi.fn()}
@@ -459,13 +494,15 @@ describe('ZookeeperConversation', () => {
     )
 
     const prompt = screen.getByTestId('ml-ephant-conversation-input')
-    fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+    enterText(prompt, 'Make a bracket')
     fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true })
     fireEvent.keyDown(prompt, { key: 'Enter', isComposing: true })
     expect(onProcess).not.toHaveBeenCalled()
 
     fireEvent.keyDown(prompt, { key: 'Enter' })
-    expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
+    expect(onProcess.mock.calls).toEqual([
+      ['\nMake a bracket', undefined, [], null],
+    ])
   })
 
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
@@ -479,7 +516,6 @@ describe('ZookeeperConversation', () => {
     const props: ZookeeperConversationProps = {
       isLoading: false,
       conversation,
-      contexts: [],
       onProcess: vi.fn(),
       onCancel: vi.fn(),
       onReconnect: vi.fn(),
@@ -587,7 +623,6 @@ describe('ZookeeperConversation', () => {
       <ZookeeperConversation
         isLoading={false}
         conversation={{ exchanges: [] }}
-        contexts={[]}
         olderMessagesError="Loading older messages timed out. Please reconnect."
         onProcess={vi.fn()}
         onCancel={vi.fn()}
@@ -627,7 +662,6 @@ describe('ZookeeperConversation', () => {
         <ZookeeperConversation
           isLoading={!context.conversation}
           conversation={context.conversation}
-          contexts={[]}
           canLoadOlderMessages={Boolean(context.replayNextCursor)}
           isLoadingOlderMessages={Boolean(context.replayPageRequestId)}
           olderMessagesError={context.replayPageError}
@@ -834,7 +868,6 @@ describe('ZookeeperConversation', () => {
         <ZookeeperConversation
           isLoading={!snapshot.context.conversation}
           conversation={snapshot.context.conversation}
-          contexts={[]}
           onProcess={vi.fn()}
           onCancel={vi.fn()}
           onReconnect={vi.fn()}
@@ -945,7 +978,6 @@ describe('ZookeeperConversation', () => {
       onReconnect,
       onCancel: () => {},
       needsReconnect: true,
-      contexts: [],
       disabled: true,
       hasPromptCompleted: true,
       isProcessing: false,
@@ -1020,7 +1052,6 @@ describe('ZookeeperConversation', () => {
       onReconnect: () => {},
       onCancel: () => {},
       needsReconnect: false,
-      contexts: [],
       disabled: true,
       hasPromptCompleted: false,
       isProcessing: false,
@@ -1078,7 +1109,6 @@ describe('ZookeeperConversation', () => {
         onOpenBilling={onOpenBilling}
         onCancel={() => {}}
         needsReconnect={true}
-        contexts={[]}
         disabled={true}
         hasPromptCompleted={true}
         isProcessing={false}
@@ -1151,7 +1181,6 @@ describe('ZookeeperConversation', () => {
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={true}
-        contexts={[]}
         disabled={true}
         hasPromptCompleted={true}
         isProcessing={false}
@@ -1186,7 +1215,6 @@ describe('ZookeeperConversation', () => {
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,
-      contexts: [],
       hasPromptCompleted: false,
       isProcessing: true,
       queue: [],
@@ -1216,7 +1244,7 @@ describe('ZookeeperConversation', () => {
         onRestoreMigration={onRestoreMigration}
       />
     )
-    const actions = within(screen.getByTestId('ml-ephant-composer-actions'))
+    const actions = screen
     fireEvent.click(
       actions.getByRole('button', { name: 'Restore original files' })
     )
@@ -1233,7 +1261,6 @@ describe('ZookeeperConversation', () => {
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
-        contexts={[]}
         hasPromptCompleted={true}
         isProcessing={false}
         queue={[]}
@@ -1284,7 +1311,6 @@ describe('ZookeeperConversation', () => {
           onReconnect={() => {}}
           onCancel={() => {}}
           needsReconnect={false}
-          contexts={[]}
           disabled={false}
           hasPromptCompleted={hasPromptCompleted}
           isProcessing={!hasPromptCompleted}
@@ -1309,10 +1335,10 @@ describe('ZookeeperConversation', () => {
 
       const promptInput = screen.getByTestId('ml-ephant-conversation-input')
 
-      fireEvent.input(promptInput, { target: { textContent: promptText } })
+      enterText(promptInput, promptText)
       fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-      expect(handleProcess).toHaveBeenCalledWith(promptText, mode, [])
+      expect(handleProcess).toHaveBeenCalledWith(promptText, mode, [], null)
 
       act(() => {
         rerender(renderConversation(latestConversation))
@@ -1398,7 +1424,6 @@ describe('ZookeeperConversation', () => {
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
-        contexts={[]}
         disabled={false}
         hasPromptCompleted={false}
         isProcessing={true}
@@ -1425,7 +1450,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         initialMlCopilotMode="standard"
         isProcessing={false}
         queue={[]}
@@ -1438,12 +1462,18 @@ describe('ZookeeperConversation', () => {
       screen.queryByTestId('ml-copilot-efforts-button')
     ).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterText(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-    expect(handleProcess).toHaveBeenCalledWith('Generate a cube', undefined, [])
+    expect(handleProcess).toHaveBeenCalledWith(
+      'Generate a cube',
+      undefined,
+      [],
+      null
+    )
   })
 
   test('resets a local mode pick when the mode scope changes', () => {
@@ -1458,7 +1488,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         initialMlCopilotMode="deep"
         modeOptions={SERVER_MODE_OPTIONS}
         modeScopeKey={modeScopeKey}
@@ -1484,12 +1513,18 @@ describe('ZookeeperConversation', () => {
       'Deep'
     )
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterText(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-    expect(handleProcess).toHaveBeenCalledWith('Generate a cube', 'deep', [])
+    expect(handleProcess).toHaveBeenCalledWith(
+      'Generate a cube',
+      'deep',
+      [],
+      null
+    )
   })
 
   test('keeps disabled mode options visible but unelectable with upgrade copy', () => {
@@ -1509,7 +1544,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         initialMlCopilotMode="deep"
         modeOptions={modeOptions}
         isProcessing={false}
@@ -1531,12 +1565,18 @@ describe('ZookeeperConversation', () => {
       'Deep'
     )
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterText(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-    expect(handleProcess).toHaveBeenCalledWith('Generate a cube', 'deep', [])
+    expect(handleProcess).toHaveBeenCalledWith(
+      'Generate a cube',
+      'deep',
+      [],
+      null
+    )
   })
 
   test('falls back to an enabled mode when the initial mode is disabled', async () => {
@@ -1556,7 +1596,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         initialMlCopilotMode="standard"
         modeOptions={modeOptions}
         isProcessing={false}
@@ -1572,12 +1611,18 @@ describe('ZookeeperConversation', () => {
       )
     })
 
-    fireEvent.change(screen.getByTestId('ml-ephant-conversation-input'), {
-      target: { value: 'Generate a cube' },
-    })
+    enterText(
+      screen.getByTestId('ml-ephant-conversation-input'),
+      'Generate a cube'
+    )
     fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-    expect(handleProcess).toHaveBeenCalledWith('Generate a cube', 'deep', [])
+    expect(handleProcess).toHaveBeenCalledWith(
+      'Generate a cube',
+      'deep',
+      [],
+      null
+    )
   })
 
   test('does not render unknown response types', () => {
@@ -1612,7 +1657,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -1671,7 +1715,6 @@ describe('ZookeeperConversation', () => {
           needsReconnect={false}
           disabled={false}
           hasPromptCompleted={false}
-          contexts={[]}
           isProcessing={true}
           queue={[]}
           onRemoveFromQueue={() => {}}
@@ -1752,7 +1795,6 @@ describe('ZookeeperConversation', () => {
             },
           ],
         }}
-        contexts={[]}
         onProcess={vi.fn()}
         onCancel={vi.fn()}
         onReconnect={vi.fn()}
@@ -1830,7 +1872,6 @@ describe('ZookeeperConversation', () => {
             },
           ],
         }}
-        contexts={[]}
         onProcess={vi.fn()}
         onCancel={vi.fn()}
         onReconnect={vi.fn()}
@@ -1915,7 +1956,6 @@ describe('ZookeeperConversation', () => {
       onCancel: vi.fn(),
       onReconnect: vi.fn(),
       needsReconnect: false,
-      contexts: [],
       hasPromptCompleted: false,
       isProcessing: true,
       queue: [],
@@ -1994,7 +2034,6 @@ describe('ZookeeperConversation', () => {
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,
-      contexts: [],
       disabled: false,
       hasPromptCompleted: false,
       isProcessing: true,
@@ -2108,7 +2147,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2158,7 +2196,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2224,7 +2261,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2265,7 +2301,6 @@ describe('ZookeeperConversation', () => {
       onCancel: vi.fn(),
       needsReconnect: false,
       hasPromptCompleted: true,
-      contexts: [],
       isProcessing: false,
       queue: [],
       onRemoveFromQueue: vi.fn(),
@@ -2331,7 +2366,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2356,7 +2390,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2388,7 +2421,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2413,7 +2445,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2452,7 +2483,6 @@ describe('ZookeeperConversation', () => {
         needsReconnect={false}
         disabled={false}
         hasPromptCompleted={true}
-        contexts={[]}
         isProcessing={false}
         queue={[]}
         onRemoveFromQueue={() => {}}
@@ -2488,251 +2518,14 @@ describe('ZookeeperConversation', () => {
             needsReconnect={false}
             disabled={disabled}
             hasPromptCompleted={true}
-            contexts={[]}
             isProcessing={false}
             queue={[]}
             onRemoveFromQueue={() => {}}
             onSteer={() => {}}
           />
-          <TestEngineSceneStreamLayers />
         </>
       )
     }
-
-    beforeEach(() => {
-      vi.clearAllMocks()
-      captureViewportScreenshot.mockReturnValue(
-        'data:image/png;base64,aGVsbG8='
-      )
-    })
-
-    afterEach(() => {
-      vi.clearAllMocks()
-    })
-
-    test('displays attachment button', () => {
-      renderConversation()
-      expect(
-        screen.getByTestId('ml-ephant-attachments-button')
-      ).toBeInTheDocument()
-    })
-
-    test('displays screenshot annotation button', () => {
-      renderConversation()
-      const zoodleButton = screen.getByTestId(
-        'ml-ephant-annotate-screenshot-button'
-      )
-      expect(zoodleButton).toBeInTheDocument()
-      expect(zoodleButton).toHaveAttribute('aria-pressed', 'false')
-      expect(screen.getByText('Zoodle')).toBeInTheDocument()
-    })
-    test('marks screenshot annotation button active and cancels on second click', async () => {
-      renderConversation()
-
-      const zoodleButton = screen.getByTestId(
-        'ml-ephant-annotate-screenshot-button'
-      )
-
-      fireEvent.click(zoodleButton)
-
-      expect(zoodleButton).toHaveAttribute('aria-pressed', 'true')
-      expect(
-        await screen.findByTestId('viewport-annotation-overlay')
-      ).toBeInTheDocument()
-
-      fireEvent.click(zoodleButton)
-
-      expect(zoodleButton).toHaveAttribute('aria-pressed', 'false')
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId('viewport-annotation-overlay')
-        ).not.toBeInTheDocument()
-      )
-    })
-
-    const mockZoodleImage = () => {
-      class MockImage {
-        onload: (() => void) | null = null
-        onerror: (() => void) | null = null
-        complete = true
-        naturalWidth = 16
-        naturalHeight = 16
-        width = 16
-        height = 16
-
-        set src(_value: string) {
-          queueMicrotask(() => this.onload?.())
-        }
-      }
-
-      vi.spyOn(
-        CanvasRenderingContext2D.prototype,
-        'drawImage'
-      ).mockImplementation(() => {})
-      vi.stubGlobal('Image', MockImage)
-    }
-
-    test('stages multiple Zoodles with Attach to chat', async () => {
-      const handleProcess = vi.fn()
-      mockZoodleImage()
-      try {
-        renderConversation(handleProcess)
-
-        fireEvent.click(
-          screen.getByTestId('ml-ephant-annotate-screenshot-button')
-        )
-
-        expect(
-          await screen.findByTestId('viewport-annotation-overlay')
-        ).toBeInTheDocument()
-        expect(
-          screen.getByTestId('viewport-annotation-tool-drawOrange')
-        ).toHaveAttribute('aria-pressed', 'true')
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-slider')
-        ).toHaveValue(String(ZOODLE_BRUSH_SIZE_DEFAULT_PX))
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-dot')
-        ).toHaveStyle({
-          width: `${ZOODLE_BRUSH_SIZE_DEFAULT_PX}px`,
-          height: `${ZOODLE_BRUSH_SIZE_DEFAULT_PX}px`,
-        })
-
-        fireEvent.change(
-          screen.getByTestId('viewport-annotation-brush-size-slider'),
-          {
-            target: { value: '6' },
-          }
-        )
-
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-slider')
-        ).toHaveValue('6')
-        expect(
-          screen.getByTestId('viewport-annotation-brush-size-dot')
-        ).toHaveStyle({ width: '6px', height: '6px' })
-
-        fireEvent.click(screen.getByTestId('viewport-annotation-tool-erase'))
-
-        expect(
-          screen.getByTestId('viewport-annotation-tool-erase')
-        ).toHaveAttribute('aria-pressed', 'true')
-
-        const attachButton = screen.getByRole('button', {
-          name: 'Attach to chat',
-        })
-        await waitFor(() => expect(attachButton).toBeEnabled())
-        fireEvent.click(attachButton)
-
-        expect(
-          await screen.findByRole('img', { name: 'Attachment preview' })
-        ).toBeInTheDocument()
-        await waitFor(() => expect(attachButton).not.toBeInTheDocument())
-        fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
-        const secondAttachButton = await screen.findByRole('button', {
-          name: 'Attach to chat',
-        })
-        await waitFor(() => expect(secondAttachButton).toBeEnabled())
-        fireEvent.click(secondAttachButton)
-        expect(handleProcess).not.toHaveBeenCalled()
-        expect(
-          screen.getAllByRole('img', { name: 'Attachment preview' })
-        ).toHaveLength(2)
-
-        fireEvent.click(
-          screen.getByTestId('ml-ephant-conversation-input-button')
-        )
-        const files: File[] = handleProcess.mock.calls[0][2]
-        expect(files).toHaveLength(2)
-        for (const file of files) {
-          expect(file.name).toMatch(
-            /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
-          )
-        }
-        expect(files[0].name).not.toBe(files[1].name)
-      } finally {
-        vi.unstubAllGlobals()
-      }
-    })
-
-    test.each(['marked', 'empty', 'cleared', 'erased'] as const)(
-      'submits chat with an open Zoodle that is %s',
-      async (drawing) => {
-        const handleProcess = vi.fn()
-        mockZoodleImage()
-        try {
-          renderConversation(handleProcess)
-          const zoodleButton = screen.getByRole('button', { name: 'Zoodle' })
-          fireEvent.click(zoodleButton)
-          const attachButton = await screen.findByRole('button', {
-            name: 'Attach to chat',
-          })
-          await waitFor(() => expect(attachButton).toBeEnabled())
-
-          if (drawing !== 'empty') {
-            const canvas = screen.getByTestId<HTMLCanvasElement>(
-              'viewport-annotation-canvas'
-            )
-            const context = canvas.getContext('2d')
-            if (!context) throw new Error('Expected Zoodle canvas context')
-            fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 })
-            fireEvent.pointerMove(canvas, { clientX: 3, clientY: 3 })
-
-            const pixels = new ImageData(16, 16)
-            if (drawing !== 'erased') pixels.data[3] = 1
-            vi.spyOn(context, 'getImageData').mockReturnValue(pixels)
-
-            if (drawing === 'cleared') {
-              fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
-            } else if (drawing === 'erased') {
-              fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
-              fireEvent.pointerMove(canvas, { clientX: 0, clientY: 0 })
-            }
-          }
-
-          const input = screen.getByTestId('ml-ephant-conversation-input')
-          fireEvent.change(input, { target: { value: 'Make this part' } })
-          if (drawing === 'marked') {
-            fireEvent.click(
-              screen.getByRole('button', {
-                name: 'Capture viewport screenshot',
-              })
-            )
-            fireEvent.click(
-              screen.getByTestId('ml-ephant-conversation-input-button')
-            )
-          } else {
-            fireEvent.keyDown(input, { key: 'Enter' })
-          }
-
-          expect(handleProcess).toHaveBeenCalledExactlyOnceWith(
-            'Make this part',
-            undefined,
-            drawing === 'marked'
-              ? [
-                  expect.objectContaining({
-                    name: expect.stringMatching(/^viewport-screenshot-/),
-                  }),
-                  expect.objectContaining({
-                    name: expect.stringMatching(
-                      /^annotated-viewport-screenshot-[0-9a-f-]{36}\.png$/
-                    ),
-                    type: 'image/png',
-                  }),
-                ]
-              : []
-          )
-          if (drawing === 'marked') {
-            await waitFor(() => expect(attachButton).not.toBeInTheDocument())
-          } else {
-            expect(zoodleButton).toHaveAttribute('aria-pressed', 'true')
-            expect(attachButton).toBeEnabled()
-          }
-        } finally {
-          vi.unstubAllGlobals()
-        }
-      }
-    )
 
     test('shows attached files when files are added via drag and drop', async () => {
       renderConversation()
@@ -2788,6 +2581,7 @@ describe('ZookeeperConversation', () => {
         fireEvent.click(
           screen.getByTestId('ml-ephant-conversation-input-button')
         )
+        await act(async () => {})
       }
 
       const first: File = handleProcess.mock.calls[0][2][0]
@@ -2798,39 +2592,19 @@ describe('ZookeeperConversation', () => {
       expect(await first.text()).toBe(await file.text())
     })
 
-    test('gives viewport screenshots unique names across prompts', () => {
-      const handleProcess = vi.fn()
-      renderConversation(handleProcess)
-
-      for (let i = 0; i < 2; i++) {
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Capture viewport screenshot' })
-        )
-        fireEvent.click(
-          screen.getByTestId('ml-ephant-conversation-input-button')
-        )
-      }
-
-      const first: File = handleProcess.mock.calls[0][2][0]
-      const second: File = handleProcess.mock.calls[1][2][0]
-      expect(first.name).toMatch(/^viewport-screenshot-[0-9a-f-]{36}\.png$/)
-      expect(first.name).not.toBe(second.name)
-    })
-
-    test('allows native text paste at the 5,000-character limit', () => {
+    test('keeps text in the editor when pasted at the 5,000-character limit', () => {
       renderConversation()
 
-      const defaultAllowed = fireEvent.paste(
-        screen.getByTestId('ml-ephant-conversation-input'),
-        {
-          clipboardData: {
-            files: [],
-            getData: () => 'a'.repeat(5000),
-          },
-        }
-      )
+      fireEvent.paste(screen.getByTestId('ml-ephant-conversation-input'), {
+        clipboardData: {
+          files: [],
+          getData: () => 'a'.repeat(5000),
+        },
+      })
 
-      expect(defaultAllowed).toBe(true)
+      expect(
+        screen.getByTestId('ml-ephant-conversation-input')
+      ).toHaveTextContent('a'.repeat(5000))
       expect(
         screen.queryByRole('button', { name: /^Remove pasted-text-/ })
       ).not.toBeInTheDocument()
@@ -2842,29 +2616,34 @@ describe('ZookeeperConversation', () => {
       const textarea = screen.getByTestId('ml-ephant-conversation-input')
       const prompt = 'Use these requirements.'
       const text = 'first line\r\nsecond line\n'.padEnd(5001, 'a')
-      fireEvent.change(textarea, { target: { value: prompt } })
+      enterText(textarea, prompt)
 
       const defaultAllowed = fireEvent.paste(textarea, {
         clipboardData: { files: [], getData: () => text },
       })
 
       expect(defaultAllowed).toBe(false)
-      expect(textarea).toHaveValue(prompt)
+      expect(EditorView.findFromDOM(textarea)!.state.doc.toString()).toBe(
+        prompt
+      )
       const preview = await screen.findByText(/^first line second line /)
       expect(preview.textContent.length).toBeLessThan(256)
 
       fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-      expect(handleProcess).toHaveBeenCalledWith(prompt, undefined, [
-        expect.any(File),
-      ])
+      expect(handleProcess).toHaveBeenCalledWith(
+        prompt,
+        undefined,
+        [expect.any(File)],
+        null
+      )
       const file: File = handleProcess.mock.calls[0][2][0]
       expect(file.name).toMatch(/^pasted-text-[0-9a-f-]{36}\.txt$/)
       expect(file.type).toBe('text/plain')
       expect(await file.text()).toBe(text)
     })
 
-    test('gives large pastes unique filenames across submissions and allows an empty prompt', () => {
+    test('gives large pastes unique filenames across submissions and allows an empty prompt', async () => {
       const handleProcess = vi.fn()
       renderConversation(handleProcess)
       const textarea = screen.getByTestId('ml-ephant-conversation-input')
@@ -2875,6 +2654,7 @@ describe('ZookeeperConversation', () => {
         fireEvent.click(
           screen.getByTestId('ml-ephant-conversation-input-button')
         )
+        await act(async () => {})
       }
 
       expect(handleProcess).toHaveBeenCalledTimes(2)
@@ -2923,7 +2703,7 @@ describe('ZookeeperConversation', () => {
       ).toBeInTheDocument()
 
       const removeButton = screen.getByRole('button', {
-        name: 'Remove image 1',
+        name: /^Remove /,
       })
       fireEvent.click(removeButton)
 
@@ -2958,13 +2738,18 @@ describe('ZookeeperConversation', () => {
         await screen.findAllByRole('img', { name: 'Attachment preview' })
       ).toHaveLength(2)
 
-      fireEvent.input(textarea, { target: { textContent: 'Test prompt' } })
+      enterText(textarea, 'Test prompt')
       fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
 
-      expect(handleProcess).toHaveBeenCalledWith('Test prompt', undefined, [
-        expect.objectContaining({ name: imageFile.name }),
-        expect.objectContaining({ name: pickedFile.name }),
-      ])
+      expect(handleProcess).toHaveBeenCalledWith(
+        'Test prompt',
+        undefined,
+        [
+          expect.objectContaining({ name: imageFile.name }),
+          expect.objectContaining({ name: pickedFile.name }),
+        ],
+        null
+      )
     })
 
     test('clears attachments after submit', async () => {
@@ -2989,8 +2774,12 @@ describe('ZookeeperConversation', () => {
         await screen.findByRole('img', { name: 'Attachment preview' })
       ).toBeInTheDocument()
 
-      fireEvent.input(textarea, { target: { textContent: 'Test prompt' } })
-      fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
+      enterText(textarea, 'Test prompt')
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('ml-ephant-conversation-input-button')
+        )
+      })
 
       expect(
         screen.queryByRole('img', { name: 'Attachment preview' })

@@ -1,4 +1,5 @@
 import { openPane } from '@e2e/playwright/lib/paneSupport'
+import { openComposerProjectPicker } from '@e2e/playwright/lib/composerProject'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -527,7 +528,7 @@ test(
       .getByRole('button', { name: 'New chat', exact: true })
       .click()
     await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
-    await expect(prompt).toHaveValue('')
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
     await expect(prompt).toBeFocused()
     await expect(page).toHaveURL(url)
     await ask('Check the base plate')
@@ -553,7 +554,7 @@ test(
     ).toBeVisible()
     await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
-    await expect(prompt).toHaveValue('Unsent reply')
+    await expect(prompt).toHaveText('Unsent reply')
     await expect(lastLine).toBeInViewport()
     await checkSelection(bracket, plate)
 
@@ -605,7 +606,7 @@ sketch001 = sketch(on = XY) {
     })
     await setup(context, page, info, [])
     await page.goto('/home')
-    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: project.title }).click()
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     await expect(
@@ -656,11 +657,11 @@ test(
     await setup(context, page, info, [])
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/home')
-    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+    const picker = page.getByRole('group', { name: 'Message destination' })
     async function select(title: string) {
-      await picker.click()
+      await openComposerProjectPicker(page)
       await page.getByRole('option', { name: title }).click()
-      await expect(picker).toHaveValue(title)
+      await expect(picker).toHaveText(title)
     }
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     const width = () =>
@@ -694,15 +695,15 @@ test(
     })
     await setup(context, page, info, [])
     await page.goto('/home')
-    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+    const picker = page.getByRole('group', { name: 'Message destination' })
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await picker.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
-    await picker.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'New project', exact: true }).click()
-    await expect(picker).toHaveValue('New project')
+    await expect(picker).toHaveCount(0)
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const title = page.getByTestId('cmd-bar-arg-value')
@@ -715,7 +716,7 @@ test(
       page.getByRole('button', { name: 'Send', exact: true })
     ).toBeVisible()
     await expect(viewer).toHaveCount(0)
-    await picker.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
     await viewer.getByRole('button', { name: 'Collapse Modeling' }).click()
@@ -886,9 +887,7 @@ for (const { project, reduceMotion } of [
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })
       if (project === 'existing') {
-        await page
-          .getByRole('combobox', { name: 'Project', exact: true })
-          .click()
+        await openComposerProjectPicker(page)
         await page.getByRole('option', { name: 'Cloud memory model' }).click()
         await expect(
           page.getByRole('region', { name: 'Modeling', exact: true })
@@ -908,7 +907,7 @@ for (const { project, reduceMotion } of [
         let frame: number
         function sample() {
           const field = document.querySelector(
-            'textarea[data-zookeeper-composer]'
+            '[data-zookeeper-composer] [role="textbox"]'
           )
           if (
             field?.checkVisibility({
@@ -923,7 +922,7 @@ for (const { project, reduceMotion } of [
         sample()
         return async () => {
           const field = document.querySelector(
-            'textarea[data-zookeeper-composer]'
+            '[data-zookeeper-composer] [role="textbox"]'
           )
           const slides = document
             .getAnimations()

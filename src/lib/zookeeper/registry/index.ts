@@ -1,6 +1,7 @@
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { zookeeperDocking } from '@src/lib/zookeeper/registry/docking'
 import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
+import { chatBehavior } from '@src/lib/zookeeper/registry/chatBehavior'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import {
   composerLauncher,
@@ -75,6 +76,7 @@ const zookeeper = [
   zookeeperCreditsStatusBarItem,
   contribute(workspaceAreasFacet, () => zookeeperArea),
   contribute(workspaceAreasFacet, () => homeComposerArea),
+  chatBehavior,
   composerDrafts,
   recentChatsArea,
   zookeeperDocking,

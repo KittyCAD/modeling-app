@@ -1,7 +1,7 @@
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { effect, computed, type ReadonlySignal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
-import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import { discardDictation } from '@src/lib/composer/dictationSession'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   useLayoutEffect,
