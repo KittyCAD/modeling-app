@@ -6,7 +6,7 @@ description: Physical properties focusrite-scarlett-mounting-bracket.kcl
   "bounding_box": {
     "center": {
       "x": 0.0,
-      "y": 0.00000000016666490409988907,
+      "y": 0.0000000001666649040998891,
       "z": 22.5
     },
     "dimensions": {

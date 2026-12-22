@@ -18,7 +18,7 @@ description: Physical properties t-slot-frame.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 5104663.209051001
+    "value": 5104663.209051003
   },
   "weight": {
     "material_density": 1000.0,

@@ -12,13 +12,13 @@ description: Physical properties usb-c.kcl
     "dimensions": {
       "x": 82.20637094487998,
       "y": 14.40000000141828,
-      "z": 56.44098398340723
+      "z": 56.440983983407236
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 1991.96990367001
+    "value": 1991.9699036700101
   },
   "weight": {
     "material_density": 1000.0,

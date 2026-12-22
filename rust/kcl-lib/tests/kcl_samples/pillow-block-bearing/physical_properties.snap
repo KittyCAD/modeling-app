@@ -11,7 +11,7 @@ description: Physical properties pillow-block-bearing.kcl
     },
     "dimensions": {
       "x": 155.575,
-      "y": 104.77500000000002,
+      "y": 104.775,
       "z": 15.875
     },
     "unit": "mm"

@@ -5,9 +5,9 @@ description: Physical properties stylized-car.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.0000023000006876827683,
+      "x": 0.0000023000002329354174,
       "y": 0.0,
-      "z": 989.9999999737332
+      "z": 989.9999999737331
     },
     "dimensions": {
       "x": 4439.9999959199995,
