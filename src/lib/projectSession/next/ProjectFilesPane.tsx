@@ -51,6 +51,7 @@ import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCo
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, report, reportRejection } from '@src/lib/trap'
+import toast from 'react-hot-toast'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -540,6 +541,13 @@ export function ProjectFilesPane({
       const result = await actions.open(path, { intent, approvedBytes, active })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
+        if (intent === 'newTab' && result.size === undefined) {
+          toast.error(
+            `Cannot open "${fsZds.basename(path)}" in a new tab. ${result.message}`,
+            { id: 'binary-file-new-tab' }
+          )
+          return
+        }
         if (!active) return Promise.reject(result)
         preview.value = {
           owner: active.id,
