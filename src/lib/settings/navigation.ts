@@ -1,23 +1,22 @@
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
-import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
+import * as Schema from 'effect/Schema'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
 import type { Location } from 'react-router-dom'
 
-export type SettingsTab = SettingsLevel | 'keybindings' | 'plugins'
+const settingsTab = Schema.Literal('user', 'project', 'keybindings', 'plugins')
+export type SettingsTab = typeof settingsTab.Type
+export const isSettingsTab = Schema.is(settingsTab)
+
+export const settingsVisitSchema = Schema.Struct({
+  tab: Schema.optional(settingsTab),
+  target: Schema.optional(Schema.String),
+  fromApp: Schema.Boolean,
+})
 /** The only shareable Settings state is where to look. Edits stay with the settings actor. */
 export type SettingsSection = { tab?: SettingsTab; target?: string }
 type Address = Pick<Location, 'pathname' | 'search'> &
   Partial<Pick<Location, 'hash' | 'state' | 'key'>>
-
-export function isSettingsTab(tab: unknown): tab is SettingsTab {
-  return (
-    tab === 'user' ||
-    tab === 'project' ||
-    tab === 'keybindings' ||
-    tab === 'plugins'
-  )
-}
 
 // Match the resource before the optional dialog. A library can itself be named "settings".
 function dialogAddress(pathname: string) {
