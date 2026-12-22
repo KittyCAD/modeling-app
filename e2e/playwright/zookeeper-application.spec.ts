@@ -95,13 +95,16 @@ test(
     }, prefix)
     await prompt.fill('Show me the project files')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await title.fill('Example')
-    await title.press('Enter')
     await expect.poll(() => prompts.length).toBe(1)
     expect(prompts[0]).toBe('Show me the project files')
     expect(attachments[0]?.get('zookeeper.md')).toBe('Use blue fasteners.')
     const usage = attachments[0]?.get('APP_USAGE.md')
+    expect(usage).toContain('project.describe')
+    const named = await command('project.describe', { title: 'Design files' })
+    expect(named, String(named?.error)).toMatchObject({ status: 'succeeded' })
+    await expect(
+      page.getByRole('group', { name: 'Message destination' })
+    ).toHaveText('Design files')
     expect(usage).toContain('workspaces.inspect')
     expect(usage).toContain('workspaces.open')
     for (const term of [/\bviewer\b/i, /\bmodeling\b/i, /\bworkspace\b/i]) {
@@ -273,6 +276,7 @@ test(
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect.poll(() => prompts.length).toBe(2)
     expect(prompts[1]).toBe(fullPrompt)
+    expect(attachments[1].get('APP_USAGE.md')).not.toContain('project.describe')
     expect([...attachments[1].keys()]).toEqual(['APP_USAGE.md'])
     expect(attachments[1].get('APP_USAGE.md')).not.toContain('blue fasteners')
     const home = (await command('workspaces.inspect'))?.result
@@ -712,9 +716,6 @@ test(
     await expect(picker).toHaveCount(0)
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await title.fill('Empty project')
-    await title.press('Enter')
     await expect(
       page.getByTestId('zookeeper-conversation-scroll')
     ).toContainText('What dimensions do you need?')
@@ -762,9 +763,6 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill('Design a mounting plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await title.fill('Mounting plate')
-    await title.press('Enter')
     const activity = page.getByTestId('zookeeper-activity-card')
     await expect(activity).toBeVisible()
     const answer = page.getByTestId('ml-response-chat-bubble')
@@ -900,13 +898,7 @@ for (const { project, reduceMotion } of [
         ).toBeVisible()
       }
       await prompt.fill('Design a key')
-      const title = page.getByTestId('cmd-bar-arg-value')
-      if (project === 'new') {
-        await send.click()
-        await title.fill('Key')
-      } else {
-        await expect(send).toBeVisible()
-      }
+      await expect(send).toBeVisible()
       const samples = await page.evaluateHandle(() => {
         const positions: number[] = []
         let missingFrames = 0
@@ -945,8 +937,7 @@ for (const { project, reduceMotion } of [
           return { positions, missingFrames }
         }
       })
-      if (project === 'new') await title.press('Enter')
-      else await send.click()
+      await send.click()
       await expect(page.getByTestId('ml-request-chat-bubble')).toBeVisible()
       await expect
         .poll(() =>
@@ -978,7 +969,7 @@ for (const { project, reduceMotion } of [
       else expect(intermediate.size).toBeGreaterThan(2)
       expect(positions.every((top) => top <= end + 1)).toBe(true)
       await expect(
-        page.getByRole('button', { name: 'Queue', exact: true })
+        page.getByRole('button', { name: 'Stop response', exact: true })
       ).toBeVisible()
       await expect(
         page

@@ -1,4 +1,7 @@
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import type {
+  ClientCommandTransport,
+  ClientTurnContext,
+} from '@src/lib/zookeeper/clientCommands'
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
 import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { KclMigrationRequest } from '@kittycad/lib'
@@ -153,6 +156,7 @@ export interface QueuedMessage {
 }
 
 interface QueuedPrompt extends QueuedMessage {
+  turnContext?: ClientTurnContext
   selection?: {
     editor: ModelingEditor
     ranges: NonNullable<ModelingEditor['currentSelections']>
@@ -228,7 +232,8 @@ export interface ZookeeperSessionController {
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[],
-    selections?: ModelingEditor['currentSelections']
+    selections?: ModelingEditor['currentSelections'],
+    turnContext?: ClientTurnContext
   ): boolean
   steer(id: string): void
   updateAuthToken(apiToken: string): void
@@ -774,9 +779,16 @@ class SessionController implements ZookeeperSessionController {
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[],
-    selections?: ModelingEditor['currentSelections']
+    selections?: ModelingEditor['currentSelections'],
+    turnContext?: ClientTurnContext
   ) {
-    return this.enqueuePrompt(prompt, mode, attachments, {}, selections)
+    return this.enqueuePrompt(
+      prompt,
+      mode,
+      attachments,
+      { turnContext },
+      selections
+    )
   }
 
   private enqueuePrompt(
@@ -785,8 +797,12 @@ class SessionController implements ZookeeperSessionController {
     attachments: File[],
     {
       quickConversationId,
+      turnContext,
       migration,
-    }: Pick<QueuedPrompt, 'quickConversationId' | 'migration'> = {},
+    }: Pick<
+      QueuedPrompt,
+      'quickConversationId' | 'migration' | 'turnContext'
+    > = {},
     selections?: ModelingEditor['currentSelections']
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
@@ -804,6 +820,7 @@ class SessionController implements ZookeeperSessionController {
       mode,
       attachments,
       quickConversationId,
+      turnContext,
       migration,
       context:
         project && this.editor
@@ -1433,6 +1450,7 @@ class SessionController implements ZookeeperSessionController {
         : { selections: null }),
       mode,
       additionalFiles: attachments,
+      turnContext: message.turnContext,
       ...(migration ? { migration } : {}),
     })
     return true

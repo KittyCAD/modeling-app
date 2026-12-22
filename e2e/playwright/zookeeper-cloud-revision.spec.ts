@@ -1,3 +1,4 @@
+import { openComposerProjectPicker } from '@e2e/playwright/lib/composerProject'
 import { randomUUID } from 'node:crypto'
 import { decode } from '@msgpack/msgpack'
 import { expect, test } from '@e2e/playwright/base-test'
@@ -99,27 +100,17 @@ for (const destination of ['new', 'existing']) {
       await setup(context, page, info, [], { useDefaultWorkspace: true })
       await page.goto('/home')
       await waitForAppLoad(page)
-      const picker = page.getByRole('combobox', {
-        name: 'Project',
-        exact: true,
-      })
       if (destination === 'existing') {
-        await picker.click()
+        await openComposerProjectPicker(page)
         await page.getByRole('option', { name: remote.project.title }).click()
+        await expect(
+          page.getByRole('group', { name: 'Message destination' })
+        ).toHaveText(remote.project.title)
       }
-      // The socket can connect while Home still shows the previous draft.
-      await expect(picker).toHaveValue(
-        destination === 'existing' ? remote.project.title : 'New project'
-      )
       await page
         .getByRole('textbox', { name: 'Ask Zookeeper' })
         .fill('Explain this model')
       await page.getByRole('button', { name: 'Send', exact: true }).click()
-      if (destination === 'new') {
-        const title = page.getByTestId('cmd-bar-arg-value')
-        await title.fill('New cloud project')
-        await title.press('Enter')
-      }
       try {
         await expect.poll(() => saving).toBe(true)
         expect(sent).toEqual([])

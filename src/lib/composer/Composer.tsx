@@ -140,7 +140,7 @@ export function Composer(props: Props) {
   if (!menu && props.onSubmit && text.trim() && actions.length)
     actions.push({
       id: 'send',
-      label: 'Send message',
+      label: props.sendLabel ?? 'Send message',
       message: true,
       run: props.onSubmit,
     })

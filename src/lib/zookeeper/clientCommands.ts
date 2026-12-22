@@ -44,17 +44,26 @@ export interface ApplicationAutomation {
   ): Promise<unknown>
 }
 
+/**
+ * Client-only facts about the submitted prompt. These stay with the queued
+ * message and never come from the model's command arguments.
+ */
+export interface ClientTurnContext {
+  readonly initialTitle: string
+}
+
 export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
   snapshot?(): Record<string, unknown> | undefined
-  beginTurn?(): void
+  beginTurn?(turnContext?: ClientTurnContext): string[]
   openArea?(
     areaId: string,
     intent: 'explicit' | 'standing' | 'proactive'
   ): Promise<unknown>
   prepareTurn?(
     correlationId: string,
-    conversationId: string
+    conversationId: string,
+    turnContext?: ClientTurnContext
   ): Promise<TurnInstructions>
   advertise(ws: WebSocket): void
   handleRequest(ws: WebSocket, message: unknown): boolean
@@ -66,6 +75,8 @@ export type ClientRequest = {
 }
 
 export interface ClientCommandGroup {
+  /** Reset per-turn permissions and optionally supply guidance for this request. */
+  beginTurn?(turnContext?: ClientTurnContext): string | undefined
   commands: readonly ClientCommandDefinition[]
   execute: (request: ClientRequest) => Promise<unknown>
 }
@@ -77,7 +88,7 @@ export function connectClientCommands(
   automation?: ApplicationAutomation
 ) {
   const commands = groups.flatMap((group) => group.commands)
-  return createClientCommands(
+  const transport = createClientCommands(
     commands,
     async (request) => {
       const owners = groups.filter((group) =>
@@ -91,6 +102,11 @@ export function connectClientCommands(
     'Could not complete the Workspace command.',
     automation
   )
+  return {
+    ...transport,
+    beginTurn: (turnContext?: ClientTurnContext) =>
+      groups.flatMap((group) => group.beginTurn?.(turnContext) ?? []),
+  }
 }
 
 export function createClientCommands(

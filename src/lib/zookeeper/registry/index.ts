@@ -15,6 +15,7 @@ import {
 import { computed } from '@preact/signals-core'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { getOpenPanes } from '@src/lib/layout/utils'
+import { projectNaming } from '@src/lib/zookeeper/registry/projectNaming'
 import { zookeeperRuntimeRegistryItem } from '@src/lib/zookeeper/registry/runtime'
 
 import {
@@ -79,6 +80,7 @@ const zookeeper = [
   contribute(workspaceAreasFacet, () => homeComposerArea),
   composerDrafts,
   personalResources,
+  projectNaming,
   chatBehavior,
   recentChatsArea,
   zookeeperDocking,

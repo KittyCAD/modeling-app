@@ -62,7 +62,7 @@ import {
   type ZookeeperAttachmentFetchState,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
@@ -132,7 +132,6 @@ export interface ZookeeperConversationProps {
 
 interface ZookeeperConversationInputProps {
   className: string
-  composerBoxRef?: RefObject<HTMLDivElement | null>
   commandPending?: boolean
   prompt: ComposerPrompt
   composer?: ZookeeperConversationProps['composer']
@@ -272,7 +271,6 @@ export function ZookeeperConversationInput(
         </AreaMenu>
       )}
       <ZookeeperPromptField
-        ref={props.composerBoxRef}
         onIntroSweepEnd={composer?.onIntroSweepEnd}
         embedded
       >

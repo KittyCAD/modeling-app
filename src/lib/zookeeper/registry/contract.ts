@@ -67,6 +67,7 @@ export const projectConnectionsService = service<
 >('zookeeper.projectConnections')
 
 export interface HomePrompt {
+  initialTitle?: string
   projectPath: string
   text: string
   mode?: string
@@ -90,7 +91,8 @@ export const zookeeperQuickPromptService = service<{
     projectPath: string,
     prompt: string,
     address: ProjectAddress,
-    attachments?: File[]
+    attachments?: File[],
+    initialTitle?: string
   ) => Promise<void>
   attach: (
     controller: ZookeeperSessionController,

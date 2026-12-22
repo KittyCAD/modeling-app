@@ -4,11 +4,8 @@ import {
   ReduceMotionContext,
   useReducedMotion,
 } from '@src/lib/settings/ReduceMotionContext'
-import {
-  createProjectForm,
-  createProjectInLibrary,
-  type ProjectDetails,
-} from '@src/lib/homeProjects/createProject'
+import { newProjectService } from '@src/lib/homeProjects/registry/contract'
+import { newChatProject } from '@src/lib/zookeeper/newChatProject'
 import {
   useCallback,
   useContext,
@@ -20,7 +17,6 @@ import {
 import { useSignals } from '@preact/signals-react/runtime'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
-import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { homeDestination } from '@src/lib/zookeeper/components/HomeProjectPicker'
@@ -101,7 +97,6 @@ function HomeComposerContent() {
   const creating = useRef<number>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
-  const container = useRef<HTMLDivElement>(null)
   const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
   const activity =
@@ -126,34 +121,6 @@ function HomeComposerContent() {
     if (signedIn) discovery?.loadFromHome(app.auth.token.peek() ?? '')
   }
 
-  function defaultUnits() {
-    return app.settings.current
-      .peek()
-      .modeling.defaultUnit.getFallback('project')
-  }
-
-  function askForProject() {
-    const commands = app.commands
-    if (!commands.actor.getSnapshot().matches('Closed')) return
-    const details = Promise.withResolvers<ProjectDetails | undefined>()
-    const command = createProjectForm({
-      getTargets: app.getCreateProjectLibraryTargets,
-      getCurrentLibraryId: () => app.currentProjectLibraryIdSignal.peek(),
-      getDefaultUnits: defaultUnits,
-      commandBarAnchor: container,
-      onSubmit: details.resolve,
-    })
-    commands.send({ type: 'Open' })
-    const subscription = commands.actor.subscribe((snapshot) => {
-      if (snapshot.matches('Closed')) {
-        subscription.unsubscribe()
-        details.resolve(undefined)
-      }
-    })
-    commands.send({ type: 'Select command', data: { command } })
-    return details.promise
-  }
-
   async function start(
     text: string,
     mode: string | undefined,
@@ -174,12 +141,11 @@ function HomeComposerContent() {
     const showError = (message: string) => {
       if (isCurrent()) setProjectActivity({ revision, kind: 'error', message })
     }
-    if (!app.getCreateProjectLibraryTargets().length) {
+    const destination = app.registry.optional(newProjectService)?.destination()
+    if (!destination) {
       showError('Add a writable project library before starting a design.')
       return false
     }
-    const details = await askForProject()
-    if (!details || !isCurrent()) return false
 
     creating.current = revision
     setProjectActivity({
@@ -191,17 +157,9 @@ function HomeComposerContent() {
     try {
       await loadProjectChat()
       if (!isCurrent()) return false
-      const project = await createProjectInLibrary(
-        details,
-        app.getCreateProjectLibraryTargets(),
-        DEFAULT_PROJECT_NAME,
-        defaultUnits()
-      )
-      if (project instanceof Error) {
-        showError(project.message)
-        return false
-      }
-      if (!project?.default_file) {
+      const details = newChatProject(text)
+      const project = await destination.create(details)
+      if (!project) {
         showError('Could not create the project. Your prompt is still here.')
         return false
       }
@@ -212,6 +170,7 @@ function HomeComposerContent() {
           : { kind: 'local' as const, path: project.address.path }
       opened = await navigation.openNewProject(ref, {
         projectPath: project.path,
+        initialTitle: details.name,
         text,
         mode,
         attachments,
@@ -285,7 +244,6 @@ function HomeComposerContent() {
         </div>
         <ZookeeperConversationInput
           className={styles.input}
-          composerBoxRef={container}
           prompt={prompt}
           composer={{
             autoFocus: false,

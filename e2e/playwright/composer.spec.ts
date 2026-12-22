@@ -440,49 +440,16 @@ test(
 )
 
 test(
-  'New project asks for a title before sending and preserves the draft on cancel',
+  'New project sends directly without opening the Create project dialog',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const project = page.getByRole('group', { name: 'Message destination' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const send = page.getByRole('button', { name: 'Send', exact: true })
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await expect(
-      page.getByRole('region', { name: 'Chats', exact: true })
-    ).toHaveCount(0)
-    await prompt.fill('Design a bracket with two holes')
-    await send.click()
-    await expect(page.getByTestId('cmd-bar-arg-name')).toContainText('Title')
-    await expect(title).toHaveValue('')
-    await expect(prompt).toBeDisabled()
-    await expect(send).toBeDisabled()
-    await expect(project).toHaveCount(0)
-    await title.fill('Discard this title')
-    const composer = await page
-      .locator('[data-zookeeper-prompt]')
-      .filter({ has: prompt })
-      .boundingBox()
-    if (!composer) throw new Error('Expected a visible composer')
-    await expect
-      .poll(() => page.getByTestId('command-bar').boundingBox())
-      .toMatchObject({ x: composer.x, width: composer.width })
-    await title.press('Escape')
-    await expect(title).toBeHidden()
-    await expect(prompt).toBeEditable()
-    await expect(project).toHaveCount(0)
-    await expect(prompt).toHaveText('Design a bracket with two holes')
-    await expect(
-      page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
-    ).toBeVisible()
+    const send = page.getByTestId('ml-ephant-conversation-input-button')
+    await prompt.fill('Design a 3-inch bracket with two holes')
     const promptPosition = await prompt.boundingBox()
-    await send.click()
-    await expect(title).toHaveValue('')
-    await title.fill('Shelf bracket')
-    await page.getByTestId('arg-name-units').click()
-    await page.getByRole('option', { name: /^Inches/ }).click()
-    await expect(title).toHaveValue('Shelf bracket')
     const creation = Promise.withResolvers<undefined>()
     await page.route('**/user/projects', async (route) => {
       if (route.request().method() === 'POST') await creation.promise
@@ -492,9 +459,10 @@ test(
     const activity = page.getByRole('region', { name: 'Zookeeper activity' })
     try {
       await expect(logo).toBeVisible()
-      await title.press('Enter')
+      await send.click()
+      await expect(page.getByTestId('cmd-bar-arg-value')).toBeHidden()
       await expect(activity.getByRole('status')).toHaveText('Creating project…')
-      await expect(prompt).toBeDisabled()
+      await expect(prompt).toHaveAttribute('contenteditable', 'false')
       await expect(
         page.getByRole('button', { name: 'Add attachment' })
       ).toBeDisabled()
@@ -504,7 +472,7 @@ test(
     } finally {
       creation.resolve(undefined)
     }
-    await expect(project).toHaveText('Shelf bracket')
+    await expect(project).toHaveText(/^Untitled /)
     await expect(prompt).toBeEditable()
     await expect(page).toHaveURL(/workspace=home\.preview/)
     await expect(
@@ -593,7 +561,7 @@ test(
 )
 
 test(
-  'New chat opens a separate Design tab and creates the project after confirmation',
+  'New chat opens a separate Design tab and creates the project on send',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
@@ -626,12 +594,6 @@ test(
     ).toHaveAttribute('aria-current', 'true')
 
     await prompt.fill('Design a motor mount')
-    await send.click()
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await title.press('Escape')
-    await expect(title).toBeHidden()
-    await expect(prompt).toHaveText('Design a motor mount')
-
     await original.click()
     await expect(prompt).toHaveText('Keep this draft')
     await expandChats(page)
@@ -651,12 +613,10 @@ test(
     await expect(prompt).toHaveText('Design a motor mount')
 
     await send.click()
-    await title.fill('Motor mount')
-    await title.press('Enter')
     await expect(page).toHaveURL(/workspace=modeling/)
     await expect(links).toHaveCount(3)
     await expect(
-      tabs.getByRole('link', { name: 'Motor mount', exact: true })
+      tabs.getByRole('link', { name: /^Untitled / })
     ).toHaveAttribute('aria-current', 'page')
     await expect(page.getByLabel('Project locked')).toBeVisible()
     await expect(
@@ -675,9 +635,6 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill('Design a bracket with two mounting holes. '.repeat(90))
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await title.fill('Bracket')
-    await title.press('Enter')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toBeVisible()
     await prompt.hover()
@@ -791,31 +748,21 @@ test(
 )
 
 test(
-  'the Cancel icon stays centered beside Queue at wide and narrow widths',
+  'Stop replaces Queue in the same position at wide and narrow widths',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
-    await page
-      .getByRole('textbox', { name: 'Ask Zookeeper' })
-      .fill('Make a plate')
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await prompt.fill('Make a plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    const title = page.getByTestId('cmd-bar-arg-value')
-    await title.fill('Plate')
-    await title.press('Enter')
-
-    const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
+    const stop = page.getByRole('button', { name: 'Stop response' })
     const queue = page.getByRole('button', { name: 'Queue', exact: true })
-    await expect(cancel).toBeVisible()
-    await expect(queue).toBeEnabled()
-    await expect(
-      page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    ).toBeEditable()
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 760 })
-      const button = await cancel.boundingBox()
-      const icon = await cancel.locator('svg').boundingBox()
-      const next = await queue.boundingBox()
-      if (!button || !icon || !next) throw new Error('Expected the actions')
+      await expect(stop).toBeVisible()
+      const button = await stop.boundingBox()
+      const icon = await stop.locator('svg').boundingBox()
+      if (!button || !icon) throw new Error('Expected the Stop button')
       expect(icon.x + icon.width / 2).toBeCloseTo(
         button.x + button.width / 2,
         0
@@ -824,8 +771,14 @@ test(
         button.y + button.height / 2,
         0
       )
-      expect(button.y).toBeCloseTo(next.y, 0)
-      expect(button.height).toBeCloseTo(next.height, 0)
+      await prompt.fill('Next')
+      await expect(queue).toBeEnabled()
+      await expect(stop).toBeHidden()
+      expect(await queue.boundingBox()).toMatchObject({
+        x: button.x,
+        height: button.height,
+      })
+      await prompt.fill('')
     }
   }
 )
@@ -1112,8 +1065,8 @@ test(
       page.getByRole('region', { name: 'Chats', exact: true })
     ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const list = page.getByRole('listbox', { name: 'Command completions' })
-    const panel = page.getByTestId('command-bar')
+    const list = page.getByRole('listbox', { name: 'Suggestions' })
+    const panel = page.getByRole('dialog', { name: 'Command', exact: true })
     await prompt.fill('create project')
     await expect(list).toBeVisible()
     const top = await prompt.evaluate((el) => el.getBoundingClientRect().top)
@@ -1123,27 +1076,11 @@ test(
     await list.getByRole('option', { name: /Create project/ }).click()
     await expect(panel).toBeVisible()
     await expect(panel).toBeInViewport({ ratio: 1 })
-    expect(
-      await panel.evaluate((el) => el.getBoundingClientRect().bottom)
-    ).toBe(edge)
-
+    await expect(panel.getByRole('textbox', { name: 'Title' })).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(panel).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
-    await prompt.fill('Design a bracket with two holes')
-    const send = page.getByRole('button', { name: 'Send', exact: true })
-    await send.click()
-    await expect(page.getByTestId('cmd-bar-arg-value')).toBeVisible()
-    expect(
-      await panel.evaluate((el) => el.getBoundingClientRect().bottom)
-    ).toBe(edge)
-
-    await page.setViewportSize({ width: 1280, height: 800 })
-    const bottom = await send.evaluate(
-      (el) => el.getBoundingClientRect().bottom
-    )
-    await expect
-      .poll(() => panel.evaluate((el) => el.getBoundingClientRect().top))
-      .toBeGreaterThanOrEqual(bottom)
   }
 )
 

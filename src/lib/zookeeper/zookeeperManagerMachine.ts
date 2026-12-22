@@ -62,7 +62,10 @@ import {
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import type {
+  ClientCommandTransport,
+  ClientTurnContext,
+} from '@src/lib/zookeeper/clientCommands'
 import {
   constructZookeeperUserPromptRequest,
   type PromptSelection,
@@ -339,6 +342,7 @@ export type ZookeeperManagerEvents =
       projectFiles: FileMeta[]
       mode?: MlCopilotModeId
       additionalFiles?: File[]
+      turnContext?: ClientTurnContext
       migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
       artifactGraph: ArtifactGraph
       engineApiCallId?: string
@@ -2218,7 +2222,8 @@ export const zookeeperManagerMachine = setup({
       ) {
         const settings = await context.clientCommands.prepareTurn(
           request.correlation_id,
-          context.conversationId ?? ''
+          context.conversationId ?? '',
+          event.turnContext
         )
         if (
           args.signal.aborted ||

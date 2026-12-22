@@ -383,17 +383,21 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
-    async prepareTurn(requestId, conversationId) {
+    async prepareTurn(requestId, conversationId, turnContext) {
       origin = inputs.tabId()
       conversation = conversationId
       turn.value = activity.turn(conversationId, requestId)
-      transport.beginTurn?.()
+      const turnInstructions = transport.beginTurn?.(turnContext) ?? []
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
       const guidance = inputs.lookups.value.map((item) => item.instructions)
       return {
         ...settings,
-        instructions: [settings.instructions, ...guidance].join('\n\n'),
+        instructions: [
+          settings.instructions,
+          ...guidance,
+          ...turnInstructions,
+        ].join('\n\n'),
       }
     },
   }

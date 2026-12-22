@@ -14,6 +14,7 @@ import * as Schema from 'effect/Schema'
 import {
   connectClientCommands,
   type ClientCommandGroup,
+  type ClientTurnContext,
   ClientCommandError,
   type ClientCommandDefinition,
   type ApplicationAutomation,
@@ -723,9 +724,10 @@ export function createWorkspaceCommands(deps: {
   return {
     ...transport,
     snapshot,
-    beginTurn() {
+    beginTurn(turnContext?: ClientTurnContext) {
       inspected = undefined
       snapshot()
+      return transport.beginTurn(turnContext)
     },
     async openArea(areaId: string, intent: Intent) {
       const result = await execute({
