@@ -1,5 +1,3 @@
-import { Link } from 'react-router-dom'
-import { newWorkspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { observeResize } from '@src/lib/observeResize'
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { createContext, useContext } from 'react'
@@ -107,7 +105,6 @@ export interface ZookeeperConversationProps {
   }
   isLoading: boolean
   conversation?: Conversation
-  generatedModelLinks?: ReadonlyMap<string, string>
   contexts: ZookeeperManagerPromptContext[]
   // Callers can provide a local component today, then swap to a remotely
   // authored source later without changing the conversation layout below.
@@ -1314,10 +1311,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const exchangeCards = props.conversation?.exchanges.flatMap(
     (exchange: Exchange, exchangeIndex: number, list) => {
       const isLastResponse = exchangeIndex === list.length - 1
-      const modelHref =
-        exchange.request?.type === 'user' && exchange.request.correlation_id
-          ? props.generatedModelLinks?.get(exchange.request.correlation_id)
-          : undefined
       const identity = exchange.request ?? exchange.responses[0] ?? exchange
       let key = exchangeKeys.current.get(identity)
       if (key === undefined) {
@@ -1338,15 +1331,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
-          {modelHref && (
-            <Link
-              to={modelHref}
-              state={newWorkspaceTabHistory}
-              className="self-start text-sm text-primary hover:underline"
-            >
-              Open in Design
-            </Link>
-          )}
           {exchange.request?.type === 'user' &&
             exchange.request.correlation_id && (
               <ApplicationActivity

@@ -28,8 +28,7 @@ const modelingArea = 'kcl.modeling'
 
 export function prepareHomeModelReveal(
   registry: Registry,
-  opening: OpenProjectSession,
-  showLink: (href: string) => void
+  opening: OpenProjectSession
 ) {
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
@@ -139,11 +138,6 @@ export function prepareHomeModelReveal(
     }
     if (!file || !stillHere() || !available(file) || revealed.has(arrangement))
       return
-    const href = new URL(tab.href, 'https://app.zoo.dev')
-    href.searchParams.set('file', file)
-    href.searchParams.delete('scope')
-    href.searchParams.set('workspace', 'modeling')
-    showLink(href.pathname + href.search)
     revealed.add(arrangement)
 
     const layout = arrangement.get()
@@ -159,6 +153,9 @@ export function prepareHomeModelReveal(
       return
 
     if (file !== tab.file) {
+      const href = new URL(tab.href, 'https://app.zoo.dev')
+      href.searchParams.set('file', file)
+      href.searchParams.delete('scope')
       href.searchParams.set('workspace', 'home.preview')
       await router.navigate(href.pathname + href.search, {
         replace: true,

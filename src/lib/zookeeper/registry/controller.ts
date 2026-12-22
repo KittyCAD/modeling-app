@@ -143,10 +143,7 @@ export type ZookeeperSessionControllerDependencies =
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
-      prepareModelReveal?: (
-        requestId: string,
-        showLink: (href: string) => void
-      ) => ZookeeperNewFileRequest['reveal']
+      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -193,7 +190,6 @@ interface QuickPromptPreview {
 }
 
 export interface ZookeeperSessionController {
-  readonly generatedModelLinks?: ReadonlySignal<ReadonlyMap<string, string>>
   readonly activity?: ReturnType<typeof createApplicationActivity>
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
@@ -270,8 +266,6 @@ class SessionController implements ZookeeperSessionController {
   private readonly liveConversationDetails = signal<
     ReadonlyMap<string, ConversationDetails>
   >(new Map())
-  readonly generatedModelLinks = signal<ReadonlyMap<string, string>>(new Map())
-
   private readonly pendingTurn = signal<PendingTurn>()
   readonly conversationDetails = computed(() => {
     const details = this.liveConversationDetails.value
@@ -536,14 +530,8 @@ class SessionController implements ZookeeperSessionController {
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
-      prepareModelReveal: (requestId) =>
-        'projectHost' in deps
-          ? deps.prepareModelReveal?.(requestId, (href) => {
-              this.generatedModelLinks.value = new Map(
-                this.generatedModelLinks.peek()
-              ).set(requestId, href)
-            })
-          : undefined,
+      prepareModelReveal:
+        'projectHost' in deps ? deps.prepareModelReveal : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
