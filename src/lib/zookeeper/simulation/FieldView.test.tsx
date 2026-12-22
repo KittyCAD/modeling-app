@@ -24,6 +24,7 @@ vi.mock('three', async (original) => ({
 }))
 
 beforeEach(() => {
+  release.mockClear()
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -36,7 +37,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   draw.mockClear()
-  release.mockClear()
 })
 
 function renderedField() {
