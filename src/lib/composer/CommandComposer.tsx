@@ -48,9 +48,13 @@ export function CommandComposer({
   }, [options])
   const [executing, setExecuting] = useState(false)
   const [draft, setDraft] = useState(props.initialText ?? '')
+  const search = registry?.optional(semanticSearchService)
+  const chat = props.surface === 'conversation'
+  const query = props.draftText ?? draft
+  const showCommands = !chat || query.startsWith('/')
   const suggestions = useSuggestions(
-    commands && registry?.optional(semanticSearchService),
-    draft,
+    commands && showCommands ? search : undefined,
+    chat ? query.slice(1) : query,
     options
   )
   const renderers = registry?.observe(composerInputsFacet).value ?? noRenderers
@@ -135,15 +139,24 @@ export function CommandComposer({
   )
   const behavior = useMemo(
     () =>
-      commandBehavior(
-        options,
-        choose,
-        () => suggestions ?? [],
-        sources.flatMap((s) => (s.command ? [s.command] : []))
-      ),
-    [choose, options, suggestions, sources]
+      showCommands
+        ? commandBehavior(
+            options,
+            choose,
+            () => suggestions ?? [],
+            sources.flatMap((s) => (s.command ? [s.command] : []))
+          )
+        : undefined,
+    [choose, options, suggestions, sources, showCommands]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
+  // More specific menus such as /macro take precedence. A slash query
+  // must never be sent as a chat message when no command is selected.
+  const behaviors = !behavior
+    ? contributed
+    : chat
+      ? [...contributed, { id: behavior.id, menu: behavior.actions }]
+      : [behavior, ...contributed]
   return (
     <Composer
       mode={
@@ -174,14 +187,19 @@ export function CommandComposer({
         }
       }
       placeholder="Search or ask"
-      commands={{
-        options,
-        currentOptions: () => catalog.current,
-        steps: draftSteps(suggestions ?? [], options, disabled),
-        disabled,
-        choose,
-      }}
-      behaviors={[behavior, ...contributed]}
+      search={search}
+      commands={
+        showCommands
+          ? {
+              options,
+              currentOptions: () => catalog.current,
+              steps: draftSteps(suggestions ?? [], options, disabled),
+              disabled,
+              choose,
+            }
+          : undefined
+      }
+      behaviors={behaviors}
       testId={inline ? undefined : 'cmd-bar-search'}
       onClose={inline ? undefined : () => commands.send({ type: 'Close' })}
       {...props}

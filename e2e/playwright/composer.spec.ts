@@ -1078,7 +1078,7 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Suggestions' })
     const panel = page.getByRole('dialog', { name: 'Command', exact: true })
-    await prompt.fill('create project')
+    await prompt.fill('/create project')
     await expect(list).toBeVisible()
     const top = await prompt.evaluate((el) => el.getBoundingClientRect().top)
     const edge = await list.evaluate((el) => el.getBoundingClientRect().bottom)
@@ -1106,52 +1106,31 @@ test(
       page.getByRole('region', { name: 'Chats', exact: true })
     ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const list = page.getByRole('listbox', { name: 'Command completions' })
-    const panel = page.getByTestId('command-bar')
+    const list = page.getByRole('listbox', { name: 'Suggestions' })
+    const panel = page.getByRole('dialog', { name: 'Command', exact: true })
     await prompt.fill('create project')
-    await expect(list).toBeVisible()
-    const suggestions = await list.boundingBox()
+    await expect(list).toBeHidden()
+    await prompt.fill('/create project')
     await list.getByRole('option', { name: /Create project/ }).click()
     await expect(panel).toBeVisible()
-    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
-    await expect(prompt).toBeDisabled()
-    await expect(
-      page.getByRole('button', { name: 'Attach files' })
-    ).toBeDisabled()
+    await expect(prompt).toBeHidden()
     await expect(list).toBeHidden()
-    if (!suggestions) throw new Error('Expected command completions')
-    expect(await panel.boundingBox()).toMatchObject({
-      x: suggestions.x,
-      y: suggestions.y,
-      width: suggestions.width,
-    })
-    const cancel = panel.getByRole('button', { name: 'Cancel command' })
+    const cancel = panel.getByRole('button', { name: 'Cancel', exact: true })
+    await expect(cancel).toBeVisible()
     const heading = await panel.getByTestId('command-name').boundingBox()
-    const closeIcon = await cancel.locator('svg').boundingBox()
+    const closeIcon = await cancel.boundingBox()
     if (!heading || !closeIcon) throw new Error('Expected the command header')
     expect(
       Math.abs(
         heading.y + heading.height / 2 - closeIcon.y - closeIcon.height / 2
       )
     ).toBeLessThanOrEqual(1)
-
     await page.setViewportSize({ width: 360, height: 760 })
     await expect(panel).toBeInViewport({ ratio: 1 })
-    const resized = await page
-      .locator('[data-zookeeper-prompt]')
-      .filter({ has: prompt })
-      .boundingBox()
-    if (!resized) throw new Error('Expected a visible composer after resize')
-    await expect
-      .poll(() => panel.boundingBox())
-      .toMatchObject({
-        x: resized.x,
-        width: resized.width,
-      })
     await cancel.click()
     await expect(panel).toBeHidden()
     await expect(prompt).toBeEditable()
-    await expect(prompt).toHaveText('create project')
+    await expect(prompt).toHaveText('/create project')
     await expect(prompt).toBeFocused()
   }
 )

@@ -4,7 +4,7 @@ Cmd+K (Ctrl+K on Windows and Linux) opens the global command palette, even when 
 
 ## Adding a command
 
-Register a command in its usual package. The Composer uses the command palette's scope rules, fuzzy matching and usage history. Selecting a command with ordinary inputs opens a form in the current Composer. The form resolves defaults, options and visibility in declaration order, so declare controlling fields before dependent fields. Composer checks the whole draft on submission and keeps field values when validation fails. Editing a reviewed field invalidates confirmation. The project extension contributes the file, folder and ZIP pickers. Commands that need scene selection, KCL expressions, vectors or camera input keep the specialized dialog or step controls. The leading slash filters for commands.
+Register a command in its usual package. The Composer uses the command palette's scope rules, fuzzy matching and usage history. Selecting a command with ordinary inputs opens a form in the current Composer. The form resolves defaults, options and visibility in declaration order, so declare controlling fields before dependent fields. Composer checks the whole draft on submission and keeps field values when validation fails. Editing a reviewed field invalidates confirmation. The project extension contributes the file, folder and ZIP pickers. Commands that need scene selection, KCL expressions, vectors or camera input keep the specialized dialog or step controls. In Home and Zookeeper chats, type `/` to browse commands or `/create project` to filter them. The global palette and standalone Composer search commands directly.
 
 ### Sharing a command across surfaces
 
@@ -59,6 +59,8 @@ A collection has a stable namespace, a label and a directory capability. `person
 - `.zoo/zookeeper.skills/metric.md` belongs to the open project. Use `$project:metric` to include it. This explicit prefix prevents a project from replacing personal instructions of the same name.
 
 Ask Zookeeper to create a skill in a project conversation. The `skills.create` client command requires `scope` (user or project), `name` (up to 64 letters, digits, hyphens or underscores, starting with a letter or digit) and `instructions` (up to 4,000 characters). Zookeeper proposes a scope from the request. The client shows the destination and text before creating a Markdown file. Existing files are never replaced. Saving refreshes the Composer automatically.
+
+After a short pause, Composer uses the local search worker to suggest at most one skill by name. Give skills descriptive names like `manufacturing-review`. Click the suggestion or select it with the arrow keys and Enter to insert a reference. Enter alone still sends your message. Type `$` to browse all skills, including ambiguous matches. The worker only sees skill names and the query. Skill files stay unread until submission.
 
 Skills are instructions. They do not grant tools, execute scripts or change project permissions.
 

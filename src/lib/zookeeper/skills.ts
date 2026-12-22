@@ -24,6 +24,10 @@ export function skillBehavior(
   const decoration = Decoration.mark({ class: 'cm-composer-chip' })
   return {
     id: 'zookeeper.skills',
+    references: Array.from(available, (name) => ({
+      token: '$' + name,
+      descriptions: [name.replace(/^project:/, '').replace(/[-_]+/g, ' ')],
+    })),
     extensions: [
       EditorView.decorations.compute(['doc'], (state) => {
         const ranges = []

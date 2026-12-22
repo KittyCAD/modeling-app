@@ -333,7 +333,7 @@ test(
     expect(attachments[2].get('zookeeper.md')).toBe(
       'Use blue fasteners.\n\n' + proposal.text
     )
-    await prompt.fill('create project')
+    await prompt.fill('/create project')
     await page.getByRole('option', { name: /Create project/ }).click()
     await expect(
       page.getByRole('form', { name: 'Create project' })

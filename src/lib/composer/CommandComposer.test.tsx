@@ -293,3 +293,31 @@ test('capture commands stage images in the initiating palette without closing it
   expect(input).not.toHaveTextContent('captr screenshot')
   expect(mocks.send).not.toHaveBeenCalled()
 })
+
+test('chat waits for a slash even for an exact command and never sends a slash query', async () => {
+  const onSubmit = vi.fn()
+  const reset = command('reset-view', 'Reset view')
+  render(
+    <CommandComposer
+      inline
+      surface="conversation"
+      options={[reset]}
+      initialText="Reset view"
+      onSubmit={onSubmit}
+    />
+  )
+  const input = screen.getByRole('textbox')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  const editor = EditorView.findFromDOM(input)!
+  act(() => editor.dispatch({ changes: { from: 0, insert: '/' } }))
+  expect(screen.getByRole('option', { name: 'Reset view' })).toBeVisible()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSubmit).not.toHaveBeenCalled()
+  expect(mocks.send).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
+  expect(mocks.send).toHaveBeenCalledWith({
+    type: 'Select command',
+    data: { command: expect.objectContaining({ id: reset.id }) },
+  })
+})

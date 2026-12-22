@@ -93,7 +93,14 @@ export interface ComposerAttachmentSource {
     | undefined
 }
 
+/** Composer can offer a reference. Its contributor owns expansion on send. */
+export interface ComposerReference {
+  token: string
+  descriptions: readonly string[]
+}
+
 export interface ComposerBehavior {
+  references?: readonly ComposerReference[]
   attachmentContext?: () => EditorAreaGroup | undefined
   preview?: (file: File, pasted: boolean) => ReactNode
   id: string
