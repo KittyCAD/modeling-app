@@ -1349,11 +1349,11 @@ class SessionController implements ZookeeperSessionController {
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let resolveReferences: ResolveSelectionReferences | undefined
     try {
-      // Saving the chat ID changes project.toml and advances the cloud revision.
-      if (project.cloudProjectId)
-        await this.saveConversationId(this.actor.getSnapshot(), {
-          beforePrompt: true,
-        })
+      // Save the chat ID in project.toml before capturing local files or the cloud revision.
+      const save = this.saveConversationId(this.actor.getSnapshot(), {
+        beforePrompt: true,
+      })
+      if (save) await save
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
       if (!zdsProject && !context.shell) {
