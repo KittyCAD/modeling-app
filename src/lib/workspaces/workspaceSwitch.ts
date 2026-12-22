@@ -32,7 +32,7 @@ export async function switchWorkspace(
 ) {
   const current = selection.peek()
   if (!current) return
-  const { tabId, arrangement: previous } = current
+  const { tabId, arrangement: previous, returnTo } = current
   if (options?.areaId) await current.select(id, options.areaId)
   else await current.select(id)
   if (current.workspace.id === id) return
@@ -48,11 +48,13 @@ export async function switchWorkspace(
     direction: 'new' | 'undo' | 'redo'
   ) {
     const destination = target.definition.id
+    const restore = target === previous ? returnTo : undefined
     function available() {
       const active = selection.value
       return (
         active?.tabId === tabId &&
         active.arrangement === source &&
+        (!restore || restore.available()) &&
         (active.options.some((item) => item.id === destination) ||
           (destination === 'home.preview' && !!active.projectHref))
       )
@@ -66,7 +68,7 @@ export async function switchWorkspace(
     function run(): boolean | Promise<boolean> {
       const active = selection.peek()
       if (!active || !available()) return false
-      const pending = active.select(destination)
+      const pending = restore ? restore.select() : active.select(destination)
       if (!pending && selection.peek()?.arrangement === target) return arrive()
       return Promise.resolve(pending)
         .then(() => selectedArrangement(selection, tabId, destination, source))

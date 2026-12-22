@@ -188,6 +188,11 @@ export function isReusableProjectTab(
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
+  /** A route can distinguish arrangements that share a picker ID. */
+  returnTo?: {
+    available: () => boolean
+    select: () => void | Promise<void>
+  }
   projectHref?: (workspace?: string) => string
   openFile?: OpenWorkspaceFile
   workspace: Workspace

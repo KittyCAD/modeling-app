@@ -1,4 +1,6 @@
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
+import { HomePreviewDesignActionContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
@@ -3346,6 +3348,71 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
+  it('records Open in Design and follows the current file when returning to the preview', async ({
+    onTestFinished,
+  }) => {
+    function Scene() {
+      const open = useContext(HomePreviewDesignActionContext)
+      return open ? <button onClick={open}>Open in Design</button> : null
+    }
+    await services.replace(menuEntries, [
+      workspaces,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'kcl.modeling',
+        label: 'Modeling',
+        scope: 'file' as const,
+        matches: '.kcl' as const,
+        bind: () => Scene,
+      })),
+    ])
+    const files = ['main.kcl', 'part.kcl'].map((name) => ({
+      name,
+      path: '/projects/Bracket/' + name,
+      children: null,
+    }))
+    const session = openProject('Bracket', files)
+    const editors = services.required(editorsService)
+    for (const file of files) {
+      const editor = requireSuccess(editors.openEditor(file.path, 'width = 4'))
+      requireSuccess(editors.createAreaGroup(editor))
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/local/:path',
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectView inputs={inputs()} session={session} />
+            </>
+          ),
+        },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=home.preview',
+        ],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const { selection } = services.required(workspaceTabsService)
+    const button = await screen.findByRole('button', { name: 'Open in Design' })
+    const preview = selection.peek()!
+    fireEvent.click(button)
+    await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
+    const design = selection.peek()!
+    await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
+    await act(async () => design.openFile?.(files[1].path))
+    await act(async () => design.arrangement.undo())
+    expect(selection.peek()?.arrangement).toBe(preview.arrangement)
+    expect(router.state.location.search).toContain('file=part.kcl')
+    await waitFor(() => expect(preview.arrangement.canRedo()).toBe(true))
+    await act(async () => preview.arrangement.redo())
+    expect(selection.peek()?.arrangement).toBe(design.arrangement)
+    expect(router.state.location.search).toContain('file=part.kcl')
+  })
+
   it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [

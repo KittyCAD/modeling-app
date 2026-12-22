@@ -10,6 +10,7 @@ import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNat
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -60,10 +61,13 @@ export function ProjectView({
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const homePreview = selected.workspace?.id === 'home.preview'
+  const workspaceSelection = selected.tabs?.selection
   const openDesign =
-    homePreview && selected.options.some((option) => option.id === 'modeling')
+    homePreview &&
+    workspaceSelection &&
+    selected.options.some((option) => option.id === 'modeling')
       ? () =>
-          void Promise.resolve(selected.select('modeling')).catch(
+          void switchWorkspace(workspaceSelection, 'modeling').catch(
             reportRejection
           )
       : undefined
