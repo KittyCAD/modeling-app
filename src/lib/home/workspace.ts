@@ -1,11 +1,8 @@
-import { libraryView } from '@src/lib/home/libraryView'
+import { designLayout, libraryView } from '@src/lib/workspaces/presets'
+import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
-import {
-  computed,
-  effect,
-  signal,
-  type ReadonlySignal,
-} from '@preact/signals-core'
+import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import {
@@ -33,14 +30,6 @@ export function createHomeWorkspace({
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
 }) {
-  const localSearch = signal('')
-  const search = computed(() => {
-    const store = tabs.value
-    const tab = store.items.value.find(
-      (item) => item.id === store.activeId.value
-    )
-    return tab?.scope === 'global' ? tab.query : localSearch
-  })
   const hasComposer = computed(() =>
     areas.value.some(
       (area) => area.scope === 'global' && area.id === 'home.composer'
@@ -49,21 +38,19 @@ export function createHomeWorkspace({
   const route = computed(() => {
     const location = router.value.location.value
     const requested =
-      new URLSearchParams(location.search).get('workspace') ??
-      (location.pathname.startsWith(PATHS.LIBRARY + '/') || !hasComposer.value
-        ? 'home'
-        : 'home.composer')
+      new URLSearchParams(location.search).get('workspace') ?? undefined
     const store = tabs.value
+    const defaultToLibraries =
+      location.pathname.startsWith(PATHS.LIBRARY + '/') ||
+      (!requested && !hasComposer.value)
+    const candidates =
+      defaultToLibraries || requested === libraryView.id
+        ? [{ workspace: libraryView }, ...definitions.value]
+        : definitions.value
     const choices = workspaceChoices(
-      requested === libraryView.id
-        ? definitions.value.map((candidate) =>
-            candidate.workspace.id === 'home'
-              ? { workspace: libraryView }
-              : candidate
-          )
-        : definitions.value,
+      candidates,
       { tab: { scope: 'global' } },
-      requested,
+      requested ?? (defaultToLibraries ? libraryView.id : 'home.dashboard'),
       store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
@@ -97,7 +84,13 @@ export function createHomeWorkspace({
         return
       const id = workspaceTabId(state, key)
       const href = pathname + search
-      store.visitHome(href, id, key, workspace?.label)
+      store.visitHome(
+        href,
+        id,
+        key,
+        workspace?.label,
+        workspace?.id === 'design' && state?.designDraft === true
+      )
     })
     return () => {
       stop()
@@ -110,23 +103,54 @@ export function createHomeWorkspace({
     if (!workspace) return
     if (empty) return { kind: 'empty' as const }
     const tabId = store.activeId.value
+    const designDraft =
+      workspace.id === 'design' && location.state?.designDraft === true
     const arrangement = tabId
-      ? store.arrangement(tabId, workspace.id, () =>
-          createArrangement(workspace, undefined, undefined, () => areas.value)
+      ? store.arrangement(
+          tabId,
+          designDraft ? 'design.draft' : workspace.id,
+          () => {
+            // The chat starter belongs only to this Tab. It must never overwrite
+            // the user's regular unbound Design layout.
+            if (designDraft)
+              return createArrangement(
+                { ...workspace, layout: designLayout('draft') },
+                undefined,
+                { getItem: () => null, setItem: () => {} },
+                () => areas.value
+              )
+            return createArrangement(
+              workspace,
+              undefined,
+              undefined,
+              () => areas.value
+            )
+          }
         )
       : undefined
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
-      if (next === 'home.composer') params.delete('workspace')
+      const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
+      if (inSettings) params.delete('tab')
+      const pathname =
+        next === 'home.dashboard'
+          ? PATHS.HOME
+          : location.pathname.replace(/\/settings$/, '')
+      if (
+        next === 'home.dashboard' ||
+        (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
+      )
+        params.delete('workspace')
       else params.set('workspace', next)
-      const pathname = next === 'home.composer' ? PATHS.HOME : location.pathname
       const search = params.toString()
       const href = search ? pathname + '?' + search : pathname
       return router.value.navigate(
         { ...location, pathname, search },
         {
+          replace: inSettings,
           state: {
             ...location.state,
+            designDraft: designDraft && next === 'design',
             workspaceTabId: tabId,
             revealArea: areaId ? store.requestArea(href, areaId) : undefined,
           },
@@ -139,7 +163,11 @@ export function createHomeWorkspace({
       arrangement,
       selection: {
         workspace,
-        options,
+        options: globalWorkspaceOptions(
+          options.map((workspace) => ({ workspace }))
+        ),
+        settingsHref: workspaceSettingsHref(location),
+        arrangement,
         select,
       },
     }
@@ -150,11 +178,5 @@ export function createHomeWorkspace({
     areas,
     companions,
     tabs,
-    get query() {
-      return search.value.value
-    },
-    setQuery: (next: string) => {
-      search.peek().value = next
-    },
   }
 }

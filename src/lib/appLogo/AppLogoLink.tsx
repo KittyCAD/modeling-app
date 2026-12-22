@@ -5,16 +5,29 @@ import { Link } from 'react-router-dom'
 
 export function AppLogoLink() {
   return (
-    <div className="relative group/home shrink-0 [-webkit-app-region:no-drag]">
+    <div
+      data-app-logo=""
+      className="relative z-10 group/home shrink-0 [-webkit-app-region:no-drag]"
+    >
       <Link
         to={PATHS.HOME}
         aria-label="Projects"
         data-testid="app-logo"
-        className="cursor-pointer relative group-hover/home:before:outline h-full grid flex-none place-content-center group p-1.5 before:block before:content-[''] before:absolute before:inset-0 before:bottom-1 before:z-[-1] before:bg-primary before:rounded-b-sm hover:hue-rotate-0 dark:hover:brightness-100 hover:before:drop-shadow-tab-sm"
+        className="grid h-full place-content-center rounded-md p-1.5 text-default hover:bg-3 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
       >
-        <Logo data-onboarding-id="app-logo" className="h-4 w-auto text-white" />
+        <Logo
+          data-onboarding-id="app-logo"
+          className="h-4 w-auto text-default"
+        />
       </Link>
-      <Tooltip position="bottom-left">Go home</Tooltip>
+      <Tooltip
+        position="bottom-left"
+        hoverDelayMs={450}
+        wrapperClassName="!py-1"
+        contentClassName="!rounded-[5px] !px-1.5 !py-0.5 text-xs !filter-none"
+      >
+        Go home
+      </Tooltip>
     </div>
   )
 }

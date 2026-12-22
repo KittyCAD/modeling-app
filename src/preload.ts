@@ -42,7 +42,8 @@ export const openExternal = (url: unknown) => {
 
   return ipcRenderer.invoke('shell.openExternal', allowedURL)
 }
-const openInNewWindow = (url: any) => ipcRenderer.invoke('openInNewWindow', url)
+const openInNewWindow = (href: string): Promise<void> =>
+  ipcRenderer.invoke('openInNewWindow', href)
 const showInFolder = (path: string) =>
   ipcRenderer.invoke('shell.showItemInFolder', path)
 const pluginIpc = {
@@ -383,6 +384,7 @@ contextBridge.exposeInMainWorld('electron', {
   getPath,
   packageJson,
   arch: process.arch,
+  isFirstWindow: process.argv.includes('--zoo-first-window'),
   platform: process.platform,
   version: process.version,
   path: path,

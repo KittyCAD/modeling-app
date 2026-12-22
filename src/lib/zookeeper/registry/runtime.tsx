@@ -15,7 +15,6 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
@@ -120,7 +119,7 @@ import {
   type ConversationAction,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { useLayoutEffect, lazy, type PropsWithChildren, Suspense } from 'react'
+import { lazy, type PropsWithChildren, Suspense } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { observations as billingObservations } from '@src/lib/billing/registry/contract'
 const ZookeeperConversationPaneWrapper = lazy(async () => {
@@ -977,13 +976,6 @@ const conversationDirectory = defineFactory({
     const currentProject = computed(
       () => shellProject.value ?? runtime.currentProject.value
     )
-    const drawerCount = signal(0)
-    const includeDrawer = computed(
-      () =>
-        !!composer.current.value ||
-        drawerCount.value > 0 ||
-        currentProject.value !== undefined
-    )
     const setPaneOpen = (open: boolean) => {
       if (shellProject.peek()) {
         visibility.current.peek()?.setOpen(zookeeperArea, open)
@@ -1034,30 +1026,12 @@ const conversationDirectory = defineFactory({
     const home: ZookeeperHomeService = {
       reasoningModes: runtime.reasoningModes,
       history: catalog,
-      watchProject: overviews.watchProject,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
         if (!path) return []
         return listProjectConversations(
           projectConversationInputs(path),
           replays.pending.value
-        )
-      },
-      isPreviewLoading(project) {
-        const path = conversationProjectPath(project)
-        const auth = authInputs.authService.current.value
-        if (
-          !path ||
-          !auth?.isLoggedIn.value ||
-          !auth.user.value?.id ||
-          !fileOperationsInputs.fileOperationsService.current.value
-        )
-          return false
-        const ids = overviews.entries.value.get(path)
-        const pending = replays.pending.value
-        const settled = catalog.initialPageSettled.value
-        return (
-          ids === undefined || ids.some((id) => !settled || pending.has(id))
         )
       },
       cancelConversation(project, id) {
@@ -1087,7 +1061,6 @@ const conversationDirectory = defineFactory({
       },
       setPaneOpen,
     }
-    let stopHomeCatalog: (() => void) | undefined
     let stopOverviews: (() => void) | undefined
     let stopReplays: (() => void) | undefined
     let stopSelection: (() => void) | undefined
@@ -1121,7 +1094,6 @@ const conversationDirectory = defineFactory({
         ),
         currentProject,
         shellProject,
-        drawerCount,
         isPaneOpen,
       },
       start: () => {
@@ -1138,27 +1110,16 @@ const conversationDirectory = defineFactory({
         stopSelection = selection.start()
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
+          const showHistory =
+            !!composer.current.value || currentProject.value !== undefined
           overviews.refresh({
-            projects: homeProjectInputs.homeProjectEntriesFacet.value,
+            projects: showHistory
+              ? homeProjectInputs.homeProjectEntriesFacet.value
+              : [],
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
-            includeAllProjects: includeDrawer.value,
           })
-        })
-        stopHomeCatalog = effect(() => {
-          if (includeDrawer.value) return
-          const projects = overviews.entries.value
-          const ids = [...overviews.visibleProjects.value.keys()].flatMap(
-            (path) => projects.get(path) ?? []
-          )
-          // The API pages by creation time. An older chat can have the latest update.
-          void catalog
-            .loadMoreFor(ids)
-            .then((error) => {
-              if (error) reportRejection(error)
-            })
-            .catch(reportRejection)
         })
         stopReplays = effect(() => {
           const auth = authInputs.authService.current.value
@@ -1168,16 +1129,14 @@ const conversationDirectory = defineFactory({
             return
           }
           const recent = !!composer.current.value
-          const visible = overviews.visibleProjects.value
           const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
-            if (!includeDrawer.value && !visible.has(path)) continue
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
               // Recent Chats lists every loaded summary. Don't discover unloaded history.
-              recent ? catalog.entries.value.size : includeDrawer.value ? 3 : 1,
+              recent ? catalog.entries.value.size : 3,
               !recent && discoverMissing
             )
           }
@@ -1200,7 +1159,6 @@ const conversationDirectory = defineFactory({
       dispose: () => {
         stopCatalog?.()
         stopEnvironment?.()
-        stopHomeCatalog?.()
         stopOverviews?.()
         stopReplays?.()
         stopSelection?.()
@@ -1246,7 +1204,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       opening,
       currentProject,
       shellProject,
-      drawerCount,
       isPaneOpen,
     } = directory
     const PaneOutlet = (props: AreaTypeComponentProps) => (
@@ -1399,13 +1356,9 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         ? controller?.currentConversationId.value
         : undefined
     })
-    const ProjectDrawer = ({
-      children,
-      inWorkspace = false,
-    }: PropsWithChildren<{ inWorkspace?: boolean }>) => (
+    const ProjectDrawer = ({ children }: PropsWithChildren) => (
       <Suspense fallback={children}>
         <ZookeeperProjectDrawer
-          inWorkspace={inWorkspace}
           paneToggle={children}
           activeId={activeId}
           currentProject={currentProject}
@@ -1418,7 +1371,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           home={home}
           open={isPaneOpen}
           openProject={(project, conversationId) =>
-            inWorkspace || shellProject.peek()
+            shellProject.peek()
               ? openWorkspaceProject(project, conversationId)
               : openLegacyProject(project, conversationId)
           }
@@ -1426,15 +1379,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         />
       </Suspense>
     )
-    function ProjectDrawerArea() {
-      useLayoutEffect(() => {
-        drawerCount.value++
-        return () => {
-          drawerCount.value--
-        }
-      }, [])
-      return <ProjectDrawer inWorkspace />
-    }
     // Home captures mode and attachments while composing. Plain prompts
     // follow the receiving project's current mode.
     function deliver(
@@ -1629,13 +1573,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,
         }),
-        contribute(workspaceAreasFacet, () => ({
-          id: ZOOKEEPER_PROJECT_DRAWER,
-          scope: 'global' as const,
-          label: 'Project Drawer',
-          icon: 'sidebarRight' as const,
-          Component: ProjectDrawerArea,
-        })),
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,
@@ -1745,7 +1682,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 presentation.value = undefined
             }
           },
-          async openOnHome(destination, prompt) {
+          async openWithDraft(destination, prompt) {
             const selected = composer.current.peek()?.selection.peek()
             if (!accountId.peek() || selected?.conversationId !== null)
               return false
@@ -1754,7 +1691,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               destination.href,
               prompt.projectPath,
               { type: 'compose', prompt, resolve, selection: selected },
-              { ...destination.state, newHomeProject: true }
+              destination.state
             ).catch(reportRejection)
             return promise
           },

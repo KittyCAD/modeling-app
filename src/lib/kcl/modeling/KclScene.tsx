@@ -4,7 +4,39 @@ import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { Viewer } from '@src/lib/viewer/Viewer'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useRef, Suspense } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { getThemeBackgroundColor } from '@src/lib/theme'
+import {
+  getViewportBackgroundColor,
+  getViewportTheme,
+} from '@src/lib/settings/viewportRendering'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+
+function useModelingHeader(resource: KclSceneResource | undefined) {
+  const menu = useContext(AreaMenuTarget)
+  const appearance = resource?.preferences.appearance.value
+  const streamed = resource?.presentation === 'streamed'
+  useLayoutEffect(() => {
+    const header = menu?.closest('header')
+    if (!header || !appearance) return
+
+    const { theme, viewportRendering } = appearance
+    const forceDark =
+      streamed && getViewportTheme(theme, viewportRendering) !== theme
+    if (streamed) {
+      const { r, g, b } = getViewportBackgroundColor(theme, viewportRendering)
+      header.style.backgroundColor = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
+    } else {
+      header.style.backgroundColor = getThemeBackgroundColor(theme)
+    }
+    if (forceDark) header.classList.add('dark')
+    return () => {
+      header.style.removeProperty('background-color')
+      if (forceDark) header.classList.remove('dark')
+    }
+  }, [menu, appearance, streamed])
+}
 
 /**
  * Renders one Modeling view using the session supplied by its mode context.
@@ -23,6 +55,7 @@ export function KclScene({
   const viewport = useRef<HTMLDivElement>(null)
   const { session } = context
   const resource = session.resource.value
+  useModelingHeader(resource)
   useEffect(() => {
     const element = viewport.current
     if (!element || !resource || !isPlaywright()) return

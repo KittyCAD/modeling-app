@@ -19,7 +19,9 @@ const lastLayout = new WeakMap<
 >()
 
 function isHome(id: string | undefined) {
-  return id === 'home.composer' || id === 'home.preview'
+  return (
+    id === 'home.dashboard' || id === 'home.composer' || id === 'home.preview'
+  )
 }
 
 function slideDirection(
@@ -112,6 +114,7 @@ export function createAreaPlacement() {
     focus(id: string, reduceMotion: boolean) {
       const region = regionFor(id)
       if (!region?.isConnected) return false
+      // Respect focus set by a form that opened with the Area.
       if (!region.contains(document.activeElement))
         region.focus({ preventScroll: true })
       if (!reduceMotion)

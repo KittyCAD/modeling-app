@@ -1,5 +1,4 @@
 import { SettingsHeader } from '@src/lib/settings/components/SettingsHeader'
-import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
@@ -7,9 +6,10 @@ import { AllKeybindingsFields } from '@src/lib/settings/components/AllKeybinding
 import { AllSettingsFields } from '@src/lib/settings/components/AllSettingsFields'
 import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
 import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/paths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { settingsReturnDestination } from '@src/lib/workspaces/tabs'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -57,9 +57,9 @@ export const SettingsView = ({
     if (document.activeElement instanceof HTMLInputElement) {
       document.activeElement.blur()
     }
-    void navigate(
-      buildDialogReturnUrl(location.pathname, PATHS.SETTINGS, location.search)
-    )
+    const tabs = app.registry.optional(workspaceTabsService)
+    const destination = settingsReturnDestination(tabs, location)
+    void navigate(destination.href, { state: destination.state })
   }
   const location = useLocation()
   const hasOpenProject = projectPath !== undefined
@@ -126,7 +126,7 @@ export const SettingsView = ({
       <Dialog.Panel
         data-testid="settings-dialog-panel"
         data-command-bar-host
-        className="rounded relative mx-auto bg-default border b-4 w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
+        className="studio-dialog relative mx-auto w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
       >
         <SettingsHeader
           close={close}

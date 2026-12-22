@@ -6,54 +6,120 @@ import {
   screen,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { Registry } from 'plankton'
+import { contribute, Registry } from 'plankton'
+import { signal } from '@preact/signals-core'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import {
+  homeComposerHandoff,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import {
+  type HomeProjectEntry,
+  homeProjectEntriesFacet,
+  homeProjectLoadingLibraryIdsFacet,
+  homeProjectSettledLibraryIdsFacet,
+} from '@src/registry/contracts/homeProjects'
+
+const open = vi.fn()
+const entries: HomeProjectEntry[] = [
+  {
+    id: 'pin',
+    libraryIds: ['hidden', 'personal'],
+    title: 'Hinge pin',
+    localProjectPath: '/pin',
+    readWriteAccess: true,
+  },
+  {
+    id: 'box',
+    libraryIds: ['personal'],
+    title: 'Box',
+    localProjectPath: '/box',
+    readWriteAccess: true,
+  },
+  {
+    id: 'hidden',
+    title: 'Hidden project',
+    localProjectPath: '/hidden',
+    readWriteAccess: true,
+    libraryIds: ['hidden'],
+  },
+  {
+    id: 'private',
+    title: 'View only',
+    localProjectPath: '/readonly',
+    readWriteAccess: false,
+  },
+].map((entry) => ({
+  ...entry,
+  name: entry.id,
+  status: 'local',
+  source: 'local',
+}))
 
 let registry: Registry
+const projects = signal(entries)
+const loading = signal<string[]>([])
+const settled = signal<string[]>([])
 beforeEach(async () => {
   registry = new Registry()
-  await registry.configure([composerDrafts])
+  projects.value = entries
+  loading.value = []
+  settled.value = []
+  await registry.configure([
+    composerDrafts,
+    homeComposerHandoff,
+    contribute(homeProjectEntriesFacet, () => projects.value),
+    contribute(homeProjectLoadingLibraryIdsFacet, () => loading.value),
+    contribute(homeProjectSettledLibraryIdsFacet, () => settled.value),
+  ])
 })
 afterEach(() => registry.dispose())
 
-const { open, entries } = vi.hoisted(() => ({
-  open: vi.fn(),
-  entries: [
-    {
-      id: 'pin',
-      title: 'Hinge pin',
-      localProjectPath: '/pin',
-      readWriteAccess: true,
-    },
-    {
-      id: 'box',
-      title: 'Box',
-      localProjectPath: '/box',
-      readWriteAccess: true,
-    },
-    {
-      id: 'private',
-      title: 'View only',
-      localProjectPath: '/readonly',
-      readWriteAccess: false,
-    },
-  ],
+vi.mock('@src/lib/homeProjects/visibility', () => ({
+  visibleHomeLibraries: () => ({ ids: new Set(['personal']) }),
 }))
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({
-    registry: {
-      required: registry.required.bind(registry),
-      optional: registry.optional.bind(registry),
-      observe: () => ({ value: entries }),
-    },
-  }),
+  useApp: () => ({ registry }),
 }))
 vi.mock('@src/lib/zookeeper/components/useRecentChatNavigation', () => ({
   useRecentChatNavigation: () => ({ open }),
 }))
+
+it('keeps the chooser during discovery and hides it when the library is empty', () => {
+  projects.value = []
+  render(<HomeProjectPicker />)
+  const picker = () => screen.queryByRole('combobox', { name: 'Project' })
+  expect(picker()).toBeVisible()
+  act(() => {
+    settled.value = ['personal']
+    loading.value = ['personal']
+  })
+  expect(picker()).toBeVisible()
+  act(() => {
+    loading.value = []
+  })
+  expect(picker()).toBeNull()
+  act(() => {
+    projects.value = entries
+  })
+  expect(picker()).toBeVisible()
+})
+
+it('retargets a blank New chat only after the selected project opens', async () => {
+  const sessions = registry.required(homeComposerPrompts)
+  sessions.startDraft()
+  const opening = Promise.withResolvers<boolean>()
+  open.mockReturnValue(opening.promise)
+  render(<HomeProjectPicker />)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Box' }))
+  expect(sessions.draftRequest.peek()?.key).toBe(firstPromptKey())
+  await act(async () => opening.resolve(true))
+  expect(sessions.draftRequest.peek()?.key).toBe(firstPromptKey('/box'))
+})
 
 it('searches writable projects and keeps the draft visible until the destination opens', async () => {
   const navigation = Promise.withResolvers<boolean>()
@@ -71,6 +137,8 @@ it('searches writable projects and keeps the draft visible until the destination
   fireEvent.click(input)
   expect(await screen.findByRole('option', { name: 'Hinge pin' })).toBeVisible()
   expect(screen.queryByRole('option', { name: 'View only' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Hidden project' })).toBeNull()
+  expect(screen.getByRole('option', { name: 'Box' })).toBeVisible()
   fireEvent.change(input, { target: { value: 'Box' } })
   expect(screen.queryByRole('option', { name: 'Hinge pin' })).toBeNull()
   fireEvent.click(screen.getByRole('option', { name: 'Box' }))
@@ -80,8 +148,31 @@ it('searches writable projects and keeps the draft visible until the destination
     navigation.resolve(true)
     await navigation.promise
   })
-  expect(result.current.home.text).toBe('')
-  expect(result.current.box.text).toBe('Build an enclosure')
+  expect(result.current.home.text).toBe('Build an enclosure')
+  expect(result.current.box.text).toBe('Old first prompt')
+})
+
+it('keeps both prompts when returning from a Design draft to an unfinished project draft', async () => {
+  open.mockResolvedValue(true)
+  const { result } = renderHook(() => ({
+    design: useComposerDraft(firstPromptKey()),
+    box: useComposerDraft(firstPromptKey('/box')),
+  }))
+  const file = new File(['box'], 'box.kcl')
+  act(() => {
+    result.current.design.draft.setText('New idea')
+    result.current.box.draft.setAttachments([{ file, isPastedText: false }])
+  })
+  render(<HomeProjectPicker />)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+  const box = await screen.findByRole('option', { name: 'Box' })
+  await act(async () => {
+    fireEvent.click(box)
+  })
+  expect(open).toHaveBeenLastCalledWith(entries[1])
+  expect(result.current.design.text).toBe('New idea')
+  expect(result.current.box.draft.attachments()[0].file).toBe(file)
+  expect(result.current.box.text).toBe('')
 })
 
 it('switches away from a started Home chat without moving its project’s separate first draft', async () => {

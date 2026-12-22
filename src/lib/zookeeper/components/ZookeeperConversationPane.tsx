@@ -40,7 +40,6 @@ export const ZookeeperConversationPane = (props: {
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
-  userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
   useSignals()
@@ -260,7 +259,10 @@ export const ZookeeperConversationPane = (props: {
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
+          const first = !hasStartedConversation(controller)
+          const accepted = controller.sendOrQueue(prompt, mode, attachments)
+          if (accepted && first) props.composer?.onFirstPrompt?.()
+          return accepted
         }}
         onReconnect={() => {
           if (
@@ -321,7 +323,6 @@ export const ZookeeperConversationPane = (props: {
         queue={[...queue]}
         onRemoveFromQueue={(id) => controller.removeQueued(id)}
         onSteer={(id) => controller.steer(id)}
-        userAvatarSrc={props.userAvatarSrc}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}
         onMlCopilotModeChange={props.onMlCopilotModeChange}

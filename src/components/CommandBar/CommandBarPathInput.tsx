@@ -1,5 +1,6 @@
 import { use, useEffect, useRef, useState } from 'react'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { ActionButton } from '@src/components/ActionButton'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
@@ -20,7 +21,7 @@ const machineContextSelector = (snapshot?: SnapshotFrom<AnyStateMachine>) =>
   snapshot?.context
 
 const browseButtonClasses =
-  'whitespace-nowrap border-none hover:bg-primary/10 focus-visible:bg-primary/10 dark:hover:bg-primary/20 dark:focus-visible:bg-primary/20'
+  'whitespace-nowrap border-none hover:bg-3/60 focus-visible:outline focus-visible:outline-primary'
 
 function CommandBarPathInput({
   arg,
@@ -123,14 +124,14 @@ function CommandBarPathInput({
       onDragOver={projectPicker ? handleDragOver : undefined}
       onDrop={projectPicker ? handleDrop : undefined}
     >
-      <div className="flex items-center mx-4 my-4 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80">
+      <div
+        className={`${commandBarStyles.field} flex items-center mx-4 my-4 border-b border-transparent`}
+      >
         <label
           htmlFor="cmd-bar-path-input"
           data-testid="cmd-bar-arg-name"
           className={
-            arg.hideInputLabel
-              ? 'sr-only'
-              : 'capitalize px-2 py-1 bg-chalkboard-100 dark:bg-chalkboard-80 text-chalkboard-10'
+            arg.hideInputLabel ? 'sr-only' : commandBarStyles.fieldLabel
           }
         >
           {arg.displayName || arg.name}
@@ -145,7 +146,7 @@ function CommandBarPathInput({
           }
           name={arg.inputType}
           required
-          className="min-w-0 flex-grow px-2 py-1 !bg-transparent focus:outline-none"
+          className="min-w-0 flex-grow px-2 py-1 bg-transparent placeholder:text-2 focus:outline-none"
           placeholder={projectPicker ? 'No source selected' : 'Choose a file'}
           readOnly={!usesNativePicker}
           value={typeof value === 'string' ? value : value.name}
@@ -215,7 +216,7 @@ function CommandBarPathInput({
       {arg.description && (
         <p
           id="cmd-bar-path-description"
-          className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-chalkboard-70 dark:text-chalkboard-40"
+          className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-2"
         >
           {arg.description}
         </p>

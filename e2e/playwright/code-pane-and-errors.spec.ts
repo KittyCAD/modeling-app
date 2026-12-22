@@ -231,6 +231,7 @@ test(
   { tag: '@desktop' },
   async ({
     page,
+    homePage,
     folderSetupFn,
     scene: sceneFixture,
     editor: editorFixture,
@@ -279,11 +280,13 @@ test(
     })
 
     await test.step('Clicking the logo takes us back to the projects page / home', async () => {
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
 
-      await expect(page.getByRole('link', { name: 'bracket' })).toBeVisible()
+      await expect(
+        page.getByTestId('project-link').filter({ hasText: 'bracket' })
+      ).toBeVisible()
       await expect(page.getByText('router-template-slate')).toBeVisible()
-      await expect(page.getByTestId('home-new-file')).toBeVisible()
+      await expect(homePage.projectButtonNew).toBeVisible()
     })
 
     await test.step('Opening the router-template project should load', async () => {

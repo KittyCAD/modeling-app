@@ -9,7 +9,8 @@ import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: status-bar links receive router location (useLocation).
 import { useLocation } from 'react-router-dom'
-import { Fragment } from 'react/jsx-runtime'
+import { statusBarTextClasses } from '@src/lib/statusBar/statusBarStyles'
+export { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyles'
 import type { ReactNode } from 'react'
 
 export function StatusBar({
@@ -22,10 +23,7 @@ export function StatusBar({
   localItems: StatusBarItemType[]
 }) {
   return (
-    <StatusBarFrame
-      id="statusbar"
-      className="box-content h-8 bg-chalkboard-20 dark:bg-chalkboard-90 text-chalkboard-80 dark:text-chalkboard-30 border-t-chalkboard-30 dark:border-t-chalkboard-80"
-    >
+    <StatusBarFrame id="statusbar">
       {workspace ? (
         <WorkspaceStatus
           key={JSON.stringify([
@@ -44,24 +42,14 @@ export function StatusBar({
         />
       ) : (
         <>
-          <menu id="statusbar-globals" className="flex items-stretch">
-            {globalItems.map((item, index, arr) => (
-              <Fragment key={item.id}>
-                <StatusBarItem {...item} position="left" />
-                {index < arr.length - 1 && (
-                  <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
-                )}
-              </Fragment>
+          <menu id="statusbar-globals" className="flex items-center gap-1">
+            {globalItems.map((item) => (
+              <StatusBarItem key={item.id} {...item} position="left" />
             ))}
           </menu>
-          <menu id="statusbar-locals" className="flex items-stretch">
-            {localItems.map((item, index, arr) => (
-              <Fragment key={item.id}>
-                <StatusBarItem {...item} position="right" />
-                {index < arr.length - 1 && (
-                  <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
-                )}
-              </Fragment>
+          <menu id="statusbar-locals" className="flex items-center gap-1">
+            {localItems.map((item) => (
+              <StatusBarItem key={item.id} {...item} position="right" />
             ))}
           </menu>
         </>
@@ -75,7 +63,7 @@ export function StatusBarFrame({
   children,
   id,
   label,
-  className = 'b-3 bg-2 text-2',
+  className = '',
 }: {
   children: ReactNode
   id?: string
@@ -86,15 +74,12 @@ export function StatusBarFrame({
     <footer
       id={id}
       aria-label={label}
-      className={`relative z-40 flex min-h-8 shrink-0 items-stretch justify-between border-t ${className}`}
+      className={`relative z-40 flex min-h-9 shrink-0 items-center justify-between bg-2 p-1 text-2 ${className}`}
     >
       {children}
     </footer>
   )
 }
-
-export const defaultStatusBarItemClassNames =
-  'flex items-center gap-2 my-0 px-2 py-1 text-xs text-chalkboard-80 dark:text-chalkboard-30 rounded-none border-none hover:bg-chalkboard-30 dark:hover:bg-chalkboard-80 focus:bg-chalkboard-30 dark:focus:bg-chalkboard-80 hover:text-chalkboard-100 dark:hover:text-chalkboard-10 focus:text-chalkboard-100 dark:focus:text-chalkboard-10  focus:outline-none focus-visible:ring-2 focus:ring-primary focus:ring-opacity-50'
 
 function StatusBarItem(
   props: StatusBarItemType & {
@@ -124,7 +109,10 @@ function StatusBarItem(
                 }
               : undefined
           }
-          className={`${defaultStatusBarItemClassNames} ${props.className}`}
+          variant="ghost"
+          size="sm"
+          iconOnly={Boolean(props.icon && (props.hideLabel || !props.label))}
+          className={props.className}
           data-testid={props['data-testid']}
         >
           {'label' in props && props.label && !props.hideLabel && (
@@ -154,7 +142,10 @@ function StatusBarItem(
                   }
                 : undefined
             }
-            className={`${defaultStatusBarItemClassNames} ${props.className}`}
+            variant="ghost"
+            size="sm"
+            iconOnly={Boolean(props.icon && (props.hideLabel || !props.label))}
+            className={props.className}
             data-testid={props['data-testid']}
           >
             {'label' in props && props.label && !props.hideLabel && (
@@ -192,7 +183,10 @@ function StatusBarItem(
                 }
               : undefined
           }
-          className={`${defaultStatusBarItemClassNames} ${props.className}`}
+          variant="ghost"
+          size="sm"
+          iconOnly={Boolean(props.icon && (props.hideLabel || !props.label))}
+          className={props.className}
           data-testid={props['data-testid']}
         >
           {'label' in props && props.label && !props.hideLabel && (
@@ -223,7 +217,7 @@ export function StatusBarTextItem({
   return (
     <div
       role="tooltip"
-      className={`${defaultStatusBarItemClassNames} ${className}`}
+      className={`${statusBarTextClasses} ${className ?? ''}`}
       data-testid={testId}
     >
       {icon && (

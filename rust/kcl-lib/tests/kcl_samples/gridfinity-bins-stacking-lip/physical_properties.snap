@@ -10,20 +10,20 @@ description: Physical properties gridfinity-bins-stacking-lip.kcl
       "z": 9.148010835643476
     },
     "dimensions": {
-      "x": 100.8,
+      "x": 100.80000000000001,
       "y": 151.2,
-      "z": 19.24602167128695
+      "z": 19.246021671286954
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 65923.59884700726
+    "value": 65923.59884717336
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 59.80045002341224
+    "value": 59.800449978892296
   }
 }
