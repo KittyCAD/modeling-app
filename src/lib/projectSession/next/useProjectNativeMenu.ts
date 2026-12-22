@@ -10,6 +10,7 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { confirmStepConversion } from '@src/lib/projectSession/next/ConfirmStepConversion'
 import { selectedShell } from '@src/lib/navigation/selection'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import {
@@ -49,6 +50,7 @@ export function useProjectNativeMenu(
     const name = electron.path.basename(path)
     if (!isStepFile(name))
       return Promise.reject(new Error('Choose a STEP or STP file.'))
+    if (!(await confirmStepConversion(name)) || !isCurrent()) return
     const bytes = await electron.readFile(path)
     if (!isCurrent()) return
     const controller = inputs.conversation.connections
