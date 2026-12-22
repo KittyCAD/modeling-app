@@ -12,11 +12,9 @@ import {
 } from 'react'
 import type { LayoutLeaf, Layout } from '@src/lib/workspaces/layout'
 import { leaves } from '@src/lib/workspaces/layout'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import {
   edges,
   insertArea,
-  changeType,
   duplicateArea,
   removeArea,
   type Destination,
@@ -54,12 +52,10 @@ export function AreaControls({
   edit,
   item,
   label,
-  areas,
 }: {
   edit: Editing
   item: LayoutLeaf
   label: string
-  areas: readonly AreaContribution[]
   ref?: Ref<AreaMenuHandle>
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
@@ -154,35 +150,6 @@ export function AreaControls({
                 action('Remove Area', () =>
                   edit.update(removeArea(edit.root, item.id))
                 )}
-              {item.areaId !== emptyId &&
-                (['global', 'project', 'file'] as const)
-                  .filter(
-                    (scope) =>
-                      scope !== item.scope &&
-                      areas.some((a) => a.scope === scope)
-                  )
-                  .map((scope) => (
-                    <div
-                      key={scope}
-                      className="mt-1 flex flex-col border-t b-4 pt-1"
-                    >
-                      <span className="px-2 py-1 text-xs capitalize text-2">
-                        {scope}
-                      </span>
-                      {areas
-                        .filter((a) => a.scope === scope)
-                        .map((a) =>
-                          action(a.label, () =>
-                            edit.update(
-                              changeType(edit.root, item.id, {
-                                scope,
-                                areaId: a.id,
-                              })
-                            )
-                          )
-                        )}
-                    </div>
-                  ))}
             </Menu.Items>
           </Portal>
         </>

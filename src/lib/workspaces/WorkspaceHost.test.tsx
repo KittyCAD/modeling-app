@@ -848,6 +848,29 @@ it('opens options for the right-clicked header, including contributed controls',
   expect(screen.getByText('Getting started')).toBeVisible()
 })
 
+it('offers other Area types in the picker but omits them from the header menu', async () => {
+  const user = userEvent.setup()
+  render(
+    <WorkspaceHost
+      layout={area('welcome', 'global')}
+      update={vi.fn()}
+      areas={areas.map((a) =>
+        a.scope === 'project' ? { ...a, Unbound: () => null } : a
+      )}
+      context={{ scope: 'global' }}
+    />
+  )
+  const name = screen.getByDisplayValue('Welcome')
+  await user.pointer({ target: name, keys: '[MouseRight]' })
+  const menu = within(await screen.findByRole('menu'))
+  expect(menu.getByRole('menuitem', { name: 'Split below' })).toBeVisible()
+  expect(menu.queryByText('Files')).toBeNull()
+  expect(menu.queryByText(/project/i)).toBeNull()
+  await user.keyboard('{Escape}')
+  await user.click(name)
+  expect(screen.getByRole('option', { name: 'Files' })).toBeVisible()
+})
+
 it('opens options from the Area picker by keyboard without changing the type', async () => {
   const user = userEvent.setup()
   render(<Example />)

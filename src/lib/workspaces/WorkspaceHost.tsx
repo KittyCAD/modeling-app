@@ -358,7 +358,6 @@ function AreaHeader({
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas}
         label={label}
       />
       <button
@@ -425,7 +424,6 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
                   <AreaControls
                     item={layout}
                     edit={host.edit}
-                    areas={host.areas}
                     label="Empty Area"
                   />
                 </>
