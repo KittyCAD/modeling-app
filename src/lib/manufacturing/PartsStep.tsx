@@ -417,7 +417,7 @@ export function PartsStep({
       ).find((field) => field.willValidate && !field.validity.valid)
       if (invalid) {
         invalid.focus()
-        form.reportValidity()
+        invalid.reportValidity()
       } else if (index < 0)
         form.querySelector<HTMLButtonElement>('button[type=submit]')?.focus()
       else form.querySelector('select')?.focus()
