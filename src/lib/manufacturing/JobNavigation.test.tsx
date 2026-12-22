@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signal } from '@preact/signals-core'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
@@ -22,10 +23,13 @@ const location = signal({ pathname: '/home', search: '', state: null })
 const detail = vi.fn()
 const startRevision = vi.fn()
 const jobs = signal<RecentJob[]>([])
+const projects = signal<{ id: string; title: string }[]>([])
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry: {
       optional: (service: unknown) => {
+        if (service === cloudStorageService && projects.value.length)
+          return { projects, projectListStatus: signal('loaded') }
         if (service === workspaceTabsService) return tabStore
         if (service === routerService) return { location, navigate }
       },
@@ -64,6 +68,7 @@ vi.mock('@src/lib/boot', () => ({
 afterEach(() => {
   cleanup()
   jobs.value = []
+  projects.value = []
   location.value = { pathname: '/home', search: '', state: null }
   detail.mockReset()
   startRevision.mockReset()
@@ -138,6 +143,54 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
         },
       },
     }
+  )
+})
+
+it.each(['', '?workspace=manufacture'])(
+  'opens a linked job with the project entrypoint from %s',
+  (search) => {
+    const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+    const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
+    location.value = { ...location.peek(), search }
+    projects.value = [{ id: projectId, title: 'Assembly' }]
+    jobs.value = [
+      { id, projectId, title: 'Plate', status: 'New', partCount: 2 },
+    ]
+    render(
+      <MemoryRouter>
+        <Manufacturing />
+      </MemoryRouter>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Assembly' }))
+    fireEvent.click(screen.getByText('View Job Details'))
+    const href = '/project/' + projectId + '?workspace=manufacture&job=' + id
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
+      state: {
+        workspaceTabId: expect.stringMatching(/^file-tab:/),
+        revealArea: { href, areaId: 'manufacturing', requestId: 'request' },
+      },
+    })
+    expect(detail).not.toHaveBeenCalled()
+  }
+)
+
+it('keeps job details available when only unrelated projects are accessible', () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  projects.value = [{ id: 'other', title: 'Other' }]
+  jobs.value = [
+    {
+      id,
+      projectId: '75869391-7e44-41a5-9064-16cfb0d6147a',
+      title: 'Plate',
+      status: 'New',
+    },
+  ]
+  render(<Manufacturing />)
+  fireEvent.click(screen.getByRole('button', { name: 'Plate' }))
+  fireEvent.click(screen.getByText('View Job Details'))
+  expect(navigate).toHaveBeenCalledWith(
+    '/home?workspace=manufacture&job=' + id,
+    expect.anything()
   )
 })
 

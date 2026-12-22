@@ -404,7 +404,11 @@ function History({
   function select(id?: string) {
     const router = registry.optional(routerService)
     const location = router?.location.peek()
-    if (!router || location?.pathname !== PATHS.HOME) {
+    if (
+      !router ||
+      !location ||
+      (location.pathname !== PATHS.HOME && !initial)
+    ) {
       setSelected(id)
       return
     }
@@ -413,7 +417,7 @@ function History({
     if (id) params.set('job', id)
     else params.delete('job')
     void Promise.resolve(
-      router.navigate(PATHS.HOME + '?' + params.toString(), {
+      router.navigate(location.pathname + '?' + params.toString(), {
         replace: true,
         state: location.state,
       })

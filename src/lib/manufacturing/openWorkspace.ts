@@ -1,4 +1,5 @@
 import { useApp } from '@src/lib/boot'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { hasSubmissionChanges } from '@src/lib/manufacturing/account'
 import {
   confirmDiscard,
@@ -18,7 +19,9 @@ import {
 } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 
-type Destination = { job: string } | { action: 'new-job'; placementId?: string }
+type Destination =
+  | { job: string; projectId?: string; select?: (id: string) => void }
+  | { action: 'new-job'; placementId?: string }
 
 // Rebinding a tab can retire the original opening. Fall back to the
 // submitted file in a fresh tab without taking over the user's other project.
@@ -49,6 +52,33 @@ function revisionDestination(
 export function useOpenManufacture() {
   const { registry } = useApp()
   async function open(destination?: Destination) {
+    if (destination && 'job' in destination) {
+      const { job, projectId, select } = destination
+      const cloud = registry.optional(cloudStorageService)
+      if (
+        projectId &&
+        cloud &&
+        cloud.projectListStatus.peek() !== 'failed' &&
+        cloud.projects.peek().some((p) => p.id === projectId)
+      ) {
+        // The project route resolves its primary file. A job can pin several
+        // models from different saves, none of which has to be the entrypoint.
+        const project = projectWorkspaceHref(
+          { scope: 'project', project: { kind: 'cloud', id: projectId } },
+          'manufacture'
+        )
+        const tabs = registry.required(workspaceTabsService)
+        const href = project + '&' + new URLSearchParams({ job }).toString()
+        await registry.required(routerService).navigate(href, {
+          state: {
+            workspaceTabId: newProjectTabId(),
+            revealArea: tabs.requestArea(href, 'manufacturing'),
+          },
+        })
+        return
+      }
+      if (select) return select(job)
+    }
     const tabs = registry.required(workspaceTabsService)
     const tab = tabs.selection.peek()
     const start =

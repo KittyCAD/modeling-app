@@ -3547,7 +3547,20 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     })
   )
   expect(account.draft.peek()).toBe(draft)
+  const route = registry.required(routerService)
+  route.setNavigate((href) => {
+    const url = new URL(String(href), 'https://test.invalid')
+    route.setLocation({
+      ...route.location.peek(),
+      pathname: url.pathname,
+      search: url.search,
+    })
+  })
   clickButton('View Job Details')
+  expect(route.location.peek()).toMatchObject({
+    pathname: '/project/' + id,
+    search: '?workspace=manufacture&job=' + jobId,
+  })
   expect(await screen.findByText('savedA')).toBeVisible()
   expect(screen.getByText('savedB')).toBeVisible()
   expect(screen.getAllByText('Steel')).toHaveLength(2)
@@ -3561,6 +3574,10 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     '/project/' + id + '?workspace=manufacture'
   )
   clickButton('All jobs')
+  expect(route.location.peek()).toMatchObject({
+    pathname: '/project/' + id,
+    search: '?workspace=manufacture',
+  })
   expand()
   expect(screen.queryByText(/^Submitted .+/)).toBeNull()
   listCloudProjects.mockResolvedValueOnce([{ ...project, revision: 'v9' }])
