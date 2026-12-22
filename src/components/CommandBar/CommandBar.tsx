@@ -222,6 +222,8 @@ export const CommandBar = () => {
         {selectingCommand ? (
           <FocusTrap features={FocusTrap.features.InitialFocus}>
             <CommandComposer
+              hideSend
+              controls={[{ id: 'cancel', Component: CancelCommand }]}
               options={commands.filter(
                 (command: Command) =>
                   isCommandVisibleInSearch(command) &&
@@ -246,30 +248,11 @@ export const CommandBar = () => {
             )}
           </>
         )}
-        <div
-          className={
-            selectingCommand
-              ? 'hidden'
-              : 'flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent'
-          }
-        >
-          <button
-            type="button"
-            data-testid={interactions.commandPaletteClose.testId}
-            data-interaction-id={interactions.commandPaletteClose.id}
-            data-expect-interaction-ms={
-              interactions.commandPaletteClose.budgetMs
-            }
-            onClick={() => cmd.send({ type: 'Close' })}
-            aria-label="Cancel command"
-            className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
-          >
-            <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
-            <Tooltip position="bottom">
-              Cancel <kbd className="hotkey ml-4">esc</kbd>
-            </Tooltip>
-          </button>
-        </div>
+        {!selectingCommand && (
+          <div className="absolute right-2 top-2">
+            <CancelCommand />
+          </div>
+        )}
       </WrapperComponent.Panel>
     </WrapperComponent>
   )
@@ -277,4 +260,24 @@ export const CommandBar = () => {
   return modalCommandBarHost
     ? createPortal(commandBar, modalCommandBarHost)
     : commandBar
+}
+
+function CancelCommand() {
+  const { commands: cmd } = useApp()
+  return (
+    <button
+      type="button"
+      data-testid={interactions.commandPaletteClose.testId}
+      data-interaction-id={interactions.commandPaletteClose.id}
+      data-expect-interaction-ms={interactions.commandPaletteClose.budgetMs}
+      onClick={() => cmd.send({ type: 'Close' })}
+      aria-label="Cancel command"
+      className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
+    >
+      <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
+      <Tooltip position="bottom">
+        Cancel <kbd className="hotkey ml-4">esc</kbd>
+      </Tooltip>
+    </button>
+  )
 }
