@@ -10,6 +10,7 @@ import {
   saveErrorMessage,
   saveUser,
   Section,
+  SwitchFace,
   useResource,
   useSharedResource,
 } from '@src/lib/account/resources'
@@ -81,26 +82,26 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
   return (
     <>
       <section aria-label="Account details" className={styles.section}>
-        <div className={row}>
-          <div className="flex min-w-0 items-center gap-3">
+        <div className={styles.profileHeader}>
+          <div className={styles.identity}>
             {user.image ? (
               <img
-                className="size-12 shrink-0 rounded-full object-cover"
+                className="size-16 shrink-0 rounded-full object-cover"
                 src={user.image}
                 alt=""
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="grid size-12 shrink-0 place-items-center rounded-full bg-2 text-lg font-medium"
+                className="grid size-16 shrink-0 place-items-center rounded-full bg-2 text-xl font-medium"
               >
                 {displayName[0].toUpperCase()}
               </span>
             )}
             <div className="min-w-0">
-              <p className="text-lg font-medium tracking-tight">
+              <h3 className="text-xl font-medium tracking-tight">
                 {displayName}
-              </p>
+              </h3>
               <p className="text-2">{user.email}</p>
             </div>
           </div>
@@ -117,7 +118,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
         {original ? (
           <form
             aria-label="Account details"
-            className="grid gap-4"
+            className={styles.section}
             onSubmit={(event) => {
               event.preventDefault()
               void submit(new FormData(event.currentTarget))
@@ -143,7 +144,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
                 Could not save your profile. {error}
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className={styles.formActions}>
               <ActionButton
                 Element="button"
                 variant="primary"
@@ -168,43 +169,49 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
           </form>
         ) : (
           <dl className={styles.fields}>
-            {fields.map(([key, label]) => (
-              <div key={key}>
-                <dt>{label}</dt>
-                <dd>{values[key] || '—'}</dd>
-              </div>
-            ))}
+            {fields
+              .filter(([key]) => values[key]?.trim())
+              .map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{values[key]}</dd>
+                </div>
+              ))}
           </dl>
         )}
-        {org && (
-          <div className={row}>
-            <span>
-              {org.name} · {org.role === 'admin' ? 'Administrator' : 'Member'}
-            </span>
-            <Link to="/account/organization">Organization settings</Link>
-          </div>
-        )}
-        {methods.data ? (
-          <p className="text-2">
-            Sign-in methods ·{' '}
-            {[
-              'Email',
-              ...methods.data.map((method) =>
-                method === 'github'
-                  ? 'GitHub'
-                  : method === 'saml'
-                    ? 'SAML'
-                    : method.charAt(0).toUpperCase() +
-                      method.slice(1).replace('_', ' ')
-              ),
-            ].join(', ')}
-          </p>
-        ) : (
-          <LoadStatus {...methods} label="sign-in methods" />
-        )}
+        <div className="grid gap-1 text-xs text-2">
+          {org && (
+            <div className={row}>
+              <span>
+                {org.name && <>{org.name} · </>}
+                {org.role === 'admin' ? 'Administrator' : 'Member'}
+              </span>
+              <Link to="/account/organization">Organization settings</Link>
+            </div>
+          )}
+          {methods.data ? (
+            <p className="text-2">
+              Sign-in methods ·{' '}
+              {[
+                'Email',
+                ...methods.data.map((method) =>
+                  method === 'github'
+                    ? 'GitHub'
+                    : method === 'saml'
+                      ? 'SAML'
+                      : method.charAt(0).toUpperCase() +
+                        method.slice(1).replace('_', ' ')
+                ),
+              ].join(', ')}
+            </p>
+          ) : (
+            <LoadStatus {...methods} label="sign-in methods" />
+          )}
+        </div>
       </section>
       <Preferences {...props} />
-      <Section title="Delete account">
+      <section className={styles.deletion}>
+        <h3 className="text-sm font-medium">Delete account</h3>
         <p className="text-2">
           {user.deletion_scheduled
             ? 'Your account is scheduled for deletion.'
@@ -215,7 +222,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
             Review account deletion
           </Link>
         </div>
-      </Section>
+      </section>
     </>
   )
 }
@@ -251,15 +258,16 @@ function Preferences(props: AccountProps) {
     <Section title="Notification preferences">
       {state ? (
         <>
-          <label className="flex items-start gap-2">
+          <label className={styles.preference}>
+            <span>Receive product updates and release notes by email</span>
             <input
               type="checkbox"
-              className="mt-1"
+              className="sr-only"
               disabled={pending}
               checked={state.is_subscribed || waiting}
               onChange={(event) => void change(event.target.checked)}
             />
-            <span>Receive product updates and release notes by email</span>
+            <SwitchFace enabled={state.is_subscribed || waiting} />
           </label>
           {waiting && (
             <div className={row}>

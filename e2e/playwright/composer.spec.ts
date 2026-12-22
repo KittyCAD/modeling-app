@@ -1183,10 +1183,16 @@ test(
     await page.emulateMedia({ colorScheme: 'dark' })
     const header = page.locator('[data-area-type="cad"] header').first()
     await openUserSettings(page)
-    await page.getByTestId('app-shininess').selectOption('polished')
+    const polished = page
+      .getByTestId('app-shininess')
+      .getByRole('radio', { name: 'Polished' })
+    await polished.click()
+    await expect(polished).toBeChecked()
     const theme = page.getByTestId('app-theme')
     for (const name of ['Dark', 'Light', 'System']) {
-      await theme.selectOption(name.toLowerCase())
+      const option = theme.getByRole('radio', { name })
+      await option.click()
+      await expect(option).toBeChecked()
       await expect(header).toHaveCSS(
         'background-image',
         name === 'Light' ? /115deg/ : /128, 138, 156, 0\.07/

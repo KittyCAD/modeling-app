@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -129,7 +129,7 @@ test.describe(
         'page',
         { timeout: 45_000 }
       )
-      await page.getByRole('button', { name: 'Expand Chats' }).click()
+      await openPane(page, 'recent-chats')
       await expect(savedChat(page)).toBeVisible({ timeout: 15_000 })
       const cards = page
         .getByRole('region', { name: 'Libraries', exact: true })
@@ -250,6 +250,7 @@ test.describe(
           'page'
         )
         await expect.poll(() => settingsReadStarted).toBe(true)
+        await openPane(page, 'recent-chats')
         await expect(savedChat(page)).toBeHidden()
         // Polling can refresh the catalog and hide a failure to retry the read.
         await pauseAppClock(page)

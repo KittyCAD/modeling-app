@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -176,7 +177,7 @@ test(
       down: false,
       welcomeFades: true,
     })
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await openPane(page, 'recent-chats')
     const grouped = chats.getByRole('button', { name: 'By project' })
     await grouped.click()
     const chat = chats.getByRole('button', { name: /Check the bracket/ })
@@ -197,6 +198,7 @@ test(
     await expect(prompt).toBeFocused()
     await expect(picker).toHaveValue(project.title)
     await expect(page).toHaveURL(url)
+    await openPane(page, 'recent-chats')
     const blank = chats
       .getByRole('list', { name: project.title, exact: true })
       .getByRole('button', { name: /New chat.*Draft/ })

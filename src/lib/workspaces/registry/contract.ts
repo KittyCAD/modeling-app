@@ -16,10 +16,15 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+export type OpenWorkspaceFile = (
+  path: string,
+  destination?: 'newTab' | 'newWindow'
+) => void
+
 export type ProjectAreaProps = {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
-  openFile?: (path: string, newTab?: boolean) => void
+  openFile?: OpenWorkspaceFile
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {

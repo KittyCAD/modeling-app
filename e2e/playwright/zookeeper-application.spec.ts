@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -510,7 +511,7 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await openPane(page, 'recent-chats')
     const lastLine = transcript.getByText('Checks complete.')
     async function ask(question: string) {
       await prompt.fill(question)
