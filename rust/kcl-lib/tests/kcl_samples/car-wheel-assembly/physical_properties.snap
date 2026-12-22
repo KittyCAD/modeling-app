@@ -10,20 +10,20 @@ description: Physical properties car-wheel-assembly.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 610.1619588470033,
+      "x": 610.1619588470037,
       "y": 259.7354122936622,
-      "z": 610.1619588470033
+      "z": 610.1619588470037
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 2746377.992950949
+    "value": 2746378.5731330183
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 18139.67152067517
+    "value": 18139.85985999061
   }
 }
