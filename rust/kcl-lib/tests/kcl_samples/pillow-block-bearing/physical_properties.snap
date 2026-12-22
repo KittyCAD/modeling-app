@@ -5,25 +5,25 @@ description: Physical properties pillow-block-bearing.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.0,
-      "y": 0.0,
-      "z": 7.9375
+      "x": -0.000000000000014210854715202004,
+      "y": -0.000000000000007105427357601002,
+      "z": 7.302499999999993
     },
     "dimensions": {
-      "x": 155.575,
-      "y": 104.77500000000002,
-      "z": 15.875
+      "x": 155.5750002099094,
+      "y": 104.77500020990948,
+      "z": 17.145000000000014
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 59770.84890029391
+    "value": 59770.84886679182
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 169.54041713760122
+    "value": 169.540420043721
   }
 }

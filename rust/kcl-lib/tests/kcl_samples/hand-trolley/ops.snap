@@ -1393,6 +1393,13 @@ description: Operations executed hand-trolley.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -16611,6 +16618,13 @@ description: Operations executed hand-trolley.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }
