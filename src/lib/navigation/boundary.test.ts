@@ -170,6 +170,47 @@ it('uses traversal state even if the address differs and aborts superseded loads
   expect(push).not.toHaveBeenCalled()
   expect(replace).toHaveBeenCalledTimes(1)
 })
+it('follows browser-only fragment changes in the same Settings dialog', async () => {
+  const path = '/project/part/settings?file=main.kcl&tab=user'
+  const { service, push } = mount('/project/part?file=main.kcl', [
+    { path: '/project/:id', dialogs: { '/settings': 'settings' } },
+  ])
+  const section = { tab: 'user', target: 'textWrapping' }
+  await service.navigate(path + '#textWrapping', {
+    state: { workspaceTabId: 'design', settings: { section, fromApp: true } },
+  })
+  const original = history.state
+  expect(original.dialog.fromApp).toBe(true)
+  const current = () => selectionEntry(service.selection.peek())
+  history.replaceState(null, '', path + '#majorGridSpacing')
+  pop(null)
+  expect(current().hash).toBe('#majorGridSpacing')
+  expect(settingsVisit(current().state)?.section.target).toBe(
+    'majorGridSpacing'
+  )
+  expect(history.state.tabId).toBe('design')
+  expect(history.state.key).not.toBe(original.key)
+  // Back now leads to another Settings section, so Close must use the owner.
+  expect(settingsVisit(current().state)?.fromApp).toBe(false)
+  const second = history.state
+  pop(original)
+  expect(current().hash).toBe('#textWrapping')
+  pop(second)
+  expect(current().hash).toBe('#majorGridSpacing')
+  expect(push).toHaveBeenCalledTimes(1)
+})
+it('ignores a missing visit when the resource or query changes', () => {
+  const path = '/home/settings?tab=user'
+  const { service } = mount(path + '#textWrapping')
+  for (const next of [
+    '/home/settings?tab=project',
+    '/project/part/settings?tab=user',
+  ]) {
+    history.replaceState(null, '', next + '#majorGridSpacing')
+    pop(null)
+    expect(selectionEntry(service.selection.peek()).hash).toBe('#textWrapping')
+  }
+})
 it('normalizes trailing slashes and restores a direct global Settings section', async () => {
   const { service } = mount('/settings?tab=user#workspaces', [
     { path: '/home', dialogs: { '/settings': 'settings' } },

@@ -61,10 +61,22 @@ export function createBrowserBoundary(
     selection: () => ActiveWorkspace | undefined
   ) {
     function traverse(event: PopStateEvent) {
-      const next = readVisit(event.state, contributions.peek())
+      const owners = contributions.peek()
+      let state: unknown = event.state
+      // Opening another field on the same dialog creates a browser visit without Studio state.
+      if (state === null && !desktop && visit?.dialog) {
+        const { pathname, search } = win.location
+        if (pathname + search !== publicPath(visit).split('#')[0]) return
+        const link = visitFor(initialEntry(win.location, null), owners)
+        if (!link.dialog || link.dialog.path !== visit.dialog.path) return
+        state = { ...visit, key: link.key, dialog: link.dialog }
+      }
+      const next = readVisit(state, owners)
       if (!next) return
       traversal = next
-      void navigation.select(next.entry, 'POP').catch(reportRejection)
+      void navigation
+        .select(next.entry, event.state === null ? 'REPLACE' : 'POP')
+        .catch(reportRejection)
     }
     batch(() => restoreFields(contributions.peek(), fields))
     win.addEventListener('popstate', traverse)
