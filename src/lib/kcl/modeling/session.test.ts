@@ -366,12 +366,8 @@ it('ignores late resize failures from a retired connection', async () => {
   const session = createKclSession(open)
   const detach = session.attach(container())
   await session.execute(snapshot, runSignal())
-  vi.mocked(first.resize)
-    .mockClear()
-    .mockImplementationOnce(() => resizing.promise)
+  vi.mocked(first.resize).mockImplementationOnce(() => resizing.promise)
   resize()
-  expect(first.resize).not.toHaveBeenCalled()
-  await vi.waitFor(() => expect(first.resize).toHaveBeenCalledOnce())
   connected = false
   window.dispatchEvent(new Event('focus'))
   await vi.waitFor(() => expect(session.resource.peek()).toBe(second))

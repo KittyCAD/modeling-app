@@ -1,4 +1,3 @@
-import { observeResize } from '@src/lib/observeResize'
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
@@ -79,6 +78,7 @@ export function createKclSession<
   const state = signal<KclConnectionState>({ type: 'preparing' })
   const resource = signal<Resource | undefined>(undefined)
   let attempt = opening<Resource>()
+  const observers = new Set<ResizeObserver>()
   const detachments = new Set<() => void>()
   let started = false
   let disposed = false
@@ -440,7 +440,9 @@ export function createKclSession<
       window.addEventListener('offline', offline)
       window.addEventListener('focus', focus)
       document.addEventListener('visibilitychange', focus)
-      const stopResize = observeResize([container], resized)
+      const observer = new ResizeObserver(resized)
+      observers.add(observer)
+      observer.observe(container)
       resized()
       if (parked) {
         parked = false
@@ -455,7 +457,8 @@ export function createKclSession<
         window.removeEventListener('offline', offline)
         window.removeEventListener('focus', focus)
         document.removeEventListener('visibilitychange', focus)
-        stopResize()
+        observer.disconnect()
+        observers.delete(observer)
         if (element.parentElement !== container) return
         element.remove()
         if (!policy || disposed || !started) return
@@ -556,6 +559,8 @@ export function createKclSession<
         document.removeEventListener('visibilitychange', recoverWithoutViewport)
       }
       for (const detach of [...detachments]) detach()
+      for (const observer of observers) observer.disconnect()
+      observers.clear()
       attempt.lifetime.abort()
       const error = new Error('The executor closed')
       attempt.ready.resolve(error)
