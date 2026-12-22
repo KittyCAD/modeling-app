@@ -150,7 +150,6 @@ export function ModelingFeatureTree({
       <FeatureTreeContents
         program={state.program}
         model={{ operations, code: state.code, readOnly: state.readOnly }}
-        operations={operations}
         running={state.running}
         hasParseErrors={!!parse}
         parseMessage={parse?.message}

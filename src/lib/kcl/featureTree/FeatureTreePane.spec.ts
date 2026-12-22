@@ -1,3 +1,10 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@src/lib/boot', () => ({
+  useApp: vi.fn(),
+  useSingletons: vi.fn(),
+}))
+
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import {
   buildOperationTree,
@@ -9,9 +16,27 @@ import {
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { defaultNodePath, type OperationsByModule } from '@src/lang/wasm'
-import { describe, expect, it } from 'vitest'
 
 describe('FeatureTreePane', () => {
+  it('shows the calculated view name and source expression from row metadata', () => {
+    expect(
+      getFeatureTreeValueDetail(
+        {
+          type: 'StdLibCall',
+          name: 'view::named',
+          nodePath: defaultNodePath(),
+          isError: false,
+          sourceRange: [0, 18, 0],
+          nameSourceRange: [12, 17, 0],
+          viewName: 'Front',
+        },
+        'view::named(title)'
+      )
+    ).toEqual({
+      display: 'title',
+      calculated: { type: 'String', value: 'Front' },
+    })
+  })
   describe('View KCL source code', () => {
     it.each([
       ['', null],
