@@ -1,3 +1,4 @@
+import type { UrlDialog } from '@src/lib/navigation/registry/persistence'
 import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import * as Schema from 'effect/Schema'
@@ -9,7 +10,7 @@ const settingsTab = Schema.Literal('user', 'project', 'keybindings', 'plugins')
 export type SettingsTab = typeof settingsTab.Type
 export const isSettingsTab = Schema.is(settingsTab)
 
-export const settingsVisitSchema = Schema.Struct({
+const settingsVisitSchema = Schema.Struct({
   tab: Schema.optional(settingsTab),
   target: Schema.optional(Schema.String),
   fromApp: Schema.Boolean,
@@ -104,4 +105,19 @@ export function openSettings(
   const { to, ...options } = settingsLink(location, section)
   if (to === location.pathname + location.search + location.hash) return
   return router.navigate(to, options)
+}
+
+/** Only a section is shareable. Never serialize the Settings actor or its edits. */
+export const settingsPersistence: UrlDialog = {
+  kind: 'dialog',
+  path: PATHS.SETTINGS,
+  publish: (entry) => ({
+    ...readSettingsSection(entry),
+    fromApp: settingsVisit(entry.state)?.fromApp ?? false,
+  }),
+  restore(section) {
+    if (!Schema.is(settingsVisitSchema)(section)) return
+    const { tab, target, fromApp } = section
+    return { settings: { section: { tab, target }, fromApp } }
+  },
 }

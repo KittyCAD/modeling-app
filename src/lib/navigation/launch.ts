@@ -38,6 +38,9 @@ const reserved = new Set([
 /** Drop instructions without decoding their payloads again during publication. */
 export function persistentQuery(search: string) {
   const params = new URLSearchParams(search)
+  for (const key of [...params.keys()]) {
+    if (key.startsWith('ui.')) params.delete(key)
+  }
   params.delete(ASK_TO_OPEN_QUERY_PARAM)
   params.delete(IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM)
   params.delete(VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM)

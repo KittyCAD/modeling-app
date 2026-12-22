@@ -2,7 +2,11 @@ import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { authEntry } from '@src/lib/auth/navigation'
 import { selectionEntry } from '@src/lib/navigation/selection'
-import { settingsVisit } from '@src/lib/settings/navigation'
+import { signal } from '@preact/signals-core'
+import {
+  settingsVisit,
+  settingsPersistence,
+} from '@src/lib/settings/navigation'
 import { afterEach, expect, it, vi } from 'vitest'
 import { redirect, type Screen } from '@src/lib/navigation/navigation'
 import { createBrowserBoundary } from '@src/lib/navigation/boundary'
@@ -28,7 +32,8 @@ function mount(path: string, routes: Screen[] = [], desktop = false) {
   const boundary = createBrowserBoundary(
     [...routes, { path: '*' }],
     window,
-    desktop
+    desktop,
+    signal([settingsPersistence])
   )
   stop = boundary.start(service, () => undefined)
   return { service, push, replace, navigation: boundary.navigation }
@@ -108,7 +113,10 @@ it('replaces a startup redirect and publishes only the final Settings section un
   expect(location.hash).toBe(
     '#/local/%2Fpart/settings?file=a%23b.kcl&tab=project#units'
   )
-  expect(settingsVisit(restoreVisit(history.state)?.state)?.section).toEqual({
+  expect(
+    settingsVisit(restoreVisit(history.state, [settingsPersistence])?.state)
+      ?.section
+  ).toEqual({
     tab: 'project',
     target: 'units',
   })
@@ -167,7 +175,10 @@ it('normalizes trailing slashes and restores a direct global Settings section', 
     { path: '/home', dialogs: { '/settings': 'settings' } },
   ])
   expect(location.pathname).toBe('/home/settings')
-  expect(settingsVisit(restoreVisit(history.state)?.state)?.section).toEqual({
+  expect(
+    settingsVisit(restoreVisit(history.state, [settingsPersistence])?.state)
+      ?.section
+  ).toEqual({
     tab: 'user',
     target: 'workspaces',
   })

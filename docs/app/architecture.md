@@ -178,6 +178,33 @@ An Area companion is a status bar item linked to a specific Area by its placemen
 
 See [Workspace authoring](../../src/lib/workspaces/README.md) for placement and persistence rules and [Author an Area](authoring-areas.md) for the contribution contract.
 
+## Share feature state in a URL
+
+A feature opts in by contributing to `urlPersistenceFacet` from
+`src/lib/navigation/registry/persistence.ts`. For example, a feature with a
+`Signal<'open' | 'all'>` can share a filter as `?ui.issues=open`.
+
+```ts
+contribute(urlPersistenceFacet, () => ({
+  kind: 'field',
+  key: 'issues',
+  publish: () => filter.value === 'open' ? 'open' : undefined,
+  restore: (value) => {
+    filter.value = value === 'open' ? 'open' : 'all'
+  },
+}))
+```
+
+Choose a unique key and publish only public, shareable data. The boundary
+reads the address at startup. Back and Forward restore a saved visit when
+selection commits. An absent or repeated field arrives as `undefined`.
+Signal changes replace the current entry without running a loader or adding a
+Back step. Removing a contribution removes its field from the address.
+
+For a dialog that needs a Back step when opened, see `settingsPersistence`.
+The feature owns its section and the browser boundary owns history writes.
+Changing sections replaces the same visit.
+
 ## Execution and saving
 
 An executor runs matching computations against captured document input and publishes typed results and errors. It is bound to an Editor independently of focus. Consumers can lease a shared executor for that document or deliberately create a separate one. Additional inputs, such as imported buffers, can contribute revisions that make a result stale or require another computation.

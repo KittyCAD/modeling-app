@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type ComponentProps,
 } from 'react'
+import { useSignals } from '@preact/signals-react/runtime'
 import { reportRejection } from '@src/lib/trap'
 import type { Navigation, Presentation } from '@src/lib/navigation/navigation'
 import type { NavigationOptions, Destination } from '@src/lib/navigation/entry'
@@ -34,6 +35,7 @@ export function Link({
   children,
   ...props
 }: LinkProps) {
+  useSignals()
   const { navigate, href } = useNavigation()
   const external =
     typeof to === 'string' && /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(to)

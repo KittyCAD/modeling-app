@@ -1,32 +1,36 @@
 import { reportRejection } from '@src/lib/trap'
-import { effect } from '@preact/signals-core'
+import { batch, effect, type ReadonlySignal } from '@preact/signals-core'
 import { entryAddress } from '@src/lib/navigation/desktop'
 import {
   initialEntry,
   publicPath,
-  restoreVisit,
+  readVisit,
   visitFor,
   type Visit,
 } from '@src/lib/navigation/visit'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { shellAddress } from '@src/lib/navigation/selection'
-import { PATHS } from '@src/lib/routePaths'
+import { splitFields, restoreFields } from '@src/lib/navigation/fields'
+import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import { createNavigation, type Screen } from '@src/lib/navigation/navigation'
 
 /** Read the document once. Subsequent traversal carries a complete Zoo visit. */
 export function createBrowserBoundary(
   screens: Screen[],
   win: Window,
-  desktop: boolean
+  desktop: boolean,
+  contributions: ReadonlySignal<Persistence>
 ) {
   const url = new URL(win.location.href)
   const input = entryAddress(url, desktop)
   if (desktop && !url.hash) input.pathname = '/'
-  const initial = initialEntry(input, win.history.state)
+  const { fields } = splitFields(input.search)
+  const initial = initialEntry(input, win.history.state, contributions.peek())
+  initial.search = splitFields(initial.search).search
   const href = (visit: Visit) => (desktop ? '#' : '') + publicPath(visit)
   let visit: Visit | undefined
-  let traversing = false
+  let traversal: ReturnType<typeof readVisit>
   function publish(next: Visit, push: boolean) {
     visit = next
     if (push) win.history.pushState(next, '', href(next))
@@ -36,17 +40,20 @@ export function createBrowserBoundary(
     origin: desktop ? 'https://app.zoo.dev' : url.origin,
     go: (delta) => win.history.go(delta),
     external: (target) => win.location.replace(target),
-    href: (entry) => href(visitFor(entry)),
+    href: (entry) => href(visitFor(entry, contributions.value)),
     publish(entry, change) {
-      const next = visitFor(entry)
-      if (change === 'POP') visit = next
-      else
-        publish(
-          next,
-          change === 'PUSH' &&
-            shellAddress(entry.pathname).dialog !== PATHS.TELEMETRY
-        )
-      traversing = false
+      const owners = contributions.peek()
+      if (change === 'POP' && traversal?.entry === entry) {
+        // Only the winning traversal may restore feature state.
+        const values = new URLSearchParams(traversal.visit.fields)
+        batch(() => restoreFields(owners, values))
+        visit = traversal.visit
+      } else {
+        const next = visitFor(entry, owners)
+        const transient = shellAddress(entry.pathname).dialog && !next.dialog
+        publish(next, change === 'PUSH' && !transient)
+      }
+      traversal = undefined
     },
   })
   function start(
@@ -54,22 +61,30 @@ export function createBrowserBoundary(
     selection: () => ActiveWorkspace | undefined
   ) {
     function traverse(event: PopStateEvent) {
-      const entry = restoreVisit(event.state)
-      if (!entry) return
-      traversing = true
-      void navigation.select(entry, 'POP').catch(reportRejection)
+      const next = readVisit(event.state, contributions.peek())
+      if (!next) return
+      traversal = next
+      void navigation.select(next.entry, 'POP').catch(reportRejection)
     }
+    batch(() => restoreFields(contributions.peek(), fields))
     win.addEventListener('popstate', traverse)
     const unsubscribe = navigation.presentation.subscribe((next) => {
       if (next) service.commit(next.entry)
     })
     const stop = effect(() => {
+      const entry = navigation.presentation.value?.entry
+      if (!entry || !visit || traversal || entry.key !== visit.key) return
       const active = selection()
-      if (!active || !visit || traversing || active.entryKey !== visit.key)
-        return
-      const workspace = active.workspace.id
-      if (visit.tabId !== active.tabId || visit.workspace !== workspace)
-        publish({ ...visit, tabId: active.tabId, workspace }, false)
+      const next = visitFor(entry, contributions.value)
+      const selected = active?.entryKey === visit.key
+      const tabId = selected ? active.tabId : visit.tabId
+      const workspace = selected ? active.workspace.id : visit.workspace
+      if (
+        visit.tabId !== tabId ||
+        visit.workspace !== workspace ||
+        publicPath(next) !== publicPath(visit)
+      )
+        publish({ ...next, tabId, workspace }, false)
     })
     void navigation.start().catch(reportRejection)
     const reset = service.connect(navigation.navigate, navigation.cancelPending)
