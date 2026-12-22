@@ -1,7 +1,10 @@
 import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
-import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
+import {
+  getSearchScopes,
+  isCommandVisibleInSearch,
+} from '@src/components/CommandBar/commandSearchVisibility'
 import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 import CommandComboBox from '@src/components/CommandComboBox'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -17,7 +20,6 @@ import {
   commandScopeService,
   commandScopesFacet,
   getCommandPaletteScopes,
-  getEffectiveCommandScopeSet,
   isCommandSearchable,
 } from '@src/registry/contracts/commands'
 import { useEffect, useRef, useState } from 'react'
@@ -51,7 +53,7 @@ export const CommandBar = () => {
       scopes: commandPaletteScopes,
     })
   }
-  const effectiveCommandScopes = getEffectiveCommandScopeSet(
+  const effectiveCommandScopes = getSearchScopes(
     commandPaletteScopes,
     registry.observe(commandScopesFacet).value
   )
