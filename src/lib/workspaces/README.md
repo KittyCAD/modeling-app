@@ -82,6 +82,8 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
 
+[WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Mark header contributions that need a bound project with `requiresProject`. Use `workspacePlacement` to choose a position in the second row.
+
 The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
 Area headers stay visible. In **Arrange**, drag an Area by its header to move it within the layout. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.

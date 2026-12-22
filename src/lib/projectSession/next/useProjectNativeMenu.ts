@@ -10,7 +10,7 @@ import {
 } from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import type { MenuLabels } from '@src/menu/channels'
 
@@ -25,7 +25,7 @@ const paneItems: Partial<Record<MenuLabels, string>> = {
 
 /** Electron dispatches to the chosen window. Resolve the action against that window's opening. */
 export function useProjectNativeMenu(
-  inputs: Omit<ProjectShellInputs, 'session'>,
+  inputs: Omit<WorkspaceShellInputs, 'session'>,
   session: OpenProjectSession,
   active: EditorAreaGroup | undefined
 ) {

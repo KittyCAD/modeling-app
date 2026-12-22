@@ -472,6 +472,8 @@ it('keeps files together when reordering and closing projects with matching file
   expect(lamp).toMatchObject({ file: 'main.kcl' })
   tabs.reorder(paper.id, 2)
   expect(tabs.items.peek()).toEqual([home, lamp, paper])
+  await actions.openProject({ localProjectPath: '/lamp' })
+  expect(navigate).not.toHaveBeenCalled()
   await actions.openProject({ localProjectPath: '/paperweight' })
   expect(navigate).toHaveBeenCalledWith(paper.href, {
     state: expect.objectContaining({ workspaceTabId: paper.id }),

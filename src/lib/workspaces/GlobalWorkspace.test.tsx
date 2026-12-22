@@ -1,7 +1,7 @@
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   act,
@@ -25,7 +25,7 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { routerService } from '@src/registry/contracts/router'
 import homeProjects from '@src/registry/extensions/homeProjects'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
@@ -60,8 +60,8 @@ afterEach(async () => {
 
 function Home() {
   useSignals()
-  const controller = useMemo(() => homeWorkspaceFor(registry), [])
-  return <HomeWorkspace controller={controller} header={null} />
+  const controller = useMemo(() => globalWorkspaceFor(registry), [])
+  return <GlobalWorkspace controller={controller} />
 }
 
 async function setup() {

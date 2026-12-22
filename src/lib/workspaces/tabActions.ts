@@ -1,3 +1,4 @@
+import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { computed } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -12,6 +13,7 @@ import {
   isDesignDraft,
   workspaceIdForTab,
   recentProjectHref,
+  recentProjectRef,
   workspaceTabHistory,
   type RecentProject,
   type WorkspaceTab,
@@ -127,21 +129,36 @@ export function createTabActions(
     }
   }
 
-  function activateOpenProject(href: string, router: RouterRegistryService) {
-    const destination = new URL(href, 'https://app.zoo.dev')
-    const open = store.items.peek().find((tab) => {
-      if (!isReusableProjectTab(tab)) return false
-      const url = new URL(tab.href, destination)
-      return (
-        url.pathname === destination.pathname &&
-        url.searchParams.get('version') ===
-          destination.searchParams.get('version')
-      )
+  async function selectTab(tab: WorkspaceTab) {
+    const router = getRouter()
+    if (
+      !router ||
+      store.activeId.peek() === tab.id ||
+      !store.items.peek().includes(tab)
+    )
+      return
+    await transitionTab(store, tab, () => {
+      // The transition callback can run after a close, rebind or provider change.
+      if (getRouter() !== router || !store.items.peek().includes(tab)) return
+      // Distinct tabs can share an address. Back must restore the previous tab.
+      return router.navigate(tab.href, { state: historyForTab(tab) })
     })
-    if (open)
-      return transitionTab(store, open, () =>
-        router.navigate(open.href, { state: historyForTab(open) })
-      )
+  }
+
+  // A project request resumes its working tab, never a revision or independent file.
+  function activateOpenProject(entry: RecentProject) {
+    const destination = recentProjectRef(entry)
+    if (!destination) return
+    const open = store.items.peek().find((tab) => {
+      if (tab.scope === 'global' || !isReusableProjectTab(tab)) return false
+      const project = tab.opening.project.peek()
+      if (project.version) return false
+      const origin = projectOrigin(project)
+      return destination.kind === 'local'
+        ? origin.type === 'local' && origin.path === destination.path
+        : origin.type === 'cloud' && origin.projectId === destination.id
+    })
+    if (open) return selectTab(open)
   }
 
   return {
@@ -149,21 +166,7 @@ export function createTabActions(
     visible: computed(() =>
       showsWorkspaceTabs(getRouter()?.location.value.pathname)
     ),
-    selectTab: async (tab: WorkspaceTab) => {
-      const router = getRouter()
-      if (
-        !router ||
-        store.activeId.peek() === tab.id ||
-        !store.items.peek().includes(tab)
-      )
-        return
-      await transitionTab(store, tab, () => {
-        // The transition callback can run after a close, rebind or provider change.
-        if (getRouter() !== router || !store.items.peek().includes(tab)) return
-        // Distinct tabs can share an address. Back must restore the previous tab.
-        return router.navigate(tab.href, { state: historyForTab(tab) })
-      })
-    },
+    selectTab,
     openGlobal: async (
       target: string | { kind: 'designDraft' },
       areaId?: string,
@@ -216,7 +219,7 @@ export function createTabActions(
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
-      const activated = activateOpenProject(href, router)
+      const activated = activateOpenProject(entry)
       if (activated) return activated
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
@@ -228,8 +231,7 @@ export function createTabActions(
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
       const href = recentProjectHref(entry, destination, true)
-      // Selection rebinds this workspace even if another tab shows the project.
-      if (href) await leaveTabs([tab], href)
+      if (href) await (activateOpenProject(entry) ?? leaveTabs([tab], href))
     },
     // A separate Libraries tab keeps the originating search and layout intact.
     openLibraries: async (focus?: { libraryId: string; projectId: string }) => {
