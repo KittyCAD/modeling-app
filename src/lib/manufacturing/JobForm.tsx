@@ -440,6 +440,7 @@ export function JobForm({
       isErr(listing) ||
       listing.id !== part.project.id ||
       !changes.entries.has(part.entry) ||
+      account.keptModels.has(submittedParts, part.entry, listing.version) ||
       !submittedParts.some(
         (p) =>
           p.entry === part.entry && p.project.version === part.project.version
@@ -448,14 +449,12 @@ export function JobForm({
       return
     const saved = partFromListing(listing, part.entry, part.project.root)
     if (isErr(saved)) return
-    const { signal, entries } = changes
+    const { signal } = changes
     return {
       keep() {
         if (!account.canReplace(draft) || signal.aborted) return
         setError('')
-        const remaining = new Set(entries)
-        remaining.delete(part.entry)
-        setChanges({ ...changes, entries: remaining })
+        account.keptModels.keep(submittedParts, part.entry, listing.version)
       },
       async update() {
         if (
