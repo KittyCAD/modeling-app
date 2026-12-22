@@ -3165,9 +3165,11 @@ it.each([
       return
     }
     expect(await screen.findByText('Job revised')).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: 'Submit another job' })
-    ).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
+    clickButton('Submit another job')
+    await waitFor(() => expect(account.draft.peek()).toEqual({}))
+    expect(screen.queryByText('Job revised')).toBeNull()
+    expect(navigate).not.toHaveBeenCalled()
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'
     )

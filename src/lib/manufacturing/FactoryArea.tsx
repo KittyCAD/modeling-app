@@ -211,17 +211,15 @@ function Request({
                 </ActionButton>
               )}
               <Portal variant="secondary" job={receipt.id} />
-              {!state.jobId && (
-                <ActionButton
-                  Element="button"
-                  type="button"
-                  variant="secondary"
-                  disabled={openingJob}
-                  onClick={() => void openLinkedProject()}
-                >
-                  Submit another job
-                </ActionButton>
-              )}
+              <ActionButton
+                Element="button"
+                type="button"
+                variant="secondary"
+                disabled={openingJob}
+                onClick={() => void openLinkedProject()}
+              >
+                Submit another job
+              </ActionButton>
               <ActionButton
                 Element="button"
                 type="button"
@@ -229,7 +227,7 @@ function Request({
                 disabled={openingJob}
                 onClick={close}
               >
-                {state.jobId ? 'Done' : 'Close'}
+                Close
               </ActionButton>
             </div>
             {problem && <p role="alert">{problem}</p>}
