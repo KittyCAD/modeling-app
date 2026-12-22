@@ -44,6 +44,7 @@ import {
   waitForAuth,
   setup,
   homeComposerPrompt,
+  stopSettingsWrites,
   waitForAppLoad,
   waitForAuthentication,
 } from '@e2e/playwright/lib/appSetup'
@@ -452,7 +453,7 @@ export class ElectronZoo {
 
     // THIS IS ABSOLUTELY NECESSARY TO CHANGE THE PROJECT DIRECTORY BETWEEN
     // TESTS BECAUSE OF THE ELECTRON INSTANCE REUSE.
-    await this.stopSettingsWrites()
+    await stopSettingsWrites(this.page)
     await this.electron?.evaluate(({ app }, projectDirName) => {
       // @ts-ignore can't declaration merge see main.ts
       app.testProperty['TEST_SETTINGS_FILE_KEY'] = projectDirName
@@ -532,7 +533,7 @@ export class ElectronZoo {
     appSettings?: DeepPartial<Settings>,
     { reload = true }: { reload?: boolean } = {}
   ) {
-    await this.stopSettingsWrites()
+    await stopSettingsWrites(this.page)
 
     try {
       if (fs.existsSync(this.projectDirName)) {
@@ -594,17 +595,6 @@ export class ElectronZoo {
       await this.page.reload()
       await waitForAppLoad(this.page)
     }
-  }
-
-  private async stopSettingsWrites() {
-    // Drain the current save and stop future layout saves before replacing
-    // the settings file or changing its destination. Reload restarts the actor.
-    await this.page.waitForFunction(() => {
-      const actor = window.app?.settings.actor
-      if (!actor?.getSnapshot().matches('idle')) return false
-      actor.stop()
-      return true
-    })
   }
 }
 
