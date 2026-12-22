@@ -46,6 +46,8 @@ export function useLegacySceneToolsHost(): SceneToolsHost {
       DEFAULT_DEFAULT_LENGTH_UNIT,
     executionKey: String(generation ?? 'legacy'),
     localMeasurements: !!local,
+    awaitingLocalMeasurements: engineCommandManager.geometryOnly && !local,
+    hasLocalBody: local?.hasBody,
     liveExactMeasurement:
       !local || engineCommandManager.exactMeasurementAvailable.value,
     visibilityRevision: local?.visibilityRevision,

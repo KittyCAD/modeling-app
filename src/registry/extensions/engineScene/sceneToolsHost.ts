@@ -13,6 +13,9 @@ export interface SceneToolsHost {
   unit: UnitLength
   executionKey: string
   localMeasurements?: boolean
+  /** The current scene's local provider has not been installed yet. */
+  awaitingLocalMeasurements?: boolean
+  hasLocalBody?: (id: string) => boolean
   liveExactMeasurement?: boolean
   visibilityRevision?: number
   sendModelingCommand: (command: ModelingCmd) => Promise<unknown>

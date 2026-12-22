@@ -747,7 +747,8 @@ export function MeasurementStatusBarItemView({
   const [result, setResult] = useState<MeasurementResult | null>(null)
   const latestRequestKey = useRef<string | null>(null)
 
-  const isIdle = host.idle
+  // Avoid a redundant live query while the viewport is installing its provider.
+  const isIdle = host.idle && !host.awaitingLocalMeasurements
   const graphSelectionsAreCurrent = useMemo(
     () =>
       graphSelectionsReferenceCurrentArtifacts(
@@ -768,10 +769,16 @@ export function MeasurementStatusBarItemView({
   const selectedEntityIdsKey = selectedEntities
     .map((entity) => `${entity.kind}:${entity.id}`)
     .join(':')
-  const measurementTarget = useMemo(
-    () => getMeasurementTarget(selectedEntities),
-    [selectedEntities]
-  )
+  const hasLocalBody = host.hasLocalBody
+  const measurementTarget = useMemo(() => {
+    const target = getMeasurementTarget(selectedEntities)
+    // During a geometry edit, selection can still refer to a body that is no
+    // longer in the viewport. Leave its summary empty until it can be resolved.
+    return target?.type === 'bodyDetails' &&
+      hasLocalBody?.(target.entity.id) === false
+      ? null
+      : target
+  }, [selectedEntities, hasLocalBody])
   const serviceDistanceMode = measurementToolService.lastDistanceMode.value
   const defaultStatusDistanceMode = getDefaultDistanceModeForTarget(
     measurementTarget,

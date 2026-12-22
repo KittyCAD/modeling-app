@@ -36,6 +36,7 @@ export type LocalSceneMeasurementState = {
   sendModelingCommand: SendCommand
   visibilityRevision?: number
   setObjectsHidden?: (hidden: ReadonlyMap<string, boolean>) => void
+  hasBody?: (id: string) => boolean
 }
 
 const states = new WeakMap<
@@ -673,6 +674,7 @@ export function publishLocalSceneMeasurements(
     status: prefetch ? 'pending' : missingBodyIds ? 'failed' : 'ready',
     sendModelingCommand: sendLocal,
     setObjectsHidden,
+    hasBody: (id) => knownBodies.has(id),
   }
   return () => {
     if (state.peek()?.sendModelingCommand === sendLocal) state.value = undefined
