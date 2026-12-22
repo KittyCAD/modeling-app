@@ -1781,6 +1781,7 @@ describe('ZookeeperConversation', () => {
   test('keeps the bottom visible as the prompt grows or the thread rewraps unless the reader scrolled up', ({
     onTestFinished,
   }) => {
+    vi.useFakeTimers()
     let resize = () => {}
     vi.stubGlobal(
       'ResizeObserver',
@@ -1798,6 +1799,7 @@ describe('ZookeeperConversation', () => {
       }
     )
     onTestFinished(() => {
+      vi.useRealTimers()
       vi.unstubAllGlobals()
     })
 
@@ -1842,25 +1844,31 @@ describe('ZookeeperConversation', () => {
       },
     })
     resize()
+    vi.advanceTimersToNextFrame()
     height = 280
     resize()
+    expect(scroll.scrollTop).toBe(700)
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(720)
 
     scroll.scrollTop = 710
     fireEvent.scroll(scroll)
     height = 260
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(710)
 
     scroll.scrollTop = 740
     fireEvent.scroll(scroll)
     height = 240
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(760)
 
     width = 278
     contentHeight = 1120
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(880)
 
     scroll.scrollTop = 850
@@ -1868,6 +1876,7 @@ describe('ZookeeperConversation', () => {
     width = 196
     contentHeight = 1300
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(850)
   })
 

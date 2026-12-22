@@ -1,3 +1,4 @@
+import { observeResize } from '@src/lib/observeResize'
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
@@ -1151,13 +1152,12 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       showLatest()
       return
     }
-    const observer = new ResizeObserver(() => {
+    const stopResize = observeResize([scroll], () => {
       if (!scroll.clientHeight) return
-      observer.disconnect()
+      stopResize()
       showLatest()
     })
-    observer.observe(scroll)
-    return () => observer.disconnect()
+    return stopResize
   }, [props.draftKey, hasMessages, stop])
 
   useLayoutEffect(() => {
@@ -1169,7 +1169,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     let previousHeight = scroll.clientHeight
     previousSpace.current =
       (viewport?.clientHeight ?? previousHeight) - previousHeight
-    const observer = new ResizeObserver(() => {
+    return observeResize(viewport ? [scroll, viewport] : [scroll], () => {
       const height = scroll.clientHeight
       const width = scroll.clientWidth
       const space = (viewport?.clientHeight ?? height) - height
@@ -1188,9 +1188,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       previousHeight = height
       previousSpace.current = space
     })
-    observer.observe(scroll)
-    if (viewport) observer.observe(viewport)
-    return () => observer.disconnect()
   }, [hasMessages, stop, props.draftKey])
 
   useLayoutEffect(() => {
