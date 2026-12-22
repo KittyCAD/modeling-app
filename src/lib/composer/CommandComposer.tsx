@@ -8,6 +8,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
 import { Composer, type Props } from '@src/lib/composer/Composer'
+import { draftSteps } from '@src/lib/composer/retrieval'
 import { commandBehavior, disabled } from '@src/lib/composer/registry/commands'
 import {
   composerAttachmentsFacet,
@@ -16,11 +17,14 @@ import {
   composerControlsFacet,
   composerBehaviorsFacet,
 } from '@src/lib/composer/registry/contract'
+import { useSuggestions } from '@src/lib/composer/useSuggestions'
+import { semanticSearchService } from '@src/lib/semanticSearch/registry/contract'
 import {
   useCallback,
   useEffect,
   useMemo,
   useState,
+  useRef,
   useLayoutEffect,
 } from 'react'
 
@@ -35,11 +39,24 @@ export function CommandComposer({
   useSignals()
   const { commands, registry, settings } = useApp()
   const dictation = settings?.current?.value.composer?.onDeviceDictation
+  const catalog = useRef<readonly Command[]>(options)
+  useLayoutEffect(() => {
+    catalog.current = options
+    return () => {
+      catalog.current = []
+    }
+  }, [options])
   const [executing, setExecuting] = useState(false)
   const [draft, setDraft] = useState(props.initialText ?? '')
+  const search = registry?.optional(semanticSearchService)
   const chat = props.surface === 'conversation'
   const query = props.draftText ?? draft
   const showCommands = !chat || query.startsWith('/')
+  const suggestions = useSuggestions(
+    commands && showCommands ? search : undefined,
+    chat ? query.slice(1) : query,
+    options
+  )
   const renderers = registry?.observe(composerInputsFacet).value ?? noRenderers
   const [form, setForm] = useState<{
     initial: ReturnType<typeof formContext>
@@ -126,10 +143,11 @@ export function CommandComposer({
         ? commandBehavior(
             options,
             choose,
+            () => suggestions ?? [],
             sources.flatMap((s) => (s.command ? [s.command] : []))
           )
         : undefined,
-    [choose, options, sources, showCommands]
+    [choose, options, suggestions, sources, showCommands]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
   // Contributed menus take precedence. A slash query
@@ -169,6 +187,17 @@ export function CommandComposer({
         }
       }
       placeholder="Search or ask"
+      commands={
+        showCommands
+          ? {
+              options,
+              currentOptions: () => catalog.current,
+              steps: draftSteps(suggestions ?? [], options, disabled),
+              disabled,
+              choose,
+            }
+          : undefined
+      }
       behaviors={behaviors}
       testId={inline ? undefined : 'cmd-bar-search'}
       onClose={inline ? undefined : () => commands.send({ type: 'Close' })}

@@ -21,6 +21,19 @@ export interface ComposerAction {
   ) => boolean | undefined | Promise<boolean | undefined>
 }
 export interface ComposerInput {
+  commands?: {
+    options: readonly Command[]
+    currentOptions?: () => readonly Command[]
+    steps: readonly {
+      command?: Command
+      argument?: { key: string; value: string }
+    }[]
+    disabled: (command: Command) => boolean
+    choose: (
+      command: Command,
+      defaults?: Record<string, unknown>
+    ) => 'form' | undefined
+  }
   attach?: (files: File[]) => void
   hasFiles?: boolean
   text: string
