@@ -13,6 +13,7 @@ import {
   canReturnToReview,
   type DraftPart,
   type PendingPart,
+  pendingEntry,
   pendingPartError,
   hasStaleDrawing,
   type PartSpecs,
@@ -154,7 +155,7 @@ function PendingCard({
     message: string
   }>()
   const issue = error || (problem?.card === card && problem.message)
-  const entry = card.issue ? '' : (card.entry ?? '')
+  const entry = pendingEntry(card) ?? ''
   const unavailable = !!entry && !entries.includes(entry)
   const model = card.part
   const ready = !unavailable && !pendingPartError(card, catalog)
@@ -332,7 +333,7 @@ export function PartsStep({
   const availableModels = foreignProject
     ? []
     : entries.filter((entry) => !added.has(entry))
-  const reserved = new Set(cards.map((card) => !card.issue && card.entry))
+  const reserved = new Set(cards.map(pendingEntry))
   const canPick = availableModels.some((entry) => !reserved.has(entry))
   const part = edit?.model
   const dirty = hasPartEdits(draft)

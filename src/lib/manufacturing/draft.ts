@@ -12,6 +12,7 @@ import {
 import {
   type Drawing,
   isProjectPdf,
+  MultipleSolidsError,
   type Part,
   parseSelection,
   sameProject,
@@ -175,10 +176,17 @@ function unfinishedPart() {
   return new Error('Finish or cancel this part before choosing another model.')
 }
 
+// A multi-solid file was read successfully. Keep it selected, but never
+// confuse its reserved path with an analyzed part that can be committed.
+export function pendingEntry(card: PendingPart) {
+  if (!card.issue || card.issue instanceof MultipleSolidsError)
+    return card.entry
+}
+
 function reserved(draft: FactoryDraft, entry: string, id?: string) {
   return (
     draft.pendingParts?.some(
-      (card) => card.id !== id && !card.issue && card.entry === entry
+      (card) => card.id !== id && pendingEntry(card) === entry
     ) ||
     (id !== undefined &&
       (draft.parts?.some((part) => part.entry === entry) ||

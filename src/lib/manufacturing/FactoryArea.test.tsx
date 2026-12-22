@@ -1494,7 +1494,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
 })
 
 it.each([false, true])(
-  'clears an unadded model when its replacement is rejected (existing part: %s)',
+  'shows the rejected filename without restoring the previous model (existing part: %s)',
   async (hasPart) => {
     const files = ['pin.kcl', 'main.kcl', 'pair.kcl']
     const projects = testProjects()
@@ -1517,9 +1517,14 @@ it.each([false, true])(
     expect(await other.findByRole('alert')).toHaveTextContent(
       'pair.kcl contains multiple solid bodies'
     )
-    expect(other.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
-      ''
-    )
+    for (const pane of [project, other]) {
+      expect(pane.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+        'pair.kcl'
+      )
+      expect(
+        pane.getByText('pair.kcl', { selector: 'summary strong' })
+      ).toBeVisible()
+    }
     expect(screen.queryAllByLabelText('Material')).toHaveLength(0)
     expect(other.getByRole('button', { name: 'Done' })).toBeDisabled()
     if (hasPart) {
@@ -1528,6 +1533,14 @@ it.each([false, true])(
       ).toHaveTextContent('Qty 3')
     }
 
+    clickButton('Add a Part', other)
+    const [, sibling] = other.getAllByRole('combobox', {
+      name: 'Project Files',
+    })
+    expect(
+      within(sibling).queryByRole('option', { name: 'pair.kcl' })
+    ).toBeNull()
+    fireEvent.click(other.getAllByRole('button', { name: 'Cancel' })[1])
     await chooseModel('main.kcl', other)
     expect(await project.findByLabelText('Material')).toBeEnabled()
     expect(other.queryByRole('alert')).toBeNull()
@@ -1596,7 +1609,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(warning).toHaveTextContent(entry + ' contains multiple solid bodies.')
   expect(warning).toHaveTextContent('Hidden solids count.')
   const picker = screen.getByRole('combobox', { name: 'Project Files' })
-  expect(picker).toHaveValue('')
+  expect(picker).toHaveValue(entry)
   expect(picker).toHaveAttribute('aria-describedby', warning.id)
   expect(picker).toBeInvalid()
   const draft = account.draft.peek()
