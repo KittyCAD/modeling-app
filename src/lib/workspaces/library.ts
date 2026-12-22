@@ -58,7 +58,9 @@ export function saveWorkspace(
       ...presets.filter((p) => p.defaultScope === item.defaultScope),
     ].some(
       (w) =>
-        w.id !== item.id && w.label.toLowerCase() === item.label.toLowerCase()
+        w.id !== item.id &&
+        w.label.normalize().toLowerCase() ===
+          item.label.normalize().toLowerCase()
     )
   )
     return new Error('Enter a unique Workspace name.')
