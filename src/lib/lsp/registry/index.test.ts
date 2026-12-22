@@ -403,3 +403,56 @@ it('starts a real JSON server only for JSON and clears its diagnostics after an 
     await registry.dispose()
   }
 }, 15000)
+
+it('refreshes a failed import on a project tree change without editing its owner', async () => {
+  const { registry, workers, editors, projects } = await setup()
+  try {
+    const text = 'import "side.kcl" as side'
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', text))
+    const view = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const client = server()
+    workers[0].publish({ ...client, requireDiagnosticVersion: true })
+    await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(1))
+    client.notify(1, [{ ...issue, severity: 1, message: 'Missing side.kcl' }])
+    expect(diagnosticCount(view.state)).toBe(1)
+    const session = projects.currentSession.peek()!
+    projects.updateMetadata(session, { title: 'Updated' })
+    expect(client.messages('didClose')).toHaveLength(0)
+    projects.applyFileMutation(session, {
+      type: 'created',
+      path: '/one/side.kcl',
+    })
+    await vi.waitFor(() =>
+      expect(client.messages('didOpen').at(-1)).toEqual({
+        textDocument: {
+          uri: 'file:///one/main.kcl',
+          languageId: 'kcl',
+          version: 2,
+          text,
+        },
+      })
+    )
+    expect(client.messages('didOpen')).toHaveLength(2)
+    const project = session.project.peek()
+    projects.updateProject(session, {
+      ...project,
+      contents: {
+        ...project.contents,
+        children: [...project.contents.children].reverse(),
+      },
+    })
+    expect(client.messages('didOpen')).toHaveLength(2)
+    expect(client.messages('didClose')).toHaveLength(1)
+    client.notify(2, [])
+    client.notify(1, [issue])
+    expect(diagnosticCount(view.state)).toBe(0)
+    expect(view.state.doc.toString()).toBe(text)
+    expect(workers).toHaveLength(1)
+    client.notify(2, [issue])
+    expect(diagnosticCount(view.state)).toBe(1)
+  } finally {
+    await registry.dispose()
+  }
+})

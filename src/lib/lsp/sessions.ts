@@ -17,6 +17,7 @@ import { reportRejection } from '@src/lib/trap'
 import { projectReads, type LanguageProject } from '@src/lib/lsp/projectReads'
 import type { startClient } from '@src/lib/lsp/workspace'
 import { type LanguageServer } from '@src/lib/lsp/registry/contract'
+import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
 
 type Client = ReturnType<typeof startClient>
 
@@ -61,6 +62,11 @@ function start(
   )
   return {
     current,
+    importPaths: computed(() => {
+      const entries = listProjectFiles(opening.root().children ?? [])
+      const paths = entries.map((entry) => entry.path)
+      return paths.sort().join('\0')
+    }),
     users: 0,
     dispose: () => {
       if (disposed) return
@@ -128,6 +134,8 @@ export function createSessions(
           const path = editor.src.value
           const language = languageId.value
           if (!client || !path) return
+          // Recheck KCL imports when a file moves without an edit to the importer.
+          if (language === 'kcl') void session.importPaths.value
           const close = untracked(() =>
             client.bind(
               editor,
