@@ -74,6 +74,8 @@ async function setup(
   })
 
   let token = 'token'
+  const conversationId = signal('current')
+  const responding = signal(true)
   const transport = connectApplication(
     {
       connect: (deps) =>
@@ -92,8 +94,8 @@ async function setup(
       activity: createApplicationActivity(),
       activeGroup: () => undefined,
       isCurrent: () => true,
-      conversationId: () => 'current',
-      isResponding: () => true,
+      conversationId: () => conversationId.value,
+      isResponding: () => responding.value,
       getApiToken: () => token,
       confirm: () => false,
       resume: vi.fn(),
@@ -144,6 +146,8 @@ async function setup(
     submit,
     chunk,
     socket,
+    conversationId,
+    responding,
     changeAccount: () => {
       token = 'another'
     },
@@ -399,7 +403,30 @@ it('rejects symlinked parents and never writes through them', async (ctx) => {
   expect((await readdir(root)).sort()).toEqual(['analysis', 'main.kcl'])
 })
 
-it.for(['project', 'account', 'socket', 'turn'] as const)(
+it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {
+  const { transport, socket, submit, chunk, root } = await setup(ctx)
+  socket.dispatchEvent(new Event('close'))
+  const first = new WebSocket('ws://example.invalid')
+  transport.advertise(first)
+  const part = chunk('velocity.obj', 'ab')
+  expect(await submit({ ...part, data: btoa('a') }, first)).toMatchObject({
+    status: 'succeeded',
+  })
+  const next = new WebSocket('ws://example.invalid')
+  transport.advertise(next)
+  first.dispatchEvent(new Event('close'))
+  expect(
+    await submit({ ...part, offset: 1, data: btoa('b') }, next)
+  ).toMatchObject({ status: 'succeeded' })
+  expect(await readFile(join(root, run, part.path), 'utf8')).toBe('ab')
+  await submit(chunk('summary.json', '{}'), next)
+  expect(await submit(chunk('report.md', '# Flow'), next)).toMatchObject({
+    status: 'succeeded',
+    result: { directory: run },
+  })
+})
+
+it.for(['project', 'account', 'conversation', 'turn', 'completion'] as const)(
   'abandons unfinished data after a change of %s',
   async (kind, ctx) => {
     const {
@@ -410,12 +437,16 @@ it.for(['project', 'account', 'socket', 'turn'] as const)(
       submit,
       socket,
       changeAccount,
+      conversationId,
+      responding,
     } = await setup(ctx)
     const step = chunk('velocity.obj', 'ab')
     expect(await submit({ ...step, data: btoa('a') })).toMatchObject({
       status: 'succeeded',
     })
-    let ws = socket
+    const ws = new WebSocket('ws://example.invalid')
+    socket.dispatchEvent(new Event('close'))
+    transport.advertise(ws)
     if (kind === 'project') {
       const release = projects.retain(opening)
       if (release instanceof Error) {
@@ -428,10 +459,8 @@ it.for(['project', 'account', 'socket', 'turn'] as const)(
     if (kind === 'account') {
       changeAccount()
     }
-    if (kind === 'socket') {
-      ws = new WebSocket('ws://example.invalid')
-      transport.advertise(ws)
-    }
+    if (kind === 'conversation') conversationId.value = 'other'
+    if (kind === 'completion') responding.value = false
     if (kind === 'turn') {
       await transport.prepareTurn?.('another', 'current', projectId)
     }

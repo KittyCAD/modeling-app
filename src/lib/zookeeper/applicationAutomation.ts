@@ -406,26 +406,10 @@ export function connectApplication(
     },
   }
   const transport = provider.connect({ ...deps, automation })
-  let socket: WebSocket | undefined
   return {
     ...transport,
     accountId: deps.accountId,
-    advertise(ws) {
-      results?.discard()
-      results = undefined
-      socket = ws
-      transport.advertise(ws)
-      ws.addEventListener(
-        'close',
-        () => {
-          if (socket === ws) {
-            results?.discard()
-            results = undefined
-          }
-        },
-        { once: true }
-      )
-    },
+    // The transport can replace its socket while this turn is still saving.
     async prepareTurn(requestId, conversationId, projectId) {
       results?.discard()
       results =

@@ -155,7 +155,6 @@ type Transfer = {
   total: number
   saved: Map<string, string>
   pending?: { path: string; sha256: string; bytes: Uint8Array; offset: number }
-  current: () => boolean
 }
 
 /** One receiver per outgoing turn. Only save complete files, and publish the report last. */
@@ -267,7 +266,6 @@ export function createProjectResultReceiver({
         directory,
         total: 0,
         saved: new Map(),
-        current: isCurrent,
       }
       unsubscribe = projects.currentSession.subscribe((session) => {
         if (session !== opening) {
@@ -276,8 +274,7 @@ export function createProjectResultReceiver({
       })
     }
     const active = transfer
-    const current = () =>
-      transfer === active && active.current() && isCurrent() && writable()
+    const current = () => transfer === active && isCurrent() && writable()
     if (!current() || active.id !== id || active.directory !== directory) {
       return invalid()
     }
