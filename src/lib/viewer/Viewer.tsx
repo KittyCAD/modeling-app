@@ -60,7 +60,7 @@ export function Viewer({
       data-modeling-viewport=""
       tabIndex={-1}
       data-connection-state={session.state.value.type}
-      className="relative min-h-0 flex-1 overflow-hidden"
+      className="relative isolate min-h-0 flex-1 overflow-hidden"
     >
       <div ref={container} className="absolute inset-0" />
       {resource?.localHost && preferences && (

@@ -36,6 +36,27 @@ test(
 )
 
 test(
+  'Arrange stays usable while Modeling is connecting',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, homePage }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page
+      .locator('[data-area-type="cad"]')
+      .getByRole('button', { name: 'Create CAD Project', exact: true })
+      .click()
+    await homePage.projectTextName.fill('Layout')
+    await homePage.projectButtonContinue.click()
+    const connecting = page.getByTestId('loading-engine')
+    await expect(connecting).toBeVisible()
+    await page.getByRole('button', { name: 'Arrange', exact: true }).click()
+    const bar = page.getByRole('toolbar', { name: 'Arrange layout' })
+    await bar.getByRole('button', { name: 'Done' }).click()
+    await expect(bar).toBeHidden()
+    await expect(connecting).toBeVisible()
+  }
+)
+
+test(
   'Ten clicks on the KCL scope icon reveal Kitt without switching tabs',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, homePage }) => {
