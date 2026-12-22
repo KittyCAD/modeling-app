@@ -38,9 +38,9 @@ describe('collectEditorOutcome', () => {
     const result = await collectEditorOutcome(async (receive) => {
       await receive(['array', 'parts', [{ type: 'Bool', value: true }]])
       await receive(['array', 'parts', [{ type: 'Bool', value: false }]])
-      await receive(['operations', 4, [instance(), instance()], [0, 0], [path]])
+      await receive(['operations', 4, [instance(), 0], [0, 0], [path]])
       await receive(['operations', 4, [{ type: 'GroupEnd' }], [null], []])
-      await receive(['artifacts', [['a', plane, 0]], [path]])
+      await receive(['artifacts', [{ full: [null, plane, 0] }], [path]])
       return outcome()
     })
 
@@ -65,8 +65,88 @@ describe('collectEditorOutcome', () => {
     if (!('nodePath' in a && 'nodePath' in b)) {
       return expect.fail('missing path')
     }
+    expect(a.sourceRange).not.toBe(b.sourceRange)
     expect(a.nodePath.steps[0]).not.toBe(b.nodePath.steps[0])
     expect(a.nodePath.steps).not.toBe(plane.codeRef.nodePath.steps)
+  })
+
+  it('restores instance IDs across batches and keeps geometry independent', async () => {
+    const origin = { x: 0, y: 0, z: 0, units: null }
+    const result = await collectEditorOutcome(async (receive) => {
+      await receive([
+        'array',
+        'parts',
+        [
+          {
+            type: 'Solid',
+            value: {
+              type: 'Solid',
+              id: 'a',
+              originalId: 'source',
+              artifactId: 'feature',
+              topologyId: 'topology',
+              units: 'mm',
+              sectional: false,
+              value: [],
+              startCapId: null,
+              endCapId: null,
+              sketch: {
+                type: 'Sketch',
+                creatorType: 'sketch',
+                id: 'a',
+                originalId: 'source',
+                artifactId: 'profile',
+                paths: [],
+                isClosed: 'explicitly',
+                units: 'mm',
+                start: {
+                  from: [0, 0],
+                  to: [1, 0],
+                  units: 'mm',
+                  tag: null,
+                  __geoMeta: { id: 'start', sourceRange: [1, 2, 0] },
+                },
+                on: {
+                  type: 'plane',
+                  kind: 'XY',
+                  id: 'p',
+                  artifactId: 'plane',
+                  objectId: null,
+                  origin,
+                  xAxis: { ...origin, x: 1 },
+                  yAxis: { ...origin, y: 1 },
+                  zAxis: { ...origin, z: 1 },
+                },
+              },
+            },
+          },
+        ],
+      ])
+      await receive(['array', 'parts', [['source', 'b', 'second']]])
+      return outcome()
+    })
+    const parts = result.variables.parts
+    if (parts.type !== 'HomArray') {
+      return expect.fail('missing array')
+    }
+    const [a, b] = parts.value
+    if (
+      a.type !== 'Solid' ||
+      b.type !== 'Solid' ||
+      a.value.sketch.creatorType !== 'sketch' ||
+      b.value.sketch.creatorType !== 'sketch'
+    ) {
+      return expect.fail('missing solid')
+    }
+    expect(b.value).toMatchObject({
+      id: 'b',
+      artifactId: 'second',
+      originalId: 'source',
+      sketch: { id: 'b', artifactId: 'profile' },
+    })
+    b.value.sketch.start.to[0] = 12
+    expect(a.value.sketch.start.to).toEqual([1, 0])
+    expect(a.value.id).toBe('a')
   })
 
   it('discards partial batches on failure', async () => {

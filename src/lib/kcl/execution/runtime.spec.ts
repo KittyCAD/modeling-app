@@ -132,11 +132,15 @@ it('reassembles large editor batches without draining the cached scene', async (
   const context = await model.nativeContextHost.create()
   const execute = vi.spyOn(context, 'executeForEditor')
   const code = [
-    '@settings(kclVersion = 1.0)',
+    '@settings(kclVersion = 3.0)',
     'values = [0..99]',
     ...Array.from({ length: 520 }, (_, i) => `value${i} = ${i}`),
-    'profile = startSketchOn(XY) |> startProfile(at = [0, 0])',
-    ...Array.from({ length: 520 }, () => '  |> line(end = [1, 0])'),
+    'profile = sketch(on = XY) {',
+    ...Array.from(
+      { length: 520 },
+      (_, i) => `  line(start = [${i}mm, 0mm], end = [${i + 1}mm, 1mm])`
+    ),
+    '}',
   ].join('\n')
   const result = await model.execute(snapshot(code))
   expect(result.artifactGraph.size).toBeGreaterThan(512)
