@@ -163,3 +163,23 @@ it('links to the user setting without losing the active file or reopening a nest
     '/project/p/settings?file=parts%2Fgear.kcl&workspace=code&tab=user#workspaces'
   )
 })
+
+it('keeps an explicit project selection at the file list until a file is selected', () => {
+  const { target } = resolveNavigation(
+    new URL(
+      'https://app.zoo.dev/project/cloud-id?workspace=browse&scope=project'
+    )
+  )
+  expect(
+    projectRouteFile(target, {
+      contents: {
+        path: '/root',
+        name: 'root',
+        children: [
+          { name: 'part.kcl', path: '/root/part.kcl', children: null },
+        ],
+      },
+      metadata: { title: 'Part', readWriteAccess: true },
+    })
+  ).toBeUndefined()
+})

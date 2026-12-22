@@ -105,8 +105,14 @@ export const createCommandsExtension = (
         }).start()
 
         const syncCommandPaletteScope = () => {
-          paletteOpen.value = !commandBarActor?.getSnapshot().matches('Closed')
+          const open = !commandBarActor?.getSnapshot().matches('Closed')
           const commandScopes = commandsInputs.commandScopeService.current.value
+          if (
+            commandPaletteScopeOwner === commandScopes &&
+            paletteOpen.peek() === open
+          )
+            return
+          paletteOpen.value = open
           if (!commandScopes || !commandBarActor) {
             return
           }

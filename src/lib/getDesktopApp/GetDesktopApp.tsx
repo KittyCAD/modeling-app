@@ -1,4 +1,7 @@
-import { ActionButton } from '@src/components/ActionButton'
+import {
+  ActionButton,
+  type ActionButtonProps,
+} from '@src/components/ActionButton'
 import { getDesktopHandoffUrl } from '@src/lib/browserHandoff'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -8,7 +11,6 @@ import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
 
 const downloadIcon = {
   icon: 'download' as const,
-  bgClassName: '!bg-transparent rounded-sm',
 }
 
 export function GetDesktopAppLink({
@@ -16,15 +18,18 @@ export function GetDesktopAppLink({
   testId,
   onMouseUp,
   showIcon = false,
+  variant,
 }: {
   className: string
   testId: string
   onMouseUp?: () => void
   showIcon?: boolean
+  variant?: ActionButtonProps['variant']
 }) {
   return (
     <ActionButton
       Element="externalLink"
+      variant={variant}
       to={withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)}
       className={className}
       iconStart={showIcon ? downloadIcon : undefined}
@@ -43,6 +48,7 @@ export function HomeGetDesktopApp({ className }: HomeSidebarItemProps) {
       className={className}
       testId="home-get-desktop-app"
       showIcon
+      variant="ghost"
     />
   )
 }

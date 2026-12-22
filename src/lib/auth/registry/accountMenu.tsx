@@ -1,7 +1,6 @@
 import { routerService } from '@src/registry/contracts/router'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
-import { PATHS } from '@src/lib/routePaths'
+import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { useSignals } from '@preact/signals-react/runtime'
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -74,16 +73,11 @@ export default factory({
       const openAccount =
         store && navigation
           ? () => {
-              const href = PATHS.HOME + '?workspace=account'
-              const existing = store.items
-                .peek()
-                .find((tab) => tab.scope === 'global' && tab.href === href)
-              void Promise.resolve(
-                navigation.navigate(href, {
-                  state: existing
-                    ? workspaceTabHistory(existing.id)
-                    : workspaceTabHistory('home:' + crypto.randomUUID()),
-                })
+              void openHomeTab(
+                store,
+                navigation.navigate,
+                'account',
+                'account.profile'
               ).catch(reportRejection)
             }
           : undefined

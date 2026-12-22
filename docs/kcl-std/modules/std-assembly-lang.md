@@ -12,4 +12,10 @@ for assembly blocks and cannot be imported directly.
 
 
 
+## Functions and constants
 
+* [`assembly::lang::partInstance`](/docs/kcl-std/functions/std-assembly-lang-partInstance)
+
+## Types
+
+* [`assembly::lang::PartInstance`](/docs/kcl-std/types/std-assembly-lang-PartInstance)
