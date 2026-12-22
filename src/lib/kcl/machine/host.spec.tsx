@@ -2390,3 +2390,43 @@ it('opens Import for the preview destination while Files owns focus', async () =
     await opened.dispose()
   }
 })
+
+it('edits an existing sketch on a private native context and returns to the original local model', async () => {
+  const view = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`,
+    { linked: true }
+  )
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const initial = host.owner.peek()!
+    const context = await view.native.nativeContextHost.create()
+    const sketch = [...initial.model.artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sketchBlock'
+    )
+    assert(sketch)
+    initial.actor.send({
+      type: 'Edit sketch solve',
+      data: { artifactId: sketch.id },
+    })
+    await vi.waitFor(() =>
+      expect(initial.actor.getSnapshot().matches('sketchSolveMode')).toBe(true)
+    )
+    expect(await view.native.nativeContextHost.create()).not.toBe(context)
+    initial.actor.send({ type: 'Exit sketch' })
+    await vi.waitFor(() => {
+      expect(host.error.peek()).toBeUndefined()
+      expect(host.owner.peek()?.actor.getSnapshot().matches('idle')).toBe(true)
+      expect(host.owner.peek()).not.toBe(initial)
+    })
+    expect(await view.native.nativeContextHost.create()).toBe(context)
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
