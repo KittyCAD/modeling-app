@@ -29,7 +29,8 @@ function draftDestination(
   tabs: readonly WorkspaceTab[],
   active: WorkspaceTab | undefined,
   draft: FactoryDraft,
-  action: 'new-job' | 'resume'
+  action: 'new-job' | 'resume',
+  hasCloudProject: (id: string) => boolean
 ) {
   if (draft.receipt) return
   const source = draft.opening?.project.peek()
@@ -56,7 +57,9 @@ function draftDestination(
     !source &&
     !draft.order &&
     !linked &&
-    (action === 'resume' || !active || active.scope === 'global')
+    (!active ||
+      active.scope === 'global' ||
+      (action === 'resume' && !(draft.jobId && id && hasCloudProject(id))))
   )
     return
   const path =
@@ -78,16 +81,18 @@ function draftDestination(
 
 export function useOpenManufacture() {
   const { registry } = useApp()
+  function hasCloudProject(id: string) {
+    const cloud = registry.optional(cloudStorageService)
+    return (
+      !!cloud &&
+      cloud.projectListStatus.peek() !== 'failed' &&
+      cloud.projects.peek().some((p) => p.id === id)
+    )
+  }
   async function open(destination?: Destination) {
     if (destination && 'job' in destination) {
       const { job, projectId, select } = destination
-      const cloud = registry.optional(cloudStorageService)
-      if (
-        projectId &&
-        cloud &&
-        cloud.projectListStatus.peek() !== 'failed' &&
-        cloud.projects.peek().some((p) => p.id === projectId)
-      ) {
+      if (projectId && hasCloudProject(projectId)) {
         // The project route resolves its primary file. A job can pin several
         // models from different saves, none of which has to be the entrypoint.
         const project = projectWorkspaceHref(
@@ -146,7 +151,8 @@ export function useOpenManufacture() {
             tabs.items.peek(),
             active,
             draft,
-            start.action
+            start.action,
+            hasCloudProject
           )
           if (!target) {
             if (tab?.workspace.id === 'manufacture')

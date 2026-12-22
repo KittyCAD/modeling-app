@@ -10,6 +10,9 @@ import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { librarySearch } from '@src/lib/home/librarySearch'
 import homeAreas from '@src/lib/home/registry'
 import viewer from '@src/lib/viewer/registry'
+import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import noopfs from '@src/lib/fs-zds/noopfs'
 import manufacture from '@src/lib/manufacturing/registry'
 import type { FactoryDraft } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
@@ -2412,18 +2415,36 @@ describe('project screen', () => {
     { mode: 'separate tab', action: 'Submit a New Job', revision: true },
     { mode: 'rebind', action: 'Submit a New Job', revision: false },
     { mode: 'rebind', action: 'Resume draft', revision: false },
+    { mode: 'rebind', action: 'Resume draft', revision: true },
     { mode: 'cloud order only', action: 'Resume draft', revision: false },
     { mode: 'same project', action: 'Submit a New Job', revision: false },
     { mode: 'separate tab', action: 'Resume draft', revision: false },
   ])(
-    'returns to Review on $action ($mode, revision: $revision)',
+    'returns to the draft on $action ($mode, revision: $revision)',
     async ({ mode, action, revision }, { onTestFinished }) => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Response.json({ items: [] }))
       )
       signedIn.value = true
-      await services.replace(menuEntries, [manufacture])
+      const editing = revision && action === 'Resume draft'
+      const expectedButton = editing
+        ? 'Edit plate.kcl'
+        : revision
+          ? 'Submit revision'
+          : 'Confirm and submit'
+      const storage = createCloudProjectsServices(noopfs.impl, () => ({
+        enabled: true,
+        accountId: 'test',
+      }))
+      onTestFinished(() => storage.dispose())
+      await services.replace(menuEntries, [
+        manufacture,
+        provide(cloudStorageService, {
+          ...storage.cloud,
+          projects: signal([{ id: 'source' }]),
+        }),
+      ])
       const state = services.required(factoryService).peek()
       if (!('account' in state))
         throw new Error('Missing Manufacturing account')
@@ -2495,7 +2516,9 @@ describe('project screen', () => {
       }
       const job = { jobId: 'job', jobVersionId: 'job-save' }
       const draft: FactoryDraft = revision
-        ? { ...job, order: { ...job, expedited: false, parts: [part] } }
+        ? editing
+          ? { ...job, parts: [part], submittedParts: [part] }
+          : { ...job, order: { ...job, expedited: false, parts: [part] } }
         : {
             opening:
               mode === 'cloud order only'
@@ -2525,7 +2548,7 @@ describe('project screen', () => {
         if (!tabId) throw new Error('Missing source tab')
         act(() => state.view.open(tabId))
         await screen.findByRole('button', {
-          name: revision ? 'Submit revision' : 'Confirm and submit',
+          name: expectedButton,
         })
       }
       if (mode === 'rebind' || mode === 'cloud order only')
@@ -2577,7 +2600,7 @@ describe('project screen', () => {
       })
       expect(
         await screen.findByRole('button', {
-          name: revision ? 'Submit revision' : 'Confirm and submit',
+          name: expectedButton,
         })
       ).toBeVisible()
       expect(account.draft.peek()).toBe(draft)
