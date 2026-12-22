@@ -67,7 +67,10 @@ export function createNamedViewsArea(
     return owner
   }
   return {
-    Hud: function NamedViewsHud({ instance }: { instance: EditorAreaGroup }) {
+    Hud: function NamedViewsHud(
+      this: void,
+      { instance }: { instance: EditorAreaGroup }
+    ) {
       useSignals()
       const local = slot(instance)
       const owner = local.value
