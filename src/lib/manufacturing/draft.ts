@@ -151,6 +151,8 @@ export type PendingPart = {
   reading?: AbortSignal
   issue?: string | Error
   part?: DraftPart
+  // Keep the user's inputs, never the previous model, while checking a replacement.
+  retained?: Pick<DraftPart, 'specs' | 'drawings'>
 }
 
 export function orderedParts(draft: FactoryDraft) {
@@ -179,7 +181,7 @@ function unfinishedPart() {
 // A multi-solid file was read successfully. Keep it selected, but never
 // confuse its reserved path with an analyzed part that can be committed.
 export function pendingEntry(card: PendingPart) {
-  if (!card.issue || card.issue instanceof MultipleSolidsError)
+  if (!card.issue || card.retained || card.issue instanceof MultipleSolidsError)
     return card.entry
 }
 
@@ -400,7 +402,7 @@ export function hasSubmissionChanges(draft: FactoryDraft) {
       draft.jobId ||
       draft.order ||
       draft.pendingParts?.some(
-        (card) => card.part && hasCandidateEdits(card.part)
+        (card) => card.retained || (card.part && hasCandidateEdits(card.part))
       ) ||
       Object.keys(draft.delivery ?? {}).length
     )
@@ -731,7 +733,8 @@ export function draftActions(
     clearPendingSelection(draft: FactoryDraft, id: string) {
       const card = pendingCard(draft, id)
       if (!card) return stalePart()
-      if (card.part && hasCandidateEdits(card.part)) return unfinishedPart()
+      if (card.retained || (card.part && hasCandidateEdits(card.part)))
+        return unfinishedPart()
       replaceCard(draft, { id })
     },
     startPartRead(
@@ -749,10 +752,14 @@ export function draftActions(
         (opening && draft.opening && opening !== draft.opening)
       )
         return stalePart()
-      if (card.part && hasCandidateEdits(card.part)) return unfinishedPart()
       if (reserved(draft, entry, id))
         return new Error('Choose each model only once.')
-      replaceCard(draft, { id, entry, reading }, opening)
+      let retained = card.retained
+      if (card.part && hasCandidateEdits(card.part)) {
+        if (draft.jobId) return unfinishedPart()
+        retained = { specs: card.part.specs, drawings: card.part.drawings }
+      }
+      replaceCard(draft, { id, entry, reading, retained }, opening)
     },
     finishPartRead(
       id: string,
@@ -770,14 +777,16 @@ export function draftActions(
           state.value = {
             ...draft,
             pendingParts: draft.pendingParts.map((item) =>
-              item === card ? { id, position: card.position } : item
+              item === card
+                ? { id, position: card.position, retained: card.retained }
+                : item
             ),
           }
         return
       }
-      const { entry } = card
+      const { entry, retained } = card
       if (typeof result === 'string' || isErr(result)) {
-        replaceCard(draft, { id, entry, issue: result })
+        replaceCard(draft, { id, entry, retained, issue: result })
         return
       }
       const opening = draft.opening
@@ -791,15 +800,15 @@ export function draftActions(
             id: project.storage?.projectId,
           }))
       ) {
-        replaceCard(draft, { id, entry, issue: stalePart() })
+        replaceCard(draft, { id, entry, retained, issue: stalePart() })
         return
       }
       const checked = validateAddition(draft, result, id)
       replaceCard(
         draft,
         isErr(checked)
-          ? { id, entry, issue: checked }
-          : { id, entry, part: { ...result, specs: emptySpecs } }
+          ? { id, entry, retained, issue: checked }
+          : { id, entry, part: { ...result, specs: emptySpecs, ...retained } }
       )
     },
     changePendingSpecs(draft: FactoryDraft, id: string, specs: PartSpecs) {

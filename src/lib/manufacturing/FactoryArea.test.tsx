@@ -1547,6 +1547,50 @@ it.each([false, true])(
   }
 )
 
+it('keeps unfinished specs across a rejected switch and another valid selection', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects)
+  const files = ['first.kcl', 'second.kcl', 'pair.kcl', 'detail.pdf']
+  mockCloudQuote(() => assemblyResponse(files))
+  render(openAssembly(projects, { files })('first.kcl'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel('first.kcl')
+  await screen.findByLabelText('Material')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fillField('Quantity', '12')
+  fillField('Notes (optional)', 'Deburr')
+  fireEvent.click(chooseSupportingPdf('detail.pdf'))
+  checkBodies.mockImplementationOnce(
+    async (_, __, parts) => new MultipleSolidsError(parts[0])
+  )
+  await chooseModel('pair.kcl')
+  expect(await screen.findByRole('alert')).toHaveTextContent('pair.kcl')
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+  expect(account.draft.peek().parts).toBeUndefined()
+  await chooseModel('second.kcl')
+  expect(await screen.findByLabelText('Quantity')).toHaveValue(12)
+  expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr')
+  expect(chooseSupportingPdf('detail.pdf')).toBeChecked()
+  expect(checkBodies.mock.calls.map(([, , parts]) => parts[0].entry)).toEqual([
+    'first.kcl',
+    'pair.kcl',
+    'second.kcl',
+  ])
+  clickButton('Done')
+  expect(account.draft.peek().parts).toMatchObject([
+    {
+      entry: 'second.kcl',
+      specs: {
+        material: 'Aluminum',
+        finish: 'Anodized',
+        quantity: 12,
+        notes: 'Deburr',
+      },
+    },
+  ])
+})
+
 it('rejects a multi-solid model before showing specs and lets a corrected save be picked', async () => {
   const projects = testProjects()
   const visible = signal(false)

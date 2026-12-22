@@ -120,7 +120,12 @@ it('keeps concurrent selections separate and ignores late completions for cancel
   )
   expect(
     actions.startPartRead(state.value, second, 'other.kcl', c)
+  ).toBeUndefined()
+  expect(hasSubmissionChanges(state.value)).toBe(true)
+  expect(
+    actions.commitPendingPart(state.value, second, catalog)
   ).toBeInstanceOf(Error)
+  actions.finishPartRead(second, c, { ...plate, entry: 'other.kcl' })
   expect(
     actions.commitPendingPart(state.value, second, catalog)
   ).toBeUndefined()
@@ -138,7 +143,7 @@ it('keeps concurrent selections separate and ignores late completions for cancel
   expect(state.value.pendingParts).toHaveLength(0)
   expect(state.value.parts).toMatchObject([
     {
-      entry: 'pin.kcl',
+      entry: 'other.kcl',
       specs: { quantity: 3, notes: 'Deburr' },
       drawings: [{ path: 'detail.pdf' }],
     },
