@@ -190,6 +190,79 @@ it('updates revision specs inline without repinning the model or its drawing', a
   ])
 })
 
+it.each([
+  ['pin.kcl', 'bolt.STEP'],
+  ['pin.stp', 'bolt.kcl'],
+])(
+  'compares %s with its explicit replacement %s and keeps the chosen PDF',
+  async (from, to) => {
+    const projects = testProjects()
+    const account = await projectQuote(projects)
+    const original = specified(cloudPart(from), 'Deburr')
+    const drawing = { path: 'detail.pdf', version: 'drawing-save' }
+    original.drawings = [drawing]
+    const parts = [original]
+    seedDraft(account, {
+      jobId,
+      jobVersionId: 'job-save',
+      parts,
+      submittedParts: parts,
+    })
+    const files = [from, to, drawing.path]
+    mockCloudQuote(() => assemblyResponse(files, 'replacement-save'))
+    render(openAssembly(projects, { files })(from))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit ' + from }))
+    clickButton('Replace model')
+    await chooseModel(to)
+    clickButton('Use this model')
+    const keep = await screen.findByRole('button', { name: 'Keep' })
+    expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr')
+    expect(
+      screen.getByRole('button', { name: 'Update job for review' })
+    ).toBeDisabled()
+    fireEvent.click(keep)
+    clickButton('Update Part')
+    clickButton('Update job for review')
+    await screen.findByRole('button', { name: 'Submit revision' })
+    expect(screen.getByText('Model: ' + from + ' → ' + to)).toBeVisible()
+    expect(screen.queryByText('Removed')).toBeNull()
+    expect(screen.queryByText('Added')).toBeNull()
+    expect(account.draft.peek().order?.parts).toMatchObject([
+      {
+        entry: to,
+        specs: { ...original.specs, quantity: 3 },
+        drawings: [drawing],
+        project: { version: 'replacement-save' },
+      },
+    ])
+  }
+)
+
+it('marks the original file as added when both the replacement and original are requested', async () => {
+  const account = await projectQuote()
+  const original = specified(cloudPart('pin.kcl'))
+  const replacement = {
+    ...specified(cloudPart('pin.step')),
+    replaces: original.entry,
+  }
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: [replacement, original],
+    submittedParts: [original],
+  })
+  render(<JobFormView />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Update job for review' })
+  )
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(screen.getByText('Model: pin.kcl → pin.step')).toBeVisible()
+  expect(screen.getByRole('region', { name: 'pin.kcl' })).toHaveTextContent(
+    'Added'
+  )
+  expect(screen.getAllByText('Possible duplicate part')).toHaveLength(2)
+})
+
 it('drops a revision warning when the rejected model is removed', async () => {
   const account = await projectQuote()
   const pair = specified(cloudPart('pair.kcl'))

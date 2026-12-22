@@ -8,7 +8,7 @@ import {
   type Delivery,
   verifyDelivery,
 } from '@src/lib/manufacturing/api'
-import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
+import { type BodyCheck, checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
   type NewOrder,
@@ -21,6 +21,7 @@ import {
   type LibraryChoice,
   type LocalCopy,
   MissingDrawingError,
+  mapParts,
   moveReviewedProject,
   resolveCloudOrder,
   resolveLocalOrder,
@@ -59,6 +60,16 @@ export interface Submission {
   review(catalog: Catalog): Promise<AddressSuggestion | Error | undefined>
   confirm(): Promise<SubmissionResult>
   approve(quote: CloudReview, libraryId?: string): Promise<SubmissionResult>
+}
+
+function checkedParts(
+  parts: ReviewedOrder['parts'],
+  checks: ReadonlyMap<string, BodyCheck>
+) {
+  return mapParts(parts, (part) => {
+    const stepWarning = checks.get(part.entry)?.stepWarning
+    return stepWarning || part.stepWarning ? { ...part, stepWarning } : part
+  })
 }
 
 // Each action belongs to the exact draft the user reviewed. An Area may unmount
@@ -157,15 +168,21 @@ export function createSubmission(
           },
         }
       }
-      const helpers = await checkBodies(
+      const checks = await checkBodies(
         app,
         account.clientFor(account.lifetime),
         result.parts,
         account.lifetime
       )
       if (!current()) return
-      if (isErr(helpers)) return helpers
-      state.value = reviewedDraft(draft, { ...result, helpers })
+      if (isErr(checks)) return checks
+      state.value = reviewedDraft(draft, {
+        ...result,
+        parts: checkedParts(result.parts, checks),
+        helpers: new Map(
+          Array.from(checks, ([entry, check]) => [entry, check.helpers])
+        ),
+      })
     } finally {
       account.pending.value = false
     }
@@ -229,7 +246,7 @@ export function createSubmission(
       }
       if (isErr(saved)) return saved
       if (!sourceMatches()) return new Error(originalProject)
-      const helpers = await checkBodies(
+      const checks = await checkBodies(
         app,
         client,
         saved.parts,
@@ -237,8 +254,29 @@ export function createSubmission(
         copy?.files
       )
       if (!current()) return
-      if (isErr(helpers)) return helpers
-      snapshot = { ...saved, helpers }
+      if (isErr(checks)) return checks
+      if (!sourceMatches()) return new Error(originalProject)
+      // New quotes follow the latest save. Pause before any write if that save
+      // raises a warning the customer hasn't seen for these exact bytes.
+      const reviewWarnings = order.parts.flatMap((part) => {
+        const warning = checks.get(part.entry)?.stepWarning
+        return warning && warning.fingerprint !== part.stepWarning?.fingerprint
+          ? [part.entry]
+          : []
+      })
+      if (reviewWarnings.length) {
+        state.value = reviewedDraft(draft, {
+          ...order,
+          parts: checkedParts(order.parts, checks),
+          reviewWarnings,
+        })
+        return
+      }
+      snapshot = {
+        ...saved,
+        parts: checkedParts(saved.parts, checks),
+        reviewWarnings: undefined,
+      }
       const first = snapshot.parts[0]
       const choice =
         copy ??

@@ -115,7 +115,10 @@ export function createRevisionModels(
           if (signal.aborted || !currentModelEdit(latest, draft)) return
           const issue = isErr(result)
             ? result
-            : account.selectModel(latest, saved)
+            : account.selectModel(latest, {
+                ...saved,
+                stepWarning: result.get(saved.entry)?.stepWarning,
+              })
           if (issue) setError({ draft: latest, issue })
         } finally {
           signal.removeEventListener('abort', release)

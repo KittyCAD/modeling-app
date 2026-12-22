@@ -21,7 +21,6 @@ import {
 import {
   EngineUnavailableError,
   foreignImportMessage,
-  type ModelFile,
   type Part,
 } from '@src/lib/manufacturing/part'
 import {
@@ -147,7 +146,8 @@ it('uses the latest saved cloud version at confirmation for every selected model
   expect(checkBodies).toHaveBeenCalledTimes(2)
   request.mockClear()
   revision = 'confirmation-save'
-  const analysis = Promise.withResolvers<Map<string, ModelFile[]>>()
+  const analysis =
+    Promise.withResolvers<Awaited<ReturnType<typeof checkBodies>>>()
   checkBodies.mockReturnValueOnce(analysis.promise)
   clickButton('Confirm and submit')
   const submitting = screen.getByRole('button', { name: 'Submitting…' })
@@ -210,6 +210,82 @@ it('uses the latest saved cloud version at confirmation for every selected model
   expect(account.draft.peek()).toEqual({})
 })
 
+it('shows a changed STEP warning before any writes and submits the reviewed bytes only once', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects, () => 'save')
+  const entry = 'exports/PIN.StP'
+  const other = 'cap.step'
+  const model = 'design/pin.kcl'
+  const step = specified(cloudPart(entry))
+  const pdf = 'detail:rev2.pdf'
+  const files = [model, entry, other, pdf]
+  const warning = { reason: 'unverified', fingerprint: 'selected' } as const
+  seedDraft(account, {
+    parts: [
+      specified(cloudPart(model)),
+      { ...step, stepWarning: warning, drawings: [{ path: pdf }] },
+      { ...specified(cloudPart(other)), stepWarning: warning },
+    ],
+  })
+  let version = 'next'
+  const { request } = mockCloudQuote(() => assemblyResponse(files, version))
+  const writes = () =>
+    request.mock.calls.filter(([, init]) => init?.method === 'POST')
+  render(openAssembly(projects, { files })(entry))
+  await advanceToShipping()
+  fillFactoryShipping()
+  clickButton('Next: Review')
+  const submit = await screen.findByRole('button', {
+    name: 'Confirm and submit',
+  })
+  expect(screen.getAllByText('Possible duplicate part')).toHaveLength(2)
+  expect(screen.getAllByText('Unable to verify this model')).toHaveLength(2)
+  const stepWarning = { ...warning, fingerprint: 'changed' }
+  const checks = new Map(
+    [entry, other].map((path) => [path, { helpers: [], stepWarning }])
+  )
+  checkBodies.mockResolvedValueOnce(checks)
+  fireEvent.click(submit)
+  const [warningCard, otherCard] = await screen.findAllByRole('alert')
+  expect(warningCard).toHaveTextContent(entry)
+  expect(otherCard).toHaveTextContent(other)
+  expect(warningCard).toHaveFocus()
+  expect(warningCard).toHaveTextContent(/confirm again/i)
+  expect(writes()).toHaveLength(0)
+  expect(screen.getByText('100 Sample Street')).toBeVisible()
+  expect(screen.getByText(pdf)).toBeVisible()
+  // An unrelated save must not keep bouncing the same file back to Review.
+  version = 'unrelated-save'
+  checkBodies.mockResolvedValueOnce(
+    new Map(
+      [entry, other].map((path) => [
+        path,
+        {
+          helpers: [],
+          stepWarning: { ...stepWarning, reason: 'unavailable' as const },
+        },
+      ])
+    )
+  )
+  fireEvent.click(submit)
+  await screen.findByText('Quote requested')
+  expect(writes()).toHaveLength(2)
+  const body = await submittedParts(writes().slice(1))
+  expect(body).toMatchObject({
+    project_id: cloudProjectId,
+    parts: [
+      { path: model, project_version_id: version },
+      {
+        path: entry,
+        project_version_id: version,
+        supporting_files: [{ path: pdf, project_version_id: version }],
+      },
+      { path: other, project_version_id: version },
+    ],
+  })
+  expect(JSON.stringify(body)).not.toContain('fingerprint')
+})
+
 it('preserves the draft and retries body validation after a rejected confirmation', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects, () => 'save')
@@ -240,8 +316,8 @@ it('preserves the draft and retries body validation after a rejected confirmatio
     screen.queryByRole('button', { name: 'Ask Zookeeper for help' })
   ).toBeNull()
   expect(
-    within(alert).getByRole('link', { name: 'Zoo Manufacturing web portal' })
-  ).toBeVisible()
+    within(alert).queryByRole('link', { name: 'Zoo Manufacturing web portal' })
+  ).toBeNull()
   expect(scroll.mock.contexts).toContain(alert)
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
@@ -265,7 +341,7 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   )
 
   checkBodies.mockResolvedValueOnce(
-    new Map([['arm.kcl', [{ path: 'shape.kcl', size: 51 }]]])
+    new Map([['arm.kcl', { helpers: [{ path: 'shape.kcl', size: 51 }] }]])
   )
   clickButton('Confirm and submit')
   expect(await screen.findByText('Quote requested')).toBeVisible()

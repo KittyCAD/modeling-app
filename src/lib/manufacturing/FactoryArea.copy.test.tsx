@@ -17,6 +17,7 @@ import {
 } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
+import { getProjectArchiveEntrypointPath } from '@src/lib/cloudProjects/runtime/archive'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
@@ -100,7 +101,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
     expect.arrayContaining([
       ...updatedFiles,
       expect.objectContaining({ relativePath: 'pin.kcl' }),
-      expect.objectContaining({ relativePath: 'unselected.kcl' }),
+      expect.objectContaining({ relativePath: 'unselected.txt' }),
     ])
   )
   expect(uploadProject.mock.calls[0][3]).toEqual({ libraryId: 'shared' })
@@ -116,6 +117,22 @@ it('validates and copies the files saved when a local quote is confirmed', async
       },
       { path: 'pin.kcl', project_version_id: copyRevision },
     ],
+  })
+})
+
+it('opens the selected STEP in a cloud copy that has no default or KCL file', async () => {
+  const entry = 'parts/shaft.STP'
+  const { approve, jobs, copyRevision } = await prepareProjectSubmission({
+    local: true,
+    entries: [entry],
+  })
+  await approve()
+  await screen.findByText('Quote requested')
+  const archive = uploadProject.mock.calls[0][2]
+  expect(getProjectArchiveEntrypointPath(archive)).toBe(entry)
+  expect(await submittedParts(jobs())).toMatchObject({
+    project_id: 'copy',
+    parts: [{ path: entry, project_version_id: copyRevision }],
   })
 })
 
@@ -166,7 +183,7 @@ it('requires fresh consent if a saved file changes before saving a local project
     personal.files.map(({ relative_path }) => ({
       relativePath: relative_path,
       data: new TextEncoder().encode(
-        relative_path === 'unselected.kcl' ? 'changed' : relative_path
+        relative_path === 'unselected.txt' ? 'changed' : relative_path
       ),
     }))
   )

@@ -11,10 +11,8 @@ import { discardCopy } from '@src/lib/manufacturing/DiscardActions'
 import { partsOf, draftActions } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
-import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
-import { stepExtension } from '@src/lib/manufacturing/part'
+import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-
 import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
 import {
   newWorkspaceTabHistory,
@@ -282,11 +280,6 @@ function Request({
                 {message}
               </div>
             )}
-            {state.jobId &&
-              !order &&
-              !needsLinkedProject &&
-              binding?.activePath &&
-              stepExtension.test(binding.activePath) && <StepUploadHelp />}
             {problem && <p role="alert">{problem}</p>}
             {!account && !part ? (
               <PartPicker

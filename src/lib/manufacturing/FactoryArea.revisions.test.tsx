@@ -179,7 +179,7 @@ it.each([
   { entry: 'plate.kcl', base: 'in production' },
   { entry: 'plate.step', base: 'current' },
 ])(
-  'revises only the latest saved KCL job from Manufacturing: $entry, $base',
+  'revises only the latest saved project job from Manufacturing: $entry, $base',
   async ({ entry, base }) => {
     const projects = testProjects()
     const account = await projectQuote(projects)
@@ -277,23 +277,17 @@ it.each([
     await screen.findByText('model-2')
     expect(navigate).not.toHaveBeenCalled()
     const revise = screen.queryByRole('button', { name: 'Revise job' })
-    if (entry === 'plate.step') {
-      expect(revise).toBeNull()
-      expect(partsOf(account.draft.peek())).toHaveLength(0)
-      expect(request).toHaveBeenCalledTimes(2)
-      return
-    }
     if (!revise) throw new Error('Expected a revision action')
     fireEvent.click(revise)
     history.unmount()
     const area = openAssembly(projects, {
-      files: ['main.kcl', 'pin.kcl', 'plate.kcl', 'pin.step'],
+      files: ['main.kcl', 'pin.kcl', entry, 'pin.step'],
     })
     const view = render(area('pin.step'))
     await screen.findByText('Update job for review')
     expect(
-      screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
-    ).toBeVisible()
+      screen.queryByRole('link', { name: 'Zoo Manufacturing web portal' })
+    ).toBeNull()
     expect(
       screen.queryByText(/saving your project doesn’t update the job/i)
     ).toBeNull()
@@ -346,7 +340,7 @@ it.each([
     expect(picker()).toHaveFocus()
     expect(picker()).toHaveValue('pin.kcl')
     expect(screen.queryByRole('option', { name: 'plate.kcl' })).toBeNull()
-    expect(screen.queryByRole('option', { name: 'pin.step' })).toBeNull()
+    expect(screen.getByRole('option', { name: 'pin.step' })).toBeInTheDocument()
     await chooseModel('main.kcl')
     clickButton('Back to revision')
     expect(screen.getByRole('button', { name: 'Update Part' })).toBeEnabled()
