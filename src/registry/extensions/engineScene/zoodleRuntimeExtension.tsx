@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { effect, signal } from '@preact/signals-core'
 import {
   type CaptureZoodleImage,
   ViewportAnnotationOverlay,
@@ -21,7 +21,12 @@ import {
   zoodleService,
   zoodleToolDefinitions,
 } from '@src/registry/contracts/zoodle'
-import { contribute, provide, type Registry } from 'plankton'
+import { contribute, factory, provide, type Registry } from 'plankton'
+import {
+  modelingInteractionViewsFacet,
+  type ModelingViewContext,
+} from '@src/lib/kcl/registry/contract'
+import { preferredModelingView } from '@src/lib/kcl/registry/modelingPaneTarget'
 import type { Ref } from 'react'
 
 export interface ZoodleRuntimeExtensionSession {
@@ -95,6 +100,30 @@ export function createZoodleRuntimeExtension(
     ),
     contribute(engineSceneStreamLayersFacet, () => zoodleAnnotationLayer, {
       key: zoodleAnnotationLayer.id,
+    }),
+    factory({
+      dependencies: { currentView: preferredModelingView },
+      create: ({ currentView }) => {
+        // Pin the drawing to the captured pane, even when another pane gets focus.
+        const owner = signal<ModelingViewContext>()
+        return {
+          start: () => {
+            const view = currentView()
+            owner.value = view
+            if (!view) return
+            return effect(() => {
+              if (!view.session.resource.value) session.onCancel()
+            })
+          },
+          items: [
+            contribute(modelingInteractionViewsFacet, () => ({
+              id: zoodleAnnotationLayer.id,
+              matches: (view) => view === owner.value,
+              create: () => ({ Component: zoodleAnnotationLayer.Component }),
+            })),
+          ],
+        }
+      },
     }),
     provide(zoodleService, zoodle),
   ]

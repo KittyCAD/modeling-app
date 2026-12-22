@@ -24,6 +24,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type RustContext from '@src/lib/rustContext'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { takeViewportScreenshot } from '@src/lib/screenshot'
+import { preferredModelingView } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
@@ -700,9 +701,23 @@ export class App implements AppSubsystems {
     this.queueRegistry(() =>
       this.registry.replace(appViewportScreenshotSlot, [
         [
-          provide(viewportScreenshotService, {
-            capture: () =>
-              takeViewportScreenshot(kclManager.sceneInfra.localRenderer),
+          defineFactory({
+            dependencies: { currentView: preferredModelingView },
+            create: ({ currentView }) => {
+              const capture = () => {
+                const projects = this.registry.optional(projectSessionService)
+                if (projects?.currentSession.peek()) {
+                  const scene = currentView()?.session.resource.peek()
+                  return scene?.captureScreenshot() ?? ''
+                }
+                return takeViewportScreenshot(
+                  kclManager.sceneInfra.localRenderer
+                )
+              }
+              return {
+                items: [provide(viewportScreenshotService, { capture })],
+              }
+            },
           }),
         ],
       ])

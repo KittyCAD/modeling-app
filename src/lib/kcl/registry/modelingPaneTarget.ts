@@ -6,6 +6,7 @@ import {
   type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { observeService } from '@src/registry/inputs'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 
 /** Remember Modeling pane interactions after focus moves into a menu or another editor. */
 export function createModelingPaneTarget(
@@ -65,4 +66,18 @@ export const modelingPaneTarget = factory({
     )
     return { start: target.start, exports: target }
   },
+})
+
+/** Resolve the last used Modeling pane in this project after focus moves to chat or Commands. */
+export const preferredModelingView = factory({
+  dependencies: {
+    target: modelingPaneTarget,
+    models: observeService(modelingViewContextsService),
+  },
+  create: ({ target, models }) => ({
+    exports: () => {
+      const pane = target.preferred(target.modelingViews())
+      return pane && models.current.peek()?.peek().get(pane)
+    },
+  }),
 })
