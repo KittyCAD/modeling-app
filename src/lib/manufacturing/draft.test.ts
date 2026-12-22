@@ -4,6 +4,7 @@ import {
   draftActions,
   hasSubmissionChanges,
   type FactoryDraft,
+  orderedParts,
   partsOf,
   reviewedDraft,
   reviewOrder,
@@ -42,6 +43,53 @@ function addCard(state: Signal<FactoryDraft>, part: Part) {
   actions.finishPartRead(id, read, part)
   return id
 }
+
+it('preserves insertion order through shipping and review when cards finish out of order', () => {
+  const state = signal<FactoryDraft>({
+    delivery: {
+      recipient: 'Person',
+      phone: '2025550100',
+      street1: 'Main',
+      city: 'City',
+      state: 'CA',
+      zip: '90210',
+    },
+  })
+  const actions = draftActions(state, () => true)
+  const first = addCard(state, { ...plate, entry: 'z.kcl' })
+  const second = addCard(state, { ...plate, entry: 'a.kcl' })
+  for (const id of [second, first]) {
+    actions.changePendingSpecs(state.value, id, {
+      fields,
+      pdfs: ['detail.pdf'],
+    })
+    expect(actions.commitPendingPart(state.value, id, catalog)).toBeUndefined()
+  }
+  expect(actions.showDetails(state.value, true)).toBeUndefined()
+  expect(partsOf(state.value).map((p) => p.entry)).toEqual(['z.kcl', 'a.kcl'])
+  const review = reviewOrder(state.value, catalog)
+  if (review instanceof Error) throw review
+  expect(review.parts.map((p) => p.entry)).toEqual(['z.kcl', 'a.kcl'])
+})
+
+it('keeps the same pending card between completed rows when earlier cards are canceled or removed', () => {
+  const state = signal<FactoryDraft>({ parts: [{ ...plate, specs: fields }] })
+  const actions = draftActions(state, () => true)
+  const canceled = addCard(state, { ...plate, entry: 'cancel.kcl' })
+  const first = addCard(state, { ...plate, entry: 'first.kcl' })
+  const last = addCard(state, { ...plate, entry: 'last.kcl' })
+  actions.changePendingSpecs(state.value, last, { fields, pdfs: [] })
+  actions.commitPendingPart(state.value, last, catalog)
+  const rows = () =>
+    orderedParts(state.value).map((row) => ('id' in row ? row.id : row.entry))
+  expect(rows()).toEqual(['plate.kcl', canceled, first, 'last.kcl'])
+  actions.cancelPendingPart(state.value, canceled)
+  actions.removePart(state.value, partsOf(state.value)[0])
+  expect(rows()).toEqual([first, 'last.kcl'])
+  actions.changePendingSpecs(state.value, first, { fields, pdfs: [] })
+  actions.commitPendingPart(state.value, first, catalog)
+  expect(rows()).toEqual(['first.kcl', 'last.kcl'])
+})
 
 it('keeps concurrent selections separate and ignores late completions for canceled or replaced reads', () => {
   const state = signal<FactoryDraft>({})
@@ -108,7 +156,7 @@ it('releases the interrupted read while account edits are paused', () => {
   enabled = false
   controller.abort()
   actions.finishPartRead(id, controller.signal, plate)
-  expect(state.value.pendingParts).toEqual([{ id }])
+  expect(state.value.pendingParts).toEqual([{ id, position: 0 }])
 })
 
 it('keeps revision model and drawing pins while committing an additional part', () => {

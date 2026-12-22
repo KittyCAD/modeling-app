@@ -79,7 +79,10 @@ export function notesRequirement({
   return `Describe the custom ${custom} in the part notes. Blank spaces don't count toward a description.`
 }
 
-function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
+export function configure(
+  part: DraftPart,
+  catalog: Catalog
+): ConfiguredPart | Error {
   const { material, finish, notes, quantity: input } = part.specs
   if (
     !catalog.materials.includes(material) ||
@@ -92,10 +95,10 @@ function configure(part: DraftPart, catalog: Catalog): ConfiguredPart | Error {
   if (requirement && !notes.trim()) return new Error(requirement)
   // Only the editor and historical inputs supply strings. Saved rows
   // already carry parsed specifications, but the catalog can change.
-  if (isConfigured(part)) return part
   const quantity = Number(input)
   if (!Number.isSafeInteger(quantity) || quantity < 1)
     return new Error('Quantity must be a positive whole number.')
+  if (isConfigured(part)) return part
   return { ...part, specs: { material, finish, quantity, notes: notes.trim() } }
 }
 
@@ -141,10 +144,27 @@ function hasEdits(specs: PartSpecs, saved: PartSpecs) {
 
 export type PendingPart = {
   id: string
+  // Position among all cards, including rows that are already complete.
+  position: number
   entry?: string
   reading?: AbortSignal
   issue?: string | Error
   part?: DraftPart
+}
+
+export function orderedParts(draft: FactoryDraft) {
+  const rows: (DraftPart | PendingPart)[] = [...partsOf(draft)]
+  for (const card of draft.pendingParts ?? [])
+    rows.splice(card.position, 0, card)
+  return rows
+}
+
+function pendingAfterRemoval(draft: FactoryDraft, position: number) {
+  return draft.pendingParts
+    ?.filter((card) => card.position !== position)
+    .map((card) =>
+      card.position > position ? { ...card, position: card.position - 1 } : card
+    )
 }
 
 function stalePart() {
@@ -587,13 +607,13 @@ export function draftActions(
   }
   function replaceCard(
     draft: FactoryDraft,
-    card: PendingPart,
+    card: Omit<PendingPart, 'position'>,
     opening?: OpenProjectSession
   ) {
     update(draft, {
       opening: draft.opening ?? opening,
       pendingParts: draft.pendingParts?.map((item) =>
-        item.id === card.id ? card : item
+        item.id === card.id ? { ...card, position: item.position } : item
       ),
     })
   }
@@ -671,30 +691,31 @@ export function draftActions(
     },
     addPendingPart(draft: FactoryDraft, opening?: OpenProjectSession) {
       const pending = draft.pendingParts ?? []
+      const position = (draft.parts?.length ?? 0) + pending.length
       if (
         !current(draft) ||
         draft.shipping ||
         draft.order ||
         draft.receipt ||
         draft.copyUncertain ||
-        (draft.parts?.length ?? 0) + pending.length >= 100
+        position >= 100
       )
         return
       const id = crypto.randomUUID()
       update(draft, {
         opening: draft.opening ?? opening,
-        pendingParts: [...pending, { id }],
+        pendingParts: [...pending, { id, position }],
       })
       return id
     },
     cancelPendingPart(draft: FactoryDraft, id: string) {
-      const pendingParts = draft.pendingParts?.filter((card) => card.id !== id)
-      if (!pendingParts || pendingParts.length === draft.pendingParts?.length)
-        return
+      const card = pendingCard(draft, id)
+      if (!card) return
+      const pendingParts = pendingAfterRemoval(draft, card.position)
       update(draft, {
         pendingParts,
         opening:
-          draft.parts?.length || pendingParts.length
+          draft.parts?.length || pendingParts?.length
             ? draft.opening
             : undefined,
       })
@@ -741,7 +762,7 @@ export function draftActions(
           state.value = {
             ...draft,
             pendingParts: draft.pendingParts.map((item) =>
-              item === card ? { id } : item
+              item === card ? { id, position: card.position } : item
             ),
           }
         return
@@ -792,14 +813,22 @@ export function draftActions(
     },
     commitPendingPart(draft: FactoryDraft, id: string, catalog: Catalog) {
       const card = pendingCard(draft, id)
-      if (!card) return stalePart()
+      if (!card || !draft.pendingParts) return stalePart()
       const part = configuredCard(card, catalog)
       if (isErr(part)) return part
       const checked = validateAddition(draft, part, id)
       if (isErr(checked)) return checked
+      // Only the completed rows preceding this card count toward its insertion index.
+      const index = card.position - draft.pendingParts.indexOf(card)
+      const parts = [...(draft.parts ?? [])]
+      parts.splice(index, 0, part)
       update(draft, {
-        parts: [...(draft.parts ?? []), part],
-        pendingParts: draft.pendingParts?.filter((item) => item !== card),
+        parts,
+        picking:
+          draft.picking !== undefined && index <= draft.picking
+            ? draft.picking + 1
+            : draft.picking,
+        pendingParts: draft.pendingParts.filter((item) => item !== card),
       })
     },
     editPart(draft: FactoryDraft, part?: DraftPart) {
@@ -853,9 +882,12 @@ export function draftActions(
         (draft.parts?.length === 1 || draft.picking !== undefined)
       )
         return
+      const position = orderedParts(draft).indexOf(part)
+      if (position < 0) return
       const parts = draft.parts?.filter((item) => item !== part) ?? []
       update(draft, {
         parts,
+        pendingParts: pendingAfterRemoval(draft, position),
         opening:
           parts.length || draft.pendingParts?.length
             ? draft.opening
