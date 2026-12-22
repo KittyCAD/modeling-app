@@ -1,3 +1,4 @@
+import type { NativeItem } from '@src/lib/nativeMenus/items'
 import type { MachinesListing } from 'components/MachineManagerProvider'
 import 'electron'
 import type { Stats } from 'fs'
@@ -26,6 +27,9 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  captureAppWindow: () => Promise<string>
+  setCommandMenu: (items: NativeItem[]) => Promise<void>
+  onMenuCommand: (run: (id: string) => void) => () => void
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
   onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>

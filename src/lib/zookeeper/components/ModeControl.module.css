@@ -1,0 +1,18 @@
+.label {
+  max-width: 7rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.panel {
+  width: min(17rem, 96cqw);
+  max-height: min(20rem, 40vh);
+}
+@container (width < 25rem) {
+  .label {
+    display: none;
+  }
+  .panel {
+    right: -3rem;
+  }
+}

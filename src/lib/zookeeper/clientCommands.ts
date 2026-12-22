@@ -65,6 +65,34 @@ export type ClientRequest = {
   arguments: Record<string, unknown>
 }
 
+export interface ClientCommandGroup {
+  commands: readonly ClientCommandDefinition[]
+  execute: (request: ClientRequest) => Promise<unknown>
+}
+
+/** The server expects a single catalog and revision for each socket. */
+export function connectClientCommands(
+  groups: readonly ClientCommandGroup[],
+  getApiToken: () => string,
+  automation?: ApplicationAutomation
+) {
+  const commands = groups.flatMap((group) => group.commands)
+  return createClientCommands(
+    commands,
+    async (request) => {
+      const owners = groups.filter((group) =>
+        group.commands.some((command) => command.id === request.command_id)
+      )
+      if (owners.length !== 1)
+        return new ClientCommandError('Unknown or ambiguous client command.')
+      return owners[0].execute(request)
+    },
+    getApiToken,
+    'Could not complete the Workspace command.',
+    automation
+  )
+}
+
 export function createClientCommands(
   commands: readonly ClientCommandDefinition[],
   execute: (request: ClientRequest) => Promise<unknown>,

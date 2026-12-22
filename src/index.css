@@ -442,6 +442,12 @@ code,
     border-bottom-left-radius: var(--br);
   }
 
+  /* html2canvas can only read simple lengths and percentages for corners.
+     Keep the responsive radius on screen and approximate it in screenshots. */
+  [data-capture-clone] .toolbar {
+    --br: 4px;
+  }
+
   .menuButton {
     @apply flex justify-between items-center gap-2 px-2 py-1 text-left border-none rounded-sm;
     @apply !no-underline text-xs select-none text-chalkboard-90 dark:!text-chalkboard-30;

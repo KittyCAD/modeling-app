@@ -14,12 +14,12 @@ import zookeeper from '@src/lib/zookeeper/registry'
 import {
   isDictating,
   discardDictation,
-} from '@src/lib/zookeeper/components/ComposerDictation'
+} from '@src/lib/composer/dictationSession'
 
 vi.mock('@src/lib/zookeeper/registry/runtime', () => ({
   zookeeperRuntimeRegistryItem: [],
 }))
-vi.mock('@src/lib/zookeeper/components/ComposerDictation', () => ({
+vi.mock('@src/lib/composer/dictationSession', () => ({
   isDictating: vi.fn(() => false),
   discardDictation: vi.fn(),
 }))

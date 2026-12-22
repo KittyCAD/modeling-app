@@ -9,14 +9,12 @@ import { computed, effect, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
-import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
@@ -30,9 +28,7 @@ import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewCont
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
-
-const emptySelection = { graphSelections: [], otherSelections: [] }
+import { homeDestination } from '@src/lib/zookeeper/components/HomeProjectPicker'
 
 /** Keep the chat connected for the project opening, including while its pane is closed. */
 export function ProjectZookeeperConnection({
@@ -293,10 +289,8 @@ export function ProjectZookeeperConnection({
 
 export function ProjectZookeeperPane({
   autoFocus = false,
-  onCommand,
 }: {
   autoFocus?: boolean
-  onCommand?: () => void
 }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
@@ -305,12 +299,7 @@ export function ProjectZookeeperPane({
   const navigation = useRecentChatNavigation()
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
-  const modeling =
-    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ===
-    'modeling'
   const loggedIn = chat?.auth.value?.isLoggedIn.value
-  const document = chat?.document.value
-  const selections = document?.selectionRanges.value ?? emptySelection
   const controller = chat?.controller.value
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
@@ -338,38 +327,33 @@ export function ProjectZookeeperPane({
     )
   const existingChat = hasStartedConversation(controller)
   return (
-    <ZookeeperSelectionModel.Provider value={document?.editor}>
-      <ZookeeperPane
-        controller={controller}
-        composer={{
-          autoFocus,
-          onCommand,
-          onNewChat: navigation.newChat,
-          onFirstPrompt: preview ? navigation.focusConversation : undefined,
-          home: preview,
-          existingChat,
-          homeMode: preview ? sessions?.reasoning.value : undefined,
-          projectPicker:
-            (preview || modeling) && project ? (
-              <HomeProjectPicker
-                project={project}
-                locked={modeling}
-                existingChat={existingChat}
-              />
-            ) : undefined,
-        }}
-        renderFrame={autoFocus ? (_menu, content) => content : undefined}
-        zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
-        onMlCopilotModeChange={(mode) => {
-          if (preview && sessions) return sessions.setReasoning(mode)
-          chat.settings.value.send({
-            type: 'set.app.zookeeperMode',
-            data: { level: 'project', value: mode },
-          })
-        }}
-        selectionRanges={selections}
-      />
-    </ZookeeperSelectionModel.Provider>
+    <ZookeeperPane
+      controller={controller}
+      composer={{
+        autoFocus,
+        onNewChat: navigation.newChat,
+        onFirstPrompt: preview ? navigation.focusConversation : undefined,
+        home: preview,
+        existingChat,
+        homeMode: preview ? sessions?.reasoning.value : undefined,
+        destination: preview
+          ? homeDestination(project, existingChat)
+          : {
+              kind: 'fixed',
+              label: project.metadata.title,
+              description: 'Project locked to this conversation',
+            },
+      }}
+      renderFrame={autoFocus ? (_menu, content) => content : undefined}
+      zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
+      onMlCopilotModeChange={(mode) => {
+        if (preview && sessions) return sessions.setReasoning(mode)
+        chat.settings.value.send({
+          type: 'set.app.zookeeperMode',
+          data: { level: 'project', value: mode },
+        })
+      }}
+    />
   )
 }
 

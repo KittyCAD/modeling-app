@@ -1,6 +1,9 @@
 import { batch, type ReadonlySignal } from '@preact/signals-core'
 import { provide } from 'plankton'
-import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
+import {
+  projectClientCommandsService,
+  type ProjectCommands,
+} from '@src/lib/zookeeper/registry/contract'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type {
   ActiveWorkspace,
@@ -9,7 +12,8 @@ import type {
 } from '@src/lib/workspaces/tabs'
 import * as Schema from 'effect/Schema'
 import {
-  createClientCommands,
+  connectClientCommands,
+  type ClientCommandGroup,
   ClientCommandError,
   type ClientCommandDefinition,
   type ApplicationAutomation,
@@ -62,6 +66,7 @@ type Context = {
 }
 
 export function workspaceCommandProvider(
+  groups: ReadonlySignal<readonly ProjectCommands[]>,
   tabs: ReturnType<typeof createWorkspaceTabs>,
   getEditors: () => EditorsService | undefined,
   areas: ReadonlySignal<readonly AreaContribution[]>,
@@ -77,6 +82,16 @@ export function workspaceCommandProvider(
       automation,
     }) =>
       createWorkspaceCommands({
+        groups: groups.peek().map((group) =>
+          group({
+            opening,
+            activeGroup,
+            isCurrent,
+            getApiToken,
+            confirm,
+            automation,
+          })
+        ),
         getApiToken,
         automation,
         confirm,
@@ -257,6 +272,7 @@ function readLayout(text: string, context: Context) {
 
 /** A proposal belongs to the inspected Tab, file, arrangement and library, even when several Tabs share a connection. */
 export function createWorkspaceCommands(deps: {
+  groups?: readonly ClientCommandGroup[]
   automation?: ApplicationAutomation
   selection: WorkspaceSelection
   context: (selection: ActiveWorkspace) => Context | undefined
@@ -699,11 +715,9 @@ export function createWorkspaceCommands(deps: {
     automation?.record({ label: (own ? 'Updated ' : 'Created ') + name })
     return { id: item.id, name }
   }
-  const transport = createClientCommands(
-    commands,
-    execute,
+  const transport = connectClientCommands(
+    [{ commands, execute }, ...(deps.groups ?? [])],
     deps.getApiToken,
-    'Could not complete the Workspace command.',
     automation
   )
   return {

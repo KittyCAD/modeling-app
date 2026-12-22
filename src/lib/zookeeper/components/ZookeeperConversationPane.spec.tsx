@@ -206,10 +206,6 @@ const createPaneProps = (
   overrides: Partial<PaneProps> = {}
 ): PaneProps => ({
   controller,
-  selectionRanges: {
-    graphSelections: [],
-    otherSelections: [],
-  },
   zookeeperMode: {
     project: undefined,
     user: undefined,
@@ -373,15 +369,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.attachmentFetches).toBe(attachmentFetches)
     expect(props.isLoading).toBe(false)
     expect(props.isLoadingAttachments).toBe(true)
-    expect(props.contexts).toEqual([
-      {
-        type: 'selections',
-        data: {
-          graphSelections: [],
-          otherSelections: [],
-        },
-      },
-    ])
     expect(props.needsReconnect).toBe(true)
     expect(props.connectionError).toBe('No internet connection.')
     expect(props.connectionFailed).toBe(true)
@@ -478,9 +465,12 @@ describe('ZookeeperConversationPane', () => {
     props.onSteer('steered-message')
     props.onMlCopilotModeChange?.('ask')
 
-    expect(fake.sendOrQueue).toHaveBeenCalledWith('make a cylinder', 'edit', [
-      attachment,
-    ])
+    expect(fake.sendOrQueue).toHaveBeenCalledWith(
+      'make a cylinder',
+      'edit',
+      [attachment],
+      undefined
+    )
     expect(fake.actor.send).toHaveBeenCalledWith({
       type: ZookeeperManagerTransitions.AttachmentFetch,
       attachmentRef,

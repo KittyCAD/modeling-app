@@ -381,11 +381,13 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   ModelingCommandSchema
 > = {
   'Enter sketch': {
+    examples: ['Draw a new profile'],
     forceCommandBar: true,
     description: 'Enter sketch mode.',
     icon: 'sketch',
   },
   Export: {
+    examples: ['Save as an STL file', 'Download a STEP file'],
     ...modelExportActionMetadata.Export,
     forceCommandBar: true,
     needsReview: true,
@@ -577,42 +579,40 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           machine.make_model.model ||
           machine.make_model.manufacturer ||
           'Unknown Machine',
-        options: (commandBarContext) => {
-          return Object.values(
-            commandBarContext.machineManager?.machines || []
-          ).map((machine: components['schemas']['MachineInfoResponse']) => ({
-            name:
-              `${machine.id} (${
-                machine.make_model.model || machine.make_model.manufacturer
-              }) (${machine.state.state})` +
-              (machine.hardware_configuration &&
-              machine.hardware_configuration.type !== 'none' &&
-              machine.hardware_configuration.config.nozzle_diameter
-                ? ` - Nozzle Diameter: ${machine.hardware_configuration.config.nozzle_diameter}`
-                : '') +
-              (machine.hardware_configuration &&
-              machine.hardware_configuration.type !== 'none' &&
-              machine.hardware_configuration.config.filaments &&
-              machine.hardware_configuration.config.filaments[0]
-                ? ` - ${
-                    machine.hardware_configuration.config.filaments[0].name
-                  } #${
-                    machine.hardware_configuration.config &&
-                    machine.hardware_configuration.config.filaments[0].color?.slice(
-                      0,
-                      6
-                    )
-                  }`
-                : ''),
-            isCurrent: false,
-            disabled: machine.state.state !== 'idle',
-            value: machine,
-          }))
+        options: (_, modeling) => {
+          return Object.values(modeling?.machineManager.machines || []).map(
+            (machine: components['schemas']['MachineInfoResponse']) => ({
+              name:
+                `${machine.id} (${
+                  machine.make_model.model || machine.make_model.manufacturer
+                }) (${machine.state.state})` +
+                (machine.hardware_configuration &&
+                machine.hardware_configuration.type !== 'none' &&
+                machine.hardware_configuration.config.nozzle_diameter
+                  ? ` - Nozzle Diameter: ${machine.hardware_configuration.config.nozzle_diameter}`
+                  : '') +
+                (machine.hardware_configuration &&
+                machine.hardware_configuration.type !== 'none' &&
+                machine.hardware_configuration.config.filaments &&
+                machine.hardware_configuration.config.filaments[0]
+                  ? ` - ${
+                      machine.hardware_configuration.config.filaments[0].name
+                    } #${
+                      machine.hardware_configuration.config &&
+                      machine.hardware_configuration.config.filaments[0].color?.slice(
+                        0,
+                        6
+                      )
+                    }`
+                  : ''),
+              isCurrent: false,
+              disabled: machine.state.state !== 'idle',
+              value: machine,
+            })
+          )
         },
-        defaultValue: (commandBarContext) => {
-          return Object.values(
-            commandBarContext.machineManager.machines || []
-          )[0]
+        defaultValue: (_, modeling) => {
+          return Object.values(modeling?.machineManager.machines || [])[0]
         },
       },
     },
@@ -716,6 +716,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   Extrude: {
+    examples: ['Pull a flat sketch into a solid', 'Give this profile height'],
+    previewArgument: { key: 'length', kind: 'length' },
     icon: 'extrude',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -893,6 +895,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   Revolve: {
+    examples: ['Spin a sketch around a centerline'],
     icon: 'revolve',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -970,6 +973,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   Shell: {
+    examples: ['Hollow out the solid', 'Make thin walls'],
+    previewArgument: { key: 'thickness', kind: 'length' },
     icon: 'shell',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -990,6 +995,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   Hole: {
+    examples: ['Drill an opening'],
     icon: 'hole',
     needsReview: true,
     reviewMessage:
@@ -1113,6 +1119,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   'Boolean Subtract': {
+    examples: ['Cut a shape out of another body'],
     icon: 'booleanSubtract',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1138,6 +1145,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   'Boolean Union': {
+    examples: ['Merge two solids together'],
     icon: 'booleanUnion',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1429,6 +1437,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   Fillet: {
+    examples: ['Round the sharp edges', 'Smooth a corner with a radius'],
+    previewArgument: { key: 'radius', kind: 'length' },
     icon: 'fillet3d',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1462,6 +1472,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   Chamfer: {
+    examples: ['Bevel the selected edges'],
+    previewArgument: { key: 'length', kind: 'length' },
     icon: 'chamfer3d',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1504,6 +1516,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   Appearance: {
+    examples: ['Change the color of a part'],
     icon: 'extrude',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1542,6 +1555,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   Translate: {
+    examples: ['Move the part in a straight line'],
     icon: 'move',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1576,6 +1590,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   Rotate: {
+    examples: ['Turn the object around an axis'],
+    previewArgument: { key: 'angle', kind: 'angle' },
     icon: 'rotate',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1616,6 +1632,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   Scale: {
+    examples: ['Resize the model proportionally'],
     icon: 'scale',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1646,6 +1663,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   Clone: {
+    examples: ['Make a copy of the body'],
     icon: 'clone',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1693,6 +1711,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   'Mirror 3D': {
+    examples: ['Reflect a body across a plane'],
     icon: 'mirror3d',
     displayName: 'Mirror',
     needsReview: true,
@@ -1727,6 +1746,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     ),
   },
   'Pattern Circular 3D': {
+    examples: ['Repeat parts around a circle'],
     icon: 'patternCircular3d',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
@@ -1764,6 +1784,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     }),
   },
   'Pattern Linear 3D': {
+    examples: ['Repeat objects in a row'],
     icon: 'patternLinear3d',
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(

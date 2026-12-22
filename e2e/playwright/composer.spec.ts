@@ -1,3 +1,4 @@
+import { openComposerProjectPicker } from '@e2e/playwright/lib/composerProject'
 import type { Page } from '@playwright/test'
 import { expandChats } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
@@ -284,10 +285,10 @@ test(
     await expect(page).toHaveURL(/workspace=design/)
     await prompt.focus()
     await expect(
-      page.getByRole('combobox', { name: 'Project', exact: true })
-    ).toBeVisible()
+      page.getByRole('group', { name: 'Message destination' })
+    ).toHaveCount(0)
     await expect(
-      page.getByRole('button', { name: 'Reasoning effort' })
+      page.getByRole('button', { name: /^Zookeeper mode:/ })
     ).toContainText('Thoughtful')
     // The default Design layout gives Zookeeper 358 x 289 and 358 x 268.
     for (const height of [806, 754]) {
@@ -303,18 +304,18 @@ test(
 )
 
 test(
-  'Narrow Home keeps the picker above the prompt and the New badge intact',
+  'Narrow Home keeps the prompt controls visible and the New badge intact',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const project = page.getByRole('combobox', { name: 'Project', exact: true })
-    const effort = page.getByRole('button', { name: 'Reasoning effort' })
+    const project = page.getByRole('group', { name: 'Message destination' })
+    const effort = page.getByRole('button', { name: /^Zookeeper mode:/ })
     await prompt.focus()
     await expect(effort).toContainText('Thoughtful')
     await page.setViewportSize({ width: 228, height: 800 })
-    await expect(effort).toHaveAccessibleDescription('Thoughtful')
-    await expect(project).toHaveValue('New project')
+    await expect(effort).toHaveAccessibleName(/Thoughtful/)
+    await expect(project).toHaveCount(0)
     const badge = page
       .getByRole('heading', { name: /Simulations/ })
       .getByText('New', { exact: true })
@@ -325,19 +326,17 @@ test(
       return text.getClientRects().length
     })
     expect(lines).toBe(1)
-    const attach = page.getByRole('button', { name: 'Attach files' })
+    const attach = page.getByRole('button', { name: 'Add attachment' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    for (const action of [project, attach, effort, send]) {
+    for (const action of [attach, effort, send]) {
       await expect(action).toBeInViewport({ ratio: 1 })
     }
-    const picker = await project.boundingBox()
     const field = await prompt.boundingBox()
     const clip = await attach.boundingBox()
     const button = await send.boundingBox()
-    if (!picker || !field || !clip || !button) {
+    if (!field || !clip || !button) {
       throw new Error('Expected visible composer controls')
     }
-    expect(picker.y + picker.height).toBeLessThanOrEqual(field.y)
     expect(clip.y + clip.height).toBeGreaterThan(button.y)
     expect(clip.y).toBeLessThan(button.y + button.height)
   }
@@ -436,7 +435,7 @@ test(
     await expect(
       page.getByRole('button', { name: 'Send', exact: true })
     ).toBeVisible()
-    await expect(prompt).toHaveValue('Design a small hinge')
+    await expect(prompt).toHaveText('Design a small hinge')
   }
 )
 
@@ -446,7 +445,7 @@ test(
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const project = page.getByRole('group', { name: 'Message destination' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     const title = page.getByTestId('cmd-bar-arg-value')
@@ -459,7 +458,7 @@ test(
     await expect(title).toHaveValue('')
     await expect(prompt).toBeDisabled()
     await expect(send).toBeDisabled()
-    await expect(project).toHaveValue('New project')
+    await expect(project).toHaveCount(0)
     await title.fill('Discard this title')
     const composer = await page
       .locator('[data-zookeeper-prompt]')
@@ -472,8 +471,8 @@ test(
     await title.press('Escape')
     await expect(title).toBeHidden()
     await expect(prompt).toBeEditable()
-    await expect(project).toHaveValue('New project')
-    await expect(prompt).toHaveValue('Design a bracket with two holes')
+    await expect(project).toHaveCount(0)
+    await expect(prompt).toHaveText('Design a bracket with two holes')
     await expect(
       page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
     ).toBeVisible()
@@ -496,27 +495,31 @@ test(
       await title.press('Enter')
       await expect(activity.getByRole('status')).toHaveText('Creating project…')
       await expect(prompt).toBeDisabled()
-      await expect(project).toBeDisabled()
+      await expect(
+        page.getByRole('button', { name: 'Add attachment' })
+      ).toBeDisabled()
       await expect(send).toBeDisabled()
       await expect(logo).toBeHidden()
       expect(await prompt.boundingBox()).toEqual(promptPosition)
     } finally {
       creation.resolve(undefined)
     }
-    await expect(project).toHaveValue('Shelf bracket')
+    await expect(project).toHaveText('Shelf bracket')
     await expect(prompt).toBeEditable()
     await expect(page).toHaveURL(/workspace=home\.preview/)
     await expect(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
-    await expect(prompt).toHaveValue('')
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
     // This fixture leaves replies streaming. Stop the turn before switching projects.
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Stop response', exact: true })
+      .click()
     await expect(send).toBeVisible()
-    await project.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'New project', exact: true }).click()
-    await expect(project).toHaveValue('New project')
-    await expect(prompt).toHaveValue('')
+    await expect(project).toHaveCount(0)
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
     await expect(logo).toBeVisible()
   }
 )
@@ -526,11 +529,11 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
-    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const project = page.getByRole('group', { name: 'Message destination' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await project.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
-    await expect(project).toHaveValue('Cloud memory model')
+    await expect(project).toHaveText('Cloud memory model')
     const chats = await expandChats(page)
     const url = page.url()
     await expect(
@@ -543,7 +546,7 @@ test(
     await newChat.click()
     await current.click()
     await expect(prompt).toBeFocused()
-    await expect(project).toHaveValue('Cloud memory model')
+    await expect(project).toHaveText('Cloud memory model')
     await expect(page).toHaveURL(url)
     const blank = chats.getByRole('button', {
       name: /New chat.*Cloud memory model.*Draft/,
@@ -583,8 +586,8 @@ test(
       .getByRole('menuitem', { name: /^Resume draft in Cloud memory model/ })
       .click()
     await expect(prompt).toBeFocused()
-    await expect(project).toHaveValue('Cloud memory model')
-    await expect(prompt).toHaveValue('Make a bracket')
+    await expect(project).toHaveText('Cloud memory model')
+    await expect(prompt).toHaveText('Make a bracket')
     await expect(page).toHaveURL(url)
   }
 )
@@ -617,7 +620,7 @@ test(
     await expect(page).toHaveURL(/\/home\?workspace=design/)
     await expect(links).toHaveCount(3)
     await expect(prompt).toBeFocused()
-    await expect(prompt).toHaveValue('')
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
     await expect(
       chats.getByRole('button', { name: /New chat.*New project.*Draft/ })
     ).toHaveAttribute('aria-current', 'true')
@@ -627,10 +630,10 @@ test(
     const title = page.getByTestId('cmd-bar-arg-value')
     await title.press('Escape')
     await expect(title).toBeHidden()
-    await expect(prompt).toHaveValue('Design a motor mount')
+    await expect(prompt).toHaveText('Design a motor mount')
 
     await original.click()
-    await expect(prompt).toHaveValue('Keep this draft')
+    await expect(prompt).toHaveText('Keep this draft')
     await expandChats(page)
     await chats.getByRole('button', { name: 'New chat', exact: true }).click()
     await page
@@ -640,12 +643,12 @@ test(
       .click()
     await expect(links).toHaveCount(3)
     await expect(prompt).toBeFocused()
-    await expect(prompt).toHaveValue('Design a motor mount')
+    await expect(prompt).toHaveText('Design a motor mount')
 
     await openUserSettings(page)
     await page.getByTestId('settings-close-button').click()
     await expect(page).toHaveURL(/\/home\?workspace=design/)
-    await expect(prompt).toHaveValue('Design a motor mount')
+    await expect(prompt).toHaveText('Design a motor mount')
 
     await send.click()
     await title.fill('Motor mount')
@@ -660,7 +663,7 @@ test(
       page.getByTestId('zookeeper-conversation-scroll')
     ).toContainText('Design a motor mount')
     await original.click()
-    await expect(prompt).toHaveValue('Keep this draft')
+    await expect(prompt).toHaveText('Keep this draft')
   }
 )
 
@@ -697,15 +700,15 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
-    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const project = page.getByRole('group', { name: 'Message destination' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await project.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
-    await expect(project).toHaveValue('Cloud memory model')
+    await expect(project).toHaveText('Cloud memory model')
     const chats = await expandChats(page)
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
-    await expect(prompt).toHaveValue('')
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
@@ -727,12 +730,12 @@ test(
         'Wait for Zookeeper to finish or stop the current response first.'
       )
     ).toBeVisible()
-    await expect(project).toHaveValue('Cloud memory model')
-    await project.click()
+    await expect(project).toHaveText('Cloud memory model')
+    await openComposerProjectPicker(page)
     await expect(
       page.getByRole('option', { name: 'New project' })
     ).toBeVisible()
-    await project.press('Escape')
+    await page.keyboard.press('Escape')
     await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
     for (const name of [
       'Home',
@@ -749,15 +752,23 @@ test(
     await expect(page).toHaveURL(/workspace=modeling/)
     const lock = page.getByLabel('Project locked')
     await expect(lock).toBeVisible()
-    await expect(project).toBeHidden()
+    await expect(project).toHaveText('Cloud memory model')
     const field = page
       .locator('[data-zookeeper-prompt]')
       .filter({ has: prompt })
-    await expect(field.getByRole('button', { name: 'Zoodle' })).toBeVisible()
+    await field.getByRole('button', { name: 'Add attachment' }).click()
+    await expect(
+      page.getByRole('menuitem', { name: 'Draw on screenshot' })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('menuitem', { name: 'Choose project…' })
+    ).toHaveCount(0)
+    await page.keyboard.press('Escape')
     const icon = await lock.boundingBox()
     const box = await field.boundingBox()
     if (!icon || !box) throw new Error('Expected the project lock and prompt')
-    expect(icon.y + icon.height).toBeLessThan(box.y)
+    expect(icon.y).toBeGreaterThanOrEqual(box.y)
+    expect(icon.y + icon.height).toBeLessThanOrEqual(box.y + box.height)
     await prompt.fill('Round the corners')
     await page.getByRole('button', { name: 'Queue', exact: true }).click()
     const queued = page.getByRole('button', { name: 'Remove queued message 1' })
@@ -773,7 +784,7 @@ test(
       )
     ).toBeVisible()
     await expect(queued).toBeVisible()
-    await expect(prompt).toHaveValue('Unsent reply')
+    await expect(prompt).toHaveText('Unsent reply')
     await expect(page).toHaveURL(url)
     await expect(lock).toBeVisible()
   }
@@ -827,7 +838,7 @@ test(
     await page.setViewportSize({ width: 360, height: 760 })
     const filename = 'Early design and assembly notes.txt'
     const secondFilename = 'Dimensions and material specifications.txt'
-    const attach = page.getByRole('button', { name: 'Attach files' })
+    const attach = page.getByRole('button', { name: 'Add attachment' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const initialButton = await attach.boundingBox()
     const initialInput = await prompt.boundingBox()
@@ -892,7 +903,7 @@ test(
     await expect(resume.locator('svg')).toBeVisible()
     await resume.click()
     await expect(prompt).toBeFocused()
-    await expect(prompt).toHaveValue('Design a bracket')
+    await expect(prompt).toHaveText('Design a bracket')
   }
 )
 
@@ -985,7 +996,7 @@ test(
     await activity.click()
     await expect(page.getByRole('dialog', { name: 'Activity' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(
       right
@@ -1011,10 +1022,10 @@ test(
     const tools = () =>
       Promise.all(['cad', 'manufacturing', 'interface'].map(bounds))
     const before = await tools()
-    const project = page.getByRole('combobox', { name: 'Project', exact: true })
-    await project.click()
+    const project = page.getByRole('group', { name: 'Message destination' })
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
-    await expect(project).toHaveValue('Cloud memory model')
+    await expect(project).toHaveText('Cloud memory model')
     const chat = await bounds('ttc')
     const viewer = await bounds('kcl.modeling')
     expect(viewer.x).toBeGreaterThanOrEqual(chat.x + chat.width)
@@ -1035,11 +1046,12 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    const project = page.getByRole('button', { name: 'Choose project' })
 
     await prompt.focus()
     const before = await prompt.boundingBox()
-    expect((await project.boundingBox())?.x).toBe(before?.x)
+    await expect(
+      page.getByRole('group', { name: 'Message destination' })
+    ).toHaveCount(0)
     await prompt.press('n')
     expect(await prompt.boundingBox()).toEqual(before)
     await prompt.press('e')
@@ -1054,21 +1066,21 @@ test(
 
     await prompt.press('Escape')
     await expect(list).toBeHidden()
-    await expect(prompt).toHaveValue('ne')
+    await expect(prompt).toHaveText('ne')
     expect(await prompt.boundingBox()).toEqual(before)
 
     // Keep the first draft still while typing. Once we switch projects,
     // the draft must be reachable from Chats.
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
     await expect(chats).toHaveCount(0)
-    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
     await expandChats(page)
     await expect(chats.getByRole('searchbox')).toBeVisible()
     await expect(chats.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
     await chats.getByText('ne', { exact: true }).click()
-    await expect(prompt).toHaveValue('ne')
+    await expect(prompt).toHaveText('ne')
   }
 )
 
@@ -1137,7 +1149,7 @@ test(
     const suggestions = await list.boundingBox()
     await list.getByRole('option', { name: /Create project/ }).click()
     await expect(panel).toBeVisible()
-    await expect(prompt).toHaveValue('')
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
     await expect(prompt).toBeDisabled()
     await expect(
       page.getByRole('button', { name: 'Attach files' })
@@ -1175,7 +1187,7 @@ test(
     await cancel.click()
     await expect(panel).toBeHidden()
     await expect(prompt).toBeEditable()
-    await expect(prompt).toHaveValue('create project')
+    await expect(prompt).toHaveText('create project')
     await expect(prompt).toBeFocused()
   }
 )

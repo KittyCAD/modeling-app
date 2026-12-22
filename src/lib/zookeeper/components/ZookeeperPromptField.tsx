@@ -3,18 +3,22 @@ import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import styles from './ZookeeperPromptField.module.css'
 
 export function ZookeeperPromptField({
+  embedded,
   className,
   children,
   onIntroSweepEnd,
   ...props
-}: ComponentPropsWithRef<'div'> & { onIntroSweepEnd?: () => void }) {
+}: ComponentPropsWithRef<'div'> & {
+  embedded?: boolean
+  onIntroSweepEnd?: () => void
+}) {
   const reduced = useReducedMotion()
   const effect = onIntroSweepEnd ? styles.sweep : styles.pulse
   return (
     <div
       {...props}
       data-zookeeper-prompt=""
-      className={`${styles.field} border b-3/60 bg-2 ${className ?? ''}`}
+      className={`${styles.field} ${embedded ? styles.embedded : 'border b-3/60 bg-2'} ${className ?? ''}`}
     >
       <span
         data-testid="zookeeper-prompt-outline"

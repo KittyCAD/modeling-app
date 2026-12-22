@@ -60,6 +60,7 @@ import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { parseItems } from '@src/lib/nativeMenus/items'
 import { WindowMenuManager, isAppMenuPage } from '@src/menu/windowMenus'
 import {
   type ElectronPluginContext,
@@ -926,9 +927,26 @@ ipcMain.handle('find_machine_api', () => {
   })
 })
 
+ipcMain.handle('capture-app-window', async (event) => {
+  const contents = event.sender
+  if (
+    !BrowserWindow.fromWebContents(contents) ||
+    event.senderFrame !== contents.mainFrame
+  )
+    return ''
+  return (await contents.capturePage()).toDataURL()
+})
+
 // Given the route create the new context menu
 // internal menu state will be reset since it creates a new one from
 // the initial state
+ipcMain.handle('set-command-menu', (event, raw: unknown) => {
+  const target = BrowserWindow.fromWebContents(event.sender)
+  const items = parseItems(raw)
+  if (target && items && event.senderFrame === event.sender.mainFrame)
+    windowMenuManager.setCommands(target, items)
+})
+
 ipcMain.handle('create-menu', (event, data) => {
   const page = data.page
 

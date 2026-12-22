@@ -5,6 +5,10 @@
   border-radius: var(--prompt-radius);
 }
 
+.field.embedded {
+  --prompt-radius: 1.6rem;
+}
+
 .field textarea {
   field-sizing: content;
   min-height: 2lh;

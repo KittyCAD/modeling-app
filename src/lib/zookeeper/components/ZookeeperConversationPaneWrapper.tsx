@@ -14,7 +14,6 @@ import {
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
@@ -41,7 +40,6 @@ export function ZookeeperConversationPaneWrapper(
   const canMigrateKcl =
     projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
       .value === '2.0'
-  const { context: contextModeling } = useModelingContext()
   const settingsValues = settings.useSettings()
   const renderFrame = (menu: React.ReactNode, content: React.ReactNode) => (
     <LayoutPanel
@@ -76,7 +74,6 @@ export function ZookeeperConversationPaneWrapper(
       renderFrame={renderFrame}
       controller={props.controller}
       canMigrateKcl={canMigrateKcl}
-      selectionRanges={contextModeling.selectionRanges}
       zookeeperMode={settingsValues.app.zookeeperMode}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
         settings.actor.send({
@@ -98,11 +95,7 @@ export function ZookeeperPane(
   } & (
     | ({ controller: ZookeeperSessionController } & Pick<
         ConversationProps,
-        | 'composer'
-        | 'canMigrateKcl'
-        | 'selectionRanges'
-        | 'zookeeperMode'
-        | 'onMlCopilotModeChange'
+        'composer' | 'canMigrateKcl' | 'zookeeperMode' | 'onMlCopilotModeChange'
       >)
     | { controller?: undefined; onCopy?: () => void }
   )
@@ -116,7 +109,6 @@ export function ZookeeperPane(
       controller={controller}
       composer={props.composer}
       canMigrateKcl={props.canMigrateKcl}
-      selectionRanges={props.selectionRanges}
       zookeeperMode={props.zookeeperMode}
       onMlCopilotModeChange={props.onMlCopilotModeChange}
     />

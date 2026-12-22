@@ -16,8 +16,8 @@ function useDraftHandle(conversation?: string) {
 
 export function useComposerPrompt(conversation?: string) {
   const draft = useDraftHandle(conversation)
-  const field = useRef<HTMLTextAreaElement>(null)
-  return { draft, field, persistent: !!conversation }
+  const editor = useRef<HTMLElement>(null)
+  return { draft, editor }
 }
 
 export type ComposerPrompt = ReturnType<typeof useComposerPrompt>

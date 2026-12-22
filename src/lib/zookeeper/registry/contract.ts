@@ -2,6 +2,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type {
   ApplicationAutomation,
   ClientCommandDefinition,
+  ClientCommandGroup,
   ClientCommandError,
   ClientCommandTransport,
 } from '@src/lib/zookeeper/clientCommands'
@@ -88,7 +89,8 @@ export const zookeeperQuickPromptService = service<{
   openWithPrompt: (
     projectPath: string,
     prompt: string,
-    address: ProjectAddress
+    address: ProjectAddress,
+    attachments?: File[]
   ) => Promise<void>
   attach: (
     controller: ZookeeperSessionController,
@@ -97,6 +99,16 @@ export const zookeeperQuickPromptService = service<{
   ) => () => void
 }>('zookeeper.quickPrompt')
 
+export type ProjectCommandContext = Parameters<
+  ProjectClientCommands['connect']
+>[0]
+export type ProjectCommands = (
+  context: ProjectCommandContext
+) => ClientCommandGroup
+export const projectCommandsFacet = new Facet<
+  ProjectCommands,
+  readonly ProjectCommands[]
+>('zookeeper.projectCommands', (items) => items)
 export interface ProjectClientCommands {
   connect: (context: {
     automation?: ApplicationAutomation

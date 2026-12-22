@@ -449,6 +449,7 @@ export function createZookeeperRuntime(
       Boolean(executingFile?.path) &&
       kclManager.path === executingFile?.path
     const apiToken = auth?.token.value ?? ''
+
     const isLoggedIn = auth?.isLoggedIn.value ?? false
     if (!isLoggedIn) {
       deactivateAll()
@@ -541,6 +542,7 @@ export function createZookeeperRuntime(
     projectReference: Project,
     background?: LegacyZookeeperSessionControllerDependencies['background']
   ) => {
+    const resourceAccount = services.auth.peek()?.user.peek()?.id
     const { projectPath } = next
     activations.set(projectPath, next)
     next.ready = loadController()
@@ -573,7 +575,8 @@ export function createZookeeperRuntime(
             fileOperations,
             next.projectPath,
             getEnvironmentNameFromEnv(env()),
-            next.projectSettingsPath
+            next.projectSettingsPath,
+            resourceAccount
           ),
           fileOperations,
           libraryProjects: services.libraryProjects,
@@ -710,7 +713,8 @@ export function createZookeeperRuntime(
         fileOperations,
         projectPath,
         getEnvironmentNameFromEnv(env()),
-        entry.projectSettingsPath
+        entry.projectSettingsPath,
+        auth.user.peek()?.id
       )
       const history = await conversationStore.readHistory(project.projectId)
       if (!history.includes(conversationId))
@@ -1383,13 +1387,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     // follow the receiving project's current mode.
     function deliver(
       controller: ZookeeperSessionController,
-      prompt: HomePrompt | string
+      prompt: HomePrompt | string,
+      attachments: File[] = []
     ) {
       const mode = settingsInputs.settingsService.current.peek()?.current.peek()
         .app.zookeeperMode
       const message =
         typeof prompt === 'string'
-          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments: [] }
+          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments }
           : prompt
       try {
         return controller.sendOrQueue(
@@ -1405,7 +1410,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
     type Intent =
       | { type: 'select'; conversationId?: string }
-      | { type: 'prompt'; prompt: string }
+      | { type: 'prompt'; prompt: string; attachments?: File[] }
       | {
           type: 'compose'
           prompt: HomePrompt
@@ -1559,7 +1564,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           home.setPaneOpen(true)
-          deliver(controller, intent.prompt)
+          deliver(controller, intent.prompt, intent.attachments)
         })
         return () => {
           stopDestination?.()
@@ -1695,10 +1700,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             ).catch(reportRejection)
             return promise
           },
-          openWithPrompt(projectPath, prompt, address) {
+          openWithPrompt(projectPath, prompt, address, attachments) {
             return navigateToConversation(projectRoute(address), projectPath, {
               type: 'prompt',
               prompt,
+              attachments,
             })
           },
         }),

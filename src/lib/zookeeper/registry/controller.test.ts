@@ -950,7 +950,11 @@ describe('Zookeeper session controller', () => {
     })
     const attachment = new File(['notes'], 'notes.txt')
 
-    controller.sendOrQueue('add two holes', undefined, [attachment])
+    const selection = {
+      graphSelections: [],
+      otherSelections: ['x-axis' as const],
+    }
+    controller.sendOrQueue('add two holes', undefined, [attachment], selection)
     expect(controller.queue.value).toHaveLength(1)
 
     actor.emit('ready-await', { awaitingResponse: false })
@@ -973,6 +977,7 @@ describe('Zookeeper session controller', () => {
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.MessageSend)[0]
     ).toMatchObject({
+      selections: selection,
       additionalFiles: [attachment],
       prompt: 'add two holes',
       projectFiles: [],
