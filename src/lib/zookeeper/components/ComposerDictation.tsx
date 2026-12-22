@@ -181,12 +181,15 @@ function start(
       speech.onresult = ({ resultIndex, results }) => {
         if (abort.signal.aborted) return
         const partial = []
+        // Include any unchanged interim words when the result list shrinks.
+        while (resultIndex && !results[resultIndex - 1].isFinal) resultIndex--
         for (let i = resultIndex; i < results.length; i++) {
           const text = results[i][0].transcript.trim()
           if (results[i].isFinal) update(text, true)
           else partial.push(text)
         }
-        if (partial.length) update(partial.join(' '), false)
+        if (partial.length || resultIndex === results.length)
+          update(partial.join(' '), false)
       }
       speech.onend = () => end()
       speech.onerror = ({ error }) =>
