@@ -687,7 +687,11 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
-    await mockChat(page)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({ end_of_stream: { whole_response: 'Send the width.' } })
+      )
+    })
     await setup(context, page, info, [])
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -707,6 +711,9 @@ test(
     await expect(
       page.getByTestId('zookeeper-conversation-scroll')
     ).toContainText('What dimensions do you need?')
+    await expect(
+      page.getByRole('button', { name: 'Send', exact: true })
+    ).toBeVisible()
     await expect(viewer).toHaveCount(0)
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()

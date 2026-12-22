@@ -23,10 +23,14 @@ test.beforeEach(async ({ context, page }, info) => {
   await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
     socket.onMessage((frame) => {
       if (typeof frame !== 'string') return
-      const { type } = JSON.parse(frame)
+      const { type, command } = JSON.parse(frame)
       if (type === 'headers') {
         socket.send(
           JSON.stringify({ conversation_id: { conversation_id: randomUUID() } })
+        )
+      } else if (type === 'system' && command === 'cancel') {
+        socket.send(
+          JSON.stringify({ end_of_stream: { whole_response: 'Stopped.' } })
         )
       } else if (type === 'list_modes') {
         socket.send(
@@ -506,6 +510,9 @@ test(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
     await expect(prompt).toHaveValue('')
+    // This fixture leaves replies streaming. Stop the turn before switching projects.
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(send).toBeVisible()
     await project.click()
     await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(project).toHaveValue('New project')
