@@ -5,25 +5,25 @@ description: Physical properties hammer.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 15.661859926766924,
+      "x": 15.661859926722741,
       "y": 0.0,
-      "z": 167.68833334115158
+      "z": 167.68827264953984
     },
     "dimensions": {
-      "x": 131.65371985344976,
+      "x": 131.65371985353812,
       "y": 76.2,
-      "z": 335.40567113206964
+      "z": 335.4057925155349
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 44925.337246660034
+    "value": 44925.44303589341
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 256.84356915547824
+    "value": 256.84362849651427
   }
 }
