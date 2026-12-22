@@ -75,11 +75,7 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import {
-  areaChoices,
-  resolveWorkspace,
-  workspaceAreas,
-} from '@src/lib/workspaces/matching'
+import { areaChoices, resolveWorkspace } from '@src/lib/workspaces/matching'
 import {
   createArrangement,
   leaves,
@@ -238,13 +234,13 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
       ...workspace,
       id: 'user.' + workspace.defaultScope + '.quote',
     }
-    const layout = createArrangement(custom).get()
     for (const copy of [
       custom.id,
       'shared.' + workspace.defaultScope + '.quote',
     ]) {
+      const layout = createArrangement({ ...custom, id: copy }).get()
       const included = areaChoices(
-        workspaceAreas(areas, copy),
+        areas,
         workspace.defaultScope,
         []
       ).choices.map((item) => item.id)

@@ -127,7 +127,7 @@ it('creates a new project only on submit and delivers the prompt once to its res
         controls={registry.observe(composerControlsFacet).value}
         attachmentSources={registry.observe(composerAttachmentsFacet).value}
         behaviors={registry.observe(composerBehaviorsFacet).value}
-        initialText="Design a hinge"
+        initialText="Design a 3-inch hinge"
       />
     )
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent(
@@ -152,12 +152,16 @@ it('creates a new project only on submit and delivers the prompt once to its res
     await waitFor(() =>
       expect(openWithPrompt).toHaveBeenCalledExactlyOnceWith(
         '/new-2',
-        'Design a hinge',
+        'Design a 3-inch hinge',
         address,
-        [image]
+        [image],
+        expect.stringMatching(/^Untitled [a-f0-9]{8}$/)
       )
     )
-    expect(create).toHaveBeenCalledOnce()
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      name: openWithPrompt.mock.calls[0][4],
+      units: 'in',
+    })
   } finally {
     await registry.dispose()
   }

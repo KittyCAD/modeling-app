@@ -1,20 +1,11 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
-import {
-  prepareHomeChatTransition,
-  returnToHomeChat,
-} from '@src/lib/zookeeper/components/useHomeChatTransition'
 import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/routePaths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  selectedTab,
-  isDesignDraft,
-  isHomePreview,
-  workspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
+import { isDesignDraft, workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
 import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
@@ -32,10 +23,8 @@ import {
   useChatProject,
   type ChatActivity,
 } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import {
   chatDestination,
-  matchesChatProject,
   homeTabId,
   newProjectDestination,
   type ChatProject,
@@ -64,13 +53,12 @@ export function useRecentChatNavigation() {
   useSignals()
   const { registry, auth } = useApp()
   const chat = useChatProject()
-  const preview = useContext(HomePreviewContext)
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
   const draftTab = tabs?.items.value.find(isDesignDraft)
   const inDesignDraft = !!draftTab && draftTab.id === tabs?.activeId.value
-  const home = (!chat && !inDesignDraft) || preview
+  const home = !chat && !inDesignDraft
   const pending = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => pending.current?.(), [])
   function reveal(areaId: string) {
@@ -99,39 +87,25 @@ export function useRecentChatNavigation() {
     const prompt = action.kind === 'send' ? action.prompt : undefined
     const destination = prompt
       ? newProjectDestination(tabs, project)
-      : chatDestination(tabs, project, home)
-    if (home)
-      prepareHomeChatTransition(
-        registry,
-        conversationId || prompt ? 'chat' : 'welcome'
-      )
+      : chatDestination(tabs, project)
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     if (prompt) {
-      const source = tabs.selection.peek()?.arrangement.get()
-      const handoff = registry.required(zookeeperQuickPromptService)
-      const sent = await handoff.openWithDraft(destination, prompt)
-      const active = selectedTab(tabs)
-      if (
-        sent &&
-        sessions.selection.peek() === request &&
-        active &&
-        active.scope !== 'global' &&
-        isHomePreview(active) &&
-        matchesChatProject(active.opening.project.peek(), project)
-      )
-        tabs.focusConversation(source)
-      return sent
+      return registry
+        .required(zookeeperQuickPromptService)
+        .openWithDraft(destination, prompt)
     }
-    const state =
-      action.kind !== 'picker'
-        ? {
-            ...destination.state,
-            revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn: home ? 'home.preview' : 'modeling',
-            }),
-          }
-        : destination.state
+    const state = {
+      ...destination.state,
+      revealArea: tabs.requestArea(
+        destination.href,
+        action.kind === 'picker' ? 'ttc' : recentChats.areaId,
+        {
+          workspace: 'modeling',
+          policy: action.kind === 'picker' ? 'reveal' : 'preserve',
+        }
+      ),
+    }
     await router.navigate(destination.href, { state })
     if (sessions.selection.peek() !== request) return false
     reveal('ttc')
@@ -165,26 +139,20 @@ export function useRecentChatNavigation() {
     if (!project) {
       if (action.kind === 'draft' && (draftTab || !home))
         return openDesignDraft()
-      if (
-        !home ||
-        preview ||
-        tabs.selection.peek()?.workspace.id !== 'home.dashboard'
-      ) {
+      if (!home || tabs.selection.peek()?.workspace.id !== 'home.dashboard') {
         const href = PATHS.HOME + '?workspace=home.dashboard'
-        const openHome = () =>
-          router.navigate(href, {
-            state: {
-              ...workspaceTabHistory(homeTabId(tabs)),
-              revealArea:
-                action.kind !== 'picker'
-                  ? tabs.requestArea(href, recentChats.areaId, {
-                      keepVisibleIn: 'home.dashboard',
-                    })
-                  : undefined,
-            },
-          })
-        if (preview) await returnToHomeChat(registry, openHome)
-        else await openHome()
+        await router.navigate(href, {
+          state: {
+            ...workspaceTabHistory(homeTabId(tabs)),
+            revealArea:
+              action.kind !== 'picker'
+                ? tabs.requestArea(href, recentChats.areaId, {
+                    workspace: 'home.dashboard',
+                    policy: 'preserve',
+                  })
+                : undefined,
+          },
+        })
       }
       const error = reveal('home.composer')
       if (error) {
@@ -256,10 +224,7 @@ export function useRecentChatNavigation() {
         source,
         chat
           ? [{ id: 'ttc', scope: 'project', label: 'Zookeeper' }]
-          : [
-              { id: 'home.composer', scope: 'global', label: 'Zookeeper' },
-              { id: 'ttc', scope: 'global', label: 'Zookeeper' },
-            ]
+          : [{ id: 'home.composer', scope: 'global', label: 'Zookeeper' }]
       )
     if (isErr(target)) {
       reportRejection(target)
@@ -271,7 +236,6 @@ export function useRecentChatNavigation() {
       if (
         sessions?.activeKey.peek() !== conversationKey(project.contents.path)
       ) {
-        if (preview) prepareHomeChatTransition(registry, 'welcome')
         sessions?.select(
           project.storage
             ? { kind: 'cloud', id: project.storage.projectId }
@@ -296,7 +260,6 @@ export function useRecentChatNavigation() {
           ? { kind: 'conversation', conversationId }
           : { kind: 'draft' }
       ),
-    focusConversation: () => tabs?.focusConversation(),
     newChat,
     newProjectDraft,
     hasDesignDraft: !!draftTab,

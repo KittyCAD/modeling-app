@@ -6,7 +6,7 @@ Find ZDS client commands by exact ID with search_client_commands and call them w
 
 Before changing the layout, call workspaces.inspect for the live Workspace, active interactions, Settings and available Areas. Use its token for one change. Reinspect on Continue and reassess the task.
 
-To show a finished model on Home, check whether Modeling is visible. If it is missing and proactive changes are allowed, call workspaces.open with {"token":"<token from workspaces.inspect>","area_id":"kcl.modeling","intent":"proactive"}. This opens the 3D viewer beside the chat. Leave manually collapsed Areas collapsed and respect Undo.
+To show a finished model, check whether Modeling is visible. If it is missing and proactive changes are allowed, call workspaces.open with {"token":"<token from workspaces.inspect>","area_id":"kcl.modeling","intent":"proactive"}. This opens the 3D viewer beside the chat. Leave manually collapsed Areas collapsed and respect Undo.
 
 Use intent "explicit" only for a direct user request. Use "proactive" for display-only actions you initiate. Change saved settings or project data only when requested. Preserve confirmation dialogs. Never use a command to bypass a restriction.
 

@@ -2132,7 +2132,7 @@ describe('project screen', () => {
     }
     router.dispose()
   })
-  it('hides editing controls and drops geometry picks when returning from a Home preview to New project', async ({
+  it('navigates the current Home tab to the editable Modeling workspace', async ({
     onTestFinished,
   }) => {
     const session = openProject('Bracket', [
@@ -2194,46 +2194,16 @@ describe('project screen', () => {
     render(<RouterProvider router={router} />)
     const tabs = services.required(workspaceTabsService)
     tabs.visitHome('/home', 'home:prompt')
-    const { href, state } = chatDestination(
-      tabs,
-      { kind: 'local', path: '/projects/Bracket' },
-      true
-    )
+    const { href, state } = chatDestination(tabs, {
+      kind: 'local',
+      path: '/projects/Bracket',
+    })
     await act(() => router.navigate(href, { state }))
-    const header = within(screen.getByTestId('app-header-end'))
-    expect(await screen.findByDisplayValue('Home')).toBeVisible()
+    expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
     expect(tabs.items.peek()).toMatchObject([
       { id: 'home:prompt', scope: 'file', file: 'main.kcl' },
     ])
-    const options = tabs.selection.peek()?.options
-    expect(
-      options?.filter((option) => option.id === 'manufacture')
-    ).toHaveLength(1)
-    expect(
-      options?.filter((option) => option.label === 'Interface')
-    ).toMatchObject([{ id: 'interface-file' }])
-    expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
-    expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
-    expect(view.context.preview?.value).toBe(true)
-    await act(async () => {
-      await view.resource.selection.pick({ clientX: 1, clientY: 0 })
-    })
-    expect(view.context.selection.items.value).toHaveLength(1)
-    await act(async () => {
-      await router.navigate('/home')
-    })
-    expect(screen.getByText('New project')).toBeVisible()
-    expect(view.context.preview?.value).toBe(false)
-    await act(async () => {
-      await router.navigate(-1)
-    })
-    expect(view.context.preview?.value).toBe(true)
-    expect(view.context.selection.items.value).toEqual([])
-    await act(async () => {
-      await router.navigate('/local/%2Fprojects%2FBracket?workspace=modeling')
-    })
-    expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
-    expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
+    expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
     expect(view.context.preview?.value).toBe(false)
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {
@@ -2981,7 +2951,6 @@ describe('project screen', () => {
     ['design', 'project'],
     ['user.project.review', 'user.project.review'],
     ['account', undefined],
-    ['home.preview', undefined],
   ])('opens projects in the right tab from %s', async (source, destination) => {
     await services.replace(menuEntries, [workspaces])
     const navigate = vi.fn()

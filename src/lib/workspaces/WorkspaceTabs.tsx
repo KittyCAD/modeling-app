@@ -18,7 +18,6 @@ import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
 import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
-  isHomePreview,
   isIndependentFileTab,
   historyForTab,
   type WorkspaceTab,
@@ -28,7 +27,6 @@ import { routerService } from '@src/registry/contracts/router'
 import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 
 function tabLabel(tab: WorkspaceTab) {
-  if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
   const prefix = version ? `@${version.label} ` : ''
@@ -69,9 +67,8 @@ export function WorkspaceTabs() {
           const label = tabLabel(tab)
           const selected = active === tab.id
           const workspace = selected ? selection?.workspace : undefined
-          const titleIsWorkspace =
-            workspace && (tab.scope === 'global' || isHomePreview(tab))
-          const projectTab = tab.scope !== 'global' && !isHomePreview(tab)
+          const titleIsWorkspace = workspace && tab.scope === 'global'
+          const projectTab = tab.scope !== 'global'
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
@@ -169,11 +166,7 @@ export function WorkspaceTabs() {
                 className={`flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded pl-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${titleIsWorkspace ? 'shrink-0' : 'pr-2'}`}
               >
                 <CustomIcon
-                  name={
-                    tab.scope === 'global' || isHomePreview(tab)
-                      ? 'layout'
-                      : 'folder'
-                  }
+                  name={tab.scope === 'global' ? 'layout' : 'folder'}
                   aria-hidden
                   className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-2'}`}
                 />

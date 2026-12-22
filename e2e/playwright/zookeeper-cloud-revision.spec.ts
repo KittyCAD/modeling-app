@@ -1,3 +1,4 @@
+import { openComposerProjectPicker } from '@e2e/playwright/lib/composerProject'
 import { randomUUID } from 'node:crypto'
 import { decode } from '@msgpack/msgpack'
 import { expect, test } from '@e2e/playwright/base-test'
@@ -74,6 +75,8 @@ for (const destination of ['new', 'existing']) {
         }
         await route.fallback()
       })
+      let nameProject: (() => void) | undefined
+      let namingStatus: unknown
       await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
         socket.onMessage((frame) => {
           const message: unknown =
@@ -89,8 +92,25 @@ for (const destination of ['new', 'existing']) {
               })
             )
           }
-          if (message.type !== 'user') return
-          sent.push(message)
+          if (message.type === 'user') {
+            sent.push(message)
+            if (destination === 'new') {
+              nameProject = () =>
+                socket.send(
+                  JSON.stringify({
+                    client_command_request: {
+                      command_id: 'project.describe',
+                      arguments: { title: 'Design files' },
+                      request_id: randomUUID(),
+                      catalog_revision: 1,
+                    },
+                  })
+                )
+              return
+            }
+          } else if (message.type === 'client_command_response') {
+            namingStatus = message.status
+          } else return
           socket.send(
             JSON.stringify({ end_of_stream: { whole_response: 'Done' } })
           )
@@ -99,27 +119,17 @@ for (const destination of ['new', 'existing']) {
       await setup(context, page, info, [], { useDefaultWorkspace: true })
       await page.goto('/home')
       await waitForAppLoad(page)
-      const picker = page.getByRole('combobox', {
-        name: 'Project',
-        exact: true,
-      })
       if (destination === 'existing') {
-        await picker.click()
+        await openComposerProjectPicker(page)
         await page.getByRole('option', { name: remote.project.title }).click()
+        await expect(
+          page.getByRole('group', { name: 'Message destination' })
+        ).toHaveText(remote.project.title)
       }
-      // The socket can connect while Home still shows the previous draft.
-      await expect(picker).toHaveValue(
-        destination === 'existing' ? remote.project.title : 'New project'
-      )
       await page
         .getByRole('textbox', { name: 'Ask Zookeeper' })
         .fill('Explain this model')
       await page.getByRole('button', { name: 'Send', exact: true }).click()
-      if (destination === 'new') {
-        const title = page.getByTestId('cmd-bar-arg-value')
-        await title.fill('New cloud project')
-        await title.press('Enter')
-      }
       try {
         await expect.poll(() => saving).toBe(true)
         expect(sent).toEqual([])
@@ -136,6 +146,15 @@ for (const destination of ['new', 'existing']) {
         expected_revision: project.revision,
       })
       expect(sent[0]).not.toHaveProperty('current_files')
+      if (destination === 'new') {
+        nameProject?.()
+        await expect.poll(() => namingStatus).toBe('succeeded')
+        await expect(
+          page
+            .getByRole('navigation', { name: 'Workspace tabs' })
+            .getByRole('link', { name: 'Design files', exact: true })
+        ).toBeVisible()
+      }
       await expect(
         page.getByTestId('zookeeper-conversation-scroll')
       ).toContainText('Done')

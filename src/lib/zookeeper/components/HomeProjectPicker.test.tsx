@@ -90,13 +90,13 @@ vi.mock('@src/lib/zookeeper/components/useRecentChatNavigation', () => ({
   useRecentChatNavigation: () => ({ open }),
 }))
 
-async function chooseProject(...args: Parameters<typeof homeDestination>) {
+async function chooseProject() {
   render(
     <Composer
       surface="conversation"
       label="Prompt"
       behaviors={[]}
-      destination={homeDestination(...args)}
+      destination={homeDestination()}
     />
   )
   expect(screen.queryByRole('combobox')).toBeNull()
@@ -188,32 +188,6 @@ it('keeps both prompts when returning from a Design draft to an unfinished proje
   expect(result.current.design.text).toBe('New idea')
   expect(result.current.box.draft.attachments()[0].file).toBe(file)
   expect(result.current.box.text).toBe('')
-})
-
-it('switches away from a started Home chat without moving its project’s separate first draft', async () => {
-  open.mockResolvedValue(true)
-  const { result } = renderHook(() => ({
-    pin: useComposerDraft(firstPromptKey('/pin')),
-    box: useComposerDraft(firstPromptKey('/box')),
-  }))
-  act(() => {
-    result.current.pin.draft.setText('Pin draft')
-    result.current.box.draft.setText('Box draft')
-  })
-  await chooseProject(
-    {
-      metadata: { title: 'Hinge pin', readWriteAccess: true },
-      contents: { path: '/pin', name: 'Pin', children: [] },
-    },
-    true
-  )
-  const box = await screen.findByRole('option', { name: 'Box' })
-  await act(async () => {
-    fireEvent.click(box)
-  })
-  expect(open).toHaveBeenLastCalledWith(entries[1])
-  expect(result.current.pin.text).toBe('Pin draft')
-  expect(result.current.box.text).toBe('Box draft')
 })
 
 it('keeps fixed destinations outside the draft and offers no switch or removal action', async () => {

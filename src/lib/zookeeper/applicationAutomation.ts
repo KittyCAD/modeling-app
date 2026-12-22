@@ -411,7 +411,7 @@ export function connectApplication(
     ...transport,
     accountId: deps.accountId,
     // The transport can replace its socket while this turn is still saving.
-    async prepareTurn(requestId, conversationId, projectId) {
+    async prepareTurn(requestId, conversationId, projectId, turnContext) {
       results?.discard()
       results =
         local && projectId?.startsWith('local:')
@@ -425,13 +425,17 @@ export function connectApplication(
       origin = inputs.tabId()
       conversation = conversationId
       turn.value = activity.turn(conversationId, requestId)
-      transport.beginTurn?.()
+      const turnInstructions = transport.beginTurn?.(turnContext) ?? []
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
       const guidance = inputs.lookups.value.map((item) => item.instructions)
       return {
         ...settings,
-        instructions: [settings.instructions, ...guidance].join('\n\n'),
+        instructions: [
+          settings.instructions,
+          ...guidance,
+          ...turnInstructions,
+        ].join('\n\n'),
       }
     },
   }

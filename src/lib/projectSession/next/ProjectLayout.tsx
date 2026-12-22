@@ -1,9 +1,7 @@
-import { workspaceAreas } from '@src/lib/workspaces/matching'
-import { newProjectHome } from '@src/lib/workspaces/presets'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
-import { createArrangement, leaves } from '@src/lib/workspaces/layout'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import {
   resolveWorkspace,
   type WorkspaceCandidate,
@@ -87,23 +85,7 @@ export function ProjectLayout({
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
   )
-  const shared = selected?.shared
   const layout = arrangement?.get()
-  const startingLayout =
-    workspace === newProjectHome &&
-    arrangement !== shared &&
-    !arrangement?.arranging.value
-      ? layout
-      : undefined
-  useLayoutEffect(() => {
-    if (
-      startingLayout &&
-      leaves(startingLayout).some((item) => item.areaId === 'kcl.modeling') &&
-      shared &&
-      shared.get() !== startingLayout
-    )
-      shared.set(startingLayout)
-  }, [shared, startingLayout])
 
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
@@ -113,7 +95,7 @@ export function ProjectLayout({
       layout={layout}
       companions={companions}
       arrangement={arrangement}
-      areas={workspaceAreas(areas, workspace?.id)}
+      areas={areas}
       tabs={selected?.tabs}
       selection={selected?.tabs?.selection}
       context={{

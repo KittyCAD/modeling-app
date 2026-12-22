@@ -516,19 +516,15 @@ it.each([
     const opening = open()
     const done = send(design).then(answered)
     const { state, pathname } = router.getLocation()
-    if (design) {
-      expect(pathname).toBe('/local/%2Fshared?workspace=modeling')
-      expect(state).toMatchObject({
-        workspaceTabId: 'home:draft',
-        revealArea: { areaId: 'zookeeper.recent', keepVisibleIn: 'modeling' },
-      })
-      expect(state).not.toHaveProperty('newHomeProject')
-    } else {
-      expect(state).toMatchObject({
-        workspaceTabId: 'home',
-        newHomeProject: true,
-      })
-    }
+    expect(pathname).toBe('/local/%2Fshared?workspace=modeling')
+    expect(state).toMatchObject({
+      workspaceTabId: design ? 'home:draft' : 'home',
+      revealArea: {
+        areaId: design ? 'zookeeper.recent' : 'ttc',
+        workspace: 'modeling',
+        policy: design ? 'preserve' : 'reveal',
+      },
+    })
     await Promise.resolve()
     expect(answered).not.toHaveBeenCalled()
     sendOrQueue.mockReturnValue(accepted)

@@ -1,4 +1,4 @@
-import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { observeService } from '@src/registry/inputs'
 import { service } from 'plankton'
@@ -13,10 +13,7 @@ export interface ProjectHistoryTarget {
 }
 
 /** Orders edits for one project opening while editors and services retain their own history. */
-export function createProjectHistory(
-  signalForOpening: AbortSignal,
-  preview?: ReadonlySignal<boolean>
-) {
+export function createProjectHistory(signalForOpening: AbortSignal) {
   type Entry = { target: ProjectHistoryTarget }
   const stacks = signal<{ undo: Entry[]; redo: Entry[] }>({
     undo: [],
@@ -29,12 +26,7 @@ export function createProjectHistory(
   const other = (direction: HistoryDirection) =>
     direction === 'undo' ? 'redo' : 'undo'
   const can = (direction: HistoryDirection) =>
-    computed(
-      () =>
-        !preview?.value &&
-        !busy.value &&
-        stacks.value[direction].some(available)
-    )
+    computed(() => !busy.value && stacks.value[direction].some(available))
   const record = (target: ProjectHistoryTarget, discarded = 0) => {
     if (signalForOpening.aborted || target.signal?.aborted) return
     revision += 1
@@ -63,7 +55,7 @@ export function createProjectHistory(
     }
   }
   const run = async (direction: HistoryDirection) => {
-    if (preview?.peek() || busy.peek() || signalForOpening.aborted) return false
+    if (busy.peek() || signalForOpening.aborted) return false
     const entry = stacks.peek()[direction].findLast(available)
     if (!entry) return false
     const startRevision = revision

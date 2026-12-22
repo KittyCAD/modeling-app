@@ -40,10 +40,10 @@ export default factory({
             if (!target) return
             return {
               label: target.library.commandLabel ?? target.library.title,
-              async create() {
+              async create(details) {
                 const title = libraries.defaultProjectName
                 const project = await createProjectInLibrary(
-                  { name: title, libraryId: target.library.id },
+                  { ...details, libraryId: target.library.id },
                   targets,
                   title,
                   settings.modeling.defaultUnit.getFallback('project')

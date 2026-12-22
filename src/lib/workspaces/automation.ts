@@ -3,7 +3,7 @@ import type {
   EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { areaChoices, workspaceAreas } from '@src/lib/workspaces/matching'
+import { areaChoices } from '@src/lib/workspaces/matching'
 import type {
   ActiveWorkspace,
   createWorkspaceTabs,
@@ -52,9 +52,8 @@ export function workspaceCommandAreas({
       ? editors?.areaState(group).peek().available
       : []
   if (!available) return
-  const contributions = workspaceAreas(areas, selection.workspace.id)
-  const { choices } = areaChoices(contributions, tab.scope, available)
-  return { tab, areas: contributions, choices }
+  const { choices } = areaChoices(areas, tab.scope, available)
+  return { tab, areas, choices }
 }
 
 function surface() {

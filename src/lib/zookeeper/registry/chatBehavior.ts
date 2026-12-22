@@ -1,3 +1,4 @@
+import { newChatProject } from '@src/lib/zookeeper/newChatProject'
 import { createElement } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -163,14 +164,16 @@ export const chatBehavior = factory({
                     quick === inputs.quick.current.peek() &&
                     !inputs.sessions.current.peek()?.currentSession.peek()
                   if (!current()) return false
-                  const project = await destination.create()
+                  const details = newChatProject(message)
+                  const project = await destination.create(details)
                   if (!project) return false
                   if (!current()) return false
                   await quick.openWithPrompt(
                     project.path,
                     message,
                     project.address,
-                    ...(attachments?.files.length ? [attachments.files] : [])
+                    attachments?.files,
+                    details.name
                   )
                 },
               },

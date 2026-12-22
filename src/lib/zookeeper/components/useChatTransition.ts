@@ -1,15 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { Registry } from 'plankton'
-import { useApp } from '@src/lib/boot'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
-import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 
-export const homeSlideDuration = 320
+const slideDuration = 320
 type Scene = 'welcome' | 'chat'
 
 interface Departure {
-  to: Scene
-  arrived?: (ready: boolean) => void
   top: number
   welcome?: {
     content: HTMLElement
@@ -19,32 +14,19 @@ interface Departure {
   }
 }
 
-// Home and its project preview mount in different Area portals. Carry only
-// the prompt position and static greeting across the navigation.
-const departures = new WeakMap<Registry | HTMLElement, Departure>()
+const departures = new WeakMap<HTMLElement, Departure>()
 
-export function prepareHomeChatTransition(
-  owner: Registry | HTMLElement,
-  to: Scene
-) {
-  departures.get(owner)?.arrived?.(false)
-  departures.delete(owner)
-  const area =
-    owner instanceof HTMLElement
-      ? owner
-      : document.querySelector<HTMLElement>(
-          `[data-zookeeper-home="${to === 'chat' ? 'welcome' : 'chat'}"]`
-        )
-  const prompt = area?.querySelector('[data-zookeeper-prompt]')
+export function prepareChatTransition(area: HTMLElement) {
+  departures.delete(area)
+  const prompt = area.querySelector('[data-zookeeper-prompt]')
   if (
-    !area ||
     !prompt?.getClientRects().length ||
     area.closest('[data-reduce-motion]') ||
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   )
     return
 
-  const departure: Departure = { to, top: prompt.getBoundingClientRect().top }
+  const departure: Departure = { top: prompt.getBoundingClientRect().top }
   const greeting = area.querySelector<HTMLElement>('[data-zookeeper-welcome]')
   if (greeting && getComputedStyle(greeting).visibility === 'visible') {
     const { top, width } = greeting.getBoundingClientRect()
@@ -61,49 +43,19 @@ export function prepareHomeChatTransition(
       departure.welcome = { content, top, width, opacity }
     }
   }
-  departures.set(owner, departure)
-  // A failed or slow navigation must not animate a later, unrelated mount.
-  setTimeout(() => {
-    if (departures.get(owner) === departure) departures.delete(owner)
-  }, 1000)
-  return departure
+  departures.set(area, departure)
 }
 
-// Home releases the project before its own Area mounts. Hold the previous
-// frame across that gap and fade only the outgoing thread.
-export async function returnToHomeChat(
-  registry: Registry,
-  navigate: () => void | Promise<void>
-) {
-  const departure = prepareHomeChatTransition(registry, 'welcome')
-  if (
-    !departure ||
-    !document.startViewTransition ||
-    !CSS.supports('selector(:active-view-transition-type(new-chat))')
-  )
-    return navigate()
-
-  return navigateWithTransition('new-chat', navigate, (resolve) => {
-    departure.arrived = resolve
-    return () => {
-      departure.arrived = undefined
-    }
-  })
-}
-
-export function useHomeChatTransition(scene: Scene | undefined) {
-  const { registry } = useApp()
+export function useChatTransition(scene: Scene | undefined) {
   const reduced = useReducedMotion()
   const area = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const root = area.current
-    if (!scene || !root) return
-    const owner = root.hasAttribute('data-zookeeper-home') ? registry : root
-    const departure = departures.get(owner)
-    if (!departure || departure.to !== scene) return
+    if (scene !== 'chat' || !root) return
+    const departure = departures.get(root)
+    if (!departure) return
     if (reduced) {
-      departure.arrived?.(false)
-      departures.delete(owner)
+      departures.delete(root)
       return
     }
 
@@ -111,18 +63,16 @@ export function useHomeChatTransition(scene: Scene | undefined) {
     const animations: Animation[] = []
     // Measure after the parent has attached the Area, before the first paint.
     queueMicrotask(() => {
-      if (cancelled || departures.get(owner) !== departure) return
-      departures.delete(owner)
+      if (cancelled || departures.get(root) !== departure) return
+      departures.delete(root)
       const prompt = root.querySelector('[data-zookeeper-prompt]')
       const column = root.querySelector('[data-zookeeper-column]')
       if (!column?.animate || !prompt?.getClientRects().length) {
-        departure.arrived?.(false)
         return
       }
-      departure.arrived?.(true)
 
       const delta = departure.top - prompt.getBoundingClientRect().top
-      const slide = { duration: homeSlideDuration, easing: 'ease-in-out' }
+      const slide = { duration: slideDuration, easing: 'ease-in-out' }
       if (delta)
         animations.push(
           column.animate(
@@ -130,26 +80,6 @@ export function useHomeChatTransition(scene: Scene | undefined) {
             slide
           )
         )
-      if (scene === 'welcome') {
-        const greeting = root.querySelector('[data-zookeeper-welcome]')
-        if (greeting)
-          animations.push(
-            greeting.animate(
-              [
-                { opacity: 0, transform: 'translateY(-24px)' },
-                { opacity: 1, transform: 'none' },
-              ],
-              {
-                delay: 80,
-                duration: 220,
-                easing: slide.easing,
-                fill: 'backwards',
-              }
-            )
-          )
-        return
-      }
-
       const { welcome } = departure
       if (welcome) {
         const { content, top, width, opacity } = welcome
@@ -201,7 +131,7 @@ export function useHomeChatTransition(scene: Scene | undefined) {
       for (const animation of animations) animation.cancel()
       departure.welcome?.content.remove()
     }
-  }, [registry, scene, reduced])
+  }, [scene, reduced])
 
   return area
 }
