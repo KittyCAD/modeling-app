@@ -1,10 +1,6 @@
-import {
-  batch,
-  signal,
-  type Signal,
-  type ReadonlySignal,
-} from '@preact/signals-core'
-import { isArray, isRecord } from '@src/lib/utils'
+import { batch, signal, type ReadonlySignal } from '@preact/signals-core'
+import * as Schema from 'effect/Schema'
+import { isArray } from '@src/lib/utils'
 import {
   conversationKey,
   type HomePrompt,
@@ -28,50 +24,45 @@ export function firstPromptKey(projectPath?: string) {
   return conversationKey(projectPath ?? '')
 }
 
-function loadFirstPrompts(storageKey: string): FirstPrompt[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-    if (!isArray(stored)) return []
-    return stored.filter(
-      (entry): entry is FirstPrompt =>
-        isRecord(entry) &&
-        typeof entry.text === 'string' &&
-        entry.text.trim().length > 0 &&
-        typeof entry.updatedAt === 'number' &&
-        (entry.projectPath === undefined ||
-          typeof entry.projectPath === 'string')
-    )
-  } catch {
-    return []
-  }
-}
+export const SavedDraft = Schema.Struct({
+  key: Schema.String,
+  text: Schema.String,
+  updatedAt: Schema.Number,
+})
+export type SavedDraft = typeof SavedDraft.Type
 
-interface DraftStore {
-  active: boolean
-  prefix?: string
-  prompts: Signal<FirstPrompt[]>
-}
-
-export function createComposerDrafts(userId?: string) {
-  const prefix = userId ? 'zds.zookeeper.user.' + userId + '.' : undefined
-  const store: DraftStore = {
-    active: true,
-    prefix,
-    prompts: signal(prefix ? loadFirstPrompts(prefix + 'firstPrompts') : []),
-  }
+export function createComposerDrafts(save?: (entry: SavedDraft) => void) {
+  let active = true
+  const prompts = signal<FirstPrompt[]>([])
   const drafts = new Map<string, ReturnType<typeof createDraft>>()
-  const firstPrompts: ReadonlySignal<readonly FirstPrompt[]> = store.prompts
+  const firstPrompts: ReadonlySignal<readonly FirstPrompt[]> = prompts
 
-  function get(conversation: string) {
-    const existing = drafts.get(conversation)
+  function ensure(key: string) {
+    const existing = drafts.get(key)
     if (existing) return existing
-    const draft = createDraft(store, conversation)
-    drafts.set(conversation, draft)
+    const first = firstPromptOwner(key)
+    const draft = createDraft((text, hasFiles, updatedAt, persist) => {
+      if (!active) return
+      if (first) {
+        const remaining = prompts
+          .peek()
+          .filter((entry) => entry.projectPath !== first.projectPath)
+        if (text.trim() || hasFiles)
+          remaining.push({ ...first, text, updatedAt })
+        prompts.value = remaining.sort((a, b) => b.updatedAt - a.updatedAt)
+      }
+      if (persist)
+        save?.({ key, text: first && !text.trim() ? '' : text, updatedAt })
+    })
+    drafts.set(key, draft)
     return draft
+  }
+  function get(key: string) {
+    return ensure(key).handle
   }
 
   function moveFirstPrompt(from: string | undefined, to: string | undefined) {
-    if (!store.active || from === to) return
+    if (!active || from === to) return
     const source = get(firstPromptKey(from))
     if (!source.text().trim() && !source.attachments().length) return
     const destination = get(firstPromptKey(to))
@@ -84,7 +75,7 @@ export function createComposerDrafts(userId?: string) {
   }
 
   function restoreHomePrompt({ projectPath, text, attachments }: HomePrompt) {
-    if (!store.active) return
+    if (!active) return
     const home = get(firstPromptKey())
     const project = get(firstPromptKey(projectPath))
     if (project.text() || project.attachments().length) return
@@ -108,71 +99,43 @@ export function createComposerDrafts(userId?: string) {
 
   return {
     drafts: { get, firstPrompts, moveFirstPrompt, restoreHomePrompt },
+    restore(this: void, entries: SavedDraft[]) {
+      if (!active) return
+      batch(() => {
+        for (const entry of entries) ensure(entry.key).restore(entry)
+      })
+    },
     dispose(stopDictation: (owner: object) => void) {
-      store.active = false
-      for (const draft of drafts.values()) stopDictation(draft)
+      active = false
+      for (const draft of drafts.values()) stopDictation(draft.handle)
       drafts.clear()
     },
   }
 }
 
 export function createLocalDraft() {
-  return createDraft({ active: true, prompts: signal<FirstPrompt[]>([]) })
+  return createDraft().handle
 }
 
-function createDraft(store: DraftStore, conversation?: string) {
-  const { prefix, prompts } = store
-  const first = conversation ? firstPromptOwner(conversation) : undefined
-  const key =
-    prefix && conversation ? prefix + 'draft.' + conversation : undefined
+function createDraft(
+  change?: (
+    text: string,
+    hasFiles: boolean,
+    updatedAt: number,
+    persist: boolean
+  ) => void
+) {
+  let edited = false
   let text = ''
   let insertion: { prefix: string; suffix: string } | undefined
   let cursor: number | undefined
   let attachments: Attachment[] = []
   const listeners = new Set<() => void>()
-  if (first) {
-    text =
-      prompts.peek().find((entry) => entry.projectPath === first.projectPath)
-        ?.text ?? ''
-  } else if (key) {
-    try {
-      text = localStorage.getItem(key) ?? ''
-    } catch {
-      // Keep an in-memory draft when storage is unavailable.
-    }
-  }
-  function notify() {
-    // A pending send or transcript can finish after this account has signed out.
-    if (!store.active) return
-    if (first) {
-      const remaining = prompts
-        .peek()
-        .filter((entry) => entry.projectPath !== first.projectPath)
-      if (text.trim() || attachments.length)
-        remaining.unshift({
-          projectPath: first.projectPath,
-          text,
-          updatedAt: Date.now(),
-        })
-      prompts.value = remaining
-    }
-    try {
-      if (first && prefix) {
-        const storageKey = prefix + 'firstPrompts'
-        const saved = prompts.peek().filter((entry) => entry.text.trim())
-        if (saved.length)
-          localStorage.setItem(storageKey, JSON.stringify(saved))
-        else localStorage.removeItem(storageKey)
-      } else if (key) {
-        if (text) localStorage.setItem(key, text)
-        else localStorage.removeItem(key)
-      }
-    } catch {
-      // The live draft remains usable even if storage is unavailable or full.
-    }
+  function notify(persist: boolean, updatedAt = Date.now()) {
+    change?.(text, attachments.length > 0, updatedAt, persist)
     for (const listener of listeners) listener()
   }
-  return {
+  const handle = {
     subscribe(this: void, listener: () => void) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -197,19 +160,34 @@ function createDraft(store: DraftStore, conversation?: string) {
     attachments: () => attachments,
     setText(this: void, next: SetStateAction<string>, position?: number) {
       cursor = position
+      edited = true
       text = typeof next === 'function' ? next(text) : next
-      notify()
+      notify(true)
     },
     setAttachments(this: void, next: SetStateAction<Attachment[]>) {
       attachments = typeof next === 'function' ? next(attachments) : next
-      notify()
+      notify(false)
+    },
+  }
+  return {
+    handle,
+    restore(entry: SavedDraft) {
+      // Even clearing the field while the file loads is an intentional edit.
+      if (edited) return
+      text = entry.text
+      notify(false, entry.updatedAt)
     },
   }
 }
 
 function firstPromptOwner(key: string) {
   if (!key.startsWith('["') || !key.endsWith(',null]')) return
-  const owner: unknown = JSON.parse(key)
+  let owner: unknown
+  try {
+    owner = JSON.parse(key)
+  } catch {
+    return
+  }
   if (isArray(owner) && typeof owner[0] === 'string') {
     return { projectPath: owner[0] || undefined }
   }

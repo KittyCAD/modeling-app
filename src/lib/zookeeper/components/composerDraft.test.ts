@@ -1,4 +1,11 @@
-import { renderHook, act } from '@testing-library/react'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import nodefs from '@src/lib/fs-zds/nodefs'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { personalCollectionsFacet } from '@src/lib/resources/registry/contract'
+import { parseResourceName } from '@src/lib/resources/directory'
+import { renderHook, act, waitFor } from '@testing-library/react'
 import { computed, signal } from '@preact/signals-core'
 import { provide, Registry } from 'plankton'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
@@ -13,7 +20,30 @@ import {
   composerDraftService,
 } from '@src/lib/zookeeper/registry/drafts'
 
+vi.mock('@src/env', async (original) => ({
+  ...(await original()),
+  getEnvironmentNameFromEnv: () => 'test',
+}))
+vi.mock('@src/lib/desktop', () => ({
+  getAppSettingsFilePath: async () => '/user/settings.toml',
+}))
+let scheduler: ReturnType<typeof createFileOperationsScheduler>
 let registry: Registry
+function extensions() {
+  return [
+    composerDrafts,
+    provide(authService, auth),
+    provide(fileOperationsService, scheduler.operations),
+  ]
+}
+async function saved() {
+  const file = parseResourceName('drafts.json')
+  if (file instanceof Error) throw file
+  const collection = registry
+    .get(personalCollectionsFacet)
+    .find((item) => item.id === 'zookeeper.drafts')
+  return collection?.directory()?.read(file)
+}
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
 
 const account = 'user-a'
@@ -25,16 +55,21 @@ const auth = {
 const drafts = () => registry.required(composerDraftService).current.value
 
 beforeEach(async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const fs = createMemoryFileSystem(nodefs.impl)
+  await fs.mkdir('/user', { recursive: true })
+  scheduler = createFileOperationsScheduler(fs)
   userId.value = account
   registry = new Registry()
-  await registry.configure([composerDrafts, provide(authService, auth)])
+  await registry.configure(extensions())
 })
 afterEach(async () => {
   await registry.dispose()
+  await scheduler.dispose()
   localStorage.clear()
 })
 
-it('isolates first prompts, replies and files across sign-out and account switches', () => {
+it('isolates first prompts, replies and files across sign-out and account switches', async () => {
   const path = '/projects/shared'
   const { result } = renderHook(() => ({
     home: useComposerDraft(firstPromptKey()),
@@ -74,24 +109,37 @@ it('isolates first prompts, replies and files across sign-out and account switch
   act(() => {
     userId.value = account
   })
-  expect(result.current.home.text).toBe('A private new project')
+  await waitFor(() =>
+    expect(result.current.home.text).toBe('A private new project')
+  )
   expect(result.current.project.text).toBe('A private first prompt')
   expect(result.current.reply.text).toBe('A private reply')
   act(() => {
     userId.value = 'user-b'
   })
-  expect(result.current.home.text).toBe('B draft')
+  await waitFor(() => expect(result.current.home.text).toBe('B draft'))
   expect(result.current.reply.text).toBe('B reply')
 })
 
-it('restores conversation text and keeps live speech between the words around the selection', () => {
+it('restores conversation text and keeps live speech between the words around the selection', async () => {
   const key = crypto.randomUUID()
   const savedKey = 'zds.zookeeper.user.' + account + '.draft.' + key
+  await registry.configure([])
   localStorage.setItem(savedKey, 'Make a box in red')
+  const promptsKey = 'zds.zookeeper.user.' + account + '.firstPrompts'
+  localStorage.setItem(
+    promptsKey,
+    JSON.stringify([{ text: 'Home draft', updatedAt: 123 }])
+  )
+  await registry.configure(extensions())
   const { result, rerender } = renderHook(
     (id: string) => useComposerDraft(id),
     { initialProps: key }
   )
+  await waitFor(() => expect(result.current.text).toBe('Make a box in red'))
+  expect(drafts().get(firstPromptKey()).text()).toBe('Home draft')
+  await waitFor(() => expect(localStorage.getItem(savedKey)).toBeNull())
+  expect(localStorage.getItem(promptsKey)).toBeNull()
   const { draft } = result.current
   act(() => {
     draft.startSpeech(7, 10)
@@ -106,8 +154,9 @@ it('restores conversation text and keeps live speech between the words around th
   expect(result.current.text).toBe('')
   rerender(key)
   expect(result.current.text).toBe('Make a small bracket with holes in red')
-  expect(localStorage.getItem(savedKey)).toBe(result.current.text)
+  await expect.poll(saved).toContain(result.current.text)
   act(() => draft.setText(''))
+  await expect.poll(saved).not.toContain(key)
   expect(localStorage.getItem(savedKey)).toBeNull()
 })
 
@@ -177,11 +226,13 @@ it('lists saved project drafts before their composers mount after a reload', asy
     ])
   })
   await using reloaded = new Registry()
-  await reloaded.configure([composerDrafts, provide(authService, auth)])
+  await reloaded.configure(extensions())
   const restored = reloaded.required(composerDraftService).current.value
-  expect(restored.firstPrompts.value).toMatchObject([
-    { projectPath: path, text: 'Sketch a bracket\nwith two holes' },
-  ])
+  await waitFor(() =>
+    expect(restored.firstPrompts.value).toMatchObject([
+      { projectPath: path, text: 'Sketch a bracket\nwith two holes' },
+    ])
+  )
   const draft = restored.get(firstPromptKey(path))
   expect(draft.text()).toBe('Sketch a bracket\nwith two holes')
   expect(draft.attachments()).toEqual([])
@@ -194,8 +245,16 @@ it('detaches old drafts when the registry removes the service', async () => {
   await act(() => registry.configure([]))
   expect(result.current.text).toBe('')
   old.setText('Late result')
-  await act(() =>
-    registry.configure([composerDrafts, provide(authService, auth)])
-  )
-  expect(result.current.text).toBe('Before removal')
+  await act(() => registry.configure(extensions()))
+  await waitFor(() => expect(result.current.text).toBe('Before removal'))
+})
+
+it('isolates memory-only drafts when no file provider is installed', async () => {
+  await registry.configure([composerDrafts, provide(authService, auth)])
+  const home = drafts().get(firstPromptKey())
+  home.setText('Private')
+  userId.value = 'user-b'
+  expect(drafts().get(firstPromptKey()).text()).toBe('')
+  home.setText('Late')
+  expect(drafts().firstPrompts.value).toEqual([])
 })
