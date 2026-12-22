@@ -1,4 +1,7 @@
-import { publishLocalSceneMeasurements } from '@src/lib/kcl/scene/localSceneMeasurements'
+import {
+  getLocalSceneMeasurementState,
+  publishLocalSceneMeasurements,
+} from '@src/lib/kcl/scene/localSceneMeasurements'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -1652,7 +1655,7 @@ export class LocalRenderer {
     generation: number | null,
     gltf: KITTYCAD_GLTF | undefined
   ) {
-    this.disposeLocalMeasurements = publishLocalSceneMeasurements(
+    const dispose = publishLocalSceneMeasurements(
       this.host.executionEvents,
       generation,
       gltf,
@@ -1664,8 +1667,33 @@ export class LocalRenderer {
         }),
       () => !this.disposed && this.host.currentSceneGeneration() === generation,
       undefined,
-      true
+      true,
+      (batch) => this.host.commands.sendSceneCommand(batch)
     )
+    const visibility = this.host.commands.acknowledgedObjectVisibility
+    let last = visibility?.peek()
+    const unsubscribe = visibility?.subscribe((hidden) => {
+      if (hidden === last) return
+      last = hidden
+      const planes = new Set(Object.values(this.host.defaultPlanes() ?? {}))
+      const bodyVisibility = new Map(
+        [...hidden].filter(
+          ([id]) =>
+            !planes.has(id) &&
+            id !== GRID_OBJECT_ID &&
+            id !== GRID_TEXT_OBJECT_ID
+        )
+      )
+      if (bodyVisibility.size) {
+        getLocalSceneMeasurementState(this.host.executionEvents)
+          .peek()
+          ?.setObjectsHidden?.(bodyVisibility)
+      }
+    })
+    this.disposeLocalMeasurements = () => {
+      unsubscribe?.()
+      dispose()
+    }
   }
 
   private capturePreviewFrame(): HTMLCanvasElement | undefined {

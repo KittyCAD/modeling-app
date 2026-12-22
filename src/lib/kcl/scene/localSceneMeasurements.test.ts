@@ -131,6 +131,170 @@ it('measures locally without prefetching and retries a failed body request', asy
   ).toBeInstanceOf(Error)
 })
 
+it('answers whole-scene analysis from the prefetched batch before the panel ever sends a command', async () => {
+  const key = {}
+  const state = getLocalSceneMeasurementState(key)
+  const payload = (volume: number) => ({
+    type: 'physical_properties',
+    data: {
+      volume: { volume },
+      surface_area: { surface_area: volume },
+      center_of_mass: { center_of_mass: { x: 0, y: 0, z: 0 } },
+    },
+  })
+  type BatchRequest = Parameters<
+    NonNullable<Parameters<typeof publishLocalSceneMeasurements>[7]>
+  >[0]
+  const sendBatch = vi.fn(async ({ requests }: BatchRequest) => ({
+    success: true,
+    resp: {
+      type: 'modeling_batch',
+      data: {
+        responses: Object.fromEntries(
+          requests.map(({ cmd_id, cmd }) => {
+            if (cmd.type !== 'physical_properties')
+              throw new Error('Unexpected request')
+            return [
+              cmd_id,
+              { response: payload(cmd.entity_ids.length ? 2 : 5) },
+            ]
+          })
+        ),
+      },
+    },
+  }))
+  const send = vi.fn(async () => ({
+    success: true,
+    resp: { type: 'modeling', data: { modeling_response: payload(3) } },
+  }))
+  const dispose = publishLocalSceneMeasurements(
+    key,
+    7,
+    gltf,
+    send,
+    () => true,
+    undefined,
+    true,
+    sendBatch
+  )
+  const waitUntilReady = () =>
+    vi.waitFor(() => expect(state.value?.status).toBe('ready'))
+  expect(state.value?.status).toBe('pending')
+  await waitUntilReady()
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      requests: [
+        expect.objectContaining({
+          cmd: expect.objectContaining({ entity_ids: [] }),
+        }),
+        expect.objectContaining({
+          cmd: expect.objectContaining({ entity_ids: ['body'] }),
+        }),
+      ],
+    })
+  )
+  const volume = async (entity_ids: string[]) =>
+    getModelingData(
+      await state.value!.sendModelingCommand({
+        type: 'volume',
+        entity_ids,
+        output_unit: 'm3',
+      }),
+      'volume',
+      'Analysis failed'
+    )
+  expect(await volume([])).toEqual({ type: 'data', data: { volume: 5 } })
+  expect(await volume(['body'])).toEqual({ type: 'data', data: { volume: 2 } })
+  expect(send).not.toHaveBeenCalled()
+
+  state.value?.setObjectsHidden?.(new Map([['body', true]]))
+  await waitUntilReady()
+  expect(await volume([])).toEqual({ type: 'data', data: { volume: 3 } })
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: 'physical_properties', entity_ids: [] })
+  )
+  dispose()
+})
+
+it('prefetches hidden bodies and recovers commands skipped by an older Engine batch', async () => {
+  const key = {}
+  const state = getLocalSceneMeasurementState(key)
+  const model = fixture({
+    ...brep,
+    solids: [
+      {
+        ...brep.solids[0],
+        extras: { KITTYCAD: { material: 0, uuid: 'missing' } },
+      },
+      {
+        ...brep.solids[0],
+        extras: { KITTYCAD: { material: 0, uuid: 'hidden' } },
+      },
+    ],
+  })
+  model.userData.KITTYCAD = { hiddenBodyIds: ['hidden'], selectionTopology: [] }
+  type BatchRequest = Parameters<
+    NonNullable<Parameters<typeof publishLocalSceneMeasurements>[7]>
+  >[0]
+  const sendBatch = vi.fn(async ({ requests }: BatchRequest) => ({
+    success: true,
+    resp: {
+      type: 'modeling_batch',
+      data: { responses: { [requests[0].cmd_id]: { errors: [] } } },
+    },
+  }))
+  const send = vi.fn(async () => ({
+    success: true,
+    resp: {
+      type: 'modeling',
+      data: {
+        modeling_response: {
+          type: 'physical_properties',
+          data: {
+            volume: { volume: 2 },
+            surface_area: { surface_area: 3 },
+            center_of_mass: { center_of_mass: { x: 0, y: 0, z: 0 } },
+          },
+        },
+      },
+    },
+  }))
+  const dispose = publishLocalSceneMeasurements(
+    key,
+    7,
+    model,
+    send,
+    () => true,
+    undefined,
+    true,
+    sendBatch
+  )
+  await vi.waitFor(() => expect(state.value?.status).toBe('failed'))
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      type: 'physical_properties',
+      entity_ids: ['hidden'],
+    })
+  )
+  state.value?.setObjectsHidden?.(
+    new Map([
+      ['missing', true],
+      ['hidden', false],
+    ])
+  )
+  const volume = await state.value?.sendModelingCommand({
+    type: 'volume',
+    entity_ids: [],
+    output_unit: 'm3',
+  })
+  expect(getModelingData(volume, 'volume', 'Analysis failed')).toEqual({
+    type: 'data',
+    data: { volume: 2 },
+  })
+  expect(send).toHaveBeenCalledTimes(1)
+  dispose()
+})
+
 it('uses visible solids for whole-scene analysis and keeps hidden solids cached', async () => {
   const key = {}
   const state = getLocalSceneMeasurementState(key)

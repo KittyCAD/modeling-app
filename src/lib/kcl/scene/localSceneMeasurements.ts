@@ -1,22 +1,29 @@
 import { signal, type Signal } from '@preact/signals-core'
 import type {
   ModelingCmd,
+  OkWebSocketResponseData,
   PhysicalProperties,
   Point3d,
   UnitArea,
   UnitLength,
   UnitMass,
   UnitVolume,
+  WebSocketRequest,
 } from '@kittycad/lib'
 import { Box3, Mesh, Vector3 } from 'three'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { measureEdge, toEnginePoint } from '@src/lib/kcl/scene/measureEdge'
 import { getModelingData } from '@src/lib/engineConnection/utils'
+import { isModelingBatchResponse } from '@src/lib/kcSdkGuards'
+import { v4 as uuidv4 } from 'uuid'
 import { isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import { convertMaterialDensity } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisUtils'
 
 type SendCommand = (command: ModelingCmd) => Promise<unknown>
+type SendBatch = (
+  command: Extract<WebSocketRequest, { type: 'modeling_cmd_batch_req' }>
+) => Promise<unknown>
 type BodyProperties = { volume: number; area: number; center: Point3d }
 type Geometry = { bounds: Box3; length?: number }
 
@@ -194,15 +201,12 @@ function isPoint(value: unknown): value is Point3d {
   )
 }
 
-async function readBodyProperties(
-  id: string,
-  send: SendCommand
-): Promise<BodyProperties | Error> {
+function bodyPropertiesCommand(id: string | null): ModelingCmd {
   // This command shares the tessellation between area, volume and center.
   // Mass depends on the density chosen in Studio, so only cache the geometry.
-  const response = await send({
+  return {
     type: 'physical_properties',
-    entity_ids: [id],
+    entity_ids: id === null ? [] : [id],
     material_density: 1,
     material_density_unit: 'kg:m3',
     material_mass: 1,
@@ -213,7 +217,11 @@ async function readBodyProperties(
     surface_area_output_unit: 'm2',
     center_of_mass_output_unit: 'm',
     bounding_box_output_unit: 'm',
-  })
+  }
+}
+
+async function readBodyProperties(id: string | null, send: SendCommand) {
+  const response = await send(bodyPropertiesCommand(id))
   const frame = isArray(response) ? response[0] : response
   const result = getModelingData(
     frame && typeof frame === 'object'
@@ -223,7 +231,10 @@ async function readBodyProperties(
     'Physical properties are unavailable for this model.'
   )
   if (result.type === 'error') return result.error
-  const data = result.data as Partial<PhysicalProperties> | undefined
+  return parseBodyProperties(result.data)
+}
+
+function parseBodyProperties(data: Partial<PhysicalProperties> | undefined) {
   const volume = data?.volume?.volume
   const area = data?.surface_area?.surface_area
   const center = data?.center_of_mass?.center_of_mass
@@ -284,7 +295,8 @@ export function publishLocalSceneMeasurements(
   send: SendCommand,
   isCurrent: () => boolean,
   hiddenOverrides?: ReadonlyMap<string, boolean>,
-  liveFallback = false
+  liveFallback = false,
+  sendBatch?: SendBatch
 ) {
   const state = getLocalSceneMeasurementState(key)
   const solids =
@@ -297,23 +309,47 @@ export function publishLocalSceneMeasurements(
       })
     ),
   ]
+  const missingBodyIds = solids?.some((solid) => !solid.extras?.KITTYCAD?.uuid)
   const initiallyHidden = new Set(gltf?.userData.KITTYCAD?.hiddenBodyIds)
   const visibleIds = (hidden?: ReadonlyMap<string, boolean>) =>
     bodyIds.filter((id) => !(hidden?.get(id) ?? initiallyHidden.has(id)))
-  let visibleBodyIds = visibleIds(hiddenOverrides)
+  const hiddenById = new Map(hiddenOverrides)
+  let visibleBodyIds = visibleIds(hiddenById)
+  // Legacy exports omit hidden bodies. Capture Engine's aggregate separately
+  // whenever the export cannot describe the full scene.
+  const useSceneAggregate =
+    !!sendBatch &&
+    !hiddenOverrides &&
+    !gltf?.userData.KITTYCAD?.selectionTopology
+  const prefetchIds =
+    useSceneAggregate && solids?.length ? [null, ...bodyIds] : bodyIds
+  let prefetch: Promise<void> | undefined
+  let visibilityVersion = 0
   const setObjectsHidden = (hidden: ReadonlyMap<string, boolean>) => {
-    const next = visibleIds(hidden)
+    if (!current()) return
+    for (const [id, value] of hidden) hiddenById.set(id, value)
+    const next = visibleIds(hiddenById)
     if (
-      !current() ||
-      (next.length === visibleBodyIds.length &&
-        next.every((id, index) => id === visibleBodyIds[index]))
+      !useSceneAggregate &&
+      next.length === visibleBodyIds.length &&
+      next.every((id, index) => id === visibleBodyIds[index])
     )
       return
 
     visibleBodyIds = next
+    const refreshAggregate = useSceneAggregate && prefetchIds.includes(null)
+    if (refreshAggregate) {
+      bodyProperties.delete(null)
+      // An older batch may still resolve. Its aggregate belongs to the old
+      // visibility, so keep the refreshed result separate from that batch.
+      visibilityVersion++
+      const refresh = propertiesFor(null)
+      void Promise.all([prefetch, refresh]).then(updateReadiness)
+    }
     const currentState = state.peek()!
     state.value = {
       ...currentState,
+      status: refreshAggregate ? 'pending' : currentState.status,
       visibilityRevision: (currentState.visibilityRevision ?? 0) + 1,
     }
   }
@@ -323,9 +359,12 @@ export function publishLocalSceneMeasurements(
   let geometry: ReturnType<typeof buildGeometry> | undefined
   const getGeometry = (id: string) => (geometry ??= buildGeometry(gltf))(id)
   const knownBodies = new Set(bodyIds)
-  const bodyProperties = new Map<string, Promise<BodyProperties | Error>>()
+  const bodyProperties = new Map<
+    string | null,
+    Promise<BodyProperties | Error>
+  >()
   // Share in-flight requests and successful results across the status bar and panel.
-  function propertiesFor(id: string) {
+  function propertiesFor(id: string | null) {
     let pending = bodyProperties.get(id)
     if (!pending) {
       const request = readBodyProperties(id, send)
@@ -346,6 +385,25 @@ export function publishLocalSceneMeasurements(
   }
   const current = () =>
     state.peek()?.sendModelingCommand === sendLocal && isCurrent()
+
+  async function updateReadiness() {
+    const version = visibilityVersion
+    const properties = await Promise.all(
+      prefetchIds.map(
+        (id) => bodyProperties.get(id) ?? Promise.resolve(undefined)
+      )
+    )
+    if (current() && visibilityVersion === version) {
+      state.value = {
+        ...state.peek()!,
+        status:
+          !missingBodyIds &&
+          properties.every((value) => value !== undefined && !isErr(value))
+            ? 'ready'
+            : 'failed',
+      }
+    }
+  }
 
   const sendLive: SendCommand = async (command) => {
     const response = await send(command)
@@ -420,22 +478,45 @@ export function publishLocalSceneMeasurements(
       case 'surface_area':
       case 'center_of_mass':
       case 'mass': {
-        // Legacy GLBs do not track later Studio visibility changes.
-        if (liveFallback && !hiddenOverrides && command.entity_ids.length === 0)
+        const sceneAggregate =
+          useSceneAggregate && command.entity_ids.length === 0
+        if (sceneAggregate && !prefetchIds.includes(null)) {
+          return liveFallback
+            ? sendLive(command)
+            : new Error('Whole-model physical properties are unavailable.')
+        }
+        if (
+          !sendBatch &&
+          liveFallback &&
+          !hiddenOverrides &&
+          command.entity_ids.length === 0
+        ) {
           return sendLive(command)
+        }
         if (command.entity_ids.some((id) => !knownBodies.has(id))) {
           return liveFallback
             ? sendLive(command)
             : new Error('The selected body is unavailable.')
         }
-        const ids = command.entity_ids.length
-          ? command.entity_ids
-          : visibleBodyIds
-        const bodies = await Promise.all(ids.map(propertiesFor))
+        await prefetch
         if (!current())
           return new Error(
             'The model changed before physical analysis finished.'
           )
+        const ids = sceneAggregate
+          ? [null]
+          : command.entity_ids.length
+            ? command.entity_ids
+            : visibleBodyIds
+        const version = visibilityVersion
+        const bodies = await Promise.all(ids.map(propertiesFor))
+        if (!current() || (sceneAggregate && version !== visibilityVersion))
+          return new Error(
+            'The model changed before physical analysis finished.'
+          )
+        if (prefetch && state.peek()?.status === 'failed') {
+          void updateReadiness()
+        }
         if (
           !bodies.every((body): body is BodyProperties => !isErr(body)) ||
           bodies.length === 0
@@ -483,9 +564,74 @@ export function publishLocalSceneMeasurements(
     }
   }
 
+  if (sendBatch && prefetchIds.length) {
+    const version = visibilityVersion
+    prefetch = Promise.resolve().then(async () => {
+      if (typeof requestAnimationFrame === 'function') {
+        await new Promise<void>((resolve) => {
+          const timeout = setTimeout(resolve, 100)
+          requestAnimationFrame(() => {
+            clearTimeout(timeout)
+            setTimeout(resolve, 0)
+          })
+        })
+      }
+      if (!current()) return
+
+      const requests = prefetchIds.map((id) => ({ id, cmd_id: uuidv4() }))
+      let results:
+        | Extract<
+            OkWebSocketResponseData,
+            { type: 'modeling_batch' }
+          >['data']['responses']
+        | undefined
+      try {
+        const response = await sendBatch({
+          type: 'modeling_cmd_batch_req',
+          batch_id: uuidv4(),
+          requests: requests.map(({ id, cmd_id }) => ({
+            cmd_id,
+            cmd: bodyPropertiesCommand(id),
+          })),
+          responses: true,
+        })
+        const reply = isArray(response) ? response[0] : response
+        if (reply && isModelingBatchResponse(reply) && reply.success) {
+          results = reply.resp.data.responses
+        }
+      } catch {
+        // Retry individually if the connection or the Engine rejected the batch.
+      }
+
+      for (const { id, cmd_id } of requests) {
+        if (!current()) return
+        if (id === null && version !== visibilityVersion) continue
+        const result = results?.[cmd_id]
+        if (
+          result &&
+          'response' in result &&
+          result.response.type === 'physical_properties'
+        ) {
+          const properties = parseBodyProperties(result.response.data)
+          if (!isErr(properties)) {
+            bodyProperties.set(id, Promise.resolve(properties))
+            continue
+          }
+        }
+        // Older engines stop at the first failed command. Recover the bodies
+        // that never ran while preserving all successful entries in the batch.
+        if (!result) {
+          await propertiesFor(id)
+        }
+      }
+
+      if (visibilityVersion === version) await updateReadiness()
+    })
+  }
+
   state.value = {
     generation,
-    status: 'ready',
+    status: prefetch ? 'pending' : missingBodyIds ? 'failed' : 'ready',
     sendModelingCommand: sendLocal,
     setObjectsHidden,
   }
