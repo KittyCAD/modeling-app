@@ -3,7 +3,7 @@
 // Categories: Automotive & Transportation; Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 primaryTubeDiameter = 1.625
@@ -279,6 +279,7 @@ hide(flangeSketch)
 flangeTopLeftFillet = fillet(
   flangeExtrude,
   radius = 1.5,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -291,6 +292,7 @@ flangeTopLeftFillet = fillet(
 flangeTopFillets = fillet(
   flangeTopLeftFillet,
   radius = 1.5,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -303,6 +305,7 @@ flangeTopFillets = fillet(
 flangeBottomLeftFillet = fillet(
   flangeTopFillets,
   radius = 0.25,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -315,6 +318,7 @@ flangeBottomLeftFillet = fillet(
 flangeBody = fillet(
   flangeBottomLeftFillet,
   radius = 0.25,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

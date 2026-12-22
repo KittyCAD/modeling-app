@@ -3,7 +3,7 @@
 // Categories: Automotive & Transportation; Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define Parameters
 hubSpacing = 3in
@@ -257,6 +257,7 @@ hide(flangeHoleProfile)
 chamfer001 = chamfer(
   mountingFlangeBlank,
   length = lugSpacing / 30,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -269,6 +270,7 @@ chamfer001 = chamfer(
 chamfer002 = chamfer(
   chamfer001,
   length = lugSpacing / 20,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
