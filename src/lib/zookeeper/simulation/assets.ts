@@ -5,7 +5,7 @@ import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPat
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry } from '@src/lib/project'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { isSurface, isPlot, runJob } from '@src/lib/zookeeper/simulation/run'
+import { isResultFile, runJob } from '@src/lib/zookeeper/simulation/run'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
 export type Asset = {
@@ -95,14 +95,7 @@ function folderAssets(
     ) ?? []
   if (!files.some((e) => e.name === 'report.md')) return []
   return files
-    .filter(
-      ({ name }) =>
-        name === 'report.md' ||
-        name === 'summary.json' ||
-        name === 'fields.vtu' ||
-        isPlot(name) ||
-        isSurface(name)
-    )
+    .filter(({ name }) => isResultFile(name))
     .map(({ name, metadata }) => ({
       name,
       size: metadata?.size ?? Infinity,

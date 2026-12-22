@@ -32,6 +32,27 @@ export function isSurface(name: string) {
 }
 export const isField = (name: string): name is Field =>
   Object.hasOwn(fields, name)
+export function isResultFile(name: string) {
+  return (
+    name === 'report.md' ||
+    name === 'summary.json' ||
+    name === 'fields.vtu' ||
+    isPlot(name) ||
+    isSurface(name)
+  )
+}
+
+export function isSavedResult(path: string) {
+  if (!path.startsWith('analysis/')) return false
+  const slash = path.lastIndexOf('/')
+  const directory = path.slice(0, slash)
+  return (
+    isResultFile(path.slice(slash + 1)) &&
+    (!!runJob(directory) ||
+      REGEXP_UUIDV4.test(directory.slice('analysis/'.length)))
+  )
+}
+
 export type Run = { job: string; directory?: string; files: MlCopilotFile[] }
 
 // One solver job can be saved again. The verified path identifies a save,

@@ -1,3 +1,6 @@
+import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
+import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { projectAssets, savedRuns } from '@src/lib/zookeeper/simulation/assets'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { signal } from '@preact/signals-core'
@@ -145,6 +148,44 @@ async function setup(
     },
   }
 }
+
+it('skips generated files before reading prompt inputs and preserves them in exports', async (ctx) => {
+  const { root, files } = await setup(ctx)
+  const outputs = [
+    run + '/velocity.obj',
+    run + '/fields.vtu',
+    run + '/summary.json',
+    run + '/velocity.png',
+    'analysis/' + crypto.randomUUID() + '/report.md',
+  ]
+  const inputs = [
+    'analysis/main.kcl',
+    'analysis/reference.png',
+    'parts/' + run + '/velocity.obj',
+  ]
+  for (const name of [...inputs, ...outputs]) {
+    const path = join(root, name)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, 'data')
+  }
+  const args = {
+    fileOperations: files,
+    projectContext: createProjectForTest(root),
+    selectedFileContents: '',
+    fileNames: {},
+  }
+  const read = vi.spyOn(files, 'readFile')
+  const prompt = await collectProjectFiles({ ...args, exclude: isSavedResult })
+  expect(prompt.map((f) => f.relPath).sort()).toEqual(
+    [...inputs, 'main.kcl'].sort()
+  )
+  for (const name of outputs)
+    expect(read.mock.calls.some(([path]) => path === join(root, name))).toBe(
+      false
+    )
+  const archive = await collectProjectFiles(args)
+  expect(archive.map((f) => f.relPath)).toEqual(expect.arrayContaining(outputs))
+})
 
 it('lists completed saves of the same job by directory without loading field data', async (ctx) => {
   const { root, projects, opening, files } = await setup(ctx)
