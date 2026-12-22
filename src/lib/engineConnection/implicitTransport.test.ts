@@ -229,6 +229,65 @@ it('loads selection only after field success and discards an obsolete GLB', asyn
   expect(protocolError).not.toHaveBeenCalled()
 })
 
+it('drops a retired large-scene selector and admits the current partial GLB with 960 omissions', async () => {
+  const { field, protocolError, sent } = transport()
+  field.receive(JSON.stringify({ ...JSON.parse(ready), selection_glb: true }))
+  const fieldPayload = '{"version":2,"revision":1}' + ' '.repeat(480 * 1024)
+  const omittedBodyIds = Array.from(
+    { length: 960 },
+    (_, i) => `00000000-0000-0000-0000-${i.toString(16).padStart(12, '0')}`
+  )
+  const byteLength = 4 * 1024 * 1024
+  const glb = btoa('glTF' + '\0'.repeat(byteLength - 4))
+  const selectionResult = (
+    request: Record<string, unknown>,
+    omitted: string[] = omittedBodyIds
+  ) =>
+    JSON.stringify({
+      ...request,
+      type: 'implicit_selection_glb_result',
+      version: 1,
+      bytes: byteLength,
+      glb,
+      omitted_body_ids: omitted,
+      build_ms: 2,
+      native_solids: 0,
+    })
+
+  field.begin('old')
+  const oldField = field.pull('succeeded_and_drained')
+  field.receive(JSON.stringify(result(sent[0], fieldPayload)))
+  expect(await oldField).toMatchObject({ execution_token: 'old' })
+  const oldSelection = field.pullSelection('old')
+  field.invalidate()
+  expect(await oldSelection).toBeNull()
+
+  field.begin('current')
+  const currentField = field.pull('succeeded_and_drained')
+  field.receive(JSON.stringify(result(sent[0], fieldPayload)))
+  field.receive(JSON.stringify(result(sent[2], fieldPayload)))
+  expect(await currentField).toMatchObject({ execution_token: 'current' })
+  const currentSelection = field.pullSelection('current')
+  field.receive(selectionResult(sent[1], omittedBodyIds.slice(0, 200)))
+  field.receive(selectionResult(sent[3]))
+  const selected = await currentSelection
+  expect(selected).toMatchObject({ buildMs: 2, omittedBodyIds })
+  const decoded = selected && 'decode' in selected ? selected.decode() : null
+  expect(decoded?.byteLength).toBe(byteLength)
+  expect(decoded?.slice(0, 4)).toEqual(Uint8Array.of(103, 108, 84, 70))
+  expect(protocolError).not.toHaveBeenCalled()
+
+  const oversizedSelection = field.pullSelection('current')
+  const extraIds = Array.from(
+    { length: 65 },
+    (_, i) =>
+      `00000000-0000-0000-0000-${(960 + i).toString(16).padStart(12, '0')}`
+  )
+  field.receive(selectionResult(sent[4], [...omittedBodyIds, ...extraIds]))
+  expect(await oversizedSelection).toBeNull()
+  expect(protocolError).not.toHaveBeenCalled()
+})
+
 it.each([
   ['current', 'unsupported', { unsupported: true }],
   ['stale', 'unsupported', null],

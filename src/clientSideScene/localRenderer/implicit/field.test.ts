@@ -31,6 +31,27 @@ function fixture() {
   }
 }
 describe('ZDS field snapshot', () => {
+  it('marks only axis-aligned rectangular sweeps for the low fit-view LOD', () => {
+    const scene = fixture()
+    const rectangle = [[0, 0], [3, 0], [3, 2], [0, 2]]
+    const parallelogram = [[0, 0], [3, 1], [2, 3], [-1, 2]]
+    const sweep = (points: number[][], frame: object = {}) =>
+      packField({
+        ...scene,
+        nodes: [{
+          ...scene.nodes[0],
+          ...frame,
+          curves: points.map((point, index) => [
+            'line', point, points[(index + 1) % points.length],
+          ]),
+        }],
+      })
+    expect(sweep(rectangle).axisAlignedBox).toBe(true)
+    expect(sweep(parallelogram).axisAlignedBox).toBe(false)
+    const a = Math.SQRT1_2
+    expect(sweep(rectangle, {x: [a, a, 0], y: [-a, a, 0]}).axisAlignedBox).toBe(false)
+  })
+
   it('packs a monotone quadratic loft and rejects folded or incomplete rails', () => {
     const scene = fixture()
     const loft = {
@@ -95,6 +116,7 @@ describe('ZDS field snapshot', () => {
       { inner: 2 },
       { caps: [] },
       { curves: scene.nodes[0].curves },
+      { curves: Array(65).fill(tube.curves[0]) },
     ]) {
       expect(() =>
         packField({ ...scene, nodes: [{ ...tube, ...invalid }] })
@@ -309,9 +331,40 @@ it('sizes rows from the widest sweep and preserves all curves below the limit', 
   expect(() =>
     packField({
       ...base,
-      nodes: [...base.nodes, { ...node, curves: Array(65).fill(curves[0]) }],
+      nodes: [...base.nodes, { ...node, curves: Array(257).fill(curves[0]) }],
     })
   ).toThrow('Invalid field node')
+})
+
+function polygonSweep(sides: number) {
+  const polygon = Array.from({ length: sides }, (_, i) => {
+    const angle = (2 * Math.PI * i) / sides
+    return [Math.cos(angle), Math.sin(angle)]
+  })
+  const curves = polygon.map((start, i) => [
+    'line',
+    start,
+    polygon[(i + 1) % polygon.length],
+  ])
+  return { polygon, curves }
+}
+
+it('packs every segment of a detailed 188-sided extrusion', () => {
+  const { bounds, nodes } = fixture()
+  const { polygon, curves } = polygonSweep(188)
+  const { bodies } = packFieldScene({
+    version: 2,
+    revision: 1,
+    bodies: [{ body: 'detailed', bounds, nodes: [{ ...nodes[0], curves }] }],
+  })
+  const [packed] = bodies
+  if ('prototype' in packed) throw Error('Expected an independent packed sweep')
+  expect(packed.width).toBe(382)
+  expect(packed.data[7]).toBe(188)
+  const lastSegment = 16 + 187 * 8
+  expect(packed.data.slice(lastSegment, lastSegment + 4)).toEqual(
+    new Float32Array([...polygon[187], ...polygon[0]])
+  )
 })
 
 it('rejects duplicate, malformed and oversized scenes', () => {
@@ -322,9 +375,13 @@ it('rejects duplicate, malformed and oversized scenes', () => {
     'Duplicate field body ID'
   )
   expect(() => packFieldScene(make([part, null]))).toThrow('Invalid field body')
-  expect(() => packFieldScene(make(Array(129).fill(part)))).toThrow(
-    'Invalid field scene'
-  )
+  expect(() =>
+    packFieldScene(
+      make(
+        Array.from({ length: 1025 }, (_, i) => ({ ...part, body: String(i) }))
+      )
+    )
+  ).toThrow('Invalid field scene')
   const fullBody = [
     ...nodes,
     ...Array(127).fill({ ...nodes[0], op: 'subtract' }),
@@ -340,6 +397,28 @@ it('rejects duplicate, malformed and oversized scenes', () => {
       )
     )
   ).toThrow('Field scene row limit exceeded')
+})
+
+it('enforces the packed byte budget even within the body and row budgets', () => {
+  const { bounds, nodes } = fixture()
+  // The single wide row sets the allocation width for all 128 rows.
+  const wide = [
+    { ...nodes[0], curves: polygonSweep(256).curves },
+    ...Array(127).fill({ ...nodes[0], op: 'subtract' }),
+  ]
+  const scene = (count: number) => ({
+    version: 2,
+    revision: 0,
+    bodies: Array.from({ length: count }, (_, i) => ({
+      body: `wide-${i}`,
+      bounds,
+      nodes: wide,
+    })),
+  })
+  expect(packFieldScene(scene(7)).bodies).toHaveLength(7)
+  expect(() => packFieldScene(scene(8))).toThrow(
+    'Field scene packed byte limit exceeded'
+  )
 })
 
 it('reuses one prototype mesh payload across independent rigid instances', () => {
@@ -405,6 +484,66 @@ it('reuses one prototype mesh payload across independent rigid instances', () =>
   ).toThrow('Invalid field transform')
   if (a.material instanceof MeshStandardNodeMaterial) a.material.dispose()
   a.geometry.dispose()
+})
+
+it('keeps all 960 placed owners while sharing one packed prototype and its mesh', () => {
+  const { bounds, nodes } = fixture()
+  const bodies = Array.from({ length: 960 }, (_, i) => {
+    const x = i * 10
+    return {
+      body: `copy-${i}`,
+      prototype: 'shared-sweep',
+      bounds: [
+        [x - 2, -3, -4],
+        [x + 2, 3, 0],
+      ],
+      transform: {
+        origin: [x, 0, 0],
+        axes: [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+      },
+    }
+  })
+  const packed = packFieldScene({
+    version: 2,
+    revision: 1,
+    prototypes: [{ id: 'shared-sweep', bounds, nodes }],
+    bodies,
+  })
+  expect(packed.bodies.map(({ body }) => body)).toEqual(
+    bodies.map(({ body }) => body)
+  )
+  const prototypes = new Set(
+    packed.bodies.map((body) => {
+      if (!('prototype' in body)) throw Error('Expected a packed instance')
+      return body.prototype
+    })
+  )
+  expect(prototypes.size).toBe(1)
+  const root = meshFromPackedFieldScene(packed)
+  const [first] = root.children
+  if (!(first instanceof Mesh)) throw Error('Expected a drawable owner')
+  try {
+    expect(root.children.map((child) => child.userData.implicitBodyId)).toEqual(
+      bodies.map(({ body }) => body)
+    )
+    expect(
+      root.children.every(
+        (child) =>
+          child instanceof Mesh &&
+          child.geometry === first.geometry &&
+          child.material === first.material
+      )
+    ).toBe(true)
+    expect(new Box3().setFromObject(root).max.x).toBeCloseTo(9.5921, 7)
+  } finally {
+    first.geometry.dispose()
+    if (first.material instanceof MeshStandardNodeMaterial)
+      first.material.dispose()
+  }
 })
 
 it('packs a circular inner boundary in the general profile rows', () => {

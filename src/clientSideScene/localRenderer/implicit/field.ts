@@ -4,6 +4,7 @@ import {
   parseFieldMaterial,
 } from '@src/clientSideScene/localRenderer/implicit/appearance'
 import source from '@src/clientSideScene/localRenderer/implicit/march.wgsl?raw'
+import { MAX_IMPLICIT_BODIES } from '@src/lib/engineConnection/implicitLimits'
 import { isArray } from '@src/lib/utils'
 import {
   BackSide,
@@ -134,10 +135,11 @@ type FieldInstance = {
   material?: FieldMaterial
   transform: { origin: XYZ; axes: [XYZ, XYZ, XYZ] }
 }
-const MAX_BODIES = 128
 const MAX_SCENE_ROWS = 1024
 const MAX_BODY_ROWS = 128
-const MAX_CURVES = 64
+const MAX_SWEEP_CURVES = 256
+const MAX_OTHER_CURVES = 64
+const MAX_PACKED_SCENE_BYTES = 8 * 1024 * 1024
 
 function finite(n: number) {
   return Number.isFinite(n) && Math.abs(n) <= 1e5
@@ -414,7 +416,7 @@ function validateBody(s: FieldBody) {
           !finite(n.length))) ||
       !isArray(n.curves) ||
       !n.curves.length ||
-      n.curves.length > MAX_CURVES
+      n.curves.length > (turn || n.op === 'tube' ? MAX_OTHER_CURVES : MAX_SWEEP_CURVES)
     ) {
       throw Error('Invalid field node')
     }
@@ -479,14 +481,9 @@ const noSection = vec4(0)
 
 // One row per operation. Sweeps and turns use four frame texels followed
 // by pairs of curve endpoints and arc parameters. A rim uses only the frame.
-function packBody(input: FieldBody) {
-  const {
-    body,
-    bounds: [low, high],
-    nodes,
-  } = input
+function fieldRowWidth(nodes: FieldNode[]) {
   // Keep compact rows for typical parts, reserving the last two texels for bounds.
-  const width = Math.max(
+  return Math.max(
     28,
     ...nodes.map((node) =>
       node.op === 'loft'
@@ -501,6 +498,14 @@ function packBody(input: FieldBody) {
             : (node.op === 'tube' ? 8 : 6) + 2 * node.curves.length
     )
   )
+}
+
+function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
+  const {
+    body,
+    bounds: [low, high],
+    nodes,
+  } = input
   const stride = width * 4
   const data = new Float32Array(stride * nodes.length)
   nodes.forEach((node, i) => {
@@ -736,6 +741,15 @@ function packBody(input: FieldBody) {
     data: data.subarray(0, used * stride),
     ...(nodes.length === 1 && nodes[0].op === 'base'
       ? {
+          axisAlignedBox:
+            nodes[0].curves.length === 4 &&
+            nodes[0].curves.every((curve) =>
+              curve[0] === 'line' &&
+              (curve[1][0] === curve[2][0] || curve[1][1] === curve[2][1])
+            ) &&
+            [nodes[0].x, nodes[0].y, nodes[0].normal].every(
+              (axis) => axis.filter((value) => value !== 0).length === 1
+            ),
           baseSweep: {
             origin: nodes[0].origin,
             normal: nodes[0].normal,
@@ -798,19 +812,25 @@ export function packFieldScene(input: unknown): PackedFieldScene {
     version !== 2 ||
     !isArray(bodies) ||
     !bodies.length ||
-    bodies.length > MAX_BODIES ||
+    bodies.length > MAX_IMPLICIT_BODIES ||
     (prototypes !== undefined &&
-      (!isArray(prototypes) || prototypes.length > MAX_BODIES))
+      (!isArray(prototypes) || prototypes.length > MAX_IMPLICIT_BODIES))
   ) {
     throw Error('Invalid field scene')
   }
 
   let rows = 0
+  let packedBytes = 0
   const pack = (body: FieldBody) => {
     const validated = validateBody(body)
     rows += validated.nodes.length
     if (rows > MAX_SCENE_ROWS) throw Error('Field scene row limit exceeded')
-    return packBody(validated)
+    const width = fieldRowWidth(validated.nodes)
+    packedBytes +=
+      width * 4 * validated.nodes.length * Float32Array.BYTES_PER_ELEMENT
+    if (packedBytes > MAX_PACKED_SCENE_BYTES)
+      throw Error('Field scene packed byte limit exceeded')
+    return packBody(validated, width)
   }
   const packedPrototypes = new Map<string, PackedField>()
   for (const prototype of prototypes ?? []) {
