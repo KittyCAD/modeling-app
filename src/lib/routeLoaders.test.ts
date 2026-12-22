@@ -207,6 +207,28 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
+  it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
+    const { app, data, sessions } = await setup()
+    const retained = sessions.openProject(data)
+    const release = sessions.retain(retained)
+    if (release instanceof Error) throw release
+    sessions.suspend()
+    prepareSettings.mockImplementationOnce(async () => {
+      sessions.updateMetadata(retained, { title: 'Renamed while opening' })
+      return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
+    })
+    const result = await openProject(app, {
+      source: { type: 'local', path: data.contents.path },
+      target: { kind: 'project' },
+      signal: new AbortController().signal,
+    })
+    expect(result).toBe(retained)
+    expect(sessions.currentSession.peek()).toBe(retained)
+    expect(retained.project.peek().metadata.title).toBe('Renamed while opening')
+    expect(readProject).not.toHaveBeenCalled()
+    release()
+  })
+
   it('never opens a writable directory for an unsupported revision link', async () => {
     const { app, openProject } = await setup()
     await expect(
@@ -705,7 +727,7 @@ describe('cloud project loader', () => {
     prepareSettings.mockReturnValueOnce(prepared.promise)
     const pending = openProject(app, {
       source: { type: 'cloud', projectId: 'api-id', versionId: 'old' },
-      target: { file: 'notes.md', workspace: null },
+      target: { kind: 'file', path: 'notes.md' },
       signal: new AbortController().signal,
     })
     account.abort()
