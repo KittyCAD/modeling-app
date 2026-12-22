@@ -1,3 +1,4 @@
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { Registry, slot } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { expect, it, vi } from 'vitest'
@@ -612,7 +613,7 @@ it('keeps the dashboard tools below both stages of a Home project', () => {
   }
 })
 
-it('collapses the other placements as one saved edit with Undo and Redo', () => {
+it('focuses the conversation and preview as one saved edit with Undo and Redo', () => {
   let value: string | null = null
   const storage = {
     getItem: () => value,
@@ -623,15 +624,19 @@ it('collapses the other placements as one saved edit with Undo and Redo', () => 
   const open = () => createArrangement(homePreview, undefined, storage)
   const arrangement = open()
   const custom = updateLayout(arrangement.get(), 'cad', () =>
-    area('custom', 'global', 'docs')
+    area('custom', 'file', 'code')
   )
   arrangement.set(custom)
-  const focus = () =>
-    collapseOthers(
-      arrangement,
-      (item) => item.id === 'ttc' || item.scope === 'file'
-    )
-  focus()
+  const tabs = createWorkspaceTabs()
+  tabs.activeId.value = 'preview'
+  const disconnect = tabs.connectSelection(() => ({
+    tabId: 'preview',
+    workspace: homePreview,
+    arrangement,
+    options: [homePreview],
+    select: vi.fn(),
+  }))
+  tabs.focusConversation()
   const focused = arrangement.get()
   expect(
     leaves(focused)
@@ -639,14 +644,15 @@ it('collapses the other placements as one saved edit with Undo and Redo', () => 
       .map((a) => a.id)
   ).toEqual(['ttc', 'modeling-scene'])
   expect(open().get()).toEqual(focused)
-  focus()
+  tabs.focusConversation()
+  disconnect()
   arrangement.undo()
   expect(open().get()).toEqual(custom)
   arrangement.redo()
   expect(open().get()).toEqual(focused)
   arrangement.revealPlacement('custom')
   expect(open().get()).toEqual(
-    updateLayout(focused, 'custom', () => area('custom', 'global', 'docs'))
+    updateLayout(focused, 'custom', () => area('custom', 'file', 'code'))
   )
 })
 

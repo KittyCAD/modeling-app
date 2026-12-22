@@ -10,7 +10,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { isHomePreview, workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { collapseOthers, leaves, revealArea } from '@src/lib/workspaces/layout'
+import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import {
   conversationKey,
   type HomePrompt,
@@ -37,15 +37,6 @@ export function useRecentChatNavigation() {
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
-  function focusConversation() {
-    const arrangement = tabs?.selection.peek()?.arrangement
-    if (!arrangement) return
-    // Keep the conversation and its preview side by side, wherever they moved.
-    collapseOthers(
-      arrangement,
-      (item) => item.areaId === 'ttc' || item.areaId === 'kcl.modeling'
-    )
-  }
   function reveal(areaId: string) {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
@@ -89,7 +80,7 @@ export function useRecentChatNavigation() {
         isHomePreview(active) &&
         matchesChatProject(active.opening.project.peek(), project)
       )
-        focusConversation()
+        tabs.focusConversation()
       return sent
     }
     await router.navigate(destination.href, { state: destination.state })
@@ -177,7 +168,7 @@ export function useRecentChatNavigation() {
   return {
     open,
     workspacePrompt,
-    focusConversation,
+    focusConversation: () => tabs?.focusConversation(),
     newChat,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
       openProject(project, { prompt }),
