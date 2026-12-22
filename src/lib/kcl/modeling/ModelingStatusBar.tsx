@@ -94,14 +94,12 @@ export function modelingStatusBarItems(
     (a, b) => a.order - b.order
   )) {
     const id = `modeling:${item.id}`
-    if (location === 'project' && item.areaSide) continue
-    const side =
-      location === 'area'
-        ? item.areaSide
-        : location === 'project'
-          ? (item.projectSide ?? item.side)
-          : item.side
-    if (!side || side === 'hidden') continue
+    let side = item.side
+    if (location !== 'view') {
+      const target = item.workspace ?? { location: 'project', side }
+      if (target === 'hidden' || target.location !== location) continue
+      side = target.side
+    }
     if ('textItem' in item) {
       const text = item.textItem(context)
       if (text) sides[side].push({ ...text, id })

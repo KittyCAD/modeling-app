@@ -109,9 +109,8 @@ export interface ModelingViewRuntime extends ModelingViewContext {
 export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
-  /** Route this control to a group in each Modeling Area instead of the project toolbar. */
-  areaSide?: 'start' | 'end'
-  projectSide?: 'start' | 'end' | 'hidden'
+  /** Standalone views use side. Workspace controls default to the same side of the project bar. */
+  workspace?: 'hidden' | { location: 'area' | 'project'; side: 'start' | 'end' }
   order: number
 } & (
   | {

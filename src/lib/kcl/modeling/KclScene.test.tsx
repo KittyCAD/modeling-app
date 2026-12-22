@@ -360,7 +360,7 @@ it('keeps view-only controls out of both sides of the project bar', () => {
       {
         id: 'standalone',
         side: 'end',
-        projectSide: 'hidden',
+        workspace: 'hidden',
         order: 0,
         Component: () => null,
       },

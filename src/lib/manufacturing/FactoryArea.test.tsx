@@ -2405,7 +2405,7 @@ it('keeps the Manufacture shortcut in standalone viewers and hides it in the pro
   expect(registry.get(modelingStatusItemsFacet)).toContainEqual(
     expect.objectContaining({
       id: 'factory.request',
-      projectSide: 'hidden',
+      workspace: 'hidden',
       side: 'end',
       Component: expect.anything(),
     })
