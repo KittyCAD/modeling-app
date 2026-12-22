@@ -76,6 +76,7 @@ import {
 } from '@src/registry/extensions/engineScene/zoodleRuntimeExtension'
 import type { ChangeEvent, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import toast from 'react-hot-toast'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import {
   useCallback,
@@ -696,10 +697,21 @@ export const ZookeeperConversationInput = (
     fileInputRef.current?.click()
   }
 
+  const captureViewport = () => {
+    const frame = registry.required(viewportScreenshotService).capture()
+    if (!frame) {
+      toast.error(
+        'Couldn’t capture this view. Open a KCL file in Modeling or attach an image to chat.',
+        { id: 'zookeeper-viewport-unavailable' }
+      )
+    }
+    return frame
+  }
+
   const onCaptureScreenshot = () => {
     if (props.disabled) return
     try {
-      const dataUrl = registry.required(viewportScreenshotService).capture()
+      const dataUrl = captureViewport()
       if (!dataUrl) return
       appendDataUrlAttachment(
         dataUrl,
@@ -718,7 +730,7 @@ export const ZookeeperConversationInput = (
 
     if (props.disabled) return
     try {
-      const dataUrl = registry.required(viewportScreenshotService).capture()
+      const dataUrl = captureViewport()
       if (!dataUrl) return
       setIsZoodleActive(true)
       queueZoodleUpdate(() =>
