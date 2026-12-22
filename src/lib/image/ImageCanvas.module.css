@@ -1,0 +1,45 @@
+.viewport {
+  @apply relative h-full w-full min-h-0 min-w-0 flex-1 overflow-hidden bg-2;
+}
+.canvas.canvas {
+  @apply h-full w-full cursor-grab;
+  touch-action: none;
+}
+.canvas:active {
+  @apply cursor-grabbing;
+}
+.image {
+  @apply block max-w-none select-none shadow-lg;
+  @apply bg-default;
+  background-image: conic-gradient(
+    currentColor 25%,
+    transparent 0 50%,
+    currentColor 0 75%,
+    transparent 0
+  );
+  @apply text-3/20;
+  background-size: 16px 16px;
+}
+.controls {
+  @apply whitespace-nowrap absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center overflow-hidden rounded border b-4 bg-default shadow-sm;
+}
+.controls button {
+  @apply m-0 rounded-none border-0 bg-transparent px-3 py-1 text-xs text-inherit shadow-none;
+}
+.controls button:hover {
+  @apply bg-3/50;
+}
+.controls button:focus-visible {
+  @apply outline outline-1 -outline-offset-2 outline-primary;
+}
+.hint {
+  @apply pointer-events-none absolute top-3 left-3 m-0 text-xs text-2;
+}
+.status {
+  @apply absolute inset-x-0 top-0 m-0 p-4 text-sm;
+}
+
+.content {
+  position: relative;
+  width: max-content;
+}
