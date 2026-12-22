@@ -125,6 +125,7 @@ beforeEach(async () => {
       Object.assign(createWorkspaceTabs(), {
         openProject,
         selectProject,
+        openLibraries: vi.fn(),
         newTab: vi.fn(),
         closeTab: vi.fn(),
         closeAll: vi.fn(),

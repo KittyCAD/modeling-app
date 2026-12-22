@@ -2,6 +2,7 @@ import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
@@ -9,6 +10,7 @@ import {
   isReusableProjectTab,
   recentProjectHref,
   workspaceTabHistory,
+  type RecentProject,
   type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
@@ -142,7 +144,7 @@ export function createTabActions(
   return {
     // Opening and selecting have different destinations regardless of which Areas are visible.
     openProject: async (
-      entry: Parameters<typeof recentProjectHref>[0],
+      entry: RecentProject,
       contributedWorkspace?: string
     ) => {
       const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
@@ -156,7 +158,7 @@ export function createTabActions(
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
     },
-    selectProject: async (entry: Parameters<typeof recentProjectHref>[0]) => {
+    selectProject: async (entry: RecentProject) => {
       const active = store.selection.peek()
       const destination = store.projectDestination
       if (!active || !destination) return
@@ -165,6 +167,22 @@ export function createTabActions(
       const href = recentProjectHref(entry, destination, true)
       // Selection rebinds this workspace even if another tab shows the project.
       if (href) await leaveTabs([tab], href)
+    },
+    // A separate Libraries tab keeps the originating search and layout intact.
+    openLibraries: async (focus?: { libraryId: string; projectId: string }) => {
+      const router = getRouter()
+      if (!router) return
+      const href = focus
+        ? PATHS.LIBRARY + '/' + encodeURIComponent(focus.libraryId)
+        : PATHS.HOME + '?workspace=' + libraryView.id
+      await transitionTab(store, 'new', () =>
+        router.navigate(href, {
+          state: {
+            ...workspaceTabHistory('home:' + crypto.randomUUID()),
+            ...(focus && { focusProjectId: focus.projectId }),
+          },
+        })
+      )
     },
     newTab: async () => {
       const router = getRouter()

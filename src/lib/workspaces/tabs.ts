@@ -28,7 +28,7 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
-import type { TabBinding } from '@src/lib/workspaces/scope'
+import type { ProjectRef, TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
 
@@ -77,16 +77,24 @@ function homeTab(
 ): Extract<WorkspaceTab, { scope: 'global' }> {
   return { id, href, label, scope: 'global', query: signal('') }
 }
+
+export type RecentProject = Pick<
+  HomeProjectEntry,
+  'localProjectPath' | 'remoteProjectId'
+>
+
+export function recentProjectRef(entry: RecentProject): ProjectRef | undefined {
+  if (entry.localProjectPath)
+    return { kind: 'local', path: entry.localProjectPath }
+  if (entry.remoteProjectId) return { kind: 'cloud', id: entry.remoteProjectId }
+}
+
 export function recentProjectHref(
-  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>,
+  entry: RecentProject,
   requestedWorkspace?: string,
   projectOnly = false
 ) {
-  const project = entry.localProjectPath
-    ? { kind: 'local' as const, path: entry.localProjectPath }
-    : entry.remoteProjectId
-      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
-      : undefined
+  const project = recentProjectRef(entry)
   return (
     project &&
     projectWorkspaceHref(
