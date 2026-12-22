@@ -1596,7 +1596,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 return new Error(
                   'Return to the original project and try again.'
                 )
-              const result = openAndRevealArea(arrangement, zookeeperArea)
+              const result = openAndRevealArea(
+                arrangement,
+                zookeeperArea,
+                'rightmost'
+              )
               return result instanceof Error ? result : undefined
             }
             return {

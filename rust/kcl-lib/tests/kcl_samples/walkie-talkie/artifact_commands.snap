@@ -178,20 +178,6 @@ description: Artifact commands walkie-talkie.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "object_visible",
         "object_id": "[uuid]",
         "hidden": true
@@ -679,7 +665,8 @@ description: Artifact commands walkie-talkie.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {
@@ -1885,20 +1872,6 @@ description: Artifact commands walkie-talkie.kcl
         "size": 100.0,
         "clobber": false,
         "hide": false
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "plane_set_color",
-        "plane_id": "[uuid]",
-        "color": {
-          "r": 0.6,
-          "g": 0.6,
-          "b": 0.6,
-          "a": 0.3
-        }
       }
     },
     {
@@ -8258,7 +8231,8 @@ description: Artifact commands walkie-talkie.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
@@ -8645,7 +8619,8 @@ description: Artifact commands walkie-talkie.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {
@@ -8952,7 +8927,8 @@ description: Artifact commands walkie-talkie.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {
@@ -9259,7 +9235,8 @@ description: Artifact commands walkie-talkie.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {
@@ -9592,7 +9569,8 @@ description: Artifact commands walkie-talkie.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {
@@ -9939,7 +9917,8 @@ description: Artifact commands walkie-talkie.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {

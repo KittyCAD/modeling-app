@@ -109,25 +109,47 @@ it('opens real jobs and new quotes from the dashboard', () => {
     screen.getByRole('button', { name: 'Submit a New Job' })
   ).toHaveTextContent(/^New Job$/)
   expect(screen.queryByRole('time')).toBeNull()
-  fireEvent.change(screen.getByRole('searchbox'), {
-    target: { value: 'Clamp' },
-  })
+  for (const value of ['Clamp', job.id, 'Job #' + job.id, 'Job ' + job.id]) {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+    expect(screen.getByRole('button', { name: 'Clamp plate' })).toBeVisible()
+  }
+  expect(screen.queryByText('Job ID: ' + job.id)).toBeNull()
   expandJob()
+  expect(screen.getByText('Job ID: ' + job.id)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View Job Details' }))
   expect(openManufacture).toHaveBeenLastCalledWith({ job: job.id })
   fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
   expect(openManufacture).toHaveBeenLastCalledWith({ action: 'new-job' })
 })
 
-it('combines matching UTC days and retains both search labels', () => {
+it('points to older pages when a search misses in the loaded jobs', () => {
+  render(
+    <Manufacturing
+      inWorkspace
+      history={{
+        jobs: [job],
+        hasMore: true,
+        refresh: null,
+        footer: null,
+        project: () => null,
+      }}
+    />
+  )
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'missing-job' },
+  })
+  expect(screen.getByText(/Select Load more/)).toBeVisible()
+})
+
+it('keeps both timestamps and search labels on matching local days', () => {
   render(
     <Manufacturing
       history={{
         jobs: [
           {
             ...job,
-            createdAt: '2026-12-19T01:00:00Z',
-            updatedAt: '2026-12-20T01:00:00+03:00',
+            createdAt: new Date(2026, 11, 19, 1, 42, 8).toISOString(),
+            updatedAt: new Date(2026, 11, 19, 23).toISOString(),
           },
         ],
         refresh: null,
@@ -136,12 +158,30 @@ it('combines matching UTC days and retains both search labels', () => {
       }}
     />
   )
-  const date = screen.getByRole('time')
-  expect(date).toHaveAttribute('datetime', '2026-12-19')
-  expect(screen.getByRole('term')).toHaveTextContent('Submitted and updated')
-  for (const label of ['Submitted', 'Last Updated', 'Submitted and updated']) {
+  const [submitted, edited] = screen.getAllByRole('time')
+  const format = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short',
+  })
+  expect(submitted.textContent).toBe(
+    format.format(new Date(2026, 11, 19, 1, 42, 8))
+  )
+  expect(edited.textContent).toBe(format.format(new Date(2026, 11, 19, 23)))
+  expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+    'Submitted',
+    'Last edited',
+  ])
+  for (const value of [
+    'Submitted ' + submitted.textContent,
+    'Last edited ' + edited.textContent,
+  ]) {
     fireEvent.change(screen.getByRole('searchbox'), {
-      target: { value: label + ' ' + date.textContent },
+      target: { value },
     })
     expect(screen.getByText('Clamp plate')).toBeVisible()
   }
@@ -158,8 +198,11 @@ it('shows only the available date when the other timestamp is invalid', () => {
       }}
     />
   )
-  expect(screen.getByRole('term')).toHaveTextContent(/^Updated$/)
-  expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-12-20')
+  expect(screen.getByRole('term')).toHaveTextContent(/^Last edited$/)
+  expect(screen.getByRole('time')).toHaveAttribute(
+    'datetime',
+    '2026-12-20T00:00:00.000Z'
+  )
 })
 
 it('keeps refresh and archived jobs available alongside live job actions', () => {
@@ -190,8 +233,8 @@ it('keeps refresh and archived jobs available alongside live job actions', () =>
   expect(
     screen.getByRole('button', { name: 'Manufacturing Workspace' })
   ).toHaveTextContent(/^Workspace$/)
-  expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-12-19')
-  expect(screen.getByText('Submitted and updated')).toBeVisible()
+  expect(screen.getAllByRole('time')).toHaveLength(2)
+  expect(screen.getByText('Last edited')).toBeVisible()
   expandJob()
   expect(screen.getByRole('link', { name: 'Open project' })).toBeVisible()
   expect(archived()).toBeVisible()
@@ -238,14 +281,14 @@ it('shows submission and update dates in order for each job', () => {
       within(row)
         .getAllByRole('term')
         .map((term) => term.textContent)
-    ).toEqual(['Submitted', 'Updated'])
+    ).toEqual(['Submitted', 'Last edited'])
   }
   expect(rows[0]).toHaveTextContent('Fan housing')
   expect(
     within(rows[0])
       .getAllByRole('time')
       .map((time) => time.getAttribute('datetime'))
-  ).toEqual(['2026-12-10', '2026-12-17'])
+  ).toEqual(['2026-12-10T00:00:00.000Z', '2026-12-17T00:00:00.000Z'])
 })
 
 it('filters jobs by every visible field and keeps the current sort when cleared', () => {
@@ -262,6 +305,7 @@ it('filters jobs by every visible field and keeps the current sort when cleared'
     '  FAN  ',
     '1045',
     'Job #1045',
+    'Job ID: 1045',
     'in PRODUCTION',
     submitted.textContent,
     updated.textContent,
@@ -290,4 +334,11 @@ it('sorts jobs by update date and name in either direction', () => {
   expect(first()).toContain('Bearing mount')
   fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
   expect(first()).toContain('Slotted bracket')
+})
+
+it('hides preview controls and redundant navigation in Manufacture', () => {
+  render(<Manufacturing inWorkspace />)
+  expect(screen.queryByText('Show sample jobs')).toBeNull()
+  expect(screen.queryByText('Manufacturing Workspace')).toBeNull()
+  expect(screen.getByText('Submit a New Job')).toBeTruthy()
 })

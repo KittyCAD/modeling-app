@@ -14,8 +14,20 @@ import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { contribute, provide, Registry } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { createWorkspaceTabs, workspaceTabId } from '@src/lib/workspaces/tabs'
+import {
+  createWorkspaceTabs,
+  workspaceTabId,
+  workspaceIdForTab,
+} from '@src/lib/workspaces/tabs'
 import { expect, it, onTestFinished, vi } from 'vitest'
+
+it('reads the visible workspace from a tab without including fragments or unrelated parameters', () => {
+  const tabs = createWorkspaceTabs()
+  tabs.visitHome('/home?job=123&workspace=manufacture#details', 'home:jobs')
+  expect(workspaceIdForTab(tabs.items.peek()[0])).toBe('manufacture')
+  tabs.visitHome('/home?job=123', 'home:jobs')
+  expect(workspaceIdForTab(tabs.items.peek()[0])).toBeNull()
+})
 
 it('shares the scene lifetime across Home and two openings until the last claim closes', () => {
   const tabs = createWorkspaceTabs()

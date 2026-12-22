@@ -569,10 +569,10 @@ description: Variables in memory after executing dodecahedron.kcl
                     -1000.0
                   ],
                   "tag": {
-                    "commentStart": 631,
-                    "end": 636,
+                    "commentStart": 634,
+                    "end": 639,
                     "moduleId": 0,
-                    "start": 631,
+                    "start": 634,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -593,10 +593,10 @@ description: Variables in memory after executing dodecahedron.kcl
                     1000.0
                   ],
                   "tag": {
-                    "commentStart": 715,
-                    "end": 720,
+                    "commentStart": 718,
+                    "end": 723,
                     "moduleId": 0,
-                    "start": 715,
+                    "start": 718,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -617,10 +617,10 @@ description: Variables in memory after executing dodecahedron.kcl
                     1000.0
                   ],
                   "tag": {
-                    "commentStart": 836,
-                    "end": 841,
+                    "commentStart": 839,
+                    "end": 844,
                     "moduleId": 0,
-                    "start": 836,
+                    "start": 839,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -641,10 +641,10 @@ description: Variables in memory after executing dodecahedron.kcl
                     -1000.0
                   ],
                   "tag": {
-                    "commentStart": 957,
-                    "end": 962,
+                    "commentStart": 960,
+                    "end": 965,
                     "moduleId": 0,
-                    "start": 957,
+                    "start": 960,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -749,10 +749,10 @@ description: Variables in memory after executing dodecahedron.kcl
             -1000.0
           ],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -773,10 +773,10 @@ description: Variables in memory after executing dodecahedron.kcl
             1000.0
           ],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -797,10 +797,10 @@ description: Variables in memory after executing dodecahedron.kcl
             1000.0
           ],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -821,10 +821,10 @@ description: Variables in memory after executing dodecahedron.kcl
             -1000.0
           ],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -921,10 +921,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -935,10 +935,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -949,10 +949,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -963,10 +963,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -988,10 +988,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -1012,10 +1012,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -1036,10 +1036,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -1060,10 +1060,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -1165,10 +1165,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -1179,10 +1179,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -1193,10 +1193,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1207,10 +1207,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1232,10 +1232,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -1256,10 +1256,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -1280,10 +1280,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -1304,10 +1304,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -1409,10 +1409,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -1423,10 +1423,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -1437,10 +1437,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1451,10 +1451,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1476,10 +1476,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -1500,10 +1500,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -1524,10 +1524,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -1548,10 +1548,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -1653,10 +1653,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -1667,10 +1667,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -1681,10 +1681,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1695,10 +1695,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1720,10 +1720,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -1744,10 +1744,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -1768,10 +1768,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -1792,10 +1792,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -1897,10 +1897,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -1911,10 +1911,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -1925,10 +1925,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -1939,10 +1939,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -1964,10 +1964,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -1988,10 +1988,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2012,10 +2012,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2036,10 +2036,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2141,10 +2141,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2155,10 +2155,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2169,10 +2169,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2183,10 +2183,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2208,10 +2208,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -2232,10 +2232,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2256,10 +2256,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2280,10 +2280,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2385,10 +2385,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2399,10 +2399,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2413,10 +2413,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2427,10 +2427,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2452,10 +2452,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -2476,10 +2476,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2500,10 +2500,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2524,10 +2524,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2629,10 +2629,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2643,10 +2643,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2657,10 +2657,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2671,10 +2671,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2696,10 +2696,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -2720,10 +2720,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2744,10 +2744,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2768,10 +2768,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2873,10 +2873,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2887,10 +2887,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2901,10 +2901,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2915,10 +2915,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2940,10 +2940,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -2964,10 +2964,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2988,10 +2988,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3012,10 +3012,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -3117,10 +3117,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3131,10 +3131,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -3145,10 +3145,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3159,10 +3159,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -3184,10 +3184,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3208,10 +3208,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -3232,10 +3232,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3256,10 +3256,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -3361,10 +3361,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3375,10 +3375,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -3389,10 +3389,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3403,10 +3403,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -3428,10 +3428,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3452,10 +3452,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -3476,10 +3476,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3500,10 +3500,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -3605,10 +3605,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3619,10 +3619,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -3633,10 +3633,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3647,10 +3647,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -3672,10 +3672,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3696,10 +3696,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -3720,10 +3720,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3744,10 +3744,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -3839,10 +3839,10 @@ description: Variables in memory after executing dodecahedron.kcl
     "type": "Number",
     "value": 116.565,
     "ty": {
-      "type": "Default",
+      "type": "Known",
       "value": {
-        "len": "in",
-        "angle": "degrees"
+        "type": "Angle",
+        "value": "degrees"
       }
     }
   },
@@ -3860,10 +3860,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3874,10 +3874,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -3888,10 +3888,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3902,10 +3902,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -3927,10 +3927,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3951,10 +3951,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -3975,10 +3975,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3999,10 +3999,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -4106,10 +4106,10 @@ description: Variables in memory after executing dodecahedron.kcl
             -1000.0
           ],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -4130,10 +4130,10 @@ description: Variables in memory after executing dodecahedron.kcl
             1000.0
           ],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -4154,10 +4154,10 @@ description: Variables in memory after executing dodecahedron.kcl
             1000.0
           ],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -4178,10 +4178,10 @@ description: Variables in memory after executing dodecahedron.kcl
             -1000.0
           ],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -4278,10 +4278,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -4292,10 +4292,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -4306,10 +4306,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -4320,10 +4320,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -4345,10 +4345,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -4369,10 +4369,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -4393,10 +4393,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -4417,10 +4417,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -4522,10 +4522,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -4536,10 +4536,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -4550,10 +4550,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -4564,10 +4564,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -4589,10 +4589,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -4613,10 +4613,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -4637,10 +4637,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -4661,10 +4661,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -4766,10 +4766,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -4780,10 +4780,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -4794,10 +4794,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -4808,10 +4808,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -4833,10 +4833,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -4857,10 +4857,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -4881,10 +4881,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -4905,10 +4905,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -5010,10 +5010,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5024,10 +5024,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -5038,10 +5038,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5052,10 +5052,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -5077,10 +5077,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5101,10 +5101,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -5125,10 +5125,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5149,10 +5149,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -5254,10 +5254,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5268,10 +5268,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -5282,10 +5282,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5296,10 +5296,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -5321,10 +5321,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5345,10 +5345,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -5369,10 +5369,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5393,10 +5393,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -5498,10 +5498,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5512,10 +5512,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -5526,10 +5526,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5540,10 +5540,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -5565,10 +5565,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5589,10 +5589,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -5613,10 +5613,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5637,10 +5637,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -5742,10 +5742,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5756,10 +5756,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -5770,10 +5770,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5784,10 +5784,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -5809,10 +5809,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5833,10 +5833,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -5857,10 +5857,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5881,10 +5881,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -5986,10 +5986,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -6000,10 +6000,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -6014,10 +6014,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -6028,10 +6028,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -6053,10 +6053,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -6077,10 +6077,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -6101,10 +6101,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -6125,10 +6125,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -6230,10 +6230,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -6244,10 +6244,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -6258,10 +6258,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -6272,10 +6272,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -6297,10 +6297,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -6321,10 +6321,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -6345,10 +6345,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -6369,10 +6369,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -6474,10 +6474,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 631,
-            "end": 636,
+            "commentStart": 634,
+            "end": 639,
             "moduleId": 0,
-            "start": 631,
+            "start": 634,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -6488,10 +6488,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 715,
-            "end": 720,
+            "commentStart": 718,
+            "end": 723,
             "moduleId": 0,
-            "start": 715,
+            "start": 718,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -6502,10 +6502,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 836,
-            "end": 841,
+            "commentStart": 839,
+            "end": 844,
             "moduleId": 0,
-            "start": 836,
+            "start": 839,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -6516,10 +6516,10 @@ description: Variables in memory after executing dodecahedron.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 957,
-            "end": 962,
+            "commentStart": 960,
+            "end": 965,
             "moduleId": 0,
-            "start": 957,
+            "start": 960,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -6541,10 +6541,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 631,
-              "end": 636,
+              "commentStart": 634,
+              "end": 639,
               "moduleId": 0,
-              "start": 631,
+              "start": 634,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -6565,10 +6565,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 715,
-              "end": 720,
+              "commentStart": 718,
+              "end": 723,
               "moduleId": 0,
-              "start": 715,
+              "start": 718,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -6589,10 +6589,10 @@ description: Variables in memory after executing dodecahedron.kcl
               1000.0
             ],
             "tag": {
-              "commentStart": 836,
-              "end": 841,
+              "commentStart": 839,
+              "end": 844,
               "moduleId": 0,
-              "start": 836,
+              "start": 839,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -6613,10 +6613,10 @@ description: Variables in memory after executing dodecahedron.kcl
               -1000.0
             ],
             "tag": {
-              "commentStart": 957,
-              "end": 962,
+              "commentStart": 960,
+              "end": 965,
               "moduleId": 0,
-              "start": 957,
+              "start": 960,
               "type": "TagDeclarator",
               "value": "line4"
             },
