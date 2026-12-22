@@ -43,7 +43,7 @@ type Session = {
   owner: object
   phase: Phase
   analyser?: AnalyserNode
-  stop(): Promise<boolean>
+  stop(): void
   dispose(): void
 }
 const current = signal<Session | undefined>()
@@ -59,11 +59,6 @@ export function discardDictation(owner?: object) {
   const session = current.peek()
   if (!owner || session?.owner === owner) session?.dispose()
 }
-export function finishDictation(owner: object) {
-  const session = current.peek()
-  if (session?.owner === owner) return session.stop()
-}
-
 export function startDictation({
   owner,
   onTranscript,
@@ -72,14 +67,13 @@ export function startDictation({
   onLocalStart,
 }: {
   owner: object
-  onTranscript: (text: string, final: boolean) => void
+  onTranscript: (text: string) => void
   onError: (message: string) => void
   onDevice: boolean
   onLocalStart?: () => void
 }) {
   discardDictation()
   const abort = new AbortController()
-  const done = Promise.withResolvers<boolean>()
   let audio: AudioContext | undefined
   let stream: MediaStream | undefined
   let stopRecognition: (() => void) | undefined
@@ -91,11 +85,10 @@ export function startDictation({
     owner,
     phase: 'starting',
     stop() {
-      if (abort.signal.aborted || current.peek()?.phase === 'finishing')
-        return done.promise
+      if (abort.signal.aborted || current.peek()?.phase === 'finishing') return
       if (!stopRecognition) {
         end()
-        return done.promise
+        return
       }
       change('finishing')
       timeout = setTimeout(() => {
@@ -107,18 +100,17 @@ export function startDictation({
       } catch {
         end('Could not finish dictation. Check your draft.')
       }
-      return done.promise
     },
     dispose() {
       if (abort.signal.aborted) return
-      end('', false)
+      end()
       recognizer?.abort()
     },
   }
   function change(phase: Phase, analyser?: AnalyserNode) {
     current.value = { ...session, phase, analyser }
   }
-  function end(message = '', success = true) {
+  function end(message = '') {
     if (abort.signal.aborted) return
     abort.abort()
     clearTimeout(timeout)
@@ -128,20 +120,19 @@ export function startDictation({
     void audio?.close().catch(() => {})
     current.value = undefined
     if (message) onError(message)
-    done.resolve(success && !message)
   }
 
   function finish() {
     if (abort.signal.aborted) return
-    if (partial) onTranscript(partial, true)
+    if (partial) onTranscript(partial)
     end(committed || partial ? '' : 'No speech detected. Try again.')
   }
   function update(text: string, final: boolean) {
     if (abort.signal.aborted) return
     partial = final ? '' : text
-    if (!text) return
-    if (final) committed = true
-    onTranscript(text, final)
+    if (!text || !final) return
+    committed = true
+    onTranscript(text)
   }
   change('starting')
   async function listen() {
