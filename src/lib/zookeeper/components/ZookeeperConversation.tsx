@@ -320,7 +320,7 @@ export function ZookeeperConversationInput(
                   ? 'Queue a follow-up…'
                   : props.hasAlreadySentPrompts
                     ? 'Ask a follow-up…'
-                    : 'Search or ask'
+                    : 'Ask or type / for commands'
               }
               initialText={text}
               draftText={text}

@@ -129,7 +129,11 @@ describe('ZookeeperConversation', () => {
     await registry.configure([
       composerDrafts,
       chatBehavior,
-      provide(inlineComposerService, { Input: Inline }),
+      provide(inlineComposerService, {
+        Input: Inline,
+        hasOpenForm: () => false,
+        registerForm: () => () => {},
+      }),
     ])
     bootMockState.registry = registry
     window.localStorage.removeItem(MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY)
@@ -268,7 +272,7 @@ describe('ZookeeperConversation', () => {
       composer: { autoFocus: false },
       welcomeMessage: <ZookeeperConversationWelcome />,
     })
-    expect(prompt).toHaveTextContent('Search or ask')
+    expect(prompt).toHaveTextContent('Ask or type / for commands')
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
@@ -397,8 +401,8 @@ describe('ZookeeperConversation', () => {
       ])
       enterText(prompt, 'Arrange Workspace')
       expect(
-        screen.getByRole('option', { name: 'Arrange Workspace' })
-      ).toBeVisible()
+        screen.queryByRole('option', { name: 'Arrange Workspace' })
+      ).not.toBeInTheDocument()
       await act(async () => {
         fireEvent.keyDown(prompt, { key: 'Enter' })
       })
@@ -409,7 +413,7 @@ describe('ZookeeperConversation', () => {
         [],
         null,
       ])
-      enterText(prompt, 'Arrange w')
+      enterText(prompt, '/Arrange w')
       fireEvent.keyDown(prompt, { key })
       await act(async () => {
         fireEvent.keyDown(prompt, { key: 'Enter' })
@@ -435,7 +439,7 @@ describe('ZookeeperConversation', () => {
         ],
         { composer: { autoFocus: false } }
       )
-      enterText(prompt, 'create project')
+      enterText(prompt, '/create project')
       await act(async () => {
         fireEvent.click(screen.getByRole('option', { name: 'Create project' }))
       })

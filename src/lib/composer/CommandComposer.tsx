@@ -132,7 +132,7 @@ export function CommandComposer({
     [choose, options, sources, showCommands]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
-  // More specific menus such as /macro take precedence. A slash query
+  // Contributed menus take precedence. A slash query
   // must never be sent as a chat message when no command is selected.
   const behaviors = !behavior
     ? contributed
