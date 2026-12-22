@@ -138,6 +138,14 @@ export function createNavigation(
               history.external(url.href)
               return
             } else {
+              // An old file bookmark can name a Settings field outside the loader URL.
+              if (
+                params['*'] === 'settings' &&
+                shellAddress(url.pathname).dialog === '/settings' &&
+                !url.hash
+              ) {
+                url.hash = entry.hash
+              }
               // Redirects finish the original action without adding intermediate visits.
               return select(
                 entryFor(pathOf(url), entry),

@@ -113,6 +113,23 @@ it('replaces a startup redirect and publishes only the final Settings section un
     target: 'units',
   })
 })
+it.each([
+  ['/project/bracket/settings?tab=user', '#textWrapping'],
+  ['/project/bracket/settings?tab=user#units', '#units'],
+  ['/home', ''],
+])(
+  'restores a bookmarked field only for a Settings redirect to %s',
+  async (to, hash) => {
+    const { service, push } = mount('/home', [
+      { path: '/file/:id/*', loader: () => redirect(to) },
+    ])
+    await service.navigate(
+      '/file/cloud%3Abracket/settings?tab=user#textWrapping'
+    )
+    expect(location.hash).toBe(hash)
+    expect(push).toHaveBeenCalledTimes(1)
+  }
+)
 it('publishes a single visit for an explicit action that redirects', async () => {
   const { service, push, replace } = mount('/home', [
     { path: '/file/old', loader: () => redirect('/file/moved') },
