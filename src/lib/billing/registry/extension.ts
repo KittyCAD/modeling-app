@@ -57,8 +57,8 @@ export const billingExtension = defineFactory({
           const apiToken = token.value
           // A profile edit retains the balance. Account or organization changes
           // invalidate it even if the provider has kept the same credentials.
-          user.value
-          organization.value
+          void user.value
+          void organization.value
           untracked(() => {
             actor.send({ type: BillingTransition.Reset })
             if (apiToken)
