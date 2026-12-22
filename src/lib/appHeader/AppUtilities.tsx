@@ -49,11 +49,14 @@ export function AppDetails() {
           Version v{APP_VERSION}
         </ActionButton>
       )}
-      <button
+      <ActionButton
+        Element="button"
+        variant="ghost"
+        size="sm"
         type="button"
         data-testid="account-environment"
         aria-expanded={expanded}
-        className="m-0 flex items-center justify-between gap-2 rounded-md border-0 bg-transparent px-1 py-1 text-xs hover:bg-3"
+        className="!justify-between !gap-2 !px-1"
         onClick={() => setExpanded(!expanded)}
       >
         Environment <EnvironmentChip />
@@ -62,7 +65,7 @@ export function AppDetails() {
           className="h-3 w-3"
           aria-hidden
         />
-      </button>
+      </ActionButton>
       {expanded && <EnvironmentDescription />}
     </div>
   )

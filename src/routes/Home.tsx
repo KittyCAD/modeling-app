@@ -1,6 +1,6 @@
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { HomeWorkspaceHeader } from '@src/routes/HomeAppHeader'
+import { HomeWorkspaceHeader } from '@src/lib/home/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'

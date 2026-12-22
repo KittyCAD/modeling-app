@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import fsZds from '@src/lib/fs-zds'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
@@ -393,12 +394,16 @@ function AreaHeader({
           className="ml-auto flex min-w-0 max-w-[45%] items-center gap-1 text-xs text-2"
         >
           {locks && opening && (
-            <button
+            <ActionButton
+              Element="button"
+              variant="ghost"
+              size="sm"
+              iconOnly
               type="button"
               title={toggleLabel}
               aria-label={toggleLabel}
               aria-pressed={!!lock}
-              className={`m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 hover:bg-3 focus-visible:outline focus-visible:outline-primary ${lock ? 'text-primary' : 'text-2 hover:text-default'}`}
+              className={lock ? '!text-primary' : '!text-2 hover:!text-default'}
               onClick={() => {
                 if (lock) locks.unlock(layout.id)
                 else if (view) locks.lock(layout, opening, view)
@@ -409,7 +414,7 @@ function AreaHeader({
                 aria-hidden
                 className="h-4 w-4"
               />
-            </button>
+            </ActionButton>
           )}
           <span className="truncate" data-testid="area-file-name" title={file}>
             {fsZds.basename(file)}

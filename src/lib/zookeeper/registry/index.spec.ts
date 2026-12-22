@@ -42,7 +42,7 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
     createElement('aside', { 'aria-label': 'Project drawer' }),
 }))
 
-vi.mock('@src/components/ZookeeperCreditsMenu', () => ({
+vi.mock('@src/lib/zookeeper/ZookeeperCreditsMenu', () => ({
   ZookeeperCreditsMenu: ({
     billingContext,
   }: {

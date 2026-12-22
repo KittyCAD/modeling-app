@@ -19,7 +19,7 @@ import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { HomeWorkspaceHeader } from '@src/routes/HomeAppHeader'
+import { HomeWorkspaceHeader } from '@src/lib/home/HomeAppHeader'
 import {
   newWorkspaceTabHistory,
   workspaceTabHistory,

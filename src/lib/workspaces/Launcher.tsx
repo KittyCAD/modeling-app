@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { Popover } from '@headlessui/react'
 import { Suspense, useState, type ReactNode } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -61,14 +62,17 @@ export function Launcher({
               <CustomIcon name={value.icon} aria-hidden className="h-4 w-4" />
               {value.label}
               <div ref={setMenu} className="ml-auto flex" />
-              <button
-                className={control}
+              <ActionButton
+                Element="button"
+                variant="ghost"
+                size="sm"
+                iconOnly
                 type="button"
                 aria-label={'Close ' + value.label}
                 onClick={() => close()}
               >
                 <CustomIcon name="close" className="h-4 w-4" />
-              </button>
+              </ActionButton>
             </div>
             <AreaMenuTarget.Provider value={menu}>
               <Suspense fallback={null}>{children}</Suspense>

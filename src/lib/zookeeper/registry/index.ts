@@ -25,7 +25,7 @@ import { createElement, lazy, Suspense } from 'react'
 
 const ZookeeperCreditsMenu = lazy(async () => {
   const { ZookeeperCreditsMenu } = await import(
-    '@src/components/ZookeeperCreditsMenu'
+    '@src/lib/zookeeper/ZookeeperCreditsMenu'
   )
   return { default: ZookeeperCreditsMenu }
 })

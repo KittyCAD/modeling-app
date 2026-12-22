@@ -1,8 +1,8 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { posix } from '@chainner/node-path'
 import { useLayoutEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import { visibleTree } from '@src/lib/projectExplorer/areaAutomation'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyles'
 import {
   openAndRevealArea,
   type AvailableArea,
@@ -53,9 +53,12 @@ export function SelectedFileStatus({
   }
 
   return (
-    <button
+    <ActionButton
+      Element="button"
+      variant="ghost"
+      size="sm"
       type="button"
-      className={`${defaultStatusBarItemClassNames} !gap-2 !text-[13px] !font-semibold !text-default`}
+      className="self-center !gap-2 !text-[13px] !font-semibold !text-default"
       title={file}
       aria-label={`Reveal ${posix.basename(file)} in Project Files`}
       onClick={reveal}
@@ -64,6 +67,6 @@ export function SelectedFileStatus({
       <span className="max-w-[min(27vw,18rem)] truncate">
         {posix.basename(file)}
       </span>
-    </button>
+    </ActionButton>
   )
 }
