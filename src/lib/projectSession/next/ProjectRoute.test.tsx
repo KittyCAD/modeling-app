@@ -1954,6 +1954,18 @@ describe('project screen', () => {
     ).toBeVisible()
     expect(current()).toBe(drawing + 'manufacture')
     expect(tabs.activeId.peek()).toBe(tab)
+
+    const job = '&job=26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+    await act(() =>
+      router.navigate(drawing + 'manufacture' + job, {
+        state: workspaceTabHistory(tab),
+      })
+    )
+    act(() => tabs.selection.peek()?.openFile?.('/projects/Bracket/main.kcl'))
+    await waitFor(() => expect(current()).toBe(model + 'manufacture' + job))
+    expect(tabs.items.peek().find((item) => item.id === tab)?.href).toBe(
+      current()
+    )
   })
   it('keeps one Manufacture arrangement when selecting a project and switching files before autosave', async ({
     onTestFinished,
