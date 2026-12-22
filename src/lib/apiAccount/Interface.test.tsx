@@ -6,7 +6,7 @@ import api from '@src/lib/apiAccount/registry'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -30,9 +30,9 @@ it.each([
   'opens the requested pane for %s inside Studio',
   async (name, query, areaId) => {
     registry = new Registry()
-    const routes = createRouterRegistryService()
+    const routes = createNavigationService()
     const navigate = vi.fn()
-    routes.setNavigate(navigate)
+    routes.connect(navigate)
     await registry.configure([
       workspaces,
       api,

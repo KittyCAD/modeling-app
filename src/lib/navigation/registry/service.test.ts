@@ -1,8 +1,10 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { routerService } from '@src/registry/contracts/router'
 import { Registry } from 'plankton'
 import type { Entry } from '@src/lib/navigation/entry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import routerRegistryItem, { createRouterRegistryService } from '.'
+import routerRegistryItem from '@src/lib/navigation/registry'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 const testLocation = (pathname: string): Entry => ({
   pathname,
@@ -36,15 +38,14 @@ describe('router extension', () => {
     const location = testLocation('/settings')
     const navigate = vi.fn()
 
-    expect(router.location.value).toMatchObject({
+    expect(selectionEntry(router.selection.peek())).toMatchObject({
       pathname: '/',
     })
-    expect(router.getLocation()).toBe(router.location.value)
     expect(router.isReady.value).toBe(false)
 
     void router.navigate('/home?from=fallback#top')
 
-    expect(router.location.value).toMatchObject({
+    expect(selectionEntry(router.selection.peek())).toMatchObject({
       pathname: '/home',
       search: '?from=fallback',
       hash: '#top',
@@ -58,7 +59,7 @@ describe('router extension', () => {
     )
 
     expect(window.location.pathname).toBe('/browser')
-    expect(router.location.value).toMatchObject({
+    expect(selectionEntry(router.selection.peek())).toMatchObject({
       pathname: '/replace',
       search: '?x=1',
       hash: '#hash',
@@ -74,10 +75,10 @@ describe('router extension', () => {
     expect(historyGo).not.toHaveBeenCalled()
     historyGo.mockRestore()
 
-    router.setLocation(location)
-    const disposeNavigate = router.setNavigate(navigate)
+    router.commit(location)
+    const disposeNavigate = router.connect(navigate)
 
-    expect(router.location.value).toBe(location)
+    expect(selectionEntry(router.selection.peek())).toEqual(location)
     expect(router.isReady.value).toBe(true)
 
     void router.navigate('/home')
@@ -90,16 +91,18 @@ describe('router extension', () => {
 
     expect(router.isReady.value).toBe(false)
     void router.navigate('/fallback-again')
-    expect(router.location.value.pathname).toBe('/fallback-again')
+    expect(selectionEntry(router.selection.peek()).pathname).toBe(
+      '/fallback-again'
+    )
   })
 
   it('does not reset a newer navigate function from an older cleanup', () => {
-    const router = createRouterRegistryService()
+    const router = createNavigationService()
     const firstNavigate = vi.fn()
     const secondNavigate = vi.fn()
 
-    const disposeFirstNavigate = router.setNavigate(firstNavigate)
-    const disposeSecondNavigate = router.setNavigate(secondNavigate)
+    const disposeFirstNavigate = router.connect(firstNavigate)
+    const disposeSecondNavigate = router.connect(secondNavigate)
 
     disposeFirstNavigate()
     void router.navigate('/home')
@@ -112,6 +115,8 @@ describe('router extension', () => {
 
     expect(router.isReady.value).toBe(false)
     void router.navigate('/after-dispose')
-    expect(router.location.value.pathname).toBe('/after-dispose')
+    expect(selectionEntry(router.selection.peek()).pathname).toBe(
+      '/after-dispose'
+    )
   })
 })

@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import {
@@ -29,8 +30,7 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { WorkspaceTabs } from '@src/lib/workspaces/WorkspaceTabs'
 import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
@@ -59,7 +59,7 @@ const click = (name: string) =>
 
 async function setup() {
   registry = new Registry()
-  const routes = createRouterRegistryService()
+  const routes = createNavigationService()
   const user = signal<{ id: string } | undefined>({ id: 'example' })
   const pending = Promise.withResolvers<Response>()
   let active = false
@@ -97,7 +97,6 @@ async function setup() {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={routes} />
             <WorkspaceTabs />
             <GlobalWorkspace controller={controller} />
           </>
@@ -106,7 +105,7 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home.dashboard'] }
   )
-  render(<TestView router={router} />)
+  render(<TestView service={routes} router={router} />)
   const create = async () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Create an API Token' })
@@ -378,8 +377,11 @@ it('expands a saved guide pane without overwriting its siblings or targeting ano
 it('removes unavailable destinations and restores them when their area returns', async () => {
   registry = new Registry()
   const areas = slot([])
-  const routes = createRouterRegistryService()
-  routes.setLocation({ ...routes.getLocation(), pathname: '/home' })
+  const routes = createNavigationService()
+  routes.commit({
+    ...selectionEntry(routes.selection.peek()),
+    pathname: '/home',
+  })
   await registry.configure([
     workspaces,
     interfaceArea,

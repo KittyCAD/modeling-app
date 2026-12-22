@@ -153,7 +153,7 @@ vi.mock('@src/lib/boot', () => ({
       optional: (service: unknown) => {
         if (service === workspaceTabsService) return workspaceTabs()
         if (service === routerService)
-          return { location: signal({ search: '' }) }
+          return { selection: signal({ shell: { base: '/' }, options: [] }) }
         if (service === projectLibraryRealizationsService) return { invalidate }
         return undefined
       },
@@ -166,7 +166,7 @@ vi.mock('@src/lib/boot', () => ({
         if (service === routerService)
           return {
             navigate: vi.fn(),
-            location: signal({ pathname: '/project', search: '' }),
+            selection: signal({ shell: { base: '/project' }, options: [] }),
           }
         throw new Error('Unexpected service')
       },

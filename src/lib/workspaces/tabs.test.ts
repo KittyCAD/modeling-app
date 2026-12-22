@@ -10,7 +10,7 @@ import { requireSuccess } from '@src/lib/editors/testViews'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createEditorSave } from '@src/lib/save/save'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { contribute, provide, Registry } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createWorkspaceTabs, workspaceTabId } from '@src/lib/workspaces/tabs'
@@ -169,9 +169,9 @@ it.each(['close', 'switch'])(
       saving: true,
     })
 
-    const router = createRouterRegistryService()
+    const router = createNavigationService()
     const navigate = vi.fn(() => projects.suspend())
-    router.setNavigate(navigate)
+    router.connect(navigate)
     const actions = createTabActions(
       tabs,
       () => router,
@@ -239,7 +239,7 @@ it.each([false, true])(
   'closes a revisited Account tab only if its destination is unchanged (rebound: %s)',
   async (rebound) => {
     const tabs = createWorkspaceTabs()
-    const router = createRouterRegistryService()
+    const router = createNavigationService()
     const actions = createTabActions(
       tabs,
       () => router,
@@ -249,7 +249,7 @@ it.each([false, true])(
     tabs.visitHome('/home', 'home')
     const account = '/home?workspace=account'
     tabs.visitHome(account, 'home:second', 'account', 'Account')
-    router.setNavigate(() => {
+    router.connect(() => {
       // The outgoing route can publish again while the neighbor is mounting.
       tabs.visitHome(
         rebound ? '/home?workspace=design' : account,
@@ -275,12 +275,12 @@ it('ignores a stale tab and uses the current navigation provider for global acti
   const original = tabs.items.peek()[0]
   tabs.visitHome('/home?workspace=interface&guide=mcp&action=new-token', 'home')
   tabs.visitHome('/home', 'home:other')
-  const first = createRouterRegistryService()
-  const second = createRouterRegistryService()
+  const first = createNavigationService()
+  const second = createNavigationService()
   const previous = vi.fn()
   const navigate = vi.fn()
-  first.setNavigate(previous)
-  second.setNavigate(navigate)
+  first.connect(previous)
+  second.connect(navigate)
   const provider = signal<typeof first | undefined>(first)
   const actions = createTabActions(
     tabs,
@@ -304,9 +304,9 @@ it('ignores a stale tab and uses the current navigation provider for global acti
 it('opens a fresh Libraries tab and scopes project focus to that visit', async () => {
   const tabs = createWorkspaceTabs()
   onTestFinished(() => tabs.dispose())
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const actions = createTabActions(
     tabs,
     () => router,
@@ -348,9 +348,9 @@ it('selects a project in the same Tab independently of the layout and opens a se
     select: vi.fn(),
     options: [workspace],
   }))
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const actions = createTabActions(
     tabs,
     () => router,
@@ -378,9 +378,9 @@ it('keeps files together when reordering and closing projects with matching file
     readFile: vi.fn(),
     writeFile: vi.fn(),
   })
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const actions = createTabActions(
     tabs,
     () => router,
@@ -488,8 +488,8 @@ it('closes an independent project tab without losing the last selection in the p
   tabs.reorder(id, 2)
   visit('nested/plate.kcl', id)
   expect(tabs.items.peek().map((tab) => tab.id)).toEqual(['home', selected, id])
-  const router = createRouterRegistryService()
-  router.setNavigate(vi.fn())
+  const router = createNavigationService()
+  router.connect(vi.fn())
   const actions = createTabActions(
     tabs,
     () => router,

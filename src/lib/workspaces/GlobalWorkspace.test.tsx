@@ -28,8 +28,7 @@ import {
 import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { routerService } from '@src/registry/contracts/router'
 import homeProjects from '@src/registry/extensions/homeProjects'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 const send = vi.fn()
@@ -65,7 +64,7 @@ function Home() {
 }
 
 async function setup() {
-  const routes = createRouterRegistryService()
+  const routes = createNavigationService()
   const providers = slot([])
   await registry.configure([
     workspaces,
@@ -83,7 +82,6 @@ async function setup() {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={routes} />
             <Home />
           </>
         ),
@@ -91,7 +89,7 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home'] }
   )
-  render(<TestView router={router} />)
+  render(<TestView service={routes} router={router} />)
   await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }

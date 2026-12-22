@@ -1,3 +1,4 @@
+import { shellAddress } from '@src/lib/navigation/selection'
 import {
   homeProjectActionsService,
   type HomeProjectActionsService,
@@ -225,7 +226,10 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         current: signal({ apiBaseUrl: 'https://api.test' }),
       } as unknown as RuntimeRegistryService),
       provide(routerService, {
-        location: signal({ pathname: `${PATHS.LIBRARY}/cloud-library-empty` }),
+        selection: signal({
+          options: [],
+          shell: shellAddress(`${PATHS.LIBRARY}/cloud-library-empty`),
+        }),
         navigate,
       } as unknown as RouterRegistryService),
       provide(cloudStorageService, {

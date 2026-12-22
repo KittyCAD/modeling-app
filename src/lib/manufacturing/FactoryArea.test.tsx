@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   testNavigation,
   TestNavigation,
@@ -70,7 +71,6 @@ import {
 } from '@src/lib/manufacturing/FactoryArea'
 import { useLayoutEffect } from 'react'
 import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
-import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 import { selectedTab } from '@src/lib/workspaces/tabs'
 import manufacture, {
   manufacturingNavigation,
@@ -92,7 +92,7 @@ import {
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 
 const { checkBodies } = vi.hoisted(() => ({
@@ -384,7 +384,7 @@ async function projectQuote(
       ? [provide(cloudStorageService, { ...testCloud(), savedRevision })]
       : []),
     provide(factoryService, signal({ account, generation: 1 })),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
   ])
   const options = { materials: ['Aluminum'], finishes: ['Anodized'] }
   vi.spyOn(account, 'catalog').mockResolvedValue({ ...options, addresses: [] })
@@ -849,7 +849,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
     workspaces,
     manufacture,
     provide(projectSessionService, projects),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
     provide(authService, {
       user: signal({ id: 'test' }),
       token: signal('test'),
@@ -1156,7 +1156,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     }),
   ])
   const navigate = vi.fn()
-  registry.required(routerService).setNavigate(navigate)
+  registry.required(routerService).connect(navigate)
   seedDraft(account, {
     parts: [specified(cloudPart('pin.kcl'))],
   })
@@ -1582,9 +1582,9 @@ async function prepareProjectSubmission({
       }
     }
   )
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const projects = testProjects()
   const opening = projects.openProject({
     contents: { name: 'Assembly', path: root, children: [] },
@@ -2467,8 +2467,8 @@ function ConnectedJobs() {
 
 function manufacturingList(id?: string) {
   const router = registry.required(routerService)
-  router.setLocation({
-    ...router.location.peek(),
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     pathname: '/home',
     search: '?workspace=manufacture' + (id ? '&job=' + id : ''),
   })
@@ -2485,7 +2485,7 @@ it('opens job details from a project without changing its file selection or disc
   expect(project).toMatchObject({ file: 'main.kcl' })
   const router = registry.required(routerService)
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json({ items: [job] }))
@@ -2519,7 +2519,6 @@ it('restores job identity across history without fetching invalid IDs or discard
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={registry.required(routerService)} />
             <ConnectedJobs />
           </>
         ),
@@ -2527,7 +2526,9 @@ it('restores job identity across history without fetching invalid IDs or discard
     ],
     { initialEntries: ['/home?job=' + jobId] }
   )
-  render(<TestView router={router} />)
+  render(
+    <TestView service={registry.required(routerService)} router={router} />
+  )
   await screen.findByText('In production')
   expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
   const id = tabs.activeId.peek()
@@ -2705,7 +2706,7 @@ it.each([
     clickButton(/Job c2965d7f/)
     clickButton('View Job Details')
     await screen.findByText('model-2')
-    expect(router.location.peek().search).toBe(
+    expect(selectionEntry(router.selection.peek()).search).toBe(
       '?workspace=manufacture&job=' + jobId
     )
     const revise = screen.queryByRole('button', { name: 'Revise job' })
@@ -2797,7 +2798,7 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
   await registry.configure([
     ...jobExtensions,
     provide(factoryService, signal({ account, generation: 1 })),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
   ])
   const request = vi
     .fn<typeof fetch>()
@@ -2886,7 +2887,7 @@ it('pages through org jobs, keeps the list on refresh failure and loads only the
 it('opens a linked personal job even if it is not on the first page, and can retry a failed detail', async () => {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal account')
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   await registry.configure([
     ...jobExtensions,
     provide(factoryService, signal({ account, generation: 1 })),
@@ -2936,7 +2937,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   await registry.configure([
     ...jobExtensions,
     provide(factoryService, signal({ account, generation: 1 })),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
     provide(cloudStorageService, cloud),
     contribute(projectLibraryTypesFacet, () => ({
       type: 'cloud' as const,

@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
@@ -100,7 +101,7 @@ export function openSettings(
   router: RouterRegistryService,
   section?: SettingsSection
 ) {
-  const location = router.location.peek()
+  const location = selectionEntry(router.selection.peek())
   if (!section && inSettings(location)) return
   const { to, ...options } = settingsLink(location, section)
   if (to === location.pathname + location.search + location.hash) return

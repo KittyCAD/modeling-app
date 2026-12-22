@@ -5,7 +5,7 @@ import {
 } from '@src/test-setup/navigation'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -122,7 +122,7 @@ async function setup() {
     getCurrentScopes: () => [MODE_MODELING_COMMAND_SCOPE],
   }
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const app = {
     settings,
     project: { path: '/project', executingPath: '/project/main.kcl' },
@@ -239,10 +239,8 @@ it('opens an imported module at the beginning of its own file', async () => {
     { path: '*', element: <FeatureTreePaneContents /> },
   ])
   onTestFinished(() => router.dispose())
-  const unseed = environment.router.seed({
-    location: router.entry,
-    navigate: router.navigate.bind(router),
-  })
+  environment.router.commit(router.entry)
+  const unseed = environment.router.connect(router.navigate)
   onTestFinished(unseed)
   await act(async () => {
     render(

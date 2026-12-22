@@ -60,7 +60,7 @@ export function createBrowserBoundary(
     }
     win.addEventListener('popstate', traverse)
     const unsubscribe = navigation.presentation.subscribe((next) => {
-      if (next) service.setLocation(next.entry)
+      if (next) service.commit(next.entry)
     })
     const stop = effect(() => {
       const active = selection()
@@ -71,7 +71,7 @@ export function createBrowserBoundary(
         publish({ ...visit, tabId: active.tabId, workspace }, false)
     })
     void navigation.start()
-    const reset = service.setNavigate(navigation.navigate)
+    const reset = service.connect(navigation.navigate)
     return () => {
       win.removeEventListener('popstate', traverse)
       reset()

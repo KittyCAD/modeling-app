@@ -7,11 +7,11 @@ import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 const navigate = vi.fn()
-const router = createRouterRegistryService()
-router.setNavigate(navigate)
+const router = createNavigationService()
+router.connect(navigate)
 function testTabs() {
   const store = createWorkspaceTabs()
   return Object.assign(

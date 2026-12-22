@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useApp, useSingletons } from '@src/lib/boot'
@@ -38,7 +39,7 @@ export function SettingRestartButton({
           // The settings dialog is a route, so leave it or the reload reopens it.
           .then(() => {
             const { pathname, search, state } = withoutSettings(
-              router.getLocation()
+              selectionEntry(router.selection.peek())
             )
             return router.navigate(pathname + search, { replace: true, state })
           })

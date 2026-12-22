@@ -12,8 +12,7 @@ import {
   type ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
 import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
@@ -32,7 +31,7 @@ it.each([
   'opens the selected account settings section from %s',
   async (path, menuItem, expected) => {
     const registry = new Registry()
-    const routing = createRouterRegistryService()
+    const routing = createNavigationService()
     await registry.configure([
       accountMenu,
       provide(routerService, routing),
@@ -50,7 +49,6 @@ it.each([
           path: '*',
           element: (
             <>
-              <RouterServiceSync router={routing} />
               <Component className="" />
             </>
           ),
@@ -58,7 +56,7 @@ it.each([
       ],
       { initialEntries: [path] }
     )
-    const view = render(<TestView router={router} />)
+    const view = render(<TestView service={routing} router={router} />)
     try {
       fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
       fireEvent.click(

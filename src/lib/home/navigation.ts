@@ -1,11 +1,12 @@
-import { shellAddress } from '@src/lib/navigation/selection'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { settingsLink } from '@src/lib/settings/navigation'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
 
 /** Library Areas outside Home keep their own sort and selection. */
 export function libraryNavigation(router: RouterRegistryService) {
-  const entry = router.location.value
-  const shell = shellAddress(entry.pathname)
+  const selected = router.selection.value
+  const entry = selectionEntry(selected)
+  const shell = selected.shell
   return {
     onHome: shell.kind === 'home' || shell.kind === 'library',
     dashboard: shell.kind === 'home' && !shell.dialog,

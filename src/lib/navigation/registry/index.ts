@@ -1,3 +1,4 @@
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { effect, signal, untracked } from '@preact/signals-core'
 import { contract, factory, provide, service } from 'plankton'
 import type { createBrowserBoundary } from '@src/lib/navigation/boundary'
@@ -16,13 +17,14 @@ export default [
   factory({
     key: 'navigation.browser',
     dependencies: {
-      router: observeService(routerService),
       tabs: observeService(workspaceTabsService),
     },
-    create: ({ router, tabs }) => {
+    create: ({ tabs }) => {
+      const service = createNavigationService()
       const mounted = signal<Boundary>()
       return {
         items: [
+          provide(routerService, service),
           provide(browserNavigationService, {
             mount(boundary) {
               mounted.value = boundary
@@ -35,8 +37,7 @@ export default [
         start: () =>
           effect(() => {
             const boundary = mounted.value
-            const service = router.current.value
-            if (boundary && service)
+            if (boundary)
               return untracked(() =>
                 boundary.start(
                   service,

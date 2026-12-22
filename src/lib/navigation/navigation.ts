@@ -84,7 +84,7 @@ export function createNavigation(
   let pending: AbortController | undefined
   let committed: Screen | undefined
   let disposed = false
-  async function select(entry: Entry, change: Change) {
+  async function select(entry: Entry, change: Change, redirects = 0) {
     if (disposed) return
     pending?.abort()
     const controller = new AbortController()
@@ -119,11 +119,22 @@ export function createNavigation(
           const target = result.headers.get('Location')
           if (target) {
             const url = new URL(target, request.url)
+            if (redirects >= 20)
+              throw new Error('Too many navigation redirects')
+            if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+              throw new Error('Unsupported redirect protocol')
+            }
             if (url.origin !== history.origin) {
+              pending = undefined
               history.external(url.href)
               return
             }
-            return select(entryFor(pathOf(url), entry), 'REPLACE')
+            // Redirects finish the original action without adding intermediate visits.
+            return select(
+              entryFor(pathOf(url), entry),
+              change === 'POP' ? 'REPLACE' : change,
+              redirects + 1
+            )
           }
         }
       }
@@ -161,6 +172,7 @@ export function createNavigation(
     dispose() {
       disposed = true
       pending?.abort()
+      pending = undefined
     },
   }
 }

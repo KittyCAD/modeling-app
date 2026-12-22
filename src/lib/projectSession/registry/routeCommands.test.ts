@@ -3,7 +3,7 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { projectRouteCommands } from '@src/lib/projectSession/registry/routeCommands'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { factory, provide, Registry } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -15,18 +15,16 @@ afterEach(async () => {
 
 async function setup(path: string) {
   const projects = createProjectSessionService(testFileOperations)
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.seed({
-    location: {
-      pathname: path,
-      search: '',
-      hash: '',
-      key: 'test',
-      state: null,
-    },
-    navigate,
+  router.commit({
+    pathname: path,
+    search: '',
+    hash: '',
+    key: 'test',
+    state: null,
   })
+  router.connect(navigate)
   registry = new Registry()
   await registry.configure([
     factory({ create: () => ({ items: [provide(routerService, router)] }) }),
@@ -58,7 +56,7 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
       ['Go to Settings', '/settings'],
       ['Go to Telemetry', '/telemetry'],
     ]) {
-      router.setLocation({
+      router.commit({
         pathname: base + '/settings',
         search: '?tab=plugins',
         hash: '',
@@ -96,7 +94,7 @@ it.each([
 ])('keeps %s active when %s is submitted again', async (base, name, suffix) => {
   const { command, openProject, navigate, router } = await setup(base + suffix)
   openProject('Part')
-  router.setLocation({
+  router.commit({
     pathname: base + suffix,
     search: '?pool=existing',
     hash: '',

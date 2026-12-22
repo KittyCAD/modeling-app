@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { settingsVisit } from '@src/lib/settings/navigation'
 import { afterEach, expect, it, vi } from 'vitest'
 import { redirect, type Screen } from '@src/lib/navigation/navigation'
@@ -8,7 +9,7 @@ import {
   restoreVisit,
   visitFor,
 } from '@src/lib/navigation/visit'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let stop: (() => void) | undefined
 afterEach(() => {
@@ -20,7 +21,7 @@ function mount(path: string, routes: Screen[] = [], desktop = false) {
   history.replaceState(null, '', path)
   const push = vi.spyOn(history, 'pushState')
   const replace = vi.spyOn(history, 'replaceState')
-  const service = createRouterRegistryService()
+  const service = createNavigationService()
   const boundary = createBrowserBoundary(
     [...routes, { path: '*' }],
     window,
@@ -56,23 +57,27 @@ it('restores presentation on reload while a copy or changed resource gets its ow
   ).toBe('?job=another')
   expect(restoreVisit(factory)?.state).not.toHaveProperty('revealArea')
   pop(home)
-  expect(service.getLocation().search).toBe('')
+  expect(selectionEntry(service.selection.peek()).search).toBe('')
   pop(factory)
-  expect(service.getLocation().search).toBe('?workspace=manufacture')
+  expect(selectionEntry(service.selection.peek()).search).toBe(
+    '?workspace=manufacture'
+  )
   expect(push).toHaveBeenCalledTimes(1)
   stop?.()
   pop(home)
-  expect(service.getLocation().search).toBe('?workspace=manufacture')
+  expect(selectionEntry(service.selection.peek()).search).toBe(
+    '?workspace=manufacture'
+  )
 })
 it('keeps launch instructions in memory only and rejects malformed or command-bearing visits', () => {
   const { service } = mount('/home?cmd=Open&groupId=App&arg=secret&pool=one')
-  expect(service.getLocation().search).toContain('cmd=Open')
+  expect(selectionEntry(service.selection.peek()).search).toContain('cmd=Open')
   expect(location.search).toBe('?pool=one')
   expect(JSON.stringify(history.state)).not.toContain('secret')
-  const before = service.getLocation()
+  const before = service.selection.peek()
   pop({ zoo: 1, target: null })
   pop({ ...history.state, query: [['create-file', '']] })
-  expect(service.getLocation()).toBe(before)
+  expect(service.selection.peek()).toBe(before)
 })
 it('replaces a startup redirect and publishes only the final Settings section under the desktop hash', async () => {
   const { service, push } = mount(
@@ -105,6 +110,28 @@ it('replaces a startup redirect and publishes only the final Settings section un
     target: 'units',
   })
 })
+it('publishes a single visit for an explicit action that redirects', async () => {
+  const { service, push, replace } = mount('/home', [
+    { path: '/file/old', loader: () => redirect('/file/moved') },
+    { path: '/file/moved', loader: () => redirect('/project/bracket') },
+  ])
+  await service.navigate('/file/old')
+  expect(location.pathname).toBe('/project/bracket')
+  expect(push).toHaveBeenCalledTimes(1)
+  expect(replace).toHaveBeenCalledTimes(1)
+})
+it('surfaces a redirect loop and accepts the next selection', async () => {
+  const { service, navigation } = mount('/home', [
+    { path: '/loop', loader: () => redirect('/loop') },
+  ])
+  await service.navigate('/loop')
+  expect(navigation.presentation.peek()?.failure?.error).toEqual(
+    new Error('Too many navigation redirects')
+  )
+  await service.navigate('/home')
+  expect(navigation.presentation.peek()?.failure).toBeUndefined()
+  expect(navigation.loading).toBe(false)
+})
 it('uses traversal state even if the address differs and aborts superseded loads without publishing', async () => {
   let release: () => void = () => {}
   const pending = new Promise<void>((resolve) => {
@@ -128,7 +155,7 @@ it('uses traversal state even if the address differs and aborts superseded loads
   release()
   await pending
   expect(signal?.aborted).toBe(true)
-  expect(service.getLocation().search).toBe('?job=missing')
+  expect(selectionEntry(service.selection.peek()).search).toBe('?job=missing')
   expect(push).not.toHaveBeenCalled()
   expect(replace).toHaveBeenCalledTimes(1)
 })

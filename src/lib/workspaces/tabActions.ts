@@ -169,7 +169,7 @@ export function createTabActions(
   return {
     canNavigate: computed(() => !!getRouter()),
     visible: computed(() =>
-      showsWorkspaceTabs(getRouter()?.location.value.pathname)
+      showsWorkspaceTabs(getRouter()?.selection.value.shell.base)
     ),
     selectTab,
     openGlobal: async (

@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { useComposerCompletions } from '@src/lib/zookeeper/components/ComposerCompletions'
@@ -19,7 +20,7 @@ import {
 } from '@src/registry/contracts/commands'
 import { routerService } from '@src/registry/contracts/router'
 import { settingsService } from '@src/registry/contracts/settings'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
 import { settingsMachine } from '@src/machines/settingsMachine'
 
@@ -47,15 +48,13 @@ async function palette(command: Partial<Command> = {}) {
     },
   }).start()
   const navigate = vi.fn()
-  const router = createRouterRegistryService()
-  router.seed({
-    navigate,
-    location: {
-      ...router.getLocation(),
-      pathname: '/project/cloud-id',
-      search: '?pool=existing',
-    },
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
+    pathname: '/project/cloud-id',
+    search: '?pool=existing',
   })
+  router.connect(navigate)
   const settings = createSettings()
   const current = signal(settings)
   const settingsActor = createActor(

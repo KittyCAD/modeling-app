@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
@@ -59,7 +60,7 @@ export function createGlobalWorkspace({
   navigation,
 }: {
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
-  router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
+  router: ReadonlySignal<Pick<RouterRegistryService, 'selection' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
@@ -75,7 +76,7 @@ export function createGlobalWorkspace({
     homebase.value && hasComposer.value ? 'home.dashboard' : libraryView.id
   )
   const route = computed(() => {
-    const entry = withoutSettings(router.value.location.value)
+    const entry = withoutSettings(selectionEntry(router.value.selection.value))
     const shell = shellAddress(entry.pathname)
     const location =
       shell.dialog === PATHS.TELEMETRY
@@ -199,7 +200,7 @@ export function createGlobalWorkspace({
       : undefined
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
-      const replace = inSettings(router.value.location.peek())
+      const replace = inSettings(selectionEntry(router.value.selection.peek()))
       const pathname =
         next === 'home.dashboard' ? PATHS.HOME : location.pathname
       if (
@@ -233,7 +234,7 @@ export function createGlobalWorkspace({
         options: globalWorkspaceOptions(
           options.map((workspace) => ({ workspace }))
         ),
-        settings: settingsLink(router.value.location.value, {
+        settings: settingsLink(selectionEntry(router.value.selection.value), {
           tab: 'user',
           target: 'workspaces',
         }),

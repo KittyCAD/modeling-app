@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import {
   NavigationView,
   useNavigation,
@@ -58,11 +59,24 @@ export function testNavigation(
 
 export function TestView({
   router,
+  service,
   children,
 }: {
   router: ReturnType<typeof testNavigation>
+  service?: RouterRegistryService
   children?: ReactNode
 }) {
+  useLayoutEffect(() => {
+    if (!service) return
+    const disconnect = service.connect(router.navigate)
+    const stop = router.navigation.presentation.subscribe((screen) => {
+      if (screen) service.commit(screen.entry)
+    })
+    return () => {
+      stop()
+      disconnect()
+    }
+  }, [router, service])
   return (
     <NavigationView
       navigation={router.navigation}
@@ -79,14 +93,20 @@ export function TestView({
 export function TestNavigation({
   children,
   initialEntries,
+  service,
 }: {
+  service?: RouterRegistryService
   children: ReactNode
   initialEntries?: Seed[]
 }) {
   const [router] = useState(() =>
     testNavigation([{ path: '*' }], { initialEntries })
   )
-  return <TestView router={router}>{children}</TestView>
+  return (
+    <TestView router={router} service={service}>
+      {children}
+    </TestView>
+  )
 }
 
 export function TestDialog() {
