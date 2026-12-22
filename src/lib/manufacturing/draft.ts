@@ -354,7 +354,6 @@ export function sameRevisionParts(
 ) {
   function inputs(part: DraftPart) {
     return {
-      path: part.entry,
       version: part.project.version,
       ...part.specs,
       quantity: Number(part.specs.quantity),
@@ -364,7 +363,9 @@ export function sameRevisionParts(
         .sort(),
     }
   }
-  return isEqual(submitted.map(inputs), proposed.map(inputs))
+  const byPath = (parts: readonly DraftPart[]) =>
+    Object.fromEntries(parts.map((part) => [part.entry, inputs(part)]))
+  return isEqual(byPath(submitted), byPath(proposed))
 }
 
 export function pendingDrawings(parts: readonly Part[]) {
