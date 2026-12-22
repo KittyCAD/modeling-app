@@ -96,7 +96,7 @@ export function KclScene({
   }, [editingSketch])
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
+    <div className="relative flex h-full min-h-0 w-full flex-col">
       <Viewer
         inspectionOnly={false}
         context={context}
@@ -116,7 +116,7 @@ export function KclScene({
           </Suspense>
         )}
       </Viewer>
-      {!workspaceRole && <ModelingStatusBar context={context} />}
+      <ModelingStatusBar context={context} workspace={!!workspaceRole} />
     </div>
   )
 }

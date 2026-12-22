@@ -21,7 +21,7 @@ beforeAll(async () => {
   await import('@src/lib/kcl/modeling/statusItemViews')
 })
 
-it('only offers palette commands from the primary Workspace scene and leaves standalone footers alone', () => {
+it('gives each view a footer while only the primary Workspace scene offers palette commands', async () => {
   const paletteOpen = signal(false)
   const commands = createContextualCommands(paletteOpen)
   const scene = () => {
@@ -62,9 +62,29 @@ it('only offers palette commands from the primary Workspace scene and leaves sta
     expect(commands.commandSource.peek()).toBeUndefined()
     paletteOpen.value = true
     expect(commands.commandSource.peek()?.view).toBe(first.view)
+    const bars = screen.getAllByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
+    expect(bars).toHaveLength(3)
+    for (const bar of bars.slice(0, 2)) {
+      expect(
+        await within(bar).findByRole('button', { name: 'Measure' })
+      ).toBeVisible()
+      expect(
+        within(bar).getByRole('button', { name: 'File units' })
+      ).toBeVisible()
+      expect(
+        within(bar).getByRole('button', { name: 'Capture screenshot' })
+      ).toBeVisible()
+      expect(within(bar).getByTestId('selection-status')).toHaveTextContent(
+        'No selection'
+      )
+      expect(within(bar).getByTestId('selection-filter-status')).toBeVisible()
+      expect(within(bar).queryByTestId('engine-executing-status')).toBeNull()
+    }
     expect(
-      screen.getAllByRole('contentinfo', { name: 'Modeling view status' })
-    ).toHaveLength(1)
+      await within(bars[2]).findByTestId('engine-executing-status')
+    ).toBeVisible()
     mounted.rerender(tree(second.view))
     expect(commands.commandSource.peek()?.view).toBe(second.view)
     mounted.unmount()
@@ -342,6 +362,10 @@ it('keeps view-only controls out of both sides of the project bar', () => {
       start: [],
       end: [],
     })
+    expect(modelingStatusBarItems(view.context, 'area')).toEqual({
+      start: [],
+      end: [],
+    })
     expect(modelingStatusBarItems(view.context).end).toMatchObject([
       { id: 'modeling:standalone' },
     ])
@@ -354,6 +378,20 @@ it('shows elapsed time beside the file only in the project bar', async () => {
   const view = modelingTestContext()
   try {
     const items = modelingStatusBarItems(view.context, 'project')
+    expect(items.end).toEqual([])
+    expect(items.start.map((item) => item.id)).toEqual(['modeling:execution'])
+    const area = modelingStatusBarItems(view.context, 'area')
+    expect(area.start.map((item) => item.id)).toEqual([
+      'modeling:measurement',
+      'modeling:physical-analysis',
+      'modeling:file-units',
+      'modeling:experimental-features',
+      'modeling:screenshot',
+    ])
+    expect(area.end.map((item) => item.id)).toEqual([
+      'modeling:selection-filter',
+      'modeling:selection',
+    ])
     const execution = items.start.find(
       (item) => item.id === 'modeling:execution'
     )
@@ -418,25 +456,25 @@ it.each(['Measure', 'Physical analysis'])(
     try {
       const mounted = render(
         <>
-          <KclScene context={first.context} />
-          <KclScene context={second.context} />
+          <KclScene workspaceRole="primary" context={first.context} />
+          <KclScene workspaceRole="additional" context={second.context} />
         </>
       )
       const buttons = await screen.findAllByRole('button', {
         name,
       })
-      fireEvent.click(buttons[0])
+      fireEvent.click(buttons[1])
       const service = name === 'Measure' ? 'measurement' : 'physicalAnalysis'
-      expect(first.context[service].isOpen.peek()).toBe(true)
-      expect(second.context[service].isOpen.peek()).toBe(false)
+      expect(second.context[service].isOpen.peek()).toBe(true)
+      expect(first.context[service].isOpen.peek()).toBe(false)
       const panel =
         name === 'Measure'
           ? 'measurement-draggable-panel'
           : 'physical-analysis-draggable-panel'
       expect(
-        await within(first.resource.element).findByTestId(panel)
+        await within(second.resource.element).findByTestId(panel)
       ).toBeVisible()
-      expect(within(second.resource.element).queryByTestId(panel)).toBeNull()
+      expect(within(first.resource.element).queryByTestId(panel)).toBeNull()
       mounted.unmount()
     } finally {
       first.dispose()

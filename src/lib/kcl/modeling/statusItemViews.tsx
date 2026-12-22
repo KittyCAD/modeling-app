@@ -70,7 +70,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
         ? `${count} selected`
         : null
   return (
-    <div className="flex" aria-label="Scene selection">
+    <div className="flex" data-scene-selection aria-label="Scene selection">
       <SelectionStatusBarItem
         label={label ?? 'No selection'}
         popoverSections={[

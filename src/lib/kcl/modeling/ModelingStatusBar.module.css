@@ -1,0 +1,56 @@
+.footer {
+  @apply absolute bottom-0 left-0 z-40 flex w-fit flex-wrap items-center gap-1 bg-2 px-1 py-0.5 text-2;
+  /* Leave the 82px view cube and its inset clear in narrow Areas. */
+  max-width: calc(100% - 6rem);
+  border-top-right-radius: var(--area-radius, 10px);
+}
+
+.footer > [data-status-side] {
+  max-width: 100%;
+}
+
+.footer > :empty {
+  display: none;
+}
+
+@container workspaceArea (max-width: 28rem) {
+  .footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Open menus toward the viewport interior from the left edge. */
+.footer [data-status-side="start"] [data-status-popover] {
+  left: 0;
+  right: auto;
+}
+
+@container workspaceArea (max-width: 34rem) {
+  .footer :has(> [data-status-popover]) {
+    position: static;
+  }
+
+  .footer [data-status-popover] {
+    left: 0;
+    right: auto;
+    max-width: 100cqi;
+    max-height: min(60cqh, 24rem);
+    overflow: auto;
+  }
+
+  .footer [data-scene-selection],
+  .footer [data-scene-selection] > div {
+    min-width: 0;
+  }
+
+  .footer [data-scene-selection] button {
+    max-width: 100%;
+  }
+}
+
+@container workspaceArea (min-width: 15rem) {
+  .footer [data-status-side="end"] {
+    flex-wrap: nowrap;
+  }
+}

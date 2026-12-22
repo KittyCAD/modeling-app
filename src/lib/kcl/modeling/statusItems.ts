@@ -23,26 +23,42 @@ export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
   },
   {
     id: 'measurement',
+    areaSide: 'start',
     side: 'end',
     order: 10,
     Component: item('MeasurementItem'),
   },
   {
     id: 'physical-analysis',
+    areaSide: 'start',
     side: 'end',
     order: 20,
     Component: item('PhysicalAnalysisItem'),
   },
-  { id: 'selection', side: 'end', order: 30, Component: item('SelectionItem') },
   {
     id: 'selection-filter',
+    areaSide: 'end',
     side: 'end',
-    order: 40,
+    order: 30,
     Component: item('FilterItem'),
   },
-  { id: 'file-units', side: 'end', order: 50, Component: item('UnitsItem') },
+  {
+    id: 'selection',
+    areaSide: 'end',
+    side: 'end',
+    order: 40,
+    Component: item('SelectionItem'),
+  },
+  {
+    id: 'file-units',
+    areaSide: 'start',
+    side: 'end',
+    order: 50,
+    Component: item('UnitsItem'),
+  },
   {
     id: 'experimental-features',
+    areaSide: 'start',
     side: 'end',
     order: 60,
     Component: lazy(async () => ({
@@ -52,6 +68,7 @@ export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
   },
   {
     id: 'screenshot',
+    areaSide: 'start',
     side: 'end',
     order: 70,
     Component: item('ScreenshotItem'),
