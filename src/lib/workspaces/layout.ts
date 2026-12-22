@@ -1,3 +1,4 @@
+import { createFileLocks } from '@src/lib/workspaces/fileLocks'
 import type { Scope } from '@src/lib/workspaces/scope'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
@@ -413,6 +414,7 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  const fileLocks = createFileLocks()
   const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
@@ -532,10 +534,17 @@ export function createArrangement(
   const navigationRevision = signal(0)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
-  const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
+  const draft = signal<
+    ReturnType<typeof history> & { initial: Snapshot; restoreLocks: () => void }
+  >()
   const arranging = computed(() => !!draft.value)
   function begin() {
-    if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
+    if (!draft.peek())
+      draft.value = {
+        ...history(),
+        initial: current.peek(),
+        restoreLocks: fileLocks.checkpoint(),
+      }
   }
   function finish(submit: boolean) {
     const session = draft.peek()
@@ -545,6 +554,8 @@ export function createArrangement(
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
+      else if (!submit) session.restoreLocks()
+      else fileLocks.retain(leaves(session.initial.root))
     })
   }
   const submit = () => finish(true)
@@ -556,6 +567,7 @@ export function createArrangement(
   )
   function apply(next: Snapshot) {
     if (!draft.peek()) {
+      fileLocks.retain(leaves(next.root))
       const remaining = new Set(leaves(next.root).map((item) => item.areaId))
       for (const { areaId } of leaves(current.peek().root)) {
         if (areaId !== emptyId && !remaining.has(areaId))
@@ -672,6 +684,7 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(
       root: Layout,

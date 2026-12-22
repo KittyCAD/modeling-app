@@ -174,6 +174,7 @@ const publishHeader = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'publish.open',
+          workspacePlacement: 'end' as const,
           order: 100,
           Component: PublishHeaderItem,
         })),
