@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
+import { ResponsesCard } from '@src/components/ExchangeCard'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Mesh, type OrthographicCamera, type Scene } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import FieldView from '@src/lib/zookeeper/simulation/FieldView'
@@ -108,4 +110,42 @@ it('keeps zoom, probe and section geometry while blending a volume field', () =>
   expect(wire.geometry).toBe(faces.geometry)
   expect(wire.visible).toBe(true)
   view.dispose()
+})
+
+it('keeps the same 3D surface while text streams and reloads a replacement file', async ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const parse = vi.spyOn(OBJLoader.prototype, 'parse')
+  onTestFinished(() => {
+    parse.mockRestore()
+  })
+  const file = {
+    name: 'velocity.obj',
+    mimetype: 'model/obj',
+    data: [
+      ...new TextEncoder().encode(
+        'v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'
+      ),
+    ],
+    metadata: {
+      export_format: 'obj',
+      execution_job_id: crypto.randomUUID(),
+      artifact_id: crypto.randomUUID(),
+    },
+  }
+  const answer = (text: string, surface = file) => (
+    <ResponsesCard
+      isLastResponse
+      items={[{ files: { files: [surface] } }]}
+      deltasAggregated={text}
+    />
+  )
+  const { rerender } = render(answer('The left'))
+  await screen.findByText('Surface colors only')
+  rerender(answer('The left outlet gets more water.'))
+  await new Promise(requestAnimationFrame)
+  expect(parse).toHaveBeenCalledTimes(1)
+  rerender(answer('New result', { ...file, data: [...file.data, 10] }))
+  await waitFor(() => expect(parse).toHaveBeenCalledTimes(2))
 })

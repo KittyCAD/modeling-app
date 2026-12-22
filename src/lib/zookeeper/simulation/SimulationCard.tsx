@@ -249,31 +249,38 @@ function Inspection({
   time?: number
 }) {
   const { directory, job } = run
-  const { entries, pending } = useMemo(() => {
-    const entries = new Map(saved.map((a) => [a.name, a]))
-    const pending: MlCopilotFile[] = []
-    for (const file of run.files) {
-      const fetched = resolvedFile(file, attachmentFetches)
-      const stored = entries.get(file.name)
-      if (!fetched.data.length) {
-        if (!stored) pending.push(file)
-        continue
-      }
-      const fallback = chatAsset(fetched)
-      // Prefer the saved copy. A matching chat export still works after a file moves.
-      entries.set(
-        file.name,
-        stored
-          ? {
-              ...stored,
-              read: (limit) =>
-                stored.read(limit).catch(() => fallback.read(limit)),
-            }
-          : fallback
-      )
+  // Streaming text recreates the run array. Keep each asset stable until its
+  // chat file or saved project source changes so the viewer keeps its probe.
+  const { stored, exports } = useMemo(
+    () => ({
+      stored: new Map(saved.map((a) => [a.name, a])),
+      exports: new WeakMap<MlCopilotFile, Asset>(),
+    }),
+    [saved]
+  )
+  const entries = new Map(stored)
+  const pending: MlCopilotFile[] = []
+  for (const file of run.files) {
+    const fetched = resolvedFile(file, attachmentFetches)
+    const project = stored.get(file.name)
+    if (!fetched.data.length) {
+      if (!project) pending.push(file)
+      continue
     }
-    return { entries, pending }
-  }, [run.files, saved, attachmentFetches])
+    let asset = exports.get(fetched)
+    if (!asset) {
+      const fallback = chatAsset(fetched)
+      asset = project
+        ? {
+            ...project,
+            read: (limit) =>
+              project.read(limit).catch(() => fallback.read(limit)),
+          }
+        : fallback
+      exports.set(fetched, asset)
+    }
+    entries.set(file.name, asset)
+  }
   const [failed, setFailed] = useState('')
   const [showDetails, setShowDetails] = useState(false)
   const [metrics, setMetrics] = useState<{
