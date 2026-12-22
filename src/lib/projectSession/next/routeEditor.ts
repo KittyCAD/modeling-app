@@ -43,14 +43,11 @@ export function projectRouteFile(
   if (!Schema.is(ProjectFilePath)(relative))
     return new Error('Expected a project-relative file path')
   const path = fsZds.join(project.contents.path, relative)
-  if (!hasFile(project.contents.children, path)) {
+  if (!hasFile(project, path)) {
     // A refresh can remove the file under an open Tab. Resolve the new
     // entrypoint without silently redirecting a broken link on initial load.
     if (mode === 'refresh' && target.file !== null) {
-      if (
-        displayedSource &&
-        hasFile(project.contents.children, displayedSource)
-      ) {
+      if (displayedSource && hasFile(project, displayedSource)) {
         return projectRouteFile(
           {
             ...target,

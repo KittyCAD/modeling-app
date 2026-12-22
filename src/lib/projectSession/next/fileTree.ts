@@ -35,11 +35,15 @@ export function visibleEntries(entries: FileEntry[]): FileEntry[] {
     )
 }
 
-export function hasFile(entries: readonly FileEntry[], path: string): boolean {
+export function hasFile(project: Project, path: string) {
+  return containsFile(project.contents.children, path)
+}
+
+function containsFile(entries: readonly FileEntry[], path: string): boolean {
   return entries.some((entry) =>
     entry.children === null
       ? entry.path === path
-      : hasFile(entry.children, path)
+      : containsFile(entry.children, path)
   )
 }
 

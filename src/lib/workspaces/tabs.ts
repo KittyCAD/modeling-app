@@ -1,3 +1,4 @@
+import { toProjectRelativePath } from '@src/lib/paths'
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import {
   supportsScope,
@@ -240,6 +241,7 @@ export function createWorkspaceTabs(
   const owners = new Map<EditorAreaGroup, EditorsService>()
   let scenes: AbortController | undefined
 
+  const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
@@ -268,6 +270,8 @@ export function createWorkspaceTabs(
         if (owner === id) homeEntries.delete(key)
       layouts.delete(id)
     }
+    stopFollowing.get(id)?.()
+    stopFollowing.delete(id)
     const release = releases.get(id)
     const views = presentations.get(id)
     presentations.delete(id)
@@ -533,7 +537,8 @@ export function createWorkspaceTabs(
       previousTabId?: string,
       publish = projectWorkspaceHref,
       preferred?: string,
-      replaceProject = false
+      replaceProject = false,
+      source?: ReadonlySignal<string | undefined>
     ) {
       lastHomeEntry = undefined
       const href = publish(binding, requestedWorkspace)
@@ -551,7 +556,9 @@ export function createWorkspaceTabs(
       const requested =
         previousTab && sameOpening(previousTab) ? previousTab : undefined
       const projectTab =
-        preview || (previousTabId && isIndependentFileTab(previousTabId))
+        replaceProject ||
+        preview ||
+        (previousTabId && isIndependentFileTab(previousTabId))
           ? undefined
           : (requested ??
             items
@@ -586,6 +593,39 @@ export function createWorkspaceTabs(
           opening.signal.removeEventListener('abort', retire)
           release()
         })
+      }
+      // The route follows renames for the displayed file. Keep inactive tabs'
+      // return links bound to their editors too, including folder renames.
+      stopFollowing.get(id)?.()
+      stopFollowing.delete(id)
+      if (source && binding.scope === 'file') {
+        let prior = source.peek()
+        stopFollowing.set(
+          id,
+          effect(() => {
+            const path = source.value
+            if (!path || prior === path) return
+            prior = path
+            if (activeId.peek() === id || opening.signal.aborted) return
+            const file = toProjectRelativePath(
+              opening.project.peek().contents.path,
+              path
+            )
+            const href = publish(
+              { scope: 'file', file: { ...binding.file, path: file } },
+              requestedWorkspace
+            )
+            items.value = items
+              .peek()
+              .map((tab) =>
+                tab.id === id &&
+                tab.scope !== 'global' &&
+                tab.opening === opening
+                  ? { ...tab, file, href }
+                  : tab
+              )
+          })
+        )
       }
       // Router updates can repeat a destination while a dialog opens or a link is normalized.
       if (

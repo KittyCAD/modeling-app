@@ -169,9 +169,8 @@ export function createTabActions(
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
       const href = recentProjectHref(entry, destination, true)
-      const router = getRouter()
-      if (href && router)
-        await (activateOpenProject(href, router) ?? leaveTabs([tab], href))
+      // Selection rebinds this workspace even if another tab shows the project.
+      if (href) await leaveTabs([tab], href)
     },
     newTab: async () => {
       const router = getRouter()

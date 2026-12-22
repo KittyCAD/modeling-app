@@ -22,6 +22,13 @@ export function createFileLocks() {
     locks.value = next
   }
   return {
+    // Capture the immutable map for Arrange cancellation, never for storage.
+    checkpoint() {
+      const initial = locks.peek()
+      return () => {
+        locks.value = initial
+      }
+    },
     get(opening: OpenProjectSession, id: string, areaId: string) {
       const lock = locks.value.get(id)
       return lock?.opening === opening && lock.areaId === areaId
@@ -43,10 +50,7 @@ export function createFileLocks() {
           path,
           available: computed(() => {
             const source = view.editor.src.value
-            return (
-              !!source &&
-              hasFile(opening.project.value.contents.children, source)
-            )
+            return !!source && hasFile(opening.project.value, source)
           }),
         })
     },

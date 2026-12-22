@@ -267,7 +267,8 @@ export function createProjectWorkspace(
         current,
         publish,
         requested,
-        location.state?.replaceProject === true
+        location.state?.replaceProject === true,
+        initialView?.editor.src
       )
       const id = tabs.activeId.peek()
       if (!id) return

@@ -1,3 +1,4 @@
+import { transitionTab } from '@src/lib/workspaces/tabTransition'
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
@@ -76,7 +77,7 @@ export function WorkspaceTabs() {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
             if (!selected && router) {
-              void Promise.resolve(
+              void transitionTab(store, tab, () =>
                 router.navigate(tab.href, { state: historyForTab(tab) })
               ).catch((error) => {
                 if (store.projectMenu.peek()?.tabId === tab.id)

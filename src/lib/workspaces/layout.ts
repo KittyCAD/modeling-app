@@ -541,10 +541,17 @@ export function createArrangement(
   const navigationRevision = signal(0)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
-  const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
+  const draft = signal<
+    ReturnType<typeof history> & { initial: Snapshot; restoreLocks: () => void }
+  >()
   const arranging = computed(() => !!draft.value)
   function begin() {
-    if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
+    if (!draft.peek())
+      draft.value = {
+        ...history(),
+        initial: current.peek(),
+        restoreLocks: fileLocks.checkpoint(),
+      }
   }
   function finish(submit: boolean) {
     const session = draft.peek()
@@ -554,6 +561,7 @@ export function createArrangement(
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
+      else if (!submit) session.restoreLocks()
       else fileLocks.retain(leaves(session.initial.root))
     })
   }

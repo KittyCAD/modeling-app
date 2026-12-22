@@ -1,3 +1,5 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { signal } from '@preact/signals-core'
 import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
 import { homeComposer } from '@src/lib/workspaces/presets'
 import editorsExtension from '@src/lib/editors/registry'
@@ -296,16 +298,59 @@ it('selects a project in the same Tab independently of the layout and opens a se
     () => undefined
   )
   const entry = { remoteProjectId: 'bracket' }
-  await actions.selectProject(entry)
-  expect(navigate).toHaveBeenCalledWith(
-    '/project/bracket?workspace=browse&scope=project',
-    { state: { workspaceTabId: 'home', replaceProject: true } }
-  )
   await actions.openProject(entry)
   expect(navigate).toHaveBeenLastCalledWith(
     '/project/bracket?workspace=design',
     { state: { newWorkspaceTab: true } }
   )
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const opening = projects.openProject({
+    contents: { name: 'Bracket', path: '/Bracket', children: [] },
+    metadata: { title: 'Bracket', readWriteAccess: true },
+  })
+  const project = { kind: 'cloud' as const, id: 'bracket' }
+  const source = signal('/Bracket/plate.kcl')
+  tabs.visitProject(
+    { scope: 'file', file: { project, path: 'plate.kcl' } },
+    opening,
+    projects.retain,
+    'modeling',
+    'original',
+    undefined,
+    undefined,
+    false,
+    source
+  )
+  tabs.visitHome('/home?workspace=browse', 'home')
+  await actions.selectProject(entry)
+  expect(navigate).toHaveBeenCalledWith(
+    '/project/bracket?workspace=browse&scope=project',
+    { state: { workspaceTabId: 'home', replaceProject: true } }
+  )
+  tabs.visitProject(
+    { scope: 'project', project, projectOnly: true },
+    opening,
+    projects.retain,
+    'browse',
+    'home',
+    undefined,
+    undefined,
+    true
+  )
+  expect(tabs.activeId.peek()).toBe('home')
+  expect(tabs.items.peek().map((t) => t.id)).toEqual(['home', 'original'])
+  source.value = '/Bracket/new/plate.kcl'
+  expect(tabs.items.peek()[1]).toMatchObject({
+    file: 'new/plate.kcl',
+    href: '/project/bracket?file=new%2Fplate.kcl&workspace=modeling',
+  })
+  tabs.close('original')
+  source.value = '/Bracket/later.kcl'
+  expect(tabs.items.peek()).toHaveLength(1)
   disconnect()
   tabs.dispose()
 })

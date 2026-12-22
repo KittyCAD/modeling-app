@@ -906,6 +906,14 @@ describe('project screen', () => {
     ).toBeVisible()
     expect(code().getByText('notes.txt')).toBeVisible()
     const tabs = services.required(workspaceTabsService)
+    const arrangement = tabs.selection.peek()!.arrangement
+    act(() => arrangement.begin())
+    await userEvent.click(
+      code().getByRole('button', { name: 'Unlock and follow selected file' })
+    )
+    expect(code().getByText('other.txt')).toBeVisible()
+    act(() => arrangement.cancel())
+    expect(code().getByText('notes.txt')).toBeVisible()
     const originalTab = tabs.activeId.peek()!
     const destination = '/local/%2Fprojects%2FBracket?file=other.txt'
     await act(async () =>
