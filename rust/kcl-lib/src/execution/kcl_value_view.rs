@@ -417,6 +417,7 @@ impl From<KclValue> for KclValueView {
             KclValue::Sheet { value } => Self::Sheet {
                 value: Box::new(sheet_view(&value)),
             },
+            KclValue::AnchorOrientation { .. } => Self::AnchorOrientation {},
             KclValue::Plane { value } => Self::Plane {
                 value: Box::new(plane_view(*value)),
             },

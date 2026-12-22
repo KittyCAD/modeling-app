@@ -1,21 +1,41 @@
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
-import { computed, signal } from '@preact/signals-core'
+import { computed, effect, signal } from '@preact/signals-core'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { factory, provide, service } from 'plankton'
 import { observeService } from '@src/registry/inputs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { revealArea, type Arrangement } from '@src/lib/workspaces/layout'
+import {
+  leaves,
+  revealArea,
+  type Arrangement,
+} from '@src/lib/workspaces/layout'
 import { commandLauncherService } from '@src/lib/commands/launcher'
 
+function isColdLaunch() {
+  if (typeof window === 'undefined' || window.electron?.isFirstWindow === false)
+    return false
+  // The renderer is recreated on reload, but the window session survives.
+  try {
+    const key = 'zds.zookeeper.launched'
+    if (window.sessionStorage.getItem(key)) return false
+    window.sessionStorage.setItem(key, '1')
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const composerLauncherService = service<{
+  takeIntro(): boolean
   attach(open: () => boolean): () => void
 }>('zookeeper.composer-launcher')
 
 export const composerLauncher = factory({
   dependencies: { tabs: observeService(workspaceTabsService) },
   create: ({ tabs }) => {
+    let introAvailable = false
     const targets = new Set<() => boolean>()
     const active = () => tabs.current.peek()?.selection.peek()?.arrangement
     let pending: Arrangement | undefined
@@ -30,6 +50,11 @@ export const composerLauncher = factory({
     return {
       items: [
         provide(composerLauncherService, {
+          takeIntro() {
+            const available = introAvailable
+            introAvailable = false
+            return available
+          },
           attach(open) {
             targets.add(open)
             focusRevealed()
@@ -57,6 +82,19 @@ export const composerLauncher = factory({
           },
         }),
       ],
+      start() {
+        introAvailable = isColdLaunch()
+        if (!introAvailable) return
+        // Only a composer visible in the initial workspace can play the intro.
+        return effect(() => {
+          if (!introAvailable) return
+          const initial = tabs.current.value?.selection.value?.arrangement
+          if (!initial) return
+          introAvailable = leaves(initial.get()).some(
+            (area) => area.areaId === 'home.composer' && !area.collapsed
+          )
+        })
+      },
       dispose() {
         if (frame !== undefined) cancelAnimationFrame(frame)
         targets.clear()
@@ -68,7 +106,6 @@ export const composerLauncher = factory({
 export type ChatSelection = {
   project: ChatProject
   conversationId: string | null
-  composerTop?: number
 }
 
 const connectionTimeoutMs = 15_000
@@ -152,16 +189,8 @@ export function createComposerSessions(isPaneOpen = () => true) {
     setActiveKey(key?: string) {
       projectKey.value = key
     },
-    select(
-      project: ChatProject,
-      conversationId?: string,
-      composerTop?: number
-    ) {
-      selection.value = {
-        project,
-        conversationId: conversationId ?? null,
-        composerTop,
-      }
+    select(project: ChatProject, conversationId?: string) {
+      selection.value = { project, conversationId: conversationId ?? null }
       stopWaiting()
     },
     takeSelection(request: ChatSelection | undefined) {

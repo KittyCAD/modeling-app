@@ -3,7 +3,7 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { SettingsView } from '@src/routes/Settings'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
 import userEvent from '@testing-library/user-event'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { factory, plugins } from 'plankton'
 import { MemoryRouter } from 'react-router-dom'
@@ -54,9 +54,7 @@ it('keeps the saved preference on after a load failure and clears the warning on
         <SettingsView projectPath="/project" />
       </MemoryRouter>
     )
-    const toggle = within(
-      screen.getByRole('heading', { name: 'Example plugin' }).parentElement!
-    ).getByRole('checkbox')
+    const toggle = screen.getByRole('checkbox', { name: 'Example plugin' })
     expect(toggle).not.toBeChecked()
     expect(screen.queryByRole('alert')).toBeNull()
     await userEvent.click(toggle)

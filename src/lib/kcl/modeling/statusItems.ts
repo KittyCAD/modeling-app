@@ -14,12 +14,6 @@ const item = (
     default: (await import('@src/lib/kcl/modeling/statusItemViews'))[name],
   }))
 export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
-  {
-    id: 'screenshot',
-    side: 'start',
-    order: 0,
-    Component: item('ScreenshotItem'),
-  },
   { id: 'execution', side: 'end', order: 0, Component: item('ExecutionItem') },
   {
     id: 'measurement',
@@ -49,5 +43,11 @@ export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
       default: (await import('@src/lib/kcl/modeling/ExperimentalFeaturesItem'))
         .ExperimentalFeaturesItem,
     })),
+  },
+  {
+    id: 'screenshot',
+    side: 'end',
+    order: 70,
+    Component: item('ScreenshotItem'),
   },
 ]

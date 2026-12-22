@@ -3,13 +3,7 @@ import { effect, computed, type ReadonlySignal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { useSignals } from '@preact/signals-react/runtime'
-import {
-  useLayoutEffect,
-  Suspense,
-  useMemo,
-  useRef,
-  type ReactNode,
-} from 'react'
+import { useLayoutEffect, Suspense, useMemo, type ReactNode } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { ProjectComposerLauncher } from '@src/lib/zookeeper/components/ProjectComposerLauncher'
@@ -32,7 +26,6 @@ export function ProjectConversationProvider({
 }) {
   useSignals()
   const controller = useSignal<ZookeeperSessionController>()
-  const composerOrigin = useRef<number>(undefined)
   const conversation = controller.value?.currentConversationId.value
   useLayoutEffect(() => () => discardDictation(), [opening, conversation])
   useLayoutEffect(
@@ -53,7 +46,6 @@ export function ProjectConversationProvider({
       settings: inputs.settings,
       editableCopy: inputs.editableCopy,
       controller,
-      composerOrigin,
       editor: computed(() => active.value?.editor),
       document: computed(() => {
         const view = active.value

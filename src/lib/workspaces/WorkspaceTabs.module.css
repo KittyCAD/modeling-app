@@ -1,0 +1,50 @@
+/* Keep the tab strip, status bar and overlays outside the sliding canvas. */
+:root:is(
+    :active-view-transition-type(tab-next),
+    :active-view-transition-type(tab-previous)
+  ) {
+  view-transition-name: none;
+  --tab-distance: min(8%, 64px);
+  --tab-offset: var(--tab-distance);
+}
+
+:root:active-view-transition-type(tab-previous) {
+  --tab-offset: calc(-1 * var(--tab-distance));
+}
+
+:root:is(
+    :active-view-transition-type(tab-next),
+    :active-view-transition-type(tab-previous)
+  )
+  [data-workspace-canvas] {
+  view-transition-name: workspace-canvas;
+}
+
+:root::view-transition-group(workspace-canvas) {
+  animation: none;
+  overflow: clip;
+}
+
+:root::view-transition-old(workspace-canvas),
+:root::view-transition-new(workspace-canvas) {
+  animation: slideOut 120ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
+}
+
+:root::view-transition-new(workspace-canvas) {
+  animation-name: slideIn;
+}
+
+@keyframes slideOut {
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--tab-offset)));
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--tab-offset));
+  }
+}

@@ -21,13 +21,13 @@ export function AppHeaderView({
   const projectShell = appearance === 'project-shell'
   const mac = window.electron?.os.isMac
   const headerClassName = projectShell
-    ? `sticky top-0 z-40 flex min-h-[39px] w-full shrink-0 select-none items-stretch justify-between gap-2 px-2 ${isDesktop() ? '[-webkit-app-region:drag]' : ''}`
-    : `w-full flex ${styles.header || ''} ${isDesktop() ? styles.desktopApp : ''} overlaid-panes sticky top-0 z-40 px-2 justify-between`
+    ? `sticky top-0 z-40 flex h-9 w-full shrink-0 select-none items-stretch justify-between gap-2 bg-2 px-2 ${isDesktop() ? '[-webkit-app-region:drag]' : ''}`
+    : `w-full flex ${styles.header || ''} ${isDesktop() ? styles.desktopApp : ''} overlaid-panes sticky top-0 z-40 px-2 justify-between bg-chalkboard-10 dark:bg-chalkboard-90 border-b border-chalkboard-30 dark:border-chalkboard-70`
   return (
     <header
       id="app-header"
       data-testid="app-header"
-      className={`${headerClassName} bg-chalkboard-10 dark:bg-chalkboard-90 border-b border-chalkboard-30 dark:border-chalkboard-70 ${className}`}
+      className={`${headerClassName} ${className}`}
       style={style}
     >
       <div
@@ -40,7 +40,7 @@ export function AppHeaderView({
         data-testid="app-header-end"
         className={
           projectShell
-            ? 'ml-auto flex shrink-0 items-center gap-2 py-[5px] [-webkit-app-region:no-drag]'
+            ? 'ml-auto flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]'
             : 'flex items-center gap-2 py-1.5 ml-auto'
         }
       >

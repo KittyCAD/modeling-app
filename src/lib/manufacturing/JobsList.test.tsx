@@ -20,37 +20,60 @@ afterEach(() => {
   openManufacture.mockClear()
 })
 
-it('switches the job preview for one copy at a time', () => {
-  render(
-    <>
-      <Manufacturing />
-      <Manufacturing />
-    </>
+const history = {
+  jobs: [
+    {
+      id: '1048',
+      createdAt: '2026-12-15',
+      updatedAt: '2026-12-16',
+      title: 'Slotted bracket',
+      status: 'In review',
+    },
+    {
+      id: '1045',
+      createdAt: '2026-12-10',
+      updatedAt: '2026-12-17',
+      title: 'Fan housing',
+      status: 'In production',
+    },
+    {
+      id: '1039',
+      createdAt: '2026-12-03',
+      updatedAt: '2026-12-11',
+      title: 'Bearing mount',
+      status: 'Shipped',
+    },
+  ],
+  project: () => null,
+  refresh: null,
+  footer: null,
+} as const
+
+it('keeps loading and error notices until an empty job list is confirmed', () => {
+  const list = render(<Manufacturing notice="Loading jobs" />)
+  expect(screen.getByRole('heading')).toHaveTextContent('Loading jobs')
+  const submit = screen.getByRole('button', { name: 'Submit a New Job' })
+  submit.focus()
+  list.rerender(<Manufacturing notice="Could not load jobs" />)
+  expect(screen.getByRole('heading')).toHaveTextContent('Could not load jobs')
+  expect(submit).toHaveFocus()
+  list.rerender(<Manufacturing />)
+  expect(submit).toHaveFocus()
+  expect(screen.getByRole('heading')).toHaveTextContent(
+    'Get a quote for CNC machining.'
   )
-  fireEvent.click(screen.getAllByText('Show sample jobs')[1])
-  const [empty, populated] = screen.getAllByRole('region')
-  expect(within(empty).getByText('Want to manufacture a part?')).toBeTruthy()
-  expect(
-    within(empty)
-      .getAllByRole('button')
-      .map((b) => b.textContent)
-  ).toEqual(['Submit a New Job', 'Manufacturing Workspace'])
-  expect(within(populated).getByText('In production')).toBeTruthy()
-  fireEvent.click(screen.getByText('Show sample jobs'))
-  expect(screen.getAllByText('In production')).toHaveLength(2)
-  fireEvent.click(screen.getAllByText('Show empty state')[0])
-  expect(within(empty).queryByRole('listitem')).toBeNull()
-  expect(within(populated).getByText('In production')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
+  expect(openManufacture).toHaveBeenCalledExactlyOnceWith({ action: 'new-job' })
 })
 
 it('opens a new Manufacturing workspace from either job state', () => {
-  render(<Manufacturing />)
+  const view = render(<Manufacturing />)
   const openWorkspace = () =>
     fireEvent.click(
       screen.getByRole('button', { name: 'Manufacturing Workspace' })
     )
   openWorkspace()
-  fireEvent.click(screen.getByText('Show sample jobs'))
+  view.rerender(<Manufacturing history={history} />)
   openWorkspace()
   expect(openManufacture.mock.calls).toEqual([[], []])
 })
@@ -63,9 +86,7 @@ const job = {
 } as const
 
 function expandJob() {
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Zoo Manufacturing Clamp plate' })
-  )
+  fireEvent.click(screen.getByRole('button', { name: /Clamp plate/ }))
 }
 
 it('opens real jobs and new quotes from the dashboard', () => {
@@ -80,6 +101,14 @@ it('opens real jobs and new quotes from the dashboard', () => {
     />
   )
   expect(screen.queryByText('Fan housing')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Clamp plate' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Manufacturing Workspace' })
+  ).toHaveTextContent(/^Workspace$/)
+  expect(
+    screen.getByRole('button', { name: 'Submit a New Job' })
+  ).toHaveTextContent(/^New Job$/)
+  expect(screen.queryByRole('time')).toBeNull()
   fireEvent.change(screen.getByRole('searchbox'), {
     target: { value: 'Clamp' },
   })
@@ -90,13 +119,56 @@ it('opens real jobs and new quotes from the dashboard', () => {
   expect(openManufacture).toHaveBeenLastCalledWith({ action: 'new-job' })
 })
 
-it('keeps live job actions separate from previews', () => {
+it('combines matching UTC days and retains both search labels', () => {
+  render(
+    <Manufacturing
+      history={{
+        jobs: [
+          {
+            ...job,
+            createdAt: '2026-12-19T01:00:00Z',
+            updatedAt: '2026-12-20T01:00:00+03:00',
+          },
+        ],
+        refresh: null,
+        footer: null,
+        project: () => null,
+      }}
+    />
+  )
+  const date = screen.getByRole('time')
+  expect(date).toHaveAttribute('datetime', '2026-12-19')
+  expect(screen.getByRole('term')).toHaveTextContent('Submitted and updated')
+  for (const label of ['Submitted', 'Last Updated', 'Submitted and updated']) {
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: label + ' ' + date.textContent },
+    })
+    expect(screen.getByText('Clamp plate')).toBeVisible()
+  }
+})
+
+it('shows only the available date when the other timestamp is invalid', () => {
+  render(
+    <Manufacturing
+      history={{
+        jobs: [{ ...job, createdAt: 'invalid', updatedAt: '2026-12-20' }],
+        refresh: null,
+        footer: null,
+        project: () => null,
+      }}
+    />
+  )
+  expect(screen.getByRole('term')).toHaveTextContent(/^Updated$/)
+  expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-12-20')
+})
+
+it('keeps refresh and archived jobs available alongside live job actions', () => {
   const select = vi.fn()
   const refresh = vi.fn()
   render(
     <Manufacturing
       history={{
-        jobs: [job],
+        jobs: [{ ...job, createdAt: '2026-12-19', updatedAt: '2026-12-19' }],
         viewJob: select,
         project: () => <a href="/project/clamp">Open project</a>,
         refresh: (
@@ -111,6 +183,15 @@ it('keeps live job actions separate from previews', () => {
   const refreshButton = () =>
     screen.queryByRole('button', { name: 'Refresh jobs' })
   const archived = () => screen.queryByRole('link', { name: 'Archived' })
+  expect(screen.queryByText('Zoo Manufacturing')).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'Submit a New Job' })
+  ).toHaveTextContent('New Job')
+  expect(
+    screen.getByRole('button', { name: 'Manufacturing Workspace' })
+  ).toHaveTextContent(/^Workspace$/)
+  expect(screen.getByRole('time')).toHaveAttribute('datetime', '2026-12-19')
+  expect(screen.getByText('Submitted and updated')).toBeVisible()
   expandJob()
   expect(screen.getByRole('link', { name: 'Open project' })).toBeVisible()
   expect(archived()).toBeVisible()
@@ -120,30 +201,22 @@ it('keeps live job actions separate from previews', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Refresh jobs' }))
   expect(refresh).toHaveBeenCalledTimes(1)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Show sample jobs' }))
-  expect(refreshButton()).toBeNull()
-  expect(archived()).toBeNull()
-  expect(screen.queryByText(job.title)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Show empty state' }))
-  expect(archived()).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Show my jobs' }))
   expect(screen.getByText(job.title)).toBeVisible()
   expect(refreshButton()).toBeVisible()
   expect(archived()).toBeVisible()
 })
 
-it('expands one sample job at a time and clears the selection on search', async () => {
+it('expands one job at a time and clears the selection on search', async () => {
   const user = userEvent.setup()
-  render(<Manufacturing />)
-  fireEvent.click(screen.getByText('Show sample jobs'))
-  const fan = screen.getByRole('button', { name: /Job #1045 Fan housing/ })
+  render(<Manufacturing history={history} />)
+  const fan = screen.getByRole('button', { name: /Fan housing/ })
   const bracket = screen.getByRole('button', { name: /Slotted bracket/ })
   const details = () =>
     screen.queryByRole('button', { name: 'View Job Details' })
   expect(details()).toBeNull()
   await user.click(fan)
   expect(fan).toHaveAttribute('aria-expanded', 'true')
-  expect(details()).toHaveAttribute('aria-disabled', 'true')
+  expect(details()).toBeEnabled()
   await user.click(bracket)
   expect(fan).toHaveAttribute('aria-expanded', 'false')
   expect(bracket).toHaveAttribute('aria-expanded', 'true')
@@ -158,15 +231,14 @@ it('expands one sample job at a time and clears the selection on search', async 
 })
 
 it('shows submission and update dates in order for each job', () => {
-  render(<Manufacturing />)
-  fireEvent.click(screen.getByText('Show sample jobs'))
+  render(<Manufacturing history={history} />)
   const rows = screen.getAllByRole('listitem')
   for (const row of rows) {
     expect(
       within(row)
         .getAllByRole('term')
         .map((term) => term.textContent)
-    ).toEqual(['Submitted', 'Last Updated'])
+    ).toEqual(['Submitted', 'Updated'])
   }
   expect(rows[0]).toHaveTextContent('Fan housing')
   expect(
@@ -177,14 +249,13 @@ it('shows submission and update dates in order for each job', () => {
 })
 
 it('filters jobs by every visible field and keeps the current sort when cleared', () => {
-  render(<Manufacturing />)
-  fireEvent.click(screen.getByText('Show sample jobs'))
+  render(<Manufacturing history={history} />)
   const search = screen.getByRole('searchbox', {
     name: 'Search manufacturing jobs',
   })
   const fan = screen.getAllByRole('listitem')[0]
   const [submitted, updated] = within(fan).getAllByRole('time')
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'job' } })
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'name' } })
   const filter = (value: string) =>
     fireEvent.change(search, { target: { value } })
   for (const query of [
@@ -205,12 +276,11 @@ it('filters jobs by every visible field and keeps the current sort when cleared'
   expect(search).toHaveValue('')
   const rows = screen.getAllByRole('listitem')
   expect(rows).toHaveLength(3)
-  expect(rows[0]).toHaveTextContent('#1048')
+  expect(rows[0]).toHaveTextContent('Bearing mount')
 })
 
-it('sorts jobs by update date, name and numeric job number in either direction', () => {
-  render(<Manufacturing />)
-  fireEvent.click(screen.getByText('Show sample jobs'))
+it('sorts jobs by update date and name in either direction', () => {
+  render(<Manufacturing history={history} />)
   const first = () => screen.getAllByRole('listitem')[0].textContent
   const sort = screen.getByRole('combobox', { name: 'Sort by' })
   expect(first()).toContain('Fan housing')
@@ -220,8 +290,4 @@ it('sorts jobs by update date, name and numeric job number in either direction',
   expect(first()).toContain('Bearing mount')
   fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
   expect(first()).toContain('Slotted bracket')
-  fireEvent.change(sort, { target: { value: 'job' } })
-  expect(first()).toContain('#1048')
-  fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }))
-  expect(first()).toContain('#1039')
 })

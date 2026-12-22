@@ -8,7 +8,7 @@ import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 const tabStore = {
   selection: signal(undefined),
-  items: signal([]),
+  items: signal<{ id: string; scope: 'global'; href: string }[]>([]),
   requestArea: (href: string, areaId: string) => ({
     href,
     areaId,
@@ -50,10 +50,11 @@ vi.mock('@src/lib/boot', () => ({
 }))
 afterEach(() => {
   cleanup()
+  tabStore.items.value = []
   liveJobs.length = 0
   navigate.mockReset()
 })
-it('opens a new global Manufacturing workspace tab from either job state', () => {
+it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
   render(<Manufacturing />)
   const openWorkspace = () => {
     fireEvent.click(
@@ -65,12 +66,21 @@ it('opens a new global Manufacturing workspace tab from either job state', () =>
     return navigate.mock.lastCall?.[1].state.workspaceTabId
   }
   const firstTab = openWorkspace()
-  fireEvent.click(screen.getByText('Show sample jobs'))
+  tabStore.items.value = [
+    { id: firstTab, scope: 'global', href: '/home?workspace=manufacture' },
+  ]
   expect(openWorkspace()).not.toBe(firstTab)
 })
 
-it('opens real jobs and new quotes from the dashboard, keeping previews separate', () => {
+it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
   const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  tabStore.items.value = [
+    {
+      id: 'home:existing',
+      scope: 'global',
+      href: '/home?workspace=manufacture&job=previous',
+    },
+  ]
   liveJobs.push({
     id,
     title: 'Clamp plate',
@@ -88,7 +98,7 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
     '/home?workspace=manufacture&job=' + id,
     {
       state: {
-        workspaceTabId: expect.stringMatching(/^home:/),
+        workspaceTabId: 'home:existing',
         revealArea: {
           href: '/home?workspace=manufacture&job=' + id,
           areaId: 'manufacturing',
@@ -97,12 +107,12 @@ it('opens real jobs and new quotes from the dashboard, keeping previews separate
       },
     }
   )
-  fireEvent.click(screen.getByText('Submit a New Job'))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&action=new-job',
     {
       state: {
-        workspaceTabId: expect.stringMatching(/^home:/),
+        workspaceTabId: 'home:existing',
         revealArea: {
           href: '/home?workspace=manufacture&action=new-job',
           areaId: 'factory.part',

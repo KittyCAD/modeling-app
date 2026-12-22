@@ -1,7 +1,7 @@
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { EmptyState } from '@kittycad/ui-components'
 import { useState } from 'react'
-import styles from './FilePaneEmptyState.module.css'
+import { PaneEmptyStateButton } from '@src/components/PaneEmptyStateButton'
 
 const phrases = [
   'You can just make things.',
@@ -27,10 +27,9 @@ export function FilePaneEmptyState({
       icon={<CustomIcon name={icon} className="h-6 w-6" aria-hidden />}
       action={
         onOpen && (
-          <button type="button" className={styles.openButton} onClick={onOpen}>
-            <CustomIcon name="plus" className="h-3.5 w-3.5" aria-hidden />
+          <PaneEmptyStateButton icon="plus" className="mt-5" onClick={onOpen}>
             Open a file
-          </button>
+          </PaneEmptyStateButton>
         )
       }
     >

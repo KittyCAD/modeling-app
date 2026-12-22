@@ -1,3 +1,9 @@
+.action {
+  @apply m-0 rounded-md border-0 bg-transparent px-1 text-xs text-2 enabled:hover:bg-3/60 enabled:hover:text-default focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary disabled:opacity-50;
+}
+.feed p[role="status"] {
+  @apply shrink-0 mx-2 my-1 px-2.5 py-2 text-xs leading-normal;
+}
 .feed {
   container-type: inline-size;
   overflow: auto;

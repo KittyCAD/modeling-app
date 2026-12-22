@@ -1,18 +1,27 @@
 import { openPane, type PaneId } from '@e2e/playwright/lib/paneSupport'
 import { expect, type Page } from '@playwright/test'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
+import {
+  stopSettingsWrites,
+  waitForAppLoad,
+} from '@e2e/playwright/lib/appSetup'
 
 export async function navigateToAppRoute(page: Page, route: string) {
   if (process.env.TARGET === 'web') await page.goto(route)
   else {
-    const url = new URL(page.url())
-    url.hash = route
-    await page.goto(url.toString())
-    // Fragment navigation can retain the Electron document. Reload storage as
-    // browser navigation does when testing direct entry into a route.
-    await page.reload({ waitUntil: 'domcontentloaded' })
+    // Set the entry route without firing hashchange. Otherwise the old Electron
+    // document starts mounting the destination just before the reload tears it down.
+    await page.evaluate(
+      (path) => history.replaceState(null, '', '#' + path),
+      route
+    )
+    await reloadApp(page)
   }
+}
+
+export async function reloadApp(page: Page) {
+  if (process.env.TARGET === 'desktop') await stopSettingsWrites(page)
+  await page.reload({ waitUntil: 'domcontentloaded' })
 }
 
 export async function selectProjectLibraries(

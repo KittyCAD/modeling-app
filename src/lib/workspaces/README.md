@@ -14,6 +14,12 @@ The reader and command load the same [bundled index](../docs/catalog.ts) on firs
 
 To refresh the snapshot, run `python3 scripts/sync-zoo-docs.py /path/to/website <website-revision>` from the modeling-app root with PyYAML and the app's npm dependencies installed. The website checkout needs the documentation submodule commit pinned by that revision. The script records both revisions in [sources.txt](../docs/sources.txt). It uses the app's Markdown parser in Node.js to store searchable plain text alongside each article's Markdown in [pages.jsonl](../docs/pages.jsonl).
 
+## Interface shortcuts
+
+The **Interface** panel on Home opens the API reference, token form, key list, request history or a setup guide in one Interface Tab. The shortcuts expand the selected Area or add it to the layout if missing. **Account Settings** and **Billing** share the Account Tab with **Manage Zoo account**.
+
+The same shortcuts appear in Composer and the command palette. Type `mcp`, `cli` or `lsp` and select the matching command to see setup steps without sending a chat message. **Create an API token** opens the form and waits for you to generate the key.
+
 ## Account
 
 Choose **Account** in the Workspace picker or **Manage Zoo account** in the user menu. The menu opens a separate Tab and focuses it on subsequent visits. The [Account and Billing Areas](../account/registry/index.ts) are global, so either can be added independently without opening a project.
@@ -71,7 +77,7 @@ Area headers stay visible. In **Arrange**, drag an Area by its header to move it
 ## Where changes live
 
 - [Layout edits](layoutEdits.ts) operate on stable placement IDs. [Area placement](AreaPlacement.tsx) moves a mounted body between slots so a move preserves component state. A duplicate gets a fresh ID.
-- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 4 document stores the Split tree and both groups of status items under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
+- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 4 document stores the Split tree and both groups of status items under `zds.workspace.<id>`. If a contribution is missing, its pane stays in the saved layout. Other panes can still be edited and saved. Arrange shows the missing pane, and it returns in place when available.
 - [Workspace settings](registry/settings.ts) store personal definitions in the user’s settings file under `[settings.layout]`. [The library](library.ts) checks names and layouts before saving. Renaming a definition keeps its ID. Edits to a personal Workspace stay in the current Tab until **Update default** saves the arrangement for future Tabs and resets.
 - [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [Workspace settings](WorkspaceSettings.tsx) let users match any file, language, extension, or exact project-relative path.
 - Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback.
@@ -98,9 +104,14 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 ## Start a chat on Home
 
-Choose **New project** or search for a writable project below the prompt.
+Home places Recent Chats and Zookeeper above Design, Manufacturing and
+Interface. The first time the empty composer opens, the Zoo logo draws in
+before the Zookeeper welcome appears. Focus the prompt to skip the intro.
+**Reduce motion** skips it automatically.
+
+Choose **New project** or search for a writable project in the prompt.
 Selecting an existing project previews its entrypoint beside the conversation
-by default. Switching chats on the same Home tab preserves Area sizes, positions
+in the top row, leaving the three Areas below in place. Switching chats on the same Home tab preserves Area sizes, positions
 and collapsed states across projects. Rotate, pan,
 zoom, or select a face or edge to include in your prompt. Zookeeper can change
 the model from the chat.
@@ -119,11 +130,16 @@ Zookeeper opens the sketch on Home with **Corner Rectangle** selected.
 Click two opposite corners. You can ask to switch tools, apply a constraint
 to a selection, dimension geometry or exit the sketch from the same chat.
 
-You can change **Reasoning effort** inside the prompt as you type. In a
-full-size Area, the focused prompt starts at two lines, grows to three,
-then scrolls.
+You can change **Reasoning effort** inside the prompt as you type. The
+prompt starts at two lines. It grows to four on the Home welcome screen
+and six in a conversation before scrolling.
 
-When the conversation starts on Home, the composer slides to the bottom.
+When the conversation starts on Home, Design, Manufacturing and Interface
+collapse into a horizontal strip to give the chat and preview more room.
+Select a tab to expand that Area. Starting a new chat brings back the
+dashboard with its saved layout.
+
+The composer slides to the bottom when the conversation starts.
 Messages and reasoning stay within the same column above it. With **Reduce
 motion** enabled, the composer moves into place immediately.
 
@@ -140,8 +156,8 @@ Review the draft and choose **Send** when you're ready.
 If the selected library becomes unavailable, choose another destination
 and try again.
 
-Choose **New** beside the project picker to return to **New project** on Home.
-In Modeling, the project is locked and **New** starts a chat in that project.
+Choose **New chat** in the Zookeeper header to return to **New project** on Home.
+In Modeling, the project is locked and **New chat** starts a chat in that project.
 Each project has one first draft shared across Workspaces. **New project** has
 its own draft.
 
@@ -152,8 +168,11 @@ After the first send, unsent replies stay with their conversation.
 
 ## Recent Chats
 
-Choose **New chat** at the top of the list to open the **New project** draft
-on Home from any Workspace.
+Choose **New chat in this workspace** beside search to keep working in this tab.
+It starts a fresh chat in the current project and focuses the prompt, expanding
+Zookeeper if needed. Unsent replies stay with their original conversations.
+If there is no Zookeeper Area, Workspace adds one. Use Workspace Undo to reverse either layout change.
+When the list is empty, **New Chat** opens Home with its tools collapsed.
 
 Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
@@ -161,7 +180,8 @@ On Home, opening a chat switches the preview in place. In Modeling it focuses
 an existing tab for the project or opens a new one, leaving the previous tab
 open. Background agents keep working.
 
-Recent Chats starts collapsed when empty. After a manual collapse, a badge
+Recent Chats starts open on the Home dashboard. In a project preview or
+Modeling, it starts collapsed when empty. After a manual collapse, a badge
 counts chats with unread responses, questions, or errors. A chat stays unread
 while Zookeeper is hidden. Showing the chat clears its dot and bold title.
 Progress updates change only the status indicator.

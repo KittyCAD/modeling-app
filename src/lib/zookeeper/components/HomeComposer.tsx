@@ -1,11 +1,22 @@
 import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
-import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
+import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
+import {
+  ReduceMotionContext,
+  useReducedMotion,
+} from '@src/lib/settings/ReduceMotionContext'
 import {
   createProjectForm,
   createProjectInLibrary,
   type ProjectDetails,
 } from '@src/lib/homeProjects/createProject'
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
@@ -13,17 +24,19 @@ import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
-import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
+import {
+  ZookeeperAnnouncements,
+  ZookeeperGreeting,
+} from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { useComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
-import {
-  getHomePromptTop,
-  ZookeeperConversationInput,
-} from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { useHomeChatTransition } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
   composerLauncherService,
   homeComposerPrompts,
@@ -45,6 +58,21 @@ export function HomeComposer() {
 function HomeComposerContent() {
   useSignals()
   const app = useApp()
+  const reducedMotion = useReducedMotion()
+  const area = useHomeChatTransition('welcome')
+  const launcher = app.registry.optional(composerLauncherService)
+  const [intro, setIntro] = useState(false)
+  const [sweep, setSweep] = useState(false)
+  const settle = useCallback(() => setSweep(true), [])
+  const finishIntro = useCallback(() => setIntro(false), [])
+  const skipIntro = useCallback(() => {
+    setIntro(false)
+    setSweep(false)
+  }, [])
+  useLayoutEffect(() => {
+    if (launcher?.takeIntro() && !reducedMotion) setIntro(true)
+    if (reducedMotion) skipIntro()
+  }, [launcher, reducedMotion, skipIntro])
   const navigation = useRecentChatNavigation()
   const sessions = app.registry.optional(homeComposerPrompts)
   useLayoutEffect(
@@ -65,7 +93,10 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
   const creating = useRef<number>(undefined)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
+  const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
   const activity =
     projectActivity?.revision === homeChat?.revision
@@ -76,27 +107,27 @@ function HomeComposerContent() {
     if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
     // The tab switch can remount Home before the browser paints it.
     const frame = requestAnimationFrame(() => {
-      container.current?.querySelector('textarea')?.focus()
+      prompt.field.current?.focus()
       sessions.clearHomeFocus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [sessions, homeChat, collapsed, signedIn, busy])
-  const launcher = app.registry.optional(composerLauncherService)
+  }, [sessions, homeChat, collapsed, signedIn, busy, prompt.field])
   useLayoutEffect(
     () =>
       launcher?.attach(() => {
-        const input = container.current?.querySelector('textarea')
+        const input = prompt.field.current
         if (!input?.checkVisibility({ visibilityProperty: true })) return false
         input.focus()
         return document.activeElement === input
       }),
-    [launcher]
+    [launcher, prompt.field]
   )
 
   const discovery =
     app.registry.optional(zookeeperHomeService)?.reasoningModes?.value
   const modes = discovery?.current.value
-  function loadModes() {
+  function handleInteraction() {
+    skipIntro()
     if (signedIn) discovery?.loadFromHome(app.auth.token.peek() ?? '')
   }
 
@@ -189,7 +220,6 @@ function HomeComposerContent() {
         text,
         mode,
         attachments,
-        composerTop: getHomePromptTop(container.current),
       })
       return opened
     } catch (cause) {
@@ -210,41 +240,63 @@ function HomeComposerContent() {
   }
 
   return (
-    <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
+    <div
+      ref={area}
+      data-zookeeper-home="welcome"
+      className={styles.area}
+      onFocusCapture={handleInteraction}
+      onPointerDownCapture={handleInteraction}
+    >
+      {intro && !activity && !reducedMotion && (
+        <ComposerLogo
+          column={column}
+          onSettle={settle}
+          onFinish={finishIntro}
+        />
+      )}
       <div
-        className={`${styles.home} m-auto w-full min-w-0 max-w-[540px]`}
-        onFocusCapture={loadModes}
-        onPointerDownCapture={loadModes}
+        ref={column}
+        data-zookeeper-column=""
+        className={styles.conversation}
       >
-        <div className="relative h-[66px]">
-          <ComposerLogo visible={!activity} />
-          <section
-            aria-label="Zookeeper activity"
-            className="absolute inset-0 flex items-end overflow-y-auto px-2 pb-2 text-xs text-2"
-          >
+        <div className={styles.welcomeScroll}>
+          <div className={styles.greeting}>
+            <div className={styles.welcome} data-busy={!!activity || undefined}>
+              <ZookeeperGreeting home heading={heading} />
+            </div>
             {activity && (
-              <p
-                role={busy ? 'status' : 'alert'}
-                className="flex items-center gap-2"
+              <section
+                aria-label="Zookeeper activity"
+                className="absolute inset-0 flex items-end overflow-y-auto px-2 text-xs text-2"
               >
-                {busy && (
-                  <Spinner
-                    aria-hidden="true"
-                    className="size-3 shrink-0 text-ml-green motion-reduce:[&>circle]:animate-none"
-                  />
-                )}
-                {activity.message}
-              </p>
+                <p
+                  role={busy ? 'status' : 'alert'}
+                  className="flex items-center gap-2"
+                >
+                  {busy && (
+                    <Spinner
+                      aria-hidden="true"
+                      className={`${styles.spinner} size-3 shrink-0 text-chat ${reducedMotion ? '[&>circle]:animate-none' : ''}`}
+                    />
+                  )}
+                  {activity.message}
+                </p>
+              </section>
             )}
-          </section>
+          </div>
+          <div className={styles.welcome} data-busy={!!activity || undefined}>
+            <ZookeeperAnnouncements home heading={heading} />
+          </div>
         </div>
         <ZookeeperConversationInput
+          className={styles.input}
           composerBoxRef={container}
-          draftKey={firstPromptKey()}
+          prompt={prompt}
           composer={{
             autoFocus: false,
             onNewChat: navigation.newChat,
             home: true,
+            onIntroSweepEnd: sweep ? skipIntro : undefined,
             projectPicker: <HomeProjectPicker />,
           }}
           disabled={!signedIn || busy}

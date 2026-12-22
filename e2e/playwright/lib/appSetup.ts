@@ -49,7 +49,7 @@ export const PLAYWRIGHT_LAYOUT_SETTINGS = {
 } as const
 
 // Keep the test viewport and initially open Code editor consistent across shells.
-function modelingWorkspace(zookeeperEnabled: boolean) {
+function modelingWorkspace() {
   const sidebar = [
     area('feature-tree', 'file', 'kcl.feature-tree', true),
     area('bodies', 'file', 'kcl.bodies', true),
@@ -58,13 +58,14 @@ function modelingWorkspace(zookeeperEnabled: boolean) {
     area('variables', 'file', 'kcl.variables', true),
     area('logs', 'file', 'kcl.logs', true),
     area('debug', 'file', 'kcl.debug', true),
-    ...(zookeeperEnabled ? [area('ttc', 'project', 'ttc', true)] : []),
+    area('ttc', 'project', 'ttc', true),
     area('named-views', 'file', 'kcl.named-views', true),
   ]
   return JSON.stringify({
     version: 4,
     workspace: 'modeling',
-    defaultVersion: 1,
+    // Version 1 would migrate the test layout and insert a Libraries column.
+    defaultVersion: 2,
     root: {
       kind: 'split',
       id: 'default',
@@ -142,18 +143,36 @@ export function homeComposerPrompt(page: Page) {
     .getByRole('textbox', { name: 'Ask Zookeeper' })
 }
 
+export function homeWorkspace(page: Page) {
+  return page
+    .getByRole('main', { name: 'Home', exact: true })
+    .locator('[data-workspace-canvas]')
+}
+
+// Drain the current save and stop layout writes before replacing the settings
+// file or tearing down the Electron document. Reload starts a fresh actor.
+export async function stopSettingsWrites(page: Page) {
+  await page.waitForFunction(() => {
+    const actor = window.app?.settings.actor
+    if (!actor?.getSnapshot().matches('idle')) return false
+    actor.stop()
+    return true
+  })
+}
+
 export async function waitForAppLoad(page: Page) {
-  const home = page.getByTestId('home-section').or(homeComposerPrompt(page))
+  const home = homeWorkspace(page)
   // Code and Project Workspaces can load without a Modeling Area.
   const project = page
     .getByRole('main', { name: 'Editor views' })
     .locator('[data-workspace-canvas]')
+  const ready = home.or(project).first()
   const continueInBrowser = page.getByTestId('continue-to-web-app-button')
-  await expect(home.or(project).or(continueInBrowser)).toBeVisible({
+  await expect(ready.or(continueInBrowser)).toBeVisible({
     timeout: 20_000,
   })
   if (await continueInBrowser.isVisible()) await continueInBrowser.click()
-  await expect(home.or(project)).toBeVisible({ timeout: 20_000 })
+  await expect(ready).toBeVisible({ timeout: 20_000 })
   // A completed document navigation does not await the deferred app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(
@@ -277,7 +296,8 @@ export async function setup(
     cloudSyncEnabled = false,
     reload = true,
     mockApiRoutes = true,
-    useDefaultWorkspace = false,
+    useDefaultWorkspace = testInfo?.tags.includes('@default-workspace') ??
+      false,
   }: {
     cloudSyncEnabled?: boolean
     mockApiRoutes?: boolean
@@ -285,8 +305,6 @@ export async function setup(
     reload?: boolean
   } = {}
 ) {
-  const zookeeperEnabled = testInfo?.tags.includes('@zookeeper') ?? false
-
   const testProjectSettings =
     TEST_SETTINGS.project &&
     typeof TEST_SETTINGS.project === 'object' &&
@@ -372,16 +390,13 @@ export async function setup(
     },
     {
       token,
-      modelingWorkspace: useDefaultWorkspace
-        ? null
-        : modelingWorkspace(zookeeperEnabled),
+      modelingWorkspace: useDefaultWorkspace ? null : modelingWorkspace(),
       settingsKey: TEST_SETTINGS_KEY,
       settings: settingsToToml({
         settings: {
           ...TEST_SETTINGS,
           plugins: playwrightPluginSettings({
             cloudSyncEnabled,
-            zookeeperEnabled,
           }),
           ...PLAYWRIGHT_LAYOUT_SETTINGS,
           app: {

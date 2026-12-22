@@ -31,6 +31,11 @@
   @apply gap-6;
 }
 .main {
+  --quote-secondary: color-mix(
+    in oklab,
+    oklch(var(--_foreground-2)) 85%,
+    oklch(var(--_foreground-default))
+  );
   min-height: 100%;
   max-inline-size: calc(min(100cqi, 52rem) - 2 * min(1rem, 6cqi));
   margin-inline: auto;
@@ -44,13 +49,16 @@
   align-self: flex-start;
 }
 .title {
-  @apply m-0 text-base font-semibold tracking-tight;
+  @apply m-0 text-base;
+  font-weight: 580;
+  letter-spacing: -0.015em;
 }
 .caption {
   @apply m-0 text-sm font-medium;
 }
 .steps {
-  @apply m-0 flex list-none items-center gap-2 p-0 text-xs font-medium text-2;
+  @apply m-0 flex list-none items-center gap-2 p-0 text-xs font-medium;
+  color: var(--quote-secondary);
 }
 .steps li {
   @apply flex items-center gap-1.5;
@@ -69,8 +77,8 @@
   @apply text-default;
 }
 .steps li[aria-current] span {
-  @apply text-white;
-  background-color: oklch(57% var(--primary-chroma) var(--primary-hue));
+  @apply bg-primary/25 ring-1 ring-inset ring-primary/60;
+  color: color-mix(in oklab, currentColor 62%, var(--primary));
 }
 .steps li[data-complete="true"] span {
   @apply bg-primary/15 text-default;
@@ -139,8 +147,12 @@
 .check input {
   @apply m-0 size-4 shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary;
 }
-.main [role="alert"]:not(.solidDescription) {
+.main [role="alert"]:not(.solidDescription, .submissionWarning) {
   @apply rounded-lg bg-2 p-3;
+}
+.submissionWarning {
+  @apply rounded-lg bg-warn-30/10 p-3;
+  border-inline-start: 3px solid var(--warn-30);
 }
 .solidWarning {
   @apply flex min-w-0 flex-col gap-2.5 rounded-lg border border-warn-60 bg-warn-30/10 p-3 text-sm text-default;
@@ -230,9 +242,6 @@
     flex-basis: 100%;
   }
 }
-.area .secondary {
-  @apply m-0 inline-flex max-w-full items-center justify-center gap-2 self-start rounded-md border b-4 bg-2 px-3 py-1.5 text-sm font-medium text-default no-underline hover:bg-3/60 disabled:opacity-50;
-}
 .area :is(button, a, select, input, textarea):focus-visible {
   @apply outline outline-2 outline-primary;
   outline-offset: -2px;
@@ -240,23 +249,14 @@
 .history {
   @apply mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-3;
 }
-.history .secondary:is(a) {
-  @apply shrink-0 border-0 bg-transparent p-0 text-xs text-primary hover:underline;
+.secondary {
+  @apply inline-flex max-w-full shrink-0 items-center justify-center gap-2 self-start rounded-md text-xs font-medium text-link no-underline hover:underline;
 }
 .project {
   @apply flex min-w-0 flex-col gap-1 rounded-md bg-2 px-3 pb-3 pt-1 text-sm;
 }
 .status {
   @apply text-xs text-2;
-}
-.status[data-tone="pending"] {
-  @apply text-warn-80 dark:text-warn-30;
-}
-.status[data-tone="active"] {
-  @apply text-primary;
-}
-.status[data-tone="complete"] {
-  @apply text-succeed-80 dark:text-succeed-30;
 }
 .area label {
   @apply flex min-w-0 flex-col gap-1.5;
@@ -265,10 +265,10 @@
   @apply m-0 min-w-0 w-full rounded-md border b-4 bg-2 px-2.5 py-2 text-sm text-default;
 }
 .area [role="alert"] {
-  @apply rounded-md border b-4 bg-2 p-3;
+  @apply rounded-lg bg-2 p-3;
 }
 .summary {
-  @apply m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3;
+  @apply m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t b-4 py-1;
 }
 .summary dt {
   @apply text-2;

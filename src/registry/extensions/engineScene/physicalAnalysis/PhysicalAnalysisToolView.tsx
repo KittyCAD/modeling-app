@@ -10,7 +10,7 @@ import type {
 import { CopyTextButton, Draggable } from '@kittycad/ui-components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
+import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import type { SceneToolsHost } from '../sceneToolsHost'
 import {
@@ -693,7 +693,7 @@ export function PhysicalAnalysisStatusBarItemView({
     <div className="relative flex">
       <button
         type="button"
-        className={defaultStatusBarItemClassNames}
+        className={statusBarIconClasses}
         data-testid="physical-analysis-status"
         aria-expanded={isOpen}
         aria-label="Physical analysis"

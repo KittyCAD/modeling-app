@@ -40,7 +40,7 @@ function restore(id: string, defaultVersion: number, root: Layout) {
 it('offers one Interface workspace without changing what opens by default', () => {
   const project = { kind: 'cloud', id: 'example' } as const
   for (const [tab, expected] of [
-    [{ scope: 'global' }, 'home.composer'],
+    [{ scope: 'global' }, 'home.dashboard'],
     [{ scope: 'project', project }, 'project'],
     [{ scope: 'file', file: { project, path: 'notes.md' } }, 'code'],
   ] as const) {
@@ -59,14 +59,13 @@ it('offers one Interface workspace without changing what opens by default', () =
   }
 })
 
+it('includes Interface on the Home dashboard', () => {
+  const home = presets.find((p) => p.workspace.id === 'home.dashboard')
+  const areas = home && leaves(home.workspace.layout).map((item) => item.areaId)
+  expect(areas).toContain('interface')
+})
+
 it.each([
-  {
-    id: 'home',
-    version: 2,
-    sizes: [26, 74],
-    ids: ['home.welcome', 'home.libraries'],
-    added: 'interface',
-  },
   {
     id: 'api',
     version: 1,

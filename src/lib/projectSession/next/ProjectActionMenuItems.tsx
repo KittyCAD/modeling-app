@@ -8,7 +8,10 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import { EXPORT_PROJECT_ARCHIVE_LABEL } from '@src/lib/constants'
-import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
+import {
+  openProjectMenuCommand,
+  type ProjectMenuItemProps,
+} from '@src/lib/projectSession/next/projectMenu'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
@@ -88,9 +91,9 @@ function SessionCommandMenuItem({
         className={className}
         disabled={disabled}
         onClick={() => {
-          if (session.signal.aborted) return
-          selectCommand(commands(), command)
-          close()
+          openProjectMenuCommand({ session, close }, () =>
+            selectCommand(commands(), command)
+          )
         }}
       >
         {label}

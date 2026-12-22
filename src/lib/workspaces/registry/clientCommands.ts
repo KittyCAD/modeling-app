@@ -17,7 +17,6 @@ import {
 } from '@src/lib/zookeeper/clientCommands'
 import {
   emptyId,
-  areaVisibility,
   layoutSchema,
   leaves,
   validLayout,
@@ -293,7 +292,7 @@ export function createWorkspaceCommands(deps: {
     return {
       active: active.definition.id,
       scope: context.tab.scope,
-      layout: areaVisibility(active.get(), context.areas),
+      layout: active.get(),
       statusBar: active.statusBar.peek(),
       arranging: active.arranging.peek(),
       compatible: context.options.map(({ id, label }) => ({ id, label })),

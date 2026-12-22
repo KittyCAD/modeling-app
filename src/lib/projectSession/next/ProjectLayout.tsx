@@ -93,7 +93,7 @@ export function ProjectLayout({
     workspace === newProjectHome &&
     arrangement !== shared &&
     !arrangement?.arranging.value
-      ? arrangement?.get()
+      ? layout
       : undefined
   useLayoutEffect(() => {
     if (
