@@ -105,14 +105,12 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
       children:
         tab.scope === 'file'
           ? [
-              area('feature-tree', 'file', 'kcl.feature-tree'),
               area('named-views', 'file', 'kcl.named-views', true),
               area('code', 'file', 'editors.code', true),
               area('files', 'project'),
               area('debug', 'file', 'kcl.debug', true),
             ]
           : [
-              area('feature-tree', 'file', 'kcl.feature-tree'),
               area('named-views', 'file', 'kcl.named-views', true),
               area('code', 'file', 'editors.code', true),
               area('files', 'project'),
@@ -150,7 +148,7 @@ it('resets each Design arrangement without replacing custom panes on load', () =
     tab.reset(workspace)
     expect(open().get()).toEqual(workspace.layout)
     const ids = leaves(tab.get()).map((item) => item.areaId)
-    expect(ids).toContain('kcl.feature-tree')
+    expect(ids).not.toContain('kcl.feature-tree')
     expect(ids.filter((id) => id === 'editors.code')).toHaveLength(1)
     tab.undo()
     expect(tab.get()).toEqual(custom)

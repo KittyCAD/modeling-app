@@ -240,10 +240,7 @@ export function designLayout(
 ): Layout {
   const hasProject = scope !== 'global' && scope !== 'draft'
   const kcl = scope === 'file'
-  const toolbar = [
-    area('feature-tree', 'file', 'kcl.feature-tree'),
-    area('named-views', 'file', 'kcl.named-views', true),
-  ]
+  const toolbar = [area('named-views', 'file', 'kcl.named-views', true)]
   if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
   toolbar.push(files)
   if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
