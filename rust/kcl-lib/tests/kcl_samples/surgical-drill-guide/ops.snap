@@ -5473,6 +5473,13 @@ description: Operations executed surgical-drill-guide.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -7454,6 +7461,13 @@ description: Operations executed surgical-drill-guide.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -8856,6 +8870,13 @@ description: Operations executed surgical-drill-guide.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }
@@ -10837,6 +10858,13 @@ description: Operations executed surgical-drill-guide.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }

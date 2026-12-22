@@ -289,7 +289,8 @@ description: Artifact commands curtain-wall-anchor-plate.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
@@ -314,7 +315,8 @@ description: Artifact commands curtain-wall-anchor-plate.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
