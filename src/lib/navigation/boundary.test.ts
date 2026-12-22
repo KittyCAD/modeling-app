@@ -1,5 +1,6 @@
+import { settingsVisit } from '@src/lib/settings/navigation'
 import { afterEach, expect, it, vi } from 'vitest'
-import { redirect, type RouteObject } from 'react-router-dom'
+import { redirect, type Screen } from '@src/lib/navigation/navigation'
 import { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import {
   initialEntry,
@@ -15,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   history.replaceState(null, '', '/')
 })
-function mount(path: string, routes: RouteObject[] = [], desktop = false) {
+function mount(path: string, routes: Screen[] = [], desktop = false) {
   history.replaceState(null, '', path)
   const push = vi.spyOn(history, 'pushState')
   const replace = vi.spyOn(history, 'replaceState')
@@ -26,24 +27,25 @@ function mount(path: string, routes: RouteObject[] = [], desktop = false) {
     desktop
   )
   stop = boundary.start(service, () => undefined)
-  return { service, push, replace, router: boundary.router }
+  return { service, push, replace, navigation: boundary.navigation }
 }
 function pop(state: unknown) {
   window.dispatchEvent(new PopStateEvent('popstate', { state }))
 }
 it('restores presentation on reload while a copy or changed resource gets its own defaults', async () => {
-  const { service, push, router } = mount('/home')
+  const { service, push, navigation } = mount('/home')
   expect(location.pathname).toBe('/')
   const home = history.state
   await service.navigate('/home?workspace=manufacture', {
-    state: { workspaceTabId: 'factory', revealArea: { requestId: 'once' } },
+    state: {
+      workspaceTabId: 'factory',
+      revealArea: { requestId: 'once', areaId: 'jobs' },
+    },
   })
   const factory = history.state
   expect(push).toHaveBeenCalledTimes(1)
   expect(location.pathname + location.search).toBe('/')
-  expect(
-    router.createHref(new URL('/home?workspace=manufacture', location.href))
-  ).toBe('/')
+  expect(navigation.href('/home?workspace=manufacture')).toBe('/')
   expect(initialEntry(location, factory)).toMatchObject({
     search: '?workspace=manufacture',
     state: { workspaceTabId: 'factory' },
@@ -98,7 +100,7 @@ it('replaces a startup redirect and publishes only the final Settings section un
   expect(location.hash).toBe(
     '#/local/%2Fpart/settings?file=a%23b.kcl&tab=project#units'
   )
-  expect(restoreVisit(history.state)?.state.settings.section).toEqual({
+  expect(settingsVisit(restoreVisit(history.state)?.state)?.section).toEqual({
     tab: 'project',
     target: 'units',
   })

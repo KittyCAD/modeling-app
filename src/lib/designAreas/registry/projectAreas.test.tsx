@@ -1,4 +1,4 @@
-import type { To, NavigateOptions } from 'react-router-dom'
+import type { Destination, NavigationOptions } from '@src/lib/navigation/entry'
 import { render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Registry, provide, slot } from 'plankton'
@@ -50,17 +50,19 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
     key: 'original',
   })
   let entry = 0
-  router.setNavigate((to: To | number, options?: NavigateOptions) => {
-    if (typeof to !== 'string') throw new Error('Expected a tab URL')
-    const { pathname, search } = new URL(to, 'https://app.zoo.dev')
-    router.setLocation({
-      ...router.getLocation(),
-      pathname,
-      search,
-      key: String(++entry),
-      state: options?.state,
-    })
-  })
+  router.setNavigate(
+    (to: Destination | number, options?: NavigationOptions) => {
+      if (typeof to !== 'string') throw new Error('Expected a tab URL')
+      const { pathname, search } = new URL(to, 'https://app.zoo.dev')
+      router.setLocation({
+        ...router.getLocation(),
+        pathname,
+        search,
+        key: String(++entry),
+        state: options?.state,
+      })
+    }
+  )
   await registry.configure([
     workspaces,
     contribute(workspaceAreasFacet, () => homeComposerArea),

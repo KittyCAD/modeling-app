@@ -1,10 +1,10 @@
 import { routerService } from '@src/registry/contracts/router'
 import { Registry } from 'plankton'
-import type { Location } from 'react-router-dom'
+import type { Entry } from '@src/lib/navigation/entry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import routerRegistryItem, { createRouterRegistryService } from '.'
 
-const testLocation = (pathname: string): Location => ({
+const testLocation = (pathname: string): Entry => ({
   pathname,
   search: '',
   hash: '',

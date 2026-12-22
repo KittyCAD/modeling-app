@@ -293,7 +293,7 @@ export function createProjectWorkspace(
         if (value) merged.set(key, value)
         else merged.delete(key)
       }
-      // Replacing only history state makes React Router reload the same URL on dialog close.
+      // Replacing only history state reloads the same URL on dialog close.
       if (
         merged.toString() === location.search.slice(1) &&
         !location.state?.replaceProject

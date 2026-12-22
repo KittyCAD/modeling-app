@@ -1,3 +1,4 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { routerService } from '@src/registry/contracts/router'
 import { App } from '@src/lib/app'
 import { AppContext } from '@src/lib/boot'
@@ -5,7 +6,6 @@ import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/components/Announcements', () => ({ Announcements: () => null }))
@@ -16,7 +16,7 @@ it('renders Welcome and Libraries without Home and keeps sorting inside the proj
   })
   await app.registryReady
   const areas = app.registry.observe(workspaceAreasFacet).value
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
@@ -38,17 +38,17 @@ it('renders Welcome and Libraries without Home and keeps sorting inside the proj
     { initialEntries: ['/project?workspace=design'] }
   )
   const disconnect = app.registry.required(routerService).seed({
-    location: router.state.location,
+    location: router.entry,
     navigate: router.navigate.bind(router),
   })
-  const view = render(<RouterProvider router={router} />)
+  const view = render(<TestView router={router} />)
   try {
     expect(await screen.findByTestId('home-new-file')).toBeVisible()
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sort by' }), {
       target: { value: 'name' },
     })
-    expect(router.state.location.pathname).toBe('/project')
-    expect(router.state.location.search).toBe('?workspace=design')
+    expect(router.entry.pathname).toBe('/project')
+    expect(router.entry.search).toBe('?workspace=design')
   } finally {
     view.unmount()
     disconnect()

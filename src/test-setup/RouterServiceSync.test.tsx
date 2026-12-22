@@ -1,17 +1,17 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import { render, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 
 describe('RouterServiceSync', () => {
-  it('seeds the router service from React Router hooks', async () => {
+  it('seeds the router service from the test navigation host', async () => {
     const router = createRouterRegistryService()
 
     render(
-      <MemoryRouter initialEntries={['/initial?tab=unit#anchor']}>
+      <TestNavigation initialEntries={['/initial?tab=unit#anchor']}>
         <RouterServiceSync router={router} />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     await waitFor(() => {

@@ -1,3 +1,8 @@
+import {
+  testNavigation,
+  TestNavigation,
+  TestView,
+} from '@src/test-setup/navigation'
 import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import type { App } from '@src/lib/app'
 import { projectAreas } from '@src/lib/designAreas/registry'
@@ -33,11 +38,6 @@ import {
 import { contribute, type Extension, provide, Registry, slot } from 'plankton'
 import ModalContainer from 'react-modal-promise'
 import { onTestFinished, afterEach, expect, it, vi } from 'vitest'
-import {
-  createMemoryRouter,
-  MemoryRouter,
-  RouterProvider,
-} from 'react-router-dom'
 import {
   createFactoryAccount,
   type FactoryDraft,
@@ -1745,9 +1745,9 @@ async function prepareProjectSubmission({
     parts: parts.map((part) => specified(part)),
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <GlobalFactoryArea />
-    </MemoryRouter>
+    </TestNavigation>
   )
   await screen.findByRole('button', { name: 'Next: Shipping' })
   if (pendingDrawing) {
@@ -2324,9 +2324,9 @@ it('resumes an acknowledged cloud copy in a fresh Area after the local source cl
   cleanup()
   closeProject()
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <GlobalFactoryArea />
-    </MemoryRouter>
+    </TestNavigation>
   )
   clickButton('Confirm and submit')
   expect(await screen.findByText('Quote requested')).toBeVisible()
@@ -2513,7 +2513,7 @@ it('restores job identity across history without fetching invalid IDs or discard
     .spyOn(account, 'detail')
     .mockResolvedValue({ job, is_expedited: false })
   const tabs = registry.required(workspaceTabsService)
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
@@ -2527,7 +2527,7 @@ it('restores job identity across history without fetching invalid IDs or discard
     ],
     { initialEntries: ['/home?job=' + jobId] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   await screen.findByText('In production')
   expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
   const id = tabs.activeId.peek()
@@ -2538,7 +2538,7 @@ it('restores job identity across history without fetching invalid IDs or discard
   })
   clickButton('All jobs')
   await screen.findByRole('button', { name: 'Refresh jobs' })
-  expect(router.state.location.search).toBe('?workspace=manufacture')
+  expect(router.entry.search).toBe('?workspace=manufacture')
   expect(selectedTab(tabs)).toMatchObject({ id, label: 'Manufacture' })
   await act(() => router.navigate(-1))
   await screen.findByText('In production')
@@ -2587,7 +2587,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
       },
     },
   })
-  render(<MemoryRouter>{manufacturingList(jobId)}</MemoryRouter>)
+  render(<TestNavigation>{manufacturingList(jobId)}</TestNavigation>)
   const start = () => clickButton('Revise job')
   await screen.findByText('model-save')
   start()
@@ -2699,7 +2699,9 @@ it.each([
     vi.stubGlobal('fetch', request)
     await account.refresh()
     const router = registry.required(routerService)
-    const history = render(<MemoryRouter>{manufacturingList()}</MemoryRouter>)
+    const history = render(
+      <TestNavigation>{manufacturingList()}</TestNavigation>
+    )
     clickButton(/Job c2965d7f/)
     clickButton('View Job Details')
     await screen.findByText('model-2')
@@ -2976,10 +2978,8 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     )
   vi.stubGlobal('fetch', request)
   await account.refresh()
-  const router = createMemoryRouter([
-    { path: '*', element: manufacturingList() },
-  ])
-  render(<RouterProvider router={router} />)
+  const router = testNavigation([{ path: '*', element: manufacturingList() }])
+  render(<TestView router={router} />)
   const expand = () => clickButton(/Job c2965d7f/)
   expand()
   const open = () => screen.getByRole('link', { name: 'Open project' })
@@ -2990,7 +2990,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(request).toHaveBeenCalledTimes(1)
   fireEvent.click(open())
   await vi.waitFor(() =>
-    expect(router.state.location).toMatchObject({
+    expect(router.entry).toMatchObject({
       pathname: '/project/' + id,
       search: '?workspace=manufacture',
       state: { newWorkspaceTab: true },
@@ -3001,10 +3001,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   expect(await screen.findByText('Submitted · 2 versions')).toBeVisible()
   expect(screen.getByText('savedA')).toBeVisible()
   expect(screen.getByText('savedB')).toBeVisible()
-  expect(open()).toHaveAttribute(
-    'href',
-    '/project/' + id + '?workspace=manufacture'
-  )
+  expect(open()).toHaveAttribute('href', '/project/' + id)
   clickButton('All jobs')
   expand()
   expect(screen.getByText('Submitted · 2 versions')).toBeVisible()

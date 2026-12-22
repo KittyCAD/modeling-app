@@ -342,7 +342,7 @@ export class App implements AppSubsystems {
     const generation = ++this.fileRouteLoadGeneration
     return () => {
       if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
+        // Navigation models cancelled loads as rejected AbortErrors.
         // eslint-disable-next-line suggest-no-throw/suggest-no-throw
         throw new DOMException('Superseded file route load', 'AbortError')
       }

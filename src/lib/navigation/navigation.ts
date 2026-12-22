@@ -1,0 +1,167 @@
+import { signal } from '@preact/signals-core'
+import type { ReactNode } from 'react'
+import {
+  entryFor,
+  pathOf,
+  type Entry,
+  type Destination,
+  type NavigationOptions,
+} from '@src/lib/navigation/entry'
+import { shellAddress } from '@src/lib/navigation/selection'
+
+export type LoadInput = {
+  request: Request
+  params: Record<string, string | undefined>
+}
+export type Load = (input: LoadInput) => unknown
+export function redirect(destination: string) {
+  return new Response(null, { status: 302, headers: { Location: destination } })
+}
+
+/** A workspace keeps its mounted view across changes to its dialog. */
+export type Screen = {
+  path: string
+  loader?: Load
+  element?: ReactNode
+  dialogs?: Record<string, ReactNode>
+}
+export type Change = 'PUSH' | 'REPLACE' | 'POP'
+type HistoryPort = {
+  origin: string
+  go: (delta: number) => void | Promise<void>
+  publish: (entry: Entry, change: Change) => void
+  external: (url: string) => void
+  href: (entry: Entry) => string
+}
+
+function match(screens: Screen[], pathname: string) {
+  const shell = shellAddress(pathname)
+  const exact = screens.find((screen) => screen.path === pathname)
+  if (exact) return { screen: exact, params: {} }
+  const path = shell.dialog ? shell.base : pathname.replace(/\/$/, '')
+  const legacy = /^\/file\/([^/]+)(?:\/(.*))?$/.exec(pathname)
+  const params: LoadInput['params'] = {}
+  for (const screen of screens) {
+    if (screen.path === '*') continue
+    if (legacy && screen.path === '/file/:id/*') {
+      params.id = decodeURIComponent(legacy[1])
+      params['*'] = legacy[2]
+      return { screen, params }
+    }
+    if (shell.dialog && !screen.dialogs?.[shell.dialog]) continue
+    const [prefix, name] = screen.path.split('/:')
+    if (name) {
+      if (!path.startsWith(prefix + '/')) continue
+      const value = path.slice(prefix.length + 1)
+      if (!value || value.includes('/')) continue
+      params[name] = decodeURIComponent(value)
+    } else if (path !== prefix) continue
+    return { screen, params, dialog: shell.dialog }
+  }
+  return { screen: screens.find((screen) => screen.path === '*'), params }
+}
+
+function intent(entry: Entry) {
+  const params = new URLSearchParams(entry.search)
+  params.delete('tab')
+  params.sort()
+  return shellAddress(entry.pathname).base + '?' + params.toString()
+}
+export type Presentation = {
+  entry: Entry
+  view: ReactNode
+  dialog?: ReactNode
+  failure?: { error: unknown }
+}
+
+/** A newer request supersedes pending work. Until it settles the previous screen stays interactive. */
+export function createNavigation(
+  screens: Screen[],
+  initial: Entry,
+  history: HistoryPort
+) {
+  const presentation = signal<Presentation>()
+  let pending: AbortController | undefined
+  let committed: Screen | undefined
+  let disposed = false
+  async function select(entry: Entry, change: Change) {
+    if (disposed) return
+    pending?.abort()
+    const controller = new AbortController()
+    const { signal } = controller
+    pending = controller
+    const previous = presentation.peek()
+    let next: Presentation
+    let screen: Screen | undefined
+    try {
+      const matchResult = match(screens, entry.pathname)
+      screen = matchResult.screen
+      const { dialog, params } = matchResult
+      const keep =
+        previous &&
+        !previous.failure &&
+        screen === committed &&
+        pathOf(entry) !== pathOf(previous.entry) &&
+        (dialog || shellAddress(previous.entry.pathname).dialog) &&
+        intent(previous.entry) === intent(entry)
+      if (screen?.loader && !keep) {
+        const request = new Request(
+          new URL(entry.pathname + entry.search, history.origin),
+          { signal }
+        )
+        const result = await screen.loader({ request, params })
+        if (signal.aborted) return
+        if (
+          result instanceof Response &&
+          result.status >= 300 &&
+          result.status < 400
+        ) {
+          const target = result.headers.get('Location')
+          if (target) {
+            const url = new URL(target, request.url)
+            if (url.origin !== history.origin) {
+              history.external(url.href)
+              return
+            }
+            return select(entryFor(pathOf(url), entry), 'REPLACE')
+          }
+        }
+      }
+      next = {
+        entry,
+        view: screen?.element,
+        dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
+      }
+    } catch (error) {
+      next = { entry, view: null, failure: { error } }
+    }
+    if (signal.aborted) return
+    pending = undefined
+    committed = screen
+    history.publish(entry, change)
+    presentation.value = next
+  }
+  function navigate(to: Destination | number, options?: NavigationOptions) {
+    if (typeof to === 'number') return history.go(to)
+    return select(
+      entryFor(to, presentation.peek()?.entry ?? initial, options?.state),
+      options?.replace ? 'REPLACE' : 'PUSH'
+    )
+  }
+  return {
+    presentation,
+    navigate,
+    select,
+    start: () => select(initial, 'REPLACE'),
+    get loading() {
+      return !!pending
+    },
+    href: (to: Destination) =>
+      history.href(entryFor(to, presentation.peek()?.entry ?? initial)),
+    dispose() {
+      disposed = true
+      pending?.abort()
+    },
+  }
+}
+export type Navigation = ReturnType<typeof createNavigation>

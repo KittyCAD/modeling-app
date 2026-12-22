@@ -3,8 +3,8 @@ import { readLaunch } from '@src/lib/navigation/launch'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 
 import { useMemo, useLayoutEffect, useRef } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: translate the current router entry into typed feature inputs.
-import { useLocation, useNavigate, type Location } from 'react-router-dom'
+import type { Entry } from '@src/lib/navigation/entry'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { authEntry, generateSignInUrl } from '@src/lib/auth/navigation'
 import {
   ALLOW_MOBILE_QUERY_PARAM,
@@ -16,8 +16,7 @@ import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import { buildDialogReturnUrl, PATHS, projectRoute } from '@src/lib/routePaths'
 
 export function useAuthEntry() {
-  const entry = useLocation()
-  const navigate = useNavigate()
+  const { entry, navigate } = useNavigation()
   return useMemo(() => {
     const auth = authEntry(entry, window.location.origin)
     return {
@@ -39,8 +38,7 @@ export function useAuthEntry() {
 }
 
 export function useDesktopHandoff() {
-  const entry = useLocation()
-  const navigate = useNavigate()
+  const { entry, navigate } = useNavigation()
   const query = new URLSearchParams(entry.search)
   if (isDesktop() || !query.has(ASK_TO_OPEN_QUERY_PARAM)) return
   query.delete(ASK_TO_OPEN_QUERY_PARAM)
@@ -55,8 +53,7 @@ export function useDesktopHandoff() {
 }
 
 export function useCloseTelemetry() {
-  const entry = useLocation()
-  const navigate = useNavigate()
+  const { entry, navigate } = useNavigation()
   return () => {
     void navigate(
       buildDialogReturnUrl(entry.pathname, PATHS.TELEMETRY, entry.search),
@@ -67,15 +64,14 @@ export function useCloseTelemetry() {
 
 // Several Areas may mount for one visit. Only one of them can take a launch request.
 const launches = new WeakMap<
-  Location,
+  Entry,
   { request: ReturnType<typeof readLaunch>; consumed: boolean }
 >()
 
 /** Replacement retires consumed commands so Back cannot run an import a second time. */
 export function useLaunchRequest() {
-  const entry = useLocation()
-  const navigate = useNavigate()
-  const current = useRef<Location | undefined>(undefined)
+  const { entry, navigate } = useNavigation()
+  const current = useRef<Entry | undefined>(undefined)
   useLayoutEffect(() => {
     current.current = entry
     return () => {
@@ -123,6 +119,8 @@ export function useLaunchRequest() {
 }
 
 export function useActiveDialog() {
-  const { pathname } = useLocation()
+  const {
+    entry: { pathname },
+  } = useNavigation()
   return shellAddress(pathname).dialog
 }

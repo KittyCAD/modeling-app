@@ -98,7 +98,7 @@ import {
   within,
 } from '@testing-library/react'
 import { createElement, type ComponentProps } from 'react'
-import type { NavigateOptions, To } from 'react-router-dom'
+import type { NavigationOptions, Destination } from '@src/lib/navigation/entry'
 import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -262,14 +262,16 @@ async function homePromptFixture(registry: Registry) {
   const { services, isLoggedIn } = createServices()
   const user = signal<{ id: string }>({ id: crypto.randomUUID() })
   const auth = { ...services.auth.peek(), user } as AuthRegistryService
-  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      key: 'project',
-      pathname: String(to),
-      state: options?.state,
-    })
-  })
+  router.setNavigate(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.setLocation({
+        ...router.getLocation(),
+        key: 'project',
+        pathname: String(to),
+        state: options?.state,
+      })
+    }
+  )
   await registry.configure([
     zookeeperRuntimeRegistryItem,
     workspaceVisibility,
@@ -398,14 +400,16 @@ it('releases a pending Home send on sign-out even when project navigation is blo
   const { send, router, isLoggedIn, open, prompts, controller, sendOrQueue } =
     await homePromptFixture(registry)
   const blocked = Promise.withResolvers<undefined>()
-  router.setNavigate(async (_to: To | number, options?: NavigateOptions) => {
-    await blocked.promise
-    router.setLocation({
-      ...router.getLocation(),
-      key: 'late-project',
-      state: options?.state,
-    })
-  })
+  router.setNavigate(
+    async (_to: Destination | number, options?: NavigationOptions) => {
+      await blocked.promise
+      router.setLocation({
+        ...router.getLocation(),
+        key: 'late-project',
+        state: options?.state,
+      })
+    }
+  )
   const done = send()
   isLoggedIn.value = false
   expect(await done).toBe(false)
@@ -619,7 +623,7 @@ it.each([
       key: 'home',
     })
     const navigate = vi.fn(
-      async (to: To | number, options?: NavigateOptions) => {
+      async (to: Destination | number, options?: NavigationOptions) => {
         if (typeof to !== 'string') throw new Error('Expected a project URL')
         router.setLocation({
           ...router.getLocation(),
@@ -787,14 +791,16 @@ it('keeps Home prompts running independently and reconnects the original project
   const registry = new Registry()
   const router = createRouterRegistryService()
   let navigation = 0
-  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: String(to),
-      key: String(++navigation),
-      state: options?.state,
-    })
-  })
+  router.setNavigate(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.setLocation({
+        ...router.getLocation(),
+        pathname: String(to),
+        key: String(++navigation),
+        state: options?.state,
+      })
+    }
+  )
   try {
     await registry.configure([
       zookeeperRuntimeRegistryItem,
@@ -934,14 +940,16 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
 it('reveals the current chat locally and waits for the destination controller when switching projects from the sidebar', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
-  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: String(to),
-      key: 'housing',
-      state: options?.state,
-    })
-  })
+  const navigate = vi.fn(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.setLocation({
+        ...router.getLocation(),
+        pathname: String(to),
+        key: 'housing',
+        state: options?.state,
+      })
+    }
+  )
   router.setNavigate(navigate)
   const open = vi.fn(async () => ({
     address: { type: 'local', path: '/housing' },
@@ -1048,14 +1056,16 @@ it('reads saved chat metadata for other projects when the shell opens directly',
 it('switches projects from the sidebar and reveals a missing chat Area once', async () => {
   const registry = new Registry()
   const router = createRouterRegistryService()
-  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: String(to),
-      key: 'project',
-      state: options?.state,
-    })
-  })
+  router.setNavigate(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.setLocation({
+        ...router.getLocation(),
+        pathname: String(to),
+        key: 'project',
+        state: options?.state,
+      })
+    }
+  )
   const currentProject = signal({
     contents: { path: '/housing' },
     metadata: {},
@@ -1139,28 +1149,32 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     project === first ? Promise.resolve(bracket) : openHousing.promise
   )
   const router = createRouterRegistryService()
-  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
-    if (typeof to !== 'string') throw new Error('Expected a file route')
-    const isBracket = to === '/local/%2Fbracket'
-    if (isBracket) await finishBracketNavigation.promise
-    const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
-    const opened = createProject(path)
-    Object.assign(opened.project, { path })
-    Object.assign(opened.kclManager, {
-      sceneInfra: {
-        localRenderer: isBracket
-          ? null
-          : { modelLoadSettled: loadHousingModel.promise },
-      },
-    })
-    currentProject.value = opened.project
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: to,
-      key: path,
-      state: options?.state,
-    })
-  })
+  const navigate = vi.fn(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      if (typeof to !== 'string') throw new Error('Expected a file route')
+      const isBracket = to === '/local/%2Fbracket'
+      if (isBracket) await finishBracketNavigation.promise
+      const path = isBracket
+        ? bracket.localProjectPath
+        : housing.localProjectPath
+      const opened = createProject(path)
+      Object.assign(opened.project, { path })
+      Object.assign(opened.kclManager, {
+        sceneInfra: {
+          localRenderer: isBracket
+            ? null
+            : { modelLoadSettled: loadHousingModel.promise },
+        },
+      })
+      currentProject.value = opened.project
+      router.setLocation({
+        ...router.getLocation(),
+        pathname: to,
+        key: path,
+        state: options?.state,
+      })
+    }
+  )
   router.setNavigate(navigate)
   const registry = new Registry()
   try {

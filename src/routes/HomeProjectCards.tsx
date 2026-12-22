@@ -18,7 +18,7 @@ import type {
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
 import { type HTMLProps, useRef, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
 

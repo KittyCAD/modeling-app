@@ -3,13 +3,13 @@ import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
-import type { Location } from 'react-router-dom'
+import type { Entry } from '@src/lib/navigation/entry'
 
 export type SettingsTab = SettingsLevel | 'keybindings' | 'plugins'
 /** The only shareable Settings state is where to look. Edits stay with the settings actor. */
 export type SettingsSection = { tab?: SettingsTab; target?: string }
-type Address = Pick<Location, 'pathname' | 'search'> &
-  Partial<Pick<Location, 'hash' | 'state' | 'key'>>
+type Address = Pick<Entry, 'pathname' | 'search'> &
+  Partial<Pick<Entry, 'hash' | 'state' | 'key'>>
 
 export function isSettingsTab(tab: unknown): tab is SettingsTab {
   return (
@@ -58,7 +58,7 @@ export function readSettingsSection(location: Address): SettingsSection {
   return section
 }
 
-export function withoutSettings(location: Location): Location {
+export function withoutSettings(location: Entry): Entry {
   const { base, dialog } = shellAddress(location.pathname)
   if (dialog !== PATHS.SETTINGS) return location
   const params = new URLSearchParams(location.search)

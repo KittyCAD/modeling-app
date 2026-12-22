@@ -1,3 +1,4 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
@@ -12,7 +13,6 @@ import {
   within,
 } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
@@ -77,7 +77,7 @@ async function setup() {
     providers,
     provide(routerService, routes),
   ])
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
@@ -91,7 +91,7 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }
@@ -212,7 +212,7 @@ it('keeps a job selected when its navigation provider is disabled', async () => 
   expect(screen.getByRole('status').textContent).toBe(
     'This resource is unavailable.'
   )
-  expect(router.state.location.search).toBe('?job=missing')
+  expect(router.entry.search).toBe('?job=missing')
 })
 
 it('keeps Home under Telemetry and releases its composer when a project takes over', async () => {

@@ -17,7 +17,7 @@ import {
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import { type HTMLProps, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 type ReadWriteProjectState = {
   value: boolean

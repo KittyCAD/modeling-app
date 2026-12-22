@@ -1,7 +1,7 @@
 import { useLaunchEffects } from '@src/lib/navigation/useLaunchEffects'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
-import { Outlet } from 'react-router-dom'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
 import type { ReactNode } from 'react'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
@@ -18,11 +18,12 @@ export function WorkspaceRoute({
   children?: ReactNode
 }) {
   useSignals()
+  const { dialog } = useNavigation()
   useLaunchEffects()
   const destination = global ? { global } : { session: inputs.session.value }
   return (
     <>
-      <Outlet />
+      {dialog}
       <WorkspaceShell inputs={inputs} {...destination}>
         {children}
       </WorkspaceShell>

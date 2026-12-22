@@ -1,6 +1,6 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { act, render } from '@testing-library/react'
 import { StrictMode, useEffect } from 'react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 
@@ -15,7 +15,7 @@ it('delivers a prompt once across Areas and retains the current visit when clean
     return null
   }
   const state = { workspaceTabId: 'draft' }
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
@@ -39,16 +39,16 @@ it('delivers a prompt once across Areas and retains the current visit when clean
       ],
     }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   expect(received).toHaveBeenCalledExactlyOnceWith('hello')
-  expect(router.state.location).toMatchObject({
+  expect(router.entry).toMatchObject({
     pathname: '/project/a',
     search: '?file=part.kcl',
     hash: '#field',
     state,
   })
   await act(() => router.navigate(-1))
-  expect(router.state.location.pathname).toBe('/home')
+  expect(router.entry.pathname).toBe('/home')
   router.dispose()
 })
 
@@ -64,15 +64,15 @@ it('ignores an import that finishes after a different project was selected', asy
     }, [launch])
     return null
   }
-  const router = createMemoryRouter([{ path: '*', element: <Import /> }], {
+  const router = testNavigation([{ path: '*', element: <Import /> }], {
     initialEntries: ['/home?project-id=shared'],
   })
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   await act(() => router.navigate('/project/next'))
   await act(async () => {
     completed.resolve('late')
     await completed.promise
   })
-  expect(router.state.location.pathname).toBe('/project/next')
+  expect(router.entry.pathname).toBe('/project/next')
   router.dispose()
 })

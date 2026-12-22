@@ -7,7 +7,7 @@ import {
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
 import { recentChats } from '@src/lib/workspaces/presets'
-import type { Location } from 'react-router-dom'
+import type { Entry } from '@src/lib/navigation/entry'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import {
@@ -197,7 +197,7 @@ export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
 type ProjectMenuPosition = { tabId: string; left: number; top: number }
 
 export function createWorkspaceTabs(
-  location?: () => Location | undefined,
+  location?: () => Entry | undefined,
   definitions?: () => readonly WorkspaceCandidate[]
 ) {
   const initialHome = homeTab('home', PATHS.HOME)

@@ -1,0 +1,94 @@
+import { useState, type ReactNode } from 'react'
+import {
+  NavigationView,
+  useNavigation,
+} from '@src/lib/navigation/NavigationView'
+import {
+  createNavigation,
+  type Screen,
+  type Change,
+} from '@src/lib/navigation/navigation'
+import { entryFor, type Entry } from '@src/lib/navigation/entry'
+import { visitFor, publicPath } from '@src/lib/navigation/visit'
+
+type Seed = string | Partial<Entry>
+/** Run the app's loader and presentation code with an isolated history per test. */
+export function testNavigation(
+  screens: Screen[],
+  { initialEntries = ['/'] }: { initialEntries?: Seed[] } = {}
+) {
+  const entries = initialEntries.map((seed) =>
+    entryFor(
+      seed,
+      { pathname: '/', search: '', hash: '' },
+      typeof seed === 'string' ? null : seed.state
+    )
+  )
+  let index = entries.length - 1
+  let action: Change = 'POP'
+  const navigation = createNavigation(screens, entries[index], {
+    origin: 'https://app.zoo.dev',
+    go(delta) {
+      if (!entries[index + delta]) return
+      index += delta
+      return navigation.select(entries[index], 'POP')
+    },
+    publish(entry, change) {
+      action = change
+      if (change === 'PUSH') entries.splice(++index, Infinity, entry)
+      else entries[index] = entry
+    },
+    external: () => {},
+    href: (entry) => publicPath(visitFor(entry)),
+  })
+  void navigation.start()
+  return {
+    navigation,
+    navigate: navigation.navigate,
+    dispose: () => navigation.dispose(),
+    get entry() {
+      return entries[index]
+    },
+    get action() {
+      return action
+    },
+    refresh: () => navigation.select(entries[index], 'REPLACE'),
+  }
+}
+
+export function TestView({
+  router,
+  children,
+}: {
+  router: ReturnType<typeof testNavigation>
+  children?: ReactNode
+}) {
+  return (
+    <NavigationView
+      navigation={router.navigation}
+      layout={(view) => (
+        <>
+          {children}
+          {view}
+        </>
+      )}
+    />
+  )
+}
+
+export function TestNavigation({
+  children,
+  initialEntries,
+}: {
+  children: ReactNode
+  initialEntries?: Seed[]
+}) {
+  const [router] = useState(() =>
+    testNavigation([{ path: '*' }], { initialEntries })
+  )
+  return <TestView router={router}>{children}</TestView>
+}
+
+export function TestDialog() {
+  return useNavigation().dialog
+}

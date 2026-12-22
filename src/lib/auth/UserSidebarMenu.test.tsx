@@ -1,3 +1,4 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import {
   authService,
@@ -15,7 +16,6 @@ import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
-import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: vi.fn(() => false) }))
@@ -44,7 +44,7 @@ it.each([
       } as ProjectSessionService),
     ])
     const [{ Component }] = registry.get(appHeaderEndItemsFacet)
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '*',
@@ -58,15 +58,13 @@ it.each([
       ],
       { initialEntries: [path] }
     )
-    const view = render(<RouterProvider router={router} />)
+    const view = render(<TestView router={router} />)
     try {
       fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
       fireEvent.click(
         screen.getByRole('button', { name: new RegExp(menuItem) })
       )
-      expect(
-        router.state.location.pathname + router.state.location.search
-      ).toBe(expected)
+      expect(router.entry.pathname + router.entry.search).toBe(expected)
       expect(screen.queryByTestId('user-dropdown')).not.toBeInTheDocument()
     } finally {
       view.unmount()

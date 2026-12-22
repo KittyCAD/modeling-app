@@ -6,8 +6,7 @@ import {
   withoutSettings,
   type SettingsSection,
 } from '@src/lib/settings/navigation'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: Settings dialog route adapter (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
 
 type Navigation = {
   section: SettingsSection
@@ -25,8 +24,7 @@ export function useSettingsNavigation() {
 
 /** The route adapter restores direct links and history visits. Fields only select typed sections. */
 export function SettingsNavigation({ children }: { children: ReactNode }) {
-  const location = useLocation()
-  const navigate = useNavigate()
+  const { entry: location, navigate } = useNavigation()
   const [initial] = useState(() => readSettingsSection(location))
   const visit = settingsVisit(location.state)
   const navigation: Navigation = {

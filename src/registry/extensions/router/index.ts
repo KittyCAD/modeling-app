@@ -6,14 +6,14 @@ import {
 } from '@src/registry/contracts/router'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
 import {
-  parsePath,
-  type Location,
-  type NavigateFunction,
-  type NavigateOptions,
-  type To,
-} from 'react-router-dom'
+  entryFor,
+  type Entry,
+  type Navigate,
+  type NavigationOptions,
+  type Destination,
+} from '@src/lib/navigation/entry'
 
-const initialLocation: Location = {
+const initialLocation: Entry = {
   pathname: '/',
   search: '',
   hash: '',
@@ -22,30 +22,23 @@ const initialLocation: Location = {
 }
 
 export const createRouterRegistryService = (
-  initial: Location = initialLocation
+  initial: Entry = initialLocation
 ): RouterRegistryService => {
-  const location = signal<Location>(initial)
+  const location = signal<Entry>(initial)
   const isReady = signal(false)
-  let activeNavigate: NavigateFunction | undefined
-  const navigate: NavigateFunction = (
-    to: To | number,
-    options?: NavigateOptions
+  let activeNavigate: Navigate | undefined
+  const navigate: Navigate = (
+    to: Destination | number,
+    options?: NavigationOptions
   ) => {
     if (activeNavigate)
       return typeof to === 'number'
         ? activeNavigate(to)
         : activeNavigate(to, options)
     if (typeof to === 'number') return
-    const path = typeof to === 'string' ? parsePath(to) : to
-    location.value = {
-      pathname: path.pathname ?? location.peek().pathname,
-      search: path.search ?? '',
-      hash: path.hash ?? '',
-      key: crypto.randomUUID(),
-      state: options?.state ?? null,
-    }
+    location.value = entryFor(to, location.peek(), options?.state)
   }
-  const resetNavigate = (navigateToReset: NavigateFunction) => {
+  const resetNavigate = (navigateToReset: Navigate) => {
     if (activeNavigate !== navigateToReset) {
       return
     }

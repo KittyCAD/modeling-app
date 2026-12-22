@@ -1,3 +1,9 @@
+import { Link } from '@src/lib/navigation/NavigationView'
+import {
+  testNavigation,
+  TestNavigation,
+  TestView,
+} from '@src/test-setup/navigation'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import { Setting } from '@src/lib/settings/Setting'
 import { signal } from '@preact/signals-core'
@@ -7,12 +13,6 @@ import { Settings } from '@src/routes/Settings'
 import { settingsLink } from '@src/lib/settings/navigation'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Registry } from 'plankton'
-import {
-  Link,
-  MemoryRouter,
-  createMemoryRouter,
-  RouterProvider,
-} from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const save = vi.fn()
@@ -92,11 +92,11 @@ it('uses captured project settings without reading a legacy project or modeling 
     files: { readBytes: vi.fn(), read: vi.fn(), write: vi.fn() },
   }
   const selected = signal<OpenProjectSession | undefined>(session)
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [{ path: '*', element: <ProjectSettings currentSession={selected} /> }],
     { initialEntries: ['/project/part/settings?pool=existing&tab=project'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   expect(screen.getByText('Editing project settings')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Change setting' })).toBeDisabled()
   expect(screen.getByText('This project')).toBeVisible()
@@ -104,9 +104,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
   fireEvent.click(screen.getByText('Keybindings'))
   expect(screen.getByText('Custom keybindings')).toBeVisible()
-  expect(new URLSearchParams(router.state.location.search).get('pool')).toBe(
-    'existing'
-  )
+  expect(new URLSearchParams(router.entry.search).get('pool')).toBe('existing')
   fireEvent.click(screen.getByText('Plugins'))
   expect(screen.getByText('Installed plugins')).toBeVisible()
   act(() => {
@@ -127,9 +125,9 @@ it('keeps Home settings independent of an old project', () => {
     }),
   }
   render(
-    <MemoryRouter initialEntries={['/home/settings?tab=project']}>
+    <TestNavigation initialEntries={['/home/settings?tab=project']}>
       <Settings />
-    </MemoryRouter>
+    </TestNavigation>
   )
   expect(screen.queryByText('This project')).not.toBeInTheDocument()
   expect(screen.queryByText('Editing project settings')).not.toBeInTheDocument()
@@ -144,7 +142,7 @@ it.each(['Close', 'Back'])(
       search: '?workspace=design&tag=a&tag=b',
       state: { workspaceTabId: 'home:prompt', designDraft: true },
     }
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '/home',
@@ -160,17 +158,15 @@ it.each(['Close', 'Back'])(
       ],
       { initialEntries: [initial] }
     )
-    const original = router.state.location.key
-    render(<RouterProvider router={router} />)
+    const original = router.entry.key
+    render(<TestView router={router} />)
     fireEvent.click(screen.getByText('Manage Workspaces'))
-    expect(router.state.location.hash).toBe('#workspaces')
+    expect(router.entry.hash).toBe('#workspaces')
     fireEvent.click(await screen.findByText('Plugins'))
     fireEvent.click(screen.getByText('Keybindings'))
     fireEvent.click(screen.getByText('User'))
-    expect(router.state.location.search).toBe(
-      '?workspace=design&tag=a&tag=b&tab=user'
-    )
-    expect(router.state.location.hash).toBe('')
+    expect(router.entry.search).toBe('?workspace=design&tag=a&tag=b&tab=user')
+    expect(router.entry.hash).toBe('')
     const field = screen.getByTestId('projects-defaultProjectName')
     field.focus()
     fireEvent.change(field, { target: { value: 'Workbench' } })
@@ -182,10 +178,10 @@ it.each(['Close', 'Back'])(
       type: 'set.projects.defaultProjectName',
       data: { level: 'user', value: 'Workbench' },
     })
-    expect(router.state.location).toMatchObject({ ...initial, key: original })
+    expect(router.entry).toMatchObject({ ...initial, key: original })
     await act(() => router.navigate(1))
     expect(await screen.findByText('Editing user settings')).toBeVisible()
-    expect(router.state.location.state).toMatchObject(initial.state)
+    expect(router.entry.state).toMatchObject(initial.state)
     router.dispose()
   }
 )
@@ -194,24 +190,24 @@ it('closes a direct Settings link in place over the same job', async () => {
   registry = new Registry()
   const job = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
   const search = '?workspace=manufacture&job=' + job
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       { path: '/home', element: <p>Job</p> },
       { path: '/home/settings', element: <Settings /> },
     ],
     { initialEntries: ['/home/settings' + search + '&tab=plugins#%ZZ'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   expect(screen.getByText('Installed plugins')).toBeVisible()
   fireEvent.click(screen.getByText('Keybindings'))
   fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
   await screen.findByText('Job')
-  expect(router.state.historyAction).toBe('REPLACE')
-  expect(router.state.location).toMatchObject({
+  expect(router.action).toBe('REPLACE')
+  expect(router.entry).toMatchObject({
     pathname: '/home',
     search,
     hash: '',
   })
-  expect(router.state.location.state?.settings).toBeUndefined()
+  expect(router.entry.state?.settings).toBeUndefined()
   router.dispose()
 })

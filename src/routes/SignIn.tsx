@@ -30,7 +30,7 @@ import { APP_VERSION } from '@src/routes/utils'
 import type { CSSProperties } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 import { useAuthEntry } from '@src/lib/navigation/routeInputs'
 
 const subtleBorder =

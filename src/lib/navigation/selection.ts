@@ -6,7 +6,7 @@ import {
   PROJECT_ID_QUERY_PARAM,
 } from '@src/lib/constants'
 
-/** Temporary projection of the router entry while the shell still publishes through React Router.
+/** Identify the shell and optional dialog for an entry.
  * Match the resource first. A library can itself be called "settings".
  */
 export function shellAddress(pathname: string) {
