@@ -221,7 +221,7 @@ async function openPickerProject() {
   function visit(path?: string) {
     tabs.visitProject(
       path
-        ? { scope: 'file', file: { project, path } }
+        ? { scope: 'project', project, file: path }
         : { scope: 'project', project },
       opening,
       projects.retain,

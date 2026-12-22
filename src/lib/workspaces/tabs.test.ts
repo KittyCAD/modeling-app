@@ -29,8 +29,9 @@ it('shares the scene lifetime across Home and two openings until the last claim 
     })
     tabs.visitProject(
       {
-        scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'main.kcl' },
+        scope: 'project',
+        project: { kind: 'local', path },
+        file: 'main.kcl',
       },
       opening,
       projects.retain
@@ -72,11 +73,9 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
     metadata: { title: 'Part', readWriteAccess: true },
   })
   const file = {
-    scope: 'file' as const,
-    file: {
-      project: { kind: 'local' as const, path: '/part' },
-      path: 'main.kcl',
-    },
+    scope: 'project' as const,
+    project: { kind: 'local' as const, path: '/part' },
+    file: 'main.kcl',
   }
   tabs.visitProject(
     file,
@@ -86,14 +85,14 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
     tabs.activeId.peek()
   )
   expect(tabs.items.peek()).toMatchObject([
-    { id: 'home', scope: 'file', file: 'main.kcl' },
+    { id: 'home', scope: 'project', file: 'main.kcl' },
     { id: 'home:second', href: '/library/second' },
   ])
   projects.suspend()
   tabs.visitHome('/library/first', 'home', 'entry')
   expect(opening.signal.aborted).toBe(false)
   expect(tabs.items.peek()).toMatchObject([
-    { scope: 'file', opening },
+    { scope: 'project', opening },
     { scope: 'global', href: '/library/second' },
     { scope: 'global', href: '/library/first' },
   ])
@@ -146,7 +145,7 @@ it.each(['close', 'switch'])(
       // Closing the visible tab must also save the background file.
       for (const path of ['main.kcl', 'other.kcl']) {
         tabs.visitProject(
-          { scope: 'file', file: { project, path } },
+          { scope: 'project', project, file: path },
           opening,
           projects.retain
         )
@@ -337,7 +336,7 @@ it('selects a project in the same Tab independently of the layout and opens a se
   const workspace: Workspace = {
     ...homeComposer,
     id: 'browse',
-    scopes: ['global', 'project', 'file'],
+    scopes: ['global', 'project'],
   }
   const arrangement = tabs.arrangement('home', workspace.id, () =>
     createArrangement(workspace)
@@ -396,8 +395,9 @@ it('keeps files together when reordering and closing projects with matching file
     function visit(file: string) {
       tabs.visitProject(
         {
-          scope: 'file',
-          file: { project: { kind: 'local', path }, path: file },
+          scope: 'project',
+          project: { kind: 'local', path },
+          file: file,
         },
         opening,
         projects.retain
@@ -433,7 +433,7 @@ it('keeps files together when reordering and closing projects with matching file
   projects.suspend()
 })
 
-it('closes an explicit file tab without losing the last selection in the project tab', async () => {
+it('closes an independent project tab without losing the last selection in the project tab', async () => {
   const tabs = createWorkspaceTabs()
   const projects = createProjectSessionService({
     readFile: vi.fn(),
@@ -446,8 +446,9 @@ it('closes an explicit file tab without losing the last selection in the project
   const visit = (path: string, id?: string) =>
     tabs.visitProject(
       {
-        scope: 'file',
-        file: { project: { kind: 'local', path: '/part' }, path },
+        scope: 'project',
+        project: { kind: 'local', path: '/part' },
+        file: path,
       },
       opening,
       projects.retain,
@@ -457,9 +458,29 @@ it('closes an explicit file tab without losing the last selection in the project
   visit('main.kcl')
   visit('base.kcl')
   const selected = tabs.activeId.peek()
-  const id = workspaceTabId({ newWorkspaceTab: 'file' }, 'explicit')
-  if (!id) throw new Error('Missing file tab identity')
+  const id = workspaceTabId({ newWorkspaceTab: 'independent' }, 'explicit')
+  if (!id) throw new Error('Missing independent tab identity')
   visit('base.kcl', id)
+  tabs.visitProject(
+    {
+      scope: 'project',
+      project: { kind: 'local', path: '/part' },
+      projectOnly: true,
+    },
+    opening,
+    projects.retain,
+    undefined,
+    id
+  )
+  expect(tabs.items.peek().slice(1)).toMatchObject([
+    { id: selected, scope: 'project', file: 'base.kcl' },
+    {
+      id,
+      scope: 'project',
+      file: undefined,
+      href: '/local/%2Fpart?scope=project',
+    },
+  ])
   visit('nested/plate.kcl', id)
   tabs.reorder(id, 1)
   visit('main.kcl')

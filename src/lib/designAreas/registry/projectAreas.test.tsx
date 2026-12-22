@@ -31,7 +31,7 @@ it('offers both global Areas wherever the providers are installed', async () => 
   const providers = slot([projects, home])
   const areas = registry.observe(workspaceAreasFacet)
   const choices = () =>
-    areaChoices(areas.value, 'file', []).choices.map(({ id }) => id)
+    areaChoices(areas.value, 'project', []).choices.map(({ id }) => id)
   await registry.configure([providers])
   expect(choices()).toEqual(['cad', 'home.welcome', 'home.libraries'])
   await registry.replace(providers, [])

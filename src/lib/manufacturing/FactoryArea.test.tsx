@@ -152,14 +152,14 @@ it('installs one removable Manufacture workspace without taking over file links'
     for (const id of ['home', 'modeling', 'code']) {
       const available = areaChoices(
         areas.value,
-        id === 'home' ? 'global' : 'file',
+        id === 'home' ? 'global' : 'project',
         []
       ).choices.map(({ id }) => id)
       expect(available).toContain('manufacturing')
       expect(available).toContain('cad')
       expect(available).toContain('factory.part')
     }
-    const compatible = areaChoices(areas.value, 'file', [])
+    const compatible = areaChoices(areas.value, 'project', [])
     expect(compatible.choices.map((item) => item.id)).toContain('factory.part')
     expect(compatible.choices.map((item) => item.id)).not.toContain(
       'factory.jobs'
@@ -221,7 +221,7 @@ it('installs one removable Manufacture workspace without taking over file links'
     if (!home) throw new Error('Missing Manufacture layout')
     expect(validLayout(home.layout)).toBe(true)
     for (const path of ['main.kcl', 'bracket.STEP', 'README.md']) {
-      const tab = { scope: 'file' as const, file: { path, project } }
+      const tab = { scope: 'project' as const, project, file: path }
       expect(resolveWorkspace(definitions.value, { tab }, 'manufacture')).toBe(
         home
       )
@@ -880,8 +880,9 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
   const select = vi.fn()
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: root }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: root },
+      file: 'main.kcl',
     },
     opening,
     projects.retain,
@@ -1169,8 +1170,9 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   const tabs = registry.required(workspaceTabsService)
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'cloud', id: cloudProjectId }, path: 'pin.kcl' },
+      scope: 'project',
+      project: { kind: 'cloud', id: cloudProjectId },
+      file: 'pin.kcl',
     },
     view.props.opening,
     projects.retain,
@@ -2473,7 +2475,7 @@ function manufacturingList(id?: string) {
   return <ConnectedJobs />
 }
 
-it('opens job details from a project without rebinding its file tab or discarding the quote', async () => {
+it('opens job details from a project without changing its file selection or discarding the quote', async () => {
   const { account } = await newJobFromLocalProject({
     candidate: cloudPart('main.kcl'),
   })

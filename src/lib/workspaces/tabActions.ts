@@ -11,7 +11,7 @@ import {
   historyForTab,
   isDesignDraft,
   isHomePreview,
-  isIndependentFileTab,
+  isIndependentProjectTab,
   recentProjectHref,
   recentProjectRef,
   workspaceTabHistory,
@@ -153,7 +153,7 @@ export function createTabActions(
       if (
         tab.scope === 'global' ||
         isHomePreview(tab) ||
-        isIndependentFileTab(tab.id)
+        isIndependentProjectTab(tab.id)
       )
         return false
       const project = tab.opening.project.peek()

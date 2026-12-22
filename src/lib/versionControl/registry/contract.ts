@@ -1,5 +1,5 @@
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { TabBinding } from '@src/lib/workspaces/scope'
+import type { ProjectBinding } from '@src/lib/workspaces/scope'
 import { contract, Facet } from 'plankton'
 
 export interface RevisionPage {
@@ -17,7 +17,7 @@ export interface RevisionPage {
 export interface VersionHistorySource {
   readonly owner?: string
   list(cursor: string | undefined, signal: AbortSignal): Promise<RevisionPage>
-  destination(id: string): Exclude<TabBinding, { scope: 'global' }>
+  destination(id: string): ProjectBinding
   viewing?: string
 }
 

@@ -30,7 +30,7 @@ import {
   workspaceTabId,
 } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
-import type { TabBinding } from '@src/lib/workspaces/scope'
+import type { ProjectBinding } from '@src/lib/workspaces/scope'
 import { reportRejection } from '@src/lib/trap'
 
 /** History identifies a Tab locally. A pasted URL selects its resource without carrying that identity. */
@@ -99,8 +99,8 @@ export function createProjectWorkspace(
       : undefined
     const resolved = file instanceof Error ? undefined : file
     const filePath = resolved?.relative
-    const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
-      ? { scope: 'file', file: { project: ref, path: filePath } }
+    const binding: ProjectBinding = filePath
+      ? { scope: 'project', project: ref, file: filePath }
       : { scope: 'project', project: ref, projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
@@ -140,7 +140,7 @@ export function createProjectWorkspace(
       )
     const destination =
       requestedWorkspace === 'design'
-        ? binding.scope === 'project'
+        ? !filePath
           ? 'project'
           : candidates.some(
                 (candidate) =>
@@ -156,11 +156,11 @@ export function createProjectWorkspace(
         : destination
     const requested = typeof preference === 'string' ? preference : undefined
     // A locked placement remains usable even if the newly selected file
-    // would ordinarily switch to a different file Workspace.
+    // would ordinarily switch to a different layout.
     const locked =
       tabId &&
       requested &&
-      binding.scope === 'file' &&
+      filePath &&
       tabs?.hasFileLocks(tabId, requested, opening)
     const { workspace, options } = workspaceChoices(
       candidates,
@@ -173,7 +173,7 @@ export function createProjectWorkspace(
       ),
       !!locked
     )
-    // Home and Interface already have file-scoped choices in the preview.
+    // Home and Interface already have project layouts in the preview.
     const preview = workspace?.id === 'home.preview'
     const globals = preview
       ? inputs.definitions.value.filter(
@@ -381,7 +381,7 @@ export function createProjectWorkspace(
             ?.preferred
     }
     const destination = publish(
-      { scope: 'file', file: { project: ref, path: relative } },
+      { scope: 'project', project: ref, file: relative },
       preferred
     )
     if (target === 'newWindow') {
@@ -390,7 +390,9 @@ export function createProjectWorkspace(
     }
     void Promise.resolve(
       target === 'newTab'
-        ? openNewTab(tabs, navigate, destination, { newWorkspaceTab: 'file' })
+        ? openNewTab(tabs, navigate, destination, {
+            newWorkspaceTab: 'independent',
+          })
         : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }

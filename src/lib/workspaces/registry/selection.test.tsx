@@ -120,7 +120,7 @@ it('edits the active Home layout through Settings without mounting a header or a
       id,
       label: 'Browsing',
       layout: revised,
-      scopes: ['global', 'project', 'file'],
+      scopes: ['global', 'project'],
     },
   ])
   expect(tabs.selection.value?.arrangement).toBe(current.arrangement)

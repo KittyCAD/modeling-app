@@ -234,7 +234,7 @@ it.each([false, true])(
                 : layout
             }
             context={{
-              scope: 'file',
+              scope: 'project',
               opening,
               editors,
               active,
@@ -1156,7 +1156,7 @@ it.each([false, true])(
       const mounted = render(
         <WorkspaceHost
           layout={preview.workspace.layout}
-          context={{ scope: 'file', opening, editors, active }}
+          context={{ scope: 'project', opening, editors, active }}
           areas={registry.get(workspaceAreasFacet)}
           update={() => {}}
         />

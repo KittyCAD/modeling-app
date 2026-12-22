@@ -912,7 +912,7 @@ describe('project screen', () => {
     const destination = '/local/%2Fprojects%2FBracket?file=other.txt'
     await act(async () =>
       router.navigate(destination, {
-        state: workspaceTabHistory('file-tab:explicit'),
+        state: workspaceTabHistory('independent-tab:explicit'),
       })
     )
     expect(code().getByText('other.txt')).toBeVisible()
@@ -2253,7 +2253,7 @@ describe('project screen', () => {
     await userEvent.click(await file('other.kcl'))
     await waitFor(() =>
       expect(tabs.items.peek()).toMatchObject([
-        { id, scope: 'file', file: 'other.kcl' },
+        { id, scope: 'project', file: 'other.kcl' },
       ])
     )
     expect(viewer().getByText('main.kcl')).toBeVisible()
@@ -2279,7 +2279,7 @@ describe('project screen', () => {
     await userEvent.click(await file('main.kcl'))
     await waitFor(() =>
       expect(tabs.items.peek()).toMatchObject([
-        { id, scope: 'file', file: 'main.kcl' },
+        { id, scope: 'project', file: 'main.kcl' },
       ])
     )
     expect(tabs.selection.peek()?.arrangement).toBe(layout)
@@ -2447,7 +2447,7 @@ describe('project screen', () => {
     const header = within(screen.getByTestId('app-header-end'))
     expect(await screen.findByDisplayValue('Home')).toBeVisible()
     expect(tabs.items.peek()).toMatchObject([
-      { id: 'home:prompt', scope: 'file', file: 'main.kcl' },
+      { id: 'home:prompt', scope: 'project', file: 'main.kcl' },
     ])
     const options = tabs.selection.peek()?.options
     expect(
@@ -2455,7 +2455,7 @@ describe('project screen', () => {
     ).toHaveLength(1)
     expect(
       options?.filter((option) => option.label === 'Interface')
-    ).toMatchObject([{ id: 'interface-file' }])
+    ).toMatchObject([{ id: 'interface-project' }])
     expect(screen.queryByTestId('app-header-undo-redo')).toBeNull()
     expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
     expect(view.context.preview?.value).toBe(true)
@@ -3194,11 +3194,9 @@ describe('project screen', () => {
       function visit(path: string, id?: string) {
         tabs.visitProject(
           {
-            scope: 'file',
-            file: {
-              project: { kind: 'local', path: '/projects/Bracket' },
-              path,
-            },
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/Bracket' },
+            file: path,
           },
           opening,
           projects.retain,
@@ -3249,7 +3247,7 @@ describe('project screen', () => {
   )
   it.each([
     ['api', 'interface-project'],
-    ['interface-file', 'interface-project'],
+    ['interface-project', 'interface-project'],
     ['design', 'project'],
     ['user.project.review', 'user.project.review'],
     ['account', undefined],

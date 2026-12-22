@@ -42,8 +42,9 @@ function fixture() {
     )
     tabs.visitProject(
       {
-        scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'last.kcl' },
+        scope: 'project',
+        project: { kind: 'local', path },
+        file: 'last.kcl',
       },
       session,
       projects.retain,
@@ -95,7 +96,7 @@ it('keeps one draft through repeated navigation and distinguishes an ordinary De
 
 it('opens Home previews at the entrypoint while leaving a Design tab on its file', () => {
   const { tabs, open } = fixture()
-  const session = open('/a', 'modeling', 'file-tab:a')
+  const session = open('/a', 'modeling', 'independent-tab:a')
   tabs.visitHome('/home')
   const destination = chatDestination(tabs, { kind: 'local', path: '/a' }, true)
   expect(destination).toEqual({
@@ -112,7 +113,7 @@ it('opens Home previews at the entrypoint while leaving a Design tab on its file
     chatDestination(tabs, { kind: 'local', path: '/a' }, false)
   ).toMatchObject({
     href: '/local/%2Fa?file=last.kcl&workspace=modeling',
-    state: { workspaceTabId: 'file-tab:a' },
+    state: { workspaceTabId: 'independent-tab:a' },
   })
   expect(chatDestination(tabs, { kind: 'local', path: '/b' }, false)).toEqual({
     href: '/local/%2Fb?workspace=modeling',
