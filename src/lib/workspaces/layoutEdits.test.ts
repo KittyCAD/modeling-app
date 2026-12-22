@@ -9,6 +9,7 @@ import {
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import {
+  changeType,
   duplicateArea,
   moveArea,
   removeArea,
@@ -65,7 +66,7 @@ it('keeps the same placements through nested moves and swaps and saves their new
               .map((a) => a.id)
               .sort()
           ).toEqual(ids)
-          expect(validLayout(tree, 'global')).toBe(true)
+          expect(validLayout(tree)).toBe(true)
         }
         first.set(tree)
         expect(createArrangement(initial, undefined, storage).get()).toEqual(
@@ -85,20 +86,17 @@ it('removes only the selected placement and refuses to remove the last one', () 
   expect(remaining).toEqual(area('a', 'global'))
   expect(removeArea(remaining, 'a')).toEqual(remaining)
 })
-it('rejects duplicate placement IDs, malformed weights and incompatible scopes', () => {
+it('checks structure independently of the source for each placement', () => {
   if (initial.layout.kind !== 'split') throw new Error('Missing split')
   expect(
-    validLayout(
-      {
-        ...initial.layout,
-        children: [area('a', 'global'), area('a', 'global')],
-      },
-      'global'
-    )
+    validLayout({
+      ...initial.layout,
+      children: [area('a', 'global'), area('a', 'global')],
+    })
   ).toBe(false)
-  expect(validLayout({ ...initial.layout, sizes: [1] }, 'global')).toBe(false)
-  expect(validLayout(area('a', 'file'), 'project')).toBe(false)
-  expect(validLayout(area('a', 'global'), 'file')).toBe(true)
+  expect(validLayout({ ...initial.layout, sizes: [1] })).toBe(false)
+  expect(validLayout(area('a', 'file'))).toBe(true)
+  expect(validLayout(area('a', 'global'))).toBe(true)
 })
 it('rejects duplicate IDs, unusable layouts and invalid serialized definitions', () => {
   expect(
@@ -106,7 +104,12 @@ it('rejects duplicate IDs, unusable layouts and invalid serialized definitions',
   ).toBeUndefined()
   expect(
     readWorkspaces(
-      JSON.stringify([{ ...initial, layout: area('invalid', 'file') }])
+      JSON.stringify([
+        {
+          ...initial,
+          layout: { ...area('invalid', 'file'), scope: 'unknown' },
+        },
+      ])
     )
   ).toBeUndefined()
   expect(readWorkspaces('invalid')).toBeUndefined()
@@ -166,4 +169,42 @@ it('submits the final draft as one undoable edit after local undo and redo', () 
   current.undo()
   expect(current.get()).toEqual(initial.layout)
   expect(current.canUndo()).toBe(false)
+})
+
+it('keeps Area settings for the same type and drops them when switching types', () => {
+  const layout = {
+    ...area('model', 'file', 'kcl.modeling'),
+    config: { preview: true },
+  }
+  const unchanged = changeType(layout, 'model', {
+    areaId: 'kcl.modeling',
+    scope: 'file',
+  })
+  expect(leaves(unchanged)[0].config).toEqual({ preview: true })
+  const code = changeType(unchanged, 'model', {
+    areaId: 'editors.code',
+    scope: 'file',
+  })
+  expect(leaves(code)[0].config).toBeUndefined()
+})
+
+it('applies new placement defaults to a saved layout and respects explicit overrides', () => {
+  const storage = memory()
+  const model = area('model', 'file', 'kcl.modeling')
+  const workspace = { ...initial, layout: model }
+  createArrangement(workspace, undefined, storage).set({
+    ...model,
+  })
+  const updated = {
+    ...workspace,
+    layout: { ...model, config: { preview: true } },
+  }
+  const restored = createArrangement(updated, undefined, storage)
+  expect(restored.get()).toMatchObject({
+    config: { preview: true },
+  })
+  restored.set({ ...model, config: { preview: false } })
+  expect(createArrangement(updated, undefined, storage).get()).toMatchObject({
+    config: { preview: false },
+  })
 })

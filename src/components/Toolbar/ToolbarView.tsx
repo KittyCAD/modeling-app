@@ -86,7 +86,7 @@ export function ToolbarView({
     'group-disabled:text-chalkboard-50 !text-inherit dark:group-enabled:group-hover:!text-inherit'
   const bgClassName = '!bg-transparent'
   const buttonBgClassName =
-    'bg-chalkboard-transparent dark:bg-transparent disabled:bg-transparent dark:disabled:bg-transparent enabled:hover:bg-chalkboard-10 dark:enabled:hover:bg-chalkboard-100 pressed:!bg-primary pressed:enabled:hover:!text-chalkboard-10'
+    'bg-transparent dark:bg-transparent disabled:bg-transparent dark:disabled:bg-transparent enabled:hover:bg-3/60 pressed:!bg-primary pressed:enabled:hover:!text-chalkboard-10'
   const buttonBorderClassName = '!border-transparent'
   const toolbarButtonsRef = useRef<HTMLUListElement>(null)
   const { showRichContent, handleMouseEnter, handleMouseLeave } =
@@ -152,7 +152,7 @@ export function ToolbarView({
       data-current-mode={mode}
       data-testid="toolbar"
       data-onboarding-id="toolbar"
-      className={`toolbar pointer-events-auto z-[19] max-w-full whitespace-nowrap px-2 py-1 mx-auto bg-chalkboard-10 dark:bg-chalkboard-90 relative border border-chalkboard-30 dark:border-chalkboard-80 border-t-0 shadow-sm ${
+      className={`toolbar pointer-events-auto z-[19] max-w-full whitespace-nowrap px-2 py-1 mx-auto bg-chalkboard-10 dark:bg-chalkboard-90 relative border b-4/50 border-t-0 shadow-sm ${
         disabled ? 'opacity-50' : ''
       }`}
     >
@@ -169,7 +169,7 @@ export function ToolbarView({
             return (
               <div
                 key={'break-' + i}
-                className="h-5 w-[1px] block bg-chalkboard-30 dark:bg-chalkboard-80"
+                className="h-5 w-[1px] block border-l b-4/60"
               />
             )
           } else if (isToolbarViewDropdown(maybeIconConfig)) {

@@ -1,3 +1,4 @@
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
@@ -8,14 +9,16 @@ import {
   type Layout as WorkspaceLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { resolveWorkspace } from '@src/lib/workspaces/matching'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { areaChoices, resolveWorkspace } from '@src/lib/workspaces/matching'
 import {
   area,
   homeComposer as home,
   modeling,
-  withProjectDrawer,
   recentChats,
 } from '@src/lib/workspaces/presets'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', async () => ({
@@ -101,6 +104,24 @@ function memory(initial: string | null = null) {
   }
 }
 describe('Workspace arrangements', () => {
+  it('preserves extension IDs and split weights while their contributions are unavailable', () => {
+    const root: WorkspaceLayout = {
+      kind: 'split',
+      direction: 'horizontal',
+      id: 'custom',
+      sizes: [31, 40, 29],
+      children: [
+        area('check', 'file', 'analysis'),
+        area('writer', 'global', 'composer'),
+        area('code', 'file', 'editors.code'),
+      ],
+    }
+    const storage = memory()
+    const open = () => createArrangement(workspace, undefined, storage)
+    open().set(root)
+    expect(open().get()).toEqual(root)
+  })
+
   const composer = area('home.composer', 'global')
 
   it('adds Recent Chats to a composer-only Home once, keeping the status bar and later edits', () => {
@@ -131,7 +152,7 @@ describe('Workspace arrangements', () => {
       id: 'my-layout',
       direction: 'vertical',
       sizes: [60, 40],
-      children: [composer, { ...recentChats, autoCollapse: false }],
+      children: [composer, recentChats],
     }
     old.set(custom)
     const restored = createArrangement(home, undefined, storage)
@@ -184,6 +205,21 @@ describe('Workspace arrangements', () => {
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
 const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+it('keeps one Area identity across empty and bound placements', () => {
+  const browser: AreaContribution = {
+    scope: 'project',
+    id: 'browser',
+    label: 'Browse',
+    icon: 'folder',
+    Component: () => null,
+    Unbound: () => null,
+  }
+  for (const scope of ['global', 'project', 'file'] as const)
+    expect(areaChoices([browser], scope, []).choices).toEqual([browser])
+  const plain = { ...browser, Unbound: undefined }
+  expect(areaChoices([plain], 'global', []).choices).toEqual([])
+})
+
 it('prefers compatible choices and breaks equal priorities in registration order', () => {
   const candidates = [
     { workspace },
@@ -205,21 +241,57 @@ it('prefers compatible choices and breaks equal priorities in registration order
   expect(resolveWorkspace(candidates, context, 'code')?.id).toBe('code')
   expect(resolveWorkspace(candidates, { tab }, 'modeling')?.id).toBe('code')
 })
-it('imports the former split sizes beside the new Global drawer', () => {
-  const previous = structuredClone(legacy)
-  previous.sizes = [37, 63]
-  const arrangement = createArrangement(
-    { ...workspace, layout: withProjectDrawer(workspace.layout) },
-    previous,
-    { getItem: () => null, setItem: vi.fn() }
+it('shares only the active file and Workspace and distinguishes explicit Project from entrypoint discovery', () => {
+  const path = 'parts/gear #2.kcl'
+  const snapshot = {
+    contents: {
+      path: '/root',
+      name: 'root',
+      children: [
+        { name: 'main.kcl', path: '/root/main.kcl', children: null },
+        { name: 'gear #2.kcl', path: '/root/' + path, children: null },
+      ],
+    },
+    metadata: { title: 'Gear', readWriteAccess: true },
+  }
+  const url = new URL(
+    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    'https://app.zoo.dev'
   )
-  expect(arrangement.get()).toMatchObject({
-    children: [
-      { sizes: [37, 63] },
-      { areaId: 'zookeeper.projectDrawer', scope: 'global' },
-    ],
+  expect(url.pathname).toBe('/project/cloud-id')
+  expect([...url.searchParams]).toEqual([
+    ['file', path],
+    ['workspace', 'modeling'],
+  ])
+  expect(projectRouteFile(resolveNavigation(url).target, snapshot)).toEqual({
+    path: '/root/' + path,
+    relative: path,
   })
+  for (const workspace of ['project', 'interface-project']) {
+    url.search = '?workspace=' + workspace
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeUndefined()
+  }
+  url.search = ''
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toMatchObject({
+    relative: 'main.kcl',
+  })
+  for (const invalid of [
+    '../main.kcl',
+    '/main.kcl',
+    'missing.kcl',
+    'a\\b.kcl',
+  ]) {
+    url.searchParams.set('file', invalid)
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeInstanceOf(Error)
+  }
 })
+
 it('retains split weights when arbitrary Areas collapse and expand', () => {
   fc.assert(
     fc.property(
@@ -309,14 +381,43 @@ it('restores a replacement contribution and protects its document when it is una
     areaId: 'ttc',
     collapsed: true,
   })
-  const raw = storage.getItem()
   const missing = createArrangement(
     workspace,
     undefined,
     storage,
     areas.filter((a) => a.id !== 'ttc')
   )
+  missing.set(
+    updateLayout(missing.get(), 'editor', (item) => ({
+      ...item,
+      collapsed: true,
+    }))
+  )
+  const restored = createArrangement(workspace, undefined, storage, areas)
+  expect(leaves(restored.get())).toMatchObject([
+    { areaId: 'ttc', collapsed: true },
+    { areaId: 'editors.code', collapsed: true },
+  ])
+  const raw = storage.getItem()
   missing.set(workspace.layout)
   missing.set(structuredClone(workspace.layout))
   expect(storage.getItem()).toBe(raw)
+})
+
+it('retains a browsing layout across scopes without overriding the normal file editor', () => {
+  const browse: Workspace = {
+    ...home,
+    id: 'browse',
+    scopes: ['global', 'project', 'file'],
+  }
+  const candidates = [{ workspace: browse }, { workspace }]
+  for (const binding of [
+    { scope: 'global' } as const,
+    { scope: 'project', project } as const,
+    tab,
+  ])
+    expect(resolveWorkspace(candidates, { tab: binding }, 'browse')).toBe(
+      browse
+    )
+  expect(resolveWorkspace(candidates, { tab })).toBe(workspace)
 })

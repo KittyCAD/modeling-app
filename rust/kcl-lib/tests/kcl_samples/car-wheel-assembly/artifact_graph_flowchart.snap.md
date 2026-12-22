@@ -1101,6 +1101,8 @@ flowchart LR
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 10 }, ExpressionStatementExpr]
   582["SketchBlockConstraint Coincident<br>[1103, 1139, 5]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 11 }, ExpressionStatementExpr]
+  583["SketchBlockConstraint Horizontal<br>[1142, 1159, 5]"]
+    %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 12 }, ExpressionStatementExpr]
   1 --- 2
   1 <--x 12
   1 <--x 453

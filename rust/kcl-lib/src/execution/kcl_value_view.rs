@@ -325,6 +325,20 @@ fn solid_view(solid: runtime::Solid) -> SolidView {
     }
 }
 
+fn part_view(part: runtime::Part) -> PartView {
+    PartView {
+        id: *part.id,
+        solid: solid_view(part.solid),
+    }
+}
+
+fn part_instance_view(part_instance: runtime::PartInstance) -> PartInstanceView {
+    PartInstanceView {
+        part_id: *part_instance.part_id,
+        instance_id: *part_instance.instance_id,
+    }
+}
+
 fn sheet_view(sheet: &Sheet) -> SheetView {
     let size = sheet.size();
     let size_source = match size {
@@ -403,6 +417,7 @@ impl From<KclValue> for KclValueView {
             KclValue::Sheet { value } => Self::Sheet {
                 value: Box::new(sheet_view(&value)),
             },
+            KclValue::AnchorOrientation { .. } => Self::AnchorOrientation {},
             KclValue::Plane { value } => Self::Plane {
                 value: Box::new(plane_view(*value)),
             },
@@ -425,6 +440,12 @@ impl From<KclValue> for KclValueView {
             },
             KclValue::Solid { value } => Self::Solid {
                 value: Box::new(solid_view(*value)),
+            },
+            KclValue::Part { value } => Self::Part {
+                value: Box::new(part_view(*value)),
+            },
+            KclValue::PartInstance { value } => Self::PartInstance {
+                value: Box::new(part_instance_view(*value)),
             },
             KclValue::Helix { value } => Self::Helix {
                 value: Box::new(HelixView {

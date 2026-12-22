@@ -11,7 +11,7 @@ import {
 import fsZds from '@src/lib/fs-zds'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -93,7 +93,7 @@ export function ProjectLayout({
     workspace === newProjectHome &&
     arrangement !== shared &&
     !arrangement?.arranging.value
-      ? arrangement?.get()
+      ? layout
       : undefined
   useLayoutEffect(() => {
     if (
@@ -105,21 +105,6 @@ export function ProjectLayout({
       shared.set(startingLayout)
   }, [shared, startingLayout])
 
-  const reveal = editors.areaToReveal.value
-  useEffect(() => {
-    if (
-      !reveal?.areaId ||
-      reveal.id !== active?.id ||
-      !arrangement ||
-      !visibility
-    )
-      return
-    const target = areas.find(
-      (area) => area.id === reveal.areaId && area.scope === 'file'
-    )
-    if (target && editors.consumeAreaReveal?.(reveal))
-      visibility.setOpen(target, true)
-  }, [reveal, arrangement, active, editors, areas, visibility])
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (
@@ -129,6 +114,7 @@ export function ProjectLayout({
       companions={companions}
       arrangement={arrangement}
       areas={workspaceAreas(areas, workspace?.id)}
+      tabs={selected?.tabs}
       selection={selected?.tabs?.selection}
       context={{
         scope: active ? 'file' : 'project',

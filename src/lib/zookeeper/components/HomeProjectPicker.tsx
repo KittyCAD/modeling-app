@@ -1,14 +1,22 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import {
+  homeProjectEntriesFacet,
+  homeProjectLoadingLibraryIdsFacet,
+  homeProjectSettledLibraryIdsFacet,
+} from '@src/registry/contracts/homeProjects'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 
 export function HomeProjectPicker({
   project,
@@ -22,17 +30,6 @@ export function HomeProjectPicker({
   useSignals()
   const { registry } = useApp()
   const navigation = useRecentChatNavigation()
-  const projects = (
-    registry.optional(recentChatsService)?.projects.value ??
-    registry.observe(homeProjectEntriesFacet).value
-  ).filter(
-    (entry) =>
-      entry.readWriteAccess && (entry.localProjectPath || entry.remoteProjectId)
-  )
-  const path = project?.contents.path
-  const current = path
-    ? projects.find((entry) => conversationProjectPath(entry) === path)
-    : undefined
   const title = project?.metadata.title ?? 'New project'
   if (locked)
     return (
@@ -49,11 +46,35 @@ export function HomeProjectPicker({
         <span className="truncate">{title}</span>
       </div>
     )
+  const { ids } = visibleHomeLibraries(registry)
+  const entries =
+    registry.optional(recentChatsService)?.projects.value ??
+    registry.observe(homeProjectEntriesFacet).value
+  if (!project && !entries.length && ids.size) {
+    const loading = registry.observe(homeProjectLoadingLibraryIdsFacet).value
+    const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
+    if (
+      registry.optional(cloudStorageService)?.projectListStatus.value !==
+        'failed' &&
+      [...ids].every((id) => settled.includes(id) && !loading.includes(id))
+    )
+      return null
+  }
+  const projects = entries.filter(
+    (entry) =>
+      entry.readWriteAccess &&
+      (entry.localProjectPath || entry.remoteProjectId) &&
+      (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
+  )
+  const path = project?.contents.path
+  const current = path
+    ? projects.find((entry) => conversationProjectPath(entry) === path)
+    : undefined
   return (
     <SearchablePicker
       label="Project"
       buttonLabel="Choose project"
-      placement="area"
+      placement="inline"
       value={current?.id ?? (path ? 'current' : 'new')}
       fallbackLabel={title}
       options={[
@@ -67,9 +88,18 @@ export function HomeProjectPicker({
         const next = projects.find((entry) => entry.id === id)
         const destination = next && conversationProjectPath(next)
         if (destination === path) return
-        const drafts = registry.required(composerDraftService).current.peek()
+        const current = registry.required(composerDraftService).current
+        const drafts = current.peek()
+        const sessions = registry.optional(homeComposerPrompts)
+        const drafting =
+          sessions?.draftRequest.peek()?.key === firstPromptKey(path)
         void navigation.open(next).then((opened) => {
-          if (opened && !existingChat) drafts.moveFirstPrompt(path, destination)
+          if (!opened || existingChat || current.peek() !== drafts) return
+          const resume = drafts.firstPrompts
+            .peek()
+            .some((draft) => draft.projectPath === destination)
+          if (!resume) drafts.moveFirstPrompt(path, destination)
+          if (drafting) sessions?.startDraft(destination)
         })
       }}
     />

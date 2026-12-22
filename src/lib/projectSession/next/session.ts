@@ -189,8 +189,8 @@ export function createProjectSessionService(
       current.project.value = { ...project, contents }
     },
     updateMetadata: (session, metadata) => {
-      const current = currentSession.peek()
-      if (current !== session || current.signal.aborted) return
+      const current = openings.get(session)?.session
+      if (!current || current.signal.aborted) return
       const project = current.project.peek()
       current.project.value = {
         ...project,

@@ -96,11 +96,13 @@ const extension = factory({
       if (editor) saving.focus(editor)
     }
     const currentEditor = () => {
-      const candidate =
-        areaGroupForTarget(
-          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
-          document.activeElement
-        )?.editor ?? saving.service.lastFocusedEditor.peek()
+      const focused = areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
+        document.activeElement
+      )?.editor
+      // A focused pin is an explicit target. A remembered focus can be stale.
+      if (focused) return focused
+      const candidate = saving.service.lastFocusedEditor.peek()
       const owner =
         candidate &&
         editorsInputs.editorsService.current.value?.openingFor(candidate)

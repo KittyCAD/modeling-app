@@ -13,14 +13,11 @@ export function ModelingStatusBar({
   useSignals()
   const items = modelingStatusBarItems(context)
   return (
-    <StatusBarFrame
-      label="Modeling view status"
-      className="flex-wrap b-3 bg-2 text-2"
-    >
+    <StatusBarFrame label="Modeling view status" className="flex-wrap">
       {(['start', 'end'] as const).map((side) => (
         <div
           key={side}
-          className="flex min-w-0 flex-wrap items-stretch"
+          className="flex min-w-0 flex-wrap items-center gap-1"
           data-status-side={side}
         >
           {items[side].map((item) =>

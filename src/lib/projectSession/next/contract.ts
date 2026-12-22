@@ -76,7 +76,7 @@ export interface ProjectSessionService {
     session: OpenProjectSession,
     mutation: ProjectFileMutation
   ) => Error | undefined
-  /** Update the current opening's title/default-file metadata without replacing its file tree; ignore a retired `session`. */
+  /** Update the supplied opening's title/default-file metadata without replacing its file tree; ignore a retired `session`. */
   updateMetadata: (
     session: OpenProjectSession,
     metadata: Pick<Project['metadata'], 'title' | 'defaultFile'>

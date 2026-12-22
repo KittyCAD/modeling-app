@@ -1,5 +1,6 @@
 import type { Signal } from '@preact/signals-core'
-import { useEffect, useMemo, useRef } from 'react'
+import type { AreaConfig } from '@src/lib/workspaces/layout'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type {
   EditorAreaGroup,
@@ -8,6 +9,7 @@ import type {
 
 /** Render the selected contribution while the editor retains its buffer and resources. */
 export function EditorArea({
+  config,
   instance,
   editors,
   active = true,
@@ -16,6 +18,7 @@ export function EditorArea({
   primary = true,
   workspaceRole,
 }: {
+  config?: AreaConfig
   instance: EditorAreaGroup
   editors: EditorsService
   active?: boolean
@@ -45,9 +48,10 @@ export function EditorArea({
     () => areaId && editors.observeBinding?.(instance, areaId),
     [editors, instance, areaId]
   )
-  useEffect(() => {
-    if (preferred) editors.bindArea?.(instance, preferred.id)
-  }, [editors, instance, preferred])
+  const preferredId = preferred?.id
+  useLayoutEffect(() => {
+    if (preferredId) return editors.bindArea?.(instance, preferredId, config)
+  }, [editors, instance, preferredId, config])
   if (areaId && !preferred) return null
   const binding =
     preferred && preferred !== selected && requestedBinding

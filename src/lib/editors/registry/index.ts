@@ -206,13 +206,16 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, contents) => {
+      openEditor: (src, contents, owner) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
         // A later project selection must not adopt resources being constructed for this opening.
         const opening =
+          owner ??
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
+        if (opening?.signal.aborted)
+          return new Error('The project opening is closed')
         const projectHistory =
           opening &&
           historyInputs.projectHistoryObservation.current.value?.forSession(
@@ -241,7 +244,9 @@ const extension: Factory = defineFactory({
         const readOnly: ReadonlySignal<boolean> = computed(() =>
           editorsInputs.editorReadOnlyPoliciesFacet.value.some(
             (policy) =>
-              policy.readOnly.value &&
+              (typeof policy.readOnly === 'function'
+                ? policy.readOnly(opening, source.value ?? '')
+                : policy.readOnly.value) &&
               matchesEditor(policy.matches, {
                 src: source.value ?? '',
                 contents: text.value,
@@ -318,8 +323,8 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       areaState: (instance) =>
         presentationRecords.get(instance.id)?.bindings.state ?? closedAreaState,
-      bindArea: (instance, areaId) =>
-        presentationRecords.get(instance.id)?.bindings.bindArea(areaId),
+      bindArea: (instance, areaId, config) =>
+        presentationRecords.get(instance.id)?.bindings.bindArea(areaId, config),
       observeBinding: (instance, areaId) =>
         presentationRecords.get(instance.id)?.bindings.observeBinding(areaId) ??
         signal(undefined),
@@ -361,6 +366,12 @@ const extension: Factory = defineFactory({
       }
     )({
       id: 'editors.code',
+      Unbound: () =>
+        createElement(
+          'p',
+          { className: 'm-auto p-4 text-center text-sm text-2' },
+          'Select a file to edit its code.'
+        ),
       Indicator: CodeErrorIndicator,
       icon: 'code',
       zookeeper: {

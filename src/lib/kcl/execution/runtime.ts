@@ -91,6 +91,11 @@ export async function createKclRuntime(
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
   const failed = signal(false)
   const events = new EventTarget()
+  const reportModelingResponse = () => {
+    if (executing.peek() && !disposed) {
+      events.dispatchEvent(new Event(SceneExecutionEvents.ModelingResponse))
+    }
+  }
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
@@ -117,8 +122,13 @@ export async function createKclRuntime(
         return engine.geometryOnly
       },
       startNewSession: engine.startNewSession.bind(engine),
-      sendModelingCommandFromWasm:
-        engine.sendModelingCommandFromWasm.bind(engine),
+      async sendModelingCommandFromWasm(
+        ...args: Parameters<NativeEngine['sendModelingCommandFromWasm']>
+      ) {
+        const response = await engine.sendModelingCommandFromWasm(...args)
+        reportModelingResponse()
+        return response
+      },
       fireModelingCommandFromWasm(
         id: string,
         range: string,
@@ -132,6 +142,7 @@ export async function createKclRuntime(
           ranges,
           (bytes) =>
             nativeContextHost.deliverResponse(async () => {
+              reportModelingResponse()
               await native.sendResponse(bytes)
             })
         )

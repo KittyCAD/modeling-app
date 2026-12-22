@@ -1,3 +1,4 @@
+import type { AreaConfig } from '@src/lib/workspaces/layout'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
@@ -99,6 +100,8 @@ export interface EditorResourceHost {
 }
 /** Area contexts are owned by this presentation rather than every view of the document. */
 export interface EditorAreaHost extends EditorResourceHost {
+  /** Follows the placement while this view retains its editor and resources. */
+  readonly config?: ReadonlySignal<AreaConfig>
   instance: EditorAreaGroup
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */
@@ -119,6 +122,8 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  /** Rendered when no compatible project or file is bound. */
+  Unbound?: ComponentType
   /** A compact action that stays available when the primary Area collapses. */
   Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   zookeeper?: AreaAutomation
@@ -184,7 +189,10 @@ export interface CodeEditorExtension {
 export interface EditorReadOnlyPolicy {
   id: string
   matches: EditorMatcher
-  readOnly: ReadonlySignal<boolean>
+  /** Opening-specific restrictions follow the document across tab selections. */
+  readOnly:
+    | ReadonlySignal<boolean>
+    | ((opening: OpenProjectSession | undefined, src: string) => boolean)
 }
 
 /** Decorations for one tab; document-wide indicators can use just `editor`. */
@@ -240,7 +248,11 @@ export interface EditorsService {
   /** Create an unsaved buffer, without reading or creating a file. */
   createEditor: (contents?: string) => Editor | Error
   /** Synchronously create an independent document from contents already loaded by the caller. */
-  openEditor: (src: string | undefined, contents: string) => Editor | Error
+  openEditor: (
+    src: string | undefined,
+    contents: string,
+    opening?: OpenProjectSession
+  ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
   setSource: (id: symbol, src: string) => Error | undefined
   /** Explicitly choose a registered language, or clear the choice to resume source classification. */
@@ -248,7 +260,11 @@ export interface EditorsService {
   /** Observe the compatible Areas and selection of one presentation, independently of React mounts. */
   areaState: (instance: EditorAreaGroup) => ReadonlySignal<EditorAreaState>
   /** Retain another surface of this presentation for a simultaneously visible pane. */
-  bindArea?: (instance: EditorAreaGroup, areaId: string) => void
+  bindArea?: (
+    instance: EditorAreaGroup,
+    areaId: string,
+    config?: AreaConfig
+  ) => undefined | (() => void)
   observeBinding?: (
     instance: EditorAreaGroup,
     areaId: string
