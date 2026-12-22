@@ -1,3 +1,4 @@
+import { shellAddress } from '@src/lib/navigation/selection'
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
 import {
@@ -74,7 +75,12 @@ export function createGlobalWorkspace({
     homebase.value && hasComposer.value ? 'home.dashboard' : libraryView.id
   )
   const route = computed(() => {
-    const location = withoutSettings(router.value.location.value)
+    const entry = withoutSettings(router.value.location.value)
+    const shell = shellAddress(entry.pathname)
+    const location =
+      shell.dialog === PATHS.TELEMETRY
+        ? { ...entry, pathname: shell.base }
+        : entry
     const params = new URLSearchParams(location.search)
     const home = location.pathname === PATHS.HOME
     const matches = home
@@ -139,11 +145,10 @@ export function createGlobalWorkspace({
     )
     const stop = effect(() => {
       const store = tabs.value
-      const { location, workspace, empty, resource } = route.value
+      const { location, workspace, empty, resource, entryKey } = route.value
+      if (!entryKey) return
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
-      if (pathname !== PATHS.HOME && !pathname.startsWith(PATHS.LIBRARY + '/'))
-        return
       const id = workspaceTabId(state, key)
       const href = pathname + search
       store.visitHome(
@@ -163,7 +168,8 @@ export function createGlobalWorkspace({
   const screen = computed(() => {
     const store = tabs.value
     const { location, empty, workspace, options } = route.value
-    if (!workspace) return
+    // The outgoing Home can still be mounted when a project commits. Never mount a new composer for that project.
+    if (!route.value.entryKey || !workspace) return
     if (empty) return { kind: 'empty' as const }
     const tabId = store.activeId.value
     const designDraft =
