@@ -158,6 +158,12 @@ function DeliveryFields({
           </label>
         </div>
       )}
+      {!revision && account.org && (
+        <p className={styles.status}>
+          This address is for this job only. Ask an organization admin to save
+          it for future jobs.
+        </p>
+      )}
       {revision && (
         <label>
           Shipping address
@@ -208,28 +214,22 @@ function DeliveryFields({
           </div>
         </div>
       )}
-      {!revision &&
-        (account.org ? (
-          <p className={styles.status}>
-            This address is for this job only. Ask an organization admin to save
-            it for future jobs.
-          </p>
-        ) : (
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={draft.delivery?.saveAddress === 'on'}
-              onChange={(event) =>
-                account.setDelivery(
-                  draft,
-                  'saveAddress',
-                  event.currentTarget.checked ? 'on' : ''
-                )
-              }
-            />
-            Save this address for future jobs
-          </label>
-        ))}
+      {!revision && !account.org && (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={draft.delivery?.saveAddress === 'on'}
+            onChange={(event) =>
+              account.setDelivery(
+                draft,
+                'saveAddress',
+                event.currentTarget.checked ? 'on' : ''
+              )
+            }
+          />
+          Save this address for future jobs
+        </label>
+      )}
       <label className={styles.check}>
         <input
           name="expedited"
