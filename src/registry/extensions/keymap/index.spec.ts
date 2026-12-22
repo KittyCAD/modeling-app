@@ -420,6 +420,45 @@ describe('keymap extension', () => {
     ).toBe(true)
     await registry.dispose()
   })
+  it.each([',', '<'])(
+    'matches the web Settings binding when Shift+Comma reports %s',
+    async (key) => {
+      const registry = await createRegistryWithKeymapItems([])
+      try {
+        const keymap = registry.required(keymapService)
+        const press = () =>
+          keymap.handleKeyDown(
+            new KeyboardEvent('keydown', {
+              key,
+              code: 'Comma',
+              shiftKey: true,
+              ctrlKey: true,
+              metaKey: true,
+              cancelable: true,
+            }),
+            { source: 'global' }
+          )
+        expect(press()).toBe(true)
+        expect(keymap.partialMatch.value).toBe(false)
+        await keymap.savePersistedKeymap({
+          version: KEYMAP_SCHEMA_VERSION,
+          bindings: [
+            { command: 'zds.settings.open', keystrokes: ['mod+shift+p'] },
+          ],
+        })
+        expect(press()).toBe(false)
+        await keymap.savePersistedKeymap({
+          version: KEYMAP_SCHEMA_VERSION,
+          bindings: [
+            { command: '-zds.settings.open', keystrokes: ['mod+shift+,'] },
+          ],
+        })
+        expect(press()).toBe(false)
+      } finally {
+        await registry.dispose()
+      }
+    }
+  )
   it.each([
     '/project/cloud-id/telemetry',
     '/local/%2Fprojects%2Fpart/telemetry',
