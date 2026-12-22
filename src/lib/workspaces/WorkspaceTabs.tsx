@@ -63,7 +63,7 @@ export function WorkspaceTabs() {
     >
       <div
         ref={stripRef}
-        className="scrollbar-hide flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
+        className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
         {items.map((tab) => {
           const label = tabLabel(tab)
