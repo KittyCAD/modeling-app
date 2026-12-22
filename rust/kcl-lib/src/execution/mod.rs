@@ -778,10 +778,10 @@ impl MockConfig {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub struct TagIdentifier {
     pub value: String,
-    // Multi-version representation of info about the tag. Kept ordered. The usize is the epoch at which the info
-    // was written.
+    // Each epoch records a geometry snapshot, which can itself contain tags.
+    // Share those snapshots across copies of the sketch or solid until an edit needs its own.
     #[serde(skip)]
-    pub info: Vec<(usize, TagEngineInfo)>,
+    pub info: Vec<(usize, Arc<TagEngineInfo>)>,
     #[serde(skip)]
     pub meta: Vec<Metadata>,
 }
@@ -800,7 +800,7 @@ impl TagIdentifier {
 
     /// Get the most recent tag info for this tag.
     pub fn get_cur_info(&self) -> Option<&TagEngineInfo> {
-        self.info.last().map(|i| &i.1)
+        self.info.last().map(|(_, info)| info.as_ref())
     }
 
     /// Get all tag info entries at the most recent epoch.
@@ -813,8 +813,27 @@ impl TagIdentifier {
             .iter()
             .rev()
             .take_while(|(e, _)| *e == cur_epoch)
-            .map(|(_, info)| info)
+            .map(|(_, info)| info.as_ref())
             .collect()
+    }
+
+    /// Replace the current segment with its region segments, keeping the same epoch.
+    pub(crate) fn remap_region_segments(&mut self, ids: &[uuid::Uuid]) {
+        let (Some((epoch, info)), Some((&first, rest))) = (self.info.last_mut(), ids.split_first()) else {
+            return;
+        };
+        Arc::make_mut(info).id = first;
+        if rest.is_empty() {
+            return;
+        }
+
+        let epoch = *epoch;
+        let template = Arc::clone(info);
+        for &id in rest {
+            let mut segment = (*template).clone();
+            segment.id = id;
+            self.info.push((epoch, Arc::new(segment)));
+        }
     }
 
     /// Add info from a different instance of this tag.
@@ -6256,6 +6275,38 @@ extrude001 = extrude(profile001, length = 10)
 
         ctx.close().await;
         mock_ctx.close().await;
+    }
+
+    #[tokio::test]
+    async fn cloned_tags_share_geometry_until_region_remapping() {
+        let result = parse_execute(
+            r#"@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  edge = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}
+base = region(segments = [profile.edge])
+body = extrude(base, length = 10mm)
+faceTag = base.tags.edge
+"#,
+        )
+        .await
+        .unwrap();
+        let KclValue::TagIdentifier(tag) = result.variable("faceTag") else {
+            panic!("expected a face tag");
+        };
+        let mut copy = tag.clone();
+        let original = tag.get_cur_info().unwrap();
+        let original_id = original.id;
+        assert!(std::ptr::eq(original, copy.get_cur_info().unwrap()));
+
+        let ids = [uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)];
+        copy.remap_region_segments(&ids);
+        assert_eq!(
+            copy.get_all_cur_info().iter().map(|entry| entry.id).collect::<Vec<_>>(),
+            [ids[1], ids[0]]
+        );
+        assert_eq!(tag.get_all_cur_info(), [original]);
+        assert_eq!(tag.get_cur_info().unwrap().id, original_id);
     }
 
     #[tokio::test(flavor = "multi_thread")]
