@@ -18,7 +18,8 @@ export function openAccountSettings(
   const routeBase =
     getProjectShellBasePath(pathname) ??
     matchPath({ path: PATHS.LIBRARY + '/:libraryId', end: false }, pathname)
-      ?.pathnameBase
+      ?.pathnameBase ??
+    matchPath({ path: PATHS.HOME, end: false }, pathname)?.pathnameBase
   if (routeBase) {
     void navigation.navigate(
       buildDialogUrl(routeBase, PATHS.SETTINGS, search, section)

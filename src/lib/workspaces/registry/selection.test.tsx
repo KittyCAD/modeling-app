@@ -1,5 +1,12 @@
 import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
+import {
+  act,
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Registry, contribute, provide, slot } from 'plankton'
@@ -17,6 +24,7 @@ import { createRouterRegistryService } from '@src/registry/extensions/router'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   workspaceAreasFacet,
+  workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import userFeatures from '@src/registry/extensions/userFeatures'
@@ -127,6 +135,14 @@ it('edits the active Home layout through Settings without mounting a header or a
   })
   await registry.configure([
     workspaces,
+    contribute(workspaceDefinitionsFacet, () => ({
+      workspace: {
+        ...homePreview,
+        id: 'shared.file.layout',
+        globalId: undefined,
+        label: 'Team layout',
+      },
+    })),
     provide(settingsService, settings),
     provide(routerService, router),
   ])
@@ -170,6 +186,12 @@ it('edits the active Home layout through Settings without mounting a header or a
   }
   const user = userEvent.setup()
   render(<Editor />)
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  const personal = screen.getByRole('list', { name: 'User Workspaces' })
+  expect(
+    within(personal).getByRole('listitem', { current: true })
+  ).toHaveTextContent('Reading')
+  expect(screen.queryByText('Team layout')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   const input = screen.getByLabelText('Edit Workspace')
   await user.clear(input)

@@ -29,7 +29,13 @@ import {
 } from '@src/registry/contracts/settings'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
-import { isDesignDraft, historyForTab } from '@src/lib/workspaces/tabs'
+import {
+  isDesignDraft,
+  historyForTab,
+  settingsReturnDestination,
+} from '@src/lib/workspaces/tabs'
+import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
+import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   type AreaContribution,
@@ -268,6 +274,46 @@ it('clears the prompt when the account changes', async () => {
   })
   expect(startupPrompt()).toBeNull()
 })
+
+it.each([
+  ['home.library', false],
+  ['design', false],
+  ['design', true],
+] as const)(
+  'keeps the same tab and layout through User settings for %s (draft %s)',
+  async (workspace, designDraft) => {
+    const { router } = await setup()
+    const tabs = registry.required(workspaceTabsService)
+    const { RouteSettingsCommand } = createRouteCommands(
+      registry.required(routerService),
+      [HOME_COMMAND_SCOPE]
+    )
+    const tabId = 'home:second'
+    const href = '/home?workspace=' + workspace + '&sort_by=name'
+    await act(() =>
+      router.navigate(href, { state: { workspaceTabId: tabId, designDraft } })
+    )
+    const arrangement = tabs.selection.peek()?.arrangement
+    expect(arrangement).toBeDefined()
+    function expectSameWorkspace() {
+      expect(tabs.activeId.peek()).toBe(tabId)
+      expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+    }
+
+    await act(async () => {
+      RouteSettingsCommand.onSubmit()
+    })
+    expect(router.state.location.pathname).toBe('/home/settings')
+    expectSameWorkspace()
+    const destination = settingsReturnDestination(tabs, router.state.location)
+    expect(destination.href).toBe(href)
+    await act(() =>
+      router.navigate(destination.href, { state: destination.state })
+    )
+    expectSameWorkspace()
+  }
+)
 
 it('isolates the draft tab and releases it when switching to another workspace', async () => {
   const { router } = await setup()

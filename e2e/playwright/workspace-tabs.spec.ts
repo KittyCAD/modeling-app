@@ -1,3 +1,7 @@
+import {
+  openUserSettings,
+  selectSettingsCategory,
+} from '@e2e/playwright/lib/settingsSupport'
 import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -9,6 +13,63 @@ test.use({
     await provide(context)
   },
 })
+
+test(
+  'User Settings keeps the selected workspace and tab when dismissed with Escape',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const picker = tabs.getByRole('combobox', { name: 'Workspace' })
+    await tabs.getByRole('button', { name: 'New Home tab' }).click()
+    await picker.fill('Design')
+    await picker.press('Enter')
+    await expect(picker).toHaveAttribute('placeholder', 'Design')
+    const destination = page.url()
+
+    await openUserSettings(page)
+    await selectSettingsCategory(page, 'Layout')
+    const dialog = page.getByTestId('settings-dialog-panel')
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('workspace') === 'design'
+    )
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(destination)
+    await expect(tabs.getByRole('link')).toHaveCount(2)
+    await expect(tabs.getByRole('link').last()).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await expect(picker).toHaveAttribute('placeholder', 'Design')
+  }
+)
+
+test(
+  'Saved layouts appear under User Workspaces without listing built-ins',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await openUserSettings(page)
+    await selectSettingsCategory(page, 'Layout')
+    const manager = page.getByTestId('workspaces')
+    await expect(manager.getByRole('listitem')).toHaveCount(0)
+    await expect(manager.getByText('No user workspaces yet.')).toBeVisible()
+    await manager.getByPlaceholder('Workspace name').fill('Reading')
+    await manager.getByRole('button', { name: 'Create Workspace' }).click()
+    await expect(
+      page.getByRole('combobox', { name: 'Workspace', exact: true })
+    ).toHaveAttribute('placeholder', 'Reading')
+
+    await openUserSettings(page)
+    await selectSettingsCategory(page, 'Layout')
+    const personal = manager.getByRole('list', { name: 'User Workspaces' })
+    await expect(
+      personal.getByRole('listitem').filter({ hasText: 'Reading' })
+    ).toHaveAttribute('aria-current', 'true')
+    await expect(manager.getByRole('listitem')).toHaveCount(1)
+    await expect(personal.getByRole('button', { name: 'Edit' })).toBeVisible()
+    await expect(personal.getByRole('button', { name: 'Delete' })).toBeVisible()
+  }
+)
 
 test(
   'The active tab title switches workspaces on click and reorders tabs on drag',

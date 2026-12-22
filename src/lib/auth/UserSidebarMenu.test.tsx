@@ -24,6 +24,16 @@ vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'macos' }))
 it.each([
   ['/home', 'User settings', '/home/settings?tab=user'],
   [
+    '/home?workspace=design&sort_by=name',
+    'User settings',
+    '/home/settings?workspace=design&sort_by=name&tab=user',
+  ],
+  [
+    '/home?workspace=home.dashboard',
+    'Keyboard shortcuts',
+    '/home/settings?workspace=home.dashboard&tab=keybindings',
+  ],
+  [
     '/local/%2Fproject',
     'Keyboard shortcuts',
     '/local/%2Fproject/settings?tab=keybindings',

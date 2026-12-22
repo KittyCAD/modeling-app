@@ -34,6 +34,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   isOverview?: boolean
   showLibraryBackLink?: boolean
   allLibrariesHref?: string
+  librariesSettingsHref: string
   query?: string
   setQuery: (query: string) => void
   sort: string
@@ -55,6 +56,7 @@ export function HomeHeader({
   isOverview = false,
   showLibraryBackLink = false,
   allLibrariesHref = PATHS.HOME,
+  librariesSettingsHref,
   query,
   setQuery,
   sort,
@@ -215,7 +217,7 @@ export function HomeHeader({
                   Folder:{' '}
                   <Link
                     data-testid="project-directory-settings-link"
-                    to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                    to={librariesSettingsHref}
                     className="text-chalkboard-90 dark:text-chalkboard-20 underline underline-offset-2"
                   >
                     {library.path}
@@ -242,7 +244,7 @@ export function HomeHeader({
               {canManageLocalLibraries && (
                 <Link
                   data-testid="project-directory-settings-link"
-                  to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                  to={librariesSettingsHref}
                   className="py-1 text-white underline underline-offset-2 text-sm"
                 >
                   Manage Project Libraries

@@ -17,7 +17,8 @@ import { BillingTransition } from '@src/lib/billing'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
-import { PATHS } from '@src/lib/paths'
+import { userSettingHref } from '@src/lib/settings/navigation'
+import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
 import type { WebContentSendPayload } from '@src/menu/channels'
@@ -31,8 +32,6 @@ import {
 } from '@src/lib/statusBar/registry/contract'
 import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
-import { useNavigate } from 'react-router-dom'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 const Home = () => {
   useSignals()
@@ -50,11 +49,11 @@ const Home = () => {
       keymap.removeScope(HOME_COMMAND_SCOPE)
     }
   }, [keymap])
-  const navigate = useNavigate()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
   const session = registry.required(projectSession)
   const {
+    router,
     selectedProjectLibrary,
     openCreateProjectCommand,
     openImportProjectCommand,
@@ -73,7 +72,7 @@ const Home = () => {
   }, [session, selectedProjectLibraryId])
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
-      navigate,
+      router,
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -90,7 +89,7 @@ const Home = () => {
         },
       })
     }
-  }, [navigate, commands])
+  }, [router, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -142,13 +141,15 @@ const Home = () => {
         name: 'Import file from URL',
       })
     } else if (data.menuLabel === 'File.Preferences.User settings') {
-      void navigate(PATHS.HOME + PATHS.SETTINGS)
+      openAccountSettings('user', router)
     } else if (data.menuLabel === 'File.Preferences.Keybindings') {
-      void navigate(PATHS.HOME + PATHS.SETTINGS_KEYBINDINGS)
+      openAccountSettings('keybindings', router)
     } else if (data.menuLabel === 'File.Preferences.User default units') {
-      void navigate(`${PATHS.HOME}${PATHS.SETTINGS_USER}#defaultUnit`)
+      void router.navigate(
+        userSettingHref(router.location.peek(), 'defaultUnit')
+      )
     } else if (data.menuLabel === 'Edit.Change project directory') {
-      void navigate(`${PATHS.HOME}${PATHS.SETTINGS_USER}#libraries`)
+      void router.navigate(userSettingHref(router.location.peek(), 'libraries'))
     } else if (data.menuLabel === 'File.Sign out') {
       auth.send({
         type: 'Log out',

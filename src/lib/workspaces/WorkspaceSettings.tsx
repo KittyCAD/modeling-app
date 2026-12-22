@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { reportRejection } from '@src/lib/trap'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
@@ -52,7 +52,8 @@ function WorkspaceManager({
   const share = selection?.share
   const [editingId, edit] = useState<string>()
   const editing = definitions.find((w) => w.id === editingId)
-  const workspace = definitions.find((w) => w.id === selection?.workspace.id)
+  const activeId = selection?.workspace.id
+  const nameInput = useRef<HTMLInputElement>(null)
   const [browse, setBrowse] = useState(
     !!selection?.workspace.scopes?.includes('file')
   )
@@ -79,6 +80,28 @@ function WorkspaceManager({
   }
   const scope = editing?.defaultScope ?? selection?.workspace.defaultScope
   const [saving, setSaving] = useState(false)
+  function updateDefault() {
+    if (!current) return
+    updateValue(
+      definitions.map((workspace) =>
+        workspace.id === activeId
+          ? {
+              ...workspace,
+              layout: current.get(),
+              statusBar: current.statusBar.value,
+            }
+          : workspace
+      )
+    )
+  }
+  function deleteWorkspace(id: string) {
+    if (confirm !== id) {
+      setConfirm(id)
+      return
+    }
+    updateValue(definitions.filter((item) => item.id !== id))
+    begin()
+  }
   function save(shared = false) {
     const name = label.trim()
     if (!scope) return
@@ -134,34 +157,65 @@ function WorkspaceManager({
     begin()
   }
   return (
-    <>
-      {current && selection && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-auto truncate font-medium">
-            {selection.workspace.label}
-          </span>
-          {workspace && (
-            <button
-              className={button}
-              onClick={() => {
-                updateValue(
-                  definitions.map((w) =>
-                    w.id !== workspace.id
-                      ? w
-                      : {
-                          ...w,
-                          layout: current.get(),
-                          statusBar: current.statusBar.value,
-                        }
-                  )
-                )
-              }}
-            >
-              Update default
-            </button>
-          )}
-        </div>
-      )}
+    <div className="flex flex-col gap-4 pt-1">
+      <div>
+        <h3 id="user-workspaces" className="mb-2 text-xs font-medium text-2">
+          User Workspaces
+        </h3>
+        {definitions.length === 0 ? (
+          <p className="text-sm text-2">No user workspaces yet.</p>
+        ) : (
+          <ul
+            aria-labelledby="user-workspaces"
+            className="flex max-h-48 flex-col gap-2 overflow-auto"
+          >
+            {definitions.map((workspace) => {
+              const active = workspace.id === activeId
+              return (
+                <li
+                  key={workspace.id}
+                  aria-current={active || undefined}
+                  className="flex min-w-0 flex-wrap items-center gap-2"
+                >
+                  <span className="mr-auto flex min-w-0 items-center gap-1.5">
+                    <span className="truncate" title={workspace.label}>
+                      {workspace.label}
+                    </span>
+                    {active && (
+                      <span className="rounded bg-primary/10 px-1.5 text-xs font-medium text-primary">
+                        Current
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xs capitalize text-2">
+                    {workspace.defaultScope}
+                  </span>
+                  {current && active && (
+                    <button className={button} onClick={updateDefault}>
+                      Update default
+                    </button>
+                  )}
+                  <button
+                    className={button}
+                    onClick={() => {
+                      begin(workspace)
+                      nameInput.current?.focus()
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className={button}
+                    onClick={() => deleteWorkspace(workspace.id)}
+                  >
+                    {confirm === workspace.id ? 'Confirm delete' : 'Delete'}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
       {(editing || current) && (
         <form
           className="flex flex-col gap-2 border-t b-4 pt-3"
@@ -176,6 +230,7 @@ function WorkspaceManager({
               : 'Save current layout as a new Workspace'}
           </label>
           <input
+            ref={nameInput}
             id="workspace-label"
             placeholder="Workspace name"
             className={field}
@@ -254,37 +309,8 @@ function WorkspaceManager({
           </div>
         </form>
       )}
-      {definitions.length > 0 && (
-        <div className="flex max-h-48 flex-col gap-2 overflow-auto border-t b-4 pt-3">
-          <strong>My Workspaces</strong>
-          {definitions.map((w) => (
-            <div key={w.id} className="flex items-center gap-2">
-              <span className="mr-auto truncate" title={w.label}>
-                {w.label}
-              </span>
-              <span className="text-xs text-2">{w.defaultScope}</span>
-              <button className={button} onClick={() => begin(w)}>
-                Edit
-              </button>
-              <button
-                className={button}
-                onClick={() => {
-                  if (confirm === w.id) {
-                    updateValue(definitions.filter((item) => item.id !== w.id))
-                    begin()
-                  } else setConfirm(w.id)
-                }}
-              >
-                {confirm === w.id ? 'Confirm delete' : 'Delete'}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
       {current?.problem.value && <p role="status">{current.problem.value}</p>}
-      {!current && !definitions.length && (
-        <p>Open a Workspace to save its layout.</p>
-      )}
-    </>
+      {!current && !editing && <p>Open a Workspace to save its layout.</p>}
+    </div>
   )
 }

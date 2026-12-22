@@ -11,6 +11,8 @@ import {
 } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import {
+  isDesignDraft,
+  selectedTab,
   workspaceTabId,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
@@ -110,8 +112,12 @@ export function createHomeWorkspace({
     if (!workspace) return
     if (empty) return { kind: 'empty' as const }
     const tabId = store.activeId.value
+    const settingsTab =
+      location.pathname === PATHS.HOME_SETTINGS ? selectedTab(store) : undefined
     const designDraft =
-      workspace.id === 'design' && location.state?.designDraft === true
+      workspace.id === 'design' &&
+      (location.state?.designDraft === true ||
+        (settingsTab !== undefined && isDesignDraft(settingsTab)))
     const arrangement = tabId
       ? store.arrangement(
           tabId,

@@ -70,6 +70,7 @@ function renderHomeHeader({
   render(
     <MemoryRouter>
       <HomeHeader
+        librariesSettingsHref="/library/local-library/settings?sort_by=name&tab=user#libraries"
         title="Personal Cloud"
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}
@@ -196,7 +197,10 @@ describe('HomeHeader', () => {
 
     expect(
       screen.getByRole('link', { name: '/projects/work' })
-    ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
+    ).toHaveAttribute(
+      'href',
+      '/library/local-library/settings?sort_by=name&tab=user#libraries'
+    )
     const backLink = screen.getByRole('link', { name: 'All libraries' })
     expect(backLink).toHaveAttribute('href', '/home')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')

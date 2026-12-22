@@ -20,6 +20,7 @@ import {
 } from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/paths'
+import { userSettingHref } from '@src/lib/settings/navigation'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
@@ -179,6 +180,7 @@ export default function Libraries() {
   )
 
   const [localSort, setLocalSort] = useState('modified:desc')
+  const librariesSettingsHref = userSettingHref(location, 'libraries')
   const searchParams = new URLSearchParams(location.search)
   const sort = onHome
     ? (searchParams.get('sort_by') ?? 'modified:desc')
@@ -255,6 +257,7 @@ export default function Libraries() {
         <HomeHeader
           compact
           onCreateProject={openCreateProjectCommand}
+          librariesSettingsHref={librariesSettingsHref}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
           selectLibrary={selectLibrary}
           data-testid="home-header"
@@ -324,6 +327,7 @@ export default function Libraries() {
             />
           ) : (
             <ProjectLibraryOverview
+              librariesSettingsHref={librariesSettingsHref}
               selectLibrary={selectLibrary}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
@@ -359,6 +363,7 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
+  librariesSettingsHref: string
   selectLibrary?: (id?: string) => void
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
@@ -380,6 +385,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
+  librariesSettingsHref,
   selectLibrary,
   libraries,
   searchResults,
@@ -498,7 +504,7 @@ function ProjectLibraryOverview({
             isDesktop() && (
               <ActionButton
                 Element="link"
-                to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                to={librariesSettingsHref}
                 aria-label="Manage in Settings"
                 variant="secondary"
                 size="sm"
