@@ -87,6 +87,7 @@ import {
   leaves,
   validLayout,
 } from '@src/lib/workspaces/layout'
+import { emptyStatus } from '@src/lib/workspaces/status'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
@@ -188,8 +189,12 @@ it('installs one removable Manufacture workspace without taking over file links'
     expect(projectWorkspace).toBe(home)
     const expectedLayout = {
       direction: 'horizontal',
-      sizes: [60, 40],
-      children: [{ areaId: 'cad' }, { areaId: 'manufacturing' }],
+      sizes: [26, 34, 40],
+      children: [
+        { areaId: 'cad' },
+        { areaId: 'viewer', scope: 'file' },
+        { areaId: 'manufacturing' },
+      ],
     }
     expect(home?.layout).toMatchObject(expectedLayout)
     expect(definitions.value).toHaveLength(1)
@@ -207,6 +212,41 @@ it('installs one removable Manufacture workspace without taking over file links'
     expect(definitions.value).toEqual([])
     expect(registry.optional(factoryService)).toBeUndefined()
   }
+})
+
+it('adds the viewer only to the original saved Manufacture layout', async () => {
+  registry = new Registry()
+  await registry.configure([manufacture])
+  const [{ workspace }] = registry.get(workspaceDefinitionsFacet)
+  const original = {
+    kind: 'split',
+    id: 'manufacture',
+    direction: 'horizontal',
+    sizes: [60, 40],
+    children: [area('cad', 'global'), area('manufacturing', 'global')],
+  }
+  function restore(root: typeof original, removedAreas?: string[]) {
+    const storage = {
+      getItem: () =>
+        JSON.stringify({
+          version: 4,
+          workspace: workspace.id,
+          defaultVersion: 1,
+          root,
+          removedAreas,
+          statusBar: emptyStatus,
+        }),
+      setItem: vi.fn(),
+    }
+    const arrangement = createArrangement(workspace, undefined, storage)
+    expect(storage.setItem).not.toHaveBeenCalled()
+    expect(arrangement.problem.value).toBeUndefined()
+    return arrangement.get()
+  }
+  expect(restore(original)).toEqual(workspace.layout)
+  const resized = { ...original, sizes: [48, 52] }
+  expect(restore(resized)).toEqual(resized)
+  expect(restore(original, ['viewer'])).toEqual(original)
 })
 
 it('keeps placed Manufacture panes in saved and shared workspace copies', async () => {

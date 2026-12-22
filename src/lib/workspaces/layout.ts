@@ -278,25 +278,26 @@ function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
-  if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && version === 2
-  if (!home && !(workspace.id === 'api' && version === 1)) return
-  return {
-    kind: 'split',
-    id: workspace.id,
-    direction: 'horizontal',
-    sizes: home ? [26, 74] : [45, 55],
-    children: (home
-      ? ['home.welcome', 'home.libraries']
-      : ['api.tokens', 'api.usage']
-    ).map((id) => ({
-      kind: 'area',
-      id,
-      areaId: id,
-      scope: 'global',
-      collapsed: false,
-    })),
+  function pair(sizes: number[], left: string, right: string): Layout {
+    return {
+      kind: 'split',
+      id: workspace.id,
+      direction: 'horizontal',
+      sizes,
+      children: [presetArea(left, 'global'), presetArea(right, 'global')],
+    }
   }
+  if (
+    workspace.id === 'manufacture' &&
+    workspace.defaultVersion === 2 &&
+    version === 1
+  )
+    return pair([60, 40], 'cad', 'manufacturing')
+  if (workspace.defaultVersion !== 3) return
+  if (workspace.id === 'home' && version === 2)
+    return pair([26, 74], 'home.welcome', 'home.libraries')
+  if (workspace.id === 'api' && version === 1)
+    return pair([45, 55], 'api.tokens', 'api.usage')
 }
 
 export function arrangementKey(workspace: Workspace, namespace?: string) {
@@ -459,7 +460,11 @@ export function createArrangement(
           restored.areaId === 'home.composer'
         )
           updated = updateLayout(layout, restored.id, () => restored)
-        if (pair && isEqual(restored, pair)) updated = layout
+        const removedViewer =
+          workspace.id === 'manufacture' &&
+          parsed.version === 4 &&
+          parsed.removedAreas?.includes('viewer')
+        if (pair && !removedViewer && isEqual(restored, pair)) updated = layout
         else if (upgradeInterface)
           updated = upgradeInterfaceLayout(updated, workspace.layout)
         else if (previous) addDesignBrowser = true

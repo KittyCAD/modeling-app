@@ -144,13 +144,17 @@ function manufactureWorkspace(): WorkspaceCandidate {
       label: 'Manufacture',
       defaultScope: 'global',
       scopes: ['global', 'project', 'file'],
-      defaultVersion: 1,
+      defaultVersion: 2,
       layout: {
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [60, 40],
-        children: [area('cad', 'global'), area('manufacturing', 'global')],
+        sizes: [26, 34, 40],
+        children: [
+          area('cad', 'global'),
+          area('viewer', 'file'),
+          area('manufacturing', 'global'),
+        ],
       },
     },
   }

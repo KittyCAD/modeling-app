@@ -2017,7 +2017,7 @@ describe('project screen', () => {
     render(<RouterProvider router={router} />)
     await screen.findByRole('button', { name: 'Submit a New Job' })
     expect(screen.queryByRole('region', { name: 'Project Files' })).toBeNull()
-    expect(screen.queryByText('Choose a file')).toBeNull()
+    expect(await screen.findByText('Choose a file')).toBeVisible()
     const tabs = services.required(workspaceTabsService)
     const id = tabs.activeId.peek()
     const layout = tabs.selection.peek()?.arrangement
@@ -2026,8 +2026,12 @@ describe('project screen', () => {
     await act(() => tabs.selectProject({ localProjectPath: root }))
     const file = (name: string) => screen.findByRole('treeitem', { name })
     const main = await file('main.kcl')
-    expect(screen.queryByText('Choose a file')).toBeNull()
-    expect(leaves(layout.get()).map((a) => a.areaId)).toEqual(['cad', 'files'])
+    expect(await screen.findByText('Choose a file')).toBeVisible()
+    expect(leaves(layout.get()).map((a) => a.areaId)).toEqual([
+      'cad',
+      'files',
+      'viewer',
+    ])
     expect(tabs.items.peek()).toMatchObject([{ id, scope: 'project' }])
     expect(tabs.selection.peek()?.arrangement).toBe(layout)
     await userEvent.click(main)
