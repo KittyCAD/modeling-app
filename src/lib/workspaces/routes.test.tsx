@@ -12,6 +12,9 @@ import { Registry } from 'plankton'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { afterEach, expect, it, vi } from 'vitest'
 
+vi.mock('@src/lib/navigation/useLaunchEffects', () => ({
+  useLaunchEffects: () => {},
+}))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))
