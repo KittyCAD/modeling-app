@@ -2514,7 +2514,8 @@ description: Artifact commands gridfinity-baseplate-magnets.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {
@@ -3276,7 +3277,8 @@ description: Artifact commands gridfinity-baseplate-magnets.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {

@@ -2,7 +2,7 @@
 // This model generates a hexagonal nut with: a hex exterior defined by across-flats dimension, circular chamfers applied to both end faces, and central through-hole
 // Categories: Mechanical Components
 
-@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 // Parameters
 // Nut
@@ -93,7 +93,6 @@ chamferSourceSolid = extrude(
 chamferedCircularSolid = chamfer(
   chamferSourceSolid,
   length = chamferLength,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [region002.tags.circle1, chamferEndFace]

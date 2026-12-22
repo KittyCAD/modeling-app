@@ -68,8 +68,8 @@ description: Artifact commands exhaust-manifold.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -0.0000000000000000013060808865652342,
-          "y": -0.000000000000000019311215059418917,
+          "x": 0.0000000000000000010863949365837147,
+          "y": -0.0000000000000000051301800011157825,
           "z": 0.0
         }
       }
@@ -90,7 +90,7 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -0.000000000000000020604771226425775,
+            "x": -0.0000000000000000047445135399300444,
             "y": 76.19999999999999,
             "z": 0.0
           },
@@ -107,17 +107,17 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 76.19256378079282,
-            "y": 77.26453018267313
+            "x": 76.19256378079284,
+            "y": 77.2645301826732
           },
-          "radius": 76.20000000000003,
+          "radius": 76.20000000000005,
           "start": {
             "unit": "degrees",
-            "value": -179.19953975358283
+            "value": -179.19953975358277
           },
           "end": {
             "unit": "degrees",
-            "value": -260.41160243094714
+            "value": -260.4116024309471
           },
           "relative": false
         }
@@ -133,7 +133,7 @@ description: Artifact commands exhaust-manifold.kcl
           "type": "line",
           "end": {
             "x": 219.71,
-            "y": 178.79630090911354,
+            "y": 178.7903806510362,
             "z": 0.0
           },
           "relative": false
@@ -149,17 +149,17 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 207.0156586574323,
-            "y": 253.93147044461358
+            "x": 207.01699188806109,
+            "y": 253.9257754079245
           },
-          "radius": 76.20000002132515,
+          "radius": 76.20000000133322,
           "start": {
             "unit": "degrees",
-            "value": -80.41024692218753
+            "value": -80.41126359897571
           },
           "end": {
             "unit": "degrees",
-            "value": 8.395434826006303
+            "value": 8.396665539320411
           },
           "relative": false
         }
@@ -361,7 +361,10 @@ description: Artifact commands exhaust-manifold.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": false
       }
     },
     {
@@ -915,7 +918,10 @@ description: Artifact commands exhaust-manifold.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": false
       }
     },
     {
@@ -1150,8 +1156,8 @@ description: Artifact commands exhaust-manifold.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 109.21999999999998,
-          "y": -31.75,
+          "x": 109.22000000209349,
+          "y": -31.7499999752505,
           "z": 0.0
         }
       }
@@ -1173,33 +1179,8 @@ description: Artifact commands exhaust-manifold.kcl
           "type": "line",
           "end": {
             "x": 43.18,
-            "y": -31.75,
+            "y": -31.749999976596126,
             "z": 0.0
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 43.18,
-            "y": -24.13
-          },
-          "radius": 7.620000000000001,
-          "start": {
-            "unit": "degrees",
-            "value": -90.0
-          },
-          "end": {
-            "unit": "degrees",
-            "value": -129.99999993524267
           },
           "relative": false
         }
@@ -1212,8 +1193,46 @@ description: Artifact commands exhaust-manifold.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 38.281958488,
-          "y": -29.967258582,
+          "x": 38.28195847295628,
+          "y": -29.967258599928403,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 43.18000001504372,
+            "y": -24.130000005475463
+          },
+          "radius": 7.619999924312925,
+          "start": {
+            "unit": "degrees",
+            "value": -130.00000004835837
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -90.00000011311572
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 38.28195847295628,
+          "y": -29.967258599928403,
           "z": 0.0
         }
       }
@@ -1230,39 +1249,14 @@ description: Artifact commands exhaust-manifold.kcl
             "x": 23.587833698,
             "y": -47.479034582
           },
-          "radius": 22.86000004414411,
+          "radius": 22.860000020740234,
           "start": {
             "unit": "degrees",
-            "value": 49.99999998628958
+            "value": 49.99999998628959
           },
           "end": {
             "unit": "degrees",
-            "value": 130.0000000137104
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 3.995667396000004,
-            "y": -24.13
-          },
-          "radius": 7.6199998954335895,
-          "start": {
-            "unit": "degrees",
-            "value": -50.00000006475733
-          },
-          "end": {
-            "unit": "degrees",
-            "value": -90.0
+            "value": 130.00000001371043
           },
           "relative": false
         }
@@ -1276,7 +1270,45 @@ description: Artifact commands exhaust-manifold.kcl
         "path": "[uuid]",
         "to": {
           "x": 3.995667396,
-          "y": -31.75,
+          "y": -31.749999976596126,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 3.995667380956283,
+            "y": -24.130000005475463
+          },
+          "radius": 7.619999971120662,
+          "start": {
+            "unit": "degrees",
+            "value": -89.99999988688432
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -49.99999995164165
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 3.995667396,
+          "y": -31.749999976596126,
           "z": 0.0
         }
       }
@@ -1325,7 +1357,7 @@ description: Artifact commands exhaust-manifold.kcl
           "type": "line",
           "end": {
             "x": 47.175667396,
-            "y": 34.29,
+            "y": 34.28999996957559,
             "z": 0.0
           },
           "relative": false
@@ -1336,36 +1368,11 @@ description: Artifact commands exhaust-manifold.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 47.175667396,
-            "y": 26.669999999999998
-          },
-          "radius": 7.620000000000001,
-          "start": {
-            "unit": "degrees",
-            "value": 90.0
-          },
-          "end": {
-            "unit": "degrees",
-            "value": 50.00000006475731
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 52.073708908,
-          "y": 32.507258582,
+          "x": 52.07370890739402,
+          "y": 32.507258581277824,
           "z": 0.0
         }
       }
@@ -1379,17 +1386,17 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 76.563916722,
-            "y": 61.69355199999998
+            "x": 47.17566737644356,
+            "y": 26.670000007117963
           },
-          "radius": 38.10000002958656,
+          "radius": 7.619999901608814,
           "start": {
             "unit": "degrees",
-            "value": -129.99999973679655
+            "value": 49.99999991770991
           },
           "end": {
             "unit": "degrees",
-            "value": -49.99999997059603
+            "value": 89.99999985295261
           },
           "relative": false
         }
@@ -1402,8 +1409,8 @@ description: Artifact commands exhaust-manifold.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 105.95216630199998,
-          "y": 34.29,
+          "x": 52.07370888723161,
+          "y": 32.50725855724921,
           "z": 0.0
         }
       }
@@ -1417,17 +1424,17 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 105.95216630199998,
-            "y": 26.669999999999998
+            "x": 76.5639167623248,
+            "y": 61.693552000000004
           },
-          "radius": 7.620000000000001,
+          "radius": 38.100000087816724,
           "start": {
             "unit": "degrees",
-            "value": 90.0
+            "value": -129.99999978325062
           },
           "end": {
             "unit": "degrees",
-            "value": 129.99999993524267
+            "value": -50.00000001705012
           },
           "relative": false
         }
@@ -1441,7 +1448,45 @@ description: Artifact commands exhaust-manifold.kcl
         "path": "[uuid]",
         "to": {
           "x": 105.95216630199998,
-          "y": 34.29,
+          "y": 34.28999998361667,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 105.95216631253098,
+            "y": 26.67000000383297
+          },
+          "radius": 7.619999979783695,
+          "start": {
+            "unit": "degrees",
+            "value": 90.00000007918395
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 130.0000000144266
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 105.95216630199998,
+          "y": 34.28999998361667,
           "z": 0.0
         }
       }
@@ -1490,33 +1535,8 @@ description: Artifact commands exhaust-manifold.kcl
           "type": "line",
           "end": {
             "x": 149.132166302,
-            "y": -31.75,
+            "y": -31.74999997665525,
             "z": 0.0
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 149.132166302,
-            "y": -24.13
-          },
-          "radius": 7.620000000000001,
-          "start": {
-            "unit": "degrees",
-            "value": -90.0
-          },
-          "end": {
-            "unit": "degrees",
-            "value": -129.99999993524267
           },
           "relative": false
         }
@@ -1529,8 +1549,8 @@ description: Artifact commands exhaust-manifold.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 144.23412478999998,
-          "y": -29.967258582,
+          "x": 144.2341247748245,
+          "y": -29.967258600085465,
           "z": 0.0
         }
       }
@@ -1544,19 +1564,70 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 129.54,
+            "x": 149.1321663170057,
+            "y": -24.13000000546163
+          },
+          "radius": 7.619999924504118,
+          "start": {
+            "unit": "degrees",
+            "value": -130.0000000480726
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -90.00000011282997
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 144.2341247746547,
+          "y": -29.967258600287813,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 129.54000000033957,
             "y": -47.47903458199999
           },
-          "radius": 22.860000044144112,
+          "radius": 22.860000020052787,
           "start": {
             "unit": "degrees",
-            "value": 49.99999998628956
+            "value": 49.99999998694155
           },
           "end": {
             "unit": "degrees",
-            "value": 130.00000001371038
+            "value": 130.00000001436243
           },
           "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 109.22000000418699,
+          "y": -31.749999950501007,
+          "z": 0.0
         }
       }
     },
@@ -1569,17 +1640,17 @@ description: Artifact commands exhaust-manifold.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 109.87218411599999,
-            "y": -24.039844223999978
+            "x": 109.87218409794102,
+            "y": -24.039844229722576
           },
-          "radius": 7.7376898406410355,
+          "radius": 7.737689922114878,
           "start": {
             "unit": "degrees",
-            "value": -50.00000061053357
+            "value": -94.83500669663083
           },
           "end": {
             "unit": "degrees",
-            "value": -94.83500682630579
+            "value": -50.000000480858525
           },
           "relative": false
         }
@@ -1995,7 +2066,8 @@ description: Artifact commands exhaust-manifold.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
@@ -2020,7 +2092,8 @@ description: Artifact commands exhaust-manifold.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
@@ -2045,7 +2118,8 @@ description: Artifact commands exhaust-manifold.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
@@ -2070,7 +2144,8 @@ description: Artifact commands exhaust-manifold.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     }
   ]

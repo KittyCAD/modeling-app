@@ -30683,6 +30683,27 @@ description: Result of parsing exhaust-manifold.kcl
                   "commentStart": 0,
                   "end": 0,
                   "moduleId": 0,
+                  "name": "tangentChain",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "false",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": false
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
                   "name": "edges",
                   "start": 0,
                   "type": "Identifier"
@@ -30968,6 +30989,27 @@ description: Result of parsing exhaust-manifold.kcl
                     "value": 1.5,
                     "suffix": "None"
                   }
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "tangentChain",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "false",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": false
                 }
               },
               {
@@ -31269,6 +31311,27 @@ description: Result of parsing exhaust-manifold.kcl
                   "commentStart": 0,
                   "end": 0,
                   "moduleId": 0,
+                  "name": "tangentChain",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "false",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": false
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
                   "name": "edges",
                   "start": 0,
                   "type": "Identifier"
@@ -31554,6 +31617,27 @@ description: Result of parsing exhaust-manifold.kcl
                     "value": 0.25,
                     "suffix": "None"
                   }
+                }
+              },
+              {
+                "type": "LabeledArg",
+                "label": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "name": "tangentChain",
+                  "start": 0,
+                  "type": "Identifier"
+                },
+                "arg": {
+                  "commentStart": 0,
+                  "end": 0,
+                  "moduleId": 0,
+                  "raw": "false",
+                  "start": 0,
+                  "type": "Literal",
+                  "type": "Literal",
+                  "value": false
                 }
               },
               {
@@ -31886,12 +31970,12 @@ description: Result of parsing exhaust-manifold.kcl
               "commentStart": 0,
               "end": 0,
               "moduleId": 0,
-              "raw": "2.0",
+              "raw": "3.0",
               "start": 0,
               "type": "Literal",
               "type": "Literal",
               "value": {
-                "value": 2.0,
+                "value": 3.0,
                 "suffix": "None"
               }
             }
