@@ -15,6 +15,7 @@ struct Params {
   right: vec3f, panelCount: u32, up: vec3f, look: vec4f,
   floorY: f32, epsilon: f32, near: f32, far: f32,
   background: vec4f,
+  ambient: vec3f, feather: f32,
   panels: array<Panel, 11>,
 }
 @group(0) @binding(0) var<uniform> p: Params;
@@ -43,14 +44,22 @@ fn peak(x: vec3f) -> f32 { return max(x.x, max(x.y, x.z)); }
 // Panel axes encode inverse half sizes. The normal encodes inverse distance,
 // so the nearest light has the largest dot product with the incoming ray.
 fn environment(dir: vec3f) -> vec3f {
-  var light = vec3f(0.058, 0.065, 0.08);
+  var light = p.ambient;
   var nearest = 0.0;
   for (var i = 0u; i < p.panelCount; i++) {
     let box = p.panels[i];
     let d = dot(dir, box.normal);
-    if (d > nearest && abs(dot(dir, box.u)) < d && abs(dot(dir, box.v)) < d) {
+    let xy = abs(vec2f(dot(dir, box.u), dot(dir, box.v)));
+    if (d > nearest && xy.x < d && xy.y < d) {
       nearest = d;
-      light = vec3f(0.96, 1.0, 1.1) * box.intensity;
+      let panel = vec3f(0.96, 1.0, 1.1) * box.intensity;
+      if (p.feather > 0.0) {
+        let uv = xy / d;
+        let radius = length(uv * uv * uv * uv) * 0.92;
+        light = mix(light, panel, 1.0 - smoothstep(p.feather, 1.0, radius));
+      } else {
+        light = panel;
+      }
     }
   }
   return light * 0.96;

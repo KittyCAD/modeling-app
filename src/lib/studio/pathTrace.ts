@@ -5,7 +5,7 @@ import {
   floorGap,
   type Appearance,
 } from '@src/lib/studio/appearance'
-import { lighting } from '@src/lib/studio/lighting'
+import { studioLighting } from '@src/lib/studio/lighting'
 import shader from '@src/lib/studio/studio.wgsl?raw'
 import {
   type Mesh,
@@ -38,12 +38,13 @@ function uniforms(
   span: number,
   appearance: Appearance
 ) {
-  const lights = lighting[appearance.lighting]
-  const params = new Float32Array(32 + 12 * 11)
+  const { panels, ambient, feather } = studioLighting(appearance.lighting)
+  const params = new Float32Array(36 + 12 * 11)
   const background = backgrounds[appearance.background]
   background?.toArray(params, 28)
   params[31] = background ? 1 : 0
-  new Uint32Array(params.buffer)[15] = lights.length
+  params.set([...ambient, feather], 32)
+  new Uint32Array(params.buffer)[15] = panels.length
   const axis = (i: number) =>
     new Vector3().setFromMatrixColumn(camera.matrixWorld, i)
   const origin = camera.position.clone()
@@ -76,11 +77,11 @@ function uniforms(
     ],
     24
   )
-  for (const [i, [x, y, z, w, h, intensity]] of lights.entries()) {
+  for (const [i, [x, y, z, w, h, intensity]] of panels.entries()) {
     const box = new Object3D()
     box.position.set(x, y, z)
     box.lookAt(0, 0, 0)
-    const offset = 32 + 12 * i
+    const offset = 36 + 12 * i
     box.position.divideScalar(box.position.lengthSq()).toArray(params, offset)
     params[offset + 3] = intensity
     new Vector3(2 / w, 0, 0)

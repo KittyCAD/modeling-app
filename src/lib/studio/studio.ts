@@ -179,7 +179,9 @@ export class Studio {
       scene?.dispose()
       if (detail) {
         disposeDrawnFaces(detail)
-        for (const face of detail.unbatched) face.geometry.dispose()
+        for (const face of detail.unbatched) {
+          if (!view.sourceFaces.includes(face)) face.geometry.dispose()
+        }
       }
     }
   }

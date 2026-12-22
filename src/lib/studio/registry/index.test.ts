@@ -158,11 +158,11 @@ it('offers Rendering alongside Modeling and saves from the displayed viewport', 
   const tracing = screen.getByRole('checkbox', { name: 'Path tracing' })
   expect(lights).toHaveValue('Directional')
   expect(tracing).toBeChecked()
-  fireEvent.change(lights, { target: { value: 'Side Light' } })
+  fireEvent.change(lights, { target: { value: 'Softbox' } })
   await waitFor(() =>
     expect(watch).toHaveBeenLastCalledWith(
       localRenderer,
-      expect.objectContaining({ lighting: 'Side Light' }),
+      expect.objectContaining({ lighting: 'Softbox' }),
       expect.any(Function)
     )
   )
@@ -175,7 +175,7 @@ it('offers Rendering alongside Modeling and saves from the displayed viewport', 
   await waitFor(() =>
     expect(watch).toHaveBeenLastCalledWith(
       localRenderer,
-      { lighting: 'Side Light', background: 'Transparent', material: 'Copper' },
+      { lighting: 'Softbox', background: 'Transparent', material: 'Copper' },
       expect.any(Function)
     )
   )

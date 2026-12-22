@@ -4,7 +4,7 @@ import {
   studioFinish,
   type Appearance,
 } from '@src/lib/studio/appearance'
-import { lighting, type Lighting } from '@src/lib/studio/lighting'
+import { studioLighting, type Lighting } from '@src/lib/studio/lighting'
 import { isArray } from '@src/lib/utils'
 import {
   Box3,
@@ -29,10 +29,13 @@ import {
   renderOutput,
   rtt,
   screenCoordinate,
+  smoothstep,
   unpremultiplyAlpha,
+  uv,
   vec3,
 } from 'three/tsl'
 import {
+  MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   MeshPhysicalNodeMaterial,
   type Node,
@@ -44,14 +47,22 @@ import {
 // Bake the softboxes into a filtered HDR environment once per preview.
 // Tall strips give turned parts distinct highlights at any viewing angle.
 function studioLight(renderer: WebGPURenderer, preset: Lighting) {
+  const { panels, ambient, feather } = studioLighting(preset)
   const room = new Scene()
-  room.background = new Color(0.058, 0.065, 0.08)
+  room.background = new Color().fromArray(ambient)
   const plane = new PlaneGeometry()
-  const lights: MeshBasicMaterial[] = []
-  for (const [x, y, z, w, h, brightness] of lighting[preset]) {
-    const material = new MeshBasicMaterial({
+  const lights: MeshBasicNodeMaterial[] = []
+  for (const [x, y, z, w, h, brightness] of panels) {
+    const material = new MeshBasicNodeMaterial({
       color: new Color(0.96, 1, 1.1).multiplyScalar(brightness),
     })
+    if (feather) {
+      // Match the rounded panel falloff in studio.wgsl.
+      const radius = uv().mul(2).sub(1).abs().pow(4).length().mul(0.92)
+      material.opacityNode = smoothstep(feather, 1, radius).oneMinus()
+      material.transparent = true
+      material.depthWrite = false
+    }
     lights.push(material)
     const box = new Mesh(plane, material)
     box.position.set(x, y, z)

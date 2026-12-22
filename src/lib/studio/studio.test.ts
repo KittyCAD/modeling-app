@@ -8,7 +8,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest'
 import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import * as pathTrace from '@src/lib/studio/pathTrace'
-import { matchFinishes } from '@src/lib/studio/geometry'
+import { matchSolids } from '@src/lib/studio/geometry'
 import {
   backgrounds,
   defaultAppearance,
@@ -328,13 +328,14 @@ it('matches split faces across reordered solids and rejects missing or mixed fin
     surfaces: [],
     curves3D: [],
   }
-  const mapped = matchFinishes(brep, faces)
-  expect(mapped?.get(0)).toBe(paint)
-  expect(mapped?.get(1)).toBe(metal)
+  const mapped = matchSolids(brep, faces)
+  expect(mapped?.get(0)?.material).toBe(paint)
+  expect(mapped?.get(1)?.material).toBe(metal)
+  expect([...(mapped?.get(1)?.sources.keys() ?? [])]).toEqual([faces[0]])
   brep.faces[1].extras.KITTYCAD.uuid = 'missing'
-  expect(matchFinishes(brep, faces)).toBeUndefined()
+  expect(matchSolids(brep, faces)).toBeUndefined()
   brep.faces[1].extras.KITTYCAD.uuid = '1'
-  expect(matchFinishes(brep, faces)).toBeUndefined()
+  expect(matchSolids(brep, faces)).toBeUndefined()
 })
 
 it('drops a stale frame if the model changes while waiting for geometry', async () => {
@@ -371,21 +372,33 @@ it('traces only the still, freezes the camera and leaves the preview active', as
   f.studio.dispose()
 })
 
-it('keeps the chosen lighting when path tracing is turned off on WebGPU', async () => {
-  const f = fixture({} as GPUDevice)
-  const trace = vi.spyOn(pathTrace, 'renderPathTraced')
-  f.studio.appearance.value = { ...defaultAppearance, lighting: 'Soft Fill' }
-  f.studio.pathTracing.value = false
-  f.studio.toggle(f.renderer)
-  const capture = f.studio.capture(f.renderer)
-  f.studio.pathTracing.value = true
-  f.studio.appearance.value = { ...defaultAppearance, lighting: 'Directional' }
-  await expect(capture).resolves.toBe(f.blob)
-  expect(trace).not.toHaveBeenCalled()
-  const rooms = f.bake.mock.calls
-  expect(rooms.map(([room]) => room.children.length)).toEqual([11, 11])
-  f.studio.dispose()
-})
+it.each([
+  ['Soft Fill', 11],
+  ['Softbox', 3],
+] as const)(
+  'keeps %s lighting when path tracing is turned off on WebGPU',
+  async (lighting, panels) => {
+    const f = fixture({} as GPUDevice)
+    const trace = vi.spyOn(pathTrace, 'renderPathTraced')
+    f.studio.appearance.value = { ...defaultAppearance, lighting }
+    f.studio.pathTracing.value = false
+    f.studio.toggle(f.renderer)
+    const capture = f.studio.capture(f.renderer)
+    f.studio.pathTracing.value = true
+    f.studio.appearance.value = {
+      ...defaultAppearance,
+      lighting: 'Directional',
+    }
+    await expect(capture).resolves.toBe(f.blob)
+    expect(trace).not.toHaveBeenCalled()
+    const rooms = f.bake.mock.calls
+    expect(rooms.map(([room]) => room.children.length)).toEqual([
+      panels,
+      panels,
+    ])
+    f.studio.dispose()
+  }
+)
 
 it('uses raster export if unsupported but drops a cancelled trace without retrying', async () => {
   const f = fixture({} as GPUDevice)

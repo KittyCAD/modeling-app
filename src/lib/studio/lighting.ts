@@ -39,5 +39,18 @@ export const lighting = {
     [0.39, 0.14, 1, 0.27, 1.4, 1.65],
     [1, 0.2, 0.44, 0.44, 1.15, 0.65],
   ],
+  Softbox: [
+    [-0.85, 0.87, 0.15, 1.55, 1.95, 3.35],
+    [0.61, 0.45, 0.8, 2.8, 1.58, 0.95],
+    [-0.1, 0.38, -1, 2.42, 1.08, 1.62],
+  ],
 } as const satisfies Record<string, readonly Panel[]>
 export type Lighting = keyof typeof lighting
+
+// Broad, feathered panels give small glossy fillets one continuous highlight.
+export function studioLighting(preset: Lighting) {
+  const panels = lighting[preset]
+  return preset === 'Softbox'
+    ? { panels, ambient: [0.103, 0.113, 0.134], feather: 0.08 }
+    : { panels, ambient: [0.058, 0.065, 0.08], feather: 0 }
+}
