@@ -121,14 +121,13 @@ test(
 )
 
 test(
-  'Keyboard shortcuts can be viewed through the help menu',
+  'Keyboard shortcuts can be viewed through the account menu',
   { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.createAndGoToProject()
 
-    // Open the help menu
-    await page.getByRole('button', { name: 'Help and resources' }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
 
     // Open the keyboard shortcuts
     await page.getByRole('button', { name: 'Keyboard Shortcuts' }).click()

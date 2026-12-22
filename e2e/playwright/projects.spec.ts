@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { selectProjectLibraries } from '@e2e/playwright/lib/appTestUtils'
 import { playwrightProjectLibraries } from '@e2e/playwright/storageStates'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -63,6 +63,7 @@ test.describe('Design project creation', () => {
         .getByRole('combobox', { name: 'Workspace', exact: true })
         .press('ArrowDown')
       await page.getByRole('option', { name: 'Design', exact: true }).click()
+      await openPane(page, 'libraries')
       const libraries = page.getByRole('region', {
         name: 'Libraries',
         exact: true,
@@ -278,24 +279,21 @@ test(
 )
 
 test(
-  'click help/keybindings from home page',
+  'open keyboard shortcuts from Account from home page',
   { tag: '@desktop' },
   async ({ page }, testInfo) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     page.on('console', console.log)
 
-    // click ? button
-    await page.getByTestId('help-button').click()
-    await expect(page.getByTestId('keybindings-button')).toBeVisible()
-    // Click keyboard shortcuts button.
-    await page.getByTestId('keybindings-button').click()
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
     await expectKeybindingsSettingsVisible(page)
   }
 )
 
 test(
-  'click help/keybindings from project page',
+  'open keyboard shortcuts from Account from project page',
   { tag: '@desktop' },
   async ({ scene, cmdBar, context, page, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
@@ -311,11 +309,8 @@ test(
 
     await scene.settled()
 
-    // click ? button
-    await page.getByTestId('help-button').click()
-    await expect(page.getByTestId('keybindings-button')).toBeVisible()
-    // Click keyboard shortcuts button.
-    await page.getByTestId('keybindings-button').click()
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
     await expectKeybindingsSettingsVisible(page)
   }
 )

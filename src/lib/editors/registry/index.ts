@@ -268,7 +268,13 @@ const extension: Factory = defineFactory({
         try {
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
-            historyCommand: projectHistory?.run,
+            historyCommand: projectHistory
+              ? (direction, documentOnly) =>
+                  projectHistory.run(
+                    direction,
+                    documentOnly ? backing.document : undefined
+                  )
+              : undefined,
             opening,
             editor,
             source,
@@ -323,8 +329,10 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       areaState: (instance) =>
         presentationRecords.get(instance.id)?.bindings.state ?? closedAreaState,
-      bindArea: (instance, areaId, config) =>
-        presentationRecords.get(instance.id)?.bindings.bindArea(areaId, config),
+      bindArea: (instance, areaId, config, workspaceId) =>
+        presentationRecords
+          .get(instance.id)
+          ?.bindings.bindArea(areaId, config, workspaceId),
       observeBinding: (instance, areaId) =>
         presentationRecords.get(instance.id)?.bindings.observeBinding(areaId) ??
         signal(undefined),
@@ -345,12 +353,12 @@ const extension: Factory = defineFactory({
       const opening = nextProjectSessionInputs.projectSessionService.current
         .peek()
         ?.currentSession.peek()
-      return (
+      const projectHistory =
         opening &&
         historyInputs.projectHistoryObservation.current
           .peek()
-          ?.forSession(opening).run
-      )
+          ?.forSession(opening)
+      return projectHistory && ((direction) => projectHistory.run(direction))
     })
     const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea(
       (host) => {

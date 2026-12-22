@@ -1,3 +1,4 @@
+import { createFileLocks } from '@src/lib/workspaces/fileLocks'
 import type { Scope } from '@src/lib/workspaces/scope'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
@@ -272,31 +273,36 @@ export function validLayout(root: Layout): boolean {
   }
   return visit(root)
 }
-// Match only the original two-pane defaults. Resizing, replacing or
+// Match only the original stock defaults. Resizing, replacing or
 // collapsing a pane is a choice to keep the saved arrangement.
 function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
-  if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && version === 2
-  if (!home && !(workspace.id === 'api' && version === 1)) return
-  return {
-    kind: 'split',
-    id: workspace.id,
-    direction: 'horizontal',
-    sizes: home ? [26, 74] : [45, 55],
-    children: (home
-      ? ['home.welcome', 'home.libraries']
-      : ['api.tokens', 'api.usage']
-    ).map((id) => ({
-      kind: 'area',
-      id,
-      areaId: id,
-      scope: 'global',
-      collapsed: false,
-    })),
+  function split(sizes: number[], ...ids: string[]): Layout {
+    return {
+      kind: 'split',
+      id: workspace.id,
+      direction: 'horizontal',
+      sizes,
+      children: ids.map((id) => presetArea(id, 'global')),
+    }
   }
+  if (workspace.defaultVersion === 2 && version === 1) {
+    if (workspace.id === 'manufacture')
+      return split([60, 40], 'cad', 'manufacturing')
+    // Classic Libraries restores Welcome beside the stock single-pane layout.
+    if (workspace.id === 'home.library')
+      return presetArea('home.libraries', 'global')
+  }
+  if (workspace.defaultVersion !== 3) return
+  if (workspace.id === 'home') {
+    if (version === 2) return split([26, 74], 'home.welcome', 'home.libraries')
+    if (version === 3)
+      return split([24, 52, 24], 'home.welcome', 'home.libraries', 'interface')
+  }
+  if (workspace.id === 'api' && version === 1)
+    return split([45, 55], 'api.tokens', 'api.usage')
 }
 
 export function arrangementKey(workspace: Workspace, namespace?: string) {
@@ -408,6 +414,7 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  const fileLocks = createFileLocks()
   const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
@@ -459,7 +466,11 @@ export function createArrangement(
           restored.areaId === 'home.composer'
         )
           updated = updateLayout(layout, restored.id, () => restored)
-        if (pair && isEqual(restored, pair)) updated = layout
+        const removedViewer =
+          workspace.id === 'manufacture' &&
+          parsed.version === 4 &&
+          parsed.removedAreas?.includes('viewer')
+        if (pair && !removedViewer && isEqual(restored, pair)) updated = layout
         else if (upgradeInterface)
           updated = upgradeInterfaceLayout(updated, workspace.layout)
         else if (previous) addDesignBrowser = true
@@ -523,10 +534,17 @@ export function createArrangement(
   const navigationRevision = signal(0)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
-  const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
+  const draft = signal<
+    ReturnType<typeof history> & { initial: Snapshot; restoreLocks: () => void }
+  >()
   const arranging = computed(() => !!draft.value)
   function begin() {
-    if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
+    if (!draft.peek())
+      draft.value = {
+        ...history(),
+        initial: current.peek(),
+        restoreLocks: fileLocks.checkpoint(),
+      }
   }
   function finish(submit: boolean) {
     const session = draft.peek()
@@ -536,6 +554,8 @@ export function createArrangement(
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
+      else if (!submit) session.restoreLocks()
+      else fileLocks.retain(leaves(session.initial.root))
     })
   }
   const submit = () => finish(true)
@@ -547,6 +567,7 @@ export function createArrangement(
   )
   function apply(next: Snapshot) {
     if (!draft.peek()) {
+      fileLocks.retain(leaves(next.root))
       const remaining = new Set(leaves(next.root).map((item) => item.areaId))
       for (const { areaId } of leaves(current.peek().root)) {
         if (areaId !== emptyId && !remaining.has(areaId))
@@ -663,6 +684,7 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(
       root: Layout,

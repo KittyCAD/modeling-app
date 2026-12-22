@@ -1,3 +1,5 @@
+import { SimulationCard } from '@src/lib/zookeeper/simulation/SimulationCard'
+import { simulationRuns } from '@src/lib/zookeeper/simulation/run'
 import type { AttachmentRef, MlCopilotServerMessage } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -402,15 +404,22 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
     ) : null
   }, [props.deltasAggregated])
 
-  const exportDownloadFiles = props.items.flatMap((response) =>
-    'files' in response ? response.files.files.filter(isExportDownloadFile) : []
-  )
+  const { runs, other } = simulationRuns(props.items)
+  const exportDownloadFiles = other.filter(isExportDownloadFile)
 
   const children = [
     maybeError ? <MaybeError key="error" maybeError={maybeError} /> : null,
     props.deltasAggregated === maybeError?.error.detail
       ? null
       : deltasAggregatedMarkdown,
+    ...runs.map((run) => (
+      <SimulationCard
+        key={run.directory ?? run.job}
+        run={run}
+        attachmentFetches={props.attachmentFetches}
+        onFetchAttachment={props.onFetchAttachment}
+      />
+    )),
     exportDownloadFiles.length > 0 ? (
       <ExportDownloadFiles
         key="downloads"

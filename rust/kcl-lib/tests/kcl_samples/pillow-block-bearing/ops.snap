@@ -2526,10 +2526,10 @@ description: Operations executed pillow-block-bearing.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4364,10 +4364,10 @@ description: Operations executed pillow-block-bearing.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -5735,6 +5735,13 @@ description: Operations executed pillow-block-bearing.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }
