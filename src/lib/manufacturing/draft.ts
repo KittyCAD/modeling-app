@@ -531,6 +531,22 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
   }
 }
 
+// Sibling reads replace the draft but preserve the active edit.
+export function currentModelEdit(
+  current: FactoryDraft,
+  started: FactoryDraft
+): boolean {
+  return (
+    started.editing !== undefined &&
+    current.editing === started.editing &&
+    current.picking === started.picking &&
+    current.jobId === started.jobId &&
+    current.jobVersionId === started.jobVersionId &&
+    current.submittedParts === started.submittedParts &&
+    current.parts?.includes(started.editing.part) === true
+  )
+}
+
 // A replacement model inherits the requested specifications. A drawing from
 // a different model or revision needs an explicit decision before submission.
 export function selectModel(

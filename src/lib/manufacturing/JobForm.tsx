@@ -25,6 +25,7 @@ import {
   pendingPartsOf,
   type DeliveryField,
   type DraftPart,
+  currentModelEdit,
   defaultRevision,
   shippingRevision,
   hasPartEdits,
@@ -477,11 +478,12 @@ export function JobForm({
             [saved],
             signal
           )
-          if (signal.aborted || account.draft.peek() !== draft) return
+          const latest = account.draft.peek()
+          if (signal.aborted || !currentModelEdit(latest, draft)) return
           const issue = isErr(result)
             ? result
-            : account.selectModel(draft, saved)
-          if (issue) setError({ draft, issue })
+            : account.selectModel(latest, saved)
+          if (issue) setError({ draft: latest, issue })
         } finally {
           signal.removeEventListener('abort', release)
           release()
