@@ -10,12 +10,7 @@ import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { factory, provide, service } from 'plankton'
 import { observeService } from '@src/registry/inputs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  leaves,
-  revealArea,
-  type Arrangement,
-} from '@src/lib/workspaces/layout'
-import { commandLauncherService } from '@src/lib/commands/launcher'
+import { leaves } from '@src/lib/workspaces/layout'
 
 function isColdLaunch() {
   if (typeof window === 'undefined' || window.electron?.isFirstWindow === false)
@@ -33,24 +28,12 @@ function isColdLaunch() {
 
 export const composerLauncherService = service<{
   takeIntro(): boolean
-  attach(open: () => boolean): () => void
 }>('zookeeper.composer-launcher')
 
 export const composerLauncher = factory({
   dependencies: { tabs: observeService(workspaceTabsService) },
   create: ({ tabs }) => {
     let introAvailable = false
-    const targets = new Set<() => boolean>()
-    const active = () => tabs.current.peek()?.selection.peek()?.arrangement
-    let pending: Arrangement | undefined
-    let frame: number | undefined
-    function focus() {
-      return [...targets].reverse().some((open) => open())
-    }
-    function focusRevealed() {
-      if (!pending) return
-      if (pending !== active() || focus()) pending = undefined
-    }
     return {
       items: [
         provide(composerLauncherService, {
@@ -58,31 +41,6 @@ export const composerLauncher = factory({
             const available = introAvailable
             introAvailable = false
             return available
-          },
-          attach(open) {
-            targets.add(open)
-            focusRevealed()
-            return () => {
-              targets.delete(open)
-            }
-          },
-        }),
-        provide(commandLauncherService, {
-          open() {
-            const arrangement = active()
-            if (arrangement && !arrangement.arranging.peek()) {
-              const root = arrangement.get()
-              const visible = revealArea(root, 'home.composer')
-              if (visible !== root) {
-                pending = arrangement
-                arrangement.set(visible)
-                if (frame !== undefined) cancelAnimationFrame(frame)
-                frame = requestAnimationFrame(focusRevealed)
-                return true
-              }
-            }
-            pending = undefined
-            return focus()
           },
         }),
       ],
@@ -98,10 +56,6 @@ export const composerLauncher = factory({
             (area) => area.areaId === 'home.composer' && !area.collapsed
           )
         })
-      },
-      dispose() {
-        if (frame !== undefined) cancelAnimationFrame(frame)
-        targets.clear()
       },
     }
   },

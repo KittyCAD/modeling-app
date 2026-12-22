@@ -118,16 +118,6 @@ function HomeComposerContent() {
     })
     return () => cancelAnimationFrame(frame)
   }, [sessions, homeChat, collapsed, signedIn, busy, prompt.field])
-  useLayoutEffect(
-    () =>
-      launcher?.attach(() => {
-        const input = prompt.field.current
-        if (!input?.checkVisibility({ visibilityProperty: true })) return false
-        input.focus()
-        return document.activeElement === input
-      }),
-    [launcher, prompt.field]
-  )
 
   const discovery =
     app.registry.optional(zookeeperHomeService)?.reasoningModes?.value

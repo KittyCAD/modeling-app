@@ -1,9 +1,9 @@
-import { Dialog, Popover } from '@headlessui/react'
+import { Dialog, FocusTrap, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
-import CommandComboBox from '@src/components/CommandComboBox'
+import { CommandComposer } from '@src/lib/composer/CommandComposer'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Loading from '@src/components/Loading'
 import Tooltip from '@src/components/Tooltip'
@@ -70,7 +70,9 @@ export const CommandBar = () => {
   useCommandPanel(anchor, panel, 'dialog')
   useEffect(() => {
     if (!anchor || !isPaletteVisible) return
-    const input = anchor.current?.querySelector('textarea')
+    const input = anchor.current?.querySelector<HTMLElement>(
+      'textarea, [contenteditable=true]'
+    )
     return () => {
       if (document.activeElement === document.body)
         input?.focus({ preventScroll: true })
@@ -86,6 +88,7 @@ export const CommandBar = () => {
     }
   }, [cmd, isCommandBarOpen, isPaletteVisible, selectedCommand])
 
+  const selectingCommand = commandBarState.matches('Selecting command')
   const showsCodemodReview =
     commandBarState.matches('Review') &&
     reviewValidationDetails?.type === 'codemod'
@@ -197,7 +200,11 @@ export const CommandBar = () => {
         cmd.send({ type: 'Close' })
       }}
       className={
-        'fixed inset-0 z-50 overflow-y-auto pb-4 pt-1 ' +
+        'fixed inset-0 z-50 overflow-y-auto pb-4 ' +
+        // Mirror Arrange's 18px inset below the header and canvas gutter.
+        (selectingCommand && !modalCommandBarHost
+          ? 'pt-[min(52px,15vh)] '
+          : 'pt-1 ') +
         (isArgumentThatShouldBeHardToDismiss ? 'pointer-events-none' : '')
       }
       data-testid="command-bar-wrapper"
@@ -206,20 +213,24 @@ export const CommandBar = () => {
         ref={anchor ? setPanel : undefined}
         // The command actor owns visibility, not Popover's toggle state.
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
-        className={`relative z-50 pointer-events-auto w-full ${
+        className={`relative z-50 w-full p-3 mx-auto ${
           anchor ? '' : showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
-        } pt-2 mx-auto studio-menu`}
+        } ${selectingCommand ? 'pointer-events-none' : 'pointer-events-auto border rounded-3xl shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70'}`}
         as="div"
         data-testid="command-bar"
       >
-        {commandBarState.matches('Selecting command') ? (
-          <CommandComboBox
-            options={commands.filter(
-              (command: Command) =>
-                isCommandVisibleInSearch(command) &&
-                isCommandSearchable(command, effectiveCommandScopes)
-            )}
-          />
+        {selectingCommand ? (
+          <FocusTrap features={FocusTrap.features.InitialFocus}>
+            <CommandComposer
+              hideSend
+              controls={[{ id: 'cancel', Component: CancelCommand }]}
+              options={commands.filter(
+                (command: Command) =>
+                  isCommandVisibleInSearch(command) &&
+                  isCommandSearchable(command, effectiveCommandScopes)
+              )}
+            />
+          </FocusTrap>
         ) : commandBarState.matches('Gathering arguments') ? (
           <CommandBarArgument stepBack={stepBack} />
         ) : (
@@ -237,24 +248,11 @@ export const CommandBar = () => {
             )}
           </>
         )}
-        <div className="flex flex-col gap-2 !absolute right-2 top-2 m-0 p-0 border-none bg-transparent hover:bg-transparent">
-          <button
-            type="button"
-            data-testid={interactions.commandPaletteClose.testId}
-            data-interaction-id={interactions.commandPaletteClose.id}
-            data-expect-interaction-ms={
-              interactions.commandPaletteClose.budgetMs
-            }
-            onClick={() => cmd.send({ type: 'Close' })}
-            aria-label="Cancel command"
-            className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
-          >
-            <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
-            <Tooltip position="bottom">
-              Cancel <kbd className="hotkey ml-4">esc</kbd>
-            </Tooltip>
-          </button>
-        </div>
+        {!selectingCommand && (
+          <div className="absolute right-2 top-2">
+            <CancelCommand />
+          </div>
+        )}
       </WrapperComponent.Panel>
     </WrapperComponent>
   )
@@ -262,4 +260,24 @@ export const CommandBar = () => {
   return modalCommandBarHost
     ? createPortal(commandBar, modalCommandBarHost)
     : commandBar
+}
+
+function CancelCommand() {
+  const { commands: cmd } = useApp()
+  return (
+    <button
+      type="button"
+      data-testid={interactions.commandPaletteClose.testId}
+      data-interaction-id={interactions.commandPaletteClose.id}
+      data-expect-interaction-ms={interactions.commandPaletteClose.budgetMs}
+      onClick={() => cmd.send({ type: 'Close' })}
+      aria-label="Cancel command"
+      className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
+    >
+      <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
+      <Tooltip position="bottom">
+        Cancel <kbd className="hotkey ml-4">esc</kbd>
+      </Tooltip>
+    </button>
+  )
 }

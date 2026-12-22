@@ -13,7 +13,7 @@ test(
     await homePage.goToModelingScene()
 
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
-    const cmdSearchBar = page.getByPlaceholder('Search commands')
+    const cmdSearchBar = page.getByTestId('cmd-bar-search')
     const commandName = 'show panel'
     const commandOption = page.getByRole('option', {
       name: 'Settings · Debug · Show panel',
@@ -92,11 +92,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(editor.codeContent).toBeFocused()
     await page.keyboard.press('ControlOrMeta+k')
 
-    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const prompt = page.getByRole('textbox', { name: 'Composer' })
     await expect(prompt).toBeFocused()
     await prompt.fill('theme')
     const themeOption = page
-      .getByRole('listbox', { name: 'Command completions' })
+      .getByRole('listbox', { name: 'Suggestions' })
       .getByRole('option', { name: /theme/i })
     await expect(themeOption).toBeVisible()
     await themeOption.click()

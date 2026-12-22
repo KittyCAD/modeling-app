@@ -93,10 +93,10 @@ export const interactionOutcomes = {
       const panel = document.querySelector(
         '[data-testid="command-bar-wrapper"]'
       )
-      const input = panel?.querySelector('input[role="combobox"]')
+      const input = panel?.querySelector('[data-testid="cmd-bar-search"]')
       return Boolean(
-        input instanceof HTMLInputElement &&
-          !input.disabled &&
+        input instanceof HTMLElement &&
+          input.isContentEditable &&
           input.checkVisibility({
             checkOpacity: true,
             checkVisibilityCSS: true,
