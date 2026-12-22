@@ -23,7 +23,13 @@ it('stores personal Workspace definitions alongside existing layout preferences 
   }
   const text = serializeConfiguration(
     settingsPayloadToConfiguration(
-      { layout: { workspaces: [workspace], paneOpenBehavior: 'single' } },
+      {
+        layout: {
+          workspaces: [workspace],
+          paneOpenBehavior: 'single',
+          startupWorkspace: 'libraries',
+        },
+      },
       workspaceSettings
     ),
     wasm
@@ -34,5 +40,9 @@ it('stores personal Workspace definitions alongside existing layout preferences 
   if (parsed instanceof Error) throw parsed
   expect(
     configurationToSettingsPayload(parsed, workspaceSettings).layout
-  ).toMatchObject({ workspaces: [workspace], paneOpenBehavior: 'single' })
+  ).toMatchObject({
+    workspaces: [workspace],
+    paneOpenBehavior: 'single',
+    startupWorkspace: 'libraries',
+  })
 })

@@ -1,3 +1,4 @@
+import type { StartupWorkspace } from '@src/lib/workspaces/registry/settings'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
@@ -74,6 +75,7 @@ export const {
   workspaceTabsService: service<
     ReturnType<typeof createWorkspaceTabs> &
       ReturnType<typeof createTabActions> & {
+        startupWorkspace?: ReadonlySignal<StartupWorkspace>
         projectProblem?: ReadonlySignal<string | undefined>
       }
   >('workspaces.tabs'),

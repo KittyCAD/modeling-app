@@ -18,6 +18,10 @@ export function homeWorkspaceFor(registry: Registry) {
     areas: registry.observe(workspaceAreasFacet),
     companions: registry.observe(companionsFacet),
     homebase: computed(() => {
+      const startup =
+        registry.required(workspaceTabsService).startupWorkspace?.value
+      if (startup === 'home') return true
+      if (startup === 'libraries') return false
       const features = registry.optional(userFeaturesService)
       return features ? features.has('zds_homebase', false) : true
     }),

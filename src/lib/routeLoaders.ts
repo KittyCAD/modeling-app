@@ -389,6 +389,15 @@ export const homeLoader =
         request.signal.throwIfAborted()
       }
     }
+    // Resolve the startup workspace only after the initial user settings read.
+    await waitFor(
+      app.settings.actor,
+      (state) => !state.matches('loadingUser'),
+      {
+        signal: request.signal,
+      }
+    )
+    request.signal.throwIfAborted()
     return loadHomeProjects(app, () => {
       const tabs = app.registry?.optional(workspaceTabsService)
       if (!tabs) return app.closeProject()

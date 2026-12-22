@@ -34,12 +34,21 @@ import { RouterServiceSync } from '@src/registry/extensions/router/RouterService
 let registry: Registry
 const send = vi.fn()
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({ registry, commands: { send }, fileOperations: {} }),
+  useApp: () => ({
+    registry,
+    auth: { useToken: () => undefined, useUser: () => undefined },
+    settings: { useSettings: () => ({ app: { libraries: { current: [] } } }) },
+    commands: {
+      send,
+      actor: { getSnapshot: () => ({ matches: () => false }) },
+    },
+    fileOperations: {},
+  }),
 }))
 vi.mock('@src/lib/home/Libraries', () => ({
   default: () => <p>Project browser</p>,
 }))
-vi.mock('@src/lib/home/Welcome', () => ({ default: () => <p>Welcome</p> }))
+vi.mock('@src/components/Announcements', () => ({ Announcements: () => null }))
 vi.mock('@src/lib/designAreas/Design', () => ({
   default: () => <div>Projects</div>,
 }))
@@ -114,6 +123,33 @@ it('falls back to Home for the former Libraries link and keeps the composer avai
   expect(
     await screen.findByText('Select a supported 3D file to preview it.')
   ).toBeVisible()
+})
+
+it('tries Home from Welcome in the same Libraries tab and returns on Back', async () => {
+  const { router } = await setup()
+  const tabs = registry.required(workspaceTabsService)
+  const href = '/home?workspace=home.library&sort_by=name'
+  await act(() =>
+    router.navigate(href, { state: { workspaceTabId: 'home:second' } })
+  )
+  const welcome = await screen.findByRole('region', { name: 'Welcome' })
+  const ids = tabs.items.peek().map((tab) => tab.id)
+  const sidebar = within(await within(welcome).findByRole('complementary'))
+  const invitation = sidebar.getByRole('button', {
+    name: /NEW Meet the new Zoo Home.*Try Home/,
+  })
+  expect(sidebar.getAllByRole('button')[0]).toBe(invitation)
+  fireEvent.click(invitation)
+  expect(
+    await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+  ).toBeVisible()
+  expect(tabs.activeId.peek()).toBe('home:second')
+  expect(tabs.items.peek().map((tab) => tab.id)).toEqual(ids)
+  expect(router.state.location.search).toBe('?sort_by=name')
+  await act(() => router.navigate(-1))
+  expect(await screen.findByRole('button', { name: /Try Home/ })).toBeVisible()
+  expect(tabs.activeId.peek()).toBe('home:second')
+  expect(tabs.selection.peek()?.workspace.id).toBe('home.library')
 })
 
 it('isolates the draft tab and releases it when switching to another workspace', async () => {

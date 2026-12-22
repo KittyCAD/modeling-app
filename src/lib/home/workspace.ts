@@ -16,6 +16,12 @@ import {
 } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
 
+export function hasHomeComposer(areas: readonly AreaContribution[]) {
+  return areas.some(
+    (area) => area.scope === 'global' && area.id === 'home.composer'
+  )
+}
+
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
 export function createHomeWorkspace({
   tabs,
@@ -32,13 +38,10 @@ export function createHomeWorkspace({
   areas: ReadonlySignal<readonly AreaContribution[]>
   homebase: ReadonlySignal<boolean>
 }) {
-  const hasComposer = computed(() =>
-    areas.value.some(
-      (area) => area.scope === 'global' && area.id === 'home.composer'
-    )
-  )
   const defaultWorkspace = computed(() =>
-    homebase.value && hasComposer.value ? 'home.dashboard' : libraryView.id
+    homebase.value && hasHomeComposer(areas.value)
+      ? 'home.dashboard'
+      : libraryView.id
   )
   const route = computed(() => {
     const location = router.value.location.value

@@ -1,4 +1,5 @@
 import type { Workspace } from '@src/lib/workspaces/layout'
+import type { StartupWorkspace } from '@src/lib/workspaces/registry/settings'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -798,6 +799,7 @@ type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
   layout: CoreSettingsType['layout'] & {
+    startupWorkspace: Setting<StartupWorkspace>
     workspaces: Setting<readonly Workspace[]>
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }

@@ -3,6 +3,7 @@ import {
   settingsFacet,
 } from '@src/registry/contracts/settings'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
+import { computed } from '@preact/signals-core'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
@@ -239,6 +240,12 @@ export default [
         () => save.current.value
       )
       const tabs = Object.assign(store, actions, {
+        // Keep bare /home tabs stable when the user edits the next launch preference.
+        startupWorkspace: computed(
+          () =>
+            settings.current.value?.current.peek().layout.startupWorkspace
+              ?.current ?? 'automatic'
+        ),
         projectProblem: shared.problem,
       })
       const commands = (

@@ -50,6 +50,47 @@ it('keeps Libraries available when Home becomes the startup workspace', async ()
   disconnect()
 })
 
+it.each([
+  ['home', 'home.dashboard', 'libraries'],
+  ['libraries', 'home.library', 'home'],
+] as const)(
+  'opens %s regardless of rollout and keeps the current tab stable',
+  async (initial, expected, next) => {
+    await using registry = new Registry()
+    const router = createRouterRegistryService()
+    router.setLocation({ ...router.getLocation(), pathname: '/home' })
+    const settings = createTestSettings()
+    await registry.configure([
+      workspaces,
+      initial === 'home' ? userFeatures : [],
+      contribute(workspaceAreasFacet, () => homeComposerArea),
+      provide(settingsService, settings),
+      provide(routerService, router),
+    ])
+    const context = createSettings(registry.get(settingsFacet))
+    const startup = context.layout.startupWorkspace
+    expect(startup.current).toBe('automatic')
+    expect(startup.hideOnLevel).toBe('project')
+    startup.user = initial
+    settings.current.value = context
+    const disconnect = homeWorkspaceFor(registry).connect()
+    const { selection } = registry.required(workspaceTabsService)
+    expect(selection.value?.workspace.id).toBe(expected)
+    startup.user = next
+    settings.current.value = { ...context }
+    expect(selection.value?.workspace.id).toBe(expected)
+    router.setLocation({ ...router.getLocation(), search: '?workspace=design' })
+    expect(selection.value?.workspace.id).toBe('design')
+    router.setLocation({
+      ...router.getLocation(),
+      search: '',
+      pathname: '/library/personal',
+    })
+    expect(selection.value?.workspace.id).toBe('home.library')
+    disconnect()
+  }
+)
+
 it('falls back to Libraries when the Home composer is unavailable', async () => {
   await using registry = new Registry()
   const router = createRouterRegistryService()
