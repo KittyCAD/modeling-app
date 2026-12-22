@@ -6,11 +6,11 @@ KCL Argument error
 
   × argument: block requires a value with type `Block`, but found a value with
   │ type `string`.
-   ╭─[3:28]
+   ╭─[3:18]
  2 │ 
- 3 │ assembly::assembly(block = "body")
-   ·                            ───┬──
-   ·                               ╰── tests/kcl4_assembly_wrong_type/input.kcl
+ 3 │ assembly(block = "body")
+   ·                  ───┬──
+   ·                     ╰── tests/kcl4_assembly_wrong_type/input.kcl
    ╰────
   ╰─▶ KCL Argument error
       
@@ -18,7 +18,7 @@ KCL Argument error
         │ value with type `string`.
          ╭─[3:1]
        2 │
-       3 │ assembly::assembly(block = "body")
-         · ─────────────────┬────────────────
-         ·                  ╰── tests/kcl4_assembly_wrong_type/input.kcl
+       3 │ assembly(block = "body")
+         · ────────────┬───────────
+         ·             ╰── tests/kcl4_assembly_wrong_type/input.kcl
          ╰────

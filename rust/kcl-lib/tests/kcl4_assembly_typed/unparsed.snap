@@ -4,10 +4,10 @@ description: Result of unparsing kcl4_assembly_typed.kcl
 ---
 @settings(kclVersion = "4.0-preview")
 
-fn passThrough(@definition: assembly::AssemblyDefinition): assembly::AssemblyDefinition {
+fn passThrough(@definition: AssemblyDefinition): AssemblyDefinition {
   return definition
 }
 
-empty = assembly::assembly() {
+empty = assembly() {
 }
 result = passThrough(empty)

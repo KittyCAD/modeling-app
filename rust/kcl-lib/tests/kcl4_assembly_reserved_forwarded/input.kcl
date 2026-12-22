@@ -1,6 +1,6 @@
 @settings(kclVersion = "4.0-preview")
 
-fn forward(body: Block) { return assembly::assembly(block = body) }
+fn forward(body: Block) { return assembly(block = body) }
 
 forward() {
   fail("The body must not run")
