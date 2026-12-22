@@ -77,7 +77,10 @@ test.describe('Design project creation', () => {
       await homePage.projectButtonContinue.click()
 
       await expect(page).toHaveURL(/\/local\/.*library-bracket.*file=main\.kcl/)
-      await openPane(page, 'libraries')
+      await paneRegion(page, 'code')
+        .getByRole('combobox', { name: 'Area type' })
+        .fill('Libraries')
+      await page.getByRole('option', { name: 'Libraries', exact: true }).click()
       await libraries
         .getByRole('link', { name: 'Open Client Projects library' })
         .click()
