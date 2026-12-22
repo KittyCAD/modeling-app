@@ -1,6 +1,7 @@
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { computed, effect, signal } from '@preact/signals-core'
 import { lazy } from 'react'
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
@@ -8,6 +9,7 @@ import type { Layout } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
+  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
@@ -185,6 +187,11 @@ function manufactureWorkspace(): WorkspaceCandidate {
   }
 }
 
+export const manufacturingNavigation = [
+  contribute(navigationFacet, () => jobNavigation),
+  contribute(workspaceDefinitionsFacet, manufactureWorkspace),
+]
+
 export default createZdsPlugin({
   id: 'factory',
   title: 'Manufacture',
@@ -193,6 +200,7 @@ export default createZdsPlugin({
   items: [
     [
       account,
+      manufacturingNavigation,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
         projectSide: 'hidden' as const,
@@ -204,7 +212,6 @@ export default createZdsPlugin({
         })),
       })),
       ...areas.map((item) => contribute(workspaceAreasFacet, () => item)),
-      contribute(workspaceDefinitionsFacet, manufactureWorkspace),
     ],
   ],
 })

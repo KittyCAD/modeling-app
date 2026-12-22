@@ -32,7 +32,9 @@ import {
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import { routerService } from '@src/registry/contracts/router'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { selectedJob } from '@src/lib/manufacturing/navigation'
+import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { Fragment, useEffect, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
@@ -381,15 +383,15 @@ function JobDetail({
 
 function History({
   account,
-  initial,
+  selected,
   inWorkspace,
 }: {
   account: FactoryAccount
-  initial?: string
+  selected?: string | null
   inWorkspace: boolean
 }) {
   useSignals()
-  const [selected, select] = useState(initial)
+  const open = useOpenManufacture()
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
@@ -401,6 +403,15 @@ function History({
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [account])
 
+  if (selected === null)
+    return (
+      <div>
+        <p role="alert">This job link is invalid.</p>
+        <button type="button" onClick={() => open({ action: 'all-jobs' })}>
+          All jobs
+        </button>
+      </div>
+    )
   if (selected)
     return (
       <div className={styles.area}>
@@ -408,7 +419,7 @@ function History({
           <JobDetail
             id={selected}
             account={account}
-            back={() => select(undefined)}
+            back={() => open({ action: 'all-jobs' })}
           />
         </div>
       </div>
@@ -425,7 +436,6 @@ function History({
       }
       history={{
         jobs,
-        viewJob: inWorkspace ? select : undefined,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (
           <ActionButton
@@ -475,18 +485,14 @@ export default function ManufacturingJobs() {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
-  const params = new URLSearchParams(
-    registry.optional(routerService)?.location.value.search
-  )
-  const workspace = params.get('workspace')
-  const inWorkspace = workspace === 'manufacture'
-  const job = inWorkspace && params.get('job')
-  const initial = job && validate(job) ? job : undefined
+  const tabs = registry.optional(workspaceTabsService)
+  const selected = tabs && selectedJob(tabs)
+  const inWorkspace = tabs?.selection.value?.workspace.id === 'manufacture'
   return 'account' in state ? (
     <History
-      key={JSON.stringify([state.generation, initial])}
+      key={JSON.stringify([state.generation, selected])}
       account={state.account}
-      initial={initial}
+      selected={selected}
       inWorkspace={inWorkspace}
     />
   ) : (

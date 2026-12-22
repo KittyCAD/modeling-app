@@ -3,6 +3,7 @@ import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'
 import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import {
+  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   workspaceTabsService,
@@ -15,6 +16,7 @@ export function globalWorkspaceFor(registry: Registry) {
     tabs: computed(() => registry.required(workspaceTabsService)),
     router: computed(() => registry.required(routerService)),
     definitions: registry.observe(workspaceDefinitionsFacet),
+    navigation: registry.observe(navigationFacet),
     areas: registry.observe(workspaceAreasFacet),
     companions: registry.observe(companionsFacet),
     homebase: computed(() => {

@@ -173,25 +173,49 @@ export function createTabActions(
     ),
     selectTab,
     openGlobal: async (
-      target: string | { kind: 'designDraft' },
+      target:
+        | string
+        | { kind: 'designDraft' }
+        | { kind: 'destination'; workspace: string; fresh?: boolean },
       areaId?: string,
       params?: Record<string, string>
     ) => {
       const router = getRouter()
       if (!router) return
-      const draft = typeof target !== 'string'
-      const workspace = draft ? 'design' : target
-      const existing = store.items.peek().find((tab) => {
+      const draft = typeof target !== 'string' && target.kind === 'designDraft'
+      const destination =
+        typeof target !== 'string' && target.kind === 'destination'
+          ? target
+          : undefined
+      const workspace =
+        typeof target === 'string'
+          ? target
+          : draft
+            ? 'design'
+            : target.workspace
+      const items = store.items.peek()
+      const matches = (tab: WorkspaceTab) => {
         if (draft) return isDesignDraft(tab)
         if (isDesignDraft(tab)) return false
-        if (tab.scope !== 'global') return false
+        if (tab.scope !== 'global' || (!destination && tab.resource))
+          return false
         const [path, query] = tab.href.split('?')
         return (
           path === PATHS.HOME &&
-          new URLSearchParams(query).get('workspace') === workspace
+          (new URLSearchParams(query).get('workspace') ??
+            tab.resource?.defaultWorkspace) === workspace
         )
-      })
-      const search = new URLSearchParams(existing?.href.split('?')[1])
+      }
+      // Explicit destinations replace the resource in the current presentation.
+      // Resuming a workspace can instead keep its own guide and other options.
+      const existing = destination?.fresh
+        ? undefined
+        : (items.find(
+            (tab) => tab.id === store.activeId.peek() && matches(tab)
+          ) ?? items.find(matches))
+      const search = new URLSearchParams(
+        destination ? undefined : existing?.href.split('?')[1]
+      )
       search.set('workspace', workspace)
       // One-shot actions belong to this navigation. Keep the selected setup guide.
       search.delete('action')

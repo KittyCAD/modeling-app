@@ -23,6 +23,7 @@ function projectTarget(
 }
 
 export const projectNavigation = {
+  kind: 'project',
   read: ({ searchParams }: URL) => {
     const workspace = searchParams.get('workspace')
     const projectOnly = searchParams.get('scope') === 'project'
@@ -41,6 +42,7 @@ export function resolveNavigation(
   readers: readonly Navigation[] = []
 ) {
   for (const reader of readers) {
+    if (reader.kind !== 'project') continue
     const destination = reader.read(url)
     if (destination) return { ...destination, publish: reader.publish }
   }

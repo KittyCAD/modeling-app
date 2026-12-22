@@ -163,13 +163,11 @@ it('shows only the available date when the other timestamp is invalid', () => {
 })
 
 it('keeps refresh and archived jobs available alongside live job actions', () => {
-  const select = vi.fn()
   const refresh = vi.fn()
   render(
     <Manufacturing
       history={{
         jobs: [{ ...job, createdAt: '2026-12-19', updatedAt: '2026-12-19' }],
-        viewJob: select,
         project: () => <a href="/project/clamp">Open project</a>,
         refresh: (
           <button type="button" onClick={refresh}>
@@ -196,8 +194,7 @@ it('keeps refresh and archived jobs available alongside live job actions', () =>
   expect(screen.getByRole('link', { name: 'Open project' })).toBeVisible()
   expect(archived()).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View Job Details' }))
-  expect(select).toHaveBeenCalledExactlyOnceWith(job.id)
-  expect(openManufacture).not.toHaveBeenCalled()
+  expect(openManufacture).toHaveBeenCalledExactlyOnceWith({ job: job.id })
   fireEvent.click(screen.getByRole('button', { name: 'Refresh jobs' }))
   expect(refresh).toHaveBeenCalledTimes(1)
 

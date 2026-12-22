@@ -271,8 +271,14 @@ export function StatusBarTextItem({
   )
 }
 
-export function ScopeLabel({ project }: { project?: string }) {
-  const label = project ?? 'Global'
+export function ScopeLabel({
+  project,
+  resource,
+}: {
+  project?: string
+  resource?: string
+}) {
+  const label = project ?? resource ?? 'Global'
   return (
     <span className="inline-flex h-7 items-center gap-2 px-2 text-[13px] font-semibold text-default">
       <CustomIcon

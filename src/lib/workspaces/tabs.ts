@@ -1,4 +1,7 @@
-import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
+import type {
+  GlobalResource,
+  OpenWorkspaceFile,
+} from '@src/lib/workspaces/registry/contract'
 import {
   supportsScope,
   type WorkspaceCandidate,
@@ -36,6 +39,7 @@ export type WorkspaceTab =
       readonly id: string
       readonly href: string
       readonly scope: 'global'
+      readonly resource?: GlobalResource
       readonly designDraft?: boolean
       readonly label: string
       readonly query: Signal<string>
@@ -204,6 +208,11 @@ export function settingsReturnDestination(
     ),
     state: undefined,
   }
+}
+
+export function selectedResource(tabs: ReturnType<typeof createWorkspaceTabs>) {
+  const tab = selectedTab(tabs)
+  return tab?.scope === 'global' ? tab.resource : undefined
 }
 
 export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
@@ -478,7 +487,8 @@ export function createWorkspaceTabs(
       requestedId?: string,
       locationKey?: string,
       label = 'Home',
-      designDraft = false
+      designDraft = false,
+      resource?: GlobalResource
     ) {
       // Closing can clear the selection before the next route mounts. Ignore
       // the outgoing entry until navigation advances, including between two
@@ -519,14 +529,16 @@ export function createWorkspaceTabs(
         previous?.scope === 'global' &&
         previous.href === href &&
         previous.label === label &&
+        previous.resource?.kind === resource?.kind &&
+        previous.resource?.id === resource?.id &&
         isDesignDraft(previous) === designDraft &&
         activeId.peek() === id
       )
         return
       const destination =
         previous?.scope === 'global'
-          ? { ...previous, href, label, designDraft }
-          : { ...homeTab(id, href, label), designDraft }
+          ? { ...previous, href, label, designDraft, resource }
+          : { ...homeTab(id, href, label), designDraft, resource }
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)
