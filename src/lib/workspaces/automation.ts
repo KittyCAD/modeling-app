@@ -124,6 +124,23 @@ export function fitsCanvas(before: Layout, after: Layout) {
   })
 }
 
+/** Reveal the existing placement or make a single undoable layout edit. */
+export function openAndRevealArea(
+  arrangement: Arrangement,
+  area: AvailableArea
+) {
+  const root = arrangement.get()
+  const opened = openLayout(root, area)
+  if (opened instanceof Error) return opened
+  const target = leaves(opened).find(
+    (item) => item.areaId === area.id && !item.collapsed
+  )
+  if (!target) return new Error('Could not open ' + area.label)
+  if (opened !== root) arrangement.set(opened)
+  arrangement.revealPlacement(target.id)
+  return target.id
+}
+
 export function openLayout(
   root: Layout,
   choice: AvailableArea,
@@ -137,7 +154,6 @@ export function openLayout(
   if (collapsed)
     return updateLayout(root, collapsed.id, () => ({
       ...collapsed,
-      autoCollapse: undefined,
       collapsed: false,
     }))
   const item = area(crypto.randomUUID(), choice.scope, choice.id)

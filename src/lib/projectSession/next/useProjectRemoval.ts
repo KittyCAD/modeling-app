@@ -1,3 +1,4 @@
+import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { projectMount } from '@src/lib/projectSession/next/types'
 import { normalizeFilesystemPathForComparison } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -31,6 +32,7 @@ export function useProjectRemoval(
           normalizeFilesystemPathForComparison(path) ===
           normalizeFilesystemPathForComparison(root)
         ) {
+          invalidateProjectLibraryRealizations()
           void router.navigate(PATHS.HOME)
         }
       },

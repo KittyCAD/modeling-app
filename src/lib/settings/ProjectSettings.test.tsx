@@ -30,24 +30,29 @@ vi.mock('@src/lib/boot', () => ({
     },
   }),
 }))
-vi.mock('@src/components/Settings/AllSettingsFields', () => ({
-  AllSettingsFields: ({ searchParamTab }: { searchParamTab: string }) => (
+vi.mock('@src/lib/settings/components/AllSettingsFields', () => ({
+  AllSettingsFields: ({
+    searchParamTab,
+    projectReadOnly,
+  }: {
+    searchParamTab: string
+    projectReadOnly?: boolean
+  }) => (
     <div>
       <p>Editing {searchParamTab} settings</p>
-      <button>Change setting</button>
+      <button disabled={searchParamTab === 'project' && projectReadOnly}>
+        Change setting
+      </button>
     </div>
   ),
 }))
-vi.mock('@src/components/Settings/SettingsSectionsList', () => ({
-  SettingsSectionsList: () => null,
-}))
-vi.mock('@src/components/Settings/AllKeybindingsFields', () => ({
+vi.mock('@src/lib/settings/components/AllKeybindingsFields', () => ({
   AllKeybindingsFields: () => <p>Custom keybindings</p>,
 }))
-vi.mock('@src/components/PluginList', () => ({
+vi.mock('@src/lib/settings/components/PluginList', () => ({
   PluginsList: () => <p>Installed plugins</p>,
 }))
-vi.mock('@src/components/Settings/SettingsSearchBar', () => ({
+vi.mock('@src/lib/settings/components/SettingsSearchBar', () => ({
   SettingsSearchBar: () => null,
 }))
 

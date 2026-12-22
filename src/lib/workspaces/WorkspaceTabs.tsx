@@ -1,96 +1,155 @@
+import styles from './AreaHeader.module.css'
+import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
 import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
-import { useState } from 'react'
-import { posix } from '@chainner/node-path'
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import type { CapabilityOf } from 'plankton'
+import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
 import { reportRejection } from '@src/lib/trap'
-import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
+  isIndependentFileTab,
   historyForTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
-import { Link } from 'react-router-dom'
+import { useApp } from '@src/lib/boot'
+import { routerService } from '@src/registry/contracts/router'
+import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 
-const tabIcons = {
-  global: 'layout',
-  project: 'folder',
-  file: 'file',
-} as const
-
-function tabLabel(tab: WorkspaceTab, showProject: boolean) {
+function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
   const prefix = version ? `@${version.label} ` : ''
-  const project = prefix + metadata.title
-  if (tab.scope !== 'file' || !tab.file) return project
-  const name = posix.basename(tab.file)
-  if (!showProject) return prefix + name
-  const nested = posix.dirname(tab.file) === '.' ? '' : '../'
-  return `${project}/${nested}${name}`
+  if (isIndependentFileTab(tab.id) && tab.file)
+    return prefix + metadata.title + ' / ' + tab.file
+  return prefix + metadata.title
 }
 
-type TabStrip = Pick<
-  CapabilityOf<typeof workspaceTabsService>,
-  'items' | 'activeId' | 'reorder' | 'newTab' | 'closeTab'
->
-
-export function WorkspaceTabs({ store }: { store: TabStrip }) {
+export function WorkspaceTabs() {
+  const app = useApp()
+  const reduceMotion = useReducedMotion()
+  const selection = useContext(WorkspaceSelectionContext)
   useSignals()
-  const items = store.items.value
-  const drag = useGesture<TabDrop>(items)
+  const store = app.registry.optional(workspaceTabsService)
+  const router = app.registry.optional(routerService)
+  const drag = useGesture<TabDrop>(store?.items.value)
   const [preview, show] = useState<TabDrop['offsets']>()
-  const active = store.activeId.value
-  const showProject =
-    new Set(
-      items.flatMap((tab) => (tab.scope === 'global' ? [] : [tab.opening]))
-    ).size > 1
+  const stripRef = useRef<HTMLDivElement>(null)
+  const activeTab = useRef<HTMLDivElement>(null)
+  const active = store?.activeId.value
+  useLayoutEffect(() => {
+    activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [active, selection?.workspace?.id])
+  const path = router?.location.value.pathname
+  if (!store || !showsWorkspaceTabs(path)) return null
 
+  const items = store.groups.value.map((group) => group.tab)
   return (
     <nav
       aria-label="Workspace tabs"
-      className="flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]"
+      className="flex min-w-0 items-center gap-1 [[data-app-logo]+&]:-ml-1.5 [-webkit-app-region:no-drag]"
     >
-      <div className="flex min-w-0 gap-1 overflow-x-auto py-0.5">
+      <div
+        ref={stripRef}
+        className="scrollbar-hide flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
+      >
         {items.map((tab) => {
-          const label = tabLabel(tab, showProject)
+          const label = tabLabel(tab)
           const selected = active === tab.id
+          const workspace = selected ? selection?.workspace : undefined
+          const titleIsWorkspace =
+            workspace && (tab.scope === 'global' || isHomePreview(tab))
+          const projectTab = tab.scope !== 'global' && !isHomePreview(tab)
+          const showProjectMenu = (left: number, top: number) => {
+            const request = { tabId: tab.id, left, top }
+            store.setProjectMenu(request)
+            if (!selected && router) {
+              void Promise.resolve(
+                router.navigate(tab.href, { state: historyForTab(tab) })
+              ).catch((error) => {
+                if (store.projectMenu.peek()?.tabId === tab.id)
+                  store.setProjectMenu()
+                reportRejection(error)
+              })
+            }
+          }
+          const startReorder = (event: PointerEvent<HTMLElement>) => {
+            const strip = stripRef.current
+            if (!strip || items.length < 2) return
+            if (strip.children.length !== items.length) return
+            const tabs = items.map(({ id }, index) => ({
+              id,
+              box: strip.children[index].getBoundingClientRect(),
+            }))
+            drag(event, {
+              candidates: tabCandidates(
+                tabs,
+                items.indexOf(tab),
+                strip.getBoundingClientRect(),
+                event.clientX
+              ),
+              preview: (drop) => show(drop?.offsets),
+              clear: () => show(undefined),
+              commit: ({ index }) => store.reorder(tab.id, index),
+            })
+          }
           return (
             <div
               key={tab.id}
+              ref={selected ? activeTab : undefined}
+              onContextMenu={
+                projectTab
+                  ? (event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      showProjectMenu(event.clientX, event.clientY)
+                    }
+                  : undefined
+              }
               style={{
                 transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
-                transition: preview ? 'transform 140ms ease-out' : 'none',
+                transition:
+                  preview && !reduceMotion
+                    ? 'transform 140ms ease-out'
+                    : 'none',
               }}
-              className={`flex h-7 max-w-48 shrink-0 items-center rounded-md pr-1 ${selected ? 'bg-default text-default shadow-sm dark:!bg-white/15' : 'text-2 hover:bg-3/50 hover:text-default'}`}
+              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : 'h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >
-              <Link
-                aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+              <WorkspaceTabLink
+                tab={tab}
+                aria-label={label}
+                aria-keyshortcuts={
+                  projectTab
+                    ? 'Shift+F10 Alt+Shift+ArrowLeft Alt+Shift+ArrowRight'
+                    : 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight'
+                }
+                aria-haspopup={projectTab ? 'dialog' : undefined}
                 draggable={false}
-                onPointerDown={(event) => {
-                  const strip = event.currentTarget.parentElement?.parentElement
-                  if (!strip || items.length < 2) return
-                  if (strip.children.length !== items.length) return
-                  const tabs = items.map(({ id }, index) => ({
-                    id,
-                    box: strip.children[index].getBoundingClientRect(),
-                  }))
-                  drag(event, {
-                    candidates: tabCandidates(
-                      tabs,
-                      items.indexOf(tab),
-                      strip.getBoundingClientRect(),
-                      event.clientX
-                    ),
-                    preview: (drop) => show(drop?.offsets),
-                    clear: () => show(undefined),
-                    commit: ({ index }) => store.reorder(tab.id, index),
-                  })
-                }}
+                onPointerDown={startReorder}
                 onKeyDown={(event) => {
+                  if (
+                    projectTab &&
+                    (event.key === 'ContextMenu' ||
+                      (event.shiftKey && event.key === 'F10'))
+                  ) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    showProjectMenu(rect.left, rect.bottom)
+                    return
+                  }
                   if (
                     !event.altKey ||
                     !event.shiftKey ||
@@ -106,16 +165,46 @@ export function WorkspaceTabs({ store }: { store: TabStrip }) {
                 to={tab.href}
                 state={historyForTab(tab)}
                 aria-current={selected ? 'page' : undefined}
-                title={tab.scope === 'file' ? tab.file : label}
-                className="flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded px-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                title={label}
+                className={`flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded pl-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${titleIsWorkspace ? 'shrink-0' : 'pr-2'}`}
               >
                 <CustomIcon
-                  name={tabIcons[tab.scope]}
+                  name={
+                    tab.scope === 'global' || isHomePreview(tab)
+                      ? 'layout'
+                      : 'folder'
+                  }
                   aria-hidden
                   className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-2'}`}
                 />
-                <span className="truncate">{label}</span>
-              </Link>
+                {!titleIsWorkspace && (
+                  <span
+                    data-testid={
+                      selected && tab.scope !== 'global'
+                        ? 'app-header-project-name'
+                        : undefined
+                    }
+                    className="truncate"
+                  >
+                    {label}
+                  </span>
+                )}
+              </WorkspaceTabLink>
+              {selection && workspace && (
+                <SearchablePicker
+                  label="Workspace"
+                  buttonLabel="Show workspaces"
+                  placement="inline"
+                  value={workspace.id}
+                  options={selection.options}
+                  onLabelPointerDown={startReorder}
+                  onChange={(id) =>
+                    void Promise.resolve(selection.select(id)).catch(
+                      reportRejection
+                    )
+                  }
+                />
+              )}
 
               <button
                 type="button"

@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import type { NotificationFeed } from '@src/lib/notifications/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Activity.module.css'
 
 export function Activity({ history }: { history: NotificationFeed }) {
@@ -11,7 +12,7 @@ export function Activity({ history }: { history: NotificationFeed }) {
       <AreaMenu>
         <button
           type="button"
-          className="m-0 border-0 bg-transparent px-1 text-xs"
+          className={styles.action}
           disabled={!history.unread.value}
           onClick={() => history.markRead()}
         >
@@ -19,7 +20,7 @@ export function Activity({ history }: { history: NotificationFeed }) {
         </button>
         <button
           type="button"
-          className="m-0 border-0 bg-transparent px-1 text-xs"
+          className={styles.action}
           disabled={!entries.length}
           onClick={() => history.clear()}
         >
@@ -28,7 +29,9 @@ export function Activity({ history }: { history: NotificationFeed }) {
       </AreaMenu>
       <div className={styles.feed}>
         {history.temporary.value && (
-          <p role="status">History is available for this session only.</p>
+          <p role="status" className={areaNotice.info}>
+            History is available for this session only.
+          </p>
         )}
         {!entries.length && (
           <p className="m-auto p-4 text-center text-sm text-2">
@@ -39,7 +42,7 @@ export function Activity({ history }: { history: NotificationFeed }) {
           <button
             key={item.id}
             type="button"
-            className="m-0 flex w-full items-baseline gap-2 rounded-md border-0 bg-transparent p-2 text-left text-sm hover:bg-3"
+            className="m-0 flex w-full items-baseline gap-2 rounded-md border-0 bg-transparent p-2 text-left text-sm hover:bg-2/50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
             onClick={() => history.markRead(item.id)}
           >
             <span

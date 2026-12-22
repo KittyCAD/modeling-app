@@ -12,6 +12,7 @@ const definition = Schema.Struct({
   id: Schema.NonEmptyTrimmedString,
   label: Schema.NonEmptyTrimmedString,
   defaultScope: Scope,
+  scopes: Schema.optional(Schema.Array(Scope)),
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
   statusBar: Schema.optional(statusSchema),
@@ -27,7 +28,7 @@ const personalDefinitions = Schema.Array(definition).pipe(
         ids.has(item.id) ||
         names.has(name) ||
         !item.id.startsWith('user.' + item.defaultScope + '.') ||
-        !validLayout(item.layout, item.defaultScope)
+        !validLayout(item.layout)
       )
         return false
       ids.add(item.id)
@@ -71,7 +72,7 @@ export function saveWorkspace(
 
 export type WorkspaceManagement = {
   options: readonly Workspace[]
-  select: (id: string) => void | Promise<void>
+  select: (id: string, areaId?: string) => void | Promise<void>
   projectProblem?: string
   share?: (item: Workspace) => Promise<string | Error | undefined>
 }

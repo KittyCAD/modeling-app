@@ -2320,7 +2320,9 @@ for (const kind of storageKinds) {
         }
         await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
         const menu = page.getByTestId('project-sidebar-toggle')
-        await expect(menu).toContainText(title)
+        await expect(page.getByTestId('app-header-project-name')).toContainText(
+          title
+        )
         await expect(menu).toContainText('main.kcl')
         const root = await menu.getAttribute('title')
         if (!root) throw new Error('Created project did not open')

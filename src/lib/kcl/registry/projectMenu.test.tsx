@@ -45,6 +45,14 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+async function chooseMenuCommand(button: HTMLElement) {
+  fireEvent.click(button)
+  // Command focus moves on the first frame after menu dismissal.
+  await act(async () => {
+    await new Promise(requestAnimationFrame)
+  })
+}
+
 async function setup() {
   const projects = createProjectSessionService({
     readFile: async () => new Uint8Array(),
@@ -229,7 +237,9 @@ it('uses the current project opening even when an earlier opening has the same p
   previous.focus()
   addView('/part/loading.kcl').ready.value = false
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Export 3D model' })
+  )
   expect(matching.prepare).toHaveBeenCalledWith('Export')
   expect(previous.prepare).not.toHaveBeenCalled()
   expect(close).toHaveBeenCalledOnce()
@@ -243,7 +253,7 @@ it('exports the chosen view without changing which same-file view has command fo
   show()
   const button = screen.getByRole('button', { name: 'Export 3D model' })
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-  fireEvent.click(button)
+  await chooseMenuCommand(button)
   expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
   const codeView = new EditorView()
   disposers.push(async () => codeView.destroy())
@@ -289,7 +299,7 @@ it.each(['Export', 'Make'] as const)(
       name: action === 'Export' ? 'Export 3D model' : 'Make current part',
     })
     button.focus()
-    fireEvent.click(button)
+    await chooseMenuCommand(button)
     expect(
       commands.getSnapshot().context.selectedCommand?.args
     ).not.toHaveProperty('view')
@@ -310,7 +320,9 @@ it.each(['shortcut', 'palette', 'project menu'] as const)(
     first.focus()
     if (entry === 'project menu') {
       show()
-      fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+      await chooseMenuCommand(
+        screen.getByRole('button', { name: 'Export 3D model' })
+      )
       expect(
         commands.getSnapshot().context.selectedCommand?.args
       ).not.toHaveProperty('view')
@@ -416,7 +428,9 @@ it('keeps a closed view from redirecting Export to a different model', async () 
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Export 3D model' })
+  )
   act(() => second.dispose())
   commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() =>
@@ -435,7 +449,9 @@ it('labels same-file views separately and preserves the chosen Make target', asy
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   show('make')
-  fireEvent.click(screen.getByRole('button', { name: 'Make current part' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Make current part' })
+  )
   expect(close).toHaveBeenCalledOnce()
   const context = commands.getSnapshot().context
   const arg = context.currentArgument

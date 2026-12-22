@@ -1,8 +1,11 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   saveToProject,
   projectKey,
 } from '@src/lib/workspaces/projectDefinitions'
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import {
   globalWorkspaceOptions,
   matchesWorkspace,
@@ -25,7 +28,6 @@ import {
   workspaceHistory,
   workspaceTabHistory,
   workspaceTabId,
-  newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { TabBinding } from '@src/lib/workspaces/scope'
@@ -50,7 +52,7 @@ export function createProjectWorkspace(
   // Canonicalizing a URL can refresh the project's file list synchronously,
   // before the router publishes its replacement location.
   let published: { key: string; href: string } | undefined
-  let displayed: { key: string; tabId: string; editor: Editor } | undefined
+  let displayed: { key: string; tabId: string; editor?: Editor } | undefined
   const current = computed(() => {
     const { location: currentLocation, navigate } = inputs.router.value
     const location = currentLocation.value
@@ -84,7 +86,7 @@ export function createProjectWorkspace(
     // while refreshing the same history entry. A new link owns its own path.
     const previous = displayed?.key === location.key ? displayed : undefined
     const source =
-      previous && !previous.editor.signal.aborted
+      previous?.editor && !previous.editor.signal.aborted
         ? previous.editor.src.value
         : undefined
     const file = tabs
@@ -94,7 +96,7 @@ export function createProjectWorkspace(
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
       ? { scope: 'file', file: { project: ref, path: filePath } }
-      : { scope: 'project', project: ref }
+      : { scope: 'project', project: ref, projectOnly: target.projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
       ? editors
@@ -131,10 +133,22 @@ export function createProjectWorkspace(
           ? { ...candidate, workspace: newProjectHome }
           : candidate
       )
+    const destination =
+      target.workspace === 'design'
+        ? binding.scope === 'project'
+          ? 'project'
+          : candidates.some(
+                (candidate) =>
+                  candidate.workspace.id === 'modeling' &&
+                  matchesWorkspace(candidate, context)
+              )
+            ? 'modeling'
+            : 'code'
+        : target.workspace
     const preference: unknown =
       location.state?.automaticWorkspace === target.workspace
         ? location.state?.preferredWorkspace
-        : target.workspace
+        : destination
     const requested = typeof preference === 'string' ? preference : undefined
     const { workspace, options } = workspaceChoices(
       candidates,
@@ -152,7 +166,11 @@ export function createProjectWorkspace(
         ? inputs.definitions.value.filter(
             (candidate) =>
               matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
-              candidate.workspace.id !== 'home.composer' &&
+              !options.some(
+                (item) =>
+                  item.id === candidate.workspace.id ||
+                  item.globalId === candidate.workspace.id
+              ) &&
               candidate.workspace.id !== 'api'
           )
         : []
@@ -215,6 +233,13 @@ export function createProjectWorkspace(
       )
         return
       if (!onProjectRoute) return
+      // Close can remove the tab before React publishes the replacement route.
+      // Do not recreate it while synchronizing the outgoing history entry.
+      if (
+        previous &&
+        !tabs.items.peek().some((tab) => tab.id === previous.tabId)
+      )
+        return
       const active = tabs.items
         .peek()
         .find((item) => item.id === tabs.activeId.peek())
@@ -238,16 +263,14 @@ export function createProjectWorkspace(
       )
       const id = tabs.activeId.peek()
       if (!id) return
-      displayed = initialView
-        ? { key: location.key, tabId: id, editor: initialView.editor }
-        : undefined
+      displayed = { key: location.key, tabId: id, editor: initialView?.editor }
       if (initialView) {
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)
       }
       const merged = new URLSearchParams(location.search)
       const canonical = new URL(href, 'https://app.zoo.dev').searchParams
-      for (const key of ['file', 'workspace']) {
+      for (const key of ['file', 'workspace', 'scope']) {
         const value = canonical.get(key)
         if (value) merged.set(key, value)
         else merged.delete(key)
@@ -291,6 +314,8 @@ export function createProjectWorkspace(
         arrangement,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
+        settingsHref: workspaceSettingsHref(location),
+        projectProblem: tabs?.projectProblem?.value,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>
               saveToProject(
@@ -303,25 +328,26 @@ export function createProjectWorkspace(
               )
           : undefined,
 
-        select: (id: string) =>
-          navigate(
-            globals.some((item) => item.workspace.id === id)
-              ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
-              : publish(binding, id),
-            {
-              replace: !onProjectRoute,
-              state: {
-                ...workspaceTabHistory(tabId ?? ''),
-                newHomeProject: location.state?.newHomeProject,
-              },
-            }
-          ),
+        select: (id: string, areaId?: string) => {
+          const destination = globals.some((item) => item.workspace.id === id)
+            ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
+            : publish(binding, id)
+          return navigate(destination, {
+            replace: !onProjectRoute,
+            state: {
+              ...workspaceTabHistory(tabId ?? ''),
+              newHomeProject: location.state?.newHomeProject,
+              ...(areaId &&
+                tabs && { revealArea: tabs.requestArea(destination, areaId) }),
+            },
+          })
+        },
       },
     }
   })
   // The file tree keeps this callback across project refreshes. Resolve the
   // destination from the current route at click time, including after approval.
-  function openFile(path: string, newTab = false) {
+  const openFile: OpenWorkspaceFile = (path, target) => {
     const {
       root,
       ref,
@@ -330,23 +356,23 @@ export function createProjectWorkspace(
       selection: { tabs, tabId },
     } = current.peek()
     const relative = toProjectRelativePath(root, path)
-    const preferred = newTab
+    const preferred = target
       ? undefined
       : tabs?.items
           .peek()
           .find((tab) => tab.id === tabId && tab.scope !== 'global')?.preferred
+    const destination = publish(
+      { scope: 'file', file: { project: ref, path: relative } },
+      preferred
+    )
+    if (target === 'newWindow') {
+      void window.electron?.openInNewWindow(destination).catch(reportRejection)
+      return
+    }
     void Promise.resolve(
-      navigate(
-        publish(
-          { scope: 'file', file: { project: ref, path: relative } },
-          preferred
-        ),
-        {
-          state: newTab
-            ? newWorkspaceTabHistory
-            : workspaceTabHistory(tabId ?? ''),
-        }
-      )
+      target === 'newTab'
+        ? openNewTab(tabs, navigate, destination, { newWorkspaceTab: 'file' })
+        : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }
   return {
@@ -355,8 +381,15 @@ export function createProjectWorkspace(
       const stop = effect(() => untracked(current.value.synchronize))
       const disconnect = effect(() =>
         inputs.tabs.value?.connectSelection(() => {
-          const { tabId, workspace, arrangement, options, select, share } =
-            current.value.selection
+          const {
+            tabId,
+            workspace,
+            arrangement,
+            options,
+            select,
+            share,
+            projectProblem,
+          } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
               tabId,
@@ -364,8 +397,16 @@ export function createProjectWorkspace(
               arrangement,
               options,
               select,
+              projectHref: (id?: string) => {
+                const { publish, ref } = current.value
+                return publish(
+                  { scope: 'project', project: ref, projectOnly: true },
+                  id
+                )
+              },
               openFile,
               share,
+              projectProblem,
             }
         })
       )

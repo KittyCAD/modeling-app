@@ -1,0 +1,62 @@
+import type {
+  PickerGroup,
+  PickerOption,
+} from '@src/lib/searchablePicker/SearchablePicker'
+
+const sections = {
+  Universal: [
+    'activity',
+    'docs',
+    'interface',
+    'home.libraries',
+    'cad',
+    'zookeeper.recent',
+    'home.welcome',
+    'home.composer',
+    'ttc',
+  ],
+  Design: [
+    'kcl.bodies',
+    'editors.code',
+    'kcl.debug',
+    'drawings.sheet',
+    'kcl.feature-tree',
+    'javascript-page',
+    'kcl.logs',
+    'markdown.preview',
+    'kcl.modeling',
+    'viewer',
+    'kcl.named-views',
+    'files',
+    'kcl.variables',
+  ],
+  Manufacture: ['manufacturing', 'factory.part'],
+  Interface: [
+    'api.analytics',
+    'api.playground',
+    'api.tokens',
+    'api.usage',
+    'api.integrations',
+  ],
+  Account: ['account.profile', 'account.billing'],
+}
+
+export function areaPickerGroups(
+  options: readonly PickerOption[]
+): PickerGroup[] {
+  const remaining = new Map(options.map((option) => [option.id, option]))
+  const groups: PickerGroup[] = []
+  for (const [label, ids] of Object.entries(sections)) {
+    const items: PickerOption[] = []
+    for (const id of ids) {
+      const option = remaining.get(id)
+      if (!option) continue
+      items.push(option)
+      remaining.delete(id)
+    }
+    if (items.length) groups.push({ label, options: items })
+  }
+  if (remaining.size)
+    groups.push({ label: 'Other', options: [...remaining.values()] })
+  return groups
+}

@@ -70,7 +70,6 @@ export function ProjectZookeeperConnection({
       ? request
       : undefined
   const document = chat?.document
-  const composerOrigin = chat?.composerOrigin
   const commands = inputs.projectClientCommands?.value
   const connections = inputs.connections.value
   const projects = inputs.projects.value
@@ -241,8 +240,6 @@ export function ProjectZookeeperConnection({
         homePrompts?.fail(selection)
         return
       }
-      if (composerOrigin && initial === null)
-        composerOrigin.current = selection?.composerTop
       output.value = controller
       const stopKey = effect(() => {
         if (!homePrompts) return
@@ -269,7 +266,6 @@ export function ProjectZookeeperConnection({
   }, [
     registry,
     homePrompts,
-    composerOrigin,
     selection,
     auth,
     billing,
@@ -349,6 +345,7 @@ export function ProjectZookeeperPane({
           autoFocus,
           onCommand,
           onNewChat: navigation.newChat,
+          onFirstPrompt: preview ? navigation.focusConversation : undefined,
           home: preview,
           existingChat,
           homeMode: preview ? sessions?.reasoning.value : undefined,
@@ -362,7 +359,6 @@ export function ProjectZookeeperPane({
             ) : undefined,
         }}
         renderFrame={autoFocus ? (_menu, content) => content : undefined}
-        userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
         onMlCopilotModeChange={(mode) => {
           if (preview && sessions) return sessions.setReasoning(mode)

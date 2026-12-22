@@ -1,5 +1,8 @@
 import { Popover } from '@headlessui/react'
-import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
+import {
+  getActionButtonClasses,
+  getProjectHeaderButtonClasses,
+} from '@src/components/actionButtonStyles'
 import { getAquariumStatusBadge } from '@src/components/AquariumStatusBadge'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
@@ -155,17 +158,23 @@ function PublishPopoverContent({
       })
     return true
   }
+  const buttonClasses = buttonPresentation.highlight
+    ? getProjectHeaderButtonClasses(true)
+    : getActionButtonClasses({
+        variant: 'ghost',
+        size: 'sm',
+        className: 'disabled:!bg-transparent',
+      })
   return (
     <>
       <Popover.Button
         type="button"
         disabled={disabled}
-        className={`${getProjectHeaderButtonClasses(buttonPresentation.highlight)} disabled:cursor-wait disabled:opacity-70`}
+        className={`${buttonClasses} shrink-0 disabled:cursor-wait`}
         data-testid="publish-button"
       >
         <CustomIcon
           name={buttonPresentation.icon}
-          className="h-5 w-5"
           aria-hidden="true"
           data-testid="publish-button-icon"
           data-icon={buttonPresentation.icon}

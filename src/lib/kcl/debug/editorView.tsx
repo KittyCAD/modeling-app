@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
@@ -40,7 +41,14 @@ export function createDebugArea(
           <Debug />
         ) : (
           <div className="p-2">
-            <button type="button" onClick={context.openModeling}>
+            <button
+              type="button"
+              className={getActionButtonClasses({
+                variant: 'primary',
+                size: 'sm',
+              })}
+              onClick={context.openModeling}
+            >
               Open Modeling
             </button>
           </div>

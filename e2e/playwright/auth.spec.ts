@@ -1,10 +1,10 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test.describe('Authentication tests', { tag: '@desktop' }, () => {
   test(`The user can sign out and back in`, async ({
     page,
-    homePage,
     signInPage,
     toolbar,
     tronApp,
@@ -12,7 +12,7 @@ test.describe('Authentication tests', { tag: '@desktop' }, () => {
     if (!tronApp) throwTronAppMissing()
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
-    await homePage.projectSection.waitFor()
+    await homeWorkspace(page).waitFor()
 
     await test.step('Click on sign out and expect sign in page', async () => {
       await toolbar.userSidebarButton.click()
@@ -36,7 +36,7 @@ test.describe('Authentication tests', { tag: '@desktop' }, () => {
 
     await test.step('Press back button and remain on home page', async () => {
       await page.goBack()
-      await expect(homePage.projectSection).not.toBeVisible()
+      await expect(homeWorkspace(page)).not.toBeVisible()
       await expect(signInPage.signInButton).toBeVisible()
     })
 
@@ -48,7 +48,7 @@ test.describe('Authentication tests', { tag: '@desktop' }, () => {
       await signInPage.verifyAndConfirmAuth(userCode!)
 
       // Longer timeout than usual here for the wait on home page
-      await expect(homePage.projectSection).toBeVisible({ timeout: 10000 })
+      await expect(homeWorkspace(page)).toBeVisible({ timeout: 10000 })
     })
 
     await test.step('Click on sign out and expect sign in page', async () => {

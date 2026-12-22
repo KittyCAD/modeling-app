@@ -1,8 +1,24 @@
+import { createDismissals } from '@src/lib/announcements/dismissals'
+import { signal } from '@preact/signals-core'
 import { Announcements } from '@src/components/Announcements'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => false }))
+
+const account = (accountId: string) =>
+  createDismissals({
+    accountId,
+    environment: 'zoo.dev',
+    directory: { read: async () => undefined, create: async () => true },
+  })
+const current = signal(account('alex'))
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry: { optional: () => current } }),
+}))
+beforeEach(() => {
+  current.value = account('alex')
+})
 
 const popup = {
   id: 'release',
@@ -27,6 +43,15 @@ afterEach(() => {
 })
 
 describe('Home announcements', () => {
+  it('skips an invalid popup marker without losing banners', async () => {
+    respondWith({ ...popup, id: '../outside' }, banner)
+    const read = vi.spyOn(current.value, 'shouldShow')
+    render(<Announcements popupUserId="alex" />)
+    await screen.findByText(banner.title)
+    expect(read).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('opens a modal with on-demand video and keeps banners separate', async () => {
     const resume = vi.fn()
     const suspend = vi.fn(() => resume)
@@ -111,12 +136,14 @@ describe('Home announcements', () => {
     const next = render(<Announcements popupUserId="alex" />)
     await screen.findByText(banner.title)
     expect(screen.queryByRole('dialog')).toBeNull()
+    current.value = account('sam')
     next.rerender(<Announcements popupUserId="sam" />)
     expect(
       await screen.findByRole('dialog', { name: 'Edited title' })
     ).toBeTruthy()
     next.unmount()
 
+    current.value = account('alex')
     respondWith({ ...popup, id: 'new' })
     render(<Announcements popupUserId="alex" />)
     expect(await screen.findByRole('dialog')).toBeTruthy()

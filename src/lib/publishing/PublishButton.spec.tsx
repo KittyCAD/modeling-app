@@ -1,3 +1,4 @@
+import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import type {
   ProjectPublishSubmission,
   PublishedProject,
@@ -196,7 +197,7 @@ describe('PublishButton', () => {
         'data-icon',
         icon
       )
-      expect(publishButton).not.toHaveClass('bg-warn-10/60')
+      expect(publishButton).not.toHaveClass(getProjectHeaderButtonClasses(true))
       expect(mockState.useProjectStatus).toHaveBeenCalledWith(
         expect.objectContaining({
           publishCurrentProject: mockState.publishCurrentProject,
@@ -285,8 +286,7 @@ describe('PublishButton', () => {
     renderPublishButton()
     const publishButton = screen.getByTestId('publish-button')
     expect(publishButton).toHaveAccessibleName('Changes requested')
-    expect(publishButton).toHaveClass('bg-warn-10/60')
-    expect(publishButton).toHaveClass('border-warn-80')
+    expect(publishButton).toHaveClass(getProjectHeaderButtonClasses(true))
     expect(screen.getByTestId('publish-button-icon')).toHaveAttribute(
       'data-icon',
       'triangleExclamation'

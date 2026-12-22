@@ -11,9 +11,8 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 
 const button =
-  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4 bg-default px-2 text-xs text-default hover:bg-3/50 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
-const field =
-  'm-0 w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm text-default'
+  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4/50 bg-2 px-2 text-xs text-default enabled:hover:bg-3 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
+const field = 'studio-field m-0 w-full border px-2 py-1.5 text-sm'
 
 export function WorkspaceSettings(
   props: SettingComponentProps<readonly Workspace[]>
@@ -50,9 +49,13 @@ function WorkspaceManager({
 }) {
   useSignals()
   const current = selection?.arrangement
+  const share = selection?.share
   const [editingId, edit] = useState<string>()
   const editing = definitions.find((w) => w.id === editingId)
   const workspace = definitions.find((w) => w.id === selection?.workspace.id)
+  const [browse, setBrowse] = useState(
+    !!selection?.workspace.scopes?.includes('file')
+  )
   const [label, setLabel] = useState('')
   const [rule, setRule] = useState('any')
   const [value, setValue] = useState('')
@@ -60,6 +63,7 @@ function WorkspaceManager({
   const [confirm, setConfirm] = useState<string>()
   function begin(item?: Workspace) {
     edit(item?.id)
+    setBrowse(!!(item ?? selection?.workspace)?.scopes?.includes('file'))
     setLabel(item?.label ?? '')
     const first = item?.fileRules?.[0]
     setRule(first?.kind ?? 'any')
@@ -74,7 +78,8 @@ function WorkspaceManager({
     setConfirm(undefined)
   }
   const scope = editing?.defaultScope ?? selection?.workspace.defaultScope
-  function save() {
+  const [saving, setSaving] = useState(false)
+  function save(shared = false) {
     const name = label.trim()
     if (!scope) return
     const source =
@@ -85,6 +90,12 @@ function WorkspaceManager({
       id: editing?.id ?? 'user.' + scope + '.' + crypto.randomUUID(),
       label: name,
       defaultScope: scope,
+      scopes:
+        browse && scope !== 'file'
+          ? scope === 'global'
+            ? ['global', 'project', 'file']
+            : ['project', 'file']
+          : undefined,
       defaultVersion: editing?.defaultVersion ?? 1,
       layout: source.layout,
       statusBar: source.statusBar,
@@ -100,6 +111,21 @@ function WorkspaceManager({
     const next = saveWorkspace(definitions, item, presets)
     if (next instanceof Error) {
       setError(next.message)
+      return
+    }
+    if (shared && share) {
+      setSaving(true)
+      void share(item)
+        .then((id) => {
+          if (id instanceof Error) setError(id.message)
+          else if (id) begin()
+        })
+        .catch((err: unknown) =>
+          setError(
+            err instanceof Error ? err.message : 'Could not save Workspace'
+          )
+        )
+        .finally(() => setSaving(false))
       return
     }
     updateValue(next)
@@ -157,6 +183,16 @@ function WorkspaceManager({
             onChange={(e) => setLabel(e.target.value)}
             maxLength={80}
           />
+          {scope && scope !== 'file' && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={browse}
+                onChange={(event) => setBrowse(event.target.checked)}
+              />
+              Keep this Workspace when selecting projects and files
+            </label>
+          )}
           {scope === 'file' && (
             <div className="flex gap-2">
               <select
@@ -198,9 +234,20 @@ function WorkspaceManager({
                 Cancel
               </button>
             )}
+            {share && !editing && (
+              <button
+                type="button"
+                className={button}
+                disabled={saving}
+                onClick={() => save(true)}
+              >
+                Save to Project
+              </button>
+            )}
             <button
+              disabled={saving}
               type="submit"
-              className={button + ' !bg-primary !text-white'}
+              className={button + ' !bg-3 enabled:hover:brightness-110'}
             >
               {editing ? 'Save changes' : 'Create Workspace'}
             </button>

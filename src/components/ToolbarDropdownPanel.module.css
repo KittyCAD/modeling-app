@@ -1,0 +1,19 @@
+.panel {
+  @apply bg-default rounded b-4;
+}
+
+.panel button:enabled:hover {
+  @apply bg-primary/10 dark:bg-chalkboard-80;
+}
+
+[data-current-mode="modeling"] .panel {
+  @apply bg-2 rounded-xl b-4/50;
+}
+
+[data-current-mode="modeling"] .panel button:enabled:hover {
+  @apply bg-3/60;
+}
+
+[data-current-mode="modeling"] .panel button:enabled:focus-visible {
+  @apply bg-primary/15 outline outline-1 -outline-offset-1 outline-primary;
+}

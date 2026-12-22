@@ -23,12 +23,22 @@ Most of the architecture of this system is fixated on correcting problems with l
 | Editor | Shared working text and undo history |
 | Project source service | Project membership, working-document precedence, and captured file bytes |
 | Shared executor | Source-capture requests, cancellation, and published snapshots |
-| Modeling view context | Executor lease, scene session, preferences, and observation of native results |
+| [Geometry extension](registry/geometry.ts) | Native evaluation requests, matching live results, and headless inspection of saved snapshots |
+| Modeling view context | Interactive scene, camera, selection, and editing |
+| Drawings | Sheet presentation from evaluated KCL variables |
 | Variables view context | Executor lease, mock evaluation, and cancellation when input changes or the view closes |
 | [Scene session](modeling/session.ts) | Connection startup, attachment, resizing, and recovery |
 | [Native runtime](execution/runtime.ts) | Native model memory and the queue for execution, export, and disposal |
 
-A session opens its connection once the viewport has a usable size. Closing the
+The geometry extension consumes the snapshots published by the editor executor.
+Interactive views each need a live scene because engine entity IDs belong to
+one connection. Drawings can reuse the evaluated variables of a matching run.
+Inspection queries the connection that produced the geometry and checks its
+revision again before returning. A changed model, different file bytes, or
+ambiguous visibility requires an independent run. Both read-only workflows
+also work without an open Modeling view.
+
+An interactive session opens its connection once the viewport has a usable size. Closing the
 view releases its scene and executor lease. The last lease releases the shared
 executor; explicitly shutting down an executor also closes its views' sessions.
 Startup and execution have deadlines. If resources finish opening after
