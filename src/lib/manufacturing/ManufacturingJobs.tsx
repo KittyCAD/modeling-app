@@ -25,7 +25,7 @@ import {
 } from '@src/lib/manufacturing/DiscardActions'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { cloudProjectLabel } from '@src/lib/manufacturing/project'
-import { revisionFor } from '@src/lib/manufacturing/draft'
+import { isPending, revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
   Manufacturing,
@@ -393,10 +393,12 @@ function History({
   placement,
   account,
   initial,
+  ownsJobUrl,
   inWorkspace,
 }: {
   account: FactoryAccount
   initial?: string
+  ownsJobUrl: boolean
   inWorkspace: boolean
 } & GlobalAreaProps) {
   useSignals()
@@ -407,6 +409,7 @@ function History({
     const router = registry.optional(routerService)
     const location = router?.location.peek()
     if (
+      !ownsJobUrl ||
       !router ||
       !location ||
       (location.pathname !== PATHS.HOME && !initial)
@@ -455,7 +458,7 @@ function History({
   const draft = account.draft.value
   const canResume =
     hasSubmissionChanges(draft) ||
-    !!draft.pendingParts?.length ||
+    !!draft.parts?.some(isPending) ||
     !!draft.receipt
   const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (
@@ -542,6 +545,12 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   const selection = tabs?.selection.value
   const workspace = selection?.workspace.id ?? workspaceIdFromSearch(params)
   const inWorkspace = workspace === 'manufacture'
+  const firstPane =
+    placement && inWorkspace
+      ? leaves(placement.arrangement.get()).find(
+          (item) => item.areaId === 'manufacturing' && !item.collapsed
+        )?.id
+      : undefined
   const target = state.view.target.value
   if (
     target &&
@@ -551,11 +560,7 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
     selection?.tabId === target.tabId &&
     selection.arrangement === placement.arrangement
   ) {
-    const pane =
-      target.placementId ??
-      leaves(placement.arrangement.get()).find(
-        (item) => item.areaId === 'manufacturing' && !item.collapsed
-      )?.id
+    const pane = target.placementId ?? firstPane
     if (pane === placement.id) {
       const tab = selectedTab(tabs)
       return (
@@ -570,7 +575,12 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       )
     }
   }
-  const job = inWorkspace && params.get('job')
+  const ownsJobUrl =
+    inWorkspace &&
+    (!placement ||
+      (placement.id === firstPane &&
+        (!selection || selection.arrangement === placement.arrangement)))
+  const job = ownsJobUrl && params.get('job')
   const initial = job && validate(job) ? job : undefined
   return 'account' in state ? (
     <History
@@ -578,6 +588,7 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       key={JSON.stringify([state.generation, initial])}
       account={state.account}
       initial={initial}
+      ownsJobUrl={ownsJobUrl}
       inWorkspace={inWorkspace}
     />
   ) : (

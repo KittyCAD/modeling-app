@@ -21,6 +21,8 @@ import {
 } from '@src/lib/manufacturing/AddressConfirmation'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
 import {
+  isPending,
+  pendingPartsOf,
   type DeliveryField,
   type DraftPart,
   defaultRevision,
@@ -44,13 +46,8 @@ import {
   needsCloudLibrary,
   type Part,
 } from '@src/lib/manufacturing/part'
-import {
-  cloudProjectLabel,
-  partFromListing,
-  savedDrawings,
-} from '@src/lib/manufacturing/project'
-import { changedModels } from '@src/lib/manufacturing/modelChange'
-import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
+import { cloudProjectLabel } from '@src/lib/manufacturing/project'
+import { createRevisionModels } from '@src/lib/manufacturing/revisionModels'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
 import type {
   AddressSuggestion,
@@ -60,12 +57,9 @@ import type {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
-import { type ChangeEvent, useEffect, useId, useState } from 'react'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
+import { type ChangeEvent, useEffect, useId, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import styles from './Factory.module.css'
 
@@ -371,7 +365,7 @@ export function JobForm({
     </ActionButton>
   )
   const drawingPending = pendingDrawings(parts)
-  const hasCards = !!draft.pendingParts?.length
+  const hasCards = !!draft.parts?.some(isPending)
   const incomplete =
     hasCards ||
     draft.picking !== undefined ||
@@ -388,109 +382,18 @@ export function JobForm({
     draft.jobId && !order
       ? parts.find((part) => !part.project.root)?.project.id
       : undefined
-  const [listing, setListing] =
-    useState<Awaited<ReturnType<typeof savedDrawings>>>()
   const { submittedParts } = draft
   const cloudRevision =
     drawingProject &&
     app.registry
       .optional(cloudStorageService)
       ?.projects.value.find((p) => p.id === drawingProject)?.revision
-  const [changes, setChanges] = useState<{
-    submitted: readonly DraftPart[]
-    signal: AbortSignal
-    entries: ReadonlySet<string>
-  }>()
-  useEffect(() => {
-    if (!drawingProject) return
-    const controller = new AbortController()
-    const signal = AbortSignal.any([account.lifetime, controller.signal])
-    setListing(undefined)
-    setChanges(undefined)
-    savedDrawings(account, drawingProject, signal)
-      .then(async (result) => {
-        if (signal.aborted) return
-        setListing(result)
-        if (!submittedParts || isErr(result)) return
-        const entries = await changedModels(
-          account,
-          result,
-          submittedParts,
-          signal
-        ).catch(() => undefined)
-        if (entries && !signal.aborted)
-          setChanges({ submitted: submittedParts, signal, entries })
-      })
-      .catch(() => {
-        if (!signal.aborted)
-          setListing(
-            new Error(
-              'Could not load the saved PDFs. Reopen the revision to try again.'
-            )
-          )
-      })
-    return () => controller.abort()
-  }, [account, drawingProject, draft.jobId, submittedParts, cloudRevision])
-
-  function modelChange(part: DraftPart) {
-    if (
-      !changes ||
-      changes.signal.aborted ||
-      changes.submitted !== submittedParts ||
-      !listing ||
-      isErr(listing) ||
-      listing.id !== part.project.id ||
-      !changes.entries.has(part.entry) ||
-      !submittedParts.some(
-        (p) =>
-          p.entry === part.entry && p.project.version === part.project.version
-      )
-    )
-      return
-    const saved = partFromListing(listing, part.entry, part.project.root)
-    if (isErr(saved)) return
-    const { signal, entries } = changes
-    return {
-      keep() {
-        if (!account.canReplace(draft) || signal.aborted) return
-        setError('')
-        const remaining = new Set(entries)
-        remaining.delete(part.entry)
-        setChanges({ ...changes, entries: remaining })
-      },
-      async update() {
-        if (
-          !account.canReplace(draft) ||
-          draft.editing?.model !== part ||
-          signal.aborted
-        )
-          return
-        const release = () => {
-          if (account.readingPart.peek() === signal)
-            account.readingPart.value = undefined
-        }
-        setError('')
-        account.readingPart.value = signal
-        signal.addEventListener('abort', release, { once: true })
-        try {
-          const result = await checkBodies(
-            app,
-            account.clientFor(signal),
-            [saved],
-            signal
-          )
-          if (signal.aborted || account.draft.peek() !== draft) return
-          const issue = isErr(result)
-            ? result
-            : account.selectModel(draft, saved)
-          if (issue) setError({ draft, issue })
-        } finally {
-          signal.removeEventListener('abort', release)
-          release()
-        }
-      },
-    }
-  }
+  const models = useMemo(
+    () => createRevisionModels(account, drawingProject, submittedParts),
+    [account, drawingProject, submittedParts]
+  )
+  useEffect(() => models.load(), [models, draft.jobId, cloudRevision])
+  const listingError = models.listingError
 
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
@@ -500,13 +403,9 @@ export function JobForm({
       { scope: 'project', project: { kind: 'cloud', id } },
       'manufacture'
     )
-    try {
-      await app.registry.required(routerService).navigate(href, {
-        state: newWorkspaceTabHistory,
-      })
-    } catch {
+    await navigateManufacture(app.registry, { href, show: 'copy' }, () =>
       setError('The project is saved. Find it in your Zoo Cloud library.')
-    }
+    )
   }
 
   useEffect(() => {
@@ -573,9 +472,7 @@ export function JobForm({
     draft.jobId &&
     catalog && (
       <>
-        {drawingProject && isErr(listing) && (
-          <p role="status">{listing.message}</p>
-        )}
+        {listingError && <p role="status">{listingError.message}</p>}
         <p className="m-0 text-xs text-2">
           Each part must have one solid body. Hidden solids count.
         </p>
@@ -595,7 +492,7 @@ export function JobForm({
               pending ||
               drawingPending ||
               (!hasCards && (unchanged || incomplete)) ||
-              !!draft.pendingParts?.some((card) => card.reading)
+              !!pendingPartsOf(draft).some((card) => card.reading)
             }
             onClick={() => {
               if (checkPending()) void run(submission.review(catalog))
@@ -612,7 +509,7 @@ export function JobForm({
       <QuoteProject
         account={account}
         binding={binding}
-        part={parts[0] ?? draft.pendingParts?.find((card) => card.part)?.part}
+        part={parts[0] ?? pendingPartsOf(draft).find((card) => card.part)?.part}
       />
       {!catalog &&
         (error ? (
@@ -637,18 +534,12 @@ export function JobForm({
           revision={
             draft.jobId
               ? {
-                  modelChange,
+                  modelChange: (part) =>
+                    models.change(app, draft, part, setError),
                   renderDrawings: (part, update) => (
                     <Drawings
                       part={part}
-                      project={
-                        !part.project.root &&
-                        listing &&
-                        !isErr(listing) &&
-                        listing.id === part.project.id
-                          ? listing
-                          : part.project
-                      }
+                      project={models.drawingsFor(part)}
                       update={update}
                     />
                   ),

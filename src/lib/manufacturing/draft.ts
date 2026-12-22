@@ -145,8 +145,6 @@ function hasEdits(specs: PartSpecs, saved: PartSpecs) {
 
 export type PendingPart = {
   id: string
-  // Position among all cards, including rows that are already complete.
-  position: number
   entry?: string
   reading?: AbortSignal
   issue?: string | Error
@@ -155,19 +153,17 @@ export type PendingPart = {
   retained?: Pick<DraftPart, 'specs' | 'drawings'>
 }
 
-export function orderedParts(draft: FactoryDraft) {
-  const rows: (DraftPart | PendingPart)[] = [...partsOf(draft)]
-  for (const card of draft.pendingParts ?? [])
-    rows.splice(card.position, 0, card)
-  return rows
+// A pending card occupies its final slot from insertion through analysis.
+// Completing it replaces that slot, even if another card finishes first.
+type PartCard = PendingPart | DraftPart
+
+export function isPending(card: PartCard): card is PendingPart {
+  return 'id' in card
 }
 
-function pendingAfterRemoval(draft: FactoryDraft, position: number) {
-  return draft.pendingParts
-    ?.filter((card) => card.position !== position)
-    .map((card) =>
-      card.position > position ? { ...card, position: card.position - 1 } : card
-    )
+export function pendingPartsOf(draft: FactoryDraft) {
+  const cards: readonly PartCard[] = draft.parts ?? []
+  return cards.filter(isPending)
 }
 
 function stalePart() {
@@ -187,11 +183,11 @@ export function pendingEntry(card: PendingPart) {
 
 function reserved(draft: FactoryDraft, entry: string, id?: string) {
   return (
-    draft.pendingParts?.some(
+    pendingPartsOf(draft).some(
       (card) => card.id !== id && pendingEntry(card) === entry
     ) ||
     (id !== undefined &&
-      (draft.parts?.some((part) => part.entry === entry) ||
+      (partsOf(draft).some((part) => part.entry === entry) ||
         draft.editing?.model.entry === entry))
   )
 }
@@ -201,7 +197,7 @@ function validateAddition(draft: FactoryDraft, part: Part, id: string) {
     return new Error('Choose each model only once.')
   // An incomplete drawing selection on a sibling card must not block this one.
   if (
-    draft.pendingParts?.some(
+    pendingPartsOf(draft).some(
       (card) =>
         card.id !== id &&
         card.part &&
@@ -210,7 +206,7 @@ function validateAddition(draft: FactoryDraft, part: Part, id: string) {
   )
     return new Error('Choose a model from the same project.')
   return parseSelection(
-    [part, ...(draft.parts ?? [])],
+    [part, ...partsOf(draft)],
     draft.jobId ? 'revision' : 'draft'
   )
 }
@@ -244,10 +240,9 @@ type Revision = { jobId: string; jobVersionId: string }
 type Request = Revision | { jobId?: never; jobVersionId?: never }
 type Editable = {
   reviewedDelivery?: Delivery
-  parts?: readonly DraftPart[]
-  pendingParts?: readonly PendingPart[]
+  parts?: readonly PartCard[]
   editing?: { part: DraftPart; model: DraftPart }
-  picking?: number
+  picking?: true
   shipping?: false
   order?: never
   receipt?: never
@@ -255,7 +250,6 @@ type Editable = {
 
 type Committed = {
   reviewedDelivery?: never
-  pendingParts?: never
   editing?: never
   picking?: never
 }
@@ -294,7 +288,9 @@ export type FactoryDraft = Readonly<
 >
 
 export function partsOf(draft: FactoryDraft): readonly DraftPart[] {
-  return draft.order?.parts ?? draft.parts ?? []
+  const cards: readonly PartCard[] = draft.order?.parts ?? draft.parts ?? []
+  const complete = (card: PartCard): card is DraftPart => !isPending(card)
+  return cards.every(complete) ? cards : cards.filter(complete)
 }
 
 // Parse the submitted inputs at the jobs boundary. A retired catalog option
@@ -354,7 +350,6 @@ export function sameRevisionParts(
 ) {
   function inputs(part: DraftPart) {
     return {
-      path: part.entry,
       version: part.project.version,
       ...part.specs,
       quantity: Number(part.specs.quantity),
@@ -364,7 +359,9 @@ export function sameRevisionParts(
         .sort(),
     }
   }
-  return isEqual(submitted.map(inputs), proposed.map(inputs))
+  const byPath = (parts: readonly DraftPart[]) =>
+    Object.fromEntries(parts.map((part) => [part.entry, inputs(part)]))
+  return isEqual(byPath(submitted), byPath(proposed))
 }
 
 export function pendingDrawings(parts: readonly Part[]) {
@@ -373,10 +370,10 @@ export function pendingDrawings(parts: readonly Part[]) {
 
 function selectedParts(draft: FactoryDraft) {
   if (draft.shipping) return draft.parts
-  if (draft.pendingParts?.length)
+  if (draft.parts?.some(isPending))
     return new Error('Finish or cancel each part before continuing.')
   const parts = parseSelection(
-    draft.parts ?? [],
+    partsOf(draft),
     draft.jobId ? 'revision' : 'draft'
   )
   if (isErr(parts)) return parts
@@ -398,10 +395,10 @@ export function hasSubmissionChanges(draft: FactoryDraft) {
   return (
     !draft.receipt &&
     !!(
-      draft.parts?.length ||
+      partsOf(draft).length ||
       draft.jobId ||
       draft.order ||
-      draft.pendingParts?.some(
+      pendingPartsOf(draft).some(
         (card) => card.retained || (card.part && hasCandidateEdits(card.part))
       ) ||
       Object.keys(draft.delivery ?? {}).length
@@ -534,6 +531,22 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
   }
 }
 
+// Sibling reads replace the draft but preserve the active edit.
+export function currentModelEdit(
+  current: FactoryDraft,
+  started: FactoryDraft
+): boolean {
+  return (
+    started.editing !== undefined &&
+    current.editing === started.editing &&
+    current.picking === started.picking &&
+    current.jobId === started.jobId &&
+    current.jobVersionId === started.jobVersionId &&
+    current.submittedParts === started.submittedParts &&
+    current.parts?.includes(started.editing.part) === true
+  )
+}
+
 // A replacement model inherits the requested specifications. A drawing from
 // a different model or revision needs an explicit decision before submission.
 export function selectModel(
@@ -543,7 +556,7 @@ export function selectModel(
 ): FactoryDraft | Error {
   if (draft.order || draft.receipt || draft.shipping)
     return new Error('Return to editing to choose another model.')
-  const parts = draft.parts?.slice() ?? []
+  const parts = partsOf(draft).slice()
   if (
     draft.jobId &&
     (!selected.project?.id || selected.project.id !== parts[0]?.project.id)
@@ -552,7 +565,7 @@ export function selectModel(
   if (reserved(draft, selected.entry))
     return new Error('Choose each model only once.')
   const edit = draft.editing
-  const index = draft.picking ?? (edit ? parts.indexOf(edit.part) : 0)
+  const index = edit ? parts.indexOf(edit.part) : 0
   if (edit && edit.part !== parts[index])
     return new Error('The quote changed in another pane. Try again.')
   const before = edit?.model ?? parts[index]
@@ -584,7 +597,9 @@ export function selectModel(
   return {
     ...draft,
     opening,
-    parts: selection,
+    parts: before
+      ? draft.parts?.map((card) => (card === before ? next : card))
+      : [...(draft.parts ?? []), ...selection],
     picking: undefined,
   }
 }
@@ -613,17 +628,17 @@ export function draftActions(
   }
   function pendingCard(draft: FactoryDraft, id: string) {
     if (!current(draft) || draft.copyUncertain) return
-    return draft.pendingParts?.find((item) => item.id === id)
+    return pendingPartsOf(draft).find((item) => item.id === id)
   }
   function replaceCard(
     draft: FactoryDraft,
-    card: Omit<PendingPart, 'position'>,
+    card: PendingPart,
     opening?: OpenProjectSession
   ) {
     update(draft, {
       opening: draft.opening ?? opening,
-      pendingParts: draft.pendingParts?.map((item) =>
-        item.id === card.id ? { ...card, position: item.position } : item
+      parts: draft.parts?.map((item) =>
+        isPending(item) && item.id === card.id ? card : item
       ),
     })
   }
@@ -636,7 +651,7 @@ export function draftActions(
       ...draft,
       copyUncertain: undefined,
       order: undefined,
-      parts: partsOf(draft),
+      parts: draft.order?.parts ?? draft.parts,
       reviewedDelivery: draft.order?.delivery,
       // A rejected job may already have saved the manually entered address.
       createdDelivery:
@@ -672,7 +687,6 @@ export function draftActions(
           : draft.delivery,
         editing: undefined,
         parts,
-        pendingParts: undefined,
         picking: undefined,
       }
     } else state.value = editable
@@ -690,8 +704,8 @@ export function draftActions(
     ) {
       if (current(draft) && !draft.copyUncertain) state.value = revision
     },
-    pickModel(draft: FactoryDraft, index?: number) {
-      update(draft, { picking: index })
+    pickModel(draft: FactoryDraft, picking: boolean) {
+      update(draft, { picking: picking || undefined })
     },
     selectModel(draft: FactoryDraft, part: Part, opening?: OpenProjectSession) {
       if (!current(draft) || draft.copyUncertain) return
@@ -700,34 +714,30 @@ export function draftActions(
       state.value = next
     },
     addPendingPart(draft: FactoryDraft, opening?: OpenProjectSession) {
-      const pending = draft.pendingParts ?? []
-      const position = (draft.parts?.length ?? 0) + pending.length
+      const cards = draft.parts ?? []
       if (
         !current(draft) ||
         draft.shipping ||
         draft.order ||
         draft.receipt ||
         draft.copyUncertain ||
-        position >= 100
+        cards.length >= 100
       )
         return
       const id = crypto.randomUUID()
       update(draft, {
         opening: draft.opening ?? opening,
-        pendingParts: [...pending, { id, position }],
+        parts: [...cards, { id }],
       })
       return id
     },
     cancelPendingPart(draft: FactoryDraft, id: string) {
       const card = pendingCard(draft, id)
       if (!card) return
-      const pendingParts = pendingAfterRemoval(draft, card.position)
+      const parts = draft.parts?.filter((item) => item !== card)
       update(draft, {
-        pendingParts,
-        opening:
-          draft.parts?.length || pendingParts?.length
-            ? draft.opening
-            : undefined,
+        parts,
+        opening: parts?.length ? draft.opening : undefined,
       })
     },
     clearPendingSelection(draft: FactoryDraft, id: string) {
@@ -768,18 +778,16 @@ export function draftActions(
     ) {
       // Another card may have changed while this one was being analyzed.
       const draft = state.peek()
-      const card = draft.pendingParts?.find((item) => item.id === id)
+      const card = pendingPartsOf(draft).find((item) => item.id === id)
       if (card?.reading !== reading) return
       if (reading.aborted || !result || !available()) {
         // Unmount can interrupt a read during a credential refresh, while edits
         // are blocked. Release only that read; never accept its result.
-        if (draft.pendingParts)
+        if (draft.parts && !draft.shipping && !draft.receipt)
           state.value = {
             ...draft,
-            pendingParts: draft.pendingParts.map((item) =>
-              item === card
-                ? { id, position: card.position, retained: card.retained }
-                : item
+            parts: draft.parts.map((item) =>
+              item === card ? { id, retained: card.retained } : item
             ),
           }
         return
@@ -830,22 +838,13 @@ export function draftActions(
     },
     commitPendingPart(draft: FactoryDraft, id: string, catalog: Catalog) {
       const card = pendingCard(draft, id)
-      if (!card || !draft.pendingParts) return stalePart()
+      if (!card) return stalePart()
       const part = configuredCard(card, catalog)
       if (isErr(part)) return part
       const checked = validateAddition(draft, part, id)
       if (isErr(checked)) return checked
-      // Only the completed rows preceding this card count toward its insertion index.
-      const index = card.position - draft.pendingParts.indexOf(card)
-      const parts = [...(draft.parts ?? [])]
-      parts.splice(index, 0, part)
       update(draft, {
-        parts,
-        picking:
-          draft.picking !== undefined && index <= draft.picking
-            ? draft.picking + 1
-            : draft.picking,
-        pendingParts: draft.pendingParts.filter((item) => item !== card),
+        parts: draft.parts?.map((item) => (item === card ? part : item)),
       })
     },
     editPart(draft: FactoryDraft, part?: DraftPart) {
@@ -896,19 +895,14 @@ export function draftActions(
     removePart(draft: FactoryDraft, part: DraftPart) {
       if (
         draft.jobId &&
-        (draft.parts?.length === 1 || draft.picking !== undefined)
+        (partsOf(draft).length === 1 || draft.picking !== undefined)
       )
         return
-      const position = orderedParts(draft).indexOf(part)
-      if (position < 0) return
-      const parts = draft.parts?.filter((item) => item !== part) ?? []
+      if (!draft.parts?.includes(part)) return
+      const parts = draft.parts.filter((item) => item !== part)
       update(draft, {
         parts,
-        pendingParts: pendingAfterRemoval(draft, position),
-        opening:
-          parts.length || draft.pendingParts?.length
-            ? draft.opening
-            : undefined,
+        opening: parts.length ? draft.opening : undefined,
         editing: draft.editing?.part === part ? undefined : draft.editing,
       })
     },

@@ -2,7 +2,7 @@
 // Use these spatulas for mixing, flipping, and scraping.
 // Categories: Home & Lifestyle; Tools
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 flipperThickness = 3.5
 flipperFilletRadius = 5.0
@@ -168,6 +168,7 @@ flipperBlank = extrude(flipperRegion, length = flipperThickness)
 flipper = fillet(
   flipperBlank,
   radius = flipperFilletRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -203,6 +204,7 @@ handleBlank = extrude(handleRegion, length = handleWidth)
 handle = fillet(
   handleBlank,
   radius = 4,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

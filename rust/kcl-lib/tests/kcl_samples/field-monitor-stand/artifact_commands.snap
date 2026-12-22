@@ -847,7 +847,8 @@ description: Artifact commands field-monitor-stand.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     }
   ]

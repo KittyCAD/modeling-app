@@ -1,4 +1,5 @@
 import type { App } from '@src/lib/app'
+import { createKeptModels } from '@src/lib/manufacturing/keptModels'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
   createSubmission,
@@ -16,6 +17,7 @@ import {
 import { validate } from 'uuid'
 
 import {
+  isPending,
   type FactoryDraft,
   draftActions,
   revisionFor,
@@ -184,6 +186,7 @@ export function createFactoryAccount(
     lifetime: lifetime.signal,
     verified,
     draft: draft as ReadonlySignal<FactoryDraft>,
+    keptModels: createKeptModels(),
     ...draftActions(draft, available),
     canReplace(submission: FactoryDraft) {
       return (
@@ -226,7 +229,7 @@ export function createFactoryAccount(
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {
       const { signal } = lifetime
-      if (draft.peek().pendingParts?.length)
+      if (draft.peek().parts?.some(isPending))
         return {
           kind: 'rejected',
           message: 'Finish or cancel each part before continuing.',

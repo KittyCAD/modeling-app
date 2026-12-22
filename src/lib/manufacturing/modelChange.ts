@@ -4,7 +4,8 @@ import type { DraftPart } from '@src/lib/manufacturing/draft'
 import type { SavedListing } from '@src/lib/manufacturing/project'
 
 function differs(a?: ProjectFileResponse, b?: ProjectFileResponse) {
-  if (!a || !b) return false
+  if (!a) return false
+  if (!b) return true
   if (
     Number.isSafeInteger(a.byte_size) &&
     Number.isSafeInteger(b.byte_size) &&

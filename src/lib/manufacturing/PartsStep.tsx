@@ -10,9 +10,10 @@ import type {
 } from '@src/lib/manufacturing/account'
 import type { Catalog } from '@src/lib/manufacturing/api'
 import {
+  partsOf,
+  pendingPartsOf,
   availablePDFs,
   canReturnToReview,
-  orderedParts,
   configure,
   pendingDrawings,
   type DraftPart,
@@ -26,6 +27,7 @@ import {
 } from '@src/lib/manufacturing/draft'
 import {
   type Binding,
+  type PickerFiles,
   ProjectFilesSelect,
   RevisionModelPicker,
   usePartPicker,
@@ -160,7 +162,7 @@ function PartStatus({ status }: { status: Status }) {
 
 function PendingCard({
   account,
-  binding,
+  files,
   revision,
   card,
   catalog,
@@ -171,7 +173,7 @@ function PendingCard({
   onDone,
 }: {
   account: FactoryAccount
-  binding?: Binding
+  files: PickerFiles
   revision?: RevisionControls
   card: PendingPart
   catalog: Catalog
@@ -185,7 +187,7 @@ function PendingCard({
   const draft = account.draft.value
   const id = useId()
   const { chooseProjectPart, busy, error, clearError } = usePartPicker({
-    binding,
+    files,
     revision: !!revision,
     cardId: card.id,
   })
@@ -327,9 +329,10 @@ export function PartsStep({
 }) {
   useSignals()
   const draft = account.draft.value
-  const parts = draft.parts ?? []
+  const parts = partsOf(draft)
   const returning = canReturnToReview(draft, catalog)
-  const { editing: edit, pendingParts: cards = [] } = draft
+  const { editing: edit } = draft
+  const cards = pendingPartsOf(draft)
   const first = parts[0] ?? cards.find((card) => card.part)?.part
   const [warning, setWarning] = useState<{
     draft: FactoryDraft
@@ -357,7 +360,7 @@ export function PartsStep({
   const pending =
     account.pending.value || account.uncertain.value || !!draft.copyUncertain
 
-  const { entries, project, busy, isStep } = usePartPicker({
+  const { files, entries, project, busy, isStep } = usePartPicker({
     binding,
     revision: !!revision,
   })
@@ -377,10 +380,10 @@ export function PartsStep({
     ? []
     : entries.filter((entry) => !added.has(entry))
   const reserved = new Set(cards.map(pendingEntry))
-  const canPick = availableModels.some((entry) => !reserved.has(entry))
+  const canPick = cards.length < availableModels.length
   const part = edit?.model
   const dirty = hasPartEdits(draft)
-  const rows = orderedParts(draft)
+  const rows = draft.parts ?? []
   const incomplete = new Set(
     parts.filter(
       (part) =>
@@ -513,9 +516,9 @@ export function PartsStep({
     revision && edit && draft.picking !== undefined ? (
       <div id={id + '-editor'}>
         <RevisionModelPicker
-          binding={binding}
-          parts={parts.map((item) => (item === edit.part ? edit.model : item))}
-          index={draft.picking}
+          files={files}
+          model={edit.model}
+          otherParts={parts.filter((item) => item !== edit.part)}
           select={(selected) => {
             const latest = account.draft.peek()
             if (latest.editing !== edit || latest.picking !== draft.picking)
@@ -530,7 +533,7 @@ export function PartsStep({
           }}
           onBack={() => {
             focusEdit.current = true
-            account.pickModel(draft)
+            account.pickModel(draft, false)
           }}
         />
       </div>
@@ -549,8 +552,7 @@ export function PartsStep({
               variant="secondary"
               className="min-w-0 justify-self-start outline outline-1 -outline-offset-1 outline-color-4"
               onClick={() => {
-                if (canEdit())
-                  account.pickModel(draft, parts.indexOf(edit.part))
+                if (canEdit()) account.pickModel(draft, true)
               }}
             >
               Replace model
@@ -621,7 +623,7 @@ export function PartsStep({
                   <li key={card.id}>
                     <PendingCard
                       account={account}
-                      binding={binding}
+                      files={files}
                       revision={revision}
                       catalog={catalog}
                       card={card}

@@ -1,10 +1,12 @@
+import fc from 'fast-check'
 import { signal, type Signal } from '@preact/signals-core'
 import { expect, it } from 'vitest'
 import {
+  currentModelEdit,
+  pendingPartsOf,
   draftActions,
   hasSubmissionChanges,
   type FactoryDraft,
-  orderedParts,
   partsOf,
   reviewedDraft,
   reviewOrder,
@@ -81,7 +83,7 @@ it('keeps the same pending card between completed rows when earlier cards are ca
   actions.changePendingSpecs(state.value, last, { fields, pdfs: [] })
   actions.commitPendingPart(state.value, last, catalog)
   const rows = () =>
-    orderedParts(state.value).map((row) => ('id' in row ? row.id : row.entry))
+    (state.value.parts ?? []).map((row) => ('id' in row ? row.id : row.entry))
   expect(rows()).toEqual(['plate.kcl', canceled, first, 'last.kcl'])
   actions.cancelPendingPart(state.value, canceled)
   actions.removePart(state.value, partsOf(state.value)[0])
@@ -135,12 +137,12 @@ it('keeps concurrent selections separate and ignores late completions for cancel
     actions.startPartRead(state.value, first, 'shaft.kcl', c)
   ).toBeUndefined()
   actions.finishPartRead(first, a, plate)
-  expect(state.value.pendingParts).toMatchObject([
+  expect(pendingPartsOf(state.value)).toMatchObject([
     { id: first, entry: 'shaft.kcl' },
   ])
   actions.cancelPendingPart(state.value, first)
   actions.finishPartRead(first, c, { ...plate, entry: 'shaft.kcl' })
-  expect(state.value.pendingParts).toHaveLength(0)
+  expect(pendingPartsOf(state.value)).toHaveLength(0)
   expect(state.value.parts).toMatchObject([
     {
       entry: 'other.kcl',
@@ -161,7 +163,62 @@ it('releases the interrupted read while account edits are paused', () => {
   enabled = false
   controller.abort()
   actions.finishPartRead(id, controller.signal, plate)
-  expect(state.value.pendingParts).toEqual([{ id, position: 0 }])
+  expect(pendingPartsOf(state.value)).toEqual([{ id }])
+})
+
+it('updates a revision model after a sibling read finishes without losing the sibling', () => {
+  const original = { ...plate, specs: fields }
+  const state = signal<FactoryDraft>({
+    jobId: 'job',
+    jobVersionId: 'version',
+    parts: [original],
+    submittedParts: [original],
+  })
+  const actions = draftActions(state, () => true)
+  const id = actions.addPendingPart(state.value)
+  if (!id) throw new Error('Missing pending card')
+  const read = new AbortController().signal
+  const pin = { ...plate, entry: 'pin.kcl' }
+  expect(
+    actions.startPartRead(state.value, id, pin.entry, read)
+  ).toBeUndefined()
+  actions.editPart(state.value, original)
+  const started = state.value
+  actions.finishPartRead(id, read, pin)
+  const latest = state.value
+  expect(currentModelEdit(latest, started)).toBe(true)
+  const saved = { ...plate, project: { ...plate.project, version: 'two' } }
+  expect(actions.selectModel(latest, saved)).toBeUndefined()
+  expect(state.value.editing?.model.project.version).toBe('two')
+  expect(pendingPartsOf(state.value)).toMatchObject([{ id, part: pin }])
+  expect(currentModelEdit(state.value, started)).toBe(false)
+})
+
+it('rejects late model updates after picking, changing or reopening an edit, or starting another revision', () => {
+  const original = { ...plate, specs: fields }
+  const revision = {
+    jobId: 'job',
+    jobVersionId: 'version',
+    parts: [original],
+    submittedParts: [original],
+  } as const
+  const state = signal<FactoryDraft>(revision)
+  const actions = draftActions(state, () => true)
+  actions.editPart(state.value, original)
+  const started = state.value
+  actions.pickModel(state.value, true)
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.pickModel(state.value, false)
+  actions.revisePart(state.value, original, {
+    specs: { ...fields, quantity: '4' },
+  })
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.editPart(state.value)
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.editPart(state.value, original)
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.startRevision(state.value, { ...revision, jobVersionId: 'next' })
+  expect(currentModelEdit(state.value, started)).toBe(false)
 })
 
 it('keeps revision model and drawing pins while committing an additional part', () => {
@@ -248,7 +305,7 @@ it('only commits valid specifications and project drawings, even without a form'
     expect(actions.commitPendingPart(state.value, id, catalog)).toBeInstanceOf(
       Error
     )
-    expect(state.value.parts).toBeUndefined()
+    expect(partsOf(state.value)).toHaveLength(0)
   }
   actions.changePendingSpecs(state.value, id, { fields, pdfs: ['detail.pdf'] })
   const before = state.value
@@ -273,7 +330,7 @@ it('only commits valid specifications and project drawings, even without a form'
     entry: 'shaft.kcl',
     project: { ...plate.project, id: 'other' },
   })
-  expect(state.value.pendingParts?.[0].issue).toBeInstanceOf(Error)
+  expect(pendingPartsOf(state.value)[0].issue).toBeInstanceOf(Error)
   actions.cancelPendingPart(state.value, next)
   actions.showDetails(state.value, true)
   expect(reviewOrder(state.value, catalog)).toBeInstanceOf(Error)
@@ -289,6 +346,14 @@ it('only commits valid specifications and project drawings, even without a form'
   const review = reviewOrder(state.value, catalog)
   if (review instanceof Error) throw review
   expect(review.parts[0]).toBe(saved.parts?.[0])
+})
+
+it('ignores card order but checks each model’s specs on revision', () => {
+  const a = { ...plate, specs: fields }
+  const b = { ...a, entry: 'pin.kcl' }
+  const edited = { ...b, specs: { ...fields, quantity: '4' } }
+  expect(sameRevisionParts([a, b], [b, a])).toBe(true)
+  expect(sameRevisionParts([a, b], [edited, a])).toBe(false)
 })
 
 it('compares drawing pins independently of their order', () => {
@@ -355,4 +420,56 @@ it('requires a decision on a carried drawing and retains the approved version th
       specs: { quantity: 3 },
     },
   ])
+})
+
+it('keeps surviving cards in insertion order through arbitrary completions and removals', () => {
+  fc.assert(
+    fc.property(
+      fc.array(
+        fc.record({
+          priority: fc.integer(),
+          action: fc.constantFrom('keep', 'cancel', 'remove', 'pending'),
+        }),
+        { minLength: 1, maxLength: 12 }
+      ),
+      (steps) => {
+        const state = signal<FactoryDraft>({})
+        const actions = draftActions(state, () => true)
+        const cards = steps.map(({ priority, action }, i) => {
+          const entry = 'part-' + i + '.kcl'
+          return {
+            id: addCard(state, { ...plate, entry }),
+            entry,
+            priority,
+            action,
+          }
+        })
+        const expected: string[] = cards.map((c) => c.id)
+        for (const { id, entry, action } of [...cards].sort(
+          (a, b) => a.priority - b.priority
+        )) {
+          const index = expected.indexOf(id)
+          if (action === 'cancel') {
+            actions.cancelPendingPart(state.value, id)
+            expected.splice(index, 1)
+          } else if (action !== 'pending') {
+            actions.changePendingSpecs(state.value, id, { fields, pdfs: [] })
+            expect(
+              actions.commitPendingPart(state.value, id, catalog)
+            ).toBeUndefined()
+            expected[index] = entry
+            if (action === 'remove') {
+              const part = partsOf(state.value).find((p) => p.entry === entry)
+              if (!part) throw new Error('Missing completed part')
+              actions.removePart(state.value, part)
+              expected.splice(index, 1)
+            }
+          }
+          expect(
+            state.value.parts?.map((c) => ('id' in c ? c.id : c.entry))
+          ).toEqual(expected)
+        }
+      }
+    )
+  )
 })

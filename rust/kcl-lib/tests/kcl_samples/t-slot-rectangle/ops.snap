@@ -3892,10 +3892,10 @@ description: Operations executed t-slot-rectangle.kcl
             "type": "Number",
             "value": 90.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

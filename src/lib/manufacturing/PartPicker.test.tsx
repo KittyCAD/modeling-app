@@ -1,3 +1,4 @@
+import { pendingPartsOf } from '@src/lib/manufacturing/draft'
 import {
   act,
   cleanup,
@@ -21,7 +22,9 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import * as fileTree from '@src/lib/projectSession/next/fileTree'
 import { PartPicker, usePartPicker } from '@src/lib/manufacturing/PartPicker'
+import { PartsStep } from '@src/lib/manufacturing/PartsStep'
 import type * as PartModule from '@src/lib/manufacturing/part'
 import type { Part } from '@src/lib/manufacturing/part'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
@@ -345,6 +348,38 @@ it.each(['tab file', 'project listing', 'active project', 'account'])(
   }
 )
 
+it('shares one project traversal across pending cards and refreshes both on rename', async ({
+  onTestFinished,
+}) => {
+  const { account, opening, projects } = await openPickerProject()
+  account.addPendingPart(account.draft.peek(), opening)
+  account.addPendingPart(account.draft.peek(), opening)
+  const list = vi.spyOn(fileTree, 'listProjectFiles')
+  onTestFinished(() => {
+    list.mockRestore()
+    account.dispose()
+  })
+  render(
+    <PartsStep
+      account={account}
+      binding={{ opening }}
+      catalog={{ materials: [], finishes: [], addresses: [] }}
+      onNext={() => undefined}
+    />
+  )
+  expect(list).toHaveBeenCalledOnce()
+  expect(screen.getAllByRole('option', { name: 'main.kcl' })).toHaveLength(2)
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'renamed',
+      source: '/Bracket/main.kcl',
+      destination: '/Bracket/renamed.kcl',
+    })
+  })
+  expect(screen.queryByRole('option', { name: 'main.kcl' })).toBeNull()
+  expect(screen.getAllByRole('option', { name: 'renamed.kcl' })).toHaveLength(2)
+})
+
 it('analyzes each pending selection independently and ignores canceled results', async () => {
   const { account, opening } = await openPickerProject()
   const first = account.addPendingPart(account.draft.peek(), opening)
@@ -369,14 +404,14 @@ it('analyzes each pending selection independently and ignores canceled results',
   await act(() => other.result.current.chooseProjectPart('flange.kcl'))
   expect(checkBodies).toHaveBeenCalledTimes(2)
   const selected = () =>
-    account.draft.peek().pendingParts?.map((card) => card.part?.entry)
+    pendingPartsOf(account.draft.peek()).map((card) => card.part?.entry)
   expect(selected()).toEqual([undefined, 'flange.kcl'])
   unmount()
   expect(vi.mocked(checkBodies).mock.calls[0][3].aborted).toBe(true)
   response.resolve(new Map())
   await read
   expect(selected()).toEqual([undefined, 'flange.kcl'])
-  expect(account.draft.peek().pendingParts?.[0].reading).toBeUndefined()
+  expect(pendingPartsOf(account.draft.peek())[0].reading).toBeUndefined()
   other.unmount()
   account.dispose()
 })
