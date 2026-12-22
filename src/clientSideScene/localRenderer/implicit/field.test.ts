@@ -292,7 +292,7 @@ it('groups only consecutive circle cuts with identical frames and signed lengths
   expect(data[336 + 3]).toBe(-5)
 })
 
-it('packs a full turn with differences or one intersecting sweep', () => {
+it('packs a full turn with differences, ordered unions or one intersecting sweep', () => {
   const base = fixture()
   const revolution = {
     op: 'revolve',
@@ -317,8 +317,16 @@ it('packs a full turn with differences or one intersecting sweep', () => {
   expect(() =>
     packField({ ...base, nodes: [revolution, mask, cutter] })
   ).toThrow()
+  const addition = { ...cutter, op: 'union' }
+  const combined = packField({
+    ...base,
+    nodes: [revolution, addition, addition],
+  })
+  expect(combined.turn).toBeUndefined()
+  expect(combined.data[combined.width * 4 + 11]).toBe(1)
+  expect(combined.data[combined.width * 8 + 11]).toBe(1)
   expect(() =>
-    packField({ ...base, nodes: [revolution, { ...cutter, op: 'union' }] })
+    packField({ ...base, nodes: [revolution, addition, cutter] })
   ).toThrow('Invalid revolution')
   expect(() =>
     packField({ ...base, nodes: [revolution, cutter, revolution] })

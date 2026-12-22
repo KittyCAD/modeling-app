@@ -482,7 +482,8 @@ function validateBody(s: FieldBody) {
           : n.op === 'revolve' &&
             s.nodes[2]?.op !== 'rollingTrace' &&
             !(s.nodes.length === 2 && s.nodes[1]?.op === 'intersect') &&
-            s.nodes.slice(1).some((node) => node?.op !== 'subtract')) ||
+            !s.nodes.slice(1).every((node) => node?.op === 'subtract') &&
+            !s.nodes.slice(1).every((node) => node?.op === 'union')) ||
         !vector(n.axis) ||
         Math.abs(Math.hypot(...n.axis) - 1) > 1e-5)
     ) {
