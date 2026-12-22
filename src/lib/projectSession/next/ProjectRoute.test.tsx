@@ -1745,7 +1745,7 @@ describe('project screen', () => {
     expect(screen.getByTestId('context-menu-paste')).toBeDisabled()
   })
 
-  it('shows the captured project without reading or writing files', () => {
+  it('shows the captured project without reading or writing files', async () => {
     const session = openProject('Bracket', [
       {
         name: 'main.kcl',
@@ -1766,7 +1766,7 @@ describe('project screen', () => {
       </MemoryRouter>
     )
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'Bracket',
       })
