@@ -72,9 +72,9 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
 
-**Undo layout** and **Redo layout** stay beside **Arrange** in the app header. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
+**Back** and **Forward** stay beside **Arrange** in the app header. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
 
-Choose **Arrange** in the app header to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. To choose a destination without dragging, open the Area menu and select **Move or swap**. Use **Add Area**, **Undo** and **Redo** in the header. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
+Choose **Arrange** in the app header to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. To choose a destination without dragging, open the Area menu and select **Move or swap**. Use **Add Area**, **Back** and **Forward** in the header. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
 
 ## Where changes live
 
@@ -191,8 +191,7 @@ back to that prompt. Sending it turns the draft into a conversation.
 Unsent replies stay with their original conversations.
 Finish or stop work and resolve queued messages before starting another chat.
 
-Chats expands Zookeeper if needed or adds it if missing. Workspace Undo
-reverses either layout change.
+Chats expands Zookeeper if needed or adds it if missing. Use **Back** beside **Arrange** to reverse either layout change.
 
 Move **Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
@@ -243,7 +242,7 @@ In a writable Project, open Zookeeper and try one of these requests.
 - “Rename Review to Design Review and switch to it.”
 - “Create a Global Workspace with Libraries and Activity side by side.”
 
-A preview opens Arrange. Choose **Done** to keep it or **Cancel** to restore the previous layout. Area moves and status-bar pinning changes take effect immediately. Use Workspace Undo to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
+A preview opens Arrange. Choose **Done** to keep it or **Cancel** to restore the previous layout. Area moves and status-bar pinning changes take effect immediately. Use **Back** beside **Arrange** to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
 
 The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.
 
@@ -307,10 +306,11 @@ conversation cannot change the active tab.
 
 Expand the actions below a reply to undo an individual change, or use **Undo
 all** to reverse the available changes in order from newest to oldest. ZDS keeps
-subsequent manual edits and reports changes it couldn't undo. Workspace Undo
-and Redo share the same layout history. Undo also tells Zookeeper to avoid
-repeating that change in this conversation until you request it or use Redo.
-Layouts persist across reloads. Undo history lasts for the session.
+subsequent manual edits and reports changes it couldn't undo. The **Back**
+and **Forward** buttons beside **Arrange** share the same layout history.
+Undoing a change tells Zookeeper to avoid repeating it in this conversation
+until you request it or use **Forward**. Layouts persist across reloads.
+Layout history lasts for the session.
 
 Each [Area contribution](areaAutomation.ts) can provide a placement hint,
 lightweight view state, and actions for Zookeeper. Keep state free of file

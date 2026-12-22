@@ -72,7 +72,7 @@ export function WorkspaceOptions({
           </Menu.Item>
           <Menu.Item>
             <Link to={settingsHref} className="menuButton">
-              Manage Workspaces
+              Manage workspaces
             </Link>
           </Menu.Item>
         </Menu.Items>

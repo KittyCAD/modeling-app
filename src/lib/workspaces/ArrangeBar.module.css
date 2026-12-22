@@ -22,8 +22,12 @@
 .history {
   position: relative;
 }
-.history button:disabled {
+.history button:disabled,
+button.historyButton:disabled:hover {
   background-color: transparent;
+}
+.historyButton:disabled {
+  pointer-events: auto;
 }
 .history:is(:hover, :focus-within)::before {
   content: attr(data-tip);
