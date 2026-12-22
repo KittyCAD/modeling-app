@@ -1,0 +1,52 @@
+import { executeAstMock } from '@src/lang/executeAstMock'
+import { assertParse } from '@src/lang/wasm'
+import { buildModelingMachineInput } from '@src/unitTestUtils'
+import { assert, expect, it } from 'vitest'
+
+it('keeps WASM queries scoped to their original operations snapshot', async () => {
+  const { rustContext, wasmInstance } = await buildModelingMachineInput()
+  const run = (source: string) =>
+    executeAstMock({
+      ast: assertParse(`@settings(kclVersion = 3.0)\n${source}`, wasmInstance),
+      rustContext,
+      usePrevMemory: false,
+    })
+  const first = await run('a = 1\nb = 2\nc = 3\nd = 4\ne = 5')
+  expect(first.errors).toEqual([])
+  const saved = first.execState.operations
+  const reader = saved.featureTree
+  assert(reader)
+  expect(structuredClone(saved)).toStrictEqual({ map: saved.map })
+  expect(JSON.parse(JSON.stringify(saved))).toEqual({ map: saved.map })
+  const roots = reader.getRoots()
+  expect(roots).toEqual([
+    {
+      node: { type: 'VariableGroup', id: expect.any(Number), childCount: 5 },
+      metadata: null,
+    },
+  ])
+  const group = roots[0].node.id
+  expect(reader.getOperation(group)).toBeNull()
+  const children = reader.getChildren(group)
+  expect(children.map((row) => row.metadata?.type)).toEqual(
+    Array(5).fill('VariableDeclaration')
+  )
+  expect(children.map(({ node }) => reader.getOperation(node.id))).toEqual(
+    saved.map[0]
+  )
+  const leaf = children[0].node.id
+  expect(reader.getChildren(leaf)).toEqual([])
+  for (const id of [-1, 0.5, NaN, Infinity, 1000, 2 ** 32, 2 ** 32 + group]) {
+    expect(reader.getChildren(id)).toEqual([])
+    expect(reader.getOperation(id)).toBeNull()
+  }
+
+  const failed = await run('other = 42\nbad = missingName')
+  expect(failed.errors).toHaveLength(1)
+  const partial = failed.execState.operations
+  expect(partial).toBe(failed.errors[0].operations)
+  expect(partial.featureTree?.getOperation(leaf)).toMatchObject({
+    name: 'other',
+  })
+  expect(reader.getOperation(leaf)).toMatchObject({ name: 'a' })
+})

@@ -14,6 +14,8 @@ import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { DefaultPlanes } from '@rust/kcl-lib/bindings/DefaultPlanes'
 import type { Discovered } from '@rust/kcl-lib/bindings/Discovered'
 import type { ExecOutcome as RustExecOutcome } from '@rust/kcl-lib/bindings/ExecOutcome'
+import type { FeatureTreeNodeId } from '@rust/kcl-lib/bindings/FeatureTreeNodeId'
+import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
 import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
 import type { KclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
@@ -315,8 +317,17 @@ export function assertParse(code: string, instance: ModuleType): Node<Program> {
 
 export type VariableMap = { [key in string]?: KclValueView }
 
+/** IDs belong to this reader only. The snapshot owns the shared WASM handle. */
+export interface FeatureTreeReader {
+  getRoots(): FeatureTreeRow[]
+  getChildren(nodeId: FeatureTreeNodeId): FeatureTreeRow[]
+  getOperation(nodeId: FeatureTreeNodeId): Operation | null
+}
+
 export interface OperationsByModule {
   map: { [moduleId: number]: Operation[] }
+  /** Absent on live callback accumulators, empty initial state and serialized copies. */
+  readonly featureTree?: FeatureTreeReader
 }
 
 export interface ExecCallbacks {
