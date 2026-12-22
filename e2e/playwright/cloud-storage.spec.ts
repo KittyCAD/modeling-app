@@ -177,44 +177,18 @@ test.describe(
       await expect(recent).toHaveAttribute('aria-pressed', 'true')
     })
 
-    test('File units can be selected where the menu overlaps the composer', async ({
+    test('File units can be selected in a narrow Modeling Area beside the composer', async ({
       context,
       page,
     }, testInfo) => {
       await openProject(context, page, testInfo, 'live')
-      // Keep the status bar compact so the units menu overlaps the composer.
       await page.setViewportSize({ width: 1000, height: 450 })
-      const unitsMenu = page.getByRole('button', { name: 'File units' })
-      await unitsMenu.click()
-      const feet = page.getByRole('button', { name: 'Feet', exact: true })
-      await expect(feet).toBeVisible()
-
-      const composer = await page
-        .getByRole('textbox', { name: 'Ask Zookeeper' })
-        .boundingBox()
-      const option = await feet.boundingBox()
-      if (!composer || !option) {
-        throw new Error('Expected the composer and units option')
-      }
-      const left = Math.max(composer.x, option.x)
-      const right = Math.min(
-        composer.x + composer.width,
-        option.x + option.width
-      )
-      const top = Math.max(composer.y, option.y)
-      const bottom = Math.min(
-        composer.y + composer.height,
-        option.y + option.height
-      )
-      expect(right, 'horizontal overlap').toBeGreaterThan(left)
-      expect(bottom, 'vertical overlap').toBeGreaterThan(top)
-
-      await feet.click({
-        position: {
-          x: (left + right) / 2 - option.x,
-          y: (top + bottom) / 2 - option.y,
-        },
-      })
+      const composer = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+      await expect(composer).toBeVisible()
+      const footer = page.locator('footer[aria-label="Modeling view status"]')
+      await footer.getByRole('button', { name: 'File units' }).click()
+      await footer.getByRole('button', { name: 'Feet', exact: true }).click()
+      await expect(composer).toBeVisible()
       await expect(
         page.getByText('Updated per-file units to ft.')
       ).toBeVisible()

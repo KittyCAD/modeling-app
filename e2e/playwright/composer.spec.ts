@@ -682,7 +682,7 @@ test(
     await expect(chat).toHaveCSS('scrollbar-color', transparent)
     const width = await chat.evaluate((element) => element.clientWidth)
     await chat.hover()
-    await expect(chat).toHaveCSS('scrollbar-color', transparent)
+    await expect(chat).not.toHaveCSS('scrollbar-color', transparent)
     expect(await chat.evaluate((element) => element.clientWidth)).toBe(width)
     await prompt.hover()
     await expect(chat).toHaveCSS('scrollbar-color', transparent)
@@ -996,9 +996,13 @@ test(
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(left.getByText('Global', { exact: true })).toHaveCount(0)
+    const footer = page.locator('footer[aria-label="Modeling view status"]')
+    await expect(
+      footer.getByRole('button', { name: 'Capture screenshot' })
+    ).toBeVisible()
     await expect(
       right.getByRole('button', { name: 'Capture screenshot' })
-    ).toBeVisible()
+    ).toHaveCount(0)
     await expect(activity).toBeVisible()
   }
 )

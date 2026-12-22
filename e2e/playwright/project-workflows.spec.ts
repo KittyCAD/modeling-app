@@ -2135,6 +2135,11 @@ for (const kind of storageKinds) {
           'href',
           originalHref
         )
+        // Hovering the library notification pauses its dismissal over the row.
+        await page.mouse.move(0, 0)
+        await expect(
+          page.locator('[data-toast-id="set.app.libraries.success"]')
+        ).toBeHidden()
         await storage.home.openProject('Renamed project')
         await expectEditor(page, blankCode)
         await storage.refresh()
