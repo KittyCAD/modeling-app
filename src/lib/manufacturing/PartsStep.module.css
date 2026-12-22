@@ -12,27 +12,59 @@
   font-weight: 550;
 }
 
-.project,
 .inline,
 .partHeader {
   @apply flex min-w-0 items-center gap-2;
 }
 
-.project {
-  @apply flex-wrap justify-between;
-  margin-block-end: 0.1875rem;
+.newPart {
+  @apply min-w-0 rounded-lg bg-2 px-2.5 py-2;
 }
 
-.project small {
-  @apply flex min-w-0 items-center gap-1 text-xs text-2;
+.pendingHeader {
+  @apply flex min-h-7 cursor-pointer list-none items-center gap-2 text-sm;
 }
 
-.project small svg {
-  @apply size-3.5 shrink-0;
+.pendingHeader strong {
+  @apply min-w-0 flex-1 font-semibold;
+  overflow-wrap: anywhere;
 }
 
-.section {
-  @apply grid min-w-0 gap-2;
+.status {
+  @apply inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-semibold;
+}
+
+.status[data-status="Incomplete"] {
+  @apply border-warn-60 text-warn-80;
+}
+
+:global(.dark) .status[data-status="Incomplete"] {
+  @apply border-warn-40 text-warn-20;
+}
+
+.status[data-status="Invalid model"] {
+  @apply border-destroy-60 text-destroy-80;
+}
+
+:global(.dark) .status[data-status="Invalid model"] {
+  @apply border-destroy-40 text-destroy-20;
+}
+
+.status[data-status="Ready"],
+.status[data-status="Analyzing…"] {
+  @apply b-4 text-default;
+}
+
+.newPart[open] > .pendingHeader > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.pendingForm {
+  @apply mt-2 grid min-w-0 gap-2.5;
+}
+
+.list:empty {
+  display: none;
 }
 
 .count {
@@ -43,11 +75,6 @@
   @apply m-0 grid min-w-0 list-none gap-1 p-0;
 }
 
-.empty {
-  @apply m-0 rounded-lg border b-4 bg-2 px-2.5 py-2 text-xs;
-  color: var(--quote-secondary);
-}
-
 .part {
   @apply relative grid min-w-0 gap-1 rounded-lg bg-2 px-2.5 py-2;
 }
@@ -55,6 +82,11 @@
 .part[data-editing="true"] {
   @apply outline outline-1 outline-primary/60;
   outline-offset: -1px;
+}
+
+/* Keep the row's hit target off the expanded editor. */
+.part[data-editing="true"] .partHeader {
+  @apply relative;
 }
 
 .rowToggle {
@@ -108,20 +140,11 @@
   overflow-wrap: anywhere;
 }
 
-.feedback {
-  @apply text-xs text-2;
-  overflow-wrap: anywhere;
-}
-
-.feedback:empty {
-  display: none;
-}
-
 .composer {
-  @apply grid min-w-0 gap-2.5 border-t b-4 pt-3;
+  @apply grid min-w-0 gap-2.5;
 }
 
-.composer p a {
+.body p a {
   color: color-mix(
     in oklab,
     var(--primary) 54%,
@@ -151,11 +174,6 @@
   );
   min-height: 2.125rem;
   padding-inline-start: 2.125rem;
-}
-
-.modelStatic {
-  @apply flex min-h-8 min-w-0 items-center gap-2 rounded-lg bg-2 px-2.5 py-1 text-sm;
-  overflow-wrap: anywhere;
 }
 
 .fields {
@@ -195,7 +213,7 @@
   @apply flex flex-wrap items-center gap-1;
 }
 
-.composer .message {
+.body .message {
   @apply m-0 rounded-lg bg-2 px-2.5 py-2 text-xs;
 }
 

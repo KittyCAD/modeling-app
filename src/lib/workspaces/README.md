@@ -37,20 +37,30 @@ Adding a card, changing or canceling a plan, and reviewing account deletion open
 A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
 `defaultScope`. Its layout stays with the Tab. Select a project in Projects
 to populate Project Files, then select a file to show it in compatible Areas.
-**Open in new tab** always opens the project independently. A bare project link
-still opens its entrypoint. Selecting a project explicitly leaves the file unset.
+Opening an existing project activates its Tab. A bare project link opens its
+entrypoint. In Project Files, **Open in new Tab** explicitly opens another
+visible Tab for the same project. These Tabs share document buffers and keep
+separate file selections and arrangements.
 
 To save a personal layout that works this way, enable **Keep this Workspace
 when selecting projects and files** in Workspace settings. An Area can supply
 an `Unbound` component to show until the Tab has its required project or file.
 
+## Lock an Area to a file
+
+File Areas follow the selected file by default. Focus an Area to see its filename
+and lock button in the header. Lock the Area to keep the file and its name
+visible as you browse. Unlock to follow the current selection again. Moving or collapsing an Area preserves its lock.
+Duplicating an Area copies the lock once, then each copy can be unlocked
+independently. If the file disappears, unlock the Area to choose another file.
+
+Locks belong to the live arrangement in a Tab. Switching Workspaces and returning
+restores them. Closing the Tab, removing the Area, or changing its type releases
+the lock. Saved and shared Workspace definitions exclude file locks.
+
 ## Configure an Area placement
 
-A Workspace can supply settings when it adds an Area. For example, Home uses the same Modeling contribution as the Modeling Workspace.
-
-```ts
-{ ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } satisfies ModelingConfig }
-```
+Home uses the same Modeling Area as Design. It uses the workspace context to show a slim preview, including when you add the Area manually.
 
 Use `updateLayout` and the arrangement’s `set` method to change a placement in an open Tab. The layout stores strings, finite numbers and booleans. Each file Area defines its settings type and parses saved values before using them. It reads `host.config?.value` in its binding so its commands and scene can react without reopening the document. Moving a placement keeps the settings. Changing the Area type clears them.
 
@@ -74,13 +84,15 @@ In Arrange mode, **Insert space to right** and **Insert space below** create a g
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
 
-**Back** and **Forward** stay beside **Arrange** in the app header. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
+The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
-Choose **Arrange** in the app header to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. Drop onto an empty space to fit the Area to that space and leave its previous slot empty. Hold Option or Alt to position an expanded Area at its current size where it fits. Drag a shared divider to resize neighbors together. Drag a corner to resize one Area independently.
+**Back** and **Forward** stay beside **Arrange** in the workspace status bar. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
+
+Choose **Arrange** in the workspace status bar to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. Drop onto an empty space to fit the Area to that space and leave its previous slot empty. Hold Option or Alt to position an expanded Area at its current size where it fits. Drag a shared divider to resize neighbors together. Drag a corner to resize one Area independently.
 
 Choose **Add Area** in the toolbar, then select an Area and choose a side of an existing Area or an empty space. You can also drag directly from the picker. Until you place the Area, Escape or **Cancel placement** leaves the draft unchanged.
 
-To move without dragging in either mode, choose **Move or swap…**. Hover over a destination or use Tab to see its directional controls. Choose the center arrows to swap Areas. The header names the moving Area. Press Escape or choose **Cancel move** there to stop. Use **Add Area**, **Back** and **Forward** in the header. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
+To move without dragging in either mode, choose **Move or swap…**. Hover over a destination or use Tab to see its directional controls. Choose the center arrows to swap Areas. The toolbar names the moving Area. Press Escape or choose **Cancel move** there to stop. Use **Add Area**, **Back** and **Forward** in the toolbar. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
 
 ## Where changes live
 
@@ -96,7 +108,7 @@ The [status arrangement](status.ts) orders standalone items, linked companions, 
 
 Contribute a compact presentation through [companionsFacet](registry/companions.ts). Read signals from the bound resource. A collapsed Area may never have mounted. The Area menu lists all matching companions. Global companions can opt into a floating launcher that renders the contributed Area without allocating a leaf.
 
-[Activity](../activity/registry/index.ts) displays one notification history in the tray and in each Activity Area. Extensions and plugins [publish through the notification service](../notifications/README.md). Notification text stays out of Workspace definitions.
+[Activity](../activity/registry/index.ts) displays one notification history in the workspace status bar tray and in each Activity Area. Extensions and plugins [publish through the notification service](../notifications/README.md). Notification text stays out of Workspace definitions.
 
 ## Dragging
 

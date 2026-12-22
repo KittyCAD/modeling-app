@@ -43,7 +43,7 @@ it('steps through picker and button switches alongside layout edits in order', a
   const custom = area('usage', 'global')
   await switchWorkspace(selection, 'design')
   design.set(custom)
-  await switchWorkspace(selection, 'manufacture', { areaId: 'factory.part' })
+  await switchWorkspace(selection, 'manufacture', { areaId: 'manufacturing' })
   manufacture.undo()
   expect(selection.peek()?.arrangement).toBe(design)
   expect(design.get()).toEqual(custom)

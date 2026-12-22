@@ -2903,7 +2903,8 @@ description: Artifact commands pipe-flange-assembly.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {

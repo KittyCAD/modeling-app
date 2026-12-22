@@ -24,8 +24,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
   @apply text-chalkboard-110;
   overflow: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-chalkboard-20) var(--color-chalkboard-40);
 }
 
 h1,
@@ -47,7 +45,6 @@ h6 {
 }
 
 body.dark {
-  scrollbar-color: var(--color-chalkboard-70) var(--color-chalkboard-90);
   @apply text-chalkboard-10;
 }
 
@@ -69,36 +66,41 @@ textarea,
   caret-color: var(--cursor-color, auto);
 }
 
-::-webkit-scrollbar {
-  @apply w-2 h-2 rounded-sm;
-  @apply bg-chalkboard-20;
-}
+@media (forced-colors: none) {
+  :root {
+    --scrollbar-thumb: oklch(var(--_foreground-3));
+  }
 
-::-webkit-scrollbar-thumb {
-  @apply bg-chalkboard-40 rounded-sm;
-}
+  /* Reset inherited colors so hovering a pane does not reveal nested lists. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
 
-.dark ::-webkit-scrollbar {
-  @apply bg-chalkboard-90;
-}
+  @media (hover: hover) {
+    :hover {
+      /* Keep the thumb visible even while the scroll animation fades. */
+      scrollbar-color: var(--scrollbar-thumb) transparent !important;
+    }
+  }
 
-.dark ::-webkit-scrollbar-thumb {
-  @apply bg-chalkboard-70;
-}
+  @supports not (scrollbar-color: transparent transparent) {
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+      background: transparent;
+    }
 
-/* This is used to hide the reasoning scrollbar until the user interacts */
-.scrollbar-hide {
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
-}
-.scrollbar-hide::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-.scrollbar-hide::-webkit-scrollbar-track,
-.scrollbar-hide::-webkit-scrollbar-thumb {
-  display: none !important;
+    ::-webkit-scrollbar-corner,
+    ::-webkit-scrollbar-thumb {
+      background: transparent;
+    }
+
+    :hover::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 1rem;
+    }
+  }
 }
 
 button,

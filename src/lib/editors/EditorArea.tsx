@@ -1,3 +1,4 @@
+import { attachEditorSurface } from '@src/lib/editors/focus'
 import type { Signal } from '@preact/signals-core'
 import type { AreaConfig } from '@src/lib/workspaces/layout'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
@@ -16,7 +17,9 @@ export function EditorArea({
   presentationLifetime,
   areaId,
   primary = true,
+  documentHistory,
   workspaceRole,
+  workspaceId,
 }: {
   config?: AreaConfig
   instance: EditorAreaGroup
@@ -25,10 +28,15 @@ export function EditorArea({
   presentationLifetime?: AbortSignal
   areaId?: string
   primary?: boolean
+  documentHistory?: boolean
   workspaceRole?: 'primary' | 'additional'
+  workspaceId?: string
 }) {
   useSignals()
   const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (root.current) return attachEditorSurface(root.current, instance)
+  }, [instance])
   useEffect(() => {
     if (!primary) return
     const element = instance.element as Signal<HTMLElement | undefined>
@@ -50,8 +58,9 @@ export function EditorArea({
   )
   const preferredId = preferred?.id
   useLayoutEffect(() => {
-    if (preferredId) return editors.bindArea?.(instance, preferredId, config)
-  }, [editors, instance, preferredId, config])
+    if (preferredId)
+      return editors.bindArea?.(instance, preferredId, config, workspaceId)
+  }, [editors, instance, preferredId, config, workspaceId])
   if (areaId && !preferred) return null
   const binding =
     preferred && preferred !== selected && requestedBinding
@@ -60,6 +69,7 @@ export function EditorArea({
   return (
     <div
       ref={root}
+      data-document-history={documentHistory || undefined}
       tabIndex={-1}
       className="flex h-full min-h-0 w-full min-w-0 outline-none"
       onPointerDownCapture={(event) => {

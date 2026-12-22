@@ -1,3 +1,4 @@
+import type { ZookeeperNewFileRequest } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
 import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -142,6 +143,7 @@ export type ZookeeperSessionControllerDependencies =
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
+      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -528,6 +530,8 @@ class SessionController implements ZookeeperSessionController {
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
+      prepareModelReveal:
+        'projectHost' in deps ? deps.prepareModelReveal : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps

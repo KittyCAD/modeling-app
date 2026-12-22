@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { useArrangeToggleRef } from '@src/lib/workspaces/ArrangeBarTarget'
 import { LayoutHistoryButtons } from '@src/lib/workspaces/LayoutHistoryButtons'
 import { AddAreaMenu } from '@src/lib/workspaces/AddAreaMenu'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
@@ -39,6 +40,7 @@ export function ArrangeBar({
   startNew: (e: PointerEvent<HTMLElement>, item: LayoutLeaf) => void
 }) {
   useSignals()
+  const toggle = useArrangeToggleRef()
   const bar = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -232,6 +234,7 @@ export function ArrangeBar({
         variant="primary"
         size="sm"
         className="!bg-primary !text-white hover:!bg-primary/90"
+        ref={toggle}
         onClick={current.submit}
       >
         Done

@@ -39,7 +39,7 @@ export type Editing = {
     resize?: ResizeHandle
   ) => void
   root: Layout
-  update: (layout: Layout) => void
+  update: (layout: Layout, duplicateOf?: string) => void
   source?: { kind: 'move' | 'add'; item: LayoutLeaf }
   pick: (source?: Editing['source']) => void
   drop: (target: LayoutLeaf, edge: Destination) => void
@@ -270,10 +270,10 @@ export function AreaControls({
               {pins.map((pin) => action(pin.label, pinIcon, pin.run))}
               {(edit.hasOtherArea || pins.length > 0) && separator}
               {action('Duplicate to right', <SplitIcon />, () =>
-                edit.update(duplicateArea(edit.root, item.id, 'right'))
+                edit.update(duplicateArea(edit.root, item.id, 'right'), item.id)
               )}
               {action('Duplicate below', <SplitIcon below />, () =>
-                edit.update(duplicateArea(edit.root, item.id, 'below'))
+                edit.update(duplicateArea(edit.root, item.id, 'below'), item.id)
               )}
               {arranging && (
                 <>

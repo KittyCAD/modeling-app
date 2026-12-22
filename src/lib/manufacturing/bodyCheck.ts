@@ -6,6 +6,7 @@ import fsZds from '@src/lib/fs-zds'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import {
+  BodyCheckError,
   capturePart,
   EngineUnavailableError,
   type ModelFile,
@@ -111,7 +112,8 @@ export async function checkBodies(
       AbortSignal.timeout(PENDING_COMMAND_TIMEOUT),
     ])
     const problem = () =>
-      new Error(
+      new BodyCheckError(
+        part,
         'Could not verify the 3D body in ' +
           part.entry +
           '. Check the model and engine connection, then try again.'
@@ -127,19 +129,21 @@ export async function checkBodies(
         local
       )
       signal.throwIfAborted()
-      if (isErr(model)) return model
+      if (isErr(model)) return new BodyCheckError(part, model.message)
       const body = await app.registry
         .required(kclGeometryService)
         .inspect(model.snapshot, signal)
       if (signal.aborted) return problem()
-      if (body === 'unavailable') return new EngineUnavailableError(part.entry)
+      if (body === 'unavailable') return new EngineUnavailableError(part)
       if (body === 'empty')
-        return new Error(
+        return new BodyCheckError(
+          part,
           part.entry + ' has no 3D body. Choose a model with one solid body.'
         )
       if (body === 'multiple') return new MultipleSolidsError(part)
       if (body === 'surface')
-        return new Error(
+        return new BodyCheckError(
+          part,
           part.entry +
             ' contains only surfaces. Choose a model with one solid body.'
         )

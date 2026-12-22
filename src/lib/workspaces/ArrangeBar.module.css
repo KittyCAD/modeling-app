@@ -1,8 +1,5 @@
 .options {
-  @apply flex shrink-0 items-center gap-0.5 border-l b-4 pl-1 [-webkit-app-region:no-drag];
-}
-:global(#app-header) > :has(.bar, .options) {
-  flex-shrink: 0;
+  @apply flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag];
 }
 .bar {
   @apply relative flex w-max items-center justify-end gap-0.5 whitespace-nowrap rounded-lg py-0.5 pl-2.5 pr-0.5 text-xs text-default;
@@ -86,22 +83,7 @@ button.historyButton:disabled:hover {
     display: none;
   }
 }
-@media (width < 38rem) {
-  :global(#app-header):has(.options) {
-    margin-bottom: 2.25rem;
-  }
-  :global(#app-header) .options {
-    @apply absolute inset-x-0 top-full h-9 justify-end border-l-0 bg-2 px-2;
-  }
-}
 @media (width < 47rem) {
-  :global(#app-header):has(.bar) {
-    margin-bottom: 2.25rem;
-  }
-  :global(#app-header) .bar {
-    @apply absolute inset-x-0 top-full h-9 w-auto rounded-none px-2;
-    animation: none;
-  }
   .bar > .mode {
     margin-right: auto;
   }

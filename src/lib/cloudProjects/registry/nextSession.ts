@@ -147,6 +147,7 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
+          workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),

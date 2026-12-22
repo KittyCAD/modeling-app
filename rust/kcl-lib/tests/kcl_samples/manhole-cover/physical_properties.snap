@@ -7,7 +7,7 @@ description: Physical properties manhole-cover.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 1.269999999999996
+      "z": 1.2699999999999996
     },
     "dimensions": {
       "x": 693.4200000000001,
@@ -24,6 +24,6 @@ description: Physical properties manhole-cover.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 9572.73555472208
+    "value": 9572.735554722081
   }
 }

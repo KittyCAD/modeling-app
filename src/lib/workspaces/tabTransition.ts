@@ -3,6 +3,7 @@ import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition
 import { PATHS } from '@src/lib/routePaths'
 import {
   isDesignDraft,
+  workspaceIdForTab,
   newWorkspaceTabHistory,
   workspaceTabHistory,
   type createWorkspaceTabs,
@@ -31,18 +32,17 @@ export async function transitionTab(
 
   const items = tabs.items.peek()
   const active = tabs.activeId.peek()
-  const groups = tabs.groups.peek()
-  const from = groups.findIndex(({ tab }) => tab.id === active)
+  const from = items.findIndex((tab) => tab.id === active)
   const to =
     destination === 'new'
-      ? groups.length
+      ? items.length
       : destination === 'empty'
         ? -1
-        : groups.findIndex(({ members }) => members.includes(destination))
+        : items.findIndex((tab) => tab.id === destination.id)
   if (from === to || (typeof destination !== 'string' && to < 0))
     return navigate()
 
-  // A new project or file tab gets its ID from the route's location key.
+  // New Tabs publish their identity as the route becomes active.
   const arrived = (id: string | undefined) =>
     destination === 'new'
       ? !!id && !items.some((tab) => tab.id === id)
@@ -81,11 +81,8 @@ export function openHomeTab(
     if (draft) return isDesignDraft(tab)
     if (isDesignDraft(tab)) return false
     if (tab.scope !== 'global') return false
-    const [path, query] = tab.href.split('?')
-    return (
-      path === PATHS.HOME &&
-      new URLSearchParams(query).get('workspace') === workspace
-    )
+    const [path] = tab.href.split('?')
+    return path === PATHS.HOME && workspaceIdForTab(tab) === workspace
   })
   const search = new URLSearchParams(existing?.href.split('?')[1])
   search.set('workspace', workspace)
