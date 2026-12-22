@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -9,7 +10,7 @@ import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { setProjectIdInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { isArray, isRecord } from '@src/lib/utils'
 import { decode } from '@msgpack/msgpack'
-import type { Page, WebSocketRoute } from '@playwright/test'
+import type { Locator, Page, WebSocketRoute } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 test(
@@ -522,14 +523,32 @@ test(
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
-    await recent.getByRole('button', { name: /Check the bracket/ }).click()
+    const bracket = recent.getByRole('button', { name: /Check the bracket/ })
+    const plate = recent.getByRole('button', { name: /Check the base plate/ })
+    async function checkSelection(selected: Locator, inactive: Locator) {
+      await page.mouse.move(0, 0)
+      const transparent = 'rgba(0, 0, 0, 0)'
+      await expect(selected).toHaveAttribute('aria-current', 'true')
+      await expect(inactive).toHaveCSS('background-color', transparent)
+      await expect(selected).not.toHaveCSS('background-color', transparent)
+      await expect(selected).toHaveCSS('box-shadow', 'none')
+      expect(
+        await selected.evaluate(
+          (el) => getComputedStyle(el, '::before').content
+        )
+      ).toBe('none')
+    }
+    await openPane(page, 'recent-chats')
+    await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
     await expect(lastLine).toBeInViewport()
+    await checkSelection(bracket, plate)
 
     await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
-    await recent.getByRole('button', { name: /Check the base plate/ }).click()
+    await plate.click()
     await expect(transcript).toContainText('Check the base plate')
     await expect(lastLine).toBeInViewport()
+    await checkSelection(plate, bracket)
   }
 )
 
@@ -739,7 +758,13 @@ test(
     const message = page
       .getByTestId('ml-request-chat-bubble')
       .getByText('Design a mounting plate')
-    await expect(message).toHaveCSS('box-shadow', /inset/)
+    await expect(message).toHaveCSS('height', '32px')
+    expect(
+      await message.evaluate((el) => getComputedStyle(el, '::before').content)
+    ).toBe('none')
+    await expect(
+      page.locator('[data-zookeeper-request]').getByText(/ago$/)
+    ).toHaveCSS('text-align', 'right')
     const fill = await activity.evaluate(
       (el) => getComputedStyle(el).backgroundColor
     )
@@ -781,7 +806,14 @@ test(
     )
     await expect(activity.getByText('View activity')).toBeVisible()
     await expect(activity).toHaveCSS('border-width', '0px')
-    await expect(activity).toHaveCSS('background-color', fill)
+    await expect(activity).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const duration = await activity
+      .getByText('Worked', { exact: true })
+      .boundingBox()
+    const details = await activity.getByText('View activity').boundingBox()
+    if (!duration || !details) throw new Error('Expected activity details')
+    expect(details.y).toBe(duration.y)
+    expect(details.x - (duration.x + duration.width)).toBeLessThan(32)
     await activity.click()
     await expect(activity.getByText('Hide activity')).toBeVisible()
     await expect(activity).toHaveCSS('border-width', '0px')

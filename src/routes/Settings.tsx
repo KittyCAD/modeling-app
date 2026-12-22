@@ -126,7 +126,7 @@ export const SettingsView = ({
       <Dialog.Panel
         data-testid="settings-dialog-panel"
         data-command-bar-host
-        className="rounded relative mx-auto bg-default border b-4 w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
+        className="studio-dialog relative mx-auto w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
       >
         <SettingsHeader
           close={close}

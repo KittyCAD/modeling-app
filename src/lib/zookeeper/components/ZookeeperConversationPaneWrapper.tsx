@@ -19,10 +19,7 @@ import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
-import {
-  ZookeeperNotice,
-  zookeeperNoticeActionClassName,
-} from '@src/lib/zookeeper/components/ZookeeperNotice'
+import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
   ZookeeperConversationToMarkdown,
@@ -134,7 +131,9 @@ export function ZookeeperPane(
           <EditableCopyButton
             onClick={props.onCopy}
             className={getActionButtonClasses({
-              className: zookeeperNoticeActionClassName,
+              variant: 'zookeeper',
+              size: 'sm',
+              className: 'w-fit',
             })}
           />
         )}

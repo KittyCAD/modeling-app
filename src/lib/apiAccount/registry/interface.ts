@@ -82,7 +82,7 @@ export const interfaceArea = factory({
             onSubmit: tool.open,
           }
         })
-        return { tool, destination, binding }
+        return { target, tool, destination, binding }
       }
     )
     const tools = computed(() =>
@@ -90,12 +90,37 @@ export const interfaceArea = factory({
         destination.value ? [tool] : []
       )
     )
+    // Both introduction actions follow the token destination. Re-read it
+    // at invocation so an old button cannot navigate through a stale router.
+    const token = shortcuts.find(
+      ({ target }) =>
+        target.area === 'api.tokens' && target.action === 'new-token'
+    )
+    const introduction = computed(() => {
+      if (!token?.destination.value) return
+      return {
+        create: token.tool,
+        async openWorkspace() {
+          const current = token.destination.peek()
+          if (current)
+            await openHomeTab(
+              current.store,
+              current.navigation.navigate,
+              current.workspace
+            )
+        },
+      }
+    })
     const area: AreaContribution = {
       id: 'interface',
       scope: 'global',
       label: 'Interface',
       icon: 'layout',
-      Component: () => createElement(Interface, { tools }),
+      Component: ({ config }) =>
+        createElement(Interface, {
+          tools,
+          introduction: config?.intro === true ? introduction : undefined,
+        }),
     }
     return {
       items: [

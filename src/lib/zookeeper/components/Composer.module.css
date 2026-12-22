@@ -28,7 +28,7 @@
 }
 
 .area {
-  container: composer / size;
+  container: composer zookeeper / size;
   position: relative;
   display: flex;
   width: 100%;
@@ -37,25 +37,37 @@
 }
 
 .conversation {
-  --column-width: min(39rem, 100cqi - 1.5rem);
+  --column-width: min(36rem, 100cqi - 1.5rem);
   display: flex;
   width: 100%;
   flex-direction: column;
+  reading-flow: flex-visual;
   max-height: 100%;
   margin-block: auto;
   overflow-y: auto;
   padding-block: clamp(4px, 2cqb, 12px);
 }
 
-.welcomeScroll {
+.welcomeScroll,
+.greeting {
+  order: -2;
   position: relative;
-  padding-bottom: clamp(8px, 6cqb, 24px);
+  min-height: 2rem;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
 
-.welcomeScroll > *,
+.welcomeScroll {
+  display: contents;
+}
+
+.greeting {
+  padding-bottom: clamp(8px, 3.5cqb, 20px);
+}
+
+.greeting > *,
+.welcomeScroll > .welcome,
 .input {
   width: var(--column-width);
   max-width: 100%;
@@ -63,18 +75,46 @@
 }
 
 .input {
+  order: -1;
   flex: none;
 }
 
-@container composer (height < 8rem) {
-  .input textarea {
-    min-height: 48px;
-    padding: 6px 8px 2px;
+@container composer (width < 17rem) {
+  .conversation {
+    --column-width: calc(100cqi - 0.875rem);
+  }
+}
+
+@container composer (height < 21rem) or (width < 17rem) {
+  .greeting {
+    padding-bottom: 0.5rem;
+  }
+}
+
+/* When space runs out the announcement scrolls with the greeting above the prompt. */
+@container composer (height < 14rem) or (
+  (height < 21rem) and (width < 21rem)
+) or ((height < 25rem) and (width < 17rem)) {
+  .welcomeScroll {
+    display: block;
+    padding-bottom: 0.25rem;
+  }
+
+  .greeting {
+    position: static;
+    padding: 0;
+    overflow: visible;
   }
 }
 
 .welcome[data-busy] {
   visibility: hidden;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .spinner {
+  background-color: var(--chat-action-bg);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--chat-action-bg);
 }
 
 .intro + .conversation {

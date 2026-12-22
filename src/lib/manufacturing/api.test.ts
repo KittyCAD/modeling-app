@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Client } from '@kittycad/lib'
 import { submitJob, type Order } from '@src/lib/manufacturing/api'
-import { createFactoryAccount } from '@src/lib/manufacturing/account'
+import { createFactoryAccount, summary } from '@src/lib/manufacturing/account'
 
 vi.mock('@src/lib/kcClient', () => ({
   createKCClient: (token: string) =>
@@ -14,6 +14,10 @@ vi.mock('@src/lib/kcClient', () => ({
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+it('distinguishes new jobs from pending quotes before formatting the label', () => {
+  expect(summary({ id: 'job', status: 'new' }).tone).toBe('new')
 })
 
 const order: Order = {

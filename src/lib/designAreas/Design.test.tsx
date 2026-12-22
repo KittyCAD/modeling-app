@@ -919,24 +919,34 @@ it.each([false, true])(
         <Projects />
       </MemoryRouter>
     )
-    const options = screen.getByRole('button', {
-      name: 'More project creation options',
-    })
-    await user.click(options)
-    expect(
-      await screen.findByRole('menuitem', {
-        name: 'Create Project from Sample',
+    if (empty) {
+      expect(
+        screen.getByRole('button', { name: 'Create CAD Project' })
+      ).toBeVisible()
+      screen.getByRole('button', { name: 'Import Project' }).focus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Samples' })).toHaveFocus()
+      await user.keyboard('{Enter}')
+    } else {
+      const options = screen.getByRole('button', {
+        name: 'More project creation options',
       })
-    ).toBeVisible()
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(send).not.toHaveBeenCalled()
-    await user.click(options)
-    await user.click(
-      await screen.findByRole('menuitem', {
-        name: 'Create Project from Sample',
-      })
-    )
+      await user.click(options)
+      expect(
+        await screen.findByRole('menuitem', {
+          name: 'Create Project from Sample',
+        })
+      ).toBeVisible()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(send).not.toHaveBeenCalled()
+      await user.click(options)
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Create Project from Sample',
+        })
+      )
+    }
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'Find and select command',
       data: {

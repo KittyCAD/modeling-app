@@ -1,3 +1,4 @@
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { Registry, slot } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { expect, it, vi } from 'vitest'
@@ -17,6 +18,7 @@ import {
 } from '@src/lib/workspaces/matching'
 import {
   type Layout,
+  collapseOthers,
   createArrangement,
   leaves,
   updateLayout,
@@ -28,7 +30,6 @@ import {
   modeling,
   libraryView,
   homePreview,
-  homeTools,
   newProjectHome,
   recentChats,
 } from '@src/lib/workspaces/presets'
@@ -612,68 +613,57 @@ it('keeps the dashboard tools below both stages of a Home project', () => {
   }
 })
 
-it('keeps temporary Home tabs out of saved layouts and respects an expanded tool', () => {
-  const storage = { getItem: () => null, setItem: vi.fn() }
-  const arrangement = createArrangement(homePreview, undefined, storage)
-  const original = arrangement.get()
-  arrangement.collapseTemporarily(homeTools)
-  expect(homeTools(arrangement.get()).map((item) => item.collapsed)).toEqual([
-    true,
-    true,
-    true,
-  ])
-  expect(arrangement.canUndo()).toBe(false)
-  expect(storage.setItem).not.toHaveBeenCalled()
-  arrangement.set(
-    updateLayout(arrangement.get(), 'cad', (item) => ({
-      ...item,
-      collapsed: false,
-    }))
+it('focuses the conversation and preview as one saved edit with Undo and Redo', () => {
+  let value: string | null = null
+  const storage = {
+    getItem: () => value,
+    setItem: (_: string, next: string) => {
+      value = next
+    },
+  }
+  const open = () => createArrangement(homePreview, undefined, storage)
+  const arrangement = open()
+  const custom = updateLayout(arrangement.get(), 'cad', () =>
+    area('custom', 'file', 'code')
   )
-  expect(homeTools(arrangement.get()).map((item) => item.collapsed)).toEqual([
-    false,
-    true,
-    true,
-  ])
-  const restored = createArrangement(homePreview, undefined, {
-    getItem: () => storage.setItem.mock.lastCall?.[1] ?? null,
-    setItem: vi.fn(),
-  })
-  expect(restored.get()).toEqual(original)
+  arrangement.set(custom)
+  const tabs = createWorkspaceTabs()
+  tabs.activeId.value = 'preview'
+  const disconnect = tabs.connectSelection(() => ({
+    tabId: 'preview',
+    workspace: homePreview,
+    arrangement,
+    options: [homePreview],
+    select: vi.fn(),
+  }))
+  tabs.focusConversation()
+  const focused = arrangement.get()
+  expect(
+    leaves(focused)
+      .filter((a) => !a.collapsed)
+      .map((a) => a.id)
+  ).toEqual(['ttc', 'modeling-scene'])
+  expect(open().get()).toEqual(focused)
+  tabs.focusConversation()
+  disconnect()
   arrangement.undo()
-  expect(homeTools(arrangement.get()).every((item) => item.collapsed)).toBe(
-    true
+  expect(open().get()).toEqual(custom)
+  arrangement.redo()
+  expect(open().get()).toEqual(focused)
+  arrangement.revealPlacement('custom')
+  expect(open().get()).toEqual(
+    updateLayout(focused, 'custom', () => area('custom', 'file', 'code'))
   )
-  arrangement.collapseTemporarily(undefined)
-  expect(arrangement.get()).toEqual(original)
 })
 
-it('leaves a replacement Area and a manually collapsed Home tool alone', () => {
-  const arrangement = createArrangement(homePreview, undefined, {
-    getItem: () => null,
-    setItem: vi.fn(),
-  })
-  const custom = updateLayout(arrangement.get(), 'cad', () =>
-    area('cad', 'global', 'docs')
-  )
-  arrangement.set(
-    updateLayout(custom, 'interface', () =>
-      area('interface', 'global', 'interface', true)
-    )
-  )
-  const collapsed = () =>
-    leaves(arrangement.get())
-      .filter((item) => item.collapsed)
-      .map((item) => item.areaId)
-  const before = collapsed()
-  arrangement.collapseTemporarily(homeTools)
-  expect(collapsed()).toEqual([
-    'zookeeper.recent',
-    'manufacturing',
-    'interface',
-  ])
-  arrangement.collapseTemporarily(undefined)
-  expect(collapsed()).toEqual(before)
+it('leaves the workspace alone without a visible target or during Arrange', () => {
+  const arrangement = createArrangement(homePreview)
+  const original = arrangement.get()
+  collapseOthers(arrangement, () => false)
+  expect(arrangement.get()).toBe(original)
+  arrangement.begin()
+  collapseOthers(arrangement, (item) => item.id === 'ttc')
+  expect(arrangement.get()).toBe(original)
 })
 
 it('falls back to the current dashboard for retired Home links', () => {

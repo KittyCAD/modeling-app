@@ -242,30 +242,31 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project welcome uses the Analysis starters without submitting', () => {
+  test('the project announcement only offers dismissal and leaves the draft intact', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
-      welcomeMessage: (draft) => (
-        <ZookeeperConversationWelcome prompt={draft} />
-      ),
+      welcomeMessage: <ZookeeperConversationWelcome />,
     })
-    const pressure = screen.getByRole('button', {
-      name: 'What’s the pressure drop?',
+    expect(prompt).toHaveAttribute('placeholder', 'Describe your design...')
+    const announcement = screen.getByRole('region', {
+      name: 'New Simulations on Pro and up',
     })
-    fireEvent.click(pressure)
-    expect(prompt).toHaveFocus()
-    expect(screen.getByDisplayValue(/inlet and outlet/)).toBe(prompt)
-    fireEvent.click(pressure)
-    expect(prompt).toHaveValue('')
+    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
+    fireEvent.click(
+      within(announcement).getByRole('button', {
+        name: 'Dismiss announcements',
+      })
+    )
+    expect(announcement).toHaveAttribute('aria-hidden', 'true')
+    expect(prompt).toHaveValue('Use aluminum.')
     expect(onProcess).not.toHaveBeenCalled()
   })
 
   test('the live feed remains available as an alternative to the simulation announcement', () => {
     renderComposer([], {
       composer: { autoFocus: false },
-      welcomeMessage: (draft) => (
-        <ZookeeperConversationWelcome prompt={draft} announcement="feed" />
-      ),
+      welcomeMessage: <ZookeeperConversationWelcome announcement="feed" />,
     })
     expect(
       screen.getByRole('heading', {
@@ -274,7 +275,7 @@ describe('ZookeeperConversation', () => {
       })
     ).toBeVisible()
     expect(screen.getByText('No announcements right now.')).toBeVisible()
-    expect(screen.queryByText('Simulations on Pro')).toBeNull()
+    expect(screen.queryByText(/Simulations on Pro/)).toBeNull()
   })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
@@ -1074,7 +1075,7 @@ describe('ZookeeperConversation', () => {
     )
 
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveClass('border-chat', 'bg-chat/10')
+    expect(alert).toHaveClass('bg-2', 'b-3/40')
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(
@@ -1777,9 +1778,10 @@ describe('ZookeeperConversation', () => {
     expect(scroll.scrollTop).toBe(690)
   })
 
-  test('keeps the bottom visible as the prompt grows unless the reader scrolled up', ({
+  test('keeps the bottom visible as the prompt grows or the thread rewraps unless the reader scrolled up', ({
     onTestFinished,
   }) => {
+    vi.useFakeTimers()
     let resize = () => {}
     vi.stubGlobal(
       'ResizeObserver',
@@ -1797,6 +1799,7 @@ describe('ZookeeperConversation', () => {
       }
     )
     onTestFinished(() => {
+      vi.useRealTimers()
       vi.unstubAllGlobals()
     })
 
@@ -1826,33 +1829,55 @@ describe('ZookeeperConversation', () => {
     )
     const scroll = screen.getByTestId('zookeeper-conversation-scroll')
     let height = 300
+    let width = 360
+    let contentHeight = 1000
     let top = 700
     Object.defineProperties(scroll, {
-      scrollHeight: { value: 1000 },
+      scrollHeight: { get: () => contentHeight },
+      clientWidth: { get: () => width },
       clientHeight: { get: () => height },
       scrollTop: {
         get: () => top,
         set: (value: number) => {
-          top = Math.min(value, 1000 - height)
+          top = Math.min(value, contentHeight - height)
         },
       },
     })
     resize()
+    vi.advanceTimersToNextFrame()
     height = 280
     resize()
+    expect(scroll.scrollTop).toBe(700)
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(720)
 
     scroll.scrollTop = 710
     fireEvent.scroll(scroll)
     height = 260
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(710)
 
     scroll.scrollTop = 740
     fireEvent.scroll(scroll)
     height = 240
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(760)
+
+    width = 278
+    contentHeight = 1120
+    resize()
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(880)
+
+    scroll.scrollTop = 850
+    fireEvent.scroll(scroll)
+    width = 196
+    contentHeight = 1300
+    resize()
+    vi.advanceTimersToNextFrame()
+    expect(scroll.scrollTop).toBe(850)
   })
 
   test('eases a live turn into view and yields to manual scrolling', ({
@@ -1943,7 +1968,7 @@ describe('ZookeeperConversation', () => {
     expect(scroll.scrollTop).toBe(120)
   })
 
-  test('follows new activity rows until the reader scrolls away', () => {
+  test('follows activity and errors until the reader scrolls away', () => {
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
       activity({ kind: 'commentary', text: 'Checking the project.' }),
@@ -1962,7 +1987,9 @@ describe('ZookeeperConversation', () => {
       onRemoveFromQueue: vi.fn(),
       onSteer: vi.fn(),
     }
-    const renderConversation = (messages: typeof responses) => (
+    const renderConversation = (
+      messages: Conversation['exchanges'][number]['responses']
+    ) => (
       <ZookeeperConversation
         {...conversationProps}
         conversation={{
@@ -2011,6 +2038,12 @@ describe('ZookeeperConversation', () => {
         }),
       ])
     )
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    scrollPane.scrollTop = 775
+    fireEvent.scroll(scrollPane)
+    const failure = { error: { detail: 'Request failed.' } }
+    rerender(renderConversation([...responses, started, failure]))
     expect(scrollTo).not.toHaveBeenCalled()
   })
 

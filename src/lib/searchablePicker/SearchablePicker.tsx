@@ -13,6 +13,12 @@ import { createPortal } from 'react-dom'
 
 type PickerPlacement = 'header' | 'area' | 'inline'
 
+const pickerSize = {
+  header: 'w-28 shrink-0',
+  area: 'min-w-14',
+  inline: 'min-w-14 max-w-44',
+}
+
 const triggerStyle = {
   header: 'dark:bg-white/5 dark:hover:bg-white/10',
   area: 'dark:hover:bg-2',
@@ -71,12 +77,14 @@ export function SearchablePicker({
   return (
     <Combobox
       as="div"
-      className={`relative text-sm text-default ${compact ? 'min-w-14 max-w-44' : 'w-28 shrink-0'}`}
+      className={`relative text-sm text-default ${pickerSize[placement]}`}
       value={value}
       onChange={(id) => {
         // Headless UI selects the highlighted row on blur, even when opening the Area menu.
         if (openingMenu.current) return
         setQuery('')
+        // Mouse selection keeps the input focused, so blur won't clear its text.
+        if (input.current) input.current.value = ''
         onChange(id)
       }}
     >
@@ -259,9 +267,7 @@ function Options({
         key={option.id}
         as="div"
         value={option.id}
-        className={({ active }) =>
-          `flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${groups ? 'scroll-mt-9 text-[13px] leading-5' : ''} ${active ? 'bg-3' : ''}`
-        }
+        className={`flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${groups ? 'scroll-mt-9 text-[13px] leading-5' : ''}`}
       >
         {({ selected }) => (
           <>
@@ -303,7 +309,7 @@ function Options({
     <div
       ref={panel}
       style={position}
-      className={`workspaceDropdown fixed z-50 flex flex-col border b-4 bg-default text-sm text-default shadow-lg ${groups ? 'rounded-xl p-2' : 'rounded-lg p-1'}`}
+      className={`studio-menu fixed z-50 flex flex-col text-sm ${groups ? 'p-2' : 'p-1'}`}
     >
       <Combobox.Options
         as="div"
@@ -345,7 +351,7 @@ function Options({
               >
                 <div
                   aria-hidden
-                  className="sticky top-0 z-10 mb-1 border-b b-4 bg-default px-2 py-1.5 text-xs font-medium text-2"
+                  className="sticky top-0 z-10 mb-1 border-b b-4 bg-2 px-2 py-1.5 text-xs font-medium text-2"
                 >
                   {group.label}
                 </div>

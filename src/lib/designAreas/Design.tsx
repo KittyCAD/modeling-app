@@ -1,5 +1,5 @@
+import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
-
 import {
   projectDetails,
   editedLabel,
@@ -25,8 +25,8 @@ import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
+import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import {
@@ -52,42 +52,51 @@ import {
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
+import turbofan from '@src/lib/homeProjects/turbofan.png'
 import styles from './DesignAreas.module.css'
 
-function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
+const createFromSample = {
+  groupId: 'application',
+  name: 'create-a-sample',
+  argDefaultValues: { source: 'kcl-samples' },
+} as const
+
+function CreateProjectButton({ empty }: { empty: boolean }) {
   const { commands } = useApp()
   const anchorName = `--create-project-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const label = empty ? 'Create CAD Project' : 'Create Project'
+  const create = (
+    <ActionButton
+      Element="button"
+      type="button"
+      variant="primary"
+      size={empty ? 'md' : 'sm'}
+      aria-label={label}
+      title={label}
+      className={empty ? '' : '!rounded-r-none whitespace-nowrap'}
+      onClick={() =>
+        selectCommand(commands, {
+          groupId: 'projects',
+          name: 'Create project',
+        })
+      }
+    >
+      <CustomIcon name="folderPlus" aria-hidden="true" />
+      <span>{label}</span>
+    </ActionButton>
+  )
+  if (empty) return create
+
   return (
     <Menu as="div" className="inline-flex">
-      <ActionButton
-        Element="button"
-        type="button"
-        variant="primary"
-        size={size}
-        aria-label="Create Project"
-        title="Create Project"
-        className="!rounded-r-none whitespace-nowrap"
-        onClick={() =>
-          selectCommand(commands, {
-            groupId: 'projects',
-            name: 'Create project',
-          })
-        }
-      >
-        <CustomIcon
-          name="folderPlus"
-          aria-hidden="true"
-          className="w-4 shrink-0"
-        />
-        <span>Create Project</span>
-      </ActionButton>
+      {create}
       <Menu.Button
         type="button"
         aria-label="More project creation options"
         title="More project creation options"
         className={getActionButtonClasses({
           variant: 'primary',
-          size,
+          size: 'sm',
           iconOnly: true,
           className:
             'relative !rounded-l-none before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-default/40',
@@ -98,7 +107,7 @@ function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
       </Menu.Button>
       <Portal>
         <Menu.Items
-          className="workspaceDropdown fixed z-50 flex w-max max-w-[calc(100vw-1rem)] flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+          className="studio-menu fixed z-50 flex w-max max-w-[calc(100vw-1rem)] flex-col p-1 text-sm"
           style={{
             positionAnchor: anchorName,
             right: 'anchor(right)',
@@ -112,13 +121,7 @@ function CreateProjectButton({ size }: { size: 'sm' | 'md' }) {
             <button
               type="button"
               className="menuButton ui-active:bg-primary/15"
-              onClick={() =>
-                selectCommand(commands, {
-                  groupId: 'application',
-                  name: 'create-a-sample',
-                  argDefaultValues: { source: 'kcl-samples' },
-                })
-              }
+              onClick={() => selectCommand(commands, createFromSample)}
             >
               Create Project from Sample
             </button>
@@ -403,78 +406,77 @@ function ProjectRow({
             <CustomIcon name="model" aria-hidden="true" className="w-6" />
           )}
         </span>
-        {editing && expanded ? (
-          <fieldset
-            className={`${styles.name} min-w-0`}
-            disabled={state.isBusy}
-          >
-            <ProjectCardRenameForm
-              className={styles.renameForm}
-              ref={renameInput}
-              projectName={name}
-              onDismiss={dismissRename}
-              onInput={() => renameInput.current?.setCustomValidity('')}
-              onSubmit={(event) => {
-                event.preventDefault()
-                void saveName().catch((error) => trap(error))
-              }}
-            />
-          </fieldset>
-        ) : (
-          <div className={`${styles.name} flex min-w-0 items-center gap-1`}>
-            {active && (
-              <span
-                aria-hidden="true"
-                className="size-[6px] shrink-0 rounded-full bg-primary"
+        <div className={styles.projectSummary}>
+          {editing && expanded ? (
+            <fieldset className="min-w-0" disabled={state.isBusy}>
+              <ProjectCardRenameForm
+                className={styles.renameForm}
+                ref={renameInput}
+                projectName={name}
+                onDismiss={dismissRename}
+                onInput={() => renameInput.current?.setCustomValidity('')}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void saveName().catch((error) => trap(error))
+                }}
               />
-            )}
-            <button
-              type="button"
-              aria-current={active || undefined}
-              id={labelId}
-              aria-labelledby={`${labelId} ${labelId}-files ${labelId}-location ${labelId}-edited`}
-              aria-expanded={expanded}
-              title={description ?? name}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey) {
-                  handleOpen()
-                  return
-                }
-                onToggle(handleOpen, row.current)
-                if (canSelect && !active && !openDisabledReason)
-                  void openProject(true).catch(reportRejection)
-              }}
-              className={`${styles.rowToggle} truncate text-sm font-medium`}
-            >
-              {name}
-            </button>
+            </fieldset>
+          ) : (
+            <div className="flex min-w-0 items-center gap-1">
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="size-[6px] shrink-0 rounded-full bg-primary"
+                />
+              )}
+              <button
+                type="button"
+                aria-current={active || undefined}
+                id={labelId}
+                aria-labelledby={`${labelId} ${labelId}-details ${labelId}-edited`}
+                aria-expanded={expanded}
+                title={description ?? name}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey) {
+                    handleOpen()
+                    return
+                  }
+                  onToggle(handleOpen, row.current)
+                  if (canSelect && !active && !openDisabledReason)
+                    void openProject(true).catch(reportRejection)
+                }}
+                className={`${styles.rowToggle} truncate text-sm font-medium`}
+              >
+                {name}
+              </button>
+            </div>
+          )}
+          <div id={`${labelId}-details`} className={styles.projectMetadata}>
+            <span>{files}</span>
+            <span>{location}</span>
+            {status && <span>{status}</span>}
           </div>
-        )}
-        <span
-          id={`${labelId}-files`}
-          className={`${styles.count} text-xs text-2`}
-        >
-          {files}
-        </span>
-        <span
-          id={`${labelId}-location`}
-          className={`${styles.location} text-xs text-2`}
-        >
-          {location}
-          {status && <span className="block">{status}</span>}
-        </span>
+        </div>
         <span
           id={`${labelId}-edited`}
-          className={`${styles.edited} text-xs tabular-nums`}
+          className={`${styles.projectEnd} gap-3 tabular-nums`}
         >
-          <span className="block text-2">{editedLabel}</span>
+          <span className="sr-only">{editedLabel}</span>
           {project.modified == null ? (
             edited
           ) : (
-            <time dateTime={new Date(project.modified).toISOString()}>
+            <time
+              dateTime={new Date(project.modified).toISOString()}
+              title={`${editedLabel} ${edited}`}
+            >
               {edited}
             </time>
           )}
+          <CustomIcon
+            name={expanded ? 'caretUp' : 'caretDown'}
+            aria-hidden="true"
+            className="size-4 shrink-0"
+          />
         </span>
       </div>
       {expanded && (
@@ -617,11 +619,7 @@ export default function Projects() {
   const visible = visibleHomeProjects(registry)
   const tabs = registry.optional(workspaceTabsService)
   const current = tabs && selectedProject(tabs)
-  const activeProject = current?.storage
-    ? visible.projects.find(
-        (entry) => entry.remoteProjectId === current.storage?.projectId
-      )
-    : current && findHomeProjectByPath(visible.projects, current.contents.path)
+  const activeProject = activeProjectEntry(visible.projects, current)
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
   const entries =
@@ -647,8 +645,7 @@ export default function Projects() {
     registry.required(projectOperationsService).pending.value > 0 ||
     visible.libraries.some(({ id }) => !settled.includes(id))
   const empty = !loading && visible.projects.length === 0
-  const size = empty ? 'md' : 'sm'
-  const create = <CreateProjectButton size={size} />
+  const create = <CreateProjectButton empty={empty} />
   const libraryFilter = (
     <LibraryFilter
       libraries={visible.libraries}
@@ -673,7 +670,7 @@ export default function Projects() {
       title="Import Project"
       onClick={() => selectCommand(commands, IMPORT_PROJECT_COMMAND)}
       variant="secondary"
-      size={size}
+      size={empty ? 'md' : 'sm'}
       className="whitespace-nowrap"
     >
       <CustomIcon
@@ -681,7 +678,7 @@ export default function Projects() {
         aria-hidden="true"
         className="w-4 shrink-0"
       />
-      <span>Import Project</span>
+      <span>Import</span>
     </ActionButton>
   )
   return (
@@ -690,15 +687,30 @@ export default function Projects() {
       className={`${styles.body} bg-default text-default`}
     >
       {empty ? (
-        <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
-          <CustomIcon name="model" aria-hidden="true" className="w-10 text-2" />
-          <h2 className="text-sm font-medium">Start designing with CAD.</h2>
-          <div className="flex flex-wrap justify-center gap-3">
-            {create}
-            {importProject}
-            {libraryFilter}
-          </div>
-        </div>
+        <WorkspaceIntro
+          heading="Sketch, code, or use Zookeeper AI."
+          artwork={
+            <img
+              src={turbofan}
+              alt=""
+              className="h-20 max-w-full object-contain"
+            />
+          }
+        >
+          {create}
+          {importProject}
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => selectCommand(commands, createFromSample)}
+          >
+            <CustomIcon name="library" aria-hidden="true" />
+            Samples
+          </ActionButton>
+          {libraryFilter}
+        </WorkspaceIntro>
       ) : (
         <div
           className={`${styles.content} ${styles.compact} ${styles.listArea}`}

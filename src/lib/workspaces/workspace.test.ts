@@ -152,7 +152,7 @@ describe('Workspace arrangements', () => {
       id: 'my-layout',
       direction: 'vertical',
       sizes: [60, 40],
-      children: [composer, { ...recentChats, autoCollapse: false }],
+      children: [composer, recentChats],
     }
     old.set(custom)
     const restored = createArrangement(home, undefined, storage)

@@ -74,16 +74,14 @@ export function openHomeTab(
   areaId?: string,
   params?: Record<string, string>
 ) {
-  const existing = areaId
-    ? tabs?.items.peek().find((tab) => {
-        if (tab.scope !== 'global') return false
-        const [path, query] = tab.href.split('?')
-        return (
-          path === PATHS.HOME &&
-          new URLSearchParams(query).get('workspace') === workspace
-        )
-      })
-    : undefined
+  const existing = tabs?.items.peek().find((tab) => {
+    if (tab.scope !== 'global') return false
+    const [path, query] = tab.href.split('?')
+    return (
+      path === PATHS.HOME &&
+      new URLSearchParams(query).get('workspace') === workspace
+    )
+  })
   const search = new URLSearchParams(existing?.href.split('?')[1])
   search.set('workspace', workspace)
   // One-shot actions belong to this navigation. Keep the selected setup guide.

@@ -21,9 +21,27 @@ test.beforeEach(async ({ context, page }, info) => {
   )
   await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
     socket.onMessage((frame) => {
-      if (typeof frame === 'string' && JSON.parse(frame).type === 'headers') {
+      if (typeof frame !== 'string') return
+      const { type } = JSON.parse(frame)
+      if (type === 'headers') {
         socket.send(
           JSON.stringify({ conversation_id: { conversation_id: randomUUID() } })
+        )
+      } else if (type === 'list_modes') {
+        socket.send(
+          JSON.stringify({
+            modes_response: {
+              default_mode: 'standard',
+              modes: [
+                {
+                  id: 'standard',
+                  label: 'Thoughtful',
+                  description: 'Reason through the design.',
+                  icon: 'brain',
+                },
+              ],
+            },
+          })
         )
       }
     })
@@ -73,7 +91,9 @@ test(
       expect(
         await prompt.evaluate(
           (field) =>
-            field.parentElement?.getAnimations({ subtree: true }).length
+            field
+              .closest('[data-zookeeper-prompt]')
+              ?.getAnimations({ subtree: true }).length
         )
       ).toBe(0)
     }
@@ -225,11 +245,14 @@ test(
       page.getByRole('img', { name: 'Zookeeper', exact: true })
     ).toBeVisible()
     await expect(
-      page.getByRole('heading', { level: 3, name: "Here's what's new in Zoo:" })
+      page.getByRole('heading', {
+        level: 3,
+        name: 'New Simulations are available on Pro and up.',
+      })
     ).toBeVisible()
     await expect(field).toHaveAttribute(
       'placeholder',
-      'What would you like to do?'
+      'What would you like to design?'
     )
     await expect(send).toBeInViewport()
     await expect(field).toBeInViewport()
@@ -243,71 +266,154 @@ test(
     await expect(outline).toBeHidden()
   }
 )
+
 test(
-  'Dismissing announcements centers the greeting without moving the prompt',
+  'Short Zookeeper Areas keep Send in view when the prompt controls wrap',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
+    await page.getByRole('option', { name: 'Design', exact: true }).click()
+    await expect(page).toHaveURL(/workspace=design/)
+    await prompt.focus()
+    await expect(
+      page.getByRole('combobox', { name: 'Project', exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Reasoning effort' })
+    ).toContainText('Thoughtful')
+    // The default Design layout gives Zookeeper 358 x 289 and 358 x 268.
+    for (const height of [806, 754]) {
+      await page.setViewportSize({ width: 1510, height })
+      await expect(send).toBeInViewport({ ratio: 1 })
+      await expect(
+        page.getByRole('button', { name: 'Dismiss announcements' })
+      ).toBeInViewport({ ratio: 1 })
+    }
+    await prompt.fill('Draw a bracket with two holes. '.repeat(8))
+    await expect(send).toBeInViewport({ ratio: 1 })
+  }
+)
+
+test(
+  'Narrow Home keeps the picker above the prompt and the New badge intact',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    const effort = page.getByRole('button', { name: 'Reasoning effort' })
+    await prompt.focus()
+    await expect(effort).toContainText('Thoughtful')
+    await page.setViewportSize({ width: 228, height: 800 })
+    await expect(effort).toHaveAccessibleDescription('Thoughtful')
+    await expect(project).toHaveValue('New project')
+    const badge = page
+      .getByRole('heading', { name: /Simulations/ })
+      .getByText('New', { exact: true })
+    await expect(badge).toBeInViewport({ ratio: 1 })
+    const lines = await badge.evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return text.getClientRects().length
+    })
+    expect(lines).toBe(1)
+    const attach = page.getByRole('button', { name: 'Attach files' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    for (const action of [project, attach, effort, send]) {
+      await expect(action).toBeInViewport({ ratio: 1 })
+    }
+    const picker = await project.boundingBox()
+    const field = await prompt.boundingBox()
+    const clip = await attach.boundingBox()
+    const button = await send.boundingBox()
+    if (!picker || !field || !clip || !button) {
+      throw new Error('Expected visible composer controls')
+    }
+    expect(picker.y + picker.height).toBeLessThanOrEqual(field.y)
+    expect(clip.y + clip.height).toBeGreaterThan(button.y)
+    expect(clip.y).toBeLessThan(button.y + button.height)
+  }
+)
+
+test(
+  'Short project Areas keep Send, Queue and Cancel in view as the draft grows',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    await page
+      .getByRole('region', { name: 'Projects' })
+      .getByText('Cloud memory model', { exact: true })
+      .dblclick()
+    await expect(page.getByLabel('Project locked')).toBeVisible()
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    // With Recent Chats collapsed, the project Area is 240 x 220.
+    await page.setViewportSize({ width: 1020, height: 340 })
+    await expect(page.getByRole('button', { name: 'Zoodle' })).toBeInViewport({
+      ratio: 1,
+    })
+    await expect(send).toBeInViewport({ ratio: 1 })
+    await prompt.fill('Draw a bracket with two holes. '.repeat(8))
+    await expect(send).toBeInViewport({ ratio: 1 })
+    await send.click()
+    const queue = page.getByRole('button', { name: 'Queue', exact: true })
+    const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
+    await expect(queue).toBeEnabled()
+    await prompt.fill('Round the edges.')
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
+    for (const height of [495, 400]) {
+      await page.setViewportSize({ width: 840, height })
+      await expect(queue).toBeInViewport({ ratio: 1 })
+      await expect(cancel).toBeInViewport({ ratio: 1 })
+    }
+    await queue.click()
+    await expect(
+      page.getByRole('button', { name: 'Remove queued message 1' })
+    ).toBeInViewport({ ratio: 1 })
+    await expect(queue).toBeInViewport({ ratio: 1 })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+  }
+)
+
+test(
+  'Dismissing the announcement keeps the greeting and prompt in place',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const welcome = page.locator('[data-zookeeper-welcome]')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const panel = welcome.getByRole('region', {
-      name: "Here's what's new in Zoo:",
+    const panel = page.getByRole('region', {
+      name: 'New Simulations are available on Pro and up.',
     })
     await expect(panel).toBeVisible()
+    await expect(panel.getByRole('button')).toHaveCount(1)
+    await expect(
+      page.getByRole('group', { name: 'Simulation prompts' })
+    ).toHaveCount(0)
     const before = await welcome.boundingBox()
     const field = await prompt.boundingBox()
-    if (!before || !field) throw new Error('Missing welcome or prompt')
+    const banner = await panel.boundingBox()
+    if (!before || !field || !banner)
+      throw new Error('Missing welcome, prompt or announcement')
+    expect(before.y + before.height).toBeLessThan(field.y)
+    expect(banner.y).toBeGreaterThan(field.y + field.height)
     await panel.getByRole('button', { name: 'Dismiss announcements' }).click()
     await expect(panel).toBeHidden()
-    await expect(welcome.getByRole('heading', { level: 3 })).toBeHidden()
+    await expect(
+      page.getByRole('heading', { name: /Simulations are available/ })
+    ).toBeHidden()
     await expect(welcome.getByRole('heading', { level: 2 })).toBeFocused()
     await expect
       .poll(async () => {
-        const greeting = await welcome.locator(':scope > div').boundingBox()
+        const greeting = await welcome.boundingBox()
         return greeting && greeting.y + greeting.height / 2
       })
       .toBeCloseTo(before.y + before.height / 2, 0)
     expect((await prompt.boundingBox())?.y).toBeCloseTo(field.y, 0)
-  }
-)
-
-test(
-  'Simulations on Pro fills the prompt without sending or losing draft details',
-  { tag: ['@web', '@browsers', '@zookeeper'] },
-  async ({ page }) => {
-    await openHome(page)
-    const panel = page.getByRole('region', {
-      name: "Here's what's new in Zoo:",
-    })
-    const field = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await expect(
-      panel.getByRole('heading', { level: 4, name: 'NEW Simulations on Pro' })
-    ).toBeVisible()
-    await expect(
-      page.getByRole('img', { name: 'Zookeeper', exact: true })
-    ).toBeInViewport({ ratio: 1 })
-    await expect(
-      panel.getByRole('button', { name: 'How far will it bend?' })
-    ).toBeInViewport({ ratio: 1 })
-    const details = 'Use aluminum.'
-    await field.fill(details)
-    await panel.getByRole('button', { name: 'How far will it bend?' }).click()
-    await expect(field).toBeFocused()
-    await expect(field).toHaveValue(/static load.*\nUse aluminum\./)
-    const drag = panel.getByRole('button', {
-      name: 'How much drag will it create?',
-    })
-    await drag.click()
-    await expect(field).toHaveValue(/^How much drag.*\nUse aluminum\./)
-    await expect(drag).toHaveAttribute('aria-pressed', 'true')
-    await drag.click()
-    await expect(field).toHaveValue(details)
-    await page.setViewportSize({ width: 540, height: 850 })
-    await panel
-      .getByRole('button', { name: 'What’s the pressure drop?' })
-      .click()
-    await expect(field).toHaveValue(/inlet and outlet.*\nUse aluminum\./)
   }
 )
 
@@ -340,8 +446,8 @@ test(
     const send = page.getByRole('button', { name: 'Send', exact: true })
     const title = page.getByTestId('cmd-bar-arg-value')
     await expect(
-      page.getByRole('heading', { name: 'No recent chats' })
-    ).toBeVisible()
+      page.getByRole('region', { name: 'Recent Chats' })
+    ).toHaveCount(0)
     await prompt.fill('Design a bracket with two holes')
     await send.click()
     await expect(page.getByTestId('cmd-bar-arg-name')).toContainText('Title')
@@ -350,7 +456,10 @@ test(
     await expect(send).toBeDisabled()
     await expect(project).toHaveValue('New project')
     await title.fill('Discard this title')
-    const composer = await prompt.locator('..').boundingBox()
+    const composer = await page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+      .boundingBox()
     if (!composer) throw new Error('Expected a visible composer')
     await expect
       .poll(() => page.getByTestId('command-bar').boundingBox())
@@ -492,6 +601,10 @@ test(
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(prompt).toHaveValue('')
+    await expect(
+      page.getByRole('button', { name: 'Expand Manufacturing' })
+    ).toBeVisible()
+    await expect(page.locator('[data-area-type="kcl.modeling"]')).toBeVisible()
     await expect(project).toHaveValue('Cloud memory model')
     await project.click()
     await expect(
@@ -512,17 +625,27 @@ test(
     }
     await page.getByRole('option', { name: 'Design', exact: true }).click()
     await expect(page).toHaveURL(/workspace=modeling/)
-    await expect(page.getByLabel('Project locked')).toBeVisible()
+    const lock = page.getByLabel('Project locked')
+    await expect(lock).toBeVisible()
     await expect(project).toBeHidden()
+    const field = page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+    await expect(field.getByRole('button', { name: 'Zoodle' })).toBeVisible()
+    const icon = await lock.boundingBox()
+    const box = await field.boundingBox()
+    if (!icon || !box) throw new Error('Expected the project lock and prompt')
+    expect(icon.y + icon.height).toBeLessThan(box.y)
     await prompt.fill('Unsent reply')
     const url = page.url()
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await page
       .getByRole('button', { name: 'New chat in this workspace' })
       .click()
     await expect(prompt).toHaveValue('')
     await expect(prompt).toBeFocused()
     await expect(page).toHaveURL(url)
-    await expect(page.getByLabel('Project locked')).toBeVisible()
+    await expect(lock).toBeVisible()
   }
 )
 
@@ -800,10 +923,24 @@ test(
     await expect(prompt).toHaveValue('ne')
     expect(await prompt.boundingBox()).toEqual(before)
 
+    // Keep the first draft still while typing. Once we switch projects,
+    // the draft must be reachable from Recent Chats.
+    await expect(
+      page.getByRole('region', { name: 'Recent Chats' })
+    ).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
+    await page.getByRole('button', { name: 'Expand Recent Chats' }).click()
     await expect(
       page.getByRole('searchbox', { name: 'Search recent chats' })
     ).toBeVisible()
     await expect(page.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
+    await page
+      .getByRole('region', { name: 'Recent Chats' })
+      .getByText('ne', { exact: true })
+      .click()
+    await expect(prompt).toHaveValue('ne')
   }
 )
 
@@ -813,10 +950,11 @@ test(
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.setViewportSize({ width: 1280, height: 440 })
+    // Keep more space above the prompt even when it shrinks to one line.
+    await page.setViewportSize({ width: 1280, height: 380 })
     await expect(
-      page.getByRole('heading', { name: 'No recent chats' })
-    ).toBeVisible()
+      page.getByRole('region', { name: 'Recent Chats' })
+    ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const panel = page.getByTestId('command-bar')
@@ -861,8 +999,8 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 800 })
     await expect(
-      page.getByRole('heading', { name: 'No recent chats' })
-    ).toBeVisible()
+      page.getByRole('region', { name: 'Recent Chats' })
+    ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const list = page.getByRole('listbox', { name: 'Command completions' })
     const panel = page.getByTestId('command-bar')
@@ -895,7 +1033,10 @@ test(
 
     await page.setViewportSize({ width: 360, height: 760 })
     await expect(panel).toBeInViewport({ ratio: 1 })
-    const resized = await prompt.locator('..').boundingBox()
+    const resized = await page
+      .locator('[data-zookeeper-prompt]')
+      .filter({ has: prompt })
+      .boundingBox()
     if (!resized) throw new Error('Expected a visible composer after resize')
     await expect
       .poll(() => panel.boundingBox())

@@ -107,7 +107,7 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
       },
     }
   )
-  fireEvent.click(screen.getByText('Submit a New Job'))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
   expect(navigate).toHaveBeenLastCalledWith(
     '/home?workspace=manufacture&action=new-job',
     {

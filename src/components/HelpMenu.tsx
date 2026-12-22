@@ -10,9 +10,7 @@ import { routerService } from '@src/registry/contracts/router'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 
-const HelpMenuDivider = () => (
-  <div className="h-[1px] bg-chalkboard-110 dark:bg-chalkboard-80" />
-)
+const HelpMenuDivider = () => <div className="h-[1px] bg-3" />
 
 export function HelpMenu() {
   const app = useApp()
@@ -33,7 +31,7 @@ export function HelpMenu() {
         data-status-popover
         data-testid="help-menu"
         as="ul"
-        className="absolute right-0 left-auto flex flex-col w-64 gap-1 p-0 py-2 m-0 mb-1 text-sm border border-solid rounded shadow-lg bottom-full align-stretch text-chalkboard-10 dark:text-inherit bg-chalkboard-110 dark:bg-chalkboard-100 border-chalkboard-110 dark:border-chalkboard-80"
+        className="absolute right-0 left-auto flex flex-col w-64 gap-1 p-0 py-2 m-0 mb-1 text-sm studio-menu bottom-full align-stretch"
       >
         {({ close }) => (
           <>
@@ -133,7 +131,7 @@ function HelpMenuItem({
   ...props
 }: HelpMenuItemProps) {
   const baseClassName =
-    'block px-2 py-1 hover:bg-chalkboard-80 disabled:cursor-wait disabled:text-chalkboard-50 disabled:hover:bg-transparent dark:disabled:text-chalkboard-60'
+    'block px-2 py-1 hover:bg-3/60 focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-primary disabled:cursor-wait disabled:text-3 disabled:hover:bg-transparent'
   return (
     <li className="p-0 m-0">
       {as === 'a' ? (

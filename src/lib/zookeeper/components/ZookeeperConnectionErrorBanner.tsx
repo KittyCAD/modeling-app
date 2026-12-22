@@ -2,14 +2,8 @@ import type { MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import {
-  ZookeeperNotice,
-  zookeeperNoticeActionClassName,
-} from '@src/lib/zookeeper/components/ZookeeperNotice'
+import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
 import type { MouseEventHandler } from 'react'
-
-const terminalRecoveryButtonClassName =
-  'h-7 w-fit !border-chalkboard-30 !bg-chalkboard-10 enabled:hover:!border-chalkboard-40 enabled:hover:!bg-chalkboard-20 disabled:!border-chalkboard-20 disabled:!bg-chalkboard-20/50 disabled:!text-chalkboard-60 focus-visible:outline-appForeground dark:!border-chalkboard-70 dark:!bg-chalkboard-90 dark:enabled:hover:!border-chalkboard-60 dark:enabled:hover:!bg-chalkboard-80 dark:disabled:!border-chalkboard-70 dark:disabled:!bg-chalkboard-90 dark:disabled:!text-chalkboard-40'
 
 export interface ZookeeperConnectionErrorBannerProps {
   connectionError?: string
@@ -112,7 +106,8 @@ export function ZookeeperConnectionErrorBanner(
             Element="externalLink"
             aria-label={billingRecovery.actionLabel}
             to={billingRecovery.actionUrl}
-            className={zookeeperNoticeActionClassName}
+            variant="zookeeper"
+            size="sm"
             iconStart={{ icon: 'link', bgClassName: '!bg-transparent ml-1' }}
             onClick={handleBillingAction}
             rel="noreferrer"
@@ -125,7 +120,9 @@ export function ZookeeperConnectionErrorBanner(
           Element="button"
           aria-label={isBillingError ? 'Check again' : 'Reconnect'}
           type="button"
-          className={terminalRecoveryButtonClassName}
+          variant="secondary"
+          size="sm"
+          className="outline outline-1 -outline-offset-1 outline-color-4"
           iconStart={{ icon: 'refresh', bgClassName: '!bg-transparent ml-1' }}
           onClick={
             isBillingError
@@ -142,7 +139,9 @@ export function ZookeeperConnectionErrorBanner(
             Element="button"
             aria-label="New chat"
             type="button"
-            className={terminalRecoveryButtonClassName}
+            variant="secondary"
+            size="sm"
+            className="outline outline-1 -outline-offset-1 outline-color-4"
             iconStart={{ icon: 'plus', bgClassName: '!bg-transparent ml-1' }}
             onClick={props.onNewChat}
             disabled={props.isClearingChat}

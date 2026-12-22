@@ -210,7 +210,7 @@ describe('ExchangeCard replay attachments', () => {
       name: /Worked for 1m 14s View activity/,
     })
     expect(activityToggle).toHaveAttribute('aria-expanded', 'false')
-    expect(activityToggle).toHaveClass('bg-2', 'border-0')
+    expect(activityToggle).toHaveClass('bg-transparent', 'border-0')
     expect(activityToggle).not.toHaveClass('zk-activity-card-running')
     expect(activityToggle.querySelector('.zk-activity-pulse')).toBeNull()
     expect(screen.getByText('The project is ready.')).toBeVisible()
@@ -482,6 +482,29 @@ describe('ExchangeCard replay attachments', () => {
     expect(
       screen.queryByText('Reading project files...')
     ).not.toBeInTheDocument()
+  })
+
+  test('keeps the warning panel visible after the answer arrives', () => {
+    const warning = 'One attachment could not be opened.'
+    render(
+      <ExchangeCard
+        {...exchangeProps}
+        responses={[
+          {
+            activity: {
+              kind: 'warning',
+              text: warning,
+            } satisfies ZookeeperActivity,
+          },
+          { end_of_stream: { whole_response: 'Done.' } },
+        ]}
+        deltasAggregated="Done."
+      />
+    )
+
+    const toggle = screen.getByRole('button', { name: /View activity/ })
+    expect(toggle).toHaveTextContent(warning)
+    expect(toggle).toHaveClass('bg-2', 'border-0')
   })
 
   test('keeps a plain-text attachment warning from the older stream', () => {
@@ -764,6 +787,7 @@ describe('ExchangeCard activity after replay', () => {
       name: /Worked for 1m 0s View activity/,
     })
     expect(activityToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(activityToggle).toHaveClass('bg-2', 'border-0')
     expect(screen.queryByTestId('thinking-immediate')).not.toBeInTheDocument()
     expect(screen.queryByText('Checking constraints')).not.toBeInTheDocument()
     fireEvent.click(activityToggle)

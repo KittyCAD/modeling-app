@@ -10,6 +10,7 @@ const areaIds = {
   logs: 'kcl.logs',
   debug: 'kcl.debug',
   ttc: 'ttc',
+  'recent-chats': 'zookeeper.recent',
   'named-views': 'kcl.named-views',
 }
 export type PaneId = keyof typeof areaIds

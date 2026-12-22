@@ -418,7 +418,7 @@ export function WorkspaceStatus({
             <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Add status item</span>
           </Popover.Button>
-          <Popover.Panel className="workspaceDropdown absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col rounded-xl border b-4 bg-default p-2 text-default shadow-lg">
+          <Popover.Panel className="studio-menu absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col p-2">
             <input
               autoFocus
               aria-label="Search status items"

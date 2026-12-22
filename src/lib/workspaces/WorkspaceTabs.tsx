@@ -59,7 +59,7 @@ export function WorkspaceTabs() {
   return (
     <nav
       aria-label="Workspace tabs"
-      className="flex min-w-0 items-center gap-1 [[data-app-logo]+&]:-ml-2 [-webkit-app-region:no-drag]"
+      className="flex min-w-0 items-center gap-1 [[data-app-logo]+&]:-ml-1.5 [-webkit-app-region:no-drag]"
     >
       <div
         ref={stripRef}

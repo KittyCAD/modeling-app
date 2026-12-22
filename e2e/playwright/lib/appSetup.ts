@@ -149,6 +149,17 @@ export function homeWorkspace(page: Page) {
     .locator('[data-workspace-canvas]')
 }
 
+// Drain the current save and stop layout writes before replacing the settings
+// file or tearing down the Electron document. Reload starts a fresh actor.
+export async function stopSettingsWrites(page: Page) {
+  await page.waitForFunction(() => {
+    const actor = window.app?.settings.actor
+    if (!actor?.getSnapshot().matches('idle')) return false
+    actor.stop()
+    return true
+  })
+}
+
 export async function waitForAppLoad(page: Page) {
   const home = homeWorkspace(page)
   // Code and Project Workspaces can load without a Modeling Area.

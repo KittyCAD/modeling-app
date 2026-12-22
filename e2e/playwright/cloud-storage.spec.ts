@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -129,12 +129,16 @@ test.describe(
         'page',
         { timeout: 45_000 }
       )
+      await openPane(page, 'recent-chats')
       await expect(savedChat(page)).toBeVisible({ timeout: 15_000 })
       const cards = page
         .getByRole('region', { name: 'Libraries', exact: true })
         .getByRole('listitem')
         .filter({ has: page.getByTestId('project-link') })
       await expect(cards.getByRole('link', { name: /Gear rack/ })).toBeVisible()
+      const current = cards.locator('a[aria-current="page"]')
+      await expect(current).toHaveAccessibleName(/Cloud memory model/)
+      await expect(current.getByText('Current', { exact: true })).toBeVisible()
       await expect(cards.getByRole('textbox')).toHaveCount(0)
       await expect(
         cards.getByRole('button', { name: / for Gear rack$/ })
@@ -224,6 +228,7 @@ test.describe(
           'page'
         )
         await expect.poll(() => settingsReadStarted).toBe(true)
+        await openPane(page, 'recent-chats')
         await expect(savedChat(page)).toBeHidden()
         // Polling can refresh the catalog and hide a failure to retry the read.
         await pauseAppClock(page)

@@ -65,7 +65,7 @@
 .deletion {
   @apply grid gap-3 border-t b-4/50 pt-4;
 }
-.area :is(p, dl, dd, ul, h3, h4) {
+:where(.area) :is(p, dl, dd, ul, h3, h4) {
   margin: 0;
 }
 .area :is(button, a) {
@@ -192,7 +192,7 @@
 :global([data-reduce-motion]) .entry {
   transition: none;
 }
-.entry:is(:hover, :focus-within) {
+.entry:has(:is(a[href], button:enabled)):is(:hover, :focus-within) {
   @apply bg-2/50 outline outline-1 -outline-offset-1 outline-color-4;
 }
 @container account (width < 24rem) {

@@ -233,7 +233,7 @@ function ProjectRow({
             type="button"
             aria-label={`More conversations in ${title}`}
             onClick={() => setShowAll(true)}
-            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline"
+            className="m-0 h-6 px-1 py-0 text-xs text-link hover:underline"
           >
             More
           </button>

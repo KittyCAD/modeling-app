@@ -14,7 +14,7 @@ export function ZookeeperPromptField({
     <div
       {...props}
       data-zookeeper-prompt=""
-      className={`${styles.field} rounded-md bg-2 ${className ?? ''}`}
+      className={`${styles.field} border b-3/60 bg-2 ${className ?? ''}`}
     >
       <span
         data-testid="zookeeper-prompt-outline"
@@ -25,7 +25,7 @@ export function ZookeeperPromptField({
         className={`${styles.focusOutline} ${reduced ? '' : effect}`}
       >
         <svg width="100%" height="100%" aria-hidden="true">
-          <rect width="100%" height="100%" rx="6" pathLength="100" />
+          <rect width="100%" height="100%" pathLength="100" />
         </svg>
       </span>
       {children}

@@ -144,6 +144,12 @@
   opacity: 0.12;
 }
 
+.area[data-area-type="editors.code"]
+  > header
+  [data-header-menu][aria-expanded="false"]:hover {
+  @apply rounded-md !bg-3 !border-transparent;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .area > header::before,
   :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {

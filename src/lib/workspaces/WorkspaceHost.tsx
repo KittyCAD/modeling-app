@@ -64,7 +64,6 @@ import {
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import {
-  areaVisibility,
   leaves,
   updateLayout,
   type LayoutLeaf,
@@ -124,6 +123,7 @@ function AreaContent({
   if (area.scope === 'global')
     return (
       <area.Component
+        config={layout.config}
         placement={
           host.arrangement && { id: layout.id, arrangement: host.arrangement }
         }
@@ -692,7 +692,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 
 export function WorkspaceHost({
   tabs,
-  layout: savedLayout,
+  layout,
   context,
   areas,
   selection,
@@ -701,7 +701,6 @@ export function WorkspaceHost({
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
-  const layout = areaVisibility(savedLayout, areas)
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
@@ -815,7 +814,6 @@ export function WorkspaceHost({
       update(
         updateLayout(layout, item.id, () => ({
           ...item,
-          autoCollapse: undefined,
           collapsed: !item.collapsed,
         }))
       ),

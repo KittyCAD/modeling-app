@@ -6,7 +6,11 @@ import {
 import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import {
+  collapseOthers,
+  type Arrangement,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
 import {
   batch,
   computed,
@@ -299,6 +303,15 @@ export function createWorkspaceTabs(
     },
     get selection(): WorkspaceSelection {
       return selection
+    },
+    focusConversation() {
+      const active = selection.peek()
+      if (!active) return
+      // Follow Area types so moving or renaming a placement keeps the preview visible.
+      collapseOthers(
+        active.arrangement,
+        (item) => item.areaId === 'ttc' || item.areaId === 'kcl.modeling'
+      )
     },
     requestArea(href: string, areaId: string) {
       pendingReveal = { href, areaId, requestId: crypto.randomUUID() }

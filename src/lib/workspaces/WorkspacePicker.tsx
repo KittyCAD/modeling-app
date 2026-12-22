@@ -56,28 +56,25 @@ export function WorkspaceOptions({
       {current && (
         <Menu as="div" className="relative">
           <Menu.Button
-            className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-default hover:bg-black/5 focus-visible:outline focus-visible:outline-primary disabled:opacity-50 dark:hover:bg-white/10"
+            className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-default hover:bg-3/60 focus-visible:outline focus-visible:outline-primary disabled:opacity-50"
             disabled={current.arranging.value}
             title="Workspace options"
             aria-label="Workspace options"
           >
             <CustomIcon name="three-dots" className="h-4 w-4" aria-hidden />
           </Menu.Button>
-          <Menu.Items className="workspaceDropdown absolute right-0 top-full z-50 mt-1 flex w-48 flex-col rounded-lg border b-4 bg-default p-1 text-default shadow-lg">
+          <Menu.Items className="studio-menu absolute right-0 top-full z-50 mt-1 flex w-48 flex-col p-1">
             <Menu.Item>
               <button
                 type="button"
-                className="menuButton ui-active:bg-primary/15"
+                className="menuButton"
                 onClick={() => current.reset(workspace)}
               >
                 Reset layout
               </button>
             </Menu.Item>
             <Menu.Item>
-              <Link
-                to={settingsHref}
-                className="menuButton ui-active:bg-primary/15"
-              >
+              <Link to={settingsHref} className="menuButton">
                 Manage Workspaces
               </Link>
             </Menu.Item>

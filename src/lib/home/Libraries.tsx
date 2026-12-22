@@ -500,7 +500,8 @@ function ProjectLibraryOverview({
                 Element="link"
                 to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
                 aria-label="Manage in Settings"
-                className="text-xs border-primary/10 dark:border-chalkboard-70"
+                variant="secondary"
+                size="sm"
                 iconStart={{ icon: 'settings', bgClassName: '!bg-transparent' }}
               >
                 Manage in Settings

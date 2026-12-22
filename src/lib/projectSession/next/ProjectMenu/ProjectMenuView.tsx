@@ -1,8 +1,8 @@
 import { Dialog, Popover } from '@headlessui/react'
 import {
   HeaderMenuItems,
-  type HeaderMenuItem,
   headerMenuPanelClassName,
+  type HeaderMenuItem,
 } from '@src/lib/appHeader/HeaderMenu'
 import {
   groupProjectMenuItems,
@@ -68,7 +68,7 @@ export function ProjectTabMenu({
             close()
           }
         }}
-        className="workspaceDropdown fixed w-60 max-w-[95vw] overflow-y-auto rounded-lg border b-4 bg-default p-1 text-default shadow-lg [-webkit-app-region:no-drag]"
+        className="studio-menu fixed w-60 max-w-[95vw] overflow-y-auto p-1 [-webkit-app-region:no-drag]"
         style={{
           left: Math.max(4, Math.min(position.left, innerWidth - 244)),
           top: position.top,

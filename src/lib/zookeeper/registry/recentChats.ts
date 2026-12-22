@@ -121,14 +121,12 @@ export const recentChatsArea = factory({
       }
       loaded.value = summaries
     }
-    const autoCollapsed = signal(true)
     const area = {
       id: 'zookeeper.recent',
       zookeeper: { placement: 'left' },
       scope: 'global',
       label: 'Recent Chats',
       icon: 'chat',
-      empty: autoCollapsed,
       badge: computed(() => unread.value.size),
       Component: RecentChats,
     } as const
@@ -147,10 +145,6 @@ export const recentChatsArea = factory({
           const chats = rows.value
           const activeKey = composer.current.value?.activeKey.value
           unread.value = inbox.update(chats, activeKey)
-          // Don't shift the composer sideways as its first draft enters the list.
-          const onlyDraft = chats.length === 1 && !chats[0].id
-          if (!onlyDraft || chats[0].key !== activeKey)
-            autoCollapsed.value = chats.length === 0
         })
         return () => {
           stopInbox()

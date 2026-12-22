@@ -397,7 +397,7 @@ export default function ProjectSidebarMenu({
   }, [contributedProjectBreadcrumbBadges, project, projectPath])
 
   const menuItemClassName =
-    'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-sm px-2 py-1 cursor-pointer hover:bg-2 dark:hover:bg-3 border-none text-left text-sm leading-5 text-chalkboard-100 dark:text-chalkboard-10 '
+    'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-md px-2 py-1 cursor-pointer hover:bg-3/60 border-none text-left text-sm leading-5 text-default focus-visible:outline-primary '
 
   return (
     <Popover className="relative min-w-0 [-webkit-app-region:no-drag]">
@@ -408,9 +408,7 @@ export default function ProjectSidebarMenu({
       />
       <Popover.Panel
         data-testid="project-sidebar-menu"
-        className={`workspaceDropdown z-10 absolute top-full left-0 mt-1 pb-1 w-64 bg-default
-          border border-solid b-5 dark:b-4 rounded
-          shadow-lg`}
+        className="studio-menu z-10 absolute top-full left-0 mt-1 pb-1 w-64"
       >
         {({ close }) => (
           <ul className="relative flex flex-col items-stretch content-stretch p-0.5">

@@ -200,7 +200,7 @@ it.each(['visible', 'collapsed', 'missing'])(
     expect(screen.getAllByLabelText('Ask Zookeeper')).toHaveLength(1)
     expect(navigate).not.toHaveBeenCalled()
     expect(
-      leaves(tab.savedLayout()).filter(
+      leaves(tab.get()).filter(
         (item) => item.areaId === 'home.composer' && !item.collapsed
       )
     ).toHaveLength(1)
@@ -209,7 +209,7 @@ it.each(['visible', 'collapsed', 'missing'])(
       act(() => {
         tab.undo()
       })
-      expect(tab.savedLayout()).toEqual(root)
+      expect(tab.get()).toEqual(root)
       expect(tab.canUndo()).toBe(false)
     }
   }
@@ -278,6 +278,6 @@ it.each(['local', 'cloud'])(
     fireEvent.click(button)
     expect(sessions.selection.peek()).toBe(request)
     expect(navigate).not.toHaveBeenCalled()
-    expect(active.value.savedLayout()).toEqual(root)
+    expect(active.value.get()).toEqual(root)
   }
 )

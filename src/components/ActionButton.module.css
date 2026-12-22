@@ -56,17 +56,15 @@
 }
 
 .button.primary {
-  @apply text-white;
-  background-color: oklch(57% var(--primary-chroma) var(--primary-hue));
+  @apply bg-3 text-default;
 }
 
 .button.primary:hover {
-  background-color: oklch(53% var(--primary-chroma) var(--primary-hue));
-}
-
-.button.primary:active {
-  background-color: oklch(49% var(--primary-chroma) var(--primary-hue));
-  filter: none;
+  background-color: color-mix(
+    in oklab,
+    oklch(var(--_surface-3)),
+    currentColor 9%
+  );
 }
 
 .button.secondary {

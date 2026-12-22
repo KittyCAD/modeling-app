@@ -147,7 +147,7 @@ function ShareProjectDialog({
       role="dialog"
       aria-labelledby={`${id}-title`}
       aria-describedby={isLocal ? accessNoteId : undefined}
-      className="fixed right-4 top-16 z-20 flex max-h-[calc(100vh-5rem)] w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded border b-4 bg-2 text-sm text-default shadow-2xl"
+      className="studio-dialog fixed right-4 top-16 z-20 flex max-h-[calc(100vh-5rem)] w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden text-sm text-default"
     >
       <div className="shrink-0 border-b b-4 bg-3 px-4 py-4">
         <h2 id={`${id}-title`} className="text-base font-medium leading-none">

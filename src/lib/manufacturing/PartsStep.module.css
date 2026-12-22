@@ -8,7 +8,8 @@
 }
 
 .body h3 {
-  @apply m-0 text-sm font-semibold;
+  @apply m-0 text-sm;
+  font-weight: 550;
 }
 
 .project,
@@ -43,7 +44,8 @@
 }
 
 .empty {
-  @apply m-0 rounded-lg border border-dashed b-4 px-2.5 py-2 text-xs text-2;
+  @apply m-0 rounded-lg border b-4 bg-2 px-2.5 py-2 text-xs;
+  color: var(--quote-secondary);
 }
 
 .part {
@@ -119,6 +121,14 @@
   @apply grid min-w-0 gap-2.5 border-t b-4 pt-3;
 }
 
+.composer p a {
+  color: color-mix(
+    in oklab,
+    var(--primary) 54%,
+    oklch(var(--_foreground-default))
+  );
+}
+
 .picker {
   @apply grid min-w-0 gap-2;
 }
@@ -132,6 +142,13 @@
 }
 
 .picker .selectWrap select {
+  @apply b-4;
+  border-radius: 7px;
+  background-color: color-mix(
+    in oklab,
+    oklch(var(--_surface-2)) 75%,
+    oklch(var(--_surface-3))
+  );
   min-height: 2.125rem;
   padding-inline-start: 2.125rem;
 }
@@ -162,7 +179,7 @@
 }
 
 .drawings summary {
-  @apply cursor-pointer py-0.5;
+  @apply cursor-pointer rounded-md py-0.5 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary;
 }
 
 .drawings .check {
@@ -189,6 +206,7 @@
 
 .footer button {
   @apply ml-auto;
+  border-radius: 7px;
 }
 
 @container quote (width < 20rem) {

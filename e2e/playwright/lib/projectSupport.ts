@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
 export function createProjectButton(page: Page) {
-  return page.getByRole('button', { name: /^Create project$/i })
+  return page.getByRole('button', { name: /^Create (?:CAD )?project$/i })
 }
 
 export async function selectProjectAction(

@@ -54,7 +54,6 @@ const area = Schema.Struct({
 const leaf = Schema.Struct({
   ...area.fields,
   collapsed: Schema.Boolean,
-  autoCollapse: Schema.optional(Schema.Boolean),
   /** Saved with the placement. The Area interprets its own settings. */
   config: Schema.optional(
     Schema.Record({
@@ -513,16 +512,6 @@ export function createArrangement(
     root: layout,
     statusBar: pruneStatus(statusBar, layout),
   })
-  // Layout edits preserve untouched leaf references. Restore just those leaves
-  // before saving so an explicit expansion wins and unrelated edits stay clean.
-  const temporary = signal<{
-    select: (root: Layout) => LayoutLeaf[]
-    folded: Map<LayoutLeaf, LayoutLeaf>
-    originals: Map<LayoutLeaf, LayoutLeaf>
-  }>()
-  const visible = computed(() =>
-    replaceLeaves(current.value.root, temporary.value?.folded)
-  )
   const reveal = signal<{ placementId: string } | undefined>()
   const dropPreview = signal<
     { placement: StatusPlacement; to: Destination } | undefined
@@ -599,8 +588,6 @@ export function createArrangement(
   }
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
-    const root = replaceLeaves(next.root, temporary.peek()?.originals)
-    if (root !== next.root) next = { ...next, root }
     if (!validLayout(next.root)) return
     if (next === previous) {
       apply(next)
@@ -614,14 +601,7 @@ export function createArrangement(
     if (!changed && !draft.peek()) {
       const old = leaves(previous.root)
       for (const item of leaves(next.root)) {
-        if (
-          item.collapsed &&
-          old.some(
-            (a) =>
-              a.id === item.id &&
-              (!a.collapsed || (a.autoCollapse && !item.autoCollapse))
-          )
-        )
+        if (item.collapsed && old.some((a) => a.id === item.id && !a.collapsed))
           manualCollapses.add(item.id)
       }
     }
@@ -676,7 +656,7 @@ export function createArrangement(
   function set(root: Layout) {
     const previous = current.peek()
     record(
-      root === previous.root || root === visible.peek()
+      root === previous.root
         ? previous
         : { root, statusBar: pruneStatus(previous.statusBar, root) }
     )
@@ -710,24 +690,7 @@ export function createArrangement(
       return handle(entry)
     },
     wasRemoved: (areaId: string) => removedAreas.has(areaId),
-    get: () => visible.value,
-    savedLayout: () => current.value.root,
-    collapseTemporarily(select: ((root: Layout) => LayoutLeaf[]) | undefined) {
-      if (temporary.peek()?.select === select) return
-      if (!select) {
-        temporary.value = undefined
-        return
-      }
-      const folded = new Map<LayoutLeaf, LayoutLeaf>()
-      const originals = new Map<LayoutLeaf, LayoutLeaf>()
-      for (const item of select(current.peek().root)) {
-        if (item.collapsed) continue
-        const tab = { ...item, collapsed: true }
-        folded.set(item, tab)
-        originals.set(tab, item)
-      }
-      temporary.value = { select, folded, originals }
-    },
+    get: () => current.value.root,
     statusBar: computed(() => current.value.statusBar),
     setStatus(statusBar: StatusLayout) {
       record({
@@ -742,14 +705,13 @@ export function createArrangement(
     dropPreview,
     reveal,
     revealPlacement(placementId: string) {
-      const root = visible.peek()
+      const root = current.peek().root
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
-      if (item.collapsed || item.autoCollapse)
+      if (item.collapsed)
         set(
           updateLayout(root, item.id, () => ({
             ...item,
-            autoCollapse: undefined,
             collapsed: false,
           }))
         )
@@ -803,20 +765,6 @@ export function createArrangement(
   }
 }
 
-function replaceLeaves(
-  root: Layout,
-  replacements?: Map<LayoutLeaf, LayoutLeaf>
-): Layout {
-  if (!replacements?.size) return root
-  if (root.kind === 'area') return replacements.get(root) ?? root
-  const children = root.children.map((child) =>
-    replaceLeaves(child, replacements)
-  )
-  return children.some((child, index) => child !== root.children[index])
-    ? { ...root, children }
-    : root
-}
-
 export function leaves(root: Layout): LayoutLeaf[] {
   return root.kind === 'area' ? [root] : root.children.flatMap(leaves)
 }
@@ -843,19 +791,18 @@ export function revealArea(root: Layout, areaId: string): Layout {
   }))
 }
 
-// Resolve automatic visibility without writing history or overriding a user's toggle.
-export function areaVisibility(
-  root: Layout,
-  areas: readonly AreaContribution[]
+/** Collapse peers in a single undoable edit. Never leave the workspace blank. */
+export function collapseOthers(
+  arrangement: Arrangement,
+  keep: (item: LayoutLeaf) => boolean
 ) {
-  let layout = root
-  for (const item of leaves(root)) {
-    if (!item.autoCollapse) continue
-    const area = areas.find((a) => a.id === item.areaId)
-    if (area?.scope !== 'global' || !area.empty) continue
-    const collapsed = area.empty.value
-    if (collapsed !== item.collapsed)
-      layout = updateLayout(layout, item.id, () => ({ ...item, collapsed }))
-  }
-  return layout
+  if (arrangement.arranging.peek()) return
+  const root = arrangement.get()
+  const open = leaves(root).filter((item) => !item.collapsed)
+  const others = open.filter((item) => !keep(item))
+  if (!others.length || others.length === open.length) return
+  let next = root
+  for (const item of others)
+    next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
+  arrangement.set(next)
 }

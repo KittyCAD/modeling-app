@@ -186,6 +186,7 @@ function FileExplorerRowContextMenu({
 
   return (
     <ContextMenu
+      className="studio-menu"
       menuTargetElement={itemRef}
       callback={callback}
       items={[
@@ -298,7 +299,7 @@ function RenameForm({
           type="text"
           defaultValue={formattedPlaceHolder}
           placeholder={formattedPlaceHolder}
-          className="p-1 overflow-hidden whitespace-nowrap text-ellipsis py-1 bg-transparent outline outline-primary -outline-offset-4 text-chalkboard-100 placeholder:text-chalkboard-70 dark:text-chalkboard-10 dark:placeholder:text-chalkboard-50 focus:ring-0"
+          className="rounded bg-3 p-1 text-default truncate outline outline-1 outline-primary -outline-offset-1 placeholder:text-2 focus:ring-0"
           onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={handleKeyDown}
@@ -416,16 +417,16 @@ export const FileExplorerRowElement = ({
 
   const outlineCSS =
     isIndexActive && !isMyRowRenaming
-      ? 'outline outline-1 outline-primary'
+      ? 'group-focus-within/files:outline group-focus-within/files:outline-1 outline-primary'
       : 'outline-0 outline-none'
 
   // External drag highlight styling
   const externalHighlightCSS = isExternalDragHighlighted
-    ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/10'
+    ? 'ring-2 ring-inset ring-primary bg-primary/10'
     : ''
   const interactionCSS = isInteractionDisabled
     ? 'cursor-wait opacity-70'
-    : 'cursor-pointer hover:outline hover:outline-1 hover:bg-gray-300/50'
+    : 'cursor-pointer hover:bg-2 aria-selected:hover:bg-primary/15'
   const handleDeleteDismiss = useCallback(() => {
     setIsConfirmingDelete(false)
     onDeleteEnd()

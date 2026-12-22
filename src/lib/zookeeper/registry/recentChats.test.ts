@@ -64,7 +64,6 @@ it('tracks completion and read state while no chat list is mounted and releases 
     .find((a) => a.label === 'Recent Chats')
   if (contribution?.scope !== 'global')
     throw new Error('Expected a global chat list')
-  expect(contribution.empty?.value).toBe(false)
   expect(contribution.badge?.value).toBe(0)
   const visibility = registry.required(workspaceVisibilityService)
   const pane = { id: 'ttc', scope: 'project' } as const

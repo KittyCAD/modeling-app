@@ -237,14 +237,12 @@ const UserSidebarMenu = ({
       </Popover.Button>
       <Popover.Panel
         data-testid="user-dropdown"
-        className={`workspaceDropdown z-10 absolute top-full right-0 mt-1 pb-1 w-48 bg-default
-          border border-solid b-5 dark:b-4 rounded
-          shadow-lg`}
+        className="studio-menu z-10 absolute top-full right-0 mt-1 pb-1 w-48"
       >
         {({ close }) => (
           <>
             {user && (
-              <div className="flex flex-col gap-1 px-2.5 py-3 bg-2">
+              <div className="flex flex-col gap-1 px-2.5 py-3">
                 <p className="m-0 text-mono text-xs" data-testid="username">
                   {displayedName || ''}
                 </p>
@@ -263,7 +261,7 @@ const UserSidebarMenu = ({
                 if (props === 'break') {
                   return index !== userMenuItems.length - 1 ? (
                     <li key={`break-${index}`} className="contents">
-                      <hr className="b-5 dark:b-4" />
+                      <hr className="b-4/50" />
                     </li>
                   ) : null
                 }
@@ -274,7 +272,7 @@ const UserSidebarMenu = ({
                   <li key={id} className="contents" onClick={() => close()}>
                     <ActionButton
                       {...rest}
-                      className="!font-sans flex items-center gap-2 rounded-sm py-1.5 px-2 cursor-pointer hover:bg-2 dark:hover:bg-3 !border-none text-left focus-visible:outline-appForeground"
+                      className="!font-sans flex items-center gap-2 rounded-md py-1.5 px-2 cursor-pointer hover:bg-3/60 !border-none text-left focus-visible:outline-primary"
                     >
                       {children}
                     </ActionButton>

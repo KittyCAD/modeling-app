@@ -499,7 +499,6 @@ it('opens options from the Area picker by keyboard without changing the type', a
 it.each(['vertical', 'horizontal'] as const)(
   'keeps manual collapse and shows unread activity in a %s split',
   async (direction) => {
-    const empty = signal(true)
     const badge = signal(0)
     const chats: AreaContribution = {
       scope: 'global',
@@ -507,7 +506,6 @@ it.each(['vertical', 'horizontal'] as const)(
       label: 'Recent Chats',
       icon: 'chat',
       Component: () => <div>History</div>,
-      empty,
       badge,
     }
     function ExampleChats() {
@@ -517,7 +515,7 @@ it.each(['vertical', 'horizontal'] as const)(
         kind: 'split',
         sizes: [40, 60],
         children: [
-          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          area('recent', 'global', 'recent', true),
           area('usage', 'global'),
         ],
       })
@@ -532,12 +530,10 @@ it.each(['vertical', 'horizontal'] as const)(
     }
     const user = userEvent.setup()
     render(<ExampleChats />)
-    expect(
-      screen.getByRole('button', { name: 'Expand Recent Chats' })
-    ).toBeVisible()
-    act(() => {
-      empty.value = false
+    const control = screen.getByRole('button', {
+      name: 'Expand Recent Chats',
     })
+    await user.click(control)
     await user.click(
       await screen.findByRole('button', { name: 'Collapse Recent Chats' })
     )
