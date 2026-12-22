@@ -34,9 +34,16 @@ it('offers both global Areas wherever the providers are installed', async () => 
     areaChoices(areas.value, 'file', []).choices.map(({ id }) => id)
   await registry.configure([providers])
   expect(choices()).toEqual(['cad', 'home.welcome', 'home.libraries'])
+  const projectsView = () => {
+    const area = areas.value.find(({ id }) => id === 'cad')
+    if (area?.scope !== 'global') throw new Error('Missing Projects Area')
+    return area.Component
+  }
+  const before = projectsView()
   await registry.replace(providers, [])
   expect(choices()).toEqual([])
   await registry.replace(providers, [projects, home])
+  expect(projectsView()).toBe(before)
   expect(choices()).toEqual(['cad', 'home.welcome', 'home.libraries'])
 })
 
