@@ -81,7 +81,7 @@ export const zookeeperQuickPromptService = service<{
         ask(prompt: string): Error | undefined
       }
     | undefined
-  openOnHome: (
+  openWithDraft: (
     destination: { href: string; state: object },
     prompt: HomePrompt
   ) => Promise<boolean>

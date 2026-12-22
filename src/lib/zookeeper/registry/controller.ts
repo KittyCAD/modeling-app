@@ -45,6 +45,7 @@ import {
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
+import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   fetchMigrationOriginal,
@@ -1268,6 +1269,7 @@ class SessionController implements ZookeeperSessionController {
     options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
     return collectProjectFiles({
+      exclude: isSavedResult,
       fileOperations: this.deps.fileOperations,
       selectedFileContents: contents,
       selectedFilePath: path,

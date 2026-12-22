@@ -2,6 +2,10 @@ import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivit
 import { computed, effect, signal } from '@preact/signals-core'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
+import {
+  type DraftRequest,
+  firstPromptKey,
+} from '@src/lib/zookeeper/composerDrafts'
 import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { factory, provide, service } from 'plankton'
 import { observeService } from '@src/registry/inputs'
@@ -117,6 +121,8 @@ export function createComposerSessions(isPaneOpen = () => true) {
   const homeKey = signal<string>()
   const dialogOpen = signal(false)
   const homeChat = signal({ revision: 0, focus: false })
+  // A deliberate New chat has a destination even before there is a draft to save.
+  const draftRequest = signal<DraftRequest>()
   const selection = signal<ChatSelection>()
   const failed = signal<ChatSelection>()
   let connectionTimeout: ReturnType<typeof setTimeout> | undefined
@@ -150,16 +156,22 @@ export function createComposerSessions(isPaneOpen = () => true) {
       }
     },
     homeChat,
+    draftRequest,
+    startDraft(projectPath?: string) {
+      draftRequest.value = { key: firstPromptKey(projectPath), projectPath }
+    },
     attachHome(key: string, onLeave: () => void) {
       homeCount++
       homeKey.value = key
       return () => {
         if (--homeCount) return
+        if (draftRequest.peek()?.key === key) draftRequest.value = undefined
         homeKey.value = undefined
         onLeave()
       }
     },
     startHomeChat() {
+      draftRequest.value = undefined
       selection.value = undefined
       stopWaiting()
       homeChat.value = { revision: homeChat.peek().revision + 1, focus: true }
@@ -187,9 +199,13 @@ export function createComposerSessions(isPaneOpen = () => true) {
       reasoning.value = mode
     },
     setActiveKey(key?: string) {
+      const draft = draftRequest.peek()
+      if (draft && draft.key === projectKey.peek() && draft.key !== key)
+        draftRequest.value = undefined
       projectKey.value = key
     },
     select(project: ChatProject, conversationId?: string) {
+      draftRequest.value = undefined
       selection.value = { project, conversationId: conversationId ?? null }
       stopWaiting()
     },
@@ -206,6 +222,7 @@ export function createComposerSessions(isPaneOpen = () => true) {
     },
     reset(this: void) {
       lastSelection = undefined
+      draftRequest.value = undefined
       projectKey.value = undefined
       selection.value = undefined
       stopWaiting()
@@ -220,13 +237,22 @@ export const homeComposerPrompts = service<
   ReturnType<typeof createComposerSessions>
 >('zookeeper.home-composer-prompts')
 export const homeComposerHandoff = factory({
-  dependencies: { visibility: observeService(workspaceVisibilityService) },
-  create: ({ visibility }) => {
+  dependencies: {
+    visibility: observeService(workspaceVisibilityService),
+    tabs: observeService(workspaceTabsService),
+  },
+  create: ({ visibility, tabs }) => {
     const chats = createComposerSessions(
       () => visibility.current.value?.isOpen(zookeeperArea.id) ?? false
     )
     return {
       items: [provide(homeComposerPrompts, chats)],
+      start: () =>
+        effect(() =>
+          tabs.current.value?.activeId.subscribe(() => {
+            chats.draftRequest.value = undefined
+          })
+        ),
       dispose: chats.reset,
     }
   },

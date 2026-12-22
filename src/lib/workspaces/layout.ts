@@ -273,24 +273,40 @@ export function validLayout(root: Layout): boolean {
   }
   return visit(root)
 }
-// Match only the original two-pane defaults. Resizing, replacing or
+// Match only the original stock defaults. Resizing, replacing or
 // collapsing a pane is a choice to keep the saved arrangement.
 function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
+  // Classic Libraries restores Welcome beside the stock single-pane layout.
+  if (
+    workspace.id === 'home.library' &&
+    workspace.defaultVersion === 2 &&
+    version === 1
+  ) {
+    return presetArea('home.libraries', 'global')
+  }
   if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && version === 2
+  const home = workspace.id === 'home' && (version === 2 || version === 3)
   if (!home && !(workspace.id === 'api' && version === 1)) return
+  const ids =
+    workspace.id === 'home'
+      ? version === 2
+        ? ['home.welcome', 'home.libraries']
+        : ['home.welcome', 'home.libraries', 'interface']
+      : ['api.tokens', 'api.usage']
   return {
     kind: 'split',
     id: workspace.id,
     direction: 'horizontal',
-    sizes: home ? [26, 74] : [45, 55],
-    children: (home
-      ? ['home.welcome', 'home.libraries']
-      : ['api.tokens', 'api.usage']
-    ).map((id) => ({
+    sizes:
+      workspace.id === 'home'
+        ? version === 2
+          ? [26, 74]
+          : [24, 52, 24]
+        : [45, 55],
+    children: ids.map((id) => ({
       kind: 'area',
       id,
       areaId: id,
@@ -796,18 +812,43 @@ export function revealArea(root: Layout, areaId: string): Layout {
   }))
 }
 
+// Other Areas may have folded on the first Home prompt without changing the layout.
+function withoutCollapses(node: Layout): Layout {
+  return node.kind === 'area'
+    ? { ...node, collapsed: false }
+    : { ...node, children: node.children.map(withoutCollapses) }
+}
+
+/** Carry a visible Area across a preset change without overriding user edits. */
+export function revealDefaultArea(arrangement: Arrangement, areaId: string) {
+  const root = arrangement.get()
+  const target = leaves(root).find((item) => item.areaId === areaId)
+  if (
+    !target?.collapsed ||
+    arrangement.arranging.peek() ||
+    arrangement.manuallyCollapsed(target.id) ||
+    !isEqual(
+      withoutCollapses(root),
+      withoutCollapses(arrangement.definition.layout)
+    )
+  )
+    return root
+  return revealArea(root, areaId)
+}
+
 /** Collapse peers in a single undoable edit. Never leave the workspace blank. */
 export function collapseOthers(
   arrangement: Arrangement,
-  keep: (item: LayoutLeaf) => boolean
+  keep: (item: LayoutLeaf) => boolean,
+  reveal?: string
 ) {
   if (arrangement.arranging.peek()) return
   const root = arrangement.get()
-  const open = leaves(root).filter((item) => !item.collapsed)
+  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
+  const open = leaves(next).filter((item) => !item.collapsed)
   const others = open.filter((item) => !keep(item))
-  if (!others.length || others.length === open.length) return
-  let next = root
+  if (others.length === open.length) return
   for (const item of others)
     next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
-  arrangement.set(next)
+  if (next !== root) arrangement.set(next)
 }

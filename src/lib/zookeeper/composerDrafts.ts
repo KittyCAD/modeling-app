@@ -13,6 +13,11 @@ import type { SetStateAction } from 'react'
 
 type Attachment = { file: File; isPastedText: boolean }
 
+export interface DraftRequest {
+  key: string
+  projectPath?: string
+}
+
 export interface FirstPrompt {
   projectPath?: string
   text: string
@@ -31,7 +36,7 @@ function loadFirstPrompts(storageKey: string): FirstPrompt[] {
       (entry): entry is FirstPrompt =>
         isRecord(entry) &&
         typeof entry.text === 'string' &&
-        entry.text.length > 0 &&
+        entry.text.trim().length > 0 &&
         typeof entry.updatedAt === 'number' &&
         (entry.projectPath === undefined ||
           typeof entry.projectPath === 'string')
@@ -68,7 +73,7 @@ export function createComposerDrafts(userId?: string) {
   function moveFirstPrompt(from: string | undefined, to: string | undefined) {
     if (!store.active || from === to) return
     const source = get(firstPromptKey(from))
-    if (!source.text() && !source.attachments().length) return
+    if (!source.text().trim() && !source.attachments().length) return
     const destination = get(firstPromptKey(to))
     batch(() => {
       destination.setText(source.text())
@@ -143,7 +148,7 @@ function createDraft(store: DraftStore, conversation?: string) {
       const remaining = prompts
         .peek()
         .filter((entry) => entry.projectPath !== first.projectPath)
-      if (text || attachments.length)
+      if (text.trim() || attachments.length)
         remaining.unshift({
           projectPath: first.projectPath,
           text,
@@ -154,7 +159,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     try {
       if (first && prefix) {
         const storageKey = prefix + 'firstPrompts'
-        const saved = prompts.peek().filter((entry) => entry.text)
+        const saved = prompts.peek().filter((entry) => entry.text.trim())
         if (saved.length)
           localStorage.setItem(storageKey, JSON.stringify(saved))
         else localStorage.removeItem(storageKey)

@@ -2788,9 +2788,8 @@ describe('project screen', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Manage Libraries...' })
     )
-    expect(
-      await screen.findByRole('region', { name: 'Libraries' })
-    ).toHaveTextContent('Project browser')
+    const libraries = await screen.findByRole('region', { name: 'Libraries' })
+    expect(await within(libraries).findByText('Project browser')).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
     expect(router.state.location.search).toBe('?workspace=home.library')
     await act(() => router.navigate(-1))
@@ -2807,9 +2806,8 @@ describe('project screen', () => {
       { initialEntries: ['/library/personal?workspace=home'] }
     )
     render(<RouterProvider router={router} />)
-    expect(
-      await screen.findByRole('region', { name: 'Libraries' })
-    ).toHaveTextContent('Project browser')
+    const libraries = await screen.findByRole('region', { name: 'Libraries' })
+    expect(await within(libraries).findByText('Project browser')).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
     router.dispose()
   })

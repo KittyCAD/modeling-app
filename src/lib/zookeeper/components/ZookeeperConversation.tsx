@@ -95,7 +95,7 @@ export interface ZookeeperConversationProps {
   composer?: {
     autoFocus: boolean
     onCommand?: () => void
-    onNewChat?: () => void
+    onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
     onIntroSweepEnd?: () => void
     existingChat?: boolean
@@ -113,7 +113,7 @@ export interface ZookeeperConversationProps {
     request: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
-  ) => void
+  ) => boolean
   onCancel: () => void
   onMigrateKcl?: () => void
   onRestoreMigration?: () => void
@@ -636,7 +636,7 @@ export const ZookeeperConversationInput = (
           )
         })
         .catch(reportRejection)
-    } else {
+    } else if (submitted !== false) {
       setValue('')
       setAttachments([])
     }
@@ -848,9 +848,10 @@ export const ZookeeperConversationInput = (
       {newChat && (
         <AreaMenu>
           <NewChatButton
-            onClick={() => {
-              newChat()
-              refDiv.current?.focus()
+            onClick={(event) => {
+              newChat(event)
+              if (!event.currentTarget.closest('[data-layout-surface]'))
+                refDiv.current?.focus()
             }}
           />
         </AreaMenu>

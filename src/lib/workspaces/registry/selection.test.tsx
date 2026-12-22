@@ -19,7 +19,8 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { area } from '@src/lib/workspaces/presets'
+import { area, homePreview } from '@src/lib/workspaces/presets'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 
 afterEach(cleanup)
@@ -161,6 +162,46 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
   expect(arrange()?.disabled).toBe(false)
   disconnect()
   expect(arrange()).toBeUndefined()
+})
+
+it('only carries an Area to the selected destination once, even if the URL gains a file', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  await registry.configure([workspaces, provide(routerService, router)])
+  const tabs = registry.required(workspaceTabsService)
+  const target = tabs.requestArea(
+    '/project/one?workspace=home.preview',
+    'zookeeper.recent',
+    { keepVisibleIn: 'home.preview' }
+  )
+  const route = {
+    ...router.getLocation(),
+    pathname: '/project/one',
+    search: '?workspace=home.preview&file=main.kcl',
+    state: { workspaceTabId: 'home', revealArea: target },
+  }
+  const arrangement = createArrangement(homePreview)
+  tabs.visitHome('/home')
+  tabs.connectSelection(() => ({
+    tabId: 'home',
+    workspace: homePreview,
+    arrangement,
+    select: () => {},
+    options: [homePreview],
+  }))
+  router.setLocation({ ...route, pathname: '/project/two' })
+  expect(tabs.areaRequest(arrangement)).toBeUndefined()
+  router.setLocation(route)
+  const stale = tabs.areaRequest(arrangement)
+  router.setLocation({
+    ...route,
+    state: { ...route.state, workspaceTabId: 'other' },
+  })
+  expect(stale?.consume()).toBe(false)
+  expect(tabs.areaRequest(arrangement)).toBeUndefined()
+  router.setLocation(route)
+  expect(tabs.areaRequest(arrangement)?.consume()).toBe(true)
+  expect(tabs.areaRequest(arrangement)).toBeUndefined()
 })
 
 it('waits for a compatible contribution on the destination tab and consumes its request once', async () => {

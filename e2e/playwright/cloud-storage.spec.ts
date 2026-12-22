@@ -91,17 +91,17 @@ async function mockSavedCloudChat(
 }
 
 test.describe(
-  'Project libraries and recent chats',
+  'Project libraries and chats',
   { tag: ['@web', '@zookeeper'] },
   () => {
-    const activeProject = (page: Page) =>
+    const activeProject = (page: Page, name = 'Cloud memory model') =>
       page
         .getByRole('navigation', { name: 'Workspace tabs' })
-        .getByRole('link', { name: 'Cloud memory model', exact: true })
+        .getByRole('link', { name, exact: true })
     const savedChat = (page: Page) =>
       page
-        .getByRole('region', { name: 'Recent Chats' })
-        .getByRole('button', { name: /Gear rack.*Add relief holes/ })
+        .getByRole('region', { name: 'Chats', exact: true })
+        .getByRole('button', { name: /Add relief holes.*Gear rack/ })
 
     async function openProject(
       context: BrowserContext,
@@ -145,13 +145,35 @@ test.describe(
       ).toHaveCount(0)
     }
 
-    test('Recent Chats shows another project’s saved chat when opening a project URL and after reload', async ({
+    test('The Chats Area shows another project’s saved chat when opening a project URL and after reload', async ({
       context,
       page,
     }, testInfo) => {
       await openProject(context, page, testInfo, 'mock')
       await page.reload()
       await expectSavedChat(page)
+    })
+
+    test('Chats keeps the selected view when opening another project', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      const chats = page.getByRole('region', { name: 'Chats', exact: true })
+      const recent = chats.getByRole('button', { name: 'Recent', exact: true })
+      const grouped = chats.getByRole('button', { name: 'By project' })
+      await expect(recent).toHaveAttribute('aria-pressed', 'true')
+      await grouped.click()
+      await savedChat(page).click()
+      await expect(activeProject(page, 'Gear rack')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(grouped).toHaveAttribute('aria-pressed', 'true')
+      await recent.click()
+      await page.goBack()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await expect(recent).toHaveAttribute('aria-pressed', 'true')
     })
 
     test('File units can be selected where the menu overlaps the composer', async ({

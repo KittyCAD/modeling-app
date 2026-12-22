@@ -2,6 +2,7 @@ import type { NavigateFunction } from 'react-router-dom'
 import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 import { PATHS } from '@src/lib/routePaths'
 import {
+  isDesignDraft,
   newWorkspaceTabHistory,
   workspaceTabHistory,
   type createWorkspaceTabs,
@@ -69,11 +70,15 @@ export function openNewTab(
 export function openHomeTab(
   tabs: Tabs | undefined,
   navigate: NavigateFunction,
-  workspace: string,
+  target: string | { kind: 'designDraft' },
   areaId?: string,
   params?: Record<string, string>
 ) {
+  const draft = typeof target !== 'string'
+  const workspace = draft ? 'design' : target
   const existing = tabs?.items.peek().find((tab) => {
+    if (draft) return isDesignDraft(tab)
+    if (isDesignDraft(tab)) return false
     if (tab.scope !== 'global') return false
     const [path, query] = tab.href.split('?')
     return (
@@ -88,9 +93,11 @@ export function openHomeTab(
   for (const [key, value] of Object.entries(params ?? {}))
     search.set(key, value)
   const href = `${PATHS.HOME}?${search}`
-  const state = workspaceTabHistory(
-    existing?.id ?? 'home:' + crypto.randomUUID()
-  )
+  const id = existing?.id ?? 'home:' + crypto.randomUUID()
+  const state = {
+    ...workspaceTabHistory(id),
+    ...(draft ? { designDraft: true } : {}),
+  }
   return transitionTab(tabs, existing ?? 'new', () =>
     navigate(href, {
       state:

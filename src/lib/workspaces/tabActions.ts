@@ -177,7 +177,7 @@ export function createTabActions(
       const router = getRouter()
       if (!router) return
       await transitionTab(store, 'new', () =>
-        router.navigate(PATHS.HOME, {
+        router.navigate(PATHS.HOME + '?workspace=home.dashboard', {
           replace: !store.items.peek().length,
           state: workspaceTabHistory('home:' + crypto.randomUUID()),
         })
