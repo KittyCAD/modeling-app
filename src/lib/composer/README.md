@@ -10,7 +10,17 @@ The service owns one lazy worker per application. It knows only text and scores.
 
 Try `Extrude 5 mm then Fillet 2 mm`. Composer separates two to five steps on “then” or “→”. Each step can match an exact command name or a semantic result scoring at least 0.60 with a lead of 0.06. Ambiguous or unavailable steps stay unresolved. Commands can declare a preview argument for one length or angle. Composer shows a literal only if that argument exists and its units match.
 
-The preview never runs a command. It uses the current selection for availability, so a later step that depends on an earlier result can appear unresolved.
+The preview never runs a command. It uses the current selection for availability, so a later step that depends on an earlier result can appear unresolved. When every step resolves, the macros extension contributes **Save as macro**. This opens the ordinary command form with the sequence summary and a name field.
+
+### Personal macros
+
+Each file under `resources/commands.macros/<environment>/<account>/` stores a version, a name and ordered command keys with optional dimension hints. No prompt, attachments, actors or geometry selections are persisted. Exclusive creation protects existing files. The Effect loader reads up to four files concurrently, skips invalid and unknown versions and interrupts stale refreshes when the account changes.
+
+Type `/macro` to browse. Choosing a name shows the steps. Composer resolves each key against the current command catalog and checks the hint against the command's current argument declaration. You can select one step at a time. The menu suppresses the ordinary chat fallback.
+
+For a sequence you can run together, focus a Modeling view and try `Top view then Zoom to fit`. Choose **Run all steps…**, check the order, then choose **Run 2 steps**. The same option appears for saved macros. Cancel stops subsequent steps. Completed steps remain in effect.
+
+A command opts into sequencing by exposing `operation.sequenceTarget()`. Return the identity of the resource that would receive the action, or `undefined` when unavailable. Only opt in if the schema covers all required input and the Effect waits for completion. Composer checks the whole sequence before starting and rechecks each target before execution. A replacement scene, withdrawn command or failed step stops the sequence. Commands that require interactive selection or review stay individually accessible. A modeling actor accepting an event cannot tell the runner when the code or scene update finishes.
 
 ### Repeating the comparison
 
