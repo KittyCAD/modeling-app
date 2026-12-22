@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useReducer } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useSignal, type Signal } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
 import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -14,7 +16,12 @@ import {
 } from '@src/lib/docs/catalog'
 import styles from './Docs.module.css'
 
-import { navigate, pageSize, type View } from '@src/lib/docs/navigation'
+import {
+  navigate,
+  pageSize,
+  type Navigation,
+  type View,
+} from '@src/lib/docs/navigation'
 
 function Article({
   page,
@@ -112,10 +119,21 @@ export type DocsReader = {
 
 export default function Docs({
   register,
+  savedHistory,
 }: {
   register?: (reader: DocsReader) => () => void
+  savedHistory?: Signal<View[]>
 }) {
-  const [history, open] = useReducer(navigate, [{ kind: 'home' }])
+  useSignals()
+  const local = useSignal<View[]>([{ kind: 'home' }])
+  const stack = savedHistory ?? local
+  const history = stack.value
+  const open = useCallback(
+    (next: Navigation) => {
+      stack.value = navigate(stack.peek(), next)
+    },
+    [stack]
+  )
   const view = history[history.length - 1]
   const query = view.kind === 'search' ? view.query : ''
   const topic = view.kind === 'topic' ? view.topic : undefined
@@ -143,7 +161,7 @@ export default function Docs({
         open(target ? { kind: 'article', page: target } : { kind: 'home' })
       },
     })
-  }, [register, visible])
+  }, [open, register, visible])
   const search = (query: string) => open({ kind: 'edit', query })
   const hits = useMemo(
     () =>
