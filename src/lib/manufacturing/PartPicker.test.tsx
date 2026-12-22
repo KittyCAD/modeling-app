@@ -1,3 +1,4 @@
+import { pendingPartsOf } from '@src/lib/manufacturing/draft'
 import {
   act,
   cleanup,
@@ -8,7 +9,10 @@ import {
 } from '@testing-library/react'
 import { signal } from '@preact/signals-core'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import {
+  factoryService,
+  createJobView,
+} from '@src/lib/manufacturing/registry/contract'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { provide, Registry } from 'plankton'
@@ -18,7 +22,9 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import * as fileTree from '@src/lib/projectSession/next/fileTree'
 import { PartPicker, usePartPicker } from '@src/lib/manufacturing/PartPicker'
+import { PartsStep } from '@src/lib/manufacturing/PartsStep'
 import type * as PartModule from '@src/lib/manufacturing/part'
 import type { Part } from '@src/lib/manufacturing/part'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
@@ -192,7 +198,7 @@ it('routes a KCL model that imports STEP to the portal without reading or select
 async function openPickerProject() {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal')
-  const factoryState = signal({ account, generation: 1 })
+  const factoryState = signal({ account, generation: 1, view: createJobView() })
   const projects = createProjectSessionService({
     readFile: vi.fn(async (path: string) =>
       new TextEncoder().encode(
@@ -328,7 +334,12 @@ it.each(['tab file', 'project listing', 'active project', 'account'])(
         })
       else if (change === 'active project')
         openBracket(projects, ['main.kcl'], 'another-project')
-      else factoryState.value = { account: another, generation: 2 }
+      else
+        factoryState.value = {
+          account: another,
+          generation: 2,
+          view: createJobView(),
+        }
       await reading
     })
     expect(select).not.toHaveBeenCalled()
@@ -337,20 +348,88 @@ it.each(['tab file', 'project listing', 'active project', 'account'])(
   }
 )
 
+it('shares one project traversal across pending cards and refreshes both on rename', async ({
+  onTestFinished,
+}) => {
+  const { account, opening, projects } = await openPickerProject()
+  account.addPendingPart(account.draft.peek(), opening)
+  account.addPendingPart(account.draft.peek(), opening)
+  const list = vi.spyOn(fileTree, 'listProjectFiles')
+  onTestFinished(() => {
+    list.mockRestore()
+    account.dispose()
+  })
+  render(
+    <PartsStep
+      account={account}
+      binding={{ opening }}
+      catalog={{ materials: [], finishes: [], addresses: [] }}
+      onNext={() => undefined}
+    />
+  )
+  expect(list).toHaveBeenCalledOnce()
+  expect(screen.getAllByRole('option', { name: 'main.kcl' })).toHaveLength(2)
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'renamed',
+      source: '/Bracket/main.kcl',
+      destination: '/Bracket/renamed.kcl',
+    })
+  })
+  expect(screen.queryByRole('option', { name: 'main.kcl' })).toBeNull()
+  expect(screen.getAllByRole('option', { name: 'renamed.kcl' })).toHaveLength(2)
+})
+
+it('analyzes each pending selection independently and ignores canceled results', async () => {
+  const { account, opening } = await openPickerProject()
+  const first = account.addPendingPart(account.draft.peek(), opening)
+  const second = account.addPendingPart(account.draft.peek(), opening)
+  if (!first || !second) throw new Error('Expected pending parts')
+  const response =
+    Promise.withResolvers<Awaited<ReturnType<typeof checkBodies>>>()
+  vi.mocked(checkBodies).mockReturnValueOnce(response.promise)
+  const { result, unmount } = renderHook(() =>
+    usePartPicker({ binding: { opening }, cardId: first })
+  )
+  const other = renderHook(() =>
+    usePartPicker({ binding: { opening }, cardId: second })
+  )
+  let read: Promise<void> | undefined
+  await act(async () => {
+    read = result.current.chooseProjectPart('main.kcl')
+    await vi.waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
+  })
+  expect(result.current.busy).toBe(true)
+  expect(other.result.current.busy).toBe(false)
+  await act(() => other.result.current.chooseProjectPart('flange.kcl'))
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+  const selected = () =>
+    pendingPartsOf(account.draft.peek()).map((card) => card.part?.entry)
+  expect(selected()).toEqual([undefined, 'flange.kcl'])
+  unmount()
+  expect(vi.mocked(checkBodies).mock.calls[0][3].aborted).toBe(true)
+  response.resolve(new Map())
+  await read
+  expect(selected()).toEqual([undefined, 'flange.kcl'])
+  expect(pendingPartsOf(account.draft.peek())[0].reading).toBeUndefined()
+  other.unmount()
+  account.dispose()
+})
+
 it('captures from a retained draft opening while another project is selected', async () => {
   const { account, opening, projects } = await openPickerProject()
   const select = vi.fn()
   act(() => {
-    account.chooseCandidate(
-      account.draft.peek(),
-      {
-        project: { root: '/Bracket', pdfs: [] },
-        entry: 'main.kcl',
-        source: 'Bracket',
-        files: [],
-      },
-      opening
-    )
+    const id = account.addPendingPart(account.draft.peek(), opening)
+    if (!id) throw new Error('Expected a pending part')
+    const signal = new AbortController().signal
+    account.startPartRead(account.draft.peek(), id, 'main.kcl', signal, opening)
+    account.finishPartRead(id, signal, {
+      project: { root: '/Bracket', pdfs: [] },
+      entry: 'main.kcl',
+      source: 'Bracket',
+      files: [],
+    })
     openBracket(projects, ['plate.kcl'], 'plate')
   })
   const { result } = renderHook(() =>
