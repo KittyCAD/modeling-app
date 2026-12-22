@@ -143,6 +143,44 @@ function readScene(viewport) {
     selectionGlb: renderer?.selectionGlbTiming,
   }
 }
+function readOwnership(viewport) {
+  const scene = document.querySelector(viewport)?.playwrightScene
+  const renderer = scene?.sceneInfra?.localRenderer
+  const current = scene?.runtime.implicitField.peek()
+  const fieldOwners = current?.kind === 'ready' ? current.field.bodies.map(body => body.body) : []
+  const meshOwners = new Set()
+  const pickerOwners = new Set()
+  const faceOwners = new Set()
+  const availableFaceIds = new Set()
+  const nativeOwners = new Set()
+  renderer?.implicitModel?.root.traverse(mesh => {
+    if (mesh.userData.implicitSurfaceMesh && mesh.userData.implicitBodyId)
+      meshOwners.add(mesh.userData.implicitBodyId)
+  })
+  const filter = renderer?.host.selectionFilter.peek()
+  for (const targets of renderer?.targetsByEntityId.values() ?? []) {
+    for (const target of targets) {
+      const owner = target.userData.selectionBodyUuid ?? target.userData.implicitBodyId
+      if (owner && filter && renderer.isSelectable(target, filter)) pickerOwners.add(owner)
+      if (owner && target.userData.faceUuid) {
+        faceOwners.add(owner)
+        availableFaceIds.add(target.userData.faceUuid)
+      }
+    }
+  }
+  if (renderer?.currentModel?.visible && renderer.nativeFinalModelVersion === renderer.executionVersion)
+    renderer.currentModel.traverse(mesh => {
+      if (mesh.userData.selectionBodyUuid) nativeOwners.add(mesh.userData.selectionBodyUuid)
+    })
+  return {
+    fieldOwners: fieldOwners.sort(),
+    meshOwners: [...meshOwners].sort(),
+    pickerOwners: [...pickerOwners].sort(),
+    faceOwners: [...faceOwners].sort(),
+    availableFaces: availableFaceIds.size,
+    nativeOwners: [...nativeOwners].sort(),
+  }
+}
 async function observe(until, timeout = Number(process.env.G4_TIMEOUT_MS ?? 100_000)) {
   const deadline = Date.now() + timeout
   let previous
@@ -211,6 +249,8 @@ try {
     assert.equal(result.final.visible, expectVisible)
   }
   if (expectSelectable) assert.equal(result.final.selectable, expectSelectable)
+  if (process.env.G4_RECORD_OWNERS === '1')
+    result.ownership = await page.evaluate(readOwnership, viewport)
   if (process.env.G4_HEIGHT_MM) {
     assert(result.final.fieldHeights.includes(Number(process.env.G4_HEIGHT_MM)))
   }
@@ -253,6 +293,8 @@ try {
   if (process.env.G4_HANDOFF === '1') {
     result.handoff = await observe(state => state.activeGeometry === 'native' && state.nativeFinal)
     assert(result.handoff.nativeFinal)
+    if (process.env.G4_RECORD_OWNERS === '1')
+      result.nativeOwnership = await page.evaluate(readOwnership, viewport)
   }
   if (process.env.G4_SECTION_Y_MM) {
     const segments = await page.evaluate(({viewport, y}) => {
