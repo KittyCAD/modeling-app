@@ -1,3 +1,4 @@
+import { computed } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
@@ -8,6 +9,8 @@ import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
   isReusableProjectTab,
+  isDesignDraft,
+  workspaceIdForTab,
   recentProjectHref,
   workspaceTabHistory,
   type RecentProject,
@@ -15,7 +18,7 @@ import {
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
 
-export function showsWorkspaceTabs(path: string | undefined) {
+function showsWorkspaceTabs(path: string | undefined) {
   return (
     !!path &&
     (path === PATHS.HOME ||
@@ -142,6 +145,66 @@ export function createTabActions(
   }
 
   return {
+    canNavigate: computed(() => !!getRouter()),
+    visible: computed(() =>
+      showsWorkspaceTabs(getRouter()?.location.value.pathname)
+    ),
+    selectTab: async (tab: WorkspaceTab) => {
+      const router = getRouter()
+      if (
+        !router ||
+        store.activeId.peek() === tab.id ||
+        !store.items.peek().includes(tab)
+      )
+        return
+      await transitionTab(store, tab, () => {
+        // The transition callback can run after a close, rebind or provider change.
+        if (getRouter() !== router || !store.items.peek().includes(tab)) return
+        // Distinct tabs can share an address. Back must restore the previous tab.
+        return router.navigate(tab.href, { state: historyForTab(tab) })
+      })
+    },
+    openGlobal: async (
+      target: string | { kind: 'designDraft' },
+      areaId?: string,
+      params?: Record<string, string>
+    ) => {
+      const router = getRouter()
+      if (!router) return
+      const draft = typeof target !== 'string'
+      const workspace = draft ? 'design' : target
+      const existing = store.items.peek().find((tab) => {
+        if (draft) return isDesignDraft(tab)
+        if (isDesignDraft(tab)) return false
+        if (tab.scope !== 'global') return false
+        const [path] = tab.href.split('?')
+        return path === PATHS.HOME && workspaceIdForTab(tab) === workspace
+      })
+      const search = new URLSearchParams(existing?.href.split('?')[1])
+      search.set('workspace', workspace)
+      // One-shot actions belong to this navigation. Keep the selected setup guide.
+      search.delete('action')
+      for (const [key, value] of Object.entries(params ?? {}))
+        search.set(key, value)
+      const href = `${PATHS.HOME}?${search}`
+      const id = existing?.id ?? 'home:' + crypto.randomUUID()
+      const state = {
+        ...workspaceTabHistory(id),
+        ...(draft ? { designDraft: true } : {}),
+      }
+      return transitionTab(store, existing ?? 'new', () => {
+        if (
+          getRouter() !== router ||
+          (existing && !store.items.peek().includes(existing))
+        )
+          return
+        return router.navigate(href, {
+          state: areaId
+            ? { ...state, revealArea: store.requestArea(href, areaId) }
+            : state,
+        })
+      })
+    },
     // Opening and selecting have different destinations regardless of which Areas are visible.
     openProject: async (
       entry: RecentProject,
