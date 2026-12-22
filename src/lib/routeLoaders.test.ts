@@ -20,6 +20,7 @@ import { readProject } from '@src/lib/projectSession/next/utils'
 import projectSessionExtension, {
   createProjectSessionExtension,
 } from '@src/lib/projectSession/registry'
+import { openProject } from '@src/lib/projectSession/registry/openProject'
 import {
   redirectFileBookmark,
   localLoader,
@@ -691,6 +692,29 @@ describe('cloud project loader', () => {
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('does not reactivate a retained revision that expires during settings preparation', async () => {
+    const { app, registry, projects, loadTab, account, readFile } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    await loadTab('old')
+    const live = await loadTab()
+    const prepared =
+      Promise.withResolvers<Awaited<ReturnType<typeof prepareSettings>>>()
+    const applyToSession = vi.fn((_lifetime: AbortSignal) => undefined)
+    prepareSettings.mockReturnValueOnce(prepared.promise)
+    const pending = openProject(app, {
+      source: { type: 'cloud', projectId: 'api-id', versionId: 'old' },
+      target: { file: 'notes.md', workspace: null },
+      signal: new AbortController().signal,
+    })
+    account.abort()
+    prepared.resolve({ applyToSession })
+    await expect(pending).resolves.toBe('superseded')
+    expect(applyToSession).not.toHaveBeenCalled()
+    expect(projects.currentSession.peek()).toBe(live)
+    expect(readFile).not.toHaveBeenCalledWith('/snapshots/old/notes.md')
+  })
 
   it('drops a retained snapshot when its owner expires and loads the next account afresh', async () => {
     const { registry, loadTab, account, snapshot, cloud, projects } =
