@@ -8,6 +8,9 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { ActionButton } from '@src/components/ActionButton'
+import { AreaToggleIcon } from '@src/lib/workspaces/AreaToggleIcon'
+import styles from './ModelTree.module.css'
 import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -67,7 +70,7 @@ export function ModelTree(props: ModelTreeProps) {
       tabIndex={-1}
       aria-label="Model tree controls"
       role="group"
-      className="group/tree absolute left-0 top-14 bottom-3 z-[18] flex max-w-full items-start pointer-events-none outline-none"
+      className={`${styles.host} group/tree absolute left-0 top-14 bottom-3 z-[18] flex max-w-full items-start pointer-events-none outline-none`}
       onFocusCapture={() => {
         if (state.expanded.peek() && target.current)
           tree.focused.value = target.current
@@ -125,15 +128,18 @@ function TreeContent({
   if (!isExpanded) {
     return (
       <div
-        className="relative pointer-events-auto"
+        className={`${styles.rail} relative pointer-events-auto w-9 bg-default`}
         data-onboarding-id="engine-scene-model-tree-hud"
         data-testid="engine-scene-model-tree-hud-collapsed"
       >
-        <button
+        <ActionButton
+          Element="button"
+          variant="ghost"
+          size="sm"
           type="button"
           aria-label="Expand model tree"
           data-testid="engine-scene-model-tree-hud-expand"
-          className="flex min-h-32 !ml-0 flex-col items-center gap-2 !rounded-l-none rounded-r border border-l-0 border-chalkboard-30 bg-chalkboard-10 px-1.5 py-2 text-chalkboard-90 shadow-sm hover:border-primary hover:bg-chalkboard-10 focus:outline-none focus:ring-2 focus:ring-primary dark:border-chalkboard-80 dark:bg-chalkboard-90 dark:text-chalkboard-20 dark:hover:bg-chalkboard-90"
+          className="!w-full flex-col !gap-2 !py-2 !rounded-l-none"
           onClick={(event) => {
             event.stopPropagation()
             expand()
@@ -143,12 +149,12 @@ function TreeContent({
         >
           <span
             data-testid="engine-scene-model-tree-hud-collapsed-label"
-            className="flex-1 text-xs font-medium tracking-normal"
+            className="text-[13px] font-medium tracking-normal"
             style={{ writingMode: 'vertical-rl' }}
           >
             Model tree
           </span>
-          <CustomIcon name="arrowShortRight" className="h-4 w-4 shrink-0" />
+          <AreaToggleIcon collapsed />
           <Tooltip
             position="right"
             contentClassName="min-w-44"
@@ -156,9 +162,7 @@ function TreeContent({
           >
             <div className="flex flex-col gap-2 text-left text-xs">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-chalkboard-70 dark:text-chalkboard-40">
-                  Toggle open
-                </span>
+                <span className="text-2">Toggle open</span>
                 {modelTreeToggleKeybinding && (
                   <kbd
                     className="hotkey text-xs"
@@ -197,7 +201,7 @@ function TreeContent({
               </div>
             </div>
           </Tooltip>
-        </button>
+        </ActionButton>
       </div>
     )
   }
@@ -206,36 +210,41 @@ function TreeContent({
     <section
       tabIndex={-1}
       aria-label="Model tree"
-      className="pointer-events-auto relative flex max-h-full w-72 max-w-full flex-col overflow-hidden rounded-r border border-l-0 border-chalkboard-30 bg-1 text-chalkboard-100 shadow-lg backdrop-blur-sm outline-none focus:ring-2 focus:ring-primary dark:border-chalkboard-80  dark:text-chalkboard-10 "
+      className={`${styles.panel} pointer-events-auto relative flex max-h-full w-72 max-w-full flex-col overflow-hidden bg-default text-default`}
       data-onboarding-id="engine-scene-model-tree-hud"
       data-testid="engine-scene-model-tree-hud"
       onClick={stopHudEvent}
       onContextMenu={stopHudEvent}
       onDoubleClick={stopHudEvent}
     >
-      <div className="flex min-h-8 items-center justify-between gap-2 border-b border-chalkboard-30 bg-chalkboard-10 px-2 py-1 dark:border-chalkboard-80 dark:bg-chalkboard-90">
+      <header className="flex h-9 shrink-0 items-center justify-between gap-1 pl-3 pr-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-xs font-medium">Model tree</span>
+          <span className="truncate text-[13px] font-medium">Model tree</span>
           {modelTreeToggleKeybinding && (
             <kbd
-              className="hotkey text-xs hidden group-focus-visible/tree:inline-flex group-has-[:focus-visible]/tree:inline-flex"
+              className={`hotkey shrink-0 ${styles.hint}`}
               data-testid="engine-scene-model-tree-hud-toggle-keybinding"
             >
               {modelTreeToggleKeybinding}
             </kbd>
           )}
         </div>
-        <button
+        <ActionButton
+          Element="button"
+          variant="ghost"
+          size="sm"
           type="button"
           aria-label="Collapse model tree"
+          iconOnly
+          title="Collapse model tree"
           data-testid="engine-scene-model-tree-hud-collapse"
-          className="m-0 flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0 text-chalkboard-80 hover:bg-chalkboard-20 focus:bg-chalkboard-20 focus:outline-none dark:text-chalkboard-30 dark:hover:bg-chalkboard-90 dark:focus:bg-chalkboard-90"
+          data-collapse=""
           onClick={() => collapse()}
         >
-          <CustomIcon name="arrowShortLeft" className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="min-h-0 overflow-auto">
+          <AreaToggleIcon collapsed={false} />
+        </ActionButton>
+      </header>
+      <div className={`${styles.scroll} min-h-0 overflow-auto pb-1`}>
         {registeredAreas.map((area) => {
           const Component = area.Component
           const HeaderActions = area.HeaderActions
@@ -249,13 +258,16 @@ function TreeContent({
               key={area.id}
               data-engine-scene-hud-area-id={area.id}
               data-testid={`engine-scene-hud-area-${area.id}`}
-              className="border-b border-chalkboard-30 last:border-b-0 dark:border-chalkboard-80"
+              className="px-1"
             >
-              <div className="flex min-h-8 items-center gap-1 px-1 py-1">
-                <button
+              <div className="flex items-center gap-1 py-1">
+                <ActionButton
+                  Element="button"
+                  variant="ghost"
+                  size="sm"
                   type="button"
                   data-testid={`engine-scene-hud-area-${area.id}-toggle`}
-                  className="reset flex min-w-0 flex-1 items-center gap-1.5 rounded-sm !border-transparent !px-1 !py-0.5 text-left hover:!bg-chalkboard-20 focus:!bg-chalkboard-20 focus:!outline-none dark:hover:!bg-chalkboard-90 dark:focus:!bg-chalkboard-90"
+                  className="min-w-0 flex-1 !justify-start !gap-1.5 !px-1 text-left"
                   aria-expanded={!isAreaCollapsed}
                   aria-controls={panelId}
                   onClick={() => toggleArea(area.id)}
@@ -272,18 +284,18 @@ function TreeContent({
                       aria-hidden
                     />
                   )}
-                  <span className="truncate text-xs font-medium">
+                  <span className="truncate text-[13px] font-medium">
                     {area.title}
                   </span>
                   {areaKeybinding && (
                     <kbd
-                      className="hotkey text-xs hidden group-focus-visible/tree:inline-flex group-has-[:focus-visible]/tree:inline-flex"
+                      className={`hotkey shrink-0 ${styles.hint}`}
                       data-testid={`engine-scene-hud-area-${area.id}-keybinding`}
                     >
                       {areaKeybinding}
                     </kbd>
                   )}
-                </button>
+                </ActionButton>
                 {HeaderActions && (
                   <div className="shrink-0">
                     <Suspense fallback={null}>
@@ -292,7 +304,11 @@ function TreeContent({
                   </div>
                 )}
               </div>
-              <div id={panelId} hidden={isAreaCollapsed} className="min-w-0">
+              <div
+                id={panelId}
+                hidden={isAreaCollapsed}
+                className="min-w-0 pl-3"
+              >
                 {!isAreaCollapsed && (
                   <Suspense fallback={null}>
                     <Component instance={instance} />

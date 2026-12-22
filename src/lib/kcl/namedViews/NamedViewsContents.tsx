@@ -194,7 +194,7 @@ function NamedViewRow({
   return (
     <li
       ref={menuRef}
-      className="flex h-7 min-w-0 select-none items-center gap-1 px-1 text-sm has-[:enabled]:hover:bg-2 focus-within:bg-3"
+      className="flex h-7 group-[]/tree:h-8 group-[]/tree:rounded-md min-w-0 select-none items-center gap-1 px-1 text-sm has-[:enabled]:hover:bg-2 focus-within:bg-3"
       data-testid="named-view-row"
       data-active={isActive}
     >

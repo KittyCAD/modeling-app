@@ -1,0 +1,42 @@
+.panel {
+  composes: overlay from "../workspaces/AreaHeader.module.css";
+}
+
+.host :is(.panel, .rail) {
+  border-radius: 0 var(--area-radius, 10px) var(--area-radius, 10px) 0;
+}
+
+.host .rail > button {
+  border-radius: inherit;
+  max-block-size: 100%;
+}
+
+.rail {
+  composes: tile from "../workspaces/AreaHeader.module.css";
+  max-block-size: 100%;
+}
+
+.rail > button > span {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host:not(:focus-visible, :has(:focus-visible)) .hint {
+  display: none;
+}
+
+.scroll {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.host:focus-visible .panel {
+  outline: 2px solid oklch(var(--_primary));
+  outline-offset: -2px;
+}
+
+.host:focus-visible .panel > header::before {
+  opacity: 0.12;
+}

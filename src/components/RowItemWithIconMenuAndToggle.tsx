@@ -30,7 +30,7 @@ export function RowItemWithIconMenuAndToggle({
   return (
     <div
       ref={menuRef}
-      className={`flex select-none items-center group/visibilityToggle my-0 py-0.5 px-1 ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${isSelected ? 'bg-primary/25' : !props.disabled ? 'hover:bg-2' : ''}`}
+      className={`flex select-none items-center group/visibilityToggle my-0 py-0.5 px-1 group-[]/tree:py-1.5 group-[]/tree:rounded-md ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${isSelected ? 'bg-primary/25' : !props.disabled ? 'hover:bg-2' : ''}`}
       data-testid="feature-tree-operation-item"
     >
       <button
