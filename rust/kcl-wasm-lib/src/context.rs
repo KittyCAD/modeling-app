@@ -16,6 +16,9 @@ use kcl_lib::front::SceneGraphDelta;
 use kcl_lib::wasm_engine::FileManager;
 use wasm_bindgen::prelude::*;
 
+use crate::feature_tree::execution_error;
+use crate::feature_tree::execution_value;
+
 pub(crate) const TRUE_BUG: &str = "This is a bug in KCL and not in your code, please report this to Zoo.";
 
 #[wasm_bindgen]
@@ -208,18 +211,11 @@ impl Context {
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_typed(program_ast_json, path, settings, engine_source)
+        let result = self
+            .execute_typed(program_ast_json, path, settings, engine_source)
             .await
-            .and_then(|outcome| {
-                JsValue::from_serde(&outcome).map_err(|e| {
-                    // The serde-wasm-bindgen does not work here because of weird HashMap issues.
-                    // DO NOT USE serde_wasm_bindgen::to_value it will break the frontend.
-                    KclErrorWithOutputs::no_outputs(KclError::internal(format!(
-                        "Could not serialize successful KCL result. {TRUE_BUG} Details: {e}"
-                    )))
-                })
-            })
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())
+            .map_err(execution_error)?;
+        execution_value(result, |delta| (&["exec_outcome"], delta.exec_outcome.operations))
     }
 
     async fn execute_typed(
@@ -316,18 +312,11 @@ impl Context {
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
+        let result = self
+            .execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
             .await
-            .and_then(|outcome| {
-                JsValue::from_serde(&outcome).map_err(|e| {
-                    // The serde-wasm-bindgen does not work here because of weird HashMap issues.
-                    // DO NOT USE serde_wasm_bindgen::to_value it will break the frontend.
-                    KclErrorWithOutputs::no_outputs(KclError::internal(format!(
-                        "Could not serialize successful KCL result. {TRUE_BUG} Details: {e}"
-                    )))
-                })
-            })
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())
+            .map_err(execution_error)?;
+        execution_value(result, |outcome| (&[], outcome.operations))
     }
 
     async fn execute_mock_typed(

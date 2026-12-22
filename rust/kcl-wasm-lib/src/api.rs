@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use gloo_utils::format::JsValueSerdeExt;
 use kcl_api::ObjectId;
-use kcl_lib::KclErrorWithOutputs;
 use kcl_lib::Program;
 use kcl_lib::SegmentDragAnchor;
 use kcl_lib::front::ConstraintLabelPositionEdit;
@@ -16,6 +15,7 @@ use kcl_lib::front::FileId;
 use kcl_lib::front::LifecycleApi;
 use kcl_lib::front::ProjectId;
 use kcl_lib::front::SceneGraphDelta;
+use kcl_lib::front::SetProgramOutcome;
 use kcl_lib::front::SketchApi;
 use kcl_lib::front::SourceDelta;
 use kcl_lib::front::Version;
@@ -24,6 +24,17 @@ use wasm_bindgen::prelude::*;
 use crate::Context;
 use crate::TRUE_BUG;
 use crate::context::ExecutionMode;
+use crate::feature_tree::execution_error;
+use crate::feature_tree::execution_value;
+
+fn sketch_value<T: serde::Serialize>(result: T, delta: impl FnOnce(T) -> SceneGraphDelta) -> Result<JsValue, JsValue> {
+    execution_value(result, |result| {
+        (
+            &["sceneGraphDelta", "exec_outcome"],
+            delta(result).exec_outcome.operations,
+        )
+    })
+}
 
 #[derive(serde::Serialize)]
 struct TrimOutcome {
@@ -172,10 +183,9 @@ impl Context {
         let result = guard
             .evaluate_expression(&ctx, program.fill_node_paths())
             .await
-            .map_err(|e| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
 
-        JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize expression result. {TRUE_BUG} Details: {e}").into())
+        execution_value(result, |outcome| (&[], outcome.operations))
     }
 
     /// Set the current program AST and execute it. Temporary hack for
@@ -193,13 +203,12 @@ impl Context {
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
-        let result = guard
-            .hack_set_program(&ctx, program)
-            .await
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?;
+        let result = guard.hack_set_program(&ctx, program).await.map_err(execution_error)?;
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize hack set program result. {TRUE_BUG} Details: {e}"))?)
+        execution_value(result, |result| match result {
+            SetProgramOutcome::Success { exec_outcome, .. } => (&["execOutcome"], exec_outcome.operations),
+            SetProgramOutcome::ExecFailure { error } => (&["error"], error.operations),
+        })
     }
 
     /// Execute the sketch in mock mode, without changing anything. This is
@@ -226,7 +235,7 @@ impl Context {
         let (source_delta, scene_graph_delta) = guard
             .execute_mock(&ctx, version, sketch)
             .await
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?;
+            .map_err(execution_error)?;
         let checkpoint_id = guard
             .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
             .await
@@ -237,8 +246,7 @@ impl Context {
             checkpoint_id: Some(checkpoint_id),
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize execute mock result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Create new sketch and enter sketch mode.
@@ -270,7 +278,7 @@ impl Context {
         let (source_delta, scene_graph_delta, sketch_id) = guard
             .new_sketch(&ctx, project, file, version, args)
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = guard
             .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
             .await
@@ -282,8 +290,7 @@ impl Context {
             checkpoint_id: Some(checkpoint_id),
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize new sketch result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Enter sketch mode for an existing sketch.
@@ -315,7 +322,7 @@ impl Context {
         let scene_graph_delta = guard
             .edit_sketch(&ctx, project, file, version, sketch)
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = guard
             .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
             .await
@@ -325,8 +332,7 @@ impl Context {
             checkpoint_id: Some(checkpoint_id),
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize edit sketch result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Exit sketch mode.
@@ -347,7 +353,7 @@ impl Context {
         let result = guard
             .exit_sketch(&ctx, version, sketch)
             .await
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?;
+            .map_err(execution_error)?;
 
         Ok(JsValue::from_serde(&result)
             .map_err(|e| format!("Could not serialize exit sketch result. {TRUE_BUG} Details: {e}"))?)
@@ -376,10 +382,11 @@ impl Context {
         let result = guard
             .delete_sketch(&ctx, version, sketch)
             .await
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?;
+            .map_err(execution_error)?;
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize delete sketch result. {TRUE_BUG} Details: {e}"))?)
+        execution_value(result, |(_, delta)| {
+            (&["1", "exec_outcome"], delta.exec_outcome.operations)
+        })
     }
 
     /// Add segment to sketch.
@@ -410,7 +417,7 @@ impl Context {
         let (source_delta, scene_graph_delta) = guard
             .add_segment(&ctx, version, sketch, segment, label)
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -427,8 +434,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize add segment result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Edit segment in sketch.
@@ -485,7 +491,7 @@ impl Context {
                 .edit_segments_with_options(&ctx, version, sketch, segments, options)
                 .await
         }
-        .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -502,8 +508,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize edit segments result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Delete segments and constraints in sketch.
@@ -536,7 +541,7 @@ impl Context {
         let (source_delta, scene_graph_delta) = guard
             .delete_objects(&ctx, version, sketch, constraint_ids, segment_ids)
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -553,8 +558,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize delete objects result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Add a constraint to sketch.
@@ -584,7 +588,7 @@ impl Context {
         let (source_delta, scene_graph_delta) = guard
             .add_constraint(&ctx, version, sketch, constraint)
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -601,8 +605,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize add constraint result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Edit a constraint value in a sketch.
@@ -633,7 +636,7 @@ impl Context {
         let (source_delta, scene_graph_delta) = guard
             .edit_constraint_value(&ctx, version, sketch, constraint_id, value_expression.to_string())
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -650,8 +653,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize edit constraint value result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Edit an angle constraint in a sketch.
@@ -702,7 +704,7 @@ impl Context {
                 },
             )
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -719,8 +721,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize edit angle constraint result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Edit a distance constraint in a sketch.
@@ -776,7 +777,7 @@ impl Context {
                 },
             )
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -793,8 +794,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize edit distance constraint result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Edit a constraint label position in a sketch.
@@ -846,7 +846,7 @@ impl Context {
                 },
             )
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -863,8 +863,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize edit constraint label result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     /// Execute trim operations on a sketch.
@@ -919,7 +918,7 @@ impl Context {
         let (_, initial_scene_graph_delta) = guard
             .execute_mock(&ctx, version, actual_sketch_id)
             .await
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?;
+            .map_err(execution_error)?;
 
         // Convert [f64; 2] arrays to core Coords2d struct for kcl-lib functions
         let points_core: Vec<Coords2dCore> = points
@@ -947,7 +946,7 @@ impl Context {
                 guard
                     .execute_mock(&ctx, version, actual_sketch_id)
                     .await
-                    .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?
+                    .map_err(execution_error)?
             }
         };
 
@@ -962,7 +961,7 @@ impl Context {
             guard
                 .execute_mock(&ctx, version, actual_sketch_id)
                 .await
-                .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())?
+                .map_err(execution_error)?
         } else {
             (source_delta, scene_graph_delta)
         };
@@ -986,8 +985,12 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize trim result. {TRUE_BUG} Details: {e}"))?)
+        execution_value(result, |r| {
+            (
+                &["scene_graph_delta", "exec_outcome"],
+                r.scene_graph_delta.exec_outcome.operations,
+            )
+        })
     }
 
     /// Chain a segment to a previous segment by adding it and creating a coincident constraint.
@@ -1022,7 +1025,7 @@ impl Context {
         let (source_delta, scene_graph_delta) = guard
             .chain_segment(&ctx, version, sketch, previous_segment_end_point_id, segment, label)
             .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+            .map_err(execution_error)?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard
@@ -1039,8 +1042,7 @@ impl Context {
             checkpoint_id,
         };
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize chain segment result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     #[wasm_bindgen]
@@ -1057,8 +1059,7 @@ impl Context {
             .await
             .map_err(|e: Error| js_value_from_serde(&e))?;
 
-        Ok(JsValue::from_serde(&result)
-            .map_err(|e| format!("Could not serialize sketch checkpoint restore result. {TRUE_BUG} Details: {e}"))?)
+        sketch_value(result, |r| r.scene_graph_delta)
     }
 
     #[wasm_bindgen]

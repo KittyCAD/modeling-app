@@ -1,6 +1,7 @@
 //! Rust determines which operations appear, their order and how they are grouped.
 //! React controls presentation and expansion.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 
 use kcl_api::Group;
@@ -12,7 +13,51 @@ use serde::Serialize;
 
 use crate::ModuleId;
 use crate::SourceRange;
-use crate::execution::OperationsByModule;
+pub use crate::execution::OperationsByModule;
+
+/// Own one execution's history. Only build the index if a consumer queries it.
+pub struct FeatureTreeReader {
+    history: OperationsByModule,
+    tree: OnceCell<FeatureTree>,
+}
+
+impl FeatureTreeReader {
+    pub fn new(history: OperationsByModule) -> Self {
+        Self {
+            history,
+            tree: OnceCell::new(),
+        }
+    }
+
+    fn tree(&self) -> &FeatureTree {
+        self.tree
+            .get_or_init(|| FeatureTree::build(&self.history, ModuleId::default()))
+    }
+
+    fn rows(&self, ids: &[FeatureTreeNodeId]) -> Vec<FeatureTreeRow<'_>> {
+        let tree = self.tree();
+        ids.iter().filter_map(|&id| tree.row(&self.history, id)).collect()
+    }
+
+    pub fn roots(&self) -> Vec<FeatureTreeRow<'_>> {
+        self.rows(&self.tree().roots)
+    }
+
+    pub fn children(&self, id: FeatureTreeNodeId) -> Vec<FeatureTreeRow<'_>> {
+        match self.tree().nodes.get(id.0).map(|node| &node.kind) {
+            Some(
+                FeatureTreeNodeType::VariableGroup { children }
+                | FeatureTreeNodeType::ModuleInstance { children, .. }
+                | FeatureTreeNodeType::SketchBlock { children, .. },
+            ) => self.rows(children),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn operation(&self, id: FeatureTreeNodeId) -> Option<&Operation> {
+        self.tree().nodes.get(id.0)?.operation(&self.history)
+    }
+}
 
 /// An ordered index over one execution's `execution::OperationsByModule`.
 /// The reader keeps the original history alongside the tree, in its original order.
@@ -88,13 +133,7 @@ impl FeatureTree {
         let node = self.nodes.get(id.0)?;
         let metadata = match node.kind {
             FeatureTreeNodeType::VariableGroup { .. } => None,
-            FeatureTreeNodeType::Operation { operation }
-            | FeatureTreeNodeType::ModuleInstance { operation, .. }
-            | FeatureTreeNodeType::ModuleReference { operation }
-            | FeatureTreeNodeType::SketchBlock { begin: operation, .. } => {
-                let op = history.get(&operation.module_id)?.get(operation.index)?;
-                Some(FeatureTreeMetadata::from_operation(op)?)
-            }
+            _ => Some(FeatureTreeMetadata::from_operation(node.operation(history)?)?),
         };
         Some(FeatureTreeRow { node, metadata })
     }
@@ -153,6 +192,19 @@ struct Builder {
     expanded: HashSet<ModuleId>,
     displayed: HashSet<(ModuleId, SourceRange)>,
     pending: Vec<(FeatureTreeNodeId, OperationRef, ModuleId)>,
+}
+
+impl FeatureTreeNode {
+    fn operation<'a>(&self, history: &'a OperationsByModule) -> Option<&'a Operation> {
+        let location = match self.kind {
+            FeatureTreeNodeType::VariableGroup { .. } => return None,
+            FeatureTreeNodeType::Operation { operation }
+            | FeatureTreeNodeType::ModuleInstance { operation, .. }
+            | FeatureTreeNodeType::ModuleReference { operation }
+            | FeatureTreeNodeType::SketchBlock { begin: operation, .. } => operation,
+        };
+        history.get(&location.module_id)?.get(location.index)
+    }
 }
 
 impl Builder {
@@ -519,6 +571,36 @@ mod tests {
             assert_eq!(node.id, FeatureTreeNodeId(index));
         }
         tree
+    }
+
+    #[test]
+    fn reader_resolves_one_level_and_borrows_only_from_its_execution() {
+        let first = FeatureTreeReader::new(history([
+            (0, vec![import(0, 1), call("tail")]),
+            (1, vec![sketch(), call("line"), Operation::GroupEnd]),
+        ]));
+        let roots = first.roots();
+        assert_eq!(roots.len(), 2);
+        let module = roots[0].node.id;
+        let second = FeatureTreeReader::new(history([(0, vec![call("other")])]));
+        assert_eq!(second.roots()[0].node.id, module);
+        assert!(matches!(second.operation(module), Some(Operation::StdLibCall { name, .. }) if name == "other"));
+        assert!(matches!(
+            first.operation(module),
+            Some(Operation::ModuleInstance { .. })
+        ));
+        assert!(
+            matches!(first.operation(roots[1].node.id), Some(Operation::StdLibCall { name, .. }) if name == "tail")
+        );
+        let children = first.children(module);
+        assert_eq!(children.len(), 1);
+        let sketch = children[0].node.id;
+        assert!(matches!(first.operation(sketch), Some(Operation::GroupBegin { .. })));
+        let line = first.children(sketch)[0].node.id;
+        assert!(matches!(first.operation(line), Some(Operation::StdLibCall { name, .. }) if name == "line"));
+        assert!(first.children(line).is_empty());
+        assert!(second.children(sketch).is_empty());
+        assert!(second.operation(sketch).is_none());
     }
 
     #[test]
