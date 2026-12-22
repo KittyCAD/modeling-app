@@ -33,6 +33,7 @@ export const emptySpecs: PartFields = {
 // Candidates and historical revisions can have incomplete fields. Adding
 // a model to a new quote commits the parsed values, including numeric quantity.
 export interface DraftPart extends Part {
+  dependencies?: readonly string[]
   specs: PartFields | Specifications
 }
 export function partFields({ specs }: DraftPart): PartFields {
@@ -219,6 +220,7 @@ export function revisionFor(detail: FactoryCustomerJobDetail) {
           notes: item.notes ?? '',
         },
         entry: item.path,
+        dependencies: item.dependencies,
         source: 'Job ' + job.id,
         files: [],
         project: {
@@ -444,8 +446,8 @@ export function selectModel(
     (!selected.project?.id || selected.project.id !== parts[0]?.project.id)
   )
     return new Error('Choose a saved KCL model from the submitted project.')
-  const index = draft.picking ?? 0
   const edit = draft.editing
+  const index = draft.picking ?? (edit ? parts.indexOf(edit.part) : 0)
   if (edit && edit.part !== parts[index])
     return new Error('The quote changed in another pane. Try again.')
   const before = edit?.model ?? parts[index]
@@ -470,7 +472,7 @@ export function selectModel(
   if (edit)
     return {
       ...draft,
-      opening,
+      opening: opening ?? draft.opening,
       editing: { ...edit, model: next },
       picking: undefined,
     }

@@ -73,7 +73,7 @@ function savedProjectDetails(
 }
 
 export async function savedDrawings(
-  account: FactoryAccount,
+  account: Pick<FactoryAccount, 'clientFor' | 'orgId'>,
   id: string,
   signal: AbortSignal
 ) {
@@ -82,7 +82,32 @@ export async function savedDrawings(
     id,
   })
   const saved = savedProjectDetails(project, account.orgId, id, true)
-  return isErr(saved) ? saved : saved.metadata
+  return isErr(saved)
+    ? saved
+    : { ...saved.metadata, title: project.title, files: saved.files }
+}
+
+export type SavedListing = Exclude<
+  Awaited<ReturnType<typeof savedDrawings>>,
+  Error
+>
+
+export function partFromListing(
+  { title, files, ...metadata }: SavedListing,
+  entry: string,
+  root = ''
+): Part | Error {
+  if (!partExtension.test(entry))
+    return new Error('Choose a KCL model from Project Files.')
+  const model = files.get(entry)
+  if (!model)
+    return new Error('Save this model to Zoo Cloud before choosing it.')
+  return {
+    source: title,
+    entry,
+    files: [],
+    project: { ...metadata, root, size: model.byte_size },
+  }
 }
 
 export async function savedPart(
@@ -98,19 +123,11 @@ export async function savedPart(
   const project = await projects.get_project({ client, id })
   const saved = savedProjectDetails(project, orgId, id, revising)
   if (isErr(saved)) return saved
-  const model = saved.files.get(entry)
-  if (!model)
-    return new Error('Save this model to Zoo Cloud before choosing it.')
-  return {
-    source: project.title,
+  return partFromListing(
+    { ...saved.metadata, title: project.title, files: saved.files },
     entry,
-    files: [],
-    project: {
-      ...saved.metadata,
-      root,
-      size: model.byte_size,
-    },
-  }
+    root
+  )
 }
 
 export class MissingDrawingError extends Error {
