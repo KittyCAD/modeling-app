@@ -95,32 +95,57 @@ it('animates only the Area that opens, keeping the initial layout still', async 
   ])
 })
 
+function workspaceView(
+  tabs: ReturnType<typeof createWorkspaceTabs>,
+  id: string,
+  globalId?: string,
+  content = 'welcome'
+) {
+  const arrangement = createArrangement({
+    id,
+    globalId,
+    label: globalId ?? id,
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: area(content, 'global'),
+  })
+  return (
+    <WorkspaceHost
+      key={id}
+      selection={tabs.selection}
+      arrangement={arrangement}
+      layout={arrangement.get()}
+      update={arrangement.set}
+      areas={areas}
+      context={{ scope: 'global' }}
+    />
+  )
+}
+
+it('keeps Design still across project and file contexts and animates only new Areas', () => {
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  const tabs = createWorkspaceTabs()
+  const view = render(workspaceView(tabs, 'design'))
+  view.rerender(workspaceView(tabs, 'project', 'design'))
+  view.rerender(workspaceView(tabs, 'modeling', 'design'))
+  expect(animate).not.toHaveBeenCalled()
+  view.rerender(workspaceView(tabs, 'code', 'design', 'usage'))
+  expect(animate.mock.contexts).toEqual([
+    screen.getByRole('region', { name: 'Usage' }),
+  ])
+  animate.mockClear()
+  view.rerender(workspaceView(tabs, 'manufacture'))
+  expect(animate.mock.contexts).toEqual([
+    view.container.querySelector('[data-layout-surface]'),
+  ])
+})
+
 it('slides the whole Workspace in opposite directions when switching back and forth', () => {
   const animate = vi.spyOn(HTMLElement.prototype, 'animate')
   const tabs = createWorkspaceTabs()
-  function workspace(id: string) {
-    const arrangement = createArrangement({
-      id,
-      label: id,
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout: area('welcome', 'global'),
-    })
-    return (
-      <WorkspaceHost
-        key={id}
-        selection={tabs.selection}
-        arrangement={arrangement}
-        layout={arrangement.get()}
-        update={arrangement.set}
-        areas={areas}
-        context={{ scope: 'global' }}
-      />
-    )
-  }
-  const view = render(workspace('home.composer'))
+  const view = render(workspaceView(tabs, 'home.composer'))
   expect(animate).not.toHaveBeenCalled()
-  view.rerender(workspace('home'))
+  view.rerender(workspaceView(tabs, 'home'))
   expect(animate.mock.contexts).toEqual([
     view.container.querySelector('[data-layout-surface]'),
   ])
@@ -128,7 +153,7 @@ it('slides the whole Workspace in opposite directions when switching back and fo
     { transform: expect.stringMatching(/^translateX\([1-9]/) },
     { transform: 'translateX(0)' },
   ])
-  view.rerender(workspace('home.composer'))
+  view.rerender(workspaceView(tabs, 'home.composer'))
   expect(animate.mock.calls[1][0]).toMatchObject([
     { transform: expect.stringMatching(/^translateX\(-/) },
     { transform: 'translateX(0)' },

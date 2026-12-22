@@ -872,7 +872,7 @@ export function WorkspaceHost({
         items,
         reduceMotion,
         selection,
-        arrangement?.definition.id
+        arrangement?.definition
       )
   })
   const edit: Editing = {
