@@ -4,6 +4,9 @@
 use std::collections::HashSet;
 
 use kcl_api::Group;
+use kcl_api::NodePath;
+use kcl_api::ObjectId;
+use kcl_api::OpKclValue;
 use kcl_api::Operation;
 use serde::Serialize;
 
@@ -80,6 +83,22 @@ fn visible_rows(
 }
 
 impl FeatureTree {
+    /// Project one row against the history used to build this tree.
+    pub fn row<'a>(&'a self, history: &'a OperationsByModule, id: FeatureTreeNodeId) -> Option<FeatureTreeRow<'a>> {
+        let node = self.nodes.get(id.0)?;
+        let metadata = match node.kind {
+            FeatureTreeNodeType::VariableGroup { .. } => None,
+            FeatureTreeNodeType::Operation { operation }
+            | FeatureTreeNodeType::ModuleInstance { operation, .. }
+            | FeatureTreeNodeType::ModuleReference { operation }
+            | FeatureTreeNodeType::SketchBlock { begin: operation, .. } => {
+                let op = history.get(&operation.module_id)?.get(operation.index)?;
+                Some(FeatureTreeMetadata::from_operation(op)?)
+            }
+        };
+        Some(FeatureTreeRow { node, metadata })
+    }
+
     /// Expand visible imports depth first, then recover imports hidden by grouping
     /// or recorded in modules that weren't reachable from the selected root.
     pub fn build(history: &OperationsByModule, root: ModuleId) -> Self {
@@ -279,6 +298,142 @@ fn child_count<S: serde::Serializer>(children: &[FeatureTreeNodeId], serializer:
     children.len().serialize(serializer)
 }
 
+/// Tree structure and operation semantics are independent: an empty sketch or
+/// an import inside a sketch can be an ordinary leaf. Only synthetic variable
+/// groups have null metadata.
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FeatureTreeRow<'a> {
+    pub node: &'a FeatureTreeNode,
+    pub metadata: Option<FeatureTreeMetadata<'a>>,
+}
+
+/// Node paths let the active editor resolve assignment names and import aliases.
+/// `nameSourceRange` identifies the name expression for a datum or named view.
+/// Variable values are limited to the scalar parameters recorded by the executor.
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub enum FeatureTreeMetadata<'a> {
+    StdLibCall {
+        name: &'a str,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+        is_error: bool,
+        name_source_range: Option<SourceRange>,
+        view_name: Option<&'a str>,
+    },
+    VariableDeclaration {
+        name: &'a str,
+        source_range: SourceRange,
+        value: Option<&'a OpKclValue>,
+    },
+    FunctionCall {
+        name: Option<&'a str>,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+        function_source_range: SourceRange,
+    },
+    SketchBlock {
+        sketch_id: ObjectId,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+    },
+    ModuleInstance {
+        name: &'a str,
+        module_id: ModuleId,
+        glob: bool,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+    },
+}
+
+impl<'a> FeatureTreeMetadata<'a> {
+    fn from_operation(op: &'a Operation) -> Option<Self> {
+        Some(match op {
+            Operation::StdLibCall {
+                name,
+                source_range,
+                node_path,
+                is_error,
+                unlabeled_arg,
+                labeled_args,
+                ..
+            } => {
+                let (name_source_range, view_name) = match name.as_str() {
+                    "gdt::datum" => (labeled_args.get("name").map(|arg| arg.source_range()), None),
+                    "view::named" => match unlabeled_arg {
+                        Some(arg) if let OpKclValue::String { value } = arg.value() => {
+                            (Some(arg.source_range()), Some(value.as_str()))
+                        }
+                        _ => (None, None),
+                    },
+                    _ => (None, None),
+                };
+                Self::StdLibCall {
+                    name,
+                    source_range: *source_range,
+                    node_path,
+                    is_error: *is_error,
+                    name_source_range,
+                    view_name,
+                }
+            }
+            Operation::VariableDeclaration {
+                name,
+                source_range,
+                value,
+                ..
+            } => Self::VariableDeclaration {
+                name,
+                source_range: *source_range,
+                value: match value {
+                    OpKclValue::Bool { .. }
+                    | OpKclValue::Number { .. }
+                    | OpKclValue::String { .. }
+                    | OpKclValue::Enum { .. } => Some(value),
+                    _ => None,
+                },
+            },
+            Operation::GroupBegin {
+                group,
+                source_range,
+                node_path,
+            } => match group {
+                Group::FunctionCall {
+                    name,
+                    function_source_range,
+                    ..
+                } => Self::FunctionCall {
+                    name: name.as_deref(),
+                    source_range: *source_range,
+                    node_path,
+                    function_source_range: *function_source_range,
+                },
+                Group::SketchBlock { sketch_id } => Self::SketchBlock {
+                    sketch_id: *sketch_id,
+                    source_range: *source_range,
+                    node_path,
+                },
+            },
+            Operation::ModuleInstance {
+                name,
+                module_id,
+                glob,
+                source_range,
+                node_path,
+            } => Self::ModuleInstance {
+                name,
+                module_id: *module_id,
+                glob: *glob,
+                source_range: *source_range,
+                node_path,
+            },
+            Operation::GroupEnd => return None,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,16 +505,133 @@ mod tests {
         }
     }
 
-    fn build(modules: impl IntoIterator<Item = (usize, Vec<Operation>)>) -> FeatureTree {
+    fn history(modules: impl IntoIterator<Item = (usize, Vec<Operation>)>) -> OperationsByModule {
         let mut history = OperationsByModule::default();
         for (id, operations) in modules {
             history.insert(ModuleId::from_usize(id), operations);
         }
-        let tree = FeatureTree::build(&history, ModuleId::default());
+        history
+    }
+
+    fn build(modules: impl IntoIterator<Item = (usize, Vec<Operation>)>) -> FeatureTree {
+        let tree = FeatureTree::build(&history(modules), ModuleId::default());
         for (index, node) in tree.nodes.iter().enumerate() {
             assert_eq!(node.id, FeatureTreeNodeId(index));
         }
         tree
+    }
+
+    #[test]
+    fn row_resolves_imports_in_the_containing_history_without_serializing_children() {
+        let history = history([
+            (0, vec![call("hide"), import(0, 2), import(0, 2)]),
+            (2, vec![variable()]),
+        ]);
+        let tree = FeatureTree::build(&history, ModuleId::default());
+        let row = |id| serde_json::to_value(tree.row(&history, id).unwrap()).unwrap();
+        let owner = row(tree.roots[0]);
+        assert_eq!(
+            owner,
+            serde_json::json!({
+                "node": {"id": 0, "type": "ModuleInstance", "childCount": 1},
+                "metadata": {"type": "ModuleInstance", "name": "part", "moduleId": 2,
+                    "glob": false, "sourceRange": [0, 10, 0], "nodePath": {"steps": []}}
+            })
+        );
+        let reference = row(tree.roots[1]);
+        assert_eq!(reference["node"]["type"], "ModuleReference");
+        assert_eq!(reference["metadata"], owner["metadata"]);
+        assert!(tree.row(&history, FeatureTreeNodeId(tree.nodes.len())).is_none());
+        assert!(tree.row(&OperationsByModule::default(), tree.roots[0]).is_none());
+    }
+
+    #[test]
+    fn synthetic_groups_have_no_metadata_and_children_keep_scalar_values() {
+        let history = history([(0, vec![variable(); 5])]);
+        let tree = FeatureTree::build(&history, ModuleId::default());
+        let group = tree.row(&history, tree.roots[0]).unwrap();
+        assert!(group.metadata.is_none());
+        let FeatureTreeNodeType::VariableGroup { children } = &group.node.kind else {
+            panic!()
+        };
+        let child = tree.row(&history, children[0]).unwrap();
+        assert_eq!(
+            serde_json::to_value(child.metadata).unwrap(),
+            serde_json::json!({
+                "type": "VariableDeclaration", "name": "x", "sourceRange": [0, 0, 0],
+                "value": {"type": "Bool", "value": true}
+            })
+        );
+    }
+
+    #[test]
+    fn empty_and_grouped_sketches_share_semantics_and_preserve_nested_calls() {
+        let history = history([(
+            0,
+            vec![
+                sketch(),
+                Operation::GroupEnd,
+                sketch(),
+                function(),
+                Operation::GroupEnd,
+                Operation::GroupEnd,
+            ],
+        )]);
+        let tree = FeatureTree::build(&history, ModuleId::default());
+        for id in tree.roots.iter().copied() {
+            assert!(matches!(
+                tree.row(&history, id).unwrap().metadata,
+                Some(FeatureTreeMetadata::SketchBlock {
+                    sketch_id: ObjectId(1),
+                    ..
+                })
+            ));
+        }
+        let FeatureTreeNodeType::SketchBlock { children, .. } = &tree.nodes[tree.roots[1].0].kind else {
+            panic!()
+        };
+        let nested = tree.row(&history, children[0]).unwrap();
+        assert_eq!(
+            serde_json::to_value(nested.metadata).unwrap(),
+            serde_json::json!({
+                "type": "FunctionCall", "name": null, "functionSourceRange": [0, 0, 0],
+                "sourceRange": [0, 0, 0], "nodePath": {"steps": []}
+            })
+        );
+    }
+
+    #[test]
+    fn only_project_name_expressions_and_calculated_view_names_from_arguments() {
+        for (name, range, value) in [
+            ("gdt::datum", Some([12, 14, 0]), None),
+            ("view::named", Some([3, 9, 0]), Some("Side")),
+            ("extrude", None, None),
+        ] {
+            let mut op = call(name);
+            let Operation::StdLibCall {
+                unlabeled_arg,
+                labeled_args,
+                ..
+            } = &mut op
+            else {
+                panic!()
+            };
+            *unlabeled_arg = Some(kcl_api::OpArg::new(
+                OpKclValue::String { value: "Side".into() },
+                [3, 9, 0].into(),
+            ));
+            labeled_args.insert(
+                "name".into(),
+                kcl_api::OpArg::new(OpKclValue::String { value: "A".into() }, [12, 14, 0].into()),
+            );
+            assert_eq!(
+                serde_json::to_value(FeatureTreeMetadata::from_operation(&op)).unwrap(),
+                serde_json::json!({
+                    "type": "StdLibCall", "name": name, "isError": false, "nodePath": {"steps": []},
+                    "sourceRange": [0, 0, 0], "nameSourceRange": range, "viewName": value
+                })
+            );
+        }
     }
 
     fn instance(tree: &FeatureTree, id: FeatureTreeNodeId, module: usize, index: usize) -> &[FeatureTreeNodeId] {
