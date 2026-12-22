@@ -209,9 +209,12 @@ function validateBody(s: FieldBody) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
     }
+    if ((n.op === 'loft') !== (s.nodes[0]?.op === 'loft'))
+      throw Error('Mixed loft operations')
     if (n.op === 'loft') {
+      const prior = s.nodes[index - 1]
+      const start = prior?.op === 'loft' ? prior.height : 0
       if (
-        s.nodes.length !== 1 ||
         !vector(n.origin) ||
         ![n.x, n.y, n.normal].every((a) => vector(a)) ||
         !orthonormal([n.x, n.y, n.normal].map((a) => new Vector3(...a))) ||
@@ -220,8 +223,8 @@ function validateBody(s: FieldBody) {
         n.stepScale > 1 ||
         !finite(n.height) ||
         !finite(n.control) ||
-        n.control <= 0 ||
-        n.control >= n.height ||
+        Math.fround(n.control) <= 0 ||
+        Math.fround(n.control) >= Math.fround(n.height) - Math.fround(start) ||
         !isArray(n.rails) ||
         n.rails.length < 3 ||
         n.rails.length > 128 ||
@@ -231,6 +234,18 @@ function validateBody(s: FieldBody) {
       ) {
         throw Error('Invalid loft rails')
       }
+      if (
+        prior?.op === 'loft' &&
+        (prior.stepScale !== n.stepScale ||
+          prior.rails.length !== n.rails.length ||
+          (['origin', 'x', 'y', 'normal'] as const).some((key) =>
+            prior[key].some((v, i) => v !== n[key][i])
+          ) ||
+          prior.rails.some((rail, j) =>
+            rail[2].some((v, i) => v !== n.rails[j][0][i])
+          ))
+      )
+        throw Error('Discontinuous loft spans')
       continue
     }
     if (n.op === 'rollingCorner' || n.op === 'csgCorner') {

@@ -94,6 +94,22 @@ describe('ZDS field snapshot', () => {
     const { data } = pack()
     expect([data[3], data[7], data[11], data[15]]).toEqual([4, 3, 1, 10])
     expect([...data.slice(16, 23)]).toEqual([0, 0, 1, 0, 0, 0, 0.5])
+    const spans = (changes = {}) =>
+      packField({ ...scene, nodes: [loft, { ...loft, height: 7, ...changes }] })
+    const packed = spans()
+    expect(packed.data[packed.width * 4 + 3]).toBe(7)
+    for (const changes of [
+      { height: 4 },
+      { height: 4.5 },
+      { control: 1e-60 },
+      { control: 2.9999999999 },
+      { origin: [1, 1, 1] },
+      { rails: [...loft.rails].reverse() },
+      { stepScale: 0.25 },
+      { op: 'base' },
+    ]) {
+      expect(() => spans(changes)).toThrow()
+    }
     for (const changes of [
       { control: 4 },
       { control: 0 },
