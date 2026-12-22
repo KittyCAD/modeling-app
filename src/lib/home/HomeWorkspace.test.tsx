@@ -107,7 +107,7 @@ it('falls back to Home for the former Libraries link and keeps the composer avai
   expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
 
   await act(() => router.navigate('/home?workspace=design'))
-  expect(screen.getByRole('region', { name: 'Libraries' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Expand Libraries' })).toBeVisible()
   expect(
     await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   ).toBeEnabled()
@@ -140,10 +140,9 @@ it('isolates the draft tab and releases it when switching to another workspace',
   await act(() => router.navigate(href, { state: { workspaceTabId: tab.id } }))
   const regular = tabs.selection.peek()?.arrangement
   expect(regular).not.toBe(workspace.arrangement)
-  expect(
-    regular &&
-      leaves(regular.get()).some((item) => item.areaId === 'home.welcome')
-  ).toBe(true)
+  expect(regular && leaves(regular.get())).toContainEqual(
+    expect.objectContaining({ areaId: 'zookeeper.recent', collapsed: true })
+  )
   expect(localStorage.getItem('zds.workspace.design')).toBeNull()
 })
 
