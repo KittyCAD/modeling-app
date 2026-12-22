@@ -356,11 +356,13 @@ export function createProjectWorkspace(
       selection: { tabs, tabId },
     } = current.peek()
     const relative = toProjectRelativePath(root, path)
-    const preferred = target
-      ? undefined
-      : tabs?.items
-          .peek()
-          .find((tab) => tab.id === tabId && tab.scope !== 'global')?.preferred
+    let preferred: string | undefined
+    if (typeof target === 'object') preferred = target.workspace
+    else if (!target) {
+      preferred = tabs?.items
+        .peek()
+        .find((tab) => tab.id === tabId && tab.scope !== 'global')?.preferred
+    }
     const destination = publish(
       { scope: 'file', file: { project: ref, path: relative } },
       preferred
