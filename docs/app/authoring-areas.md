@@ -47,6 +47,8 @@ export default [contribute(workspaceAreasFacet, () => activity)]
 
 ## Let the host draw the header
 
+Let the host surface show through the body. A full-size wrapper with its own background can leave a visible seam where the header fades out, even with a theme utility like `bg-2`. Keep the wrapper transparent by default. For example, the Image Area draws a checkerboard within the image bounds and gives the floating controls their own surface. The space around the image stays transparent.
+
 Render the body once. The host supplies the icon, type picker, collapse control, and rail. Put instance-specific controls in [AreaMenu](../../src/lib/workspaces/AreaMenu.tsx) alongside the body. The controls keep access to the component's state when the host displays them in the header.
 
 ```tsx
