@@ -212,7 +212,7 @@ it.each(['close', 'switch'])(
         id,
         undefined,
         'project',
-        true
+        { replaceProject: true }
       )
       expect(tabs.activeId.peek()).toBe(id)
       expect(tabs.items.peek().find((tab) => tab.id === id)).toMatchObject({
@@ -322,8 +322,7 @@ it('selects a project in the same Tab independently of the layout and opens a se
     'original',
     undefined,
     undefined,
-    false,
-    source
+    { source }
   )
   tabs.visitHome('/home?workspace=browse', 'home')
   await actions.selectProject(entry)
@@ -339,7 +338,7 @@ it('selects a project in the same Tab independently of the layout and opens a se
     'home',
     undefined,
     undefined,
-    true
+    { replaceProject: true }
   )
   expect(tabs.activeId.peek()).toBe('home')
   expect(tabs.items.peek().map((t) => t.id)).toEqual(['home', 'original'])

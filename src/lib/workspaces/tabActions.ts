@@ -6,8 +6,7 @@ import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
-  isHomePreview,
-  isIndependentFileTab,
+  isReusableProjectTab,
   recentProjectHref,
   workspaceTabHistory,
   type WorkspaceTab,
@@ -126,12 +125,7 @@ export function createTabActions(
   function activateOpenProject(href: string, router: RouterRegistryService) {
     const destination = new URL(href, 'https://app.zoo.dev')
     const open = store.items.peek().find((tab) => {
-      if (
-        tab.scope === 'global' ||
-        isHomePreview(tab) ||
-        isIndependentFileTab(tab.id)
-      )
-        return false
+      if (!isReusableProjectTab(tab)) return false
       const url = new URL(tab.href, destination)
       return (
         url.pathname === destination.pathname &&

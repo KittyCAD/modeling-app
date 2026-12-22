@@ -162,6 +162,18 @@ export function isIndependentFileTab(id: string) {
   return id.startsWith('file-tab:')
 }
 
+export function isReusableProjectTab(
+  tab: WorkspaceTab,
+  opening?: OpenProjectSession
+) {
+  return (
+    tab.scope !== 'global' &&
+    (!opening || tab.opening === opening) &&
+    !isHomePreview(tab) &&
+    !isIndependentFileTab(tab.id)
+  )
+}
+
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
@@ -537,8 +549,13 @@ export function createWorkspaceTabs(
       previousTabId?: string,
       publish = projectWorkspaceHref,
       preferred?: string,
-      replaceProject = false,
-      source?: ReadonlySignal<string | undefined>
+      {
+        replaceProject,
+        source,
+      }: {
+        replaceProject?: boolean
+        source?: ReadonlySignal<string | undefined>
+      } = {}
     ) {
       lastHomeEntry = undefined
       const href = publish(binding, requestedWorkspace)
@@ -549,21 +566,18 @@ export function createWorkspaceTabs(
           (tab) => tab.id === (previousTabId ?? (preview ? 'home' : undefined))
         )
       const file = binding.scope === 'file' ? binding.file.path : undefined
-      // A file selection changes the destination of the project Tab. Only
-      // an explicit file-menu request can create a second presentation.
-      const sameOpening = (tab: WorkspaceTab) =>
-        tab.scope !== 'global' && tab.opening === opening && !isHomePreview(tab)
-      const requested =
-        previousTab && sameOpening(previousTab) ? previousTab : undefined
+      // Rebinding keeps the initiating tab. Ordinary opens can reuse another
+      // workspace's project tab, but never a preview or independent file.
+      const sameProject = (tab: WorkspaceTab) =>
+        isReusableProjectTab(tab, opening)
       const projectTab =
         replaceProject ||
         preview ||
         (previousTabId && isIndependentFileTab(previousTabId))
           ? undefined
-          : (requested ??
-            items
-              .peek()
-              .find((tab) => sameOpening(tab) && !isIndependentFileTab(tab.id)))
+          : previousTab && sameProject(previousTab)
+            ? previousTab
+            : items.peek().find(sameProject)
       const reuse =
         previousTab &&
         (replaceProject ||
