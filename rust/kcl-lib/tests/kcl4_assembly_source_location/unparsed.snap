@@ -1,0 +1,11 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_source_location.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+import make from "lib.kcl"
+
+saved = make()
+later = 7
+assembly::assembly(block = saved)

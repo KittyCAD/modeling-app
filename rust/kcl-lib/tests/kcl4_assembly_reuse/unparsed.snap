@@ -1,0 +1,35 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_reuse.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+id = 2
+fn save(body: Block) {
+  return body
+}
+fn make(width) {
+  return save() {
+    on = width + id
+    fn helper(id) {
+      meta = id + 1
+      return meta
+    }
+    assert(helper(id = on), isEqualTo = 8)
+    stored = save() {
+      meta = 1
+    }
+    instantiate = partInstance
+    abs(-on)
+  }
+}
+fn forward(body: Block): assembly::AssemblyDefinition {
+  width = 99
+  return assembly::assembly(block = body)
+}
+
+saved = make(width = 5)
+first = forward(body = saved)
+second = assembly::assembly(block = saved)
+on = 10
+assert(on, isEqualTo = 10)

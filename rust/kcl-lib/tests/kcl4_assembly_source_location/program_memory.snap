@@ -1,0 +1,23 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_assembly_source_location.kcl
+---
+{
+  "later": {
+    "type": "Number",
+    "value": 7.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "make": {
+    "type": "Function"
+  },
+  "saved": {
+    "type": "Block"
+  }
+}

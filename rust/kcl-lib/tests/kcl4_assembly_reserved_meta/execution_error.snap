@@ -1,0 +1,25 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_reserved_meta.kcl
+---
+KCL Semantic error
+
+  × semantic: `meta` is a reserved name and cannot be defined in an assembly.
+   ╭─[4:6]
+ 3 │ assembly::assembly() {
+ 4 │   fn meta() { return 0 }
+   ·      ──┬─
+   ·        ╰── tests/kcl4_assembly_reserved_meta/input.kcl
+ 5 │ }
+   ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: `meta` is a reserved name and cannot be defined in an
+        │ assembly.
+         ╭─[3:1]
+       2 │
+       3 │ ╭─▶ assembly::assembly() {
+       4 │ │     fn meta() { return 0 }
+       5 │ ├─▶ }
+         · ╰──── tests/kcl4_assembly_reserved_meta/input.kcl
+         ╰────

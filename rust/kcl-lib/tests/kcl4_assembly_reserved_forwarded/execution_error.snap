@@ -1,0 +1,36 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_reserved_forwarded.kcl
+---
+KCL Semantic error
+
+  × semantic: `id` is a reserved name and cannot be defined in an assembly.
+   ╭─[3:34]
+ 2 │ 
+ 3 │ fn forward(body: Block) { return assembly::assembly(block = body) }
+   ·                                  ────────────────┬───────────────
+   ·                                                  ╰── in forward()
+ 4 │ 
+   ╰────
+   ╭─[8:5]
+ 7 │   result = if false {
+ 8 │     id = 1
+   ·     ─┬
+   ·      ╰── tests/kcl4_assembly_reserved_forwarded/input.kcl
+ 9 │     id
+   ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: `id` is a reserved name and cannot be defined in an
+        │ assembly.
+          ╭─[5:1]
+        4 │
+        5 │ ╭─▶ forward() {
+        6 │ │     fail("The body must not run")
+        7 │ │     result = if false {
+        8 │ │       id = 1
+        9 │ │       id
+       10 │ │     } else { 0 }
+       11 │ ├─▶ }
+          · ╰──── tests/kcl4_assembly_reserved_forwarded/input.kcl
+          ╰────
