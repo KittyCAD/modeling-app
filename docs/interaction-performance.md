@@ -160,6 +160,20 @@ dispatches only: every source checkout uses the dispatched `github.sha`, and
 baseline override inputs are rejected. Automatic comparisons retain distinct
 baseline and candidate commits.
 
+For same-repository PRs, the automatic workflow updates one comment on the
+current PR head. The comment links to the run and shows up to three regressed
+or unavailable control checks. The project table shows PR medians in milliseconds
+with the median of the paired changes in parentheses. For example, `165 (+12)`
+means the PR took 165 ms at the median and the median pair was 12 ms slower.
+The number of complete pairs is shown for each journey. Navigation timings and
+the count of measurements missing the 150 ms target are diagnostic.
+
+Only the comment job has permission to write to PRs. It receives display text
+from the read-only measurement job and checks out no application code. If
+collection fails before producing a report, the comment links to the failed run.
+Publication failures leave the measurement result unchanged. Forks, Dependabot,
+pushes and manual calibrations skip publication.
+
 Source selection stays explicit in each workflow. Three local composite actions
 share the post-checkout Wasm build, application build, and native measurement
 steps; their implementation comes from a separate checkout of that run's

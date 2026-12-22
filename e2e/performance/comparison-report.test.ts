@@ -14,6 +14,7 @@ import {
 } from '@e2e/performance/comparison-report'
 import type { ComparisonAttempt } from '@e2e/performance/comparison-report'
 import type { NavigationTiming } from '@e2e/performance/navigation-report'
+import { pullRequestSummary } from '@e2e/performance/pr-summary'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
 import { reportInteractions } from '@src/lib/interactionPerformance/report'
 import type {
@@ -148,6 +149,49 @@ function attempts(candidateDelay = 0): ComparisonAttempt[] {
   return results
 }
 
+describe('pull request summary', () => {
+  it('reports paired changes even when the difference of medians is zero', () => {
+    const input = attempts()
+    for (const [index, session] of COMPARISON_PLAN.entries()) {
+      if (session.context !== 'modeling') continue
+      // Both variants have the same median. Eight pairs are 20 ms faster
+      // and the two wraparound pairs are 80 ms slower.
+      const position = session.block % 5
+      const offset = session.variant === 'base' ? position : (position + 4) % 5
+      const [open, reload, tab] = navigation()
+      input[index].navigation = [
+        open,
+        JSON.stringify({ ...JSON.parse(reload), contentMs: 100 + offset * 20 }),
+        tab,
+      ]
+    }
+    const summary = pullRequestSummary(reportComparisonRun(input))
+    expect(summary).toContain('No regression detected')
+    expect(summary).toContain(
+      '| Reload (Files) | 140 (-20) | 210 (0) | 370 (0) | 550 (0) | 560 (0) | 10 |'
+    )
+    expect(summary).toContain('| Open (Code) | 150 (0) | Reused |')
+    expect(summary).toContain('| Switch tabs (Files) | 150 (0) | Reused |')
+  })
+
+  it('identifies failing controls separately from the absolute target', () => {
+    const summary = pullRequestSummary(reportComparisonRun(attempts(32)))
+    expect(summary).toContain('96 regressed')
+    expect(summary).toContain(
+      'commandPalette.open / first / outcome / +32 ms (10/10 slower)'
+    )
+    expect(summary).toContain('0 base measurements and 0 PR measurements')
+    expect(summary.length).toBeLessThan(3500)
+  })
+
+  it('never presents absent data as zero or forwards raw collection errors', () => {
+    const summary = pullRequestSummary(reportComparisonRun([], ['@untrusted']))
+    expect(summary).toContain('Invalid collection')
+    expect(summary).not.toContain('@untrusted')
+    expect(summary).not.toContain('Usable UI')
+  })
+})
+
 describe('serialized comparison report consumer', () => {
   it('compares content before and after WASM and execution within each renderer', () => {
     const input = attempts()
@@ -273,6 +317,7 @@ describe('serialized comparison report consumer', () => {
     ]
     const result = reportComparisonRun(input)
     expect(result.status).toBe('inconclusive')
+    expect(pullRequestSummary(result)).toContain('unavailable (9/10 pairs)')
     expect(result.unavailablePresentationStrata).toBe(1)
     expect(
       result.strata.filter((row) => row.status === 'unavailable')
