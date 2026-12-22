@@ -29,6 +29,8 @@ import {
 export const emptyId = 'workspace.empty'
 
 export interface Workspace {
+  /** Standalone outline panes explicitly saved after the scene HUD shipped. */
+  standaloneOutline?: boolean
   id: string
   /** The corresponding global destination for a scope-specific preset. */
   globalId?: string
@@ -134,6 +136,7 @@ const workspaceDocument = Schema.Union(
   Schema.Struct({
     ...metadata,
     version: Schema.Literal(4),
+    standaloneOutline: Schema.optional(Schema.Boolean),
     removedAreas: Schema.optional(Schema.Array(id)),
     // Older v4 layouts recorded removal only for Zookeeper.
     removedComposer: Schema.optional(Schema.Boolean),
@@ -372,13 +375,16 @@ const retiredAreas = new Map<string, string | null>([
 ])
 
 // Preserve split weights and reuse a placement only if its replacement is absent.
-function migrateAreas(root: Layout): Layout {
+function migrateAreas(
+  root: Layout,
+  replacement = (item: LayoutLeaf) => retiredAreas.get(item.areaId)
+): Layout {
   const items = leaves(root)
-  if (!items.some((item) => retiredAreas.has(item.areaId))) return root
+  if (!items.some((item) => replacement(item) !== undefined)) return root
   const ids = new Set(items.map((item) => item.areaId))
   function visit(node: Layout): Layout | undefined {
     if (node.kind === 'area') {
-      const areaId = retiredAreas.get(node.areaId)
+      const areaId = replacement(node)
       if (areaId === undefined) return node
       if (areaId === null || ids.has(areaId)) return
       ids.add(areaId)
@@ -405,6 +411,30 @@ function migrateAreas(root: Layout): Layout {
   return visit(root) ?? presetArea(items[0].id, 'global', 'cad')
 }
 
+const outlineAreas = new Set([
+  'kcl.feature-tree',
+  'kcl.bodies',
+  'kcl.named-views',
+])
+
+// Old Design presets also placed the file tools beside non-KCL viewers.
+// Preserve mixed custom layouts without a scene: the panes are their only access.
+function migrateOutline(root: Layout, workspace: Workspace): Layout {
+  const items = leaves(root)
+  if (!items.some((item) => outlineAreas.has(item.areaId))) return root
+  if (items.every((item) => outlineAreas.has(item.areaId)))
+    return presetArea(items[0].id, 'file', 'kcl.modeling')
+  const scene = items.some((item) => item.areaId === 'kcl.modeling')
+  return migrateAreas(root, (item) => {
+    if (!outlineAreas.has(item.areaId)) return
+    if (
+      scene ||
+      (workspace.globalId === 'design' && item.areaId === 'kcl.' + item.id)
+    )
+      return null
+  })
+}
+
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -422,6 +452,7 @@ export function createArrangement(
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   let addDesignBrowser = false
+  let standaloneOutline = workspace.standaloneOutline
   try {
     // Personal defaults live in Settings. A Tab's unsaved edits must not
     // become the starting layout for another Tab.
@@ -459,6 +490,7 @@ export function createArrangement(
         validLayout(restored)
       ) {
         let updated = restored
+        standaloneOutline = parsed.version === 4 && parsed.standaloneOutline
         if (
           previousHome &&
           restored.kind === 'area' &&
@@ -517,6 +549,7 @@ export function createArrangement(
     const updated = stackDesignFiles(layout)
     if (validLayout(updated)) layout = updated
   }
+  if (!standaloneOutline) layout = migrateOutline(layout, workspace)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -594,6 +627,7 @@ export function createArrangement(
         key,
         JSON.stringify({
           version: 4,
+          standaloneOutline: true,
           removedAreas: removedAreas.size ? [...removedAreas] : undefined,
           manualCollapses: collapsed.length ? collapsed : undefined,
           workspace: workspace.id,
@@ -779,11 +813,16 @@ export function createArrangement(
       next.changed?.(true)
       apply(snapshot)
     },
-    reset: (definition: Workspace) =>
+    reset: (definition: Workspace) => {
+      const layout = migrateAreas(structuredClone(definition.layout))
+      const root = definition.standaloneOutline
+        ? layout
+        : migrateOutline(layout, definition)
       record({
-        root: migrateAreas(structuredClone(definition.layout)),
-        statusBar: definition.statusBar ?? emptyStatus,
-      }),
+        root,
+        statusBar: pruneStatus(definition.statusBar ?? emptyStatus, root),
+      })
+    },
   }
 }
 

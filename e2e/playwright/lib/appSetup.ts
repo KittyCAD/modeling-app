@@ -63,6 +63,7 @@ function modelingWorkspace() {
   ]
   return JSON.stringify({
     version: 4,
+    standaloneOutline: true,
     workspace: 'modeling',
     // Version 1 would migrate the test layout and insert a Libraries column.
     defaultVersion: 2,

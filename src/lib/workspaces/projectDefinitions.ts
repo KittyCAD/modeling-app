@@ -18,6 +18,7 @@ import {
 } from '@src/lib/workspaces/matching'
 
 const document = Schema.Struct({
+  standaloneOutline: Schema.optional(Schema.Boolean),
   version: Schema.Literal(1),
   id: Schema.String.pipe(Schema.pattern(/^[a-zA-Z0-9_-]{1,80}$/)),
   label: Schema.NonEmptyTrimmedString,

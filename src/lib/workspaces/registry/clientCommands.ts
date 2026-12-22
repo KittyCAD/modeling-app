@@ -660,6 +660,7 @@ export function createWorkspaceCommands(deps: {
       scopes: own?.scopes,
       defaultVersion: own?.defaultVersion ?? 1,
       layout: root,
+      standaloneOutline: proposed || !own ? true : own.standaloneOutline,
       fileRules,
       statusBar: own
         ? own.statusBar && pruneStatus(own.statusBar, root)
