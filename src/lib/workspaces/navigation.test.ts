@@ -143,12 +143,13 @@ it('uses only the first matching reader and honors an explicit Project destinati
   const { target, publish: selected } = resolveNavigation(
     new URL('https://app.zoo.dev/custom?file=missing.kcl'),
     [
-      { read: () => undefined, publish: projectWorkspaceHref },
+      { kind: 'project', read: () => undefined, publish: projectWorkspaceHref },
       {
+        kind: 'project',
         read: () => ({ target: { kind: 'project' }, workspace: 'project' }),
         publish,
       },
-      { read: ignored, publish: projectWorkspaceHref },
+      { kind: 'project', read: ignored, publish: projectWorkspaceHref },
     ]
   )
   expect(ignored).not.toHaveBeenCalled()

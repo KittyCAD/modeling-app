@@ -1,3 +1,8 @@
+import { useLayoutEffect } from 'react'
+import workspaces from '@src/lib/workspaces/registry'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import { manufacturingNavigation } from '@src/lib/manufacturing/registry'
+import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
 import { posix } from '@chainner/node-path'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
@@ -334,3 +339,20 @@ export async function submittedParts(
 }
 
 export { checkBodies, collectFiles, uploadProject, listCloudProjects }
+
+export const jobExtensions = [workspaces, manufacturingNavigation]
+
+export function ConnectedJobs() {
+  useLayoutEffect(() => globalWorkspaceFor(registry).connect(), [])
+  return <ManufacturingJobs />
+}
+
+export function manufacturingList(id?: string) {
+  const router = registry.required(routerService)
+  router.setLocation({
+    ...router.location.peek(),
+    pathname: '/home',
+    search: '?workspace=manufacture' + (id ? '&job=' + id : ''),
+  })
+  return <ConnectedJobs />
+}

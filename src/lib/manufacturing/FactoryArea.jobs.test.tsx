@@ -1,6 +1,11 @@
 import {
+  projectQuote,
   listCloudProjects,
   registry,
+  jobExtensions,
+  ConnectedJobs,
+  manufacturingList,
+  cloudPart,
   clickButton,
   seedDraft,
   testProjects,
@@ -17,10 +22,11 @@ import { expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import workspaces from '@src/lib/workspaces/registry'
+import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { selectedTab } from '@src/lib/workspaces/tabs'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
+
 import {
   factoryService,
   createJobView,
@@ -29,18 +35,58 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 
-function manufacturingList() {
-  const router = registry.required(routerService)
-  router.setLocation({
-    ...router.location.peek(),
-    search: '?workspace=manufacture',
+it('restores job identity across history without fetching invalid IDs or discarding a draft', async () => {
+  const account = await projectQuote(undefined, undefined, jobExtensions)
+  const draft = { parts: [cloudPart('another.kcl')] }
+  seedDraft(account, draft)
+  const detail = vi
+    .spyOn(account, 'detail')
+    .mockResolvedValue({ job, is_expedited: false })
+  const tabs = registry.required(workspaceTabsService)
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <>
+            <RouterServiceSync router={registry.required(routerService)} />
+            <ConnectedJobs />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: ['/home?job=' + jobId] }
+  )
+  render(<RouterProvider router={router} />)
+  await screen.findByText('In production')
+  expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
+  const id = tabs.activeId.peek()
+  expect(selectedTab(tabs)).toMatchObject({
+    id,
+    label: 'Job c2965d7f',
+    resource: { id: jobId },
   })
-  return <ManufacturingJobs />
-}
+  clickButton('All jobs')
+  await screen.findByRole('button', { name: 'Refresh jobs' })
+  expect(router.state.location.search).toBe('?workspace=manufacture')
+  expect(selectedTab(tabs)).toMatchObject({ id, label: 'Manufacture' })
+  await act(() => router.navigate(-1))
+  await screen.findByText('In production')
+  expect(selectedTab(tabs)?.id).toBe(id)
+  await act(() => router.navigate(1))
+  await screen.findByRole('button', { name: 'Refresh jobs' })
+  await act(() => router.navigate('/home?workspace=manufacture&job=bad'))
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'This job link is invalid'
+  )
+  expect(detail).toHaveBeenCalledTimes(2)
+  expect(account.draft.peek()).toBe(draft)
+})
 
 it('pages through org jobs, keeps the list on refresh failure and loads only the selected job', async () => {
   const account = createFactoryAccount('test', true, 'Workshop')
   await registry.configure([
+    ...jobExtensions,
     provide(
       factoryService,
       signal({ account, generation: 1, view: createJobView() })
@@ -139,6 +185,7 @@ it('opens a linked personal job even if it is not on the first page, and can ret
     search: '?workspace=manufacture&job=' + jobId,
   })
   await registry.configure([
+    ...jobExtensions,
     provide(
       factoryService,
       signal({ account, generation: 1, view: createJobView() })
@@ -150,7 +197,7 @@ it('opens a linked personal job even if it is not on the first page, and can ret
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ job }))
   vi.stubGlobal('fetch', request)
-  render(<ManufacturingJobs />)
+  render(manufacturingList(jobId))
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('In production')).toBeVisible()
   expect(String(request.mock.calls[0][0])).toContain(
@@ -187,7 +234,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   seedDraft(account, draft)
   const projects = testProjects()
   await registry.configure([
-    workspaces,
+    ...jobExtensions,
     provide(projectSessionService, projects),
     provide(
       factoryService,
@@ -271,7 +318,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   })
   clickButton('View Job Details')
   expect(route.location.peek()).toMatchObject({
-    pathname: '/project/' + id,
+    pathname: '/home',
     search: '?workspace=manufacture&job=' + jobId,
   })
   expect(await screen.findByText('savedA')).toBeVisible()
@@ -288,7 +335,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   )
   clickButton('All jobs')
   expect(route.location.peek()).toMatchObject({
-    pathname: '/project/' + id,
+    pathname: '/home',
     search: '?workspace=manufacture',
   })
   expand()

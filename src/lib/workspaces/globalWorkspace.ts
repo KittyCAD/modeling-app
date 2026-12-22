@@ -9,7 +9,10 @@ import {
   workspaceChoices,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import type {
+  AreaContribution,
+  Navigation,
+} from '@src/lib/workspaces/registry/contract'
 import {
   workspaceTabId,
   type createWorkspaceTabs,
@@ -48,12 +51,14 @@ export function createGlobalWorkspace({
   areas,
   companions,
   homebase,
+  navigation,
 }: {
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
+  navigation: ReadonlySignal<readonly Navigation[]>
   homebase: ReadonlySignal<boolean>
 }) {
   const hasComposer = computed(() =>
@@ -66,8 +71,16 @@ export function createGlobalWorkspace({
   )
   const route = computed(() => {
     const location = router.value.location.value
-    const requested =
-      new URLSearchParams(location.search).get('workspace') ?? undefined
+    const params = new URLSearchParams(location.search)
+    let resource
+    if (location.pathname === PATHS.HOME) {
+      for (const reader of navigation.value) {
+        if (reader.kind !== 'global') continue
+        resource = reader.read(params)
+        if (resource) break
+      }
+    }
+    const requested = params.get('workspace') ?? resource?.defaultWorkspace
     const store = tabs.value
     const defaultToLibraries =
       location.pathname.startsWith(PATHS.LIBRARY + '/') ||
@@ -87,6 +100,7 @@ export function createGlobalWorkspace({
     )
     return {
       location,
+      resource,
       empty: location.state?.emptyWorkspace === true,
       ...choices,
     }
@@ -106,7 +120,7 @@ export function createGlobalWorkspace({
     )
     const stop = effect(() => {
       const store = tabs.value
-      const { location, workspace, empty } = route.value
+      const { location, workspace, empty, resource } = route.value
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
       if (pathname !== PATHS.HOME && !pathname.startsWith(PATHS.LIBRARY + '/'))
@@ -117,8 +131,9 @@ export function createGlobalWorkspace({
         href,
         id,
         key,
-        workspace?.label,
-        workspace?.id === 'design' && state?.designDraft === true
+        resource?.label ?? workspace?.label,
+        workspace?.id === 'design' && state?.designDraft === true,
+        resource
       )
     })
     return () => {
@@ -166,7 +181,7 @@ export function createGlobalWorkspace({
           ? PATHS.HOME
           : location.pathname.replace(/\/settings$/, '')
       if (
-        next === defaultWorkspace.peek() ||
+        (!route.peek().resource && next === defaultWorkspace.peek()) ||
         (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
       )
         params.delete('workspace')
