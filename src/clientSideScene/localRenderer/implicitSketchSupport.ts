@@ -14,7 +14,14 @@ export function implicitPatternCapRole(
   plane: GetSketchModePlane
 ): 'start' | 'end' | undefined {
   const body = field.bodies.find((candidate) => candidate.body === owner)
-  if (!body || !('prototype' in body) || !body.prototype.baseSweep) return
+  if (
+    !body ||
+    !('prototype' in body) ||
+    body.reflected ||
+    !body.prototype.baseSweep
+  ) {
+    return
+  }
   const { origin, normal, length } = body.prototype.baseSweep
   const distance = length / 1000
   if (Math.abs(distance) <= 2 * CAP_PLANE_TOLERANCE_METERS) return

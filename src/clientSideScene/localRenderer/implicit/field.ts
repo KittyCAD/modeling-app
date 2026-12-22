@@ -152,6 +152,7 @@ type FieldInstance = {
   body: string
   bounds: Bounds
   prototype: string
+  reflected?: true
   material?: FieldMaterial
   transform: { origin: XYZ; axes: [XYZ, XYZ, XYZ] }
 }
@@ -180,10 +181,14 @@ function orthonormal(axes: Vector3[]) {
     axes.every((b, k) => Math.abs(a.dot(b) - Number(j === k)) <= 1e-5)
   )
 }
-function rigidTransform(transform: FieldInstance['transform']) {
+function rigidTransform(
+  transform: FieldInstance['transform'],
+  reflected: FieldInstance['reflected']
+) {
   if (
     typeof transform !== 'object' ||
     !transform ||
+    (reflected !== undefined && reflected !== true) ||
     !vector(transform.origin) ||
     !isArray(transform.axes) ||
     transform.axes.length !== 3 ||
@@ -192,7 +197,8 @@ function rigidTransform(transform: FieldInstance['transform']) {
     throw Error('Invalid field transform')
   }
   const [x, y, z] = transform.axes.map((a) => new Vector3(...a))
-  if (!orthonormal([x, y, z]) || new Vector3().crossVectors(x, y).dot(z) <= 0) {
+  const reversesHandedness = new Vector3().crossVectors(x, y).dot(z) < 0
+  if (!orthonormal([x, y, z]) || reversesHandedness !== (reflected === true)) {
     throw Error('Invalid field transform')
   }
   for (const axis of [x, y, z]) axis.set(axis.x, axis.z, -axis.y)
@@ -218,6 +224,7 @@ function validateBody(s: FieldBody) {
   if (
     typeof s !== 'object' ||
     !s ||
+    'reflected' in s ||
     typeof s.body !== 'string' ||
     !s.body ||
     !validBounds(s.bounds) ||
@@ -269,8 +276,6 @@ function validateBody(s: FieldBody) {
         throw Error('Invalid helical sweep')
       continue
     }
-    if ((n.op === 'ruledDisk') !== (s.nodes[0]?.op === 'ruledDisk'))
-      throw Error('Mixed ruled disk operations')
     if (n.op === 'ruledDisk') {
       const prev = s.nodes[index - 1]
       if (
@@ -279,6 +284,10 @@ function validateBody(s: FieldBody) {
         !finite(n.stepScale) ||
         Math.fround(n.stepScale) <= 0 ||
         n.stepScale > 1 ||
+        (prev?.op !== 'ruledDisk' &&
+          index !== 0 &&
+          (s.nodes[0]?.op !== 'base' ||
+            !s.nodes.slice(1, index).every((node) => node?.op === 'union'))) ||
         (prev?.op === 'ruledDisk' &&
           (prev.stepScale !== n.stepScale ||
             prev.end.some((v, j) => v.some((x, k) => x !== n.start[j][k]))))
@@ -286,19 +295,25 @@ function validateBody(s: FieldBody) {
         throw Error('Invalid ruled disk span')
       continue
     }
+    if (s.nodes[index - 1]?.op === 'ruledDisk')
+      throw Error('Invalid operation after ruled disk spans')
     const isLoft = n.op === 'loft' || n.op === 'subtractLoft'
     const loftBody = s.nodes[0]?.op === 'loft'
-    const capSlot =
+    const loftSweepCut =
       loftBody &&
       n.op === 'subtract' &&
-      index === s.nodes.length - 1 &&
-      s.nodes[index - 1]?.op === 'subtractLoft'
-    if (isLoft !== loftBody && !capSlot) {
+      (s.nodes[index - 1]?.op === 'loft' ||
+        s.nodes[index - 1]?.op === 'subtractLoft' ||
+        s.nodes[index - 1]?.op === 'subtract')
+    if (isLoft !== loftBody && !loftSweepCut) {
       throw Error('Mixed loft operations')
     }
     if (isLoft) {
       const prior = s.nodes[index - 1]
-      if (prior?.op === 'subtractLoft' && n.op === 'loft') {
+      if (
+        prior?.op === 'subtract' ||
+        (prior?.op === 'subtractLoft' && n.op === 'loft')
+      ) {
         throw Error('Invalid loft subtraction order')
       }
       const start = prior?.op === n.op ? prior.height : 0
@@ -674,8 +689,22 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
     if (node.op === 'ruledDisk') {
       const [a, x, y] = node.start
       const [b, u, v] = node.end
+      const first = Number(nodes[i - 1]?.op !== 'ruledDisk')
       data.set(
-        [...a, node.stepScale, ...x, 0, ...y, 0, ...b, 12, ...u, 0, ...v, 0],
+        [
+          ...a,
+          node.stepScale,
+          ...x,
+          first,
+          ...y,
+          0,
+          ...b,
+          12,
+          ...u,
+          0,
+          ...v,
+          0,
+        ],
         row
       )
       return
@@ -980,6 +1009,7 @@ type PackedInstance = {
   prototype: PackedField
   material?: FieldMaterial
   matrix: Matrix4
+  reflected?: true
 }
 export type PackedFieldScene = { bodies: (PackedField | PackedInstance)[] }
 
@@ -1052,7 +1082,8 @@ export function packFieldScene(input: unknown): PackedFieldScene {
         bounds: body.bounds,
         prototype,
         material: parseFieldMaterial(body.material),
-        matrix: rigidTransform(body.transform),
+        matrix: rigidTransform(body.transform, body.reflected),
+        reflected: body.reflected,
       }
     }),
   }

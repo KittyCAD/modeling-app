@@ -130,7 +130,7 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             let q=v-t*d;
             let uv=vec2f(dot(q,cross(b,n)),dot(q,cross(n,a)))/dot(n,n);
             var gap=(length(uv)-1.0)*length(n)*base.w/sqrt(dot(a,a)+dot(b,b));
-            if i==0 || before>0.0 { gap=max(gap,before); }
+            if x.w>0.0 || before>0.0 { gap=max(gap,before); }
             if i+1==i32(textureDimensions(rows).y) || after>0.0 { gap=max(gap,after); }
             result=min(result,gap);
             continue;

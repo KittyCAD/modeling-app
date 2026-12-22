@@ -12,7 +12,7 @@ const identity: XYZ[] = [
   [0, 0, 1],
 ]
 
-function pattern(length: number, axes = identity) {
+function pattern(length: number, axes = identity, reflected?: true) {
   const bounds = [
     [0, 1, 4 + Math.min(length, 0)],
     [4, 5, 4 + Math.max(length, 0)],
@@ -33,6 +33,7 @@ function pattern(length: number, axes = identity) {
     prototype: 'profile',
     bounds: [origin.map((v) => v - 12), origin.map((v) => v + 12)],
     transform: { axes, origin },
+    reflected,
   })
   return packFieldScene({
     version: 2,
@@ -45,6 +46,21 @@ function pattern(length: number, axes = identity) {
     ],
   })
 }
+
+it('keeps a reflected body out of field-derived sketch support', () => {
+  const field = pattern(
+    6,
+    [
+      [1, 0, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+    ],
+    true
+  )
+  expect(
+    implicitPatternCapRole(field, 'copy', plane([12, 17, 40], [0, 0, 1]))
+  ).toBeUndefined()
+})
 
 function plane(origin: XYZ, normal: XYZ): GetSketchModePlane {
   const y =

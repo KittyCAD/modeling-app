@@ -127,6 +127,8 @@ describe('ZDS field snapshot', () => {
       })
     const { data, width } = pack()
     expect(data[15]).toBe(12)
+    expect(data[7]).toBe(1)
+    expect(data[width * 4 + 7]).toBe(0)
     expect(data[width * 4 + 2]).toBe(3)
     expect(data[width * 4 + 12]).toBe(2)
     for (const changes of [
@@ -136,6 +138,22 @@ describe('ZDS field snapshot', () => {
       { op: 'loft' },
     ])
       expect(() => pack(changes)).toThrow()
+    const scene = fixture()
+    const base = scene.nodes[0]
+    const endSpan = { ...span, start: b, end: c }
+    const hybridRows = packField({
+      ...scene,
+      nodes: [base, { ...base, op: 'union' }, span, endSpan],
+    })
+    const stride = hybridRows.width * 4
+    expect(hybridRows.data[2 * stride + 7]).toBe(1)
+    expect(hybridRows.data[3 * stride + 7]).toBe(0)
+    expect(() =>
+      packField({ ...scene, nodes: [base, span, { ...base, op: 'union' }] })
+    ).toThrow()
+    expect(() =>
+      packField({ ...scene, nodes: [base, { ...base, op: 'subtract' }, span] })
+    ).toThrow()
   })
 
   it('packs a monotone quadratic loft and rejects folded or incomplete rails', () => {
@@ -178,18 +196,36 @@ describe('ZDS field snapshot', () => {
     const slot = { ...scene.nodes[0], op: 'subtract' }
     const opened = packField({
       ...scene,
-      nodes: [loft, cutter, slot],
+      nodes: [loft, cutter, slot, { ...slot, origin: [2, 0, 0] }],
     })
     expect(opened.data[2 * opened.width * 4 + 11]).toBe(-1)
+    expect(opened.data[3 * opened.width * 4 + 11]).toBe(-1)
+    const grooved = packField({
+      ...scene,
+      nodes: [
+        loft,
+        { ...loft, height: 7 },
+        slot,
+        { ...slot, origin: [2, 0, 0] },
+      ],
+    })
+    expect(grooved.data[31]).toBe(7)
+    expect(grooved.data[2 * grooved.width * 4 + 11]).toBe(-1)
+    expect(grooved.data[3 * grooved.width * 4 + 11]).toBe(-1)
     for (const nodes of [
-      [loft, slot],
-      [loft, slot, cutter],
-      [loft, cutter, slot, slot],
+      [loft, { ...slot, op: 'union' }],
+      [loft, cutter, slot, { ...slot, op: 'union' }],
     ]) {
       expect(() => packField({ ...scene, nodes })).toThrow(
         'Mixed loft operations'
       )
     }
+    expect(() =>
+      packField({ ...scene, nodes: [loft, cutter, slot, cutter] })
+    ).toThrow('Invalid loft subtraction order')
+    expect(() => packField({ ...scene, nodes: [loft, slot, cutter] })).toThrow(
+      'Invalid loft subtraction order'
+    )
     expect(() => packField({ ...scene, nodes: [cutter] })).toThrow()
     expect(() => packField({ ...scene, nodes: [loft, cutter, loft] })).toThrow()
     const spans = (changes = {}) =>
@@ -668,6 +704,59 @@ it('reuses one prototype mesh payload across independent rigid instances', () =>
   ).toThrow('Invalid field transform')
   if (a.material instanceof MeshStandardNodeMaterial) a.material.dispose()
   a.geometry.dispose()
+})
+
+it('admits only explicitly reflected orthogonal instances', () => {
+  const { bounds, nodes } = fixture()
+  const reflectedAxes = [
+    [1, 0, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+  ]
+  const instance = {
+    body: 'copy',
+    bounds,
+    prototype: 'part',
+    transform: { axes: reflectedAxes, origin: [0, 0, 0] },
+  }
+  const pack = (changes: object) =>
+    packFieldScene({
+      version: 2,
+      revision: 1,
+      prototypes: [{ id: 'part', bounds, nodes }],
+      bodies: [{ ...instance, ...changes }],
+    })
+  const packed = pack({ reflected: true })
+  const [copy] = packed.bodies
+  if (!('prototype' in copy)) throw Error('Expected an instance')
+  expect(copy.reflected).toBe(true)
+  expect(copy.matrix.determinant()).toBe(-1)
+  const model = meshFromPackedFieldScene(packed)
+  expect(model.userData.implicitBodyId).toBe('copy')
+  expect(model.matrix.determinant()).toBe(-1)
+  if (model instanceof Mesh) {
+    model.geometry.dispose()
+    model.material.dispose()
+  }
+  for (const reflected of [undefined, false, 'true', 1, null]) {
+    expect(() => pack({ reflected })).toThrow('Invalid field transform')
+  }
+  for (const axis of [
+    [0, 1, 0],
+    [0, -2, 0],
+    [0.2, -1, 0],
+  ]) {
+    expect(() =>
+      pack({
+        reflected: true,
+        transform: {
+          ...instance.transform,
+          axes: [reflectedAxes[0], axis, reflectedAxes[2]],
+        },
+      })
+    ).toThrow('Invalid field transform')
+  }
+  expect(() => packField({ ...fixture(), reflected: true })).toThrow()
 })
 
 it('keeps all 960 placed owners while sharing one packed prototype and its mesh', () => {
