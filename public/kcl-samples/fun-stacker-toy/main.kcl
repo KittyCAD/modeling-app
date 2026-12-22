@@ -2,7 +2,7 @@
 // The fun stacking toy from Zoo for babies 6 months and older made using zds.
 // Categories: Toys, Games, & Recreation; 3D Printable
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 ringradius = 1in
 numrings = 5
@@ -105,6 +105,7 @@ extrude001 = extrude(region007, length = -1in)
 fillet001 = fillet(
   extrude001,
   radius = 3in,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

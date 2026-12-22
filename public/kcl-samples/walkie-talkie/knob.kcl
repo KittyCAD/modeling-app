@@ -1,6 +1,6 @@
 // Walkie Talkie Frequency Knob
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import knobDiameter, knobHeight, knobFilletRadius from "parameters.kcl"
 
@@ -14,6 +14,7 @@ knobBlank = extrude(knobRegion, length = knobHeight, tagEnd = $knobEnd)
 knob = fillet(
   knobBlank,
   radius = knobFilletRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [knobRegion.tags.knobCircle, knobEnd]

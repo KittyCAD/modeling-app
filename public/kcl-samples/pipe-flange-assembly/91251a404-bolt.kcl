@@ -1,7 +1,7 @@
 // Socket Head Cap Screw
 // Screw for mating the flanges together in the pipe flange assembly
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import boltLength, boltHeadLength from "parameters.kcl"
 
@@ -17,6 +17,7 @@ export fn bolt() {
     tagEnd = $headEnd,
   )
     |> fillet(
+         tangentChain = false,
          edges = [
            {
              sideFaces = [headRegion.tags.headCircle, headStart]

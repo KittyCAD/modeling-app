@@ -28,6 +28,10 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import isEqual from 'react-fast-compare'
 import { v4 } from 'uuid'
 
+export function cloudProjectLabel(id: string, title?: string | null) {
+  return title || 'Cloud project · ' + id.slice(-8)
+}
+
 function canTransfer(access: ProjectAccessResponse) {
   return (
     access.scope === 'personal' &&
@@ -72,6 +76,44 @@ function savedProjectDetails(
   }
 }
 
+export async function savedDrawings(
+  account: Pick<FactoryAccount, 'clientFor' | 'orgId'>,
+  id: string,
+  signal: AbortSignal
+) {
+  const project = await projects.get_project({
+    client: account.clientFor(signal),
+    id,
+  })
+  const saved = savedProjectDetails(project, account.orgId, id, true)
+  return isErr(saved)
+    ? saved
+    : { ...saved.metadata, title: project.title, files: saved.files }
+}
+
+export type SavedListing = Exclude<
+  Awaited<ReturnType<typeof savedDrawings>>,
+  Error
+>
+
+export function partFromListing(
+  { title, files, ...metadata }: SavedListing,
+  entry: string,
+  root = ''
+): Part | Error {
+  if (!partExtension.test(entry))
+    return new Error('Choose a KCL model from Project Files.')
+  const model = files.get(entry)
+  if (!model)
+    return new Error('Save this model to Zoo Cloud before choosing it.')
+  return {
+    source: title,
+    entry,
+    files: [],
+    project: { ...metadata, root, size: model.byte_size },
+  }
+}
+
 export async function savedPart(
   client: Client,
   orgId: string | undefined,
@@ -85,18 +127,23 @@ export async function savedPart(
   const project = await projects.get_project({ client, id })
   const saved = savedProjectDetails(project, orgId, id, revising)
   if (isErr(saved)) return saved
-  const model = saved.files.get(entry)
-  if (!model)
-    return new Error('Save this model to Zoo Cloud before choosing it.')
-  return {
-    source: project.title,
+  return partFromListing(
+    { ...saved.metadata, title: project.title, files: saved.files },
     entry,
-    files: [],
-    project: {
-      ...saved.metadata,
-      root,
-      size: model.byte_size,
-    },
+    root
+  )
+}
+
+export class MissingDrawingError extends Error {
+  constructor(
+    path: string,
+    readonly parts: NewOrder['parts']
+  ) {
+    super(
+      'The saved project no longer contains ' +
+        path +
+        '. Save the PDF, choose another one, or remove it from this job.'
+    )
   }
 }
 
@@ -116,14 +163,20 @@ function resolveSaved<T>(
           part.entry +
           '. Save the model or choose another model from Project Files.'
       )
+    const saved = resolve(part, model)
     const missing = part.drawings?.find((d) => !files.has(d.path))
-    if (missing)
-      return new Error(
-        'The saved project no longer contains ' +
-          missing.path +
-          '. Save the PDF, choose another one, or remove it from this job.'
+    if (missing) {
+      // Refresh the pickers without changing any selected paths or pins.
+      const pdfs = saved.project.pdfs
+      return new MissingDrawingError(
+        missing.path,
+        mapParts(order.parts, (item) => ({
+          ...item,
+          project: { ...item.project, pdfs },
+        }))
       )
-    parts.push(resolve(part, model))
+    }
+    parts.push(saved)
   }
   const [first, ...rest] = parts
   return { ...order, source, parts: [first, ...rest], helpers: undefined }

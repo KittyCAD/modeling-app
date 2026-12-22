@@ -6,35 +6,40 @@ import type {
   FactoryAccount,
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
-import {
-  DiscardActions,
-  discardQuestion,
-} from '@src/lib/manufacturing/DiscardActions'
+import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { discardCopy } from '@src/lib/manufacturing/DiscardActions'
 import { partsOf, draftActions } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
 import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { getRelativePathIfContained } from '@src/lib/paths'
-import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
+
+import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
+  newProjectTabId,
 } from '@src/lib/workspaces/tabs'
 import { useLayoutEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
 
+type FormActions = { onBack?: () => void }
+
 function Request({
   account,
   binding: source,
+  onBack,
   message,
 }: {
+  onBack?: () => void
   account?: FactoryAccount
   binding?: Binding
   message?: string
 }) {
   useSignals()
+  const { registry } = useApp()
+  const [openingJob, setOpeningJob] = useState(false)
   const [preview] = useState(() => {
     const draft = signal<FactoryDraft>({})
     return { draft, ...draftActions(draft, () => true) }
@@ -47,33 +52,68 @@ function Request({
       ? { opening: state.opening, activePath: undefined }
       : source
   const parts = partsOf(state)
-  const { order, receipt, picking } = state
+  const { order, receipt } = state
   const pending = account?.pending.value
   const part = parts[0]
-  const projectRoot =
-    state.opening?.project.value.contents.path ?? part?.project.root
-  const choosing =
-    (!account || !!state.jobId) && (!part || picking !== undefined)
+  const needsLinkedProject =
+    !!state.jobId &&
+    !!part?.project.id &&
+    binding?.opening.project.value.storage?.projectId !== part.project.id
   const [problem, setProblem] = useState('')
   const [canceling, setCanceling] = useState<FactoryDraft>()
-  const root = binding?.opening.project.value.contents.path
+  const confirmation = canceling === state ? discardCopy(state) : undefined
   const reset = () => {
     if (account?.pending.peek() || draft.peek() !== state) return
     setCanceling(undefined)
     setProblem('')
     actions.discard(state)
   }
+  function close() {
+    if (draft.peek() !== state || account?.pending.peek()) return
+    reset()
+    onBack?.()
+  }
+  async function openLinkedProject() {
+    if (!account?.canReplace(state) || openingJob) return
+    const id = part?.project.id
+    if (id && source?.opening.project.peek().storage?.projectId !== id) {
+      // The form or receipt may be in a different tab or still on the local original.
+      const href = projectWorkspaceHref(
+        { scope: 'project', project: { kind: 'cloud', id }, projectOnly: true },
+        'manufacture'
+      )
+      setProblem('')
+      setOpeningJob(true)
+      const opened = await navigateManufacture(
+        registry,
+        { href, tabId: newProjectTabId(), show: 'form' },
+        () => setProblem('Could not open the cloud project. Try again.')
+      )
+      setOpeningJob(false)
+      if (!opened) return
+    }
+    if (receipt) reset()
+  }
   const body = useRef<HTMLDivElement>(null)
-  const inDetails = state.jobId ? !choosing : state.shipping
-  const step = order ? 2 : inDetails ? 1 : 0
   const labels = state.jobId
-    ? [parts.length > 1 ? 'Parts' : 'Part', 'Details', 'Review']
+    ? ['Parts', 'Review']
     : ['Parts', 'Shipping', 'Review']
+  const step = order ? labels.length - 1 : state.shipping ? 1 : 0
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0
   }, [step, receipt])
   return (
     <div className={styles.scroll} ref={body}>
+      {!receipt && onBack && (
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+        >
+          All jobs
+        </ActionButton>
+      )}
       <section className={styles.main}>
         {state.copyUncertain ? (
           <div className={styles.stack} role="alert">
@@ -170,12 +210,23 @@ function Request({
               <ActionButton
                 Element="button"
                 type="button"
-                variant="primary"
-                onClick={reset}
+                variant="secondary"
+                disabled={openingJob}
+                onClick={() => void openLinkedProject()}
               >
-                New job
+                Submit another job
+              </ActionButton>
+              <ActionButton
+                Element="button"
+                type="button"
+                variant="primary"
+                disabled={openingJob}
+                onClick={close}
+              >
+                Close
               </ActionButton>
             </div>
+            {problem && <p role="alert">{problem}</p>}
           </section>
         ) : (
           <>
@@ -200,32 +251,29 @@ function Request({
             </div>
             {state.jobId && (
               <div className={styles.stack}>
-                <p className="m-0 text-xs text-2">
-                  Saving your project doesn’t update the job. A revision starts
-                  with the versions you last submitted. Use Change part for each
-                  model you want to update, then submit the revision.
-                </p>
-                {canceling === state ? (
-                  <div className={styles.partActions}>
-                    <p role="status" className="m-0 w-full">
-                      {discardQuestion}
-                    </p>
-                    <DiscardActions
-                      disabled={pending}
-                      keep={() => setCanceling(undefined)}
-                      discard={reset}
-                    />
-                  </div>
-                ) : (
+                <span className={styles.status}>Job {state.jobId}</span>
+                {!order && needsLinkedProject && (
                   <ActionButton
                     Element="button"
                     type="button"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => setCanceling(state)}
+                    variant="primary"
+                    disabled={openingJob || pending}
+                    onClick={() => void openLinkedProject()}
                   >
-                    Cancel revision
+                    Open linked project
                   </ActionButton>
+                )}
+                {confirmation && (
+                  <DeleteConfirmationDialog
+                    title={confirmation.title}
+                    dismissButtonText="Go back"
+                    confirmButtonText={confirmation.action}
+                    confirmDisabled={pending}
+                    onDismiss={() => setCanceling(undefined)}
+                    onConfirm={close}
+                  >
+                    {confirmation.description}
+                  </DeleteConfirmationDialog>
                 )}
               </div>
             )}
@@ -235,78 +283,31 @@ function Request({
               </div>
             )}
             {state.jobId &&
-              binding &&
-              part &&
-              (projectRoot !== root ||
-                (binding.activePath &&
-                  !parts.some((p) => p.entry === binding.activePath))) && (
-                <div role="status" className="rounded-md bg-primary/10 p-3">
-                  This job still uses{' '}
-                  <strong>{parts.map((p) => p.entry).join(', ')}</strong>
-                  {projectRoot && (
-                    <>
-                      {' '}
-                      from <strong>{part.source}</strong>
-                    </>
-                  )}
-                  . Browsing other files won’t change it.
-                  {!choosing &&
-                    binding.activePath &&
-                    stepExtension.test(binding.activePath) && (
-                      <StepUploadHelp />
-                    )}
-                </div>
-              )}
-            {choosing ? (
-              <>
-                <PartPicker
-                  key={JSON.stringify([root, binding?.activePath, picking])}
-                  binding={binding}
-                  revision={!!state.jobId}
-                  alreadyInJob={parts.some(
-                    (item, index) =>
-                      index !== picking &&
-                      item.entry === binding?.activePath &&
-                      item.project.id ===
-                        binding.opening.project.value.storage?.projectId
-                  )}
-                  select={(selected) => {
-                    if (draft.peek() !== state) return
-                    const issue = actions.selectModel(
-                      state,
-                      selected,
-                      binding?.opening
-                    )
-                    setProblem(issue?.message ?? '')
-                  }}
-                />
-                {problem && <p role="alert">{problem}</p>}
-                {part && (
-                  <ActionButton
-                    Element="button"
-                    type="button"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => {
-                      setProblem('')
-                      if (draft.peek() === state && !account?.pending.peek())
-                        account?.pickModel(state)
-                    }}
-                  >
-                    Cancel
-                  </ActionButton>
-                )}
-              </>
+              !order &&
+              !needsLinkedProject &&
+              binding?.activePath &&
+              stepExtension.test(binding.activePath) && <StepUploadHelp />}
+            {problem && <p role="alert">{problem}</p>}
+            {!account && !part ? (
+              <PartPicker
+                key={binding?.activePath}
+                binding={binding}
+                select={(selected) => {
+                  if (draft.peek() !== state) return
+                  const issue = actions.selectModel(
+                    state,
+                    selected,
+                    binding?.opening
+                  )
+                  setProblem(issue?.message ?? '')
+                }}
+              />
             ) : account ? (
               <JobForm
+                onDiscardRevision={() => setCanceling(state)}
                 parts={parts}
                 account={account}
-                binding={binding}
-                change={(index) => {
-                  if (draft.peek() !== state || account.pending.peek()) return
-                  setProblem('')
-                  account.pickModel(state, index)
-                }}
+                binding={needsLinkedProject ? undefined : binding}
                 order={order}
               />
             ) : (
@@ -333,48 +334,49 @@ function Request({
   )
 }
 
-export function GlobalFactoryArea() {
-  return <FactoryArea />
-}
-
-function FactoryArea({ binding }: { binding?: Binding }) {
+export function JobFormView({
+  binding,
+  onBack,
+}: FormActions & { binding?: Binding }) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
-  return (
-    <div className={styles.request} data-reading-surface>
-      {'account' in state ? (
-        <Request
-          key={state.generation}
-          binding={binding}
-          account={state.account}
-        />
-      ) : (
-        <Request key="signed-out" binding={binding} message={state.message} />
-      )}
-    </div>
-  )
-}
-
-function projectBinding({ opening, active }: ProjectAreaProps) {
-  const root = opening.project.value.contents.path
-  const src = active?.editor.src.value
-  const activePath = src
-    ? getRelativePathIfContained(root, src)?.replaceAll('\\', '/')
-    : undefined
-  return { opening, activePath }
-}
-
-export function ProjectFactoryArea(props: ProjectAreaProps) {
-  useSignals()
-  if (props.opening.project.value.version)
+  if (binding?.opening.project.value.version)
     return (
       <div className={styles.area}>
+        {onBack && (
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="ghost"
+            onClick={onBack}
+          >
+            All jobs
+          </ActionButton>
+        )}
         <p role="status" className="m-0 p-4">
           This saved version is read-only. Open the latest version of the
           project to request a quote or revise a job.
         </p>
       </div>
     )
-  return <FactoryArea binding={projectBinding(props)} />
+  return (
+    <div className={styles.request} data-reading-surface>
+      {'account' in state ? (
+        <Request
+          key={state.generation}
+          onBack={onBack}
+          binding={binding}
+          account={state.account}
+        />
+      ) : (
+        <Request
+          onBack={onBack}
+          key="signed-out"
+          binding={binding}
+          message={state.message}
+        />
+      )}
+    </div>
+  )
 }

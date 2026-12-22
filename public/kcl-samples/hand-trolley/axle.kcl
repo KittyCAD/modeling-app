@@ -1,7 +1,7 @@
 // Hand Trolley Axle
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Import parameters
 import * from "parameters.kcl"
@@ -34,6 +34,7 @@ grate = extrude(
 )
   |> fillet(
        radius = 1,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.line5, capStart001]

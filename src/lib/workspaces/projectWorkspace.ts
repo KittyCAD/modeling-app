@@ -81,7 +81,16 @@ export function createProjectWorkspace(
       location.pathname + location.search,
       'https://app.zoo.dev'
     )
-    const { target, publish } = resolveNavigation(url, inputs.navigation.value)
+    const route = resolveNavigation(url, inputs.navigation.value)
+    const { target } = route
+    const job = url.searchParams.get('job')
+    const publish: typeof route.publish = (next, id) => {
+      const href = route.publish(next, id)
+      if (!job || id !== 'manufacture' || target.workspace !== id) return href
+      if (next.scope !== 'file' || !href.startsWith(url.pathname + '?'))
+        return href
+      return href + '&job=' + encodeURIComponent(job)
+    }
     // A rename changes the tree and Editor together. Only follow that Editor
     // while refreshing the same history entry. A new link owns its own path.
     const previous = displayed?.key === location.key ? displayed : undefined
@@ -315,6 +324,7 @@ export function createProjectWorkspace(
         tabs,
         tabId,
         view,
+        fileAreas: context.available,
         workspace,
         arrangement,
         shared,
@@ -394,6 +404,7 @@ export function createProjectWorkspace(
             select,
             share,
             projectProblem,
+            fileAreas,
           } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
@@ -410,6 +421,7 @@ export function createProjectWorkspace(
                 )
               },
               openFile,
+              fileAreas,
               share,
               projectProblem,
             }

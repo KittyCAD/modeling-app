@@ -3,7 +3,7 @@
 // Categories: Electronics & Computing; 3D Printable
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 plateLength = 121
@@ -145,6 +145,7 @@ bodyCut = subtract(body, tools = holeCutters)
 bodyFinal = fillet(
   bodyCut,
   radius = filletRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [bodyRegion.tags.line3, capStart001]
