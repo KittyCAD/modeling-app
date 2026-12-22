@@ -83,8 +83,10 @@ which forwards reads and clearing to that context. No context means the owner is
 not ready or has closed.
 
 `interactions.exit()` asks Sketch to return to Modeling through the existing
-machine's exit flow. A local area opens a separate geometry connection and
-executes the current sources before entering a sketch. Its partial executions
+machine's exit flow. A single local area edits its loaded model in place. A view
+opened during that edit gets a complete model, which the editing area joins on
+exit. When local areas already share a model, the editing area opens a separate
+geometry connection and executes the current sources. Its partial executions
 stay private while other areas render the shared document. On exit the area
 retires the editing machine, releases the private runtime and opens a new
 machine on the completed shared model. The viewport and editor stay mounted.

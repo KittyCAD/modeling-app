@@ -731,6 +731,7 @@ class RustContext {
     const result = await this.nativeHost.forkForSketch()
     if (this.destroyed)
       return Promise.reject(new Error('The modeling area closed'))
+    if (!result) return
     this.#ctxInstance = await this.nativeHost.create()
     await this.adoptExecutedProject(
       result.defaultPlanes,

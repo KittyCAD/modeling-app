@@ -124,7 +124,11 @@ export async function openKclScene({
   presentation: ScenePresentation
   signal: AbortSignal
   onDisconnect: (error: Error) => void
-  linked?: { executor: Executor; localExecutions: LocalExecutions }
+  linked?: {
+    executor: Executor
+    localExecutions: LocalExecutions
+    replaceScene: () => void
+  }
   connectionPolicy?: SceneConnectionPolicy
 }): Promise<KclSceneResource | Error> {
   let lease: SceneTransportLease | undefined
@@ -287,7 +291,8 @@ export async function openKclScene({
             }
           },
           signal,
-          linked && (() => linked.executor.editor.contents.peek())
+          linked && (() => linked.executor.editor.contents.peek()),
+          linked?.replaceScene
         )
       : undefined
     runtime =

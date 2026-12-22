@@ -217,19 +217,22 @@ export async function openMachineTestView(
     runtime: await createRuntime(),
     release: async (cleanup: Promise<void>) => cleanup,
   })
-  const shared = linked
-    ? requireSuccess(
-        await createLocalExecutions()(
-          view.context.executor,
-          world.instance,
-          undefined,
-          undefined,
-          open,
-          view.editor.signal,
-          () => ''
-        )
+  const acquire = createLocalExecutions()
+  const acquireView = async () =>
+    requireSuccess(
+      await acquire(
+        view.context.executor,
+        world.instance,
+        undefined,
+        undefined,
+        open,
+        view.editor.signal,
+        () => ''
       )
-    : undefined
+    )
+  const [shared, sibling] = linked
+    ? await Promise.all([acquireView(), acquireView()])
+    : []
   const area = shared
     ? localView(
         shared.shared,
@@ -321,6 +324,7 @@ export async function openMachineTestView(
       picking.dispose()
       await native.dispose()
       await shared?.release()
+      await sibling?.release()
       preferences.dispose()
       view.dispose()
       world.kclManager.close()

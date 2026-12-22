@@ -57,7 +57,17 @@ export function createLocalExecutions() {
         pending: open(controller.signal).then((model) => {
           if (model instanceof Error) return model
           created.manager = model.manager
-          return shareModel(model, revision)
+          return shareModel(model, revision, () => {
+            // Reserve the sole viewport's warm model before any sketch mutation.
+            // A viewport opened mid-sketch must acquire a complete model of its own.
+            if (created.users !== 1 || entries.get(key) !== created) return
+            entries.delete(key)
+            return () => {
+              if (entries.has(key)) return false
+              entries.set(key, created)
+              return true
+            }
+          })
         }),
       }
       entry = created
@@ -107,7 +117,11 @@ function close(model: Model) {
 
 /** Idle machines observe one native model. A full execution retires every
  * attached machine before replacing its artifact graph. */
-function shareModel(model: Model, revision: () => string) {
+function shareModel(
+  model: Model,
+  revision: () => string,
+  reserve: () => (() => boolean) | undefined
+) {
   const { runtime } = model
   const readers = new Set<Invalidate>()
   let lease: Borrow | undefined
@@ -120,6 +134,7 @@ function shareModel(model: Model, revision: () => string) {
     | undefined
   return {
     model,
+    reserve,
     attach(invalidate: Invalidate) {
       if (!lease) {
         const borrowed = runtime.borrowModel(async () => {
@@ -163,12 +178,14 @@ export function localView(
   manager: ConnectionManager,
   open: Open,
   signal: AbortSignal,
-  editorText?: () => string
+  editorText?: () => string,
+  replaceScene?: () => void
 ) {
   const base = shared.model
   const active = createSignal(base.runtime)
   const events = new EventTarget()
   let draft: Model | undefined
+  let restore: (() => boolean) | undefined
   let owner: Invalidate | undefined
   let lease: Borrow | undefined
   let disposed = false
@@ -229,10 +246,13 @@ export function localView(
     const invalidate = owner
     const snapshot = base.runtime.sources.peek()
     if (draft) return draft.runtime.state.peek()
+    if (restore) return
     if (!invalidate || !snapshot || disposed || signal.aborted)
       return Promise.reject(
         new Error('The model is no longer available for sketching')
       )
+    restore = shared.reserve()
+    if (restore) return
     const model = await open(signal)
     if (model instanceof Error) return Promise.reject(model)
     try {
@@ -257,6 +277,14 @@ export function localView(
     } finally {
       if (draft !== model) await close(model)
     }
+  }
+  function finishInPlaceEdit() {
+    const restoreModel = restore
+    restore = undefined
+    // If another viewport established the shared model, reconnect to it
+    // through the session so its transport and disconnect watcher agree.
+    if (restoreModel && !disposed && !signal.aborted && !restoreModel())
+      replaceScene?.()
   }
   async function join(publish: boolean) {
     const privateModel = draft
@@ -349,6 +377,7 @@ export function localView(
           lease?.release()
           lease = undefined
           owner = undefined
+          finishInPlaceEdit()
           if (draft && !joining && !disposed) {
             joining = join(false).finally(() => {
               joining = undefined
@@ -393,8 +422,9 @@ export function localView(
   }
   return {
     runtime,
-    isDraft: () => draft !== undefined,
+    isDraft: () => draft !== undefined || restore !== undefined,
     rejoin: () => {
+      finishInPlaceEdit()
       if (draft && !joining && !disposed)
         joining = Promise.resolve()
           .then(() => join(true))

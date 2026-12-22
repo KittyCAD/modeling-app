@@ -19,8 +19,8 @@ import type { Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
  * both to finish before freeing native memory.
  */
 export interface NativeContextHost {
-  /** Bind the area to a private execution before mutating sketch state. */
-  forkForSketch?: () => Promise<ExecState>
+  /** Return a replacement execution only if another area needs the current one. */
+  forkForSketch?: () => Promise<ExecState | undefined>
   /** Read the KCL sources owned by this executor without opening the project again. */
   projectSourceFiles: () => readonly { path: string; text: string }[]
   /** Return the runtime's existing context; this does not allocate another one. */

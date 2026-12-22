@@ -918,6 +918,7 @@ function linkedAreas() {
   const settingsActor = createTestSettings().actor
   const manager = () => new ConnectionManager({ settingsActor })
   const released = vi.fn()
+  const replaceScene = vi.fn()
   const open = vi.fn(async () => {
     const transport = manager()
     vi.spyOn(transport, 'isReady', 'get').mockReturnValue(true)
@@ -954,7 +955,14 @@ function linkedAreas() {
       )
     )
     const commands = manager()
-    const view = localView(shared, commands, open, signal)
+    const view = localView(
+      shared,
+      commands,
+      open,
+      signal,
+      undefined,
+      replaceScene
+    )
     return {
       ...view,
       commands,
@@ -964,8 +972,51 @@ function linkedAreas() {
       },
     }
   }
-  return { area, open, released }
+  return { area, open, released, replaceScene }
 }
+
+it('edits the only local view in place and shares the completed model again', async () => {
+  const { area, open, replaceScene } = linkedAreas()
+  const a = await area()
+  const input = snapshot('@settings(kclVersion = 3.0)\nx = 1')
+  const result = await a.runtime.execute(input)
+  const original = await a.runtime.nativeContextHost.create()
+  const edit = requireSuccess(
+    a.runtime.borrowModel(async (): Promise<void> => edit.release())
+  )
+  expect(await a.runtime.nativeContextHost.forkForSketch?.()).toBeUndefined()
+  expect(a.isDraft()).toBe(true)
+  expect(await a.runtime.nativeContextHost.create()).toBe(original)
+  await a.rejoin()
+  expect(a.isDraft()).toBe(false)
+  const b = await area()
+  expect(await b.runtime.execute(input)).toBe(result)
+  expect(open).toHaveBeenCalledOnce()
+  expect(replaceScene).not.toHaveBeenCalled()
+  await a.dispose()
+  await b.dispose()
+})
+
+it('keeps an in-place sketch private from a viewport opened mid-edit', async () => {
+  const { area, replaceScene } = linkedAreas()
+  const a = await area()
+  const input = snapshot('@settings(kclVersion = 3.0)\nx = 1')
+  const result = await a.runtime.execute(input)
+  const edit = requireSuccess(
+    a.runtime.borrowModel(async (): Promise<void> => edit.release())
+  )
+  await a.runtime.nativeContextHost.forkForSketch?.()
+  edit.publish({ ...result, variables: {} })
+  const b = await area()
+  const complete = await b.runtime.execute(input)
+  expect(complete.variables.x).toMatchObject({ value: 1 })
+  expect(a.runtime.state.peek().variables.x).toBeUndefined()
+  await a.rejoin()
+  expect(replaceScene).toHaveBeenCalledOnce()
+  await a.dispose()
+  expect(await b.runtime.execute(input)).toBe(complete)
+  await b.dispose()
+})
 
 it('runs one local capture, keeps the draft private and rejoins the completed model', async () => {
   const { area, open, released } = linkedAreas()
@@ -1027,7 +1078,7 @@ it('replays an existing model to a late viewport without rerunning or resetting 
 
 it('leaves the shared model usable after a failed sketch connection', async () => {
   const { area, open } = linkedAreas()
-  const a = await area()
+  const [a, b] = await Promise.all([area(), area()])
   const input = snapshot('@settings(kclVersion = 3.0)\nx = 1')
   const result = await a.runtime.execute(input)
   const edit = requireSuccess(
@@ -1038,12 +1089,13 @@ it('leaves the shared model usable after a failed sketch connection', async () =
     'disconnected'
   )
   expect(a.runtime.state.peek()).toBe(result)
+  await b.dispose()
   await a.dispose()
 })
 
 it('finishes a settings change on the shared runtime when it retires a sketch', async () => {
   const { area, released } = linkedAreas()
-  const a = await area()
+  const [a, b] = await Promise.all([area(), area()])
   const initial = snapshot('@settings(kclVersion = 3.0)\nx = 1')
   await a.runtime.execute(initial)
   const edit = requireSuccess(
@@ -1056,6 +1108,7 @@ it('finishes a settings change on the shared runtime when it retires a sketch', 
   expect(a.isDraft()).toBe(false)
   expect(released).toHaveBeenCalledOnce()
   await a.dispose()
+  await b.dispose()
 })
 
 it('drops a late fork without releasing the other viewport', async () => {

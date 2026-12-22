@@ -105,7 +105,13 @@ export const sceneFactory = factory({
             token: auth.authService.current.value?.token.peek(),
             presentation: renderer,
             linked:
-              renderer === 'local' ? { executor, localExecutions } : undefined,
+              renderer === 'local'
+                ? {
+                    executor,
+                    localExecutions,
+                    replaceScene: session.replaceScene,
+                  }
+                : undefined,
             kclVersion: isErr(version) ? undefined : version,
             size,
             signal,
