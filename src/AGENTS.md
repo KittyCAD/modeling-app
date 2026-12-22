@@ -77,6 +77,7 @@ After reviewing, tell the human what should be smoke tested and whether the PR's
 
 ## React and state
 
+- When mutable external state drives rendered content or action availability, read the owning signal's `.value` or a subscribed selector during render. Use plain getters for point-in-time checks, such as in event handlers. In review, trace what causes the UI to update when that value changes on its own.
 - Follow existing component structure and Tailwind conventions in nearby files.
 - Keep rendered UI text concise and product-specific. Do not add explanatory UI copy for internal implementation details.
 - Explain disabled actions when the user needs to understand a blocker or know what to do next. For example, show why a project is read-only, what geometry to select, which mode to leave, or why a running model blocks camera controls. Short, user-initiated actions can rely on the immediate feedback from the flow. For example, refreshing the project list briefly disables Refresh, shows progress, and re-enables the button. Keep the relevant control or area marked busy while it is actually loading. Reuse existing help and derive shared explanations from the state that blocks the actions.
