@@ -1,3 +1,4 @@
+import { userEvent } from '@testing-library/user-event'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
 import { it, expect, vi } from 'vitest'
@@ -137,4 +138,31 @@ it('gets palette suggestions out of the way while a secondary control has focus'
   expect(screen.queryByRole('listbox')).toBeNull()
   act(() => screen.getByRole('textbox').focus())
   expect(screen.getByRole('listbox')).toBeVisible()
+})
+
+it('tabs from the prompt to Add attachment before the other controls', async () => {
+  const user = userEvent.setup()
+  render(
+    <Composer
+      label="Prompt"
+      surface="inline"
+      behaviors={[]}
+      attachmentSources={[
+        {
+          id: 'file',
+          menu: { label: 'Attach a file', run: vi.fn() },
+          automatic: () => ({ revision: 1, label: 'Plane', reference: 1 }),
+        },
+      ]}
+      controls={[
+        { id: 'mode', Component: () => <button type="button">Mode</button> },
+      ]}
+    />
+  )
+  await user.tab()
+  expect(screen.getByRole('textbox')).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Add attachment' })).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Mode' })).toHaveFocus()
 })

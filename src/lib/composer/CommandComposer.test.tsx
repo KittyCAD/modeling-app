@@ -223,3 +223,35 @@ test('inline forms use a contributed renderer and run the same operation as a he
   expect(chat).not.toHaveBeenCalled()
   expect(mocks.send).not.toHaveBeenCalled()
 })
+
+test('capture commands stage images in the initiating palette without closing it or sending the query', async () => {
+  const file = new File(['test'], 'capture.png', { type: 'image/png' })
+  const capture = {
+    ...command('capture.select', 'Capture screenshot'),
+    id: 'capture.select',
+    displayName: 'Capture screenshot',
+    onSubmit: vi
+      .fn<() => Promise<File | undefined>>()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(file),
+  }
+  render(
+    <CommandComposer
+      options={[]}
+      initialText="captr screenshot"
+      attachmentSources={[{ id: capture.id, command: capture }]}
+    />
+  )
+  const input = screen.getByTestId('cmd-bar-search')
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: 'Capture screenshot' }))
+  })
+  expect(input).toHaveTextContent('captr screenshot')
+  expect(screen.queryByText(file.name)).not.toBeInTheDocument()
+  await act(async () => {
+    fireEvent.keyDown(input, { key: 'Enter' })
+  })
+  expect(await screen.findByText(file.name)).toBeVisible()
+  expect(input).not.toHaveTextContent('captr screenshot')
+  expect(mocks.send).not.toHaveBeenCalled()
+})

@@ -911,6 +911,16 @@ ipcMain.handle('loginWithDeviceFlow', async (event) => {
   return Promise.reject(new Error('No access token received'))
 })
 
+ipcMain.handle('capture-app-window', async (event) => {
+  const contents = event.sender
+  if (
+    !BrowserWindow.fromWebContents(contents) ||
+    event.senderFrame !== contents.mainFrame
+  )
+    return ''
+  return (await contents.capturePage()).toDataURL()
+})
+
 // Used to find other devices on the local network, e.g. 3D printers, CNC machines, etc.
 ipcMain.handle('find_machine_api', () => {
   if (getMachineApiState() !== 'on') {

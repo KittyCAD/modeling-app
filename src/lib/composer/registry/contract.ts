@@ -1,6 +1,8 @@
 import type { Props } from '@src/lib/composer/Composer'
 import type { commandForm } from '@src/lib/composer/resolveForm'
-import type { ComponentType } from 'react'
+import type { Command } from '@src/lib/commandTypes'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { ComponentType, ReactNode } from 'react'
 import { contract, Facet, service } from 'plankton'
 import type { Extension } from '@codemirror/state'
 
@@ -13,14 +15,74 @@ export interface ComposerAction {
   testId?: string
   explicit?: boolean
   message?: boolean
-  run: (message: string) => boolean | undefined | Promise<boolean | undefined>
+  run: (
+    message: string,
+    attachments?: PromptAttachments
+  ) => boolean | undefined | Promise<boolean | undefined>
 }
 export interface ComposerInput {
+  attach?: (files: File[]) => void
+  hasFiles?: boolean
   text: string
   surface: Surface
   insert: (from: number, to: number, value: string) => void
 }
+/** The host owns where a message goes. A destination never enters the draft
+ * or the outgoing attachments. Only a switchable host can offer a picker. */
+export type ComposerDestination =
+  | { kind: 'fixed'; label: string; description: string }
+  | {
+      kind: 'selectable'
+      label?: string
+      menuLabel: string
+      renderPicker: (close: () => void) => ReactNode
+    }
+
+/** The destination supplies its active document context. Only message actions receive pins. */
+export interface PromptAttachments {
+  files: File[]
+  references: readonly unknown[]
+}
+
+export interface AttachmentTools {
+  pick: (accept?: string) => void
+  attach: (files: File[]) => void
+}
+
+/** The invoking Composer owns the draft. Cancel returns no file. */
+export type AttachmentCommand = Omit<Command, 'onSubmit'> & {
+  id: string
+  displayName: string
+  onSubmit: () => Promise<File | undefined>
+}
+
+/** A mode can contribute any combination of manual and reactive attachment sources.
+ * Keep the revision stable until the underlying selection changes. */
+export interface ComposerAttachmentSource {
+  command?: AttachmentCommand
+  id: string
+  menu?: {
+    label: string
+    run: (tools: AttachmentTools) => void | Promise<void>
+  }
+  drop?: {
+    accepts: (types: readonly string[]) => boolean
+    read: (data: DataTransfer) => File[] | Promise<File[]>
+  }
+  automatic?: (
+    context: EditorAreaGroup | undefined,
+    surface: Surface
+  ) =>
+    | ({
+        revision: unknown
+        label: string
+      } & ({ file: File } | { text: string } | { reference: unknown }))
+    | undefined
+}
+
 export interface ComposerBehavior {
+  attachmentContext?: () => EditorAreaGroup | undefined
+  preview?: (file: File, pasted: boolean) => ReactNode
   id: string
   extensions?: readonly Extension[]
   /** A dedicated menu owns its input, including Enter. No message fallback. */
@@ -54,6 +116,7 @@ export interface ComposerControl {
 export const {
   composerControlsFacet,
   composerBehaviorsFacet,
+  composerAttachmentsFacet,
   composerInputsFacet,
 } = contract({
   composerControlsFacet: new Facet<ComposerControl, readonly ComposerControl[]>(
@@ -64,6 +127,10 @@ export const {
     'composer.inputs',
     (items) => items
   ),
+  composerAttachmentsFacet: new Facet<
+    ComposerAttachmentSource,
+    readonly ComposerAttachmentSource[]
+  >('composer.attachments', (items) => items),
   composerBehaviorsFacet: new Facet<
     ComposerBehavior,
     readonly ComposerBehavior[]

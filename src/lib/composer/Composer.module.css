@@ -36,9 +36,14 @@
   border-color: var(--chat-accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chat-accent) 14%, transparent);
 }
-.composer button:focus-visible {
+.composer button:focus-visible,
+.menu button[data-active="true"] {
   outline: 2px solid var(--chat-accent);
   outline-offset: 1px;
+}
+.pin > button:focus-visible,
+.menu button[data-active="true"] {
+  outline-offset: -2px;
 }
 .editor {
   grid-area: 1 / 2;
@@ -164,6 +169,12 @@
   align-items: center;
   gap: 0.375rem;
 }
+.attachmentMenu {
+  grid-area: 1 / 1;
+}
+.pins {
+  order: -1;
+}
 .row[data-expanded] {
   row-gap: 0.375rem;
 }
@@ -171,7 +182,7 @@
   grid-area: 1 / 1 / 2 / -1;
   margin-inline: 0.5rem;
 }
-.row[data-expanded] :is(.inlineSpace, .actions) {
+.row[data-expanded] :is(.attachmentMenu, .inlineSpace, .actions) {
   grid-row: 2;
 }
 .row[data-expanded] :global(.cm-scroller) {
@@ -184,6 +195,12 @@
     max-height: calc(2lh + 0.56rem);
   }
 }
+.pill[data-dragging="true"] {
+  border-color: var(--chat-accent);
+  background: color-mix(in srgb, var(--chat-accent) 10%, transparent);
+  border-style: dashed;
+}
+.plus,
 .pin > button:last-child {
   display: grid;
   place-items: center;
@@ -194,8 +211,49 @@
   background: transparent;
   flex: none;
 }
-.pin > button:last-child:hover {
+.plus {
+  width: 2rem;
+  height: 2rem;
+}
+.plus:hover,
+.plus[aria-expanded="true"],
+.pin > button:last-child:hover,
+.menu button[data-active="true"] {
   background: color-mix(in srgb, var(--chat-accent) 13%, transparent);
+}
+.menu {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  z-index: 20;
+  background: oklch(var(--_surface-default));
+  color: inherit;
+  box-shadow: 0 5px 18px #0002;
+  border: 1px solid var(--line);
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  max-height: min(40vh, 18rem);
+  overflow: auto;
+}
+.menu button {
+  display: block;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+  width: 100%;
+  border-radius: 0.5rem;
+}
+.pins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  max-height: 7rem;
+  overflow: auto;
+  padding: 0.125rem 0.25rem 0.5rem;
 }
 .pin {
   display: flex;
