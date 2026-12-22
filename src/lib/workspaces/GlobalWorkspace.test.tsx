@@ -210,9 +210,14 @@ it('keeps a job selected when its navigation provider is disabled', async () => 
   const { router } = await setup()
   await act(() => router.navigate('/home?job=missing'))
   expect(screen.getByRole('status').textContent).toBe(
-    'This resource is unavailable.'
+    'This job is unavailable. Manufacturing is disabled.'
   )
   expect(router.state.location.search).toBe('?job=missing')
+  await act(async () => {
+    fireEvent.click(screen.getByRole('link', { name: 'Open Home' }))
+  })
+  expect(router.state.location.search).toBe('')
+  expect(screen.queryByText(/This job is unavailable/)).toBeNull()
 })
 
 it('keeps Home under Telemetry and releases its composer when a project takes over', async () => {

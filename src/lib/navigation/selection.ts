@@ -18,9 +18,10 @@ export function shellAddress(pathname: string) {
   const kind = match?.[2] ?? (match ? 'home' : undefined)
   const id = match?.[3]
   return {
-    base: match?.[1] ?? PATHS.HOME,
+    base: match?.[1] ?? pathname,
     dialog: match?.[4],
     kind,
+    id,
     project: kind === 'project' || kind === 'local',
     libraryId: kind === 'library' ? id : undefined,
     cloudId: kind === 'project' ? id : undefined,

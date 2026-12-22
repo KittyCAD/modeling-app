@@ -28,7 +28,17 @@ export function GlobalWorkspace({
       </main>
     )
   if (screen.unavailable)
-    return <p role="status">This resource is unavailable.</p>
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-4">
+        <p role="status">{screen.unavailable}</p>
+        <Link
+          to={PATHS.HOME}
+          className={getActionButtonClasses({ variant: 'primary' })}
+        >
+          Open Home
+        </Link>
+      </main>
+    )
   const { arrangement, tabId, selection } = screen
   const { workspace } = selection
   const layout = arrangement?.get() ?? workspace.layout

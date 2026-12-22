@@ -1,6 +1,9 @@
 import { settingsLink } from '@src/lib/settings/navigation'
 import { expect, it, vi } from 'vitest'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  resolveNavigation,
+  projectNavigation,
+} from '@src/lib/workspaces/navigation'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
@@ -137,7 +140,7 @@ it.each([
   })
 })
 
-it('uses only the first matching reader and honors an explicit Project destination over raw file parameters', () => {
+it('checks every reader and honors an explicit Project destination over raw file parameters', () => {
   const publish = vi.fn(() => '/custom')
   const ignored = vi.fn()
   const { target, publish: selected } = resolveNavigation(
@@ -152,7 +155,7 @@ it('uses only the first matching reader and honors an explicit Project destinati
       { kind: 'project', read: ignored, publish: projectWorkspaceHref },
     ]
   )
-  expect(ignored).not.toHaveBeenCalled()
+  expect(ignored).toHaveBeenCalledOnce()
   expect(selected).toBe(publish)
   expect(
     projectRouteFile(target, {
@@ -202,4 +205,21 @@ it('keeps an explicit project selection at the file list until a file is selecte
       metadata: { title: 'Part', readWriteAccess: true },
     })
   ).toBeUndefined()
+})
+
+it('requires one project owner regardless of contribution order', () => {
+  const url = new URL('https://app.zoo.dev/project/bracket?file=guide.md')
+  const other = {
+    ...projectNavigation,
+    read: () => ({ target: { kind: 'project' as const }, workspace: null }),
+  }
+  for (const readers of [
+    [projectNavigation, other],
+    [other, projectNavigation],
+  ]) {
+    expect(resolveNavigation(url, readers).problem).toMatch(
+      /Multiple providers/
+    )
+  }
+  expect(resolveNavigation(url, []).problem).toMatch(/No provider/)
 })

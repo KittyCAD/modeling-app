@@ -42,12 +42,23 @@ export const projectNavigation = {
 /** The loader and the mounted Tab must agree on the destination and its publisher. */
 export function resolveNavigation(
   url: URL,
-  readers: readonly Navigation[] = []
+  readers: readonly Navigation[] = [projectNavigation]
 ) {
-  for (const reader of readers) {
-    if (reader.kind !== 'project') continue
+  const matches = readers.flatMap((reader) => {
+    if (reader.kind !== 'project') return []
     const destination = reader.read(url)
-    if (destination) return { ...destination, publish: reader.publish }
+    return destination ? [{ ...destination, publish: reader.publish }] : []
+  })
+  if (matches.length === 1) return { ...matches[0], problem: undefined }
+  // Keep an already mounted shell stable while its owner is unavailable.
+  // Never open or publish a file from an ambiguous address.
+  return {
+    target: { kind: 'project' as const },
+    workspace: null,
+    projectOnly: true,
+    publish: projectWorkspaceHref,
+    problem: matches.length
+      ? 'Multiple providers match this project address.'
+      : 'No provider can open this project address.',
   }
-  return { ...projectNavigation.read(url), publish: projectNavigation.publish }
 }

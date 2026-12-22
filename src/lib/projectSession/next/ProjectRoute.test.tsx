@@ -2135,7 +2135,7 @@ describe('project screen', () => {
       })
     )
     act(() => tabs.selection.peek()?.openFile?.('/projects/Bracket/main.kcl'))
-    await waitFor(() => expect(current()).toBe(model + 'manufacture' + job))
+    await waitFor(() => expect(current()).toBe(model + 'manufacture'))
     expect(tabs.items.peek().find((item) => item.id === tab)?.href).toBe(
       current()
     )

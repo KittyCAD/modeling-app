@@ -5,6 +5,7 @@ import { PATHS } from '@src/lib/routePaths'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { persistentQuery } from '@src/lib/navigation/launch'
 import {
+  settingsVisitSchema,
   readSettingsSection,
   settingsVisit,
 } from '@src/lib/settings/navigation'
@@ -37,15 +38,7 @@ const visitSchema = Schema.Struct({
   workspace: optionalText,
   tabId: optionalText,
   designDraft: Schema.Boolean,
-  settings: Schema.optional(
-    Schema.Struct({
-      tab: Schema.optional(
-        Schema.Literal('user', 'project', 'keybindings', 'plugins')
-      ),
-      target: optionalText,
-      fromApp: Schema.Boolean,
-    })
-  ),
+  settings: Schema.optional(settingsVisitSchema),
   query: Schema.Array(Schema.Tuple(Schema.String, Schema.String)),
   hash: Schema.String,
 })
@@ -58,15 +51,16 @@ function take(params: URLSearchParams, key: string) {
   return value
 }
 
-function destination(base: string, params: URLSearchParams): Visit['target'] {
+function destination(
+  { base, kind, id }: ReturnType<typeof shellAddress>,
+  params: URLSearchParams
+): Visit['target'] {
   if (base === PATHS.HOME || base === PATHS.INDEX)
     return { kind: 'global', job: take(params, 'job') }
-  const match = /^\/(library|project|local)\/([^/]+)$/.exec(base)
-  if (match) {
-    const id = match[2]
-    if (match[1] === 'library') return { kind: 'library', id }
+  if (id && kind === 'library') return { kind, id }
+  if (id && (kind === 'local' || kind === 'project')) {
     return {
-      kind: match[1] === 'local' ? 'local' : 'project',
+      kind,
       id,
       version: take(params, 'version'),
       file: take(params, 'file'),
@@ -77,7 +71,8 @@ function destination(base: string, params: URLSearchParams): Visit['target'] {
 }
 
 export function visitFor(entry: Location): Visit {
-  const { dialog, base } = shellAddress(entry.pathname)
+  const shell = shellAddress(entry.pathname)
+  const { dialog } = shell
   const params = persistentQuery(entry.search)
   const settings =
     dialog === PATHS.SETTINGS
@@ -91,7 +86,7 @@ export function visitFor(entry: Location): Visit {
   return {
     zoo: 1,
     key: entry.key,
-    target: destination(dialog ? base : entry.pathname, params),
+    target: destination(shell, params),
     workspace,
     tabId: workspaceTabId(entry.state, entry.key),
     designDraft: entry.state?.designDraft === true,
@@ -173,7 +168,12 @@ export function initialEntry(input: Address, state: unknown): Location {
   return {
     hash: input.hash,
     search: input.search,
-    pathname: input.pathname === '/' ? PATHS.HOME : input.pathname,
+    pathname:
+      input.pathname === '/'
+        ? PATHS.HOME
+        : input.pathname === PATHS.SETTINGS
+          ? PATHS.HOME + PATHS.SETTINGS
+          : input.pathname,
     state: null,
     key: crypto.randomUUID(),
   }

@@ -91,7 +91,11 @@ export function createGlobalWorkspace({
         })
       : []
     const unavailable =
-      matches.length > 1 || (home && params.has('job') && !matches.length)
+      matches.length > 1
+        ? 'Multiple providers match this address.'
+        : home && params.has('job') && !matches.length
+          ? 'This job is unavailable. Manufacturing is disabled.'
+          : undefined
     const resource = unavailable
       ? {
           kind: 'unavailable',
@@ -125,6 +129,7 @@ export function createGlobalWorkspace({
           ? location.key
           : undefined,
       resource,
+      unavailable,
       empty: location.state?.emptyWorkspace === true,
       ...choices,
     }
@@ -225,7 +230,7 @@ export function createGlobalWorkspace({
     }
     return {
       kind: 'workspace' as const,
-      unavailable: route.value.resource?.kind === 'unavailable',
+      unavailable: route.value.unavailable,
       tabId,
       arrangement,
       selection: {

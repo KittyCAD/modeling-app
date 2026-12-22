@@ -82,15 +82,13 @@ export function createProjectWorkspace(
       location.pathname + location.search,
       'https://app.zoo.dev'
     )
-    const route = resolveNavigation(url, inputs.navigation.value)
-    const { target, workspace: requestedWorkspace, projectOnly } = route
-    const job = url.searchParams.get('job')
-    const publish: typeof route.publish = (next, id) => {
-      const href = route.publish(next, id)
-      if (!job || id !== 'manufacture' || requestedWorkspace !== id) return href
-      if (!next.file || !href.startsWith(url.pathname + '?')) return href
-      return href + '&job=' + encodeURIComponent(job)
-    }
+    const {
+      target,
+      problem,
+      workspace: requestedWorkspace,
+      projectOnly,
+      publish,
+    } = resolveNavigation(url, tabs ? inputs.navigation.value : undefined)
     // A rename changes the tree and Editor together. Only follow that Editor
     // while refreshing the same history entry. A new link owns its own path.
     const previous = displayed?.key === location.key ? displayed : undefined
@@ -256,7 +254,7 @@ export function createProjectWorkspace(
         projects.currentSession.peek() !== opening
       )
         return
-      if (!ownsEntry) return
+      if (!ownsEntry || problem) return
       // Close can remove the tab before React publishes the replacement route.
       // Do not recreate it while synchronizing the outgoing history entry.
       if (
@@ -336,7 +334,8 @@ export function createProjectWorkspace(
       navigate,
       synchronize,
       selection: {
-        entryKey: ownsEntry ? location.key : undefined,
+        navigationProblem: problem,
+        entryKey: ownsEntry && !problem ? location.key : undefined,
         preview,
         tabs,
         tabId,

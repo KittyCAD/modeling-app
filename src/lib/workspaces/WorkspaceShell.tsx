@@ -142,6 +142,8 @@ export function WorkspaceShell({
       {children}
       {global ? (
         <GlobalWorkspace controller={global} />
+      ) : selected?.navigationProblem ? (
+        <p role="status">{selected.navigationProblem}</p>
       ) : session && selected ? (
         <ProjectView
           inputs={inputs}

@@ -103,10 +103,11 @@ async function loadProjectSession(
   request: Request,
   source: ProjectSource
 ) {
-  const { target } = resolveNavigation(
+  const { target, problem } = resolveNavigation(
     new URL(request.url),
     app.registry.get(navigationFacet)
   )
+  if (problem) return Promise.reject(new Error(problem))
   const result = await openProject(app, {
     source,
     target,
