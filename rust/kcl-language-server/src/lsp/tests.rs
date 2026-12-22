@@ -587,6 +587,69 @@ st"#
     }
 }
 
+#[tokio::test]
+async fn assembly_completions_and_signatures_follow_version_and_imports() {
+    use tower_lsp::lsp_types::*;
+
+    for (version, source, expected) in [
+        ("3.0", "assembly()", &[][..]),
+        ("\"4.0-preview\"", "assembly() {}", &["assembly"][..]),
+        (
+            "\"4.0-preview\"",
+            "import \"std::assembly\"\nassembly::assembly() {}",
+            &["assembly", "assembly::assembly"][..],
+        ),
+    ] {
+        let server = kcl_lsp_server(false).await.unwrap();
+        let code = format!("@settings(kclVersion = {version}, experimentalFeatures = allow)\n{source}");
+        let open = did_open_params(&code);
+        let position = TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier::new(open.text_document.uri.clone()),
+            position: Position::new(source.lines().count() as u32, 1),
+        };
+        server.did_open(open).await;
+        let completions = server
+            .completion(CompletionParams {
+                text_document_position: position.clone(),
+                context: None,
+                partial_result_params: Default::default(),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let CompletionResponse::Array(items) = completions else {
+            panic!("Expected assembly completions in an array");
+        };
+        for name in ["assembly", "assembly::assembly"] {
+            let item = items
+                .iter()
+                .find(|item| item.label == name && item.kind == Some(CompletionItemKind::FUNCTION));
+            assert_eq!(item.is_some(), expected.contains(&name), "{name} in {code}");
+            if let Some(item) = item {
+                let block = "() {\n  ${1}\n}${0}";
+                assert_eq!(item.insert_text, Some(format!("{name}{block}")));
+            }
+        }
+        let signature = server
+            .signature_help(SignatureHelpParams {
+                text_document_position_params: position,
+                context: None,
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
+        if let Some(name) = expected.last() {
+            assert_eq!(
+                signature.unwrap().signatures[0].label,
+                format!("{name}(block: Block): AssemblyDefinition")
+            );
+        } else {
+            assert!(signature.is_none());
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_completions_kw_import() {
     let server = kcl_lsp_server(false).await.unwrap();
