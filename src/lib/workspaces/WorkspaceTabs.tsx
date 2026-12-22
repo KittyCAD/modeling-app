@@ -50,7 +50,7 @@ export function WorkspaceTabs() {
   }, [active, selection?.workspace?.id])
   if (!store?.visible.value) return null
 
-  const items = store.groups.value.map((group) => group.tab)
+  const items = store.items.value
   return (
     <nav
       aria-label="Workspace tabs"
@@ -58,7 +58,7 @@ export function WorkspaceTabs() {
     >
       <div
         ref={stripRef}
-        className="scrollbar-hide flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
+        className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
         {items.map((tab) => {
           const label = tabLabel(tab)
@@ -118,7 +118,7 @@ export function WorkspaceTabs() {
                     ? 'transform 140ms ease-out'
                     : 'none',
               }}
-              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : 'h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
+              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : (preview ? '' : styles.inactiveTab) + ' h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >
               <Link
                 onClick={(event) => {

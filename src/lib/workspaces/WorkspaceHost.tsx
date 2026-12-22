@@ -1,3 +1,5 @@
+import { getRelativePathIfContained } from '@src/lib/paths'
+import fsZds from '@src/lib/fs-zds'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import {
   planPresentations,
@@ -101,7 +103,9 @@ type Host = {
 type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
   toggle: (item: LayoutLeaf) => void
-  primary?: string
+  documentHistory: boolean
+  primary: Set<string>
+  contextFor: (item: LayoutLeaf) => AreaContext
   commandOwners: Set<string>
   duplicates: Set<string>
   edit: Editing
@@ -119,7 +123,7 @@ function AreaContent({
   layout: LayoutLeaf
 }) {
   useSignals()
-  const { context } = host
+  const context = host.contextFor(layout)
   if (area.scope === 'global')
     return (
       <area.Component
@@ -130,6 +134,16 @@ function AreaContent({
       />
     )
   if (context.scope === 'global' || !hasWorkspaceBinding(context, area)) {
+    if (
+      area.scope === 'file' &&
+      context.scope !== 'global' &&
+      host.arrangement?.fileLocks.get(context.opening, layout.id, layout.areaId)
+    )
+      return (
+        <p role="status" className="m-auto p-4 text-sm text-2">
+          Locked file unavailable. Unlock this Area to follow the selected file.
+        </p>
+      )
     return area.Unbound ? (
       <area.Unbound />
     ) : (
@@ -154,6 +168,7 @@ function AreaContent({
     : 'additional'
   return host.duplicates.has(layout.id) ? (
     <AdditionalSurface
+      documentHistory={host.documentHistory}
       config={layout.config}
       editors={context.editors}
       instance={context.active}
@@ -162,25 +177,28 @@ function AreaContent({
     />
   ) : (
     <EditorArea
+      documentHistory={host.documentHistory}
       config={layout.config}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
       areaId={area.id}
       presentationLifetime={context.sceneLifetime ?? context.opening.signal}
-      primary={host.primary === layout.id}
+      primary={host.primary.has(layout.id)}
     />
   )
 }
 
 /** A second Code or Modeling surface cannot mount the first surface's DOM or scene. */
 function AdditionalSurface({
+  documentHistory,
   config,
   editors,
   instance,
   workspaceRole,
   areaId,
 }: {
+  documentHistory: boolean
   config?: LayoutLeaf['config']
   editors: EditorsService
   instance: EditorAreaGroup
@@ -210,6 +228,7 @@ function AdditionalSurface({
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
     <EditorArea
+      documentHistory={documentHistory}
       config={config}
       workspaceRole={workspaceRole}
       instance={surface}
@@ -226,13 +245,14 @@ function AreaIndicator({
   host: TreeHost
   layout: LayoutLeaf
 }) {
+  const context = host.contextFor(layout)
   if (
     layout.scope !== 'file' ||
-    host.context.scope === 'global' ||
+    context.scope === 'global' ||
     host.duplicates.has(layout.id)
   )
     return null
-  const instance = host.context.active
+  const instance = context.active
   const area = host.areas.find((a) => a.id === layout.areaId)
   if (!instance || area?.scope !== 'file' || !area.Indicator) return null
   return (
@@ -282,6 +302,7 @@ function AreaHeader({
   layout: LayoutLeaf
   menu?: (target: HTMLDivElement | null) => void
 }) {
+  useSignals()
   const controls = useRef<AreaMenuHandle>(null)
   const header = useRef<HTMLElement>(null)
   // Area-contributed controls are portals. Their React events bypass the header.
@@ -313,11 +334,34 @@ function AreaHeader({
   }, [])
   const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
+  const context = host.contextFor(layout)
+  const locks = host.arrangement?.fileLocks
+  const opening = context.scope === 'global' ? undefined : context.opening
+  const lock = opening && locks?.get(opening, layout.id, layout.areaId)
+  const view =
+    area?.scope === 'file' &&
+    context.scope !== 'global' &&
+    hasWorkspaceBinding(context, area)
+      ? context.active
+      : undefined
+  const source =
+    view?.editor.src.value ?? lock?.view.editor.src.value ?? lock?.path
+  const file =
+    source && opening
+      ? (getRelativePathIfContained(
+          opening.project.value.contents.path,
+          source
+        ) ?? source)
+      : undefined
+  const toggleLabel = lock
+    ? 'Unlock and follow selected file'
+    : 'Lock to this file'
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
     <header
       ref={header}
       data-rail-id={layout.collapsed ? layout.id : undefined}
+      data-file-locked={lock ? '' : undefined}
       className={`flex h-9 shrink-0 items-center gap-1 px-1.5 py-1 ${layout.collapsed ? styles.tile + ' bg-default' : ''}`}
     >
       {host.edit.arranging && (
@@ -342,7 +386,41 @@ function AreaHeader({
           )
         }}
       />
-      <div ref={menu} className="ml-auto flex shrink-0 items-center" />
+      {file && (
+        <div
+          data-file-binding=""
+          data-header-action={lock ? undefined : ''}
+          className="ml-auto flex min-w-0 max-w-[45%] items-center gap-1 text-xs text-2"
+        >
+          {locks && opening && (
+            <button
+              type="button"
+              title={toggleLabel}
+              aria-label={toggleLabel}
+              aria-pressed={!!lock}
+              className={`m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 hover:bg-3 focus-visible:outline focus-visible:outline-primary ${lock ? 'text-primary' : 'text-2 hover:text-default'}`}
+              onClick={() => {
+                if (lock) locks.unlock(layout.id)
+                else if (view) locks.lock(layout, opening, view)
+              }}
+            >
+              <CustomIcon
+                name={lock ? 'lockClosed' : 'lockOpen'}
+                aria-hidden
+                className="h-4 w-4"
+              />
+            </button>
+          )}
+          <span className="truncate" data-testid="area-file-name" title={file}>
+            {fsZds.basename(file)}
+          </span>
+        </div>
+      )}
+      <div
+        ref={menu}
+        data-header-action=""
+        className={`flex shrink-0 items-center ${file ? '' : 'ml-auto'}`}
+      />
       <AreaIndicator host={host} layout={layout} />
       <AreaControls
         ref={controls}
@@ -701,15 +779,48 @@ export function WorkspaceHost({
   arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
+  const bound = new Map<string, AreaContext>()
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
       : []
+  if (
+    context.scope !== 'global' &&
+    arrangement?.fileLocks.hasLocks(context.opening)
+  ) {
+    const views = context.editors.areaGroupsForProject(context.opening)
+    for (const item of leaves(layout)) {
+      const lock = arrangement.fileLocks.get(
+        context.opening,
+        item.id,
+        item.areaId
+      )
+      if (!lock || item.scope !== 'file') continue
+      const active =
+        lock.available.value &&
+        views.includes(lock.view) &&
+        !lock.view.editor.signal.aborted
+          ? lock.view
+          : undefined
+      bound.set(item.id, {
+        ...context,
+        scope: active ? 'file' : 'project',
+        active,
+      })
+    }
+  }
+  const contextFor = (item: LayoutLeaf) => bound.get(item.id) ?? context
   const [placement] = useState(createAreaPlacement)
   const reduceMotion = useReducedMotion()
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
+  for (const item of leaves(layout)) {
+    if (!bound.has(item.id) || choices.some((a) => a.id === item.areaId))
+      continue
+    const area = areas.find((a) => a.id === item.areaId)
+    if (area && !disabled.has(area.id)) choices.push(area)
+  }
   // Preserve missing contributions in the document and expose them in Arrange.
   if (!arranging) {
     for (const item of leaves(layout)) {
@@ -722,7 +833,7 @@ export function WorkspaceHost({
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
     items,
-    available,
+    contextFor,
     owners.current
   )
   useLayoutEffect(() => {
@@ -761,7 +872,7 @@ export function WorkspaceHost({
         items,
         reduceMotion,
         selection,
-        arrangement?.definition.id
+        arrangement?.definition
       )
   })
   const edit: Editing = {
@@ -788,7 +899,12 @@ export function WorkspaceHost({
     start: drag.start,
     track: drag.track,
     root: layout,
-    update(next) {
+    update(next, duplicateOf) {
+      if (duplicateOf && arrangement) {
+        const ids = new Set(leaves(layout).map((item) => item.id))
+        const copy = leaves(next).find((item) => !ids.has(item.id))
+        if (copy) arrangement.fileLocks.copy(duplicateOf, copy.id)
+      }
       pick(undefined)
       update(next)
     },
@@ -802,6 +918,8 @@ export function WorkspaceHost({
   }
   const host: TreeHost = {
     context,
+    contextFor,
+    documentHistory: bound.size > 0,
     arrangement,
     areas: choices,
     disabled,

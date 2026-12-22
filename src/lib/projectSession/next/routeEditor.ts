@@ -3,9 +3,11 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { projectFilePathParts } from '@src/lib/pathUtils'
 import fsZds from '@src/lib/fs-zds'
 import { toProjectRelativePath } from '@src/lib/paths'
-import { resolveProjectEntrypoint } from '@src/lib/projectSession/next/fileTree'
+import {
+  hasFile,
+  resolveProjectEntrypoint,
+} from '@src/lib/projectSession/next/fileTree'
 import type { App } from '@src/lib/app'
-import type { FileEntry } from '@src/lib/project'
 import {
   projectSessionService,
   type OpenProjectSession,
@@ -14,14 +16,6 @@ import type { Project } from '@src/lib/projectSession/next/types'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { isErr } from '@src/lib/trap'
-
-function hasFile(entries: readonly FileEntry[], path: string): boolean {
-  return entries.some((entry) =>
-    entry.children === null
-      ? entry.path === path
-      : hasFile(entry.children, path)
-  )
-}
 
 /** Bare links discover an entrypoint. An explicit file must exist in this project. */
 export function projectRouteFile(

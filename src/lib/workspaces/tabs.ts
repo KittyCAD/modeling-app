@@ -16,7 +16,6 @@ import {
 } from '@src/lib/workspaces/layout'
 import {
   batch,
-  computed,
   effect,
   type ReadonlySignal,
   type Signal,
@@ -118,7 +117,7 @@ export function projectWorkspaceHref(
   return search.size ? `${base}?${search}` : base
 }
 
-// A File tab can visit several files. Browser history keeps the tab ID while
+// A project Tab can visit several files. Browser history keeps the tab ID while
 // the shareable URL continues to describe only the current destination.
 export function workspaceTabHistory(tabId: string) {
   return { workspaceTabId: tabId }
@@ -160,23 +159,14 @@ export function workspaceTabId(state: unknown, locationKey: string) {
     'newWorkspaceTab' in state &&
     (state.newWorkspaceTab === true || state.newWorkspaceTab === 'file')
   ) {
-    if (state.newWorkspaceTab === 'file')
-      return `independent-file:${locationKey}`
-    return `file-tab:${locationKey}`
+    if (state.newWorkspaceTab === 'file') return `file-tab:${locationKey}`
+    return `project-tab:${locationKey}`
   }
 }
 
 // Explicit file tabs keep their identity through navigation and history replay.
 export function isIndependentFileTab(id: string) {
-  return id.startsWith('independent-file:')
-}
-
-function groupKey(tab: WorkspaceTab) {
-  return tab.scope === 'global' ||
-    isHomePreview(tab) ||
-    isIndependentFileTab(tab.id)
-    ? tab.id
-    : tab.opening
+  return id.startsWith('file-tab:')
 }
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
@@ -231,24 +221,6 @@ export function createWorkspaceTabs(
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
   const projectMenu = signal<ProjectMenuPosition>()
-  const lastSelected = new WeakMap<OpenProjectSession, string>()
-  const groups = computed(() => {
-    const grouped = new Map<OpenProjectSession | string, WorkspaceTab[]>()
-    for (const tab of items.value) {
-      const key = groupKey(tab)
-      const group = grouped.get(key)
-      if (group) group.push(tab)
-      else grouped.set(key, [tab])
-    }
-    return Array.from(grouped, ([key, members]) => ({
-      members,
-      tab:
-        members.find(
-          (t) =>
-            t.id === (typeof key === 'string' ? key : lastSelected.get(key))
-        ) ?? members[0],
-    }))
-  })
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
   const selection = signal<ActiveWorkspace>()
@@ -279,8 +251,6 @@ export function createWorkspaceTabs(
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
-    const key = groupKey(tab)
-    if (typeof key !== 'string') lastSelected.set(key, tab.id)
     const previous = items.peek()
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
@@ -292,7 +262,11 @@ export function createWorkspaceTabs(
 
   function close(id: string, replacing = false) {
     if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
-    if (replacing) layouts.get(id)?.delete('home.starting')
+    if (replacing) {
+      layouts.get(id)?.delete('home.starting')
+      for (const layout of layouts.get(id)?.values() ?? [])
+        layout.fileLocks.retain([])
+    }
     if (!replacing) {
       batch(() => {
         items.value = items.peek().filter((tab) => tab.id !== id)
@@ -327,18 +301,17 @@ export function createWorkspaceTabs(
 
   return {
     items,
-    groups,
     projectMenu,
     setProjectMenu(request?: ProjectMenuPosition) {
       projectMenu.value = request
     },
     reorder(id: string, index: number) {
-      const next = groups.peek().slice()
-      const from = next.findIndex(({ tab }) => tab.id === id)
+      const next = items.peek().slice()
+      const from = next.findIndex((tab) => tab.id === id)
       if (from < 0 || from === index || index < 0 || index >= next.length)
         return
       next.splice(index, 0, ...next.splice(from, 1))
-      items.value = next.flatMap((group) => group.members)
+      items.value = next
     },
     activeId,
     // Multi-scope layouts keep their identity. A family of distinct presets
@@ -465,6 +438,12 @@ export function createWorkspaceTabs(
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)
     },
+    hasFileLocks(tab: string, id: string, opening: OpenProjectSession) {
+      return Array.from(layouts.get(tab)?.values() ?? []).some(
+        (layout) =>
+          layout.definition.id === id && layout.fileLocks.hasLocks(opening)
+      )
+    },
     retainedDefinition(
       tab: string | undefined,
       id: string | undefined,
@@ -573,29 +552,32 @@ export function createWorkspaceTabs(
           (tab) => tab.id === (previousTabId ?? (preview ? 'home' : undefined))
         )
       const file = binding.scope === 'file' ? binding.file.path : undefined
-      const id =
+      // A file selection changes the destination of the project Tab. Only
+      // an explicit file-menu request can create a second presentation.
+      const sameOpening = (tab: WorkspaceTab) =>
+        tab.scope !== 'global' && tab.opening === opening && !isHomePreview(tab)
+      const requested =
+        previousTab && sameOpening(previousTab) ? previousTab : undefined
+      const projectTab =
+        preview || (previousTabId && isIndependentFileTab(previousTabId))
+          ? undefined
+          : (requested ??
+            items
+              .peek()
+              .find((tab) => sameOpening(tab) && !isIndependentFileTab(tab.id)))
+      const reuse =
         previousTab &&
         (replaceProject ||
           previousTab.scope === 'global' ||
           previousTab.opening === opening ||
           (preview && isHomePreview(previousTab)))
+      const id =
+        projectTab?.id ??
+        (reuse
           ? previousTab.id
-          : preview
-            ? previousTabId && !previousTab
-              ? previousTabId
-              : 'home:' + crypto.randomUUID()
-            : previousTabId &&
-                (previousTabId.startsWith('file-tab:') ||
-                  isIndependentFileTab(previousTabId))
-              ? previousTabId
-              : (items
-                  .peek()
-                  .find(
-                    (tab) =>
-                      tab.scope !== 'global' &&
-                      groupKey(tab) === opening &&
-                      tab.file === file
-                  )?.id ?? 'tab:' + crypto.randomUUID())
+          : previousTabId && !previousTab
+            ? previousTabId
+            : (preview ? 'home:' : 'tab:') + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)
       if (
         existing &&

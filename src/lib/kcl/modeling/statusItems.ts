@@ -14,40 +14,63 @@ const item = (
     default: (await import('@src/lib/kcl/modeling/statusItemViews'))[name],
   }))
 export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
-  { id: 'execution', side: 'end', order: 0, Component: item('ExecutionItem') },
+  {
+    id: 'execution',
+    side: 'end',
+    projectSide: 'start',
+    order: 0,
+    Component: item('ExecutionItem'),
+  },
+  {
+    id: 'screenshot',
+    areaSide: 'start',
+    side: 'end',
+    order: 5,
+    Component: item('ScreenshotItem'),
+  },
   {
     id: 'measurement',
+    areaSide: 'start',
     side: 'end',
     order: 10,
     Component: item('MeasurementItem'),
   },
   {
     id: 'physical-analysis',
+    areaSide: 'start',
     side: 'end',
     order: 20,
     Component: item('PhysicalAnalysisItem'),
   },
-  { id: 'selection', side: 'end', order: 30, Component: item('SelectionItem') },
   {
     id: 'selection-filter',
+    areaSide: 'end',
     side: 'end',
-    order: 40,
+    order: 30,
     Component: item('FilterItem'),
   },
-  { id: 'file-units', side: 'end', order: 50, Component: item('UnitsItem') },
+  {
+    id: 'selection',
+    areaSide: 'end',
+    side: 'end',
+    order: 40,
+    Component: item('SelectionItem'),
+  },
+  {
+    id: 'file-units',
+    areaSide: 'start',
+    side: 'end',
+    order: 50,
+    Component: item('UnitsItem'),
+  },
   {
     id: 'experimental-features',
+    areaSide: 'start',
     side: 'end',
     order: 60,
     Component: lazy(async () => ({
       default: (await import('@src/lib/kcl/modeling/ExperimentalFeaturesItem'))
         .ExperimentalFeaturesItem,
     })),
-  },
-  {
-    id: 'screenshot',
-    side: 'end',
-    order: 70,
-    Component: item('ScreenshotItem'),
   },
 ]

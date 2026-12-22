@@ -109,9 +109,17 @@ export interface ModelingViewRuntime extends ModelingViewContext {
 export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
+  /** Route this control to a group in each Modeling Area instead of the project toolbar. */
+  areaSide?: 'start' | 'end'
+  projectSide?: 'start' | 'end' | 'hidden'
   order: number
 } & (
-  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      Component: ComponentType<{
+        context: ModelingViewContext
+        projectBar?: boolean
+      }>
+    }
   | {
       textItem: (
         context: ModelingViewContext

@@ -35,6 +35,14 @@ export function visibleEntries(entries: FileEntry[]): FileEntry[] {
     )
 }
 
+export function hasFile(entries: readonly FileEntry[], path: string): boolean {
+  return entries.some((entry) =>
+    entry.children === null
+      ? entry.path === path
+      : hasFile(entry.children, path)
+  )
+}
+
 export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
   const files: FileEntry[] = []
   const visit = (children: readonly FileEntry[]) => {

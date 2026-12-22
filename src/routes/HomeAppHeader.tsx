@@ -1,3 +1,11 @@
+import { ScopeLabel } from '@src/lib/statusBar/StatusBar'
+import { WorkspaceStatusBar } from '@src/lib/statusBar/WorkspaceStatusBar'
+import {
+  filterStatusBarItemsForScopes,
+  statusBarGlobalItemsFacet,
+  statusBarLocalItemsFacet,
+} from '@src/lib/statusBar/registry/contract'
+import type { createHomeWorkspace } from '@src/lib/home/workspace'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { computed } from '@preact/signals-core'
@@ -40,5 +48,51 @@ export function HomeAppHeader({ registry }: { registry: Registry }) {
   )
   return (
     <AppHeader items={items} appearance={tabbed ? 'project-shell' : 'legacy'} />
+  )
+}
+
+export function HomeWorkspaceHeader({
+  registry,
+  home,
+}: {
+  registry: Registry
+  home: ReturnType<typeof createHomeWorkspace>
+}) {
+  useSignals()
+  const workspaceSelection = home.tabs.value.selection.value
+  return (
+    <>
+      <HomeAppHeader registry={registry} />
+      <WorkspaceStatusBar
+        headerItems={registry
+          .observe(appHeaderEndItemsFacet)
+          .value.filter((item) => item.workspacePlacement === 'options')}
+        workspace={
+          workspaceSelection?.arrangement
+            ? {
+                tabId: workspaceSelection.tabId,
+                arrangement: workspaceSelection.arrangement,
+                areas: home.areas.value,
+                companions: home.companions.value,
+              }
+            : undefined
+        }
+        globalItems={[
+          {
+            id: 'global-context',
+            arrangement: { label: 'Global', icon: 'globe' },
+            component: () => <ScopeLabel />,
+          },
+          ...filterStatusBarItemsForScopes(
+            registry.observe(statusBarGlobalItemsFacet).value,
+            ['home']
+          ),
+        ]}
+        localItems={filterStatusBarItemsForScopes(
+          registry.observe(statusBarLocalItemsFacet).value,
+          ['home']
+        )}
+      />
+    </>
   )
 }
