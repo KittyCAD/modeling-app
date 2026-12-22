@@ -98,6 +98,7 @@ function WorkspaceManager({
           : undefined,
       defaultVersion: editing?.defaultVersion ?? 1,
       layout: source.layout,
+      standaloneOutline: editing ? editing.standaloneOutline : true,
       statusBar: source.statusBar,
       fileRules:
         scope !== 'file' || rule === 'any'
@@ -151,6 +152,7 @@ function WorkspaceManager({
                       : {
                           ...w,
                           layout: current.get(),
+                          standaloneOutline: true,
                           statusBar: current.statusBar.value,
                         }
                   )

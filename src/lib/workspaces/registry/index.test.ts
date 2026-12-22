@@ -105,15 +105,11 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
       children:
         tab.scope === 'file'
           ? [
-              area('feature-tree', 'file', 'kcl.feature-tree'),
-              area('named-views', 'file', 'kcl.named-views', true),
               area('code', 'file', 'editors.code', true),
               area('files', 'project'),
               area('debug', 'file', 'kcl.debug', true),
             ]
           : [
-              area('feature-tree', 'file', 'kcl.feature-tree'),
-              area('named-views', 'file', 'kcl.named-views', true),
               area('code', 'file', 'editors.code', true),
               area('files', 'project'),
             ],
@@ -150,11 +146,67 @@ it('resets each Design arrangement without replacing custom panes on load', () =
     tab.reset(workspace)
     expect(open().get()).toEqual(workspace.layout)
     const ids = leaves(tab.get()).map((item) => item.areaId)
-    expect(ids).toContain('kcl.feature-tree')
+    expect(ids).not.toContain('kcl.feature-tree')
     expect(ids.filter((id) => id === 'editors.code')).toHaveLength(1)
     tab.undo()
     expect(tab.get()).toEqual(custom)
   }
+})
+
+it('moves old outline panes into the scene without rewriting custom layouts on read', () => {
+  const scene = area('scene', 'file', 'kcl.modeling')
+  const views = area('views', 'file', 'kcl.named-views', true)
+  const bodies = area('solids', 'file', 'kcl.bodies')
+  const code = area('code', 'file', 'editors.code')
+  const root: Layout = {
+    kind: 'split',
+    direction: 'horizontal',
+    id: 'columns',
+    sizes: [21, 12, 67],
+    children: [
+      {
+        kind: 'split',
+        direction: 'vertical',
+        id: 'tools',
+        sizes: [1, 2, 3],
+        children: [area('tree', 'file', 'kcl.feature-tree'), code, bodies],
+      },
+      views,
+      scene,
+    ],
+  }
+  const workspace: Workspace = {
+    id: 'user.file.custom',
+    label: 'Custom',
+    defaultScope: 'file',
+    defaultVersion: 1,
+    layout: root,
+  }
+  const storage = { getItem: () => null, setItem: vi.fn() }
+  const tab = createArrangement(workspace, undefined, storage)
+  expect(tab.get()).toEqual({
+    ...root,
+    children: [code, scene],
+    sizes: [21, 67],
+  })
+  expect(storage.setItem).not.toHaveBeenCalled()
+  tab.set(root)
+  const raw = storage.setItem.mock.calls[0][1]
+  expect(
+    createArrangement(workspace, undefined, {
+      ...storage,
+      getItem: () => raw,
+    }).get()
+  ).toEqual(root)
+  tab.reset(workspace)
+  expect(leaves(tab.get())).toEqual([code, scene])
+  const mixed = { ...root, children: [code, views], sizes: [1, 1] }
+  expect(createArrangement({ ...workspace, layout: mixed }).get()).toEqual(
+    mixed
+  )
+  expect(createArrangement({ ...workspace, layout: bodies }).get()).toEqual(
+    area('solids', 'file', 'kcl.modeling')
+  )
 })
 
 it('adds Libraries once to saved Modeling layouts and respects subsequent edits', () => {
@@ -199,8 +251,6 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
   expect(leaves(first.get()).map((item) => item.areaId)).toEqual([
     'home.libraries',
     'files',
-    'kcl.feature-tree',
-    'kcl.named-views',
     'editors.code',
     'kcl.debug',
     'kcl.modeling',

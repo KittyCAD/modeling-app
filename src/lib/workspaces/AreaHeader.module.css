@@ -19,7 +19,7 @@
   --_border-5: 26% 0 var(--primary-hue);
 }
 
-.area > header {
+:is(.area, .overlay) > header {
   position: relative;
   isolation: isolate;
   background-image: linear-gradient(
@@ -30,7 +30,7 @@
 }
 
 .area[data-area-type="kcl.modeling"] > header,
-:global(:root[data-shininess="flat"]) .area > header {
+:global(:root[data-shininess="flat"]) :is(.area, .overlay) > header {
   background-image: none;
 }
 
@@ -68,7 +68,7 @@
   }
 
   :global(:root[data-shininess="polished"])
-    :is(.area > header, header.tile, .tile[role="toolbar"]) {
+    :is(:is(.area, .overlay) > header, header.tile, .tile[role="toolbar"]) {
     background-image: var(--header-sheen);
   }
 
@@ -81,7 +81,7 @@
   }
 
   :global(:root[data-shininess="polished"])
-    :is(.area, header.tile, .tile[role="toolbar"])::before {
+    :is(.area, .overlay, header.tile, .tile[role="toolbar"])::before {
     content: "";
     position: absolute;
     inset: auto 0 0;
@@ -95,7 +95,7 @@
   }
 
   :global(:root[data-shininess="polished"])
-    :is(.area, header.tile, .tile[role="toolbar"])::after {
+    :is(.area, .overlay, header.tile, .tile[role="toolbar"])::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -116,7 +116,7 @@
   }
 }
 
-.area > header::before {
+:is(.area, .overlay) > header::before {
   @apply text-primary;
   content: "";
   position: absolute;
@@ -140,7 +140,7 @@
   @apply text-chat;
 }
 
-.area:focus-within > header::before {
+:is(.area, .overlay):focus-within > header::before {
   opacity: 0.12;
 }
 
@@ -151,11 +151,16 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :global(:root:not([data-reduce-motion])) .area > header::before,
   :global(:root:not([data-reduce-motion]))
-    :is(.area > header, header.tile)
+    :is(.area, .overlay)
+    > header::before,
+  :global(:root:not([data-reduce-motion]))
+    :is(:is(.area, .overlay) > header, header.tile)
     > [data-header-action],
-  :global(:root:not([data-reduce-motion])) .area > header > [data-collapse],
+  :global(:root:not([data-reduce-motion]))
+    :is(.area, .overlay)
+    > header
+    > [data-collapse],
   :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
       opacity 140ms ease-out,
@@ -166,11 +171,11 @@
 @media (hover: hover) and (pointer: fine) {
   /* Keep header actions in place and keyboard reachable while faded out. */
   :is(
-      .area:not(:hover, :focus-within) > header,
+      :is(.area, .overlay):not(:hover, :focus-within) > header,
       header.tile:not(:hover, :focus-within)
     ):not(:has([aria-expanded="true"]:not([data-collapse])))
     > [data-header-action],
-  .area:not(:hover, :focus-within) > header > [data-collapse],
+  :is(.area, .overlay):not(:hover, :focus-within) > header > [data-collapse],
   header.tile:not(:hover, :focus-within) [data-collapse] > svg {
     opacity: 0;
   }

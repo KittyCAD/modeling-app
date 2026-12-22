@@ -25,6 +25,29 @@ interface NamedViewsOwner {
   behavior: Pick<ModelingBehavior, 'presentation'>
 }
 
+function Views({
+  owner,
+  showModeling,
+}: {
+  owner: NamedViewsOwner
+  showModeling: () => boolean
+}) {
+  useSignals()
+  const Pane = owner.behavior.presentation.value?.NamedViews
+  if (Pane) return <Pane views={owner.views} showModeling={showModeling} />
+  return (
+    <Suspense fallback={null}>
+      <ReferenceViews
+        execState={owner.views.execState.value}
+        active={owner.views.active.value}
+        activate={owner.views.activate}
+        showModeling={showModeling}
+        actionsDisabled={!owner.views.ready.value}
+      />
+    </Suspense>
+  )
+}
+
 export function createNamedViewsArea(
   target: Pick<
     ReturnType<typeof createModelingPaneTarget>,
@@ -44,6 +67,17 @@ export function createNamedViewsArea(
     return owner
   }
   return {
+    Hud: function NamedViewsHud(
+      this: void,
+      { instance }: { instance: EditorAreaGroup }
+    ) {
+      useSignals()
+      const local = slot(instance)
+      const owner = local.value
+      return owner ? (
+        <Views owner={owner} showModeling={() => local.peek() === owner} />
+      ) : null
+    },
     contribution: defineEditorArea(({ instance }) => {
       const modeling = computed(target.modelingViews)
       const destination = computed(() => {
@@ -97,21 +131,7 @@ export function createNamedViewsArea(
           service.revealArea(destination.id)
           return true
         }
-        const Pane = owner?.behavior.presentation.value?.NamedViews
-        if (owner && Pane)
-          return <Pane views={owner.views} showModeling={showModeling} />
-        if (owner)
-          return (
-            <Suspense fallback={null}>
-              <ReferenceViews
-                execState={owner.views.execState.value}
-                active={owner.views.active.value}
-                activate={owner.views.activate}
-                showModeling={showModeling}
-                actionsDisabled={!owner.views.ready.value}
-              />
-            </Suspense>
-          )
+        if (owner) return <Views owner={owner} showModeling={showModeling} />
         if (!workspace && context.modeling.value.length > 0) {
           return (
             <p className="p-2">

@@ -9,6 +9,7 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { Viewer } from '@src/lib/viewer/Viewer'
+import { ModelTree } from '@src/lib/modelTree/ModelTree'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
@@ -108,25 +109,30 @@ export function KclScene({
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col">
-      <Viewer
-        inspectionOnly={false}
-        context={context}
-        viewport={viewport}
-        presentationLifetime={presentationLifetime}
-        planes={interaction?.defaultPlanes.value}
-        pickingEnabled={behavior?.pickingEnabled.value}
-        sketching={interaction?.id === 'kcl.sketch'}
-        selectionActions={behavior?.selectionActions?.value}
-      >
-        {context.interactions.views.value.map(({ id, Component }) => (
-          <Component key={id} />
-        ))}
-        {BehaviorView && !preview && (
-          <Suspense fallback={null}>
-            <BehaviorView />
-          </Suspense>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <Viewer
+          inspectionOnly={false}
+          context={context}
+          viewport={viewport}
+          presentationLifetime={presentationLifetime}
+          planes={interaction?.defaultPlanes.value}
+          pickingEnabled={behavior?.pickingEnabled.value}
+          sketching={interaction?.id === 'kcl.sketch'}
+          selectionActions={behavior?.selectionActions?.value}
+        >
+          {context.interactions.views.value.map(({ id, Component }) => (
+            <Component key={id} />
+          ))}
+          {BehaviorView && !preview && (
+            <Suspense fallback={null}>
+              <BehaviorView />
+            </Suspense>
+          )}
+        </Viewer>
+        {!preview && !editingSketch && context.modelTree && (
+          <ModelTree {...context.modelTree} />
         )}
-      </Viewer>
+      </div>
       {openDesign && (
         <div className="flex items-center justify-end border-t b-4 p-2">
           <ActionButton

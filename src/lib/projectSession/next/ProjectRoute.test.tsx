@@ -3047,12 +3047,8 @@ describe('project screen', () => {
     fireEvent.click(
       await screen.findByRole('menuitem', { name: 'Reset layout' })
     )
-    for (const name of [
-      'Project Files',
-      'Feature Tree',
-      '3D Viewer',
-      'Zookeeper',
-    ]) {
+    expect(screen.queryByRole('region', { name: 'Feature Tree' })).toBeNull()
+    for (const name of ['Project Files', '3D Viewer', 'Zookeeper']) {
       expect(screen.getByRole('region', { name })).toBeVisible()
     }
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()

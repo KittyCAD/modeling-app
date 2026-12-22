@@ -9,6 +9,7 @@ import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import { Scope } from '@src/lib/workspaces/scope'
 
 const definition = Schema.Struct({
+  standaloneOutline: Schema.optional(Schema.Boolean),
   id: Schema.NonEmptyTrimmedString,
   label: Schema.NonEmptyTrimmedString,
   defaultScope: Scope,

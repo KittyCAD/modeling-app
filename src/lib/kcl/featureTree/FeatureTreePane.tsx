@@ -417,7 +417,7 @@ export function FeatureTreeContents({
     <div className="relative">
       <section
         data-testid="feature-tree-scroller"
-        className="absolute inset-0 p-1 box-border overflow-auto mr-1"
+        className="absolute inset-0 p-1 box-border overflow-auto mr-1 group-[]/tree:static"
       >
         <>
           {running && (

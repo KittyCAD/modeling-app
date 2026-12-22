@@ -50,6 +50,15 @@ export function createFeatureTreeArea(
     return created
   }
   return {
+    HeaderActions: FeatureTreeMenu,
+    Hud: ({ instance }: { instance: EditorAreaGroup }) => (
+      <FeatureTreeEditorView
+        context={{
+          surface: slot(instance),
+          openModeling: () => openModeling(instance),
+        }}
+      />
+    ),
     view: defineEditorArea(({ instance }) => ({
       surface: slot(instance),
       openModeling: () => openModeling(instance),
