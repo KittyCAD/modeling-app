@@ -7,8 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ContextType } from 'react'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -17,7 +16,10 @@ import {
   firstPromptKey,
 } from '@src/lib/zookeeper/composerDrafts'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
-import { conversationKey } from '@src/lib/zookeeper/registry/contract'
+import {
+  conversationKey,
+  projectConnectionsService,
+} from '@src/lib/zookeeper/registry/contract'
 import { RecentChats } from '@src/lib/designAreas/RecentChats'
 import { createChatViewPreference } from '@src/lib/zookeeper/recentChats'
 import { computed, signal } from '@preact/signals-core'
@@ -38,6 +40,9 @@ import {
 } from '@src/lib/zookeeper/registry/composer'
 import { routerService } from '@src/registry/contracts/router'
 
+vi.mock('@src/lib/zookeeper/components/ProjectZookeeperContext', () => ({
+  useChatProject: vi.fn(),
+}))
 const sessions = createComposerSessions()
 const isLoggedIn = signal(true)
 const drafts = signal(createComposerDrafts().drafts)
@@ -78,6 +83,8 @@ vi.mock('@src/lib/boot', () => ({
             activeId: signal(undefined),
             requestArea: vi.fn(),
           }
+        if (service === projectConnectionsService)
+          return { forPath: () => undefined }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return { navigate }
@@ -88,6 +95,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 beforeEach(() => {
+  vi.mocked(useChatProject).mockReset()
   isLoggedIn.value = true
   drafts.value = createComposerDrafts().drafts
   viewPreference.value = createChatViewPreference()
@@ -178,7 +186,6 @@ it('reveals a requested draft in a folded group without losing the search', () =
       key: firstPromptKey(),
       label: 'New chat',
       projectName: 'New project',
-      blank: true,
     }
     rows.value = [draft, existing]
   })
@@ -382,22 +389,26 @@ function gearChat(cloud = false, readWriteAccess = true) {
   const queue = signal([{ preparationFailed: true }])
   const hasPendingWork = signal(false)
   const chat = {
-    opening: { project: signal(project) },
+    project: signal(project),
     controller: signal(
-      readWriteAccess ? { projectPath: path, queue, hasPendingWork } : undefined
+      readWriteAccess
+        ? {
+            projectPath: path,
+            queue,
+            hasPendingWork,
+            currentConversationId: signal('previous'),
+          }
+        : undefined
     ),
-  } as unknown as ContextType<typeof ProjectZookeeperContext>
-  return { path, chat, queue, hasPendingWork }
+  }
+  vi.mocked(useChatProject).mockReturnValue(chat)
+  return { path, queue, hasPendingWork }
 }
 
 it('offers a saved new-project prompt from a view-only project without a controller', () => {
-  const { chat } = gearChat(true, false)
+  gearChat(true, false)
   drafts.value.get(firstPromptKey()).setText('A separate Home idea')
-  render(
-    <ProjectZookeeperContext.Provider value={chat}>
-      <RecentChats />
-    </ProjectZookeeperContext.Provider>
-  )
+  render(<RecentChats />)
   fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
   expect(
     screen.getByRole('menuitem', { name: 'In Gear View-only project' })
@@ -414,14 +425,10 @@ it('offers a saved new-project prompt from a view-only project without a control
 })
 
 it('offers a separate Design draft and reuses its tab when one is open', async () => {
-  const { chat, path, queue } = gearChat()
+  const { path, queue } = gearChat()
   const draft = drafts.value.get(firstPromptKey(path))
   draft.setText('Keep the pitch')
-  render(
-    <ProjectZookeeperContext.Provider value={chat}>
-      <RecentChats />
-    </ProjectZookeeperContext.Provider>
-  )
+  render(<RecentChats />)
   const button = screen.getByRole('button', { name: 'New chat' })
   fireEvent.click(button)
   expect(button).toHaveAttribute('aria-expanded', 'true')
@@ -493,7 +500,7 @@ it.each([
       rows.value = []
       history.hasMore.value = false
     }
-    const { chat, path, queue, hasPendingWork } = gearChat(kind === 'cloud')
+    const { path, queue, hasPendingWork } = gearChat(kind === 'cloud')
     const root: Layout = {
       kind: 'split',
       id: 'project',
@@ -509,23 +516,21 @@ it.each([
     const draft = drafts.value.get(firstPromptKey(path))
     draft.setText('Keep the pitch')
     const workspace = (followUp: boolean) => (
-      <ProjectZookeeperContext.Provider value={chat}>
-        <HomePreviewContext.Provider value={preview}>
-          <div data-layout-surface="">
-            {!header && <RecentChats />}
-            <section data-area-id="chat" data-area-type="ttc">
-              {header && <ProjectHeader />}
-              <textarea
-                key={String(followUp)}
-                data-zookeeper-composer=""
-                data-follow-up={followUp || undefined}
-                aria-label="Ask Zookeeper"
-                defaultValue={followUp ? 'Unsent reply' : draft.text()}
-              />
-            </section>
-          </div>
-        </HomePreviewContext.Provider>
-      </ProjectZookeeperContext.Provider>
+      <HomePreviewContext.Provider value={preview}>
+        <div data-layout-surface="">
+          {!header && <RecentChats />}
+          <section data-area-id="chat" data-area-type="ttc">
+            {header && <ProjectHeader />}
+            <textarea
+              key={String(followUp)}
+              data-zookeeper-composer=""
+              data-follow-up={followUp || undefined}
+              aria-label="Ask Zookeeper"
+              defaultValue={followUp ? 'Unsent reply' : draft.text()}
+            />
+          </section>
+        </div>
+      </HomePreviewContext.Provider>
     )
     const view = render(workspace(true))
     const button = screen.getByRole('button', { name: 'New chat' })
@@ -566,5 +571,55 @@ it.each([
     ).toBeVisible()
     expect(navigate).not.toHaveBeenCalled()
     expect(active.value.get()).toEqual(root)
+  }
+)
+
+it('does not count a typed first prompt as a loaded conversation', () => {
+  const project = { localProjectPath: '/Gear' }
+  const row = { ...chats[0], project, id: 'saved' }
+  const draft = {
+    key: firstPromptKey('/Gear'),
+    projectName: 'Gear',
+    project,
+    label: 'Design a gear',
+  }
+  rows.value = [draft, row]
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  expect(screen.getByRole('button', { name: 'Gear 1 loaded' })).toBeVisible()
+  expect(screen.getByText(draft.label)).toBeVisible()
+})
+
+it.each(['draft', 'other project'])(
+  'checks the current chat before following a %s row',
+  async (destination) => {
+    const { queue, hasPendingWork } = gearChat()
+    const row =
+      destination === 'draft'
+        ? {
+            key: firstPromptKey(),
+            projectName: 'New project',
+            label: 'Start fresh',
+          }
+        : {
+            key: 'other',
+            projectName: 'Other',
+            label: 'Start fresh',
+            id: 'other',
+            project: { localProjectPath: '/Other' },
+          }
+    rows.value = [row]
+    render(<RecentChats />)
+    const select = () => fireEvent.click(screen.getByText('Start fresh'))
+    select()
+    expect(navigate).not.toHaveBeenCalled()
+    queue.value = []
+    hasPendingWork.value = true
+    select()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(sessions.selection.peek()).toBeUndefined()
+    hasPendingWork.value = false
+    select()
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce())
   }
 )

@@ -1,5 +1,4 @@
 import { SettingsHeader } from '@src/lib/settings/components/SettingsHeader'
-import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
@@ -7,11 +6,10 @@ import { AllKeybindingsFields } from '@src/lib/settings/components/AllKeybinding
 import { AllSettingsFields } from '@src/lib/settings/components/AllSettingsFields'
 import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
 import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/paths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { historyForTab, isDesignDraft } from '@src/lib/workspaces/tabs'
+import { settingsReturnDestination } from '@src/lib/workspaces/tabs'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -60,20 +58,8 @@ export const SettingsView = ({
       document.activeElement.blur()
     }
     const tabs = app.registry.optional(workspaceTabsService)
-    const active = tabs?.items
-      .peek()
-      .find((tab) => tab.id === tabs.activeId.peek())
-    if (
-      location.pathname === PATHS.HOME_SETTINGS &&
-      active &&
-      isDesignDraft(active)
-    ) {
-      void navigate(active.href, { state: historyForTab(active) })
-      return
-    }
-    void navigate(
-      buildDialogReturnUrl(location.pathname, PATHS.SETTINGS, location.search)
-    )
+    const destination = settingsReturnDestination(tabs, location)
+    void navigate(destination.href, { state: destination.state })
   }
   const location = useLocation()
   const hasOpenProject = projectPath !== undefined

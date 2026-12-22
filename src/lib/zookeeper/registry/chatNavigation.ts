@@ -1,5 +1,6 @@
 import type { ProjectRef } from '@src/lib/workspaces/scope'
 import {
+  selectedTab,
   isDesignDraft,
   isHomePreview,
   historyForTab,
@@ -35,9 +36,7 @@ export function homeTabId(tabs: Tabs) {
 }
 
 export function newProjectDestination(tabs: Tabs, project: ChatProject) {
-  const active = tabs.items
-    .peek()
-    .find((tab) => tab.id === tabs.activeId.peek())
+  const active = selectedTab(tabs)
   if (active && isDesignDraft(active)) {
     const href = projectWorkspaceHref({ scope: 'project', project }, 'modeling')
     return {

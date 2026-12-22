@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import {
+  createWorkspaceTabs,
+  settingsReturnDestination,
+} from '@src/lib/workspaces/tabs'
 import {
   chatDestination,
   homeTabId,
@@ -73,6 +76,12 @@ it('keeps one draft through repeated navigation and distinguishes an ordinary De
   tabs.visitHome(href, 'home:other', 'other', 'Design', true)
   expect(tabs.items.peek()).toHaveLength(2)
   expect(homeTabId(tabs)).toBe('home')
+  expect(
+    settingsReturnDestination(tabs, { pathname: '/home/settings', search: '' })
+  ).toMatchObject({
+    href,
+    state: { designDraft: true, workspaceTabId: 'home:draft' },
+  })
   expect(newProjectDestination(tabs, project).href).toBe(
     '/local/%2Fmotor?workspace=modeling'
   )

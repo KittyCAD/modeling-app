@@ -20,7 +20,7 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { PATHS } from '@src/lib/routePaths'
+import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
@@ -174,8 +174,35 @@ export type ActiveWorkspace = WorkspaceManagement & {
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 
+export function selectedTab(tabs: ReturnType<typeof createWorkspaceTabs>) {
+  return tabs.items.value.find((item) => item.id === tabs.activeId.value)
+}
+
+/** A Design draft shares its URL with an ordinary Design tab. Carry its
+ * identity across the settings dialog so closing it restores the same layout. */
+export function settingsReturnDestination(
+  tabs: ReturnType<typeof createWorkspaceTabs> | undefined,
+  location: Pick<Location, 'pathname' | 'search'>
+) {
+  const active = tabs && selectedTab(tabs)
+  if (
+    location.pathname === PATHS.HOME_SETTINGS &&
+    active &&
+    isDesignDraft(active)
+  )
+    return { href: active.href, state: historyForTab(active) }
+  return {
+    href: buildDialogReturnUrl(
+      location.pathname,
+      PATHS.SETTINGS,
+      location.search
+    ),
+    state: undefined,
+  }
+}
+
 export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
-  const tab = tabs.items.value.find((item) => item.id === tabs.activeId.value)
+  const tab = selectedTab(tabs)
   return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
 }
 

@@ -1,11 +1,11 @@
 import { Menu, Portal } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import styles from './NewChatButton.module.css'
@@ -22,7 +22,7 @@ export function NewChatButton({
   const { hasDesignDraft, newProjectDraft } = useRecentChatNavigation()
   const trigger = useRef<HTMLButtonElement>(null)
   const anchorName = `--new-chat-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const project = useContext(ProjectZookeeperContext)?.opening.project.value
+  const project = useChatProject()?.project.value
   const drafts = registry.optional(composerDraftService)?.current.value
   const firstPrompts = drafts?.firstPrompts.value
   const hasDraft = firstPrompts?.some(
