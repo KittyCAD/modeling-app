@@ -14,6 +14,7 @@ import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
   workspaceTabId,
+  workspaceIdForTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
@@ -33,8 +34,7 @@ function revisionDestination(
     return (
       !project.version &&
       project.storage?.projectId === id &&
-      new URLSearchParams(item.href.split('?')[1]).get('workspace') ===
-        'manufacture'
+      workspaceIdForTab(item) === 'manufacture'
     )
   })
   const path = linked?.scope === 'file' && linked.file ? linked.file : entry
@@ -125,9 +125,7 @@ export function useOpenManufacture() {
         .peek()
         .find(
           (item) =>
-            item.scope === 'global' &&
-            new URLSearchParams(item.href.split('?')[1]).get('workspace') ===
-              'manufacture'
+            item.scope === 'global' && workspaceIdForTab(item) === 'manufacture'
         )
     const id =
       start && tab?.workspace.id === 'manufacture'

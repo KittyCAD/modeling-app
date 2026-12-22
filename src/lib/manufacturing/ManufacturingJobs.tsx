@@ -47,6 +47,7 @@ import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
   selectedProject,
+  workspaceIdFromSearch,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
@@ -566,7 +567,7 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   )
   const workspace =
     registry.optional(workspaceTabsService)?.selection.value?.workspace.id ??
-    params.get('workspace')
+    workspaceIdFromSearch(params)
   const inWorkspace = workspace === 'manufacture'
   const job = inWorkspace && params.get('job')
   const initial = job && validate(job) ? job : undefined
