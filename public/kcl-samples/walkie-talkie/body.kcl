@@ -1,7 +1,7 @@
 // Walkie Talkie Body
 // The main body of the walkie talkie assembly
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import thickness, chamferLength, screenDepth from "parameters.kcl"
 
@@ -24,6 +24,7 @@ bodyBlank = extrude(bodyRegion, length = thickness)
 body = chamfer(
   bodyBlank,
   length = chamferLength,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

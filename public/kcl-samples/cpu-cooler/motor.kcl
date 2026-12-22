@@ -2,7 +2,7 @@
 // A small electric motor to power the fan
 
 // Set Units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Import Parameters
 import * from "parameters.kcl"
@@ -21,6 +21,7 @@ motorBody = extrude(
 )
   |> fillet(
        radius = 2,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.circle1, motorStart]
