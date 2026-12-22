@@ -156,6 +156,10 @@ export type Command<
   }
   displayName?: string
   description?: string
+  /** Natural language examples for retrieval, never executed as arguments. */
+  examples?: readonly string[]
+  /** A single literal the Composer can show in a proposed step. */
+  previewArgument?: { key: string; kind: 'length' | 'angle' }
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean

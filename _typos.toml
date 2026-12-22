@@ -21,6 +21,7 @@ extend-exclude = [
   "rust/kcl-lib/tests/kcl_samples",
   "tsconfig.tsbuildinfo",
   "src/lib/machine-api.d.ts",
+  "src/lib/semanticSearch/model/vocab.txt", # Token positions index the upstream Potion weights
   "src/systemCertificates.fixtures.ts",
   "kcl-book/book",
 ]
@@ -44,3 +45,11 @@ extend-ignore-re = [
   "@xstate-layout .*",
   "ZOO_MAGIC_STRING_TRIGGER_MOCK_REPLY_[A-F0-9]+",
 ]
+
+# These queries measure how well command search handles misspellings.
+[type.command-search-benchmark]
+extend-glob = ["searchBenchmark.spec.ts"]
+
+[type.command-search-benchmark.extend-words]
+appearnce = "appearnce"
+miror = "miror"

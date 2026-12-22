@@ -23,6 +23,7 @@ import type {
   ComposerAction,
   ComposerControl,
   ComposerDestination,
+  ComposerInput,
   ComposerAttachmentSource,
   ComposerBehavior,
   Surface,
@@ -36,6 +37,7 @@ export interface Props {
     collapse: (done: () => void) => void
   ) => ReactNode
   dictation?: DictationPreference
+  commands?: ComposerInput['commands']
   surface: Surface
   label: string
   placeholder?: string
@@ -123,6 +125,7 @@ export function Composer(props: Props) {
     surface,
     insert,
     hasFiles,
+    commands: props.commands,
   }
   const menu = behaviors
     .map((b) => b.menu?.(input))

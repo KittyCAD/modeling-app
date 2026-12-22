@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     }
   },
   renderers: [] as ArgumentRenderer[],
+  score: vi.fn(async () => [] as number[]),
 }))
 
 vi.mock('@src/lib/boot', () => ({
@@ -137,6 +138,43 @@ test('keyboard selection follows filtered order and skips disabled commands', as
     type: 'Select command',
     data: { command: resetView },
   })
+})
+
+test('a delayed suggestion never steals Enter from the message', async () => {
+  const onSubmit = vi.fn()
+  const candidate = command('shell', 'Shell')
+  mocks.score.mockResolvedValue([0.8])
+  render(
+    <CommandComposer
+      inline
+      options={[candidate]}
+      initialText="make it hollow"
+      onSubmit={onSubmit}
+    />
+  )
+  const suggested = await screen.findByRole('option', { name: /Shell/ })
+  expect(suggested).toHaveAttribute('aria-selected', 'false')
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('make it hollow'))
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+test('a result for a previous command catalog cannot select its replacement', async () => {
+  const oldRequest = Promise.withResolvers<number[]>()
+  mocks.score
+    .mockReset()
+    .mockReturnValueOnce(oldRequest.promise)
+    .mockResolvedValue([])
+  const props = { initialText: 'make it hollow' }
+  const { rerender } = render(
+    <CommandComposer {...props} options={[command('shell', 'Shell')]} />
+  )
+  await waitFor(() => expect(mocks.score).toHaveBeenCalledOnce())
+  rerender(
+    <CommandComposer {...props} options={[command('delete', 'Delete')]} />
+  )
+  await act(async () => oldRequest.resolve([0.92]))
+  expect(screen.queryByRole('option', { name: /Delete/ })).toBeNull()
 })
 
 test('the command chip and Escape restore the same editor, query and cursor', () => {

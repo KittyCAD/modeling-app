@@ -110,6 +110,8 @@ export function createMachineCommand<
     groupId,
     icon,
     submitLabel: commandConfig.submitLabel,
+    examples: commandConfig.examples,
+    previewArgument: commandConfig.previewArgument,
     description: commandConfig.description ?? getDefaultDescription?.(type),
     scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
