@@ -70,12 +70,12 @@ export function DrawingsView({
         onChange={setSelectedName}
         emptyState={
           <p className="p-4 text-sm">
-            No drawing sheets in this file. Create one with{' '}
-            <code>
-              drawing::standardSheet(size = drawing::SheetSize::IsoA4,
+            No drawing sheets in this file. In @settings, set{' '}
+            <code>{'kclVersion = "4.0-preview"'}</code>. Then add this line.
+            <code className="mt-2 block break-words">
+              sheet = drawing::standardSheet(size = drawing::SheetSize::IsoA4,
               orientation = drawing::SheetOrientation::Portrait)
             </code>
-            .
           </p>
         }
         items={sheets.map((sheet) => ({

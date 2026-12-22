@@ -104,4 +104,11 @@ it('shows evaluated sheets as tabs and recovers when execution removes the selec
   expect(
     await screen.findByText(/No drawing sheets in this file/)
   ).toBeVisible()
+  expect(screen.getByText(/@settings/)).toBeVisible()
+  expect(screen.getByText('kclVersion = "4.0-preview"')).toBeVisible()
+  expect(
+    screen.getByText(
+      'sheet = drawing::standardSheet(size = drawing::SheetSize::IsoA4, orientation = drawing::SheetOrientation::Portrait)'
+    )
+  ).toBeVisible()
 })
