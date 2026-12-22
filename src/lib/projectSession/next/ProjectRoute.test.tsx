@@ -96,9 +96,13 @@ import {
 import * as desktop from '@src/lib/isDesktop'
 import { computed, signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
+import step from '@src/lib/step/registry'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  type EditorAreaHost,
+} from '@src/lib/editors/registry/contract'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import {
@@ -152,6 +156,17 @@ const registry = vi.hoisted(() => ({
 }))
 const commands = vi.hoisted(() => ({
   send: vi.fn(),
+}))
+vi.mock('@src/lib/kcl/registry/scene', () => ({
+  sceneFactory: factory({
+    create: () => ({
+      exports: ({ onDispose }: EditorAreaHost) => {
+        const view = modelingTestContext()
+        onDispose(view.dispose)
+        return view.context
+      },
+    }),
+  }),
 }))
 // "Next"-era panes can access ordinary editor views, but no modeling singleton.
 vi.mock('@src/lib/boot', () => ({
@@ -3345,6 +3360,93 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
+  const modelingArea = contribute(workspaceAreasFacet, () => ({
+    id: 'kcl.modeling',
+    label: 'Modeling',
+    scope: 'file' as const,
+    matches: '.kcl' as const,
+    bind: () => () => <p>Modeling scene</p>,
+  }))
+  it('previews STEP files in the Design modeling pane and restores Modeling for KCL', async () => {
+    await services.replace(menuEntries, [
+      modelingArea,
+      viewer,
+      step,
+      manufacture,
+    ])
+    const session = openProject(
+      'Bracket',
+      ['main.kcl', 'plate.step', 'pin.STP'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    )
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?workspace=project'
+    )
+    const user = userEvent.setup()
+    const open = async (name: string) =>
+      user.click(await screen.findByRole('treeitem', { name }))
+    const click = async (name: string) =>
+      user.click(await screen.findByRole('button', { name }))
+    await open('main.kcl')
+    expect(await screen.findByText('Modeling scene')).toBeVisible()
+    const tabs = services.required(workspaceTabsService)
+    const id = tabs.activeId.peek()
+    const tabCount = tabs.items.peek().length
+    await click('Expand Recent Chats')
+    const chats = await screen.findByText('Saved conversations')
+    const layout = tabs.selection.peek()?.arrangement.get()
+    const saved = localStorage.getItem('zds.workspace.modeling')
+    expect(saved).not.toBeNull()
+
+    for (const name of ['plate.step', 'pin.STP']) {
+      await open(name)
+      const scene = await screen.findByRole('region', { name: '3D Viewer' })
+      expect(await within(scene).findByText(name)).toBeVisible()
+      expect(within(scene).getByTestId('stream')).toBeVisible()
+      expect(scene).toHaveAttribute('data-area-instance', 'modeling-scene')
+      expect(tabs.activeId.peek()).toBe(id)
+      expect(tabs.items.peek()).toHaveLength(tabCount)
+      const selected = tabs.selection.peek()
+      expect(selected?.workspace.id).toBe('modeling')
+      expect(selected?.options.map((option) => option.label)).not.toContain(
+        '3D Viewer'
+      )
+      expect(selected?.arrangement.get()).toBe(layout)
+      expect(localStorage.getItem('zds.workspace.modeling')).toBe(saved)
+      expect(chats).toBeVisible()
+    }
+    await open('main.kcl')
+    expect(await screen.findByText('Modeling scene')).toBeVisible()
+    expect(screen.queryByRole('region', { name: '3D Viewer' })).toBeNull()
+    expect(tabs.activeId.peek()).toBe(id)
+    expect(tabs.selection.peek()?.arrangement.get()).toBe(layout)
+
+    await open('pin.STP')
+    await click('Collapse 3D Viewer')
+    await click('Expand 3D Viewer')
+    const scene = within(
+      await screen.findByRole('region', { name: '3D Viewer' })
+    )
+    await user.click(scene.getByRole('button', { name: 'Lock to this file' }))
+    await open('main.kcl')
+    expect(scene.getByText('pin.STP')).toBeVisible()
+    await user.click(
+      scene.getByRole('button', { name: 'Unlock and follow selected file' })
+    )
+    expect(await screen.findByText('Modeling scene')).toBeVisible()
+
+    await act(async () => {
+      await tabs.selection.peek()?.select('manufacture')
+    })
+    await open('plate.step')
+    expect(await screen.findByTestId('stream')).toBeVisible()
+    expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
+  })
   it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
@@ -3562,16 +3664,7 @@ describe('project screen', () => {
     )
   })
   it('opens Design from Home and reuses the same tab across different projects', async () => {
-    await services.replace(menuEntries, [
-      workspaces,
-      contribute(workspaceAreasFacet, () => ({
-        id: 'kcl.modeling',
-        label: 'Modeling',
-        scope: 'file' as const,
-        matches: '.kcl' as const,
-        bind: () => () => <p>Modeling scene</p>,
-      })),
-    ])
+    await services.replace(menuEntries, [workspaces, modelingArea])
     const tabs = services.required(workspaceTabsService)
     const projects = services.required(projectSessionService)
     const bracket = createSession('Bracket', [

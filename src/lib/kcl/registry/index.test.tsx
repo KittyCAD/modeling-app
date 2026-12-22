@@ -1,7 +1,7 @@
 import step from '@src/lib/step/registry'
 import viewer from '@src/lib/viewer/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -1149,13 +1149,31 @@ it.each([false, true])(
         metadata: { title: 'B', readWriteAccess: true },
       })
       const active = requireSuccess(editors.createAreaGroup(editor, 'viewer'))
-      const preview = registry
-        .get(workspaceDefinitionsFacet)
-        .find(({ workspace }) => workspace.id === 'step.preview')
-      if (!preview) throw new Error('Missing STEP workspace')
+      expect(
+        registry
+          .get(workspaceDefinitionsFacet)
+          .some(({ workspace }) => workspace.id === 'step.preview')
+      ).toBe(false)
+      const arrangement = createArrangement({
+        id: 'modeling',
+        label: 'Design',
+        defaultScope: 'file',
+        defaultVersion: 2,
+        layout: {
+          kind: 'split',
+          id: 'preview',
+          direction: 'horizontal',
+          sizes: [70, 30],
+          children: [
+            area('modeling-scene', 'file', 'kcl.modeling'),
+            area('code', 'file', 'editors.code'),
+          ],
+        },
+      })
       const mounted = render(
         <WorkspaceHost
-          layout={preview.workspace.layout}
+          arrangement={arrangement}
+          layout={arrangement.get()}
           context={{ scope: 'file', opening, editors, active }}
           areas={registry.get(workspaceAreasFacet)}
           update={() => {}}
