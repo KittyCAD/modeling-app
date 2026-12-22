@@ -4,10 +4,8 @@ import {
   type CloudStorageService,
 } from '@src/lib/cloudProjects/registry/contract'
 import shareProject from '@src/lib/cloudProjects/registry/shareProject'
-import {
-  projectSessionService,
-  type ProjectSessionService as NextProjectSessionService,
-} from '@src/lib/projectSession/next/contract'
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
@@ -15,27 +13,15 @@ import {
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
 import {
-  routerService,
-  type RouterRegistryService,
-} from '@src/registry/contracts/router'
-import {
   runtimeService,
   type RuntimeRegistryService,
 } from '@src/registry/contracts/runtime'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
 it('shares the open cloud project and hides Share on Home', async () => {
-  const pathname = '/project/bracket'
   const registry = new Registry()
-  const location = signal({
-    pathname,
-    search: '',
-    hash: '',
-    state: null,
-    key: 'test',
-  })
   const cloudPath = '/__zoo_cloud__/bracket'
   const moveProject = vi.fn()
   await registry.configure([
@@ -45,7 +31,6 @@ it('shares the open cloud project and hides Share on Home', async () => {
       user: signal({ id: 'user' }),
       organization: { current: signal({ id: 'team', name: 'Design team' }) },
     } as unknown as AuthRegistryService),
-    provide(routerService, { location } as RouterRegistryService),
     provide(runtimeService, {
       current: signal({ appUrl: 'https://app.zoo.dev' }),
     } as RuntimeRegistryService),
@@ -56,14 +41,21 @@ it('shares the open cloud project and hides Share on Home', async () => {
         libraryId: undefined,
       }),
     } as unknown as CloudStorageService),
-    provide(projectSessionService, {
-      currentProject: signal({
-        storage: { type: 'cloud', projectId: 'bracket' },
-      } as Project),
-    } as NextProjectSessionService),
   ])
+  const session = {
+    signal: new AbortController().signal,
+    project: signal({
+      storage: { type: 'cloud', projectId: 'bracket' },
+    } as Project),
+  } as OpenProjectSession
   const [{ Component }] = registry.get(appHeaderEndItemsFacet)
-  const view = render(<Component className="" />)
+  const view = render(
+    <ProjectHeaderSessionContext.Provider
+      value={{ session, hasValidModel: signal(false) }}
+    >
+      <Component className="" />
+    </ProjectHeaderSessionContext.Provider>
+  )
   try {
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
     expect(
@@ -76,9 +68,7 @@ it('shares the open cloud project and hides Share on Home', async () => {
     fireEvent.click(screen.getByRole('button', { name: /Move project/ }))
     expect(moveProject).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    act(() => {
-      location.value = { ...location.value, pathname: '/' }
-    })
+    view.rerender(<Component className="" />)
     expect(
       screen.queryByRole('button', { name: 'Share' })
     ).not.toBeInTheDocument()

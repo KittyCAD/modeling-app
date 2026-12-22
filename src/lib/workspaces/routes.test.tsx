@@ -3,11 +3,11 @@ import {
   buildDialogReturnUrl,
   PATHS,
 } from '@src/lib/routePaths'
-import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
+import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { Registry } from 'plankton'
-import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 // eslint-disable-next-line zds/no-react-router-hooks -- Exercise the dialog route's real relative close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -26,8 +26,8 @@ vi.mock('@src/routes/Telemetry', () => ({
   Telemetry: () => <Dialog name="Telemetry" />,
 }))
 
-vi.mock('@src/lib/projectSession/next/ProjectRoute', () => ({
-  ProjectRoute: DraftEditor,
+vi.mock('@src/lib/workspaces/WorkspaceShell', () => ({
+  WorkspaceShell: DraftEditor,
 }))
 
 function DraftEditor() {
@@ -79,8 +79,8 @@ it.each([
     const initial = new URL(projectUrl, 'https://app.zoo.dev')
     const loader = vi.fn(() => null)
     router = createMemoryRouter(
-      createProjectShellRoutes({
-        inputs: projectShellInputs(new Registry()),
+      createWorkspaceRoutes({
+        inputs: workspaceShellInputs(new Registry()),
         project: loader,
         local: loader,
       }),
@@ -131,8 +131,8 @@ it.each([
 ])('opens %s directly and returns to the same project', async (url, dialog) => {
   const loader = vi.fn(() => null)
   router = createMemoryRouter(
-    createProjectShellRoutes({
-      inputs: projectShellInputs(new Registry()),
+    createWorkspaceRoutes({
+      inputs: workspaceShellInputs(new Registry()),
       project: loader,
       local: loader,
     }),

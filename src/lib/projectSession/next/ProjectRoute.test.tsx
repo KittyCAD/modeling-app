@@ -17,9 +17,7 @@ import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { removeArea } from '@src/lib/workspaces/layoutEdits'
 import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { HomeWorkspaceHeader } from '@src/routes/HomeAppHeader'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import {
   newWorkspaceTabHistory,
   workspaceTabHistory,
@@ -66,7 +64,7 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
@@ -81,7 +79,7 @@ import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
-import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
+import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
@@ -113,9 +111,9 @@ import {
   editorOnSaveFacet,
   editorSaveService,
 } from '@src/lib/save/registry/contract'
-import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
+import { WorkspaceRoute } from '@src/lib/workspaces/WorkspaceRoute'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
-import { ProjectView } from '@src/lib/projectSession/next/ProjectView'
+import { WorkspaceShell } from '@src/lib/workspaces/WorkspaceShell'
 import {
   act,
   cleanup,
@@ -211,7 +209,7 @@ function createSession(
   }
 }
 describe('project screen', () => {
-  const inputs = () => projectShellInputs(services)
+  const inputs = () => workspaceShellInputs(services)
   let services: Registry
   const openProject = (
     title: string,
@@ -347,7 +345,7 @@ describe('project screen', () => {
                 <Outlet />
               </>
             ),
-            children: createProjectShellRoutes({
+            children: createWorkspaceRoutes({
               inputs: inputs(),
               project: loader,
               local: loader,
@@ -433,7 +431,7 @@ describe('project screen', () => {
       })
       render(
         <MemoryRouter>
-          <ProjectView inputs={inputs()} session={openProject('Bracket')} />
+          <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
         </MemoryRouter>
       )
       const projectName = await screen.findByTestId('app-header-project-name')
@@ -473,7 +471,7 @@ describe('project screen', () => {
     ])
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={openProject('Bracket')} />
+        <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
       </MemoryRouter>
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
@@ -509,7 +507,7 @@ describe('project screen', () => {
     const session = openProject('First')
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     expect(await screen.findByRole('button', { name: 'First' })).toBeVisible()
@@ -528,7 +526,7 @@ describe('project screen', () => {
   it('opens the project and account menus without a legacy modeling context', async () => {
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={openProject('Bracket')} />
+        <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
       </MemoryRouter>
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
@@ -558,7 +556,7 @@ describe('project screen', () => {
     try {
       render(
         <MemoryRouter>
-          <ProjectView inputs={inputs()} session={openProject('Bracket')} />
+          <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
         </MemoryRouter>
       )
       fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
@@ -605,7 +603,10 @@ describe('project screen', () => {
     try {
       render(
         <MemoryRouter>
-          <ProjectView inputs={inputs()} session={createSession('Bracket')} />
+          <WorkspaceShell
+            inputs={inputs()}
+            session={createSession('Bracket')}
+          />
         </MemoryRouter>
       )
       expect(
@@ -660,7 +661,7 @@ describe('project screen', () => {
       const session = openProject('Bracket')
       render(
         <MemoryRouter>
-          <ProjectView inputs={inputs()} session={session} />
+          <WorkspaceShell inputs={inputs()} session={session} />
         </MemoryRouter>
       )
       const files = () =>
@@ -701,7 +702,7 @@ describe('project screen', () => {
     try {
       render(
         <MemoryRouter>
-          <ProjectView inputs={inputs()} session={openProject('Bracket')} />
+          <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
         </MemoryRouter>
       )
       const marker = screen.getByTestId('native-file-menu')
@@ -771,7 +772,7 @@ describe('project screen', () => {
     )
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     expect(
@@ -1256,7 +1257,7 @@ describe('project screen', () => {
       render(
         <MemoryRouter initialEntries={[route]}>
           <RouterServiceSync router={services.required(routerService)} />
-          <ProjectView inputs={shell} session={session} />
+          <WorkspaceShell inputs={shell} session={session} />
         </MemoryRouter>
       )
     })
@@ -1704,7 +1705,7 @@ describe('project screen', () => {
     const session = openProject('Bracket')
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     const files = screen.getByRole('region', { name: 'Project Files' })
@@ -1924,7 +1925,7 @@ describe('project screen', () => {
     const write = vi.spyOn(session.files, 'write')
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     expect(
@@ -1979,7 +1980,7 @@ describe('project screen', () => {
       ).toEqual({ type: 'none' })
     }
   })
-  async function installHomeWorkspaces() {
+  async function installGlobalWorkspaces() {
     services.required(settingsService).current.value.app.libraries =
       new Setting<ProjectLibrarySetting[]>({
         defaultValue: [],
@@ -2022,14 +2023,11 @@ describe('project screen', () => {
     )
   }
   function Home() {
-    const home = homeWorkspaceFor(services)
+    const home = globalWorkspaceFor(services)
     return (
       <>
         <RouterServiceSync router={services.required(routerService)} />
-        <HomeWorkspace
-          header={<HomeWorkspaceHeader registry={services} home={home} />}
-          controller={home}
-        />
+        <WorkspaceRoute inputs={inputs()} global={home} />
       </>
     )
   }
@@ -2055,7 +2053,7 @@ describe('project screen', () => {
           element: (
             <>
               <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
+              <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
         },
@@ -2119,7 +2117,7 @@ describe('project screen', () => {
     expect(current()).toBe(drawing + 'manufacture')
     expect(tabs.activeId.peek()).toBe(tab)
   })
-  it('keeps one Manufacture arrangement when selecting a project and switching files before autosave', async ({
+  it('keeps one shell from Home through global Manufacture, project selection and locked file focus', async ({
     onTestFinished,
   }) => {
     const root = await mkdtemp(join(tmpdir(), 'manufacture-tab-'))
@@ -2164,9 +2162,9 @@ describe('project screen', () => {
       },
     }
     const loader = () => projects.openProject(project, { reuse: true })
+    const shell = inputs()
     const router = createMemoryRouter(
       [
-        { path: '/home', element: <Home /> },
         {
           element: (
             <>
@@ -2174,19 +2172,36 @@ describe('project screen', () => {
               <Outlet />
             </>
           ),
-          children: createProjectShellRoutes({
-            inputs: inputs(),
+          children: createWorkspaceRoutes({
+            inputs: shell,
             local: loader,
             project: loader,
+            global: {
+              controller: globalWorkspaceFor(services),
+              loader: () => null,
+              settings: null,
+            },
           }),
         },
       ],
-      { initialEntries: ['/home?workspace=manufacture'] }
+      { initialEntries: ['/home'] }
     )
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
-    expect(await screen.findByText('Choose a file')).toBeVisible()
+    const appRow = await screen.findByTestId('app-header')
+    const workspaceRow = screen.getByRole('region', {
+      name: 'Workspace status',
+    })
+    expect(await within(workspaceRow).findByText('Global')).toBeVisible()
     const tabs = services.required(workspaceTabsService)
+    await act(() => tabs.selection.peek()?.select('manufacture'))
+    expect(await screen.findByText('Choose a file')).toBeVisible()
+    expect(screen.getByTestId('app-header')).toBe(appRow)
+    expect(screen.getByRole('region', { name: 'Workspace status' })).toBe(
+      workspaceRow
+    )
+    expect(within(workspaceRow).getByText('Global')).toBeVisible()
+    expect(screen.queryByTestId('app-header-undo-redo')).toBeNull()
     const id = tabs.activeId.peek()
     const layout = tabs.selection.peek()?.arrangement
     if (!layout) throw new Error('Expected Manufacture')
@@ -2196,7 +2211,12 @@ describe('project screen', () => {
     const main = await file('main.kcl')
     expect(await screen.findByText('Choose a file')).toBeVisible()
     const status = screen.getByRole('region', { name: 'Workspace status' })
+    expect(screen.getByTestId('app-header')).toBe(appRow)
+    expect(status).toBe(workspaceRow)
     expect(within(status).getByText('Bracket')).toBeVisible()
+    expect(
+      await within(status).findByTestId('app-header-undo-redo')
+    ).toBeVisible()
     expect(tabs.items.peek()).toMatchObject([{ id, scope: 'project' }])
     const header = within(screen.getByTestId('app-header'))
     expect(header.queryByText(/project overview/i)).toBeNull()
@@ -2238,6 +2258,11 @@ describe('project screen', () => {
     )
     expect(viewer().getByText('main.kcl')).toBeVisible()
     expect(viewer().getByText(/Bound viewer .*first/)).toBeVisible()
+    const visit = router.state.location
+    await userEvent.click(viewer().getByText(/Bound viewer .*first/))
+    expect(router.state.location).toBe(visit)
+    expect(within(status).getByText('other.kcl')).toBeVisible()
+    expect(tabs.activeId.peek()).toBe(id)
     fireEvent.contextMenu(viewer().getByText('main.kcl'))
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Duplicate to right' })
@@ -2261,6 +2286,15 @@ describe('project screen', () => {
     expect(
       leaves(layout.get()).some((item) => item.id === 'manufacturing')
     ).toBe(false)
+    expect(tabs.presentation(id!, original.id)?.editor).toBe(original)
+    expect(original.contents.peek()).toBe('// edit // first')
+
+    // Retaining the project elsewhere must grant no controls to global Manufacture.
+    await act(() => tabs.openGlobal('manufacture'))
+    expect(await within(status).findByText('Global')).toBeVisible()
+    expect(screen.getByTestId('app-header')).toBe(appRow)
+    expect(screen.queryByTestId('app-header-undo-redo')).toBeNull()
+    expect(screen.queryByTestId('project-sidebar-toggle')).toBeNull()
     expect(tabs.presentation(id!, original.id)?.editor).toBe(original)
     expect(original.contents.peek()).toBe('// edit // first')
   })
@@ -2323,7 +2357,7 @@ describe('project screen', () => {
           element: (
             <>
               <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
+              <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
         },
@@ -2390,7 +2424,7 @@ describe('project screen', () => {
           children: [
             {
               path: '/local/:path',
-              element: <ProjectView inputs={inputs()} session={session} />,
+              element: <WorkspaceShell inputs={inputs()} session={session} />,
             },
             { path: '/home', element: <p>New project</p> },
           ],
@@ -2483,7 +2517,7 @@ describe('project screen', () => {
               <Outlet />
             </>
           ),
-          children: createProjectShellRoutes({
+          children: createWorkspaceRoutes({
             inputs: inputs(),
             local: () => opening,
             project: () => opening,
@@ -2557,7 +2591,7 @@ describe('project screen', () => {
               <Outlet />
             </>
           ),
-          children: createProjectShellRoutes({
+          children: createWorkspaceRoutes({
             inputs: inputs(),
             local,
             project: local,
@@ -2666,12 +2700,7 @@ describe('project screen', () => {
       [
         {
           path: '/home',
-          element: (
-            <>
-              <Home />
-              <Outlet />
-            </>
-          ),
+          element: <Home />,
           children: [
             {
               path: 'settings',
@@ -2719,7 +2748,7 @@ describe('project screen', () => {
       if (previous === null) window.localStorage.removeItem(key)
       else window.localStorage.setItem(key, previous)
     })
-    await installHomeWorkspaces()
+    await installGlobalWorkspaces()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?workspace=design'],
     })
@@ -2755,7 +2784,7 @@ describe('project screen', () => {
     router.dispose()
   })
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
-    await installHomeWorkspaces()
+    await installGlobalWorkspaces()
     await services.replace(menuEntries, [
       workspaces,
       designAreas,
@@ -2826,7 +2855,7 @@ describe('project screen', () => {
     router.dispose()
   })
   it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
-    await installHomeWorkspaces()
+    await installGlobalWorkspaces()
     const user = userEvent.setup()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
@@ -2850,7 +2879,7 @@ describe('project screen', () => {
     router.dispose()
   })
   it('opens old library links in the standalone Libraries view', async () => {
-    await installHomeWorkspaces()
+    await installGlobalWorkspaces()
     const router = createMemoryRouter(
       [{ path: '/library/:libraryId', element: <Home /> }],
       { initialEntries: ['/library/personal?workspace=home'] }
@@ -2864,7 +2893,7 @@ describe('project screen', () => {
   it('slides when opening, switching and closing the active tab in strip order', async ({
     onTestFinished,
   }) => {
-    await installHomeWorkspaces()
+    await installGlobalWorkspaces()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
     })
@@ -2981,7 +3010,7 @@ describe('project screen', () => {
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(tabRegistration, [])
-    await installHomeWorkspaces()
+    await installGlobalWorkspaces()
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
     })
@@ -3062,7 +3091,7 @@ describe('project screen', () => {
           element: (
             <>
               <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
+              <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
         },
@@ -3295,7 +3324,7 @@ describe('project screen', () => {
             </>
           ),
           children: [
-            ...createProjectShellRoutes({
+            ...createWorkspaceRoutes({
               inputs: inputs(),
               local: loader,
               project: loader,
@@ -3362,7 +3391,7 @@ describe('project screen', () => {
               <Outlet />
             </>
           ),
-          children: createProjectShellRoutes({
+          children: createWorkspaceRoutes({
             inputs: inputs(),
             local,
             project: local,
@@ -3421,7 +3450,7 @@ describe('project screen', () => {
             </>
           ),
           children: [
-            ...createProjectShellRoutes({
+            ...createWorkspaceRoutes({
               inputs: inputs(),
               local: loader,
               project: loader,
@@ -3513,7 +3542,7 @@ describe('project screen', () => {
     })
     const router = createMemoryRouter(
       [
-        { path: '/project/:id', element: <ProjectRoute inputs={inputs()} /> },
+        { path: '/project/:id', element: <WorkspaceRoute inputs={inputs()} /> },
         {
           path: '/home',
           loader: () => {
@@ -3557,7 +3586,7 @@ describe('project screen', () => {
     openProject('First')
     render(
       <MemoryRouter>
-        <ProjectRoute inputs={inputs()} />
+        <WorkspaceRoute inputs={inputs()} />
       </MemoryRouter>
     )
     expect(
@@ -3594,7 +3623,7 @@ describe('project screen', () => {
       .openProject(createSession('Bracket').project.value)
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     await user.click(
@@ -3633,7 +3662,7 @@ describe('project screen', () => {
     )
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     const header = await screen.findByTestId('project-sidebar-toggle')
@@ -3679,7 +3708,7 @@ describe('project screen', () => {
     await files.open('/projects/Bracket/main.kcl')
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     const panel = within(screen.getByRole('region', { name: 'Project Files' }))
@@ -3721,7 +3750,7 @@ describe('project screen', () => {
     await act(async () => {
       render(
         <MemoryRouter>
-          <ProjectView inputs={inputs()} session={session} />
+          <WorkspaceShell inputs={inputs()} session={session} />
         </MemoryRouter>
       )
       await wasm
@@ -3750,7 +3779,7 @@ describe('project screen', () => {
       .openProject(project.project.value)
     const workspace = render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     expect(
@@ -3778,7 +3807,7 @@ describe('project screen', () => {
     expect(destroy).not.toHaveBeenCalled()
     render(
       <MemoryRouter>
-        <ProjectView inputs={inputs()} session={session} />
+        <WorkspaceShell inputs={inputs()} session={session} />
       </MemoryRouter>
     )
     await waitFor(() =>
