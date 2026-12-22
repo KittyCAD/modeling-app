@@ -271,7 +271,7 @@ export function NamedViewsContents({
     if (showModeling()) management?.edit(view)
   }
   return (
-    <section className="overflow-auto pb-8">
+    <section className="overflow-auto pb-8 group-[]/tree:pb-1">
       <ul className="py-0.5" aria-label="Named views">
         {rows.map((row, index) => {
           const manageableView =

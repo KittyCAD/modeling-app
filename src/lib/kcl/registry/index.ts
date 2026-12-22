@@ -513,6 +513,14 @@ export const kclEditorsExtension = factory({
           Component: bodies.Hud,
         }),
         contribute(workspaceAreasFacet, () => bodies.view),
+        contributeModelTreeArea({
+          id: 'named-views',
+          title: 'Named Views',
+          order: 30,
+          shortcut: 'v',
+          defaultCollapsed: true,
+          Component: namedViews.Hud,
+        }),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

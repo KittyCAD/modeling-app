@@ -443,6 +443,19 @@ it('applies a named view from a separate pane to the last active Modeling camera
     } finally {
       unmountRight()
     }
+    navigation.revealArea.mockClear()
+    const hud = render(createElement(mode.Hud, { instance: b }))
+    try {
+      fireEvent.click(
+        await hud.findByRole('button', { name: 'Apply Right preset' })
+      )
+      await flush()
+      expect(right.controls.setCameraToAxis).toHaveBeenCalledTimes(3)
+      expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+      expect(navigation.revealArea).not.toHaveBeenCalled()
+    } finally {
+      hud.unmount()
+    }
   } finally {
     unmount()
     stop()
