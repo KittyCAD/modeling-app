@@ -302,9 +302,11 @@ describe('project command config', () => {
         ],
         workspaceNavigation: () => navigate,
       })
-      await commands
-        .find((command) => command.name === 'Create project')
-        ?.onSubmit({ name: 'Bracket', libraryId: library.id })
+      const create = commands.find(
+        (command) => command.name === 'Create project'
+      )
+      if (!create) throw new Error('Missing create project command')
+      await runCommand(create, { name: 'Bracket', libraryId: library.id })
       expect(navigate).toHaveBeenCalledWith(href)
     }
   )
