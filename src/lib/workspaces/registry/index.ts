@@ -9,10 +9,7 @@ import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCom
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isDesktop } from '@src/lib/isDesktop'
-import {
-  createTabActions,
-  showsWorkspaceTabs,
-} from '@src/lib/workspaces/tabActions'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { observeService, observe } from '@src/registry/inputs'
 import { routerService } from '@src/registry/contracts/router'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -248,10 +245,7 @@ export default [
       ).flatMap(([action, title, chord]) => {
         const id = 'workspaces.' + action
         const command = contribute(commandsFacet, () => {
-          if (
-            !showsWorkspaceTabs(router.current.value?.location.value.pathname)
-          )
-            return undefined
+          if (!actions.visible.value) return undefined
           return {
             id,
             name: action,
