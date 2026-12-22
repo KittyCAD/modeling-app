@@ -61,7 +61,7 @@ threadProfileRegion = region(segments = [
   threadProfile.line1,
   threadProfile.line2
 ])
-thread = sweep(threadProfileRegion, path = threadHelix)
+thread = sweep(threadProfileRegion, path = threadHelix, orientProfilePerpendicular = true)
 
 hide(threadProfile)
 hide(threadHelix)
