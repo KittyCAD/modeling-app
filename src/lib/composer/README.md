@@ -26,3 +26,14 @@ These are hits at rank one / within the first three results. The last column cou
 | Composer with both | 20/20 | 19/20 | 21/28 | 1 |
 
 This is a tuning set of 120 hand-written English prompts against 51 modeling commands. It excludes live actor constraints and project-specific extensions. The timings measure warm in-process ranking, excluding debounce, worker startup, messaging and UI rendering. Use fresh prompts from real sessions to assess how well these thresholds generalize.
+
+## Zookeeper skills
+
+- `resources/zookeeper.skills/<environment>/<account>/metric.md` can contain instructions such as “Use millimeters and show the dimensions.” Refocus the window to refresh the list. Type `$metric` in a message. The editor decorates the reference and reads the Markdown on submission. The instructions become part of the prompt sent to Zookeeper.
+- `.zoo/zookeeper.skills/metric.md` belongs to the open project. Use `$project:metric` to include it. This explicit prefix prevents a project from replacing personal instructions of the same name.
+
+Ask Zookeeper to create a skill in a project conversation. The `skills.create` client command requires `scope` (user or project), `name` (up to 64 letters, digits, hyphens or underscores, starting with a letter or digit) and `instructions` (up to 4,000 characters). Zookeeper proposes a scope from the request. The client shows the destination and text before creating a Markdown file. Existing files are never replaced. Saving refreshes the Composer automatically.
+
+After a short pause, Composer uses the local search worker to suggest at most one skill by name. Give skills descriptive names like `manufacturing-review`. Click the suggestion or select it with the arrow keys and Enter to insert a reference. Enter alone still sends your message. Type `$` to browse all skills, including ambiguous matches. The worker only sees skill names and the query. Skill files stay unread until submission.
+
+Skills are instructions. They do not grant tools, execute scripts or change project permissions.

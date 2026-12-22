@@ -1,6 +1,7 @@
 import type { Command } from '@src/lib/commandTypes'
 import {
   descriptions,
+  ranked,
   retrieve,
   shouldSuggest,
 } from '@src/lib/composer/retrieval'
@@ -8,6 +9,7 @@ import type {
   Documents,
   SemanticSearch,
 } from '@src/lib/semanticSearch/registry/contract'
+import type { ComposerBehavior } from '@src/lib/composer/registry/contract'
 import { useEffect, useState } from 'react'
 
 export function useSuggestions(
@@ -22,6 +24,46 @@ export function useSuggestions(
       ? JSON.stringify(commands.map(descriptions))
       : ''
   return useSearch(search, text, catalog, retrieve, 90)
+}
+
+async function bestReference(
+  search: SemanticSearch,
+  text: string,
+  docs: Documents
+) {
+  const [best, next] = ranked(await search.score(text, docs))
+  // Stay quiet when the prompt is ambiguous, especially when both scopes
+  // contain a skill of the same name.
+  if (best && best.score >= 0.7 && (!next || best.score - next.score >= 0.08))
+    return best.index
+}
+
+export function useSuggestedReference(
+  search: SemanticSearch | undefined,
+  text: string,
+  behaviors: readonly ComposerBehavior[]
+) {
+  const query = text.trim()
+  const references =
+    search &&
+    query.length >= 5 &&
+    query.length <= 240 &&
+    !query.startsWith('/') &&
+    !query.includes('$')
+      ? behaviors.flatMap((behavior) => behavior.references ?? [])
+      : []
+  const catalog = references.length
+    ? JSON.stringify(references.map((r) => r.descriptions))
+    : ''
+  const index = useSearch(
+    search,
+    query,
+    catalog,
+    bestReference,
+    250,
+    JSON.stringify(references.map((r) => r.token))
+  )
+  return index === undefined ? undefined : references[index]?.token
 }
 
 function useSearch<T>(

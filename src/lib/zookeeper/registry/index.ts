@@ -2,6 +2,7 @@ import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { zookeeperDocking } from '@src/lib/zookeeper/registry/docking'
 import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
 import { chatBehavior } from '@src/lib/zookeeper/registry/chatBehavior'
+import { skillResources } from '@src/lib/zookeeper/registry/skillResources'
 import { projectNaming } from '@src/lib/zookeeper/registry/projectNaming'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import {
@@ -79,6 +80,7 @@ const zookeeper = [
   contribute(workspaceAreasFacet, () => homeComposerArea),
   chatBehavior,
   projectNaming,
+  skillResources,
   composerDrafts,
   recentChatsArea,
   zookeeperDocking,
