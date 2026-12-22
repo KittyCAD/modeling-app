@@ -54,6 +54,7 @@ function fixture(t) {
   git(root, 'commit', '-qm', 'Base without comparison harness')
   const base = git(root, 'rev-parse', 'HEAD')
   write(root, 'e2e/performance/comparison.ts', 'comparison harness\n')
+  write(root, 'e2e/playwright/sample project.bin', Buffer.from([0, 0xff, 0x80]))
   for (const name of INSTRUMENTATION)
     write(root, name, 'shared instrumentation\n')
   git(root, 'add', '.')
@@ -236,6 +237,14 @@ test('real manifest producer and consumer reject mixed builds, lock drift, and c
   assert.doesNotThrow(() => verifyApp(baseRoot, root, plan, 'base'))
   assert.doesNotThrow(() => verifyApp(root, root, plan, 'candidate'))
   assert.doesNotThrow(() => verifyPair(baseRoot, root, plan))
+  // Same byte count, including non-text data, in the shared candidate harness.
+  const sample = 'e2e/playwright/sample project.bin'
+  write(root, sample, Buffer.from([0, 0xfe, 0x80]))
+  assert.throws(
+    () => verifyApp(baseRoot, root, plan, 'base'),
+    /Committed file e2e\/playwright\/sample project.bin/
+  )
+  git(root, 'restore', '--', sample)
   assert.throws(
     () => verifyApp(baseRoot, root, plan, 'candidate'),
     /Application variant/

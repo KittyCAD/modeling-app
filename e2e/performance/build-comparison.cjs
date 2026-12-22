@@ -239,20 +239,26 @@ function fileHash(root, name) {
 }
 
 function committedHashes(root, names) {
+  if (names.length === 0) {
+    return {}
+  }
+  // Resolve only object IDs in one Git process. Hash the same bytes we record
+  // in the manifest, including lockfiles too large for a subprocess pipe.
+  const blobs = git(
+    root,
+    'rev-parse',
+    ...names.map((name) => `HEAD:${name}`)
+  ).split('\n')
+  requireEqual(blobs.length, names.length, 'Committed file count')
   return Object.fromEntries(
-    names.map((name) => {
+    names.map((name, index) => {
       const contents = fileBytes(root, name)
       requireEqual(
-        execFileSync(
-          'git',
-          ['-C', root, 'hash-object', '--no-filters', '--stdin'],
-          {
-            input: contents,
-            encoding: 'utf8',
-            stdio: ['pipe', 'pipe', 'pipe'],
-          }
-        ).trim(),
-        git(root, 'rev-parse', '--verify', `HEAD:${name}`),
+        createHash('sha1')
+          .update(`blob ${contents.length}\0`)
+          .update(contents)
+          .digest('hex'),
+        blobs[index],
         `Committed file ${name}`
       )
       return [name, sha256(contents)]
