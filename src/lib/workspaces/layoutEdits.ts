@@ -1,9 +1,11 @@
 import { empty } from '@src/lib/workspaces/geometry'
 import {
+  emptyId,
   leaves,
   updateLayout,
   type Layout,
   type LayoutLeaf,
+  type PendingPlacement,
 } from '@src/lib/workspaces/layout'
 
 export const edges = ['left', 'right', 'above', 'below'] as const
@@ -112,6 +114,28 @@ export function moveArea(
     return swap(root)
   }
   return insertArea(removeArea(root, id), target, source, destination)
+}
+
+/** Both dragging and the destination buttons expand a ribbon moved into an open slot. */
+export function placeArea(
+  root: Layout,
+  source: PendingPlacement,
+  target: LayoutLeaf,
+  destination: Destination
+): Layout {
+  const { item } = source
+  if (source.kind === 'add') {
+    if (target.areaId === emptyId)
+      return updateLayout(root, target.id, () => item)
+    return destination === 'swap'
+      ? root
+      : insertArea(root, target.id, item, destination)
+  }
+  const base =
+    item.collapsed && !target.collapsed
+      ? updateLayout(root, item.id, () => ({ ...item, collapsed: false }))
+      : root
+  return moveArea(base, item.id, target.id, destination)
 }
 
 export function changeType(

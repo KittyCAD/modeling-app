@@ -21,15 +21,15 @@ import {
   right,
 } from '@src/lib/workspaces/areaSpace'
 import {
+  compactEmpty,
   leaves,
-  updateLayout,
   type Layout,
   type LayoutLeaf,
+  type PendingPlacement,
 } from '@src/lib/workspaces/layout'
 import {
   edges,
-  moveArea,
-  insertArea,
+  placeArea,
   type Destination,
 } from '@src/lib/workspaces/layoutEdits'
 
@@ -39,6 +39,26 @@ export type Preview = {
   highlight?: Rect
   action: string
 }
+
+// Project the same compacted document that the arrangement will record.
+export function projectPlacement(
+  root: Layout,
+  bounds: Rect,
+  hidden: ReadonlySet<string>,
+  source: PendingPlacement,
+  target: LayoutLeaf,
+  action: Destination
+) {
+  const proposed = placeArea(root, source, target, action)
+  const gutterWeights = new Map<string, number>()
+  const boxes = measureLayout(proposed, bounds, hidden, { gutterWeights })
+  const layout = compactEmpty(proposed, gutterWeights)
+  return {
+    layout,
+    boxes: layout === proposed ? boxes : measureLayout(layout, bounds, hidden),
+  }
+}
+
 const center = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
 
 // A split highlights the chosen half of the current panel, even if removing the
@@ -141,23 +161,39 @@ export function layoutCandidates(
     place,
   } = measureAreaSpace(root, source, bounds, hidden)
   const start = original.get(source.id) ?? rails.get(source.id)
-  const lifted = source.collapsed ? { ...source, collapsed: false } : source
-  const base = source.collapsed
-    ? updateLayout(root, source.id, () => lifted)
-    : root
+  const pending: PendingPlacement = {
+    kind: adding ? 'add' : 'move',
+    item: source,
+  }
   const measure = <A extends string>(
-    layout: Layout,
+    item: LayoutLeaf,
+    destination: Destination,
     action: A,
     region?: Rect
   ) => {
-    const boxes = measureLayout(layout, bounds, hidden)
+    const { layout, boxes } = projectPlacement(
+      root,
+      bounds,
+      hidden,
+      pending,
+      item,
+      destination
+    )
     return { layout, action, boxes, highlight: region ?? boxes.get(source.id) }
+  }
+  const items = leaves(root).filter((item) => !hidden.has(item.areaId))
+  if (adding && items.length && items.every((item) => item.collapsed)) {
+    const value = measure(items[0], 'below', 'Add')
+    return ({ x, y }: Point) =>
+      value.highlight && contains(value.highlight, x, y)
+        ? [{ key: 'below', value, distance: 0 }]
+        : []
   }
   const move =
     start && !source.collapsed && !adding
       ? moveInSpace(start, bounds, obstacles, grab)
       : undefined
-  const targets = leaves(root).flatMap<{
+  const targets = items.flatMap<{
     item: LayoutLeaf
     box: Rect
     options: (point: Point) => Candidate<Preview>[]
@@ -165,10 +201,7 @@ export function layoutCandidates(
     const box = item.collapsed ? rails.get(item.id) : original.get(item.id)
     if (!box || (item.collapsed && adding)) return []
     if (item.areaId === emptyId) {
-      const layout = adding
-        ? updateLayout(root, item.id, () => source)
-        : moveArea(base, source.id, item.id, 'swap')
-      const value = measure(layout, adding ? 'Add' : 'Fill space')
+      const value = measure(item, 'swap', adding ? 'Add' : 'Fill space')
       return [
         { item, box, options: () => [{ key: item.id, value, distance: 0 }] },
       ]
@@ -181,11 +214,7 @@ export function layoutCandidates(
     const options = prepareDrag({
       actions,
       project(action) {
-        const layout =
-          adding && action !== 'swap'
-            ? insertArea(root, item.id, source, action)
-            : moveArea(item.collapsed ? root : base, source.id, item.id, action)
-        const result = measure(layout, action, dropRegion(box, action))
+        const result = measure(item, action, action, dropRegion(box, action))
         // A swap between collapsed Areas has no expanded landing rectangle.
         const landing = item.collapsed ? box : result.boxes.get(source.id)
         if (!landing) return
@@ -237,6 +266,8 @@ export function layoutCandidates(
           ]
         }
       }
+      // Free placement must never fall through to a resize or a nearby split.
+      if (point.alt && target?.item.id !== source.id) return []
     }
     if (!target) {
       // Let the gesture's existing 6px preference hold the previous edge while

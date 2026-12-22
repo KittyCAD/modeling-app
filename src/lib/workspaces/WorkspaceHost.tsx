@@ -20,6 +20,7 @@ import { Divider } from '@src/lib/workspaces/Divider'
 import { emptyId, gutter, grid, areaRadius } from '@src/lib/workspaces/geometry'
 import { resizeHandles } from '@src/lib/workspaces/areaResize'
 import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
+import { projectPlacement } from '@src/lib/workspaces/areaDrag'
 import {
   AreaSlot,
   AreaPortal,
@@ -35,8 +36,6 @@ import {
 import {
   canRemoveGap,
   changeType,
-  insertArea,
-  moveArea,
   removeArea,
 } from '@src/lib/workspaces/layoutEdits'
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
@@ -1077,14 +1076,11 @@ export function WorkspaceHost({
     arranging,
     hasOtherArea: items.length > 1,
     drop(target, edge) {
-      if (!source) return
-      if (source.kind === 'move') {
-        update(moveArea(layout, source.item.id, target.id, edge))
-      } else if (target.areaId === emptyId) {
-        update(updateLayout(layout, target.id, () => source.item))
-      } else if (edge !== 'swap') {
-        update(insertArea(layout, target.id, source.item, edge))
-      }
+      const bounds = drag.surface.current?.getBoundingClientRect()
+      if (!source || !bounds) return
+      update(
+        projectPlacement(layout, bounds, disabled, source, target, edge).layout
+      )
       pick(undefined)
     },
   }

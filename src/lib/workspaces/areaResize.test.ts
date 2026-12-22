@@ -15,6 +15,7 @@ import {
   createArrangement,
   emptyId,
   leaves,
+  updateLayout,
   validLayout,
   type Layout,
   type LayoutLeaf,
@@ -158,6 +159,30 @@ it('slides along the unobstructed axis of a corner and stops at collapsed ribbon
   expect(highlight).toEqual({ x: 0, y: 0, width: 252, height: 214 })
   expect(leaves(next)).toContain(rail)
 })
+
+it.each(['horizontal', 'vertical'] as const)(
+  'preserves the expanded size of a %s ribbon after a neighboring resize',
+  (direction) => {
+    const layout = split(direction, [1, 1, 1], source, empty(), {
+      ...c,
+      collapsed: true,
+    })
+    const expand = (root: Layout) =>
+      measureLayout(
+        updateLayout(root, c.id, () => c),
+        bounds
+      ).get(c.id)
+    const across = direction === 'horizontal'
+    const next = resize(
+      layout,
+      'bottom-right',
+      across ? 300 : 0,
+      across ? 0 : 300
+    )
+    expect(leaves(next.layout)).toHaveLength(2)
+    expect(expand(next.layout)).toEqual(expand(layout))
+  }
+)
 
 it('preserves a disabled Area when its empty neighbor is consumed', () => {
   const layout = split(

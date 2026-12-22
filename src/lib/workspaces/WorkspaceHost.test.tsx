@@ -528,6 +528,22 @@ it('identifies a collapsed ribbon as a swap target only while moving', async () 
   expect(name).toHaveFocus()
 })
 
+it('expands a collapsed Area moved beside a visible one through the header menu', async () => {
+  const user = userEvent.setup()
+  render(<Example direction="vertical" />)
+  await user.click(screen.getByRole('button', { name: 'Collapse Usage' }))
+  await user.pointer({
+    target: screen.getByRole('button', { name: 'Expand Usage' }),
+    keys: '[MouseRight]',
+  })
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Move or swap…' })
+  )
+  await user.click(screen.getByRole('button', { name: 'left Welcome' }))
+  expect(screen.getByRole('region', { name: 'Usage' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Collapse Usage' })).toBeVisible()
+})
+
 it('keeps empty-space commands in Arrange and distinguishes replacing an Area from closing it', async () => {
   const user = userEvent.setup()
   const current = createArrangement({

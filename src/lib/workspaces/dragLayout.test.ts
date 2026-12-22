@@ -13,7 +13,12 @@ import {
   placeInSpace,
   emptyId,
 } from '@src/lib/workspaces/geometry'
-import { leaves, validLayout, type Layout } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  leaves,
+  validLayout,
+  type Layout,
+} from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 
@@ -187,9 +192,73 @@ it('fits the Area to a narrower gap, leaving the original slot empty and its nei
   expect(fit.boxes.get(right.id)).toEqual(before.get(right.id))
   expect(leaves(fit.layout)).toEqual([tree.children[2], right, source])
   expect(validLayout(fit.layout)).toBe(true)
+  expect(move({ x: 684, y: 300, alt: true })).toEqual([])
   expect(
     move({ x: 506, y: 300, alt: false }).some((c) => c.value.action === 'swap')
   ).toBe(true)
+})
+
+it.each(['horizontal', 'vertical'] as const)(
+  'keeps the destination and neighbor fixed when a %s drop joins two gaps',
+  (direction) => {
+    const across = direction === 'horizontal'
+    const frame = { ...bounds, width: 1018, height: 1018 }
+    const tree = {
+      ...root,
+      direction,
+      sizes: [1, 2, 3, 4],
+      children: [empty(), source, right, empty('destination')],
+    }
+    const current = createArrangement({
+      id: 'gap-' + direction,
+      label: 'Gaps',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: tree,
+    })
+    const original = measureLayout(tree, frame)
+    const move = layoutCandidates(tree, source, frame, new Set())
+    const preview = move({
+      x: across ? 800 : 300,
+      y: across ? 300 : 800,
+      alt: false,
+    })[0].value
+    current.begin()
+    current.set(preview.layout)
+    current.submit()
+    expect(current.get()).toBe(preview.layout)
+    expect(leaves(current.get())).toHaveLength(3)
+    const after = measureLayout(current.get(), frame)
+    expect(after.get(source.id)).toEqual(preview.highlight)
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(after.get(source.id)![key]).toBeCloseTo(
+        original.get('destination')![key]
+      )
+      expect(after.get(right.id)![key]).toBeCloseTo(
+        original.get(right.id)![key]
+      )
+    }
+    current.undo()
+    expect(current.get()).toEqual(tree)
+  }
+)
+
+it('offers a drop below the last ribbon when dragging directly from the picker', () => {
+  const rail = { ...right, collapsed: true }
+  const add = layoutCandidates(
+    rail,
+    source,
+    bounds,
+    new Set(),
+    undefined,
+    new Map(),
+    true
+  )
+  const placed = add({ x: 400, y: 300, alt: false })[0].value
+  expect(leaves(placed.layout)).toEqual([rail, source])
+  expect(placed.highlight).toEqual({ ...bounds, y: 42, height: 558 })
+  expect(add({ x: 400, y: 20, alt: false })).toEqual([])
+  expect(add({ x: 400, y: 650, alt: false })).toEqual([])
 })
 
 it('finds an exact fit across nested empty slots while keeping a ribbon and all neighbors fixed', () => {
@@ -223,7 +292,7 @@ it('finds an exact fit across nested empty slots while keeping a ribbon and all 
   })
   expect(result.boxes.get(right.id)).toEqual(before.get(right.id))
   const rails = new Map<string, typeof bounds>()
-  measureLayout(result.layout, bounds, new Set(), rails)
+  measureLayout(result.layout, bounds, new Set(), { rails })
   expect(rails.get(rail.id)).toEqual({ ...bounds, width: 36 })
   expect(leaves(result.layout)).toContain(rail)
 })
@@ -445,7 +514,7 @@ it('expands a dragged ribbon to fill a gap and previews its final rectangle', ()
   const gap = empty('gap')
   const tree = { ...root, children: [closed, right, gap], sizes: [1, 1, 1] }
   const rails = new Map<string, typeof bounds>()
-  measureLayout(tree, bounds, new Set(), rails)
+  measureLayout(tree, bounds, new Set(), { rails })
   const drag = layoutCandidates(
     tree,
     closed,

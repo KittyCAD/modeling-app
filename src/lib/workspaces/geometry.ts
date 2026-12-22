@@ -26,12 +26,25 @@ export function contains(r: Rect, x: number, y: number) {
   return x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
 }
 
+export type ExpandedSize = {
+  direction: 'horizontal' | 'vertical'
+  size: number
+}
+
 /** Measure prospective panel weights without creating Editors, scenes or React roots. */
 export function measureLayout(
   root: Layout,
   bounds: Rect,
   hidden: ReadonlySet<string> = new Set(),
-  rails?: Map<string, Rect>
+  {
+    rails,
+    expanded,
+    gutterWeights,
+  }: {
+    rails?: Map<string, Rect>
+    expanded?: Map<string, ExpandedSize>
+    gutterWeights?: Map<string, number>
+  } = {}
 ) {
   const boxes = new Map<string, Rect>()
   function visit(node: Layout, box: Rect) {
@@ -70,6 +83,19 @@ export function measureLayout(
         gutter * Math.max(0, parts.length - 1)
     )
     const total = open.reduce((n, p) => n + p.weight, 0)
+    if (gutterWeights && free > 0)
+      gutterWeights.set(node.id, (gutter * total) / free)
+    if (expanded && open.length < parts.length) {
+      const full = length - gutter * (parts.length - 1)
+      const weight = parts.reduce((sum, part) => sum + part.weight, 0)
+      for (const part of parts) {
+        if (!part.visible && weight && full > 0)
+          expanded.set(part.child.id, {
+            direction: node.direction,
+            size: (full * part.weight) / weight,
+          })
+      }
+    }
     let offset = 0
     for (const part of parts) {
       const size = part.visible

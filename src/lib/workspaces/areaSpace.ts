@@ -4,6 +4,7 @@ import {
   gutter,
   measureLayout,
   placeInSpace,
+  type ExpandedSize,
 } from '@src/lib/workspaces/geometry'
 import {
   compactEmpty,
@@ -68,9 +69,38 @@ function interlocking(space: Rect, tiles: Tile[]): Layout {
   }
 }
 
+// Open panels divide the free space by weight. Reserve each ribbon's
+// expanded size while keeping the visible panels in the same proportions.
+function splitWeights(
+  direction: ExpandedSize['direction'],
+  children: Layout[],
+  sizes: number[],
+  expanded: ReadonlyMap<string, ExpandedSize>
+) {
+  if (!expanded.size) return sizes
+  let open = 0
+  let remaining = 0
+  const restored = new Map<number, number>()
+  for (const [i, child] of children.entries()) {
+    const original = expanded.get(child.id)
+    remaining += sizes[i]
+    if (original?.direction === direction) {
+      remaining -= original.size
+      restored.set(i, original.size)
+    } else open += sizes[i]
+  }
+  if (!restored.size || open <= 0 || remaining <= 0) return sizes
+  return sizes.map((size, i) => restored.get(i) ?? size * (remaining / open))
+}
+
 // Group overlapping projections into bands. Every gap between bands is a
 // legal cut, even if it runs across several of the old splits.
-function partition(space: Rect, tiles: Tile[], horizontal: boolean): Layout {
+function partition(
+  space: Rect,
+  tiles: Tile[],
+  horizontal: boolean,
+  expanded: ReadonlyMap<string, ExpandedSize>
+): Layout {
   if (tiles.length === 1) {
     const { node, box } = tiles[0]
     return placeInSpace(node, space, box)
@@ -107,19 +137,21 @@ function partition(space: Rect, tiles: Tile[], horizontal: boolean): Layout {
         partition(
           { ...space, [axis]: band.start, [length]: size },
           band.items,
-          !across
+          !across,
+          expanded
         )
       )
       sizes.push(size)
       offset = band.end + gutter
     }
     gap(space[axis] + space[length] + gutter - offset)
+    const direction = across ? 'horizontal' : 'vertical'
     return {
       kind: 'split',
       id: crypto.randomUUID(),
-      direction: across ? 'horizontal' : 'vertical',
+      direction,
       children,
-      sizes,
+      sizes: splitWeights(direction, children, sizes, expanded),
     }
   }
   return interlocking(space, tiles)
@@ -132,7 +164,8 @@ export function measureAreaSpace(
   hidden: ReadonlySet<string>
 ) {
   const rails = new Map<string, Rect>()
-  const boxes = measureLayout(root, bounds, hidden, rails)
+  const expanded = new Map<string, ExpandedSize>()
+  const boxes = measureLayout(root, bounds, hidden, { rails, expanded })
   const obstacles = [...rails.values()]
   for (const leaf of leaves(root)) {
     const box = boxes.get(leaf.id)
@@ -207,10 +240,13 @@ export function measureAreaSpace(
     const next = partition(
       space,
       tiles,
-      frame.kind === 'split' && frame.direction === 'horizontal'
+      frame.kind === 'split' && frame.direction === 'horizontal',
+      expanded
     )
     const projectedRails = new Map<string, Rect>()
-    const measured = measureLayout(next, space, hidden, projectedRails)
+    const measured = measureLayout(next, space, hidden, {
+      rails: projectedRails,
+    })
     const moved = tiles.some(({ node, box }) => {
       const actual = measured.get(node.id) ?? projectedRails.get(node.id)
       return (

@@ -883,9 +883,14 @@ function joinFrames(a: typeof frame.Type, b: typeof frame.Type) {
 }
 
 // A completely empty branch has no placements to protect or dividers to keep.
-export function compactEmpty(root: Layout): Layout {
+export function compactEmpty(
+  root: Layout,
+  gutterWeights?: ReadonlyMap<string, number>
+): Layout {
   if (root.kind === 'area') return root
-  const children = root.children.map(compactEmpty)
+  const children = root.children.map((child) =>
+    compactEmpty(child, gutterWeights)
+  )
   const isEmpty = (node: Layout) =>
     node.kind === 'area' && node.areaId === emptyId
   if (children.every(isEmpty)) return children[0]
@@ -915,7 +920,9 @@ export function compactEmpty(root: Layout): Layout {
   const weights: number[] = []
   for (const [i, child] of children.entries()) {
     if (kept.length && isEmpty(child) && isEmpty(kept[kept.length - 1])) {
-      weights[weights.length - 1] += root.sizes[i]
+      // The merged gap also occupies the divider that separated the two gaps.
+      weights[weights.length - 1] +=
+        root.sizes[i] + (gutterWeights?.get(root.id) ?? 0)
     } else {
       kept.push(child)
       weights.push(root.sizes[i])
