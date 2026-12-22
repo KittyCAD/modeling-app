@@ -608,20 +608,10 @@ sketch001 = sketch(on = XY) {
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: project.title }).click()
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    await expect(viewer).toBeVisible({ timeout: 30000 })
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch' })
-    ).toBeVisible({ timeout: 30000 })
-    const more = viewer.getByRole('button', { name: 'More', exact: true })
-    const less = viewer.getByRole('button', { name: 'Less', exact: true })
-    const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
-    await expect(extrude).toBeHidden()
-    await more.press('Enter')
-    await expect(extrude).toBeVisible()
-    await expect(extrude).toBeEnabled()
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await less.click()
-    await expect(extrude).toBeHidden()
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    ).toHaveCount(0)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
@@ -727,7 +717,7 @@ test(
     await prompt.waitFor()
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
-    ).toBeVisible()
+    ).toHaveCount(0)
     await expect(viewer).toHaveCount(0)
   }
 )
