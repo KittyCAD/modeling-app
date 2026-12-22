@@ -1,3 +1,4 @@
+import { composerSettings } from '@src/lib/composer/registry/settings'
 import { join } from 'node:path'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
@@ -659,6 +660,32 @@ describe('project settings serialization regression', () => {
     expect(parsedPayload.app?.libraries).toEqual([
       getDefaultCloudProjectLibrarySetting(),
     ])
+  })
+
+  it('restores the Composer dictation choice from user TOML', async () => {
+    const wasm = await loadAndInitialiseWasmInstance(
+      join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
+    )
+    const toml = serializeConfiguration(
+      settingsPayloadToConfiguration(
+        {
+          composer: { onDeviceDictation: true },
+        },
+        composerSettings
+      ),
+      wasm
+    )
+    if (toml instanceof Error) throw toml
+    const parsed = parseAppSettings(toml, wasm)
+    if (parsed instanceof Error) throw parsed
+    const settings = createSettings(composerSettings)
+    expect(settings.composer.onDeviceDictation.current).toBe(false)
+    setSettingsAtLevel(
+      settings,
+      'user',
+      configurationToSettingsPayload(parsed, composerSettings)
+    )
+    expect(settings.composer.onDeviceDictation.current).toBe(true)
   })
 
   it('preserves extension-contributed plugin settings through wasm round-trip', async () => {
