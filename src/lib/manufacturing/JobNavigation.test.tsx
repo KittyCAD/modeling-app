@@ -36,6 +36,7 @@ vi.mock('@src/lib/boot', () => ({
         if (service === factoryService)
           return signal({
             generation: 1,
+            view: { target: signal(undefined), open: vi.fn(), close: vi.fn() },
             account: {
               history: jobs,
               detail,
@@ -133,7 +134,7 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', () => {
         workspaceTabId: 'home:existing',
         revealArea: {
           href: '/home?workspace=manufacture&action=new-job',
-          areaId: 'factory.part',
+          areaId: 'manufacturing',
           requestId: 'request',
         },
       },

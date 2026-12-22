@@ -513,12 +513,6 @@ export function createArrangement(
     statusBar: pruneStatus(statusBar, layout),
   })
   const reveal = signal<{ placementId: string } | undefined>()
-  // Navigation can cover a peer in this Tab without changing its saved layout.
-  const cover = signal<{
-    placementId: string
-    areaId: string
-    hidden: LayoutLeaf
-  }>()
   const dropPreview = signal<
     { placement: StatusPlacement; to: Destination } | undefined
   >()
@@ -560,17 +554,6 @@ export function createArrangement(
       }
       for (const areaId of remaining) removedAreas.delete(areaId)
     }
-    const active = cover.peek()
-    if (
-      active &&
-      !leaves(next.root).some(
-        (item) =>
-          item.id === active.placementId &&
-          item.areaId === active.areaId &&
-          !item.collapsed
-      )
-    )
-      cover.value = undefined
     current.value = next
     if (draft.peek() || !writable || !storage) return
     const installed = bindings()
@@ -721,7 +704,6 @@ export function createArrangement(
     statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
     dropPreview,
     reveal,
-    cover,
     revealPlacement(placementId: string) {
       const root = current.peek().root
       const item = leaves(root).find((a) => a.id === placementId)

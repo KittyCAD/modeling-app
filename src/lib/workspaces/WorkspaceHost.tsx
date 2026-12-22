@@ -32,11 +32,7 @@ import {
   Targets,
   type Editing,
 } from '@src/lib/workspaces/AreaControls'
-import {
-  changeType,
-  moveArea,
-  removeArea,
-} from '@src/lib/workspaces/layoutEdits'
+import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -109,7 +105,7 @@ type TreeHost = Omit<Host, 'update'> & {
   commandOwners: Set<string>
   duplicates: Set<string>
   edit: Editing
-  visible: (item: LayoutLeaf) => boolean
+  disabled: Set<string>
   placement: ReturnType<typeof createAreaPlacement>
 }
 
@@ -133,20 +129,9 @@ function AreaContent({
         }
       />
     )
-  const closeArea = () => {
-    const arrangement = host.arrangement
-    if (!arrangement) return
-    const root = arrangement.get()
-    if (
-      leaves(root).some(
-        (item) => item.id === layout.id && item.areaId === area.id
-      )
-    )
-      arrangement.set(removeArea(root, layout.id))
-  }
   if (context.scope === 'global' || !hasWorkspaceBinding(context, area)) {
     return area.Unbound ? (
-      <area.Unbound {...(area.scope === 'project' && { closeArea })} />
+      <area.Unbound />
     ) : (
       <p className="m-auto p-4 text-center text-sm text-2">
         {area.scope === 'file'
@@ -158,7 +143,6 @@ function AreaContent({
   if (area.scope === 'project')
     return (
       <area.Component
-        closeArea={closeArea}
         opening={context.opening}
         openFile={context.openFile}
         active={context.active}
@@ -582,7 +566,7 @@ function Rail({
 }
 
 function present(node: Layout, host: TreeHost) {
-  return leaves(node).filter(host.visible)
+  return leaves(node).filter((a) => !host.disabled.has(a.areaId))
 }
 function Tree({ node, host }: { node: Layout; host: TreeHost }) {
   if (node.kind === 'area')
@@ -733,15 +717,7 @@ export function WorkspaceHost({
     }
   }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
-  const cover = !arranging && arrangement?.cover.value
-  const hidden =
-    cover && choices.some((area) => area.id === cover.areaId)
-      ? cover.hidden
-      : undefined
-  const visible = (item: LayoutLeaf) =>
-    !disabled.has(item.areaId) &&
-    !(item.id === hidden?.id && item.areaId === hidden.areaId)
-  const items = leaves(layout).filter(visible)
+  const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
@@ -828,7 +804,7 @@ export function WorkspaceHost({
     context,
     arrangement,
     areas: choices,
-    visible,
+    disabled,
     edit,
     placement,
     commandOwners,

@@ -144,6 +144,10 @@ export function historyForTab(tab: WorkspaceTab) {
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
 
+export function newProjectTabId(key: string = crypto.randomUUID()) {
+  return 'file-tab:' + key
+}
+
 export function workspaceTabId(state: unknown, locationKey: string) {
   if (
     state &&
@@ -161,7 +165,7 @@ export function workspaceTabId(state: unknown, locationKey: string) {
   ) {
     if (state.newWorkspaceTab === 'file')
       return `independent-file:${locationKey}`
-    return `file-tab:${locationKey}`
+    return newProjectTabId(locationKey)
   }
 }
 

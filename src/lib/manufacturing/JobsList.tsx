@@ -125,10 +125,12 @@ function liveJob(job: RecentJob) {
 
 export function Manufacturing({
   inWorkspace = false,
+  placementId,
   history,
   notice,
 }: {
   inWorkspace?: boolean
+  placementId?: string
   notice?: string
   history?: {
     jobs: readonly RecentJob[]
@@ -137,6 +139,7 @@ export function Manufacturing({
     footer: ReactNode
     project: (job: RecentJob) => ReactNode
     viewJob?: (id: string) => void
+    resume?: () => void
   }
 }) {
   useSignals()
@@ -144,7 +147,7 @@ export function Manufacturing({
   const jobs = history?.jobs.map(liveJob) ?? []
   const viewJob = history?.viewJob ?? ((job: string) => open({ job }))
   const openWorkspace = () => open()
-  const start = () => open({ action: 'new-job' })
+  const start = () => open({ action: 'new-job', placementId })
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const datedJobs = jobs.map((job) => {
@@ -168,8 +171,16 @@ export function Manufacturing({
   const { sorted, list, controls, resetScroll } = useListSort(matches)
   const empty = !jobs.length
   const footer = history?.footer
+  const resume = history?.resume && (
+    <DashboardButton
+      onClick={history.resume}
+      label="Resume draft"
+      icon="clipboardCheckmark"
+    />
+  )
   const emptyActions = (
     <>
+      {resume}
       <DashboardButton
         primary
         onClick={start}
@@ -233,6 +244,7 @@ export function Manufacturing({
                 }}
               />
               <div className={styles.jobActions}>
+                {resume}
                 {!inWorkspace && (
                   <DashboardButton
                     size="sm"

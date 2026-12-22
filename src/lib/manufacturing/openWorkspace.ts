@@ -11,15 +11,14 @@ import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   type WorkspaceTab,
-  newWorkspaceTabHistory,
+  newProjectTabId,
   projectWorkspaceHref,
-  workspaceTabId,
   workspaceIdForTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 
-type Destination = { job: string } | { action: 'new-job' }
+type Destination = { job: string } | { action: 'new-job'; placementId?: string }
 
 // Rebinding a tab can retire the original opening. Fall back to the
 // submitted file in a fresh tab without taking over the user's other project.
@@ -43,8 +42,7 @@ function revisionDestination(
       { scope: 'file', file: { project: { kind: 'cloud', id }, path } },
       'manufacture'
     ),
-    tabId:
-      linked?.id ?? workspaceTabId(newWorkspaceTabHistory, crypto.randomUUID()),
+    tabId: linked?.id ?? newProjectTabId(),
   }
 }
 
@@ -53,7 +51,9 @@ export function useOpenManufacture() {
   async function open(destination?: Destination) {
     const tabs = registry.required(workspaceTabsService)
     const tab = tabs.selection.peek()
-    const start = destination && 'action' in destination
+    const start =
+      destination && 'action' in destination ? destination : undefined
+    const view = registry.required(factoryService).peek().view
     if (start) {
       const state = registry.required(factoryService)
       const value = state.peek()
@@ -98,26 +98,33 @@ export function useOpenManufacture() {
             await registry.required(routerService).navigate(href, {
               state: {
                 workspaceTabId: tabId,
-                revealArea: tabs.requestArea(href, 'factory.part'),
+                revealArea: tabs.requestArea(href, 'manufacturing'),
               },
             })
+            view.open(tabId)
             return
           }
         }
         account.discard(draft)
       }
+      if (tab?.workspace.id === 'manufacture' && start.placementId) {
+        view.open(tab.tabId, start.placementId)
+        return
+      }
       const activeTab = tabs.items.peek().find((item) => item.id === tab?.tabId)
       if (tab && activeTab && activeTab.scope !== 'global') {
-        await tab.select('manufacture', 'factory.part')
+        await tab.select('manufacture', 'manufacturing')
+        view.open(tab.tabId)
         return
       }
     }
 
     // The arrow opens its own tab. Job details and new quotes reuse Manufacturing.
-    const search = new URLSearchParams({
-      workspace: 'manufacture',
-      ...destination,
-    })
+    const search = new URLSearchParams({ workspace: 'manufacture' })
+    if (destination) {
+      if ('job' in destination) search.set('job', destination.job)
+      else search.set('action', destination.action)
+    }
     const href = PATHS.HOME + '?' + search.toString()
     const existing =
       destination &&
@@ -137,13 +144,12 @@ export function useOpenManufacture() {
       state: {
         ...workspaceTabHistory(id),
         ...(destination && {
-          revealArea: tabs.requestArea(
-            href,
-            start ? 'factory.part' : 'manufacturing'
-          ),
+          revealArea: tabs.requestArea(href, 'manufacturing'),
         }),
       },
     })
+    if (start) view.open(id)
+    else if (destination && view.target.peek()?.tabId === id) view.close()
   }
   return (destination?: Destination) =>
     void open(destination).catch(reportRejection)

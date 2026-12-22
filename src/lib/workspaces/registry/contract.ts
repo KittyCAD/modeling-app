@@ -21,8 +21,7 @@ export type OpenWorkspaceFile = (
   destination?: 'newTab' | 'newWindow'
 ) => void
 
-export type AreaActions = { closeArea?: () => void }
-export type ProjectAreaProps = AreaActions & {
+export type ProjectAreaProps = {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
   openFile?: OpenWorkspaceFile
@@ -35,17 +34,10 @@ export interface GlobalAreaProps {
 export type AreaContext =
   | { scope: 'global' }
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
-export type AreaPlacementHints = {
-  /** Prefer this sibling when opening a missing Area. */
-  openBelow?: string
-  /** Temporarily hide this peer when navigation explicitly reveals this Area. */
-  hideOnReveal?: string
-}
-
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution
-  | (AreaPlacementHints & {
+  | {
       scope: 'project'
       zookeeper?: AreaAutomation
       id: string
@@ -53,8 +45,8 @@ export type AreaContribution =
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
       /** Rendered when no compatible project or file is bound. */
-      Unbound?: ComponentType<AreaActions>
-    })
+      Unbound?: ComponentType
+    }
   | {
       scope: 'global'
       zookeeper?: AreaAutomation

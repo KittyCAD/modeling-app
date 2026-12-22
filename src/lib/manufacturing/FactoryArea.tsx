@@ -14,28 +14,26 @@ import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
 import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { getRelativePathIfContained } from '@src/lib/paths'
-import {
-  workspaceTabsService,
-  type AreaActions,
-  type ProjectAreaProps,
-} from '@src/lib/workspaces/registry/contract'
+
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
-  workspaceTabId,
+  newProjectTabId,
 } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
 import { useLayoutEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
 
+type FormActions = { onBack?: () => void }
+
 function Request({
   account,
   binding: source,
-  closeArea,
+  onBack,
   message,
 }: {
-  closeArea?: () => void
+  onBack?: () => void
   account?: FactoryAccount
   binding?: Binding
   message?: string
@@ -74,7 +72,7 @@ function Request({
   function close() {
     if (draft.peek() !== state || account?.pending.peek()) return
     reset()
-    closeArea?.()
+    onBack?.()
   }
   async function openLinkedProject() {
     if (!account?.canReplace(state) || openingJob) return
@@ -89,15 +87,15 @@ function Request({
       setOpeningJob(true)
       try {
         const tabs = registry.required(workspaceTabsService)
+        const tabId = newProjectTabId()
         await registry.required(routerService).navigate(href, {
           state: {
-            workspaceTabId: workspaceTabId(
-              newWorkspaceTabHistory,
-              crypto.randomUUID()
-            ),
-            revealArea: tabs.requestArea(href, 'factory.part'),
+            workspaceTabId: tabId,
+            revealArea: tabs.requestArea(href, 'manufacturing'),
           },
         })
+        if (draft.peek() === state)
+          registry.required(factoryService).peek().view.open(tabId)
       } catch {
         if (draft.peek() === state)
           setProblem('Could not open the cloud project. Try again.')
@@ -118,6 +116,16 @@ function Request({
   }, [step, receipt])
   return (
     <div className={styles.scroll} ref={body}>
+      {!receipt && onBack && (
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+        >
+          All jobs
+        </ActionButton>
+      )}
       <section className={styles.main}>
         {state.copyUncertain ? (
           <div className={styles.stack} role="alert">
@@ -351,47 +359,26 @@ function Request({
   )
 }
 
-export function GlobalFactoryArea({ closeArea }: AreaActions) {
-  return <FactoryArea closeArea={closeArea} />
-}
-
-function FactoryArea({
+export function JobFormView({
   binding,
-  closeArea,
-}: AreaActions & { binding?: Binding }) {
+  onBack,
+}: FormActions & { binding?: Binding }) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
-  return (
-    <div className={styles.request} data-reading-surface>
-      {'account' in state ? (
-        <Request
-          key={state.generation}
-          closeArea={closeArea}
-          binding={binding}
-          account={state.account}
-        />
-      ) : (
-        <Request key="signed-out" binding={binding} message={state.message} />
-      )}
-    </div>
-  )
-}
-
-function projectBinding({ opening, active }: ProjectAreaProps) {
-  const root = opening.project.value.contents.path
-  const src = active?.editor.src.value
-  const activePath = src
-    ? getRelativePathIfContained(root, src)?.replaceAll('\\', '/')
-    : undefined
-  return { opening, activePath }
-}
-
-export function ProjectFactoryArea(props: ProjectAreaProps) {
-  useSignals()
-  if (props.opening.project.value.version)
+  if (binding?.opening.project.value.version)
     return (
       <div className={styles.area}>
+        {onBack && (
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="ghost"
+            onClick={onBack}
+          >
+            All jobs
+          </ActionButton>
+        )}
         <p role="status" className="m-0 p-4">
           This saved version is read-only. Open the latest version of the
           project to request a quote or revise a job.
@@ -399,6 +386,22 @@ export function ProjectFactoryArea(props: ProjectAreaProps) {
       </div>
     )
   return (
-    <FactoryArea closeArea={props.closeArea} binding={projectBinding(props)} />
+    <div className={styles.request} data-reading-surface>
+      {'account' in state ? (
+        <Request
+          key={state.generation}
+          onBack={onBack}
+          binding={binding}
+          account={state.account}
+        />
+      ) : (
+        <Request
+          onBack={onBack}
+          key="signed-out"
+          binding={binding}
+          message={state.message}
+        />
+      )}
+    </div>
   )
 }
