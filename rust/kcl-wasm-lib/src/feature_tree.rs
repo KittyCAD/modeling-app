@@ -1,0 +1,73 @@
+use gloo_utils::format::JsValueSerdeExt;
+use js_sys::Object;
+use js_sys::Reflect;
+use kcl_lib::KclError;
+use kcl_lib::KclErrorWithOutputs;
+use kcl_lib::feature_tree::FeatureTreeNodeId;
+use kcl_lib::feature_tree::FeatureTreeReader;
+use kcl_lib::feature_tree::OperationsByModule;
+use wasm_bindgen::prelude::*;
+
+use crate::TRUE_BUG;
+
+#[wasm_bindgen]
+pub struct WasmFeatureTreeReader(FeatureTreeReader);
+
+// An integer wasm argument would silently truncate fractions and wrap large IDs.
+fn node_id(value: JsValue) -> Option<FeatureTreeNodeId> {
+    let n = value.as_f64()?;
+    (n >= 0.0 && n <= usize::MAX as f64 && n.fract() == 0.0).then_some(FeatureTreeNodeId(n as usize))
+}
+
+#[wasm_bindgen]
+impl WasmFeatureTreeReader {
+    #[wasm_bindgen(js_name = getRoots)]
+    pub fn get_roots(&self) -> Result<JsValue, JsValue> {
+        serialize(&self.0.roots())
+    }
+
+    #[wasm_bindgen(js_name = getChildren)]
+    pub fn get_children(&self, id: JsValue) -> Result<JsValue, JsValue> {
+        serialize(&node_id(id).map(|id| self.0.children(id)).unwrap_or_default())
+    }
+
+    #[wasm_bindgen(js_name = getOperation)]
+    pub fn get_operation(&self, id: JsValue) -> Result<JsValue, JsValue> {
+        serialize(&node_id(id).and_then(|id| self.0.operation(id)))
+    }
+}
+
+// Keep JSON serialization: serde_wasm_bindgen changes the shape of maps.
+fn serialize(value: &impl serde::Serialize) -> Result<JsValue, JsValue> {
+    JsValue::from_serde(value).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+/// Serialize the legacy payload before moving its history into the JS-owned
+/// reader. Non-enumerable so JSON, object spreads and structuredClone never
+/// copy a wasm pointer. Saved operation snapshots retain the original handle.
+pub(crate) fn execution_value<T: serde::Serialize>(
+    result: T,
+    history: impl FnOnce(T) -> (&'static [&'static str], OperationsByModule),
+) -> Result<JsValue, JsValue> {
+    let value = serialize(&result).map_err(|e| {
+        let error = KclErrorWithOutputs::no_outputs(KclError::internal(format!(
+            "Could not serialize KCL result. {TRUE_BUG} Details: {e:?}"
+        )));
+        serialize(&error).unwrap_or(e)
+    })?;
+    let (path, operations) = history(result);
+    let mut outcome = value.clone();
+    for &key in path {
+        outcome = Reflect::get(&outcome, &key.into())?;
+    }
+    let target = Reflect::get(&outcome, &"operations".into())?;
+    let descriptor = Object::new();
+    let reader = WasmFeatureTreeReader(FeatureTreeReader::new(operations));
+    Reflect::set(&descriptor, &"value".into(), &reader.into())?;
+    Object::define_property(&target.unchecked_into::<Object>(), &"featureTree".into(), &descriptor);
+    Ok(value)
+}
+
+pub(crate) fn execution_error(error: KclErrorWithOutputs) -> JsValue {
+    execution_value(error, |e| (&[], e.operations)).unwrap_or_else(|e| e)
+}
