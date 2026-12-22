@@ -859,6 +859,44 @@ describe('ConnectionManager', () => {
     expect(requestReconnect).toHaveBeenCalledOnce()
   })
 
+  it('opens detached thumbnails on CPU with graphics ready before framing', async () => {
+    vi.stubGlobal('WebSocket', ReconnectTestWebSocket)
+    vi.spyOn(Connection.prototype, 'connect').mockImplementation(
+      async function (this: Connection) {
+        this.websocket = new WebSocket(this.url)
+      }
+    )
+    const manager = createConnectionManager()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue(null)
+    send.mockResolvedValueOnce({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: { modeling_response: { type: 'toggle_graphics', data: {} } },
+      },
+    })
+    try {
+      await manager.start({
+        width: 1280,
+        height: 720,
+        token: 'token',
+        receiveVideo: false,
+        setStreamIsReady: vi.fn(),
+      })
+      const query = new URL(manager.connection!.url).searchParams
+      expect(query.get('geometry_only')).toBe('true')
+      expect(query.get('webrtc')).toBe('false')
+      expect(query.get('video_res_width')).toBe('1280')
+      expect(query.get('video_res_height')).toBe('720')
+      expect(manager.geometryOnly).toBe(false)
+      expect(send.mock.calls[0][0]).toMatchObject({
+        cmd: { type: 'toggle_graphics', graphics_enabled: true },
+      })
+    } finally {
+      manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
+    }
+  })
+
   it('uses geometry-only URL parameters without engine render settings', () => {
     const manager = createConnectionManager()
     vi.spyOn(manager, 'settings', 'get').mockReturnValue({

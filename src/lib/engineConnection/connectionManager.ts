@@ -666,6 +666,23 @@ export class ConnectionManager extends EventTarget {
 
     // Engine is ready to start sending events!
     // Gotcha: The other listenerse above need to be initialized otherwise this will halt forever.
+    // Detached thumbnails use a CPU session but still need the renderer for
+    // camera, appearance and snapshot commands. Enable it before scene setup.
+    if (!connection.geometryOnly && !connection.webrtc) {
+      const response = await this.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: uuidv4(),
+        cmd: { type: 'toggle_graphics', graphics_enabled: true },
+      })
+      if (
+        !response ||
+        typeof response !== 'object' ||
+        !isModelingResponse(response) ||
+        response.resp.data.modeling_response.type !== 'toggle_graphics'
+      ) {
+        return Promise.reject(new Error('Could not enable thumbnail rendering'))
+      }
+    }
     await onEngineConnectionOpened()
     if (this.connection !== connection || !this.started)
       return Promise.reject(
@@ -721,9 +738,12 @@ export class ConnectionManager extends EventTarget {
     // Geometry-only sessions still use the viewport dimensions to frame camera moves.
     const includeSize =
       !geometryOnly || !validateStreamDimensions(this.streamDimensions)
+    // The API uses geometry_only to select the CPU pool. A thumbnail still
+    // needs the render settings below even though it receives no video.
+    const useCpu = geometryOnly || !receiveVideo
     return engineWebSocketURL({
-      geometry_only: geometryOnly ? true : undefined,
-      webrtc: geometryOnly || !receiveVideo ? false : undefined,
+      geometry_only: useCpu ? true : undefined,
+      webrtc: useCpu ? false : undefined,
       video_res_width: includeSize ? this.streamDimensions.width : undefined,
       video_res_height: includeSize ? this.streamDimensions.height : undefined,
       post_effect: geometryOnly ? undefined : this.settings.viewportRendering,
