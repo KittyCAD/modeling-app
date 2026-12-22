@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { ResponsesCard } from '@src/components/ExchangeCard'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -6,10 +7,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import FieldView from '@src/lib/zookeeper/simulation/FieldView'
 import { createResultView } from '@src/lib/zookeeper/simulation/meshViewport'
 
+const release = vi.fn<(canvas: HTMLCanvasElement) => void>()
 const draw = vi.fn<(scene: Scene, camera: OrthographicCamera) => void>()
 vi.mock('three', async (original) => ({
   ...(await original<object>()),
   WebGLRenderer: class {
+    constructor(private options: { canvas: HTMLCanvasElement }) {}
+    forceContextLoss() {
+      release(this.options.canvas)
+    }
     render = draw
     setPixelRatio() {}
     setSize() {}
@@ -30,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   draw.mockClear()
+  release.mockClear()
 })
 
 function renderedField() {
@@ -148,4 +155,28 @@ it('keeps the same 3D surface while text streams and reloads a replacement file'
   expect(parse).toHaveBeenCalledTimes(1)
   rerender(answer('New result', { ...file, data: [...file.data, 10] }))
   await waitFor(() => expect(parse).toHaveBeenCalledTimes(2))
+})
+
+it('releases only the removed viewer’s WebGL context, including after a remount', () => {
+  const mount = () =>
+    render(
+      <StrictMode>
+        <FieldView viewport="viewport" onFields={vi.fn()} />
+      </StrictMode>
+    )
+  const first = mount()
+  const second = mount()
+  expect(release).not.toHaveBeenCalled()
+  const canvas = first.container.querySelector('canvas')
+  first.unmount()
+  expect(release).toHaveBeenCalledExactlyOnceWith(canvas)
+  const next = mount()
+  expect(release).toHaveBeenCalledTimes(1)
+  next.unmount()
+  expect(release).toHaveBeenCalledTimes(2)
+  expect(release).not.toHaveBeenCalledWith(
+    second.container.querySelector('canvas')
+  )
+  second.unmount()
+  expect(release).toHaveBeenCalledTimes(3)
 })

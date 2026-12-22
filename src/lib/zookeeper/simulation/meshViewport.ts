@@ -287,6 +287,8 @@ export function createResultView(
       marker.material.dispose()
       marker.geometry.dispose()
       renderer.dispose()
+      // Strict Mode can replay the effect on the same, still-mounted canvas.
+      if (!canvas.isConnected) renderer.forceContextLoss()
     },
   }
 }
