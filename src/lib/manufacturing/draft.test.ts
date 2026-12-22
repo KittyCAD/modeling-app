@@ -2,6 +2,7 @@ import fc from 'fast-check'
 import { signal, type Signal } from '@preact/signals-core'
 import { expect, it } from 'vitest'
 import {
+  currentModelEdit,
   pendingPartsOf,
   draftActions,
   hasSubmissionChanges,
@@ -163,6 +164,61 @@ it('releases the interrupted read while account edits are paused', () => {
   controller.abort()
   actions.finishPartRead(id, controller.signal, plate)
   expect(pendingPartsOf(state.value)).toEqual([{ id }])
+})
+
+it('updates a revision model after a sibling read finishes without losing the sibling', () => {
+  const original = { ...plate, specs: fields }
+  const state = signal<FactoryDraft>({
+    jobId: 'job',
+    jobVersionId: 'version',
+    parts: [original],
+    submittedParts: [original],
+  })
+  const actions = draftActions(state, () => true)
+  const id = actions.addPendingPart(state.value)
+  if (!id) throw new Error('Missing pending card')
+  const read = new AbortController().signal
+  const pin = { ...plate, entry: 'pin.kcl' }
+  expect(
+    actions.startPartRead(state.value, id, pin.entry, read)
+  ).toBeUndefined()
+  actions.editPart(state.value, original)
+  const started = state.value
+  actions.finishPartRead(id, read, pin)
+  const latest = state.value
+  expect(currentModelEdit(latest, started)).toBe(true)
+  const saved = { ...plate, project: { ...plate.project, version: 'two' } }
+  expect(actions.selectModel(latest, saved)).toBeUndefined()
+  expect(state.value.editing?.model.project.version).toBe('two')
+  expect(pendingPartsOf(state.value)).toMatchObject([{ id, part: pin }])
+  expect(currentModelEdit(state.value, started)).toBe(false)
+})
+
+it('rejects late model updates after picking, changing or reopening an edit, or starting another revision', () => {
+  const original = { ...plate, specs: fields }
+  const revision = {
+    jobId: 'job',
+    jobVersionId: 'version',
+    parts: [original],
+    submittedParts: [original],
+  } as const
+  const state = signal<FactoryDraft>(revision)
+  const actions = draftActions(state, () => true)
+  actions.editPart(state.value, original)
+  const started = state.value
+  actions.pickModel(state.value, true)
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.pickModel(state.value, false)
+  actions.revisePart(state.value, original, {
+    specs: { ...fields, quantity: '4' },
+  })
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.editPart(state.value)
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.editPart(state.value, original)
+  expect(currentModelEdit(state.value, started)).toBe(false)
+  actions.startRevision(state.value, { ...revision, jobVersionId: 'next' })
+  expect(currentModelEdit(state.value, started)).toBe(false)
 })
 
 it('keeps revision model and drawing pins while committing an additional part', () => {

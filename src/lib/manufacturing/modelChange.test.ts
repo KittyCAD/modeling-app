@@ -96,6 +96,23 @@ it('checks only the selected KCL source and submitted dependencies, once per pin
   expect(parts[0].project.version).toBe('first')
 })
 
+it('flags a removed dependency only if it existed at submission', async () => {
+  const { account, listing, request, controller } = await fixture()
+  request.mockResolvedValueOnce(
+    Response.json({
+      id: 'first',
+      files: [file('plate.kcl', 'a'), file('pin.kcl'), file('removed.kcl')],
+    })
+  )
+  const parts = [
+    model('plate.kcl', 'first', ['removed.kcl']),
+    model('pin.kcl', 'first', ['unknown.kcl']),
+  ]
+  expect(
+    await changedModels(account, listing, parts, controller.signal)
+  ).toEqual(new Set(['plate.kcl']))
+})
+
 it('ignores unrelated changes, aborted checks and inaccessible manifests', async () => {
   const { account, listing, request, controller } = await fixture()
   request

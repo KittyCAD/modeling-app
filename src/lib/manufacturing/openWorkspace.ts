@@ -83,11 +83,7 @@ function draftDestination(
 }
 
 type Route =
-  | {
-      href: string
-      tabId: string
-      show: 'workspace' | 'job' | 'compare' | 'form'
-    }
+  | { href: string; tabId: string; show: 'workspace' | 'job' | 'form' }
   | { tab: ActiveWorkspace; show: 'form' }
   | { href: string; show: 'copy' }
 
@@ -158,20 +154,23 @@ export function useOpenManufacture() {
           scope: 'project',
           project: { kind: 'cloud', id: projectId },
         } as const
-        const project = projectWorkspaceHref(binding, 'manufacture')
         const tab = registry.required(workspaceTabsService).selection.peek()
         const view = registry.required(factoryService).peek().view
-        const keepDraft =
+        // Keep the details in the clicked pane beside this project's draft.
+        if (
           select &&
           tab &&
           view.target.peek()?.tabId === tab.tabId &&
           tab.projectHref?.() ===
             projectWorkspaceHref({ ...binding, projectOnly: true })
+        )
+          return select(job)
+        const project = projectWorkspaceHref(binding, 'manufacture')
         const href = project + '&' + new URLSearchParams({ job }).toString()
         return navigateManufacture(registry, {
           href,
-          tabId: keepDraft ? tab.tabId : newProjectTabId(),
-          show: keepDraft ? 'compare' : 'job',
+          tabId: newProjectTabId(),
+          show: 'job',
         })
       }
       if (select) return select(job)

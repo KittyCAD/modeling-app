@@ -1,4 +1,5 @@
 import type { App } from '@src/lib/app'
+import { createKeptModels } from '@src/lib/manufacturing/keptModels'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
   createSubmission,
@@ -185,6 +186,7 @@ export function createFactoryAccount(
     lifetime: lifetime.signal,
     verified,
     draft: draft as ReadonlySignal<FactoryDraft>,
+    keptModels: createKeptModels(),
     ...draftActions(draft, available),
     canReplace(submission: FactoryDraft) {
       return (

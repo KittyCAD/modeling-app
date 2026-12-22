@@ -27,6 +27,7 @@ import {
 } from '@src/lib/manufacturing/draft'
 import {
   type Binding,
+  type PickerFiles,
   ProjectFilesSelect,
   RevisionModelPicker,
   usePartPicker,
@@ -161,7 +162,7 @@ function PartStatus({ status }: { status: Status }) {
 
 function PendingCard({
   account,
-  binding,
+  files,
   revision,
   card,
   catalog,
@@ -172,7 +173,7 @@ function PendingCard({
   onDone,
 }: {
   account: FactoryAccount
-  binding?: Binding
+  files: PickerFiles
   revision?: RevisionControls
   card: PendingPart
   catalog: Catalog
@@ -186,7 +187,7 @@ function PendingCard({
   const draft = account.draft.value
   const id = useId()
   const { chooseProjectPart, busy, error, clearError } = usePartPicker({
-    binding,
+    files,
     revision: !!revision,
     cardId: card.id,
   })
@@ -359,7 +360,7 @@ export function PartsStep({
   const pending =
     account.pending.value || account.uncertain.value || !!draft.copyUncertain
 
-  const { entries, project, busy, isStep } = usePartPicker({
+  const { files, entries, project, busy, isStep } = usePartPicker({
     binding,
     revision: !!revision,
   })
@@ -515,7 +516,7 @@ export function PartsStep({
     revision && edit && draft.picking !== undefined ? (
       <div id={id + '-editor'}>
         <RevisionModelPicker
-          binding={binding}
+          files={files}
           model={edit.model}
           otherParts={parts.filter((item) => item !== edit.part)}
           select={(selected) => {
@@ -622,7 +623,7 @@ export function PartsStep({
                   <li key={card.id}>
                     <PendingCard
                       account={account}
-                      binding={binding}
+                      files={files}
                       revision={revision}
                       catalog={catalog}
                       card={card}
