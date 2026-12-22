@@ -1,3 +1,4 @@
+import { claimDictation } from '@src/lib/composer/dictationSession'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -138,10 +139,12 @@ function start(
       recognizer.onresult = recognizer.onerror = recognizer.onend = null
     stream?.getTracks().forEach((track) => track.stop())
     void audio?.close().catch(() => {})
+    release()
     current.value = undefined
     if (message) problem(message)
     done.resolve(success && !message)
   }
+  const release = claimDictation(() => session.dispose())
   change('starting')
   async function listen() {
     audio = new AudioContext()
