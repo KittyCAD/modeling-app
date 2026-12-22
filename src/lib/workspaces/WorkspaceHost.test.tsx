@@ -17,7 +17,12 @@ import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { WorkspaceOptions } from '@src/lib/workspaces/WorkspacePicker'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  leaves,
+  type Arrangement,
+  type Layout,
+} from '@src/lib/workspaces/layout'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { area } from '@src/lib/workspaces/presets'
 import { empty } from '@src/lib/workspaces/geometry'
@@ -379,13 +384,167 @@ it('moves an existing presentation across Splits without remounting it', async (
   await user.keyboard('{Shift>}{F10}{/Shift}')
   await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
   await user.click(
-    await screen.findByRole('menuitem', { name: 'Move or swap' })
+    await screen.findByRole('menuitem', { name: 'Move or swap…' })
   )
   await user.click(screen.getByRole('button', { name: 'below Usage' }))
   expect(screen.getByText('Getting started')).toBe(content)
   expect(
     screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))
   ).toEqual(['Usage', 'Welcome'])
+})
+
+function WorkspaceWithHeader({ current }: { current: Arrangement }) {
+  useSignals()
+  return (
+    <ArrangeBarProvider>
+      <header aria-label="Workspace">
+        <WorkspaceOptions
+          arrangement={current}
+          workspace={current.definition}
+          options={[current.definition]}
+          select={vi.fn()}
+          settingsHref="/settings"
+        />
+      </header>
+      <WorkspaceHost
+        arrangement={current}
+        layout={current.get()}
+        update={current.set}
+        areas={areas}
+        context={{ scope: 'global' }}
+      />
+    </ArrangeBarProvider>
+  )
+}
+
+it('uses the inline header for a one-off move without starting an Arrange draft', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'move',
+    label: 'Move',
+    defaultVersion: 1,
+    defaultScope: 'global',
+    layout: {
+      kind: 'split',
+      id: 'row',
+      direction: 'horizontal',
+      sizes: [1, 1],
+      children: [area('welcome', 'global'), area('usage', 'global')],
+    },
+  })
+  render(<WorkspaceWithHeader current={current} />)
+  const header = within(screen.getByRole('banner', { name: 'Workspace' }))
+  const name = within(
+    screen.getByRole('region', { name: 'Welcome' })
+  ).getByRole('combobox', { name: 'Area type' })
+  async function start() {
+    await user.pointer({
+      target: name,
+      keys: '[MouseRight]',
+    })
+    const menu = within(await screen.findByRole('menu'))
+    expect(
+      menu.getAllByRole('menuitem').map((button) => button.textContent)
+    ).toEqual([
+      'Move or swap…',
+      'Duplicate to right',
+      'Duplicate below',
+      'Close Area',
+    ])
+    await user.click(menu.getByRole('menuitem', { name: 'Move or swap…' }))
+    expect(header.getByText('Moving Welcome')).toBeVisible()
+    expect(header.queryByRole('button', { name: 'Arrange' })).toBeNull()
+    expect(current.arranging.value).toBe(false)
+  }
+  await start()
+  await user.click(header.getByRole('button', { name: 'Cancel move' }))
+  expect(header.getByRole('button', { name: 'Arrange' })).toBeVisible()
+  expect(current.canUndo()).toBe(false)
+  act(() => name.focus())
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  await waitFor(() => expect(screen.getByRole('menu')).toHaveFocus())
+  await user.keyboard('{ArrowDown}{Enter}')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'left Usage' })).toHaveFocus()
+  )
+  await user.keyboard('{Escape}')
+  expect(name).toHaveFocus()
+  expect(header.queryByText('Moving Welcome')).toBeNull()
+  await start()
+  await user.click(screen.getByRole('button', { name: 'swap Usage' }))
+  expect(leaves(current.get()).map((item) => item.id)).toEqual([
+    'usage',
+    'welcome',
+  ])
+  expect(header.getByRole('button', { name: 'Arrange' })).toBeVisible()
+  expect(current.arranging.value).toBe(false)
+})
+
+it('identifies a collapsed ribbon as a swap target only while moving', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  await user.click(screen.getByRole('button', { name: 'Collapse Usage' }))
+  const ribbon = screen.getByRole('button', { name: 'Expand Usage' })
+  const name = screen.getByDisplayValue('Welcome')
+  act(() => name.focus())
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  await waitFor(() => expect(screen.getByRole('menu')).toHaveFocus())
+  await user.keyboard('{ArrowDown}{Enter}')
+  await waitFor(() => expect(ribbon).toHaveFocus())
+  expect(ribbon).toHaveAccessibleName('Swap with Usage')
+  expect(ribbon).toHaveAttribute('title', 'Swap with Usage')
+  await user.keyboard('{Escape}')
+  expect(ribbon).toHaveAccessibleName('Expand Usage')
+  expect(name).toHaveFocus()
+})
+
+it('keeps empty-space commands in Arrange and distinguishes replacing an Area from closing it', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'groups',
+    label: 'Groups',
+    defaultVersion: 1,
+    defaultScope: 'global',
+    layout: area('welcome', 'global'),
+  })
+  current.begin()
+  render(<WorkspaceWithHeader current={current} />)
+  async function openMenu() {
+    await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+    return within(await screen.findByRole('menu'))
+  }
+  const single = await openMenu()
+  expect(single.queryByRole('menuitem', { name: 'Move or swap…' })).toBeNull()
+  expect(single.queryByRole('menuitem', { name: 'Close Area' })).toBeNull()
+  await user.click(
+    single.getByRole('menuitem', { name: 'Insert space to right' })
+  )
+  expect(current.get()).toMatchObject({ direction: 'horizontal' })
+  expect(screen.getByRole('button', { name: 'Remove space' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Remove space' }))
+  expect(screen.queryByRole('region', { name: 'Empty Area' })).toBeNull()
+  await user.click(
+    (await openMenu()).getByRole('menuitem', { name: 'Insert space below' })
+  )
+  expect(current.get()).toMatchObject({ direction: 'vertical' })
+  act(() => current.undo())
+  await user.click(
+    (await openMenu()).getByRole('menuitem', { name: 'Duplicate below' })
+  )
+  const first = screen.getAllByRole('button', { name: 'Arrange Welcome' })[0]
+  await user.click(first)
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Replace with empty space' })
+  )
+  expect(screen.getByRole('region', { name: 'Empty Area' })).toBeVisible()
+  expect(leaves(current.get())).toHaveLength(2)
+  act(() => current.undo())
+  await user.click(
+    screen.getAllByRole('button', { name: 'Arrange Welcome' })[0]
+  )
+  await user.click(await screen.findByRole('menuitem', { name: 'Close Area' }))
+  expect(screen.queryByRole('region', { name: 'Empty Area' })).toBeNull()
+  expect(leaves(current.get())).toHaveLength(1)
 })
 
 it('edits the layout from the header while keeping Area content mounted and inert', async () => {
@@ -401,30 +560,7 @@ it('edits the layout from the header while keeping Area content mounted and iner
     undefined,
     { getItem: () => null, setItem: vi.fn() }
   )
-  function Workspace() {
-    useSignals()
-    return (
-      <ArrangeBarProvider>
-        <header aria-label="Workspace">
-          <WorkspaceOptions
-            arrangement={current}
-            workspace={current.definition}
-            options={[current.definition]}
-            select={vi.fn()}
-            settingsHref="/settings"
-          />
-        </header>
-        <WorkspaceHost
-          arrangement={current}
-          layout={current.get()}
-          update={current.set}
-          areas={areas}
-          context={{ scope: 'global' }}
-        />
-      </ArrangeBarProvider>
-    )
-  }
-  render(<Workspace />)
+  render(<WorkspaceWithHeader current={current} />)
   const header = within(screen.getByRole('banner', { name: 'Workspace' }))
   const content = screen.getByText('Getting started')
   const action = screen.getByRole('button', { name: 'Start tour' })
@@ -445,7 +581,7 @@ it('edits the layout from the header while keeping Area content mounted and iner
   await user.click(tools.getByRole('button', { name: 'Forward' }))
   expect(screen.queryByRole('button', { name: 'Move Welcome' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
-  await screen.findByRole('menuitem', { name: 'Move or swap' })
+  await screen.findByRole('menuitem', { name: 'Move or swap…' })
   await user.keyboard('{ArrowDown}{Enter}')
   expect(tools.getByRole('button', { name: 'Cancel move' })).toBeVisible()
   expect(
@@ -701,7 +837,7 @@ const pickerAreas: AreaContribution[] = [
   },
 ]
 
-it('opens the grouped picker for a specific empty Area and keeps its layout menu separate', async () => {
+it('fills or removes a specific empty space directly', async () => {
   const user = userEvent.setup()
   const first = empty('first')
   const second = empty('second')
@@ -745,11 +881,6 @@ it('opens the grouped picker for a specific empty Area and keeps its layout menu
   expect(add).toHaveFocus()
   expect(screen.queryByRole('listbox')).toBeNull()
   expect(current.canUndo()).toBe(false)
-  await user.click(space.getByRole('button', { name: 'Arrange Empty Area' }))
-  expect(
-    await screen.findByRole('menuitem', { name: 'Remove Area' })
-  ).toBeVisible()
-  await user.keyboard('{Escape}')
   await user.click(add)
   await user.keyboard('usage')
   await user.click(screen.getByRole('option', { name: 'Usage' }))
@@ -762,6 +893,17 @@ it('opens the grouped picker for a specific empty Area and keeps its layout menu
   act(() => current.undo())
   expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(2)
   expect(current.canUndo()).toBe(false)
+  const gaps = screen.getAllByRole('region', { name: 'Empty Area' })
+  await user.click(
+    within(gaps[1]).getByRole('button', { name: 'Remove space' })
+  )
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(leaves(current.get()).map((item) => item.id)).toEqual([
+    'first',
+    'welcome',
+  ])
+  act(() => current.undo())
+  expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(2)
 })
 
 it('groups compatible Areas for Add Area and adds only a confirmed selection', async () => {
@@ -793,7 +935,7 @@ it('groups compatible Areas for Add Area and adds only a confirmed selection', a
   render(<Draft />)
   await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
   expect(
-    await screen.findByRole('menuitem', { name: 'Split below' })
+    await screen.findByRole('menuitem', { name: 'Duplicate below' })
   ).toBeVisible()
   await user.keyboard('{Escape}')
   const toolbar = within(
@@ -843,7 +985,9 @@ it('opens options for the right-clicked header, including contributed controls',
     target: screen.getByRole('button', { name: 'Refresh' }),
     keys: '[MouseRight]',
   })
-  await user.click(await screen.findByRole('menuitem', { name: 'Split below' }))
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Duplicate below' })
+  )
   expect(screen.getAllByText('API calls')).toHaveLength(2)
   expect(screen.getByText('Getting started')).toBeVisible()
 })
@@ -863,7 +1007,7 @@ it('offers other Area types in the picker but omits them from the header menu', 
   const name = screen.getByDisplayValue('Welcome')
   await user.pointer({ target: name, keys: '[MouseRight]' })
   const menu = within(await screen.findByRole('menu'))
-  expect(menu.getByRole('menuitem', { name: 'Split below' })).toBeVisible()
+  expect(menu.getByRole('menuitem', { name: 'Duplicate below' })).toBeVisible()
   expect(menu.queryByText('Files')).toBeNull()
   expect(menu.queryByText(/project/i)).toBeNull()
   await user.keyboard('{Escape}')
@@ -878,9 +1022,12 @@ it('opens options from the Area picker by keyboard without changing the type', a
   await user.click(picker)
   await user.keyboard('{Shift>}{F10}{/Shift}')
   expect(
-    await screen.findByRole('menuitem', { name: 'Move or swap' })
+    await screen.findByRole('menuitem', { name: 'Move or swap…' })
   ).toBeVisible()
   await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  const menu = screen.getByRole('menu')
+  act(() => picker.focus())
+  await waitFor(() => expect(menu).toHaveFocus())
   await user.keyboard('{Escape}')
   await waitFor(() => expect(picker).toHaveFocus())
   expect(screen.queryByRole('menu')).toBeNull()

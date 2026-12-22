@@ -24,6 +24,7 @@ import {
 } from '@src/lib/workspaces/AreaPlacement'
 import {
   AreaControls,
+  RemoveSpaceButton,
   type AreaMenuHandle,
   Targets,
   type Editing,
@@ -32,6 +33,7 @@ import {
   canRemoveGap,
   changeType,
   moveArea,
+  removeArea,
 } from '@src/lib/workspaces/layoutEdits'
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
@@ -292,7 +294,7 @@ function AreaHeader({
     function context(event: MouseEvent) {
       event.preventDefault()
       event.stopPropagation()
-      controls.current?.openAt(event.clientX, event.clientY)
+      controls.current?.openAt({ x: event.clientX, y: event.clientY })
     }
     function key(event: KeyboardEvent) {
       if (
@@ -302,8 +304,7 @@ function AreaHeader({
         return
       event.preventDefault()
       event.stopPropagation()
-      const box = header.current?.getBoundingClientRect()
-      if (box) controls.current?.openAt(box.left + 4, box.bottom + 4)
+      controls.current?.openAt()
     }
     node.addEventListener('contextmenu', context)
     node.addEventListener('keydown', key)
@@ -400,6 +401,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
           <button
             type="button"
             className="absolute inset-0 border border-dashed border-primary/40 bg-primary/[0.04]"
+            data-move-target=""
             onClick={() => host.edit.drop(layout.id, 'swap')}
           >
             Place here
@@ -421,10 +423,10 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
               {canRemoveGap(host.edit.root, layout.id) && (
                 <>
                   <span aria-hidden className="h-4 shrink-0 border-l b-4" />
-                  <AreaControls
-                    item={layout}
-                    edit={host.edit}
-                    label="Empty Area"
+                  <RemoveSpaceButton
+                    onClick={() =>
+                      host.edit.update(removeArea(host.edit.root, layout.id))
+                    }
                   />
                 </>
               )}
@@ -583,6 +585,8 @@ function Rail({
           (a) => a.id === item.areaId && a.scope === item.scope
         )
         const label = area?.label ?? item.areaId
+        const swapping = !!host.edit.source && host.edit.source !== item.id
+        const action = swapping ? `Swap with ${label}` : `Expand ${label}`
         return (
           <div
             key={item.id}
@@ -600,6 +604,7 @@ function Rail({
               }
               aria-pressed={item.areaId === 'editors.code' ? false : undefined}
               data-area-instance={item.id}
+              data-move-target={swapping ? '' : undefined}
               data-rail-id={items.length === 1 ? undefined : item.id}
               onPointerDown={(e) => {
                 if (host.edit.arranging) host.edit.start(e, item)
@@ -609,13 +614,11 @@ function Rail({
                 touchAction: host.edit.arranging ? 'none' : undefined,
               }}
               type="button"
-              aria-label={`Expand ${label}`}
-              aria-expanded="false"
-              title={label}
+              aria-label={action}
+              aria-expanded={swapping ? undefined : false}
+              title={swapping ? action : label}
               onClick={() =>
-                host.edit.source
-                  ? host.edit.drop(item.id, 'swap')
-                  : host.toggle(item)
+                swapping ? host.edit.drop(item.id, 'swap') : host.toggle(item)
               }
               className="relative m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
             >
@@ -907,7 +910,8 @@ export function WorkspaceHost({
     },
     source,
     pick,
-    arranging: arranging || !!source,
+    arranging,
+    hasOtherArea: items.length > 1,
     drop(target, edge) {
       if (source) update(moveArea(layout, source, target, edge))
       pick(undefined)
@@ -953,10 +957,10 @@ export function WorkspaceHost({
           className={`relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
         >
           <Tree node={layout} host={host} />
-          {edit.arranging && (
+          {(arranging || source) && (
             <ArrangeBarPortal>
               <ArrangeBar
-                current={arranging ? arrangement : undefined}
+                current={arrangement}
                 selection={selection}
                 edit={edit}
                 areas={host.areas}

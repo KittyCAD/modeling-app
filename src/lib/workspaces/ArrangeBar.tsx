@@ -103,21 +103,23 @@ export function ArrangeBar({
     close()
     trigger.current?.focus()
   }
-  const mode = (
-    <span className={styles.mode}>
-      <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-      <span>Arranging</span>
-    </span>
-  )
-  if (!current || edit.source)
+  if (!current || edit.source) {
+    const source = leaves(edit.root).find((item) => item.id === edit.source)
+    const name =
+      areas.find((type) => type.id === source?.areaId)?.label ?? 'Area'
     return (
       <div
-        className={current ? styles.bar : styles.standalone}
+        className={styles.bar}
         ref={bar}
         role="toolbar"
         aria-label="Arrange layout"
       >
-        {current && mode}
+        <span className={styles.mode}>
+          <CustomIcon name="move" className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="max-w-44 truncate" role="status">
+            Moving {name}
+          </span>
+        </span>
         {current && (
           <LayoutHistoryButtons
             current={current}
@@ -131,10 +133,17 @@ export function ArrangeBar({
           size="sm"
           onClick={() => edit.pick()}
         >
+          <CustomIcon
+            name="close"
+            viewBox="4 4 12 12"
+            className="h-4 w-4"
+            aria-hidden
+          />
           Cancel move
         </ActionButton>
       </div>
     )
+  }
   const selected = selection?.value
   const workspace =
     selected?.arrangement === current ? selected.workspace : current.definition
@@ -153,7 +162,10 @@ export function ArrangeBar({
         }
       }}
     >
-      {mode}
+      <span className={styles.mode}>
+        <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+        <span>Arranging</span>
+      </span>
       <LayoutHistoryButtons current={current} />
       <span className={styles.history} data-tip="Reset layout">
         <ActionButton

@@ -66,7 +66,9 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 | Change type | Keep the placement. Release the old type's presentation and bind the replacement. |
 | Remove | Remove only the chosen placement. Preserve the Tab's project and Editor. |
 
-**Clear Area** replaces a placement with `workspace.empty`. It keeps its size and shows **Add Area** during arrangement. Choose a type from the grouped picker to fill that space. In a row or column, remove an unused gap from its layout menu. In an interlocking group, drag an adjacent edge into the gap. Neighboring empty slots in a row or column merge automatically. The host mounts no resource in that position. **Remove Area** reclaims the space. A missing contribution retains its original type ID so it can return.
+Right-click an Area header to **Move or swap…**, **Duplicate to right**, **Duplicate below**, or **Close Area** when another placement remains. Closing an Area lets its neighbors fill the space in a row or column. In an interlocking group, drag an adjacent edge into the gap.
+
+In Arrange mode, **Insert space to right** and **Insert space below** create a gap next to the Area. **Replace with empty space** keeps the placement and its size, substituting `workspace.empty`. Choose **Add Area** in a gap to fill it with the grouped picker. Use the adjacent **Remove space** button when the row or column can reclaim the space. Neighboring empty slots in a row or column merge automatically. The host mounts no resource in an empty slot. A missing contribution retains its original type ID so it can return.
 
 ## Shared interactions
 
@@ -74,7 +76,7 @@ Implement layout operations as ordinary functions on the Layout document. Header
 
 **Back** and **Forward** stay beside **Arrange** in the app header. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
 
-Choose **Arrange** in the app header to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. To choose a destination without dragging, open the Area menu and select **Move or swap**. Use **Add Area**, **Back** and **Forward** in the header. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
+Choose **Arrange** in the app header to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. To move without dragging in either mode, choose **Move or swap…** and select a destination. The header names the moving Area. Press Escape or choose **Cancel move** there to stop. Use **Add Area**, **Back** and **Forward** in the header. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
 
 ## Where changes live
 
