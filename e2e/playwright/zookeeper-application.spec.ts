@@ -325,7 +325,9 @@ test(
     )
     await prompt.fill('create project')
     await page.getByRole('option', { name: /Create project/ }).click()
-    await expect(page.getByTestId('command-bar')).toBeVisible()
+    await expect(
+      page.getByRole('form', { name: 'Create project' })
+    ).toBeVisible()
     expect(
       await command('application.settings', { section: 'zookeeper' })
     ).toMatchObject({ status: 'rejected' })
@@ -334,7 +336,11 @@ test(
     await expect(page).not.toHaveURL(/settings/)
     peer?.send(JSON.stringify({ end_of_stream: { whole_response: 'Waiting' } }))
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('command-bar')).toBeHidden()
+    await expect(
+      page.getByRole('form', { name: 'Create project' })
+    ).toBeHidden()
+    // Cancel restores the original query. Dismiss its suggestions over the chat.
+    await prompt.press('Escape')
     await resume.click()
     await expect.poll(() => prompts.length).toBe(4)
     expect(prompts[3]).toContain('Continue the paused action')

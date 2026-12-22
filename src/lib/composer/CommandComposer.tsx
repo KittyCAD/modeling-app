@@ -12,6 +12,7 @@ import { draftSteps } from '@src/lib/composer/retrieval'
 import { commandBehavior, disabled } from '@src/lib/composer/registry/commands'
 import {
   composerAttachmentsFacet,
+  inlineComposerService,
   composerInputsFacet,
   composerControlsFacet,
   composerBehaviorsFacet,
@@ -76,6 +77,10 @@ export function CommandComposer({
     form?.initial.selectedCommand &&
     supported(form.initial.selectedCommand) &&
     (!form.source || (options.includes(form.source) && !disabled(form.source)))
+  useLayoutEffect(() => {
+    if (inline && valid)
+      return registry?.optional(inlineComposerService)?.registerForm()
+  }, [inline, valid, registry])
   useEffect(() => {
     if (form && !valid) close()
   }, [form, valid, close])

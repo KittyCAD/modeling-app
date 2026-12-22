@@ -129,7 +129,11 @@ describe('ZookeeperConversation', () => {
     await registry.configure([
       composerDrafts,
       chatBehavior,
-      provide(inlineComposerService, { Input: Inline }),
+      provide(inlineComposerService, {
+        Input: Inline,
+        hasOpenForm: () => false,
+        registerForm: () => () => {},
+      }),
     ])
     bootMockState.registry = registry
     window.localStorage.removeItem(MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY)

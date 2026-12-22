@@ -152,6 +152,8 @@ export const {
 
 /** A host retains its draft and owns delivery when embedding the shared input. */
 export type InlineComposer = ComponentType<Partial<Omit<Props, 'behaviors'>>>
-export const inlineComposerService = service<{ Input: InlineComposer }>(
-  'composer.inline'
-)
+export const inlineComposerService = service<{
+  Input: InlineComposer
+  hasOpenForm(): boolean
+  registerForm(): () => void
+}>('composer.inline')

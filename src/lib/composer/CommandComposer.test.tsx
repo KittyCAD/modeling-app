@@ -12,6 +12,14 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
+  forms: new Set<symbol>(),
+  registerForm() {
+    const id = Symbol()
+    this.forms.add(id)
+    return () => {
+      this.forms.delete(id)
+    }
+  },
   renderers: [] as ArgumentRenderer[],
   score: vi.fn(async () => [] as number[]),
 }))
@@ -188,6 +196,7 @@ test('the command chip and Escape restore the same editor, query and cursor', ()
     fireEvent.click(
       screen.getByRole('option', { name: /Rename the current project/ })
     )
+    expect(mocks.forms.size).toBe(1)
     expect(screen.getByRole('dialog')).toHaveAttribute('popover', 'manual')
     expect(screen.queryByText('About this command')).toBeNull()
     expect(screen.queryByRole('listbox')).toBeNull()
@@ -197,6 +206,7 @@ test('the command chip and Escape restore the same editor, query and cursor', ()
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     else fireEvent.keyDown(field, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.forms.size).toBe(0)
     expect(input).toHaveFocus()
     expect(input).toHaveTextContent('Rename')
     expect(editor.state.selection.main.anchor).toBe(2)
