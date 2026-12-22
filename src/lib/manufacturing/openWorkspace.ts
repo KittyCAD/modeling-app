@@ -1,3 +1,4 @@
+import type { AppRegistrySystem } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { hasSubmissionChanges } from '@src/lib/manufacturing/account'
@@ -11,7 +12,9 @@ import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
+  type ActiveWorkspace,
   type WorkspaceTab,
+  newWorkspaceTabHistory,
   newProjectTabId,
   projectWorkspaceHref,
   workspaceIdForTab,
@@ -79,6 +82,58 @@ function draftDestination(
   }
 }
 
+type Route =
+  | { href: string; tabId: string; show: 'workspace' | 'job' | 'form' }
+  | { tab: ActiveWorkspace; show: 'form' }
+  | { href: string; show: 'copy' }
+
+// The form belongs to the account and draft that started the navigation.
+// A late route must never reopen a closed form or clear a newer receipt.
+export async function navigateManufacture(
+  registry: AppRegistrySystem,
+  route: Route,
+  onError: (error: unknown) => void = reportRejection
+) {
+  const tabs = registry.required(workspaceTabsService)
+  const state = registry.required(factoryService).peek()
+  const { view } = state
+  const account = 'account' in state ? state.account : undefined
+  const draft = account?.draft.peek()
+  const latest = view.beginNavigation()
+  const current = () =>
+    latest() &&
+    registry.optional(factoryService)?.peek() === state &&
+    registry.optional(workspaceTabsService) === tabs &&
+    !account?.lifetime.aborted &&
+    account?.draft.peek() === draft
+  try {
+    if ('tab' in route) {
+      await route.tab.select('manufacture', 'manufacturing')
+    } else {
+      await registry.required(routerService).navigate(route.href, {
+        state:
+          route.show === 'copy'
+            ? newWorkspaceTabHistory
+            : {
+                ...workspaceTabHistory(route.tabId),
+                ...(route.show !== 'workspace' && {
+                  revealArea: tabs.requestArea(route.href, 'manufacturing'),
+                }),
+              },
+      })
+    }
+  } catch (error) {
+    if (current()) onError(error)
+    return false
+  }
+  if (!current()) return false
+  if (route.show === 'form')
+    view.open('tab' in route ? route.tab.tabId : route.tabId)
+  else if (route.show === 'job' && view.target.peek()?.tabId === route.tabId)
+    view.close()
+  return true
+}
+
 export function useOpenManufacture() {
   const { registry } = useApp()
   function hasCloudProject(id: string) {
@@ -99,15 +154,12 @@ export function useOpenManufacture() {
           { scope: 'project', project: { kind: 'cloud', id: projectId } },
           'manufacture'
         )
-        const tabs = registry.required(workspaceTabsService)
         const href = project + '&' + new URLSearchParams({ job }).toString()
-        await registry.required(routerService).navigate(href, {
-          state: {
-            workspaceTabId: newProjectTabId(),
-            revealArea: tabs.requestArea(href, 'manufacturing'),
-          },
+        return navigateManufacture(registry, {
+          href,
+          tabId: newProjectTabId(),
+          show: 'job',
         })
-        return
       }
       if (select) return select(job)
     }
@@ -159,16 +211,7 @@ export function useOpenManufacture() {
               view.open(tab.tabId, start.placementId)
             return
           }
-          const { href, tabId } = target
-          await registry.required(routerService).navigate(href, {
-            state: {
-              workspaceTabId: tabId,
-              revealArea: tabs.requestArea(href, 'manufacturing'),
-            },
-          })
-          if (state.peek() === value && account.draft.peek() === draft)
-            view.open(tabId)
-          return
+          return navigateManufacture(registry, { ...target, show: 'form' })
         }
         account.discard(draft)
       }
@@ -178,9 +221,7 @@ export function useOpenManufacture() {
       }
       const activeTab = tabs.items.peek().find((item) => item.id === tab?.tabId)
       if (tab && activeTab && activeTab.scope !== 'global') {
-        await tab.select('manufacture', 'manufacturing')
-        view.open(tab.tabId)
-        return
+        return navigateManufacture(registry, { tab, show: 'form' })
       }
     }
 
@@ -205,16 +246,11 @@ export function useOpenManufacture() {
         : existing
           ? existing.id
           : 'home:' + crypto.randomUUID()
-    await registry.required(routerService).navigate(href, {
-      state: {
-        ...workspaceTabHistory(id),
-        ...(destination && {
-          revealArea: tabs.requestArea(href, 'manufacturing'),
-        }),
-      },
+    return navigateManufacture(registry, {
+      href,
+      tabId: id,
+      show: start ? 'form' : destination ? 'job' : 'workspace',
     })
-    if (start) view.open(id)
-    else if (destination && view.target.peek()?.tabId === id) view.close()
   }
   return (destination?: Destination) =>
     void open(destination).catch(reportRejection)

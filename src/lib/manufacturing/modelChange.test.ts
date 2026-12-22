@@ -138,6 +138,9 @@ it('stages the exact listed save for the edited row without changing any submitt
   )
   if (next instanceof Error) throw next
   expect(next.editing?.model.project.version).toBe('latest')
-  expect(partsOf(next).map((p) => p.project.version)).toEqual(['first', 'second'])
+  expect(partsOf(next).map((p) => p.project.version)).toEqual([
+    'first',
+    'second',
+  ])
   expect(request).not.toHaveBeenCalled()
 })

@@ -15,13 +15,12 @@ import { Portal, StepUploadHelp } from '@src/lib/manufacturing/Portal'
 import { stepExtension } from '@src/lib/manufacturing/part'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
   newProjectTabId,
 } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
 import { useLayoutEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
 
@@ -85,24 +84,13 @@ function Request({
       )
       setProblem('')
       setOpeningJob(true)
-      try {
-        const tabs = registry.required(workspaceTabsService)
-        const tabId = newProjectTabId()
-        await registry.required(routerService).navigate(href, {
-          state: {
-            workspaceTabId: tabId,
-            revealArea: tabs.requestArea(href, 'manufacturing'),
-          },
-        })
-        if (draft.peek() === state)
-          registry.required(factoryService).peek().view.open(tabId)
-      } catch {
-        if (draft.peek() === state)
-          setProblem('Could not open the cloud project. Try again.')
-        return
-      } finally {
-        setOpeningJob(false)
-      }
+      const opened = await navigateManufacture(
+        registry,
+        { href, tabId: newProjectTabId(), show: 'form' },
+        () => setProblem('Could not open the cloud project. Try again.')
+      )
+      setOpeningJob(false)
+      if (!opened) return
     }
     if (receipt) reset()
   }

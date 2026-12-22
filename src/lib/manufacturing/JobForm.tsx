@@ -62,11 +62,8 @@ import type {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { type ChangeEvent, useEffect, useId, useState } from 'react'
 import toast from 'react-hot-toast'
 import styles from './Factory.module.css'
@@ -502,13 +499,9 @@ export function JobForm({
       { scope: 'project', project: { kind: 'cloud', id } },
       'manufacture'
     )
-    try {
-      await app.registry.required(routerService).navigate(href, {
-        state: newWorkspaceTabHistory,
-      })
-    } catch {
+    await navigateManufacture(app.registry, { href, show: 'copy' }, () =>
       setError('The project is saved. Find it in your Zoo Cloud library.')
-    }
+    )
   }
 
   useEffect(() => {
