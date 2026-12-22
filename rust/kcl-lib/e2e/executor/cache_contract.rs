@@ -581,10 +581,10 @@ async fn kcl_test_cache_contract_imported_model_kernel_error_is_the_appended_fil
         let KclError::Engine { details } = failure.error else {
             panic!("expected the appended engine fillet failure, got {failure:?}");
         };
+        let expected = "Fillet creation failed. This can happen when the radius is too large \
+                        compared to the surrounding geometry.";
         assert!(
-            details
-                .message
-                .contains("Fillet blend creation encountered an internal error."),
+            details.message.contains(expected),
             "wrong kernel failure: {}\nranges: {:?}\nappend commands: {append_commands}\nsource ({} bytes):\n{failing}",
             details.message,
             details.source_ranges,
