@@ -7,7 +7,9 @@ import {
   useState,
   type PointerEvent,
 } from 'react'
+import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { AddAreaMenu } from '@src/lib/workspaces/AddAreaMenu'
 import type { Point } from '@src/lib/dragging/gesture'
 import type { Editing } from '@src/lib/workspaces/AreaControls'
 import {
@@ -44,41 +46,33 @@ export function ArrangeBar({
   const trigger = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
   const id = useId()
-  const results = areas.filter((a) =>
-    (a.label + ' ' + a.scope).toLowerCase().includes(query.trim().toLowerCase())
-  )
+  const [available, setAvailable] = useState(0)
+  useLayoutEffect(() => {
+    if (!open) return
+    const measure = () => {
+      const right =
+        bar.current?.getBoundingClientRect().right ?? window.innerWidth
+      setAvailable(Math.max(0, right - 16))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [open])
   function close() {
     setOpen(false)
-    setQuery('')
   }
 
   // Keep the source mounted while it owns pointer capture, even when the list fades.
   useLayoutEffect(() => {
     const node = bar.current
     if (!node) return
-    let bounds: DOMRect | undefined
     return effect(() => {
-      const point = pointer.value
-      if (!point) {
-        if (bounds) {
-          close()
-          bounds = undefined
-        }
+      if (pointer.value) node.dataset.moving ??= ''
+      else if (node.hasAttribute('data-moving')) {
         delete node.dataset.moving
-        delete node.dataset.near
-        return
+        close()
       }
-      bounds ??= node.getBoundingClientRect()
-      node.dataset.moving = ''
-      node.toggleAttribute(
-        'data-near',
-        point.x > bounds.left - 36 &&
-          point.x < bounds.right + 36 &&
-          point.y > bounds.top - 36 &&
-          point.y < bounds.bottom + 36
-      )
     })
   }, [pointer])
 
@@ -104,12 +98,30 @@ export function ArrangeBar({
     close()
     trigger.current?.focus()
   }
+  const mode = (
+    <span className={styles.mode}>
+      <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+      <span>Arranging</span>
+    </span>
+  )
   if (!current || edit.source)
     return (
-      <div className={styles.bar} ref={bar}>
-        <button type="button" onClick={() => edit.pick()}>
+      <div
+        className={current ? styles.bar : styles.standalone}
+        ref={bar}
+        role="toolbar"
+        aria-label="Arrange layout"
+      >
+        {current && mode}
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => edit.pick()}
+        >
           Cancel move
-        </button>
+        </ActionButton>
       </div>
     )
   return (
@@ -126,17 +138,18 @@ export function ArrangeBar({
           trigger.current?.focus()
         }
       }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget) && !pointer.peek())
-          close()
-      }}
     >
+      {mode}
       {(['undo', 'redo'] as const).map((action) => {
         const label = action === 'undo' ? 'Undo layout' : 'Redo layout'
         return (
           <span key={action} className={styles.history} data-tip={label}>
-            <button
+            <ActionButton
+              Element="button"
               type="button"
+              variant="ghost"
+              size="sm"
+              iconOnly
               aria-label={label}
               disabled={
                 action === 'undo' ? !current.canUndo() : !current.canRedo()
@@ -145,15 +158,19 @@ export function ArrangeBar({
             >
               <CustomIcon
                 aria-hidden
-                className="h-6 w-6"
+                className="h-4 w-4"
                 name={action === 'undo' ? 'arrowTurnLeft' : 'arrowTurnRight'}
               />
-            </button>
+            </ActionButton>
           </span>
         )
       })}
       <div
         className={styles.middle}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget) && !pointer.peek())
+            close()
+        }}
         onPointerEnter={(e) => {
           if (e.pointerType === 'mouse' && !e.buttons && !pointer.peek())
             setOpen(true)
@@ -167,8 +184,11 @@ export function ArrangeBar({
             close()
         }}
       >
-        <button
+        <ActionButton
+          Element="button"
           type="button"
+          variant="ghost"
+          size="sm"
           ref={trigger}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
@@ -183,80 +203,39 @@ export function ArrangeBar({
         >
           <CustomIcon name="plus" className="h-4 w-4" aria-hidden />{' '}
           <span>Add Area</span>
-          <CustomIcon name="caretUp" className="h-4 w-4" aria-hidden />
-        </button>
+          <CustomIcon name="caretDown" className="h-4 w-4" aria-hidden />
+        </ActionButton>
         {open && (
           <div className={styles.bridge} id={id}>
-            <div className={styles.panel}>
-              <label>
-                <CustomIcon name="search" className="h-4 w-4" aria-hidden />
-                <input
-                  ref={search}
-                  aria-label="Search Areas"
-                  placeholder="Search Areas"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && results[0]) {
-                      e.preventDefault()
-                      add(results[0])
-                    }
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault()
-                      bar.current
-                        ?.querySelector<HTMLButtonElement>('[data-area-choice]')
-                        ?.focus()
-                    }
-                  }}
-                />
-              </label>
-              <div className={styles.list}>
-                {results.map((type) => (
-                  <button
-                    type="button"
-                    key={type.id}
-                    data-area-choice=""
-                    onPointerDown={(e) => {
-                      if (
-                        e.pointerType === 'touch' &&
-                        !(
-                          e.target instanceof Element &&
-                          e.target.closest('[data-grip]')
-                        )
-                      )
-                        return
-                      startNew(e, placement(type))
-                    }}
-                    onClick={() => add(type)}
-                  >
-                    <CustomIcon
-                      name={type.icon ?? 'layout'}
-                      aria-hidden
-                      className="h-4 w-4 shrink-0"
-                    />
-                    <span className="truncate">{type.label}</span>
-                    <small>{type.scope}</small>
-                    <span data-grip="">
-                      <CustomIcon
-                        aria-hidden
-                        className="h-4 w-4"
-                        name="sixDots"
-                      />
-                    </span>
-                  </button>
-                ))}
-                {!results.length && <p role="status">No matching Areas</p>}
-              </div>
-            </div>
+            <AddAreaMenu
+              areas={areas}
+              search={search}
+              onAdd={add}
+              available={available}
+              onDrag={(event, type) => startNew(event, placement(type))}
+            />
           </div>
         )}
       </div>
-      <button type="button" onClick={current.cancel}>
+      <ActionButton
+        Element="button"
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={current.cancel}
+      >
         Cancel
-      </button>
-      <button type="button" className={styles.submit} onClick={current.submit}>
+      </ActionButton>
+      <ActionButton
+        Element="button"
+        type="button"
+        variant="primary"
+        size="sm"
+        className="!bg-primary !text-white hover:!bg-primary/90"
+        onClick={current.submit}
+      >
         Done
-      </button>
+      </ActionButton>
     </div>
   )
 }

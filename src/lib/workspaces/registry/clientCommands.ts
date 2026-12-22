@@ -98,7 +98,7 @@ export function workspaceCommandProvider(
 }
 
 const layoutHelp =
-  'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
+  'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). When a split includes frames, keep fractional rectangles paired with their children or omit frames to return to ordinary split sizing. Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
 const ruleHelp =
   'Optional rules_json is a JSON string array of file rules, e.g. [{"kind":"extension","extension":".kcl"}], [{"kind":"language","id":"kcl"}] or [{"kind":"path","path":"parts/main.kcl"}]. [] matches any file.'
 

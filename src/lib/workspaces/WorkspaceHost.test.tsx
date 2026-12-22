@@ -12,6 +12,7 @@ import {
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { WorkspaceOptions } from '@src/lib/workspaces/WorkspacePicker'
@@ -19,6 +20,7 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { area } from '@src/lib/workspaces/presets'
+import { empty } from '@src/lib/workspaces/geometry'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
 afterEach(cleanup)
@@ -386,7 +388,7 @@ it('moves an existing presentation across Splits without remounting it', async (
   ).toEqual(['Usage', 'Welcome'])
 })
 
-it('keeps layout changes when Arrange is clicked a second time', async () => {
+it('edits the layout from the header while keeping Area content mounted and inert', async () => {
   const user = userEvent.setup()
   const current = createArrangement(
     {
@@ -399,26 +401,287 @@ it('keeps layout changes when Arrange is clicked a second time', async () => {
     undefined,
     { getItem: () => null, setItem: vi.fn() }
   )
-  render(
-    <WorkspaceOptions
-      arrangement={current}
-      workspace={current.definition}
-      options={[current.definition]}
-      select={vi.fn()}
-      settingsHref="/settings"
-    />
-  )
-  const toggle = screen.getByRole('button', { name: 'Arrange', pressed: false })
-  await user.click(toggle)
-  expect(toggle).toHaveAttribute('aria-pressed', 'true')
-  const updated = area('usage', 'global')
-  act(() => current.set(updated))
-  await user.click(toggle)
-  expect(toggle).toHaveAttribute('aria-pressed', 'false')
-  expect(current.get()).toEqual(updated)
+  function Workspace() {
+    useSignals()
+    return (
+      <ArrangeBarProvider>
+        <header aria-label="Workspace">
+          <WorkspaceOptions
+            arrangement={current}
+            workspace={current.definition}
+            options={[current.definition]}
+            select={vi.fn()}
+            settingsHref="/settings"
+          />
+        </header>
+        <WorkspaceHost
+          arrangement={current}
+          layout={current.get()}
+          update={current.set}
+          areas={areas}
+          context={{ scope: 'global' }}
+        />
+      </ArrangeBarProvider>
+    )
+  }
+  render(<Workspace />)
+  const header = within(screen.getByRole('banner', { name: 'Workspace' }))
+  const content = screen.getByText('Getting started')
+  const action = screen.getByRole('button', { name: 'Start tour' })
+  await user.click(header.getByRole('button', { name: 'Arrange' }))
+  const tools = within(header.getByRole('toolbar', { name: 'Arrange layout' }))
+  expect(content.closest('[inert]')).not.toBeNull()
+  expect(action.closest('[inert]')).not.toBeNull()
+  expect(screen.getByText('Welcome')).toBeVisible()
+  await user.click(tools.getByRole('button', { name: 'Add Area' }))
+  await user.click(tools.getByText('Usage'))
+  expect(screen.getByText('API calls').closest('[inert]')).not.toBeNull()
+  await user.click(tools.getByRole('button', { name: 'Undo layout' }))
+  expect(screen.queryByText('API calls')).toBeNull()
+  await user.click(tools.getByRole('button', { name: 'Redo layout' }))
+  expect(screen.queryByRole('button', { name: 'Move Welcome' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+  await screen.findByRole('menuitem', { name: 'Move or swap' })
+  await user.keyboard('{ArrowDown}{Enter}')
+  expect(tools.getByRole('button', { name: 'Cancel move' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'swap Usage' }).closest('[inert]')
+  ).toBeNull()
+  await user.click(tools.getByRole('button', { name: 'Cancel move' }))
+  await user.click(tools.getByRole('button', { name: 'Done' }))
+  expect(header.getByRole('button', { name: 'Arrange' })).toBeVisible()
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(screen.getByText('Getting started')).toBe(content)
+  expect(content.closest('[inert]')).toBeNull()
+  expect(action.closest('[inert]')).toBeNull()
+  expect(action).toBeVisible()
 })
 
-it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
+it('resizes an Area through a nested empty column, cancels a preview, and undoes in one step', async () => {
+  const current = createArrangement({
+    id: 'resize',
+    label: 'Resize',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: {
+      kind: 'split',
+      id: 'row',
+      direction: 'horizontal',
+      sizes: [1, 1],
+      children: [
+        area('welcome', 'global'),
+        {
+          kind: 'split',
+          id: 'column',
+          direction: 'vertical',
+          sizes: [1, 1],
+          children: [empty(), empty()],
+        },
+      ],
+    },
+  })
+  current.begin()
+  function Draft() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        arrangement={current}
+        layout={current.get()}
+        update={current.set}
+        areas={areas}
+        context={{ scope: 'global' }}
+      />
+    )
+  }
+  const view = render(<Draft />)
+  const surface = view.container.querySelector('[data-layout-surface]')
+  if (!surface) throw new Error('Missing surface')
+  vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(10, 40, 806, 600)
+  )
+  const content = screen.getByText('Getting started')
+  const edge = screen.getByRole('separator', {
+    name: 'Resize Welcome right edge',
+  })
+  expect(view.container.querySelectorAll('[data-resize]')).toHaveLength(8)
+  expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(1)
+  edge.setPointerCapture = vi.fn()
+  edge.hasPointerCapture = () => false
+  const pointer = {
+    pointerId: 1,
+    button: 0,
+    isPrimary: true,
+    clientX: 408,
+    clientY: 210,
+  }
+  fireEvent.pointerDown(edge, pointer)
+  fireEvent.pointerMove(edge, { ...pointer, clientX: 815 })
+  expect(screen.getByText('· Resize')).toBeVisible()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(current.canUndo()).toBe(false)
+  expect(screen.queryByText('· Resize')).toBeNull()
+  fireEvent.pointerDown(edge, pointer)
+  fireEvent.pointerUp(edge, { ...pointer, clientX: 815 })
+  expect(screen.queryByRole('region', { name: 'Empty Area' })).toBeNull()
+  expect(screen.getByText('Getting started')).toBe(content)
+  await act(async () => current.undo())
+  expect(
+    await screen.findByRole('region', { name: 'Empty Area' })
+  ).toBeVisible()
+  expect(current.canUndo()).toBe(false)
+  fireEvent.keyDown(edge, { key: 'ArrowLeft' })
+  expect(current.canUndo()).toBe(true)
+  await act(async () => current.cancel())
+  expect(view.container.querySelector('[data-resize]')).toBeNull()
+})
+
+it.each(['body', 'header', 'name'] as const)(
+  'drags from the Area %s to a collapsed ribbon and clears the preview on Escape',
+  (from) => {
+    const current = createArrangement({
+      id: 'test',
+      label: 'Test',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: {
+        kind: 'split',
+        id: 'row',
+        direction: 'horizontal',
+        sizes: [1, 1],
+        children: [
+          area('welcome', 'global', 'welcome', true),
+          area('usage', 'global'),
+        ],
+      },
+    })
+    current.begin()
+    const view = render(
+      <WorkspaceHost
+        arrangement={current}
+        layout={current.get()}
+        update={current.set}
+        areas={areas}
+        context={{ scope: 'global' }}
+      />
+    )
+    const surface = view.container.querySelector('[data-layout-surface]')
+    if (!surface) throw new Error('Missing layout surface')
+    const ribbon = screen.getByRole('toolbar', { name: 'Collapsed areas' })
+    const source = screen.getByRole('region', { name: 'Usage' })
+    const start = {
+      body: within(source)
+        .getByText('Usage')
+        .closest<HTMLElement>('[aria-hidden="true"]'),
+      header: source.querySelector('header'),
+      name: within(source).getByDisplayValue('Usage'),
+    }[from]
+    if (!start) throw new Error('Missing drag surface')
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 40, 800, 600)
+    )
+    vi.spyOn(ribbon, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 40, 36, 600)
+    )
+    start.setPointerCapture = vi.fn()
+    start.hasPointerCapture = () => false
+    const pointer = { pointerId: 1, button: 0, isPrimary: true }
+    fireEvent.pointerDown(start, { ...pointer, clientX: 68, clientY: 58 })
+    fireEvent.pointerMove(start, { ...pointer, clientX: 28, clientY: 420 })
+    expect(screen.getByText('· swap')).toBeVisible()
+    expect(source).toHaveAttribute('data-drag-source')
+    expect(
+      within(ribbon).getByRole('button', { name: 'Expand Welcome' })
+    ).toBeVisible()
+    expect(current.canUndo()).toBe(false)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(source).not.toHaveAttribute('data-drag-source')
+    expect(screen.queryByText('· swap')).toBeNull()
+    expect(current.canUndo()).toBe(false)
+  }
+)
+
+const pickerAreas: AreaContribution[] = [
+  ...areas,
+  {
+    id: 'docs',
+    label: 'Docs',
+    icon: 'file',
+    scope: 'global',
+    Component: () => null,
+  },
+  {
+    id: 'editors.code',
+    label: 'Code',
+    icon: 'code',
+    scope: 'global',
+    Component: () => null,
+  },
+]
+
+it('opens the grouped picker for a specific empty Area and keeps its layout menu separate', async () => {
+  const user = userEvent.setup()
+  const first = empty('first')
+  const second = empty('second')
+  const current = createArrangement({
+    id: 'empty-spaces',
+    label: 'Empty spaces',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: {
+      kind: 'split',
+      id: 'row',
+      direction: 'horizontal',
+      sizes: [1, 1, 1],
+      children: [first, area('welcome', 'global'), second],
+    },
+  })
+  current.begin()
+  function Draft() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        arrangement={current}
+        layout={current.get()}
+        update={current.set}
+        areas={pickerAreas}
+        context={{ scope: 'global' }}
+      />
+    )
+  }
+  render(<Draft />)
+  const space = within(screen.getAllByRole('region', { name: 'Empty Area' })[1])
+  const add = space.getByRole('button', { name: 'Add Area' })
+  await user.click(add)
+  expect(screen.getByRole('combobox', { name: 'Search Areas' })).toHaveFocus()
+  const list = within(screen.getByRole('listbox'))
+  expect(
+    list.getAllByRole('group').map((group) => group.getAttribute('aria-label'))
+  ).toEqual(['Universal', 'Design', 'Other'])
+  expect(list.queryByText('Files')).toBeNull()
+  await user.keyboard('{Escape}')
+  expect(add).toHaveFocus()
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(current.canUndo()).toBe(false)
+  await user.click(space.getByRole('button', { name: 'Arrange Empty Area' }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Remove Area' })
+  ).toBeVisible()
+  await user.keyboard('{Escape}')
+  await user.click(add)
+  await user.keyboard('usage')
+  await user.click(screen.getByRole('option', { name: 'Usage' }))
+  expect(screen.getByRole('region', { name: 'Usage' })).toHaveAttribute(
+    'data-area-instance',
+    'second'
+  )
+  expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(1)
+  expect(screen.queryByRole('listbox')).toBeNull()
+  act(() => current.undo())
+  expect(screen.getAllByRole('region', { name: 'Empty Area' })).toHaveLength(2)
+  expect(current.canUndo()).toBe(false)
+})
+
+it('groups compatible Areas for Add Area and adds only a confirmed selection', async () => {
   const user = userEvent.setup()
   const current = createArrangement(
     {
@@ -439,7 +702,7 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
         arrangement={current}
         layout={current.get()}
         update={current.set}
-        areas={areas}
+        areas={pickerAreas}
         context={{ scope: 'global' }}
       />
     )
@@ -456,9 +719,24 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
   await user.hover(toolbar.getByRole('button', { name: 'Add Area' }))
   expect(toolbar.queryByText('Files')).toBeNull()
   expect(toolbar.getByText('Welcome')).toBeVisible()
-  const search = toolbar.getByRole('textbox', { name: 'Search Areas' })
-  await user.click(toolbar.getByRole('button', { name: 'Add Area' }))
+  const list = within(toolbar.getByRole('listbox'))
+  expect(
+    list.getAllByRole('group').map((group) => group.getAttribute('aria-label'))
+  ).toEqual(['Universal', 'Design', 'Other'])
+  const add = toolbar.getByRole('button', { name: 'Add Area' })
+  const search = toolbar.getByRole('combobox', { name: 'Search Areas' })
+  await user.click(add)
   await waitFor(() => expect(search).toHaveFocus())
+  await user.keyboard('{ArrowDown}')
+  expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    list.getByRole('option', { name: 'Code' }).id
+  )
+  await user.tab()
+  expect(toolbar.queryByRole('listbox')).toBeNull()
+  expect(current.canUndo()).toBe(false)
+  await user.click(add)
+  await waitFor(() => expect(toolbar.getByRole('combobox')).toHaveFocus())
   await user.keyboard('usage')
   expect(toolbar.getByText('Usage')).toBeVisible()
   expect(toolbar.queryByText('Welcome')).toBeNull()

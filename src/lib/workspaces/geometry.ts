@@ -3,7 +3,6 @@ import {
   emptyId,
   leaves,
   type Layout,
-  type LayoutLeaf,
   updateLayout,
 } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
@@ -11,6 +10,7 @@ import { area } from '@src/lib/workspaces/presets'
 export { emptyId } from '@src/lib/workspaces/layout'
 // A grid step includes the gutter after each square. Split weights exclude it.
 export const gutter = 6
+export const railSize = 36
 export const grid = 60
 export const areaRadius = 10
 export function snapEnd(position: number) {
@@ -30,12 +30,29 @@ export function contains(r: Rect, x: number, y: number) {
 export function measureLayout(
   root: Layout,
   bounds: Rect,
-  hidden: ReadonlySet<string> = new Set()
+  hidden: ReadonlySet<string> = new Set(),
+  rails?: Map<string, Rect>
 ) {
   const boxes = new Map<string, Rect>()
   function visit(node: Layout, box: Rect) {
     boxes.set(node.id, box)
     if (node.kind === 'area') return
+    if (node.frames) {
+      for (const [i, frame] of node.frames.entries()) {
+        const child = node.children[i]
+        const items = leaves(child).filter((a) => !hidden.has(a.areaId))
+        if (!items.length) continue
+        const rect = {
+          x: box.x + frame.x * (box.width + gutter),
+          y: box.y + frame.y * (box.height + gutter),
+          width: Math.max(0, frame.width * (box.width + gutter) - gutter),
+          height: Math.max(0, frame.height * (box.height + gutter) - gutter),
+        }
+        if (items.every((a) => a.collapsed)) rails?.set(child.id, rect)
+        else visit(child, rect)
+      }
+      return
+    }
     const horizontal = node.direction === 'horizontal'
     const length = horizontal ? box.width : box.height
     const parts = node.children
@@ -49,7 +66,7 @@ export function measureLayout(
     const free = Math.max(
       0,
       length -
-        36 * (parts.length - open.length) -
+        railSize * (parts.length - open.length) -
         gutter * Math.max(0, parts.length - 1)
     )
     const total = open.reduce((n, p) => n + p.weight, 0)
@@ -57,11 +74,12 @@ export function measureLayout(
     for (const part of parts) {
       const size = part.visible
         ? free * (total ? part.weight / total : 1 / open.length)
-        : 36
+        : railSize
       const childBox = horizontal
         ? { ...box, x: box.x + offset, width: size }
         : { ...box, y: box.y + offset, height: size }
       if (part.visible) visit(part.child, childBox)
+      else rails?.set(part.child.id, childBox)
       offset += size + gutter
     }
   }
@@ -94,11 +112,7 @@ export function detents(
 }
 
 /** Surround a placement with at most four strips of negative space. */
-export function placeInSpace(
-  item: LayoutLeaf,
-  space: Rect,
-  rect: Rect
-): Layout {
+export function placeInSpace(item: Layout, space: Rect, rect: Rect): Layout {
   function wrap(
     node: Layout,
     direction: 'horizontal' | 'vertical',
@@ -108,13 +122,13 @@ export function placeInSpace(
   ): Layout {
     const children = [node],
       sizes = [size]
-    if (before >= 1) {
+    if (before > gutter) {
       children.unshift(empty())
-      sizes.unshift(Math.max(1, before - gutter))
+      sizes.unshift(before - gutter)
     }
-    if (after >= 1) {
+    if (after > gutter) {
       children.push(empty())
-      sizes.push(Math.max(1, after - gutter))
+      sizes.push(after - gutter)
     }
     return children.length === 1
       ? node

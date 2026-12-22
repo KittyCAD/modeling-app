@@ -2,7 +2,8 @@ import { tabCandidates } from '@src/lib/workspaces/tabDrag'
 import { expect, it } from 'vitest'
 import fc from 'fast-check'
 import { closest, snap } from '@src/lib/dragging/gesture'
-import { cornerResize, layoutCandidates } from '@src/lib/workspaces/areaDrag'
+import { areaResize } from '@src/lib/workspaces/areaResize'
+import { layoutCandidates } from '@src/lib/workspaces/areaDrag'
 import {
   resizePanels,
   detents,
@@ -53,6 +54,46 @@ it('previews a swap at the center and a vertical split at the top edge', () => {
   })
   expect(at(-1)).toBeUndefined()
 })
+
+it('highlights a half or the whole stationary panel even when both outcomes land in the same place', () => {
+  const candidates = layoutCandidates(root, source, bounds, new Set())
+  const at = (x: number, y: number) =>
+    closest(candidates({ x, y, alt: false }))?.value.highlight
+  const panel = { x: 406, y: 0, width: 400, height: 600 }
+  expect(at(606, 300)).toEqual(panel)
+  expect(at(410, 300)).toEqual({ ...panel, width: 200 })
+  expect(at(800, 300)).toEqual({ ...panel, x: 606, width: 200 })
+  expect(at(606, 1)).toEqual({ ...panel, height: 300 })
+  expect(at(606, 599)).toEqual({ ...panel, y: 300, height: 300 })
+  expect(at(200, 300)).toBeUndefined()
+})
+
+it('holds the approached edge across a divider until the pointer enters the next Area', () => {
+  const tree = {
+    ...root,
+    children: [source, right, area('last', 'global')],
+    sizes: [1, 1, 1],
+  }
+  const candidates = layoutCandidates(
+    tree,
+    source,
+    { ...bounds, width: 1212 },
+    new Set()
+  )
+  const at = (x: number, previous?: string) =>
+    closest(candidates({ x, y: 300, alt: false }), previous)
+  const fromLeft = at(805)
+  const fromRight = at(813)
+  expect(fromLeft?.value.action).toBe('right')
+  expect(fromRight?.value.action).toBe('left')
+  for (const x of [807, 809, 811]) {
+    expect(at(x, fromLeft?.key)?.value).toBe(fromLeft?.value)
+    expect(at(x, fromRight?.key)?.value).toBe(fromRight?.value)
+  }
+  expect(at(812, fromLeft?.key)?.value).toBe(fromRight?.value)
+  expect(at(1213, fromRight?.key)).toBeUndefined()
+})
+
 it('moves into empty space without duplicating the placement or deleting the source gap', () => {
   const tree = {
     ...root,
@@ -68,6 +109,174 @@ it('moves into empty space without duplicating the placement or deleting the sou
     source,
   ])
 })
+it('moves across the seam between empty slots without resizing or recentering the Area', () => {
+  const tree: Layout = {
+    ...root,
+    children: [source, right].map((item) => ({
+      ...root,
+      direction: 'vertical',
+      id: item.id + '-column',
+      sizes: [194, 400],
+      children: [item, empty()],
+    })),
+  }
+  const grab = { x: 180, y: 33, alt: true }
+  const move = layoutCandidates(tree, source, bounds, new Set(), grab)
+  const before = measureLayout(tree, bounds)
+  for (const x of [390, 403, 420]) {
+    const preview = move({ x, y: 294, alt: true })[0].value
+    expect(preview.action).toBe('Move')
+    expect(preview.highlight).toEqual({
+      x: x - grab.x,
+      y: 261,
+      width: 400,
+      height: 194,
+    })
+    expect(preview.boxes.get(right.id)).toEqual(before.get(right.id))
+    expect(measureLayout(preview.layout, bounds).get(source.id)).toEqual(
+      preview.highlight
+    )
+    expect(validLayout(preview.layout)).toBe(true)
+    expect(
+      leaves(preview.layout).filter((item) => item.id === source.id)
+    ).toHaveLength(1)
+  }
+  expect(move(grab)[0].value.layout).toBe(tree)
+})
+
+it('uses the original footprint as free space and slides along a neighbor inside the old Area', () => {
+  const tree = {
+    ...root,
+    sizes: [280, 114, 400],
+    children: [source, empty(), right],
+  }
+  const move = layoutCandidates(tree, source, bounds, new Set(), {
+    x: 12,
+    y: 70,
+    alt: false,
+  })
+  expect(move({ x: 71, y: 70, alt: false })[0].value.highlight).toEqual({
+    ...bounds,
+    x: 60,
+    width: 280,
+  })
+  expect(move({ x: 71, y: 70, alt: true })[0].value.highlight).toEqual({
+    ...bounds,
+    x: expect.closeTo(59, 6),
+    width: 280,
+  })
+  const along = move({ x: 245, y: 70, alt: false })[0].value
+  expect(along.highlight).toEqual({ ...bounds, x: 120, width: 280 })
+  expect(along.boxes.get(right.id)).toEqual({ ...bounds, x: 406, width: 400 })
+})
+
+it('rejects a gap narrower than the Area without shrinking it or disturbing another Area', () => {
+  const tree = {
+    ...root,
+    sizes: [400, 200, 194],
+    children: [source, right, empty()],
+  }
+  const move = layoutCandidates(tree, source, bounds, new Set())
+  const blocked = move({ x: 684, y: 300, alt: false })[0].value
+  expect(blocked.layout).toBe(tree)
+  expect(blocked.action).toBe('No room')
+  expect(blocked.highlight).toBeUndefined()
+  expect(
+    move({ x: 506, y: 300, alt: false }).some((c) => c.value.action === 'swap')
+  ).toBe(true)
+})
+
+it('finds an exact fit across nested empty slots while keeping a ribbon and all neighbors fixed', () => {
+  const rail = area('rail', 'global', 'chat', true)
+  const tree: Layout = {
+    ...root,
+    sizes: [1, 248, 256, 248],
+    children: [
+      rail,
+      source,
+      right,
+      {
+        ...root,
+        id: 'last',
+        direction: 'vertical',
+        children: [empty(), empty()],
+      },
+    ],
+  }
+  const move = layoutCandidates(tree, source, bounds, new Set(), {
+    x: 45,
+    y: 24,
+    alt: true,
+  })
+  const before = measureLayout(tree, bounds)
+  const result = move({ x: 730, y: 300, alt: true })[0].value
+  expect(result.highlight).toEqual({
+    ...bounds,
+    x: 558,
+    width: expect.closeTo(248, 6),
+  })
+  expect(result.boxes.get(right.id)).toEqual(before.get(right.id))
+  const rails = new Map<string, typeof bounds>()
+  measureLayout(result.layout, bounds, new Set(), rails)
+  expect(rails.get(rail.id)).toEqual({ ...bounds, width: 36 })
+  expect(leaves(result.layout)).toContain(rail)
+})
+
+it('keeps full-sized drops anywhere in the open strip across staggered columns', () => {
+  const lower = area('lower', 'global')
+  const inset = placeInSpace(
+    source,
+    { x: 0, y: 0, width: 400, height: 400 },
+    { x: 0, y: 0, width: 177, height: 135 }
+  )
+  const tree: Layout = {
+    ...root,
+    children: [
+      {
+        ...root,
+        id: 'one',
+        direction: 'vertical',
+        sizes: [400, 194],
+        children: [inset, lower],
+      },
+      {
+        ...root,
+        id: 'two',
+        direction: 'vertical',
+        sizes: [194, 400],
+        children: [right, empty()],
+      },
+    ],
+  }
+  const grab = { x: 36, y: 17, alt: true }
+  const move = layoutCandidates(tree, source, bounds, new Set(), grab)
+  const before = measureLayout(tree, bounds)
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 0, max: 629 }),
+      fc.integer({ min: 200, max: 265 }),
+      (x, y) => {
+        const result = move({ x: x + grab.x, y: y + grab.y, alt: true })[0]
+          .value
+        expect(validLayout(result.layout)).toBe(true)
+        expect(result.highlight).toEqual({
+          x: expect.closeTo(x, 6),
+          y: expect.closeTo(y, 6),
+          width: expect.closeTo(177, 6),
+          height: expect.closeTo(135, 6),
+        })
+        for (const item of [lower, right]) {
+          const after = result.boxes.get(item.id)
+          const original = before.get(item.id)
+          if (!original || !after) throw new Error('Missing neighbor')
+          for (const key of ['x', 'y', 'width', 'height'] as const)
+            expect(after[key]).toBeCloseTo(original[key], 6)
+        }
+      }
+    )
+  )
+})
+
 it('keeps an inset Area inside its frame throughout free movement', () => {
   const tree = placeInSpace(source, bounds, {
     x: 0,
@@ -105,12 +314,20 @@ it('grows straight down through empty space without snapping the untouched width
     height: 230,
   })
   const tree = { ...root, children: [inset, right] }
-  const resize = cornerResize(tree, source, bounds, new Set(), {
-    x: 320,
-    y: 280,
-    alt: false,
-  })
+  const resize = areaResize(
+    tree,
+    source,
+    bounds,
+    new Set(),
+    {
+      x: 320,
+      y: 280,
+      alt: false,
+    },
+    'bottom-right'
+  )
   const result = resize({ x: 322, y: 590, alt: false })[0].value
+  expect(result.highlight).toEqual(result.boxes.get(source.id))
   expect(result.boxes.get(source.id)).toEqual({
     x: 30,
     y: 60,
@@ -129,7 +346,14 @@ it('grows straight down through empty space without snapping the untouched width
 it('uses the corner grab offset and can undo a partial resize in the same drag', () => {
   const tree = placeInSpace(source, bounds, { ...bounds, height: 300 })
   const grab = { x: 796, y: 290, alt: true }
-  const resize = cornerResize(tree, source, bounds, new Set(), grab)
+  const resize = areaResize(
+    tree,
+    source,
+    bounds,
+    new Set(),
+    grab,
+    'bottom-right'
+  )
   expect(
     resize({ ...grab, y: 400 })[0].value.boxes.get(source.id)?.height
   ).toBe(410)
@@ -163,6 +387,34 @@ it('pushes the next neighbor only once the adjacent panel reaches its minimum', 
   expect(resizePanels([30, 20, 50], 1, 10)).toEqual([40, 10, 50])
   expect(resizePanels([30, 20, 50], 1, 25)).toEqual([55, 5, 40])
   expect(resizePanels([30, 20, 50], 2, -100)).toEqual([5, 5, 90])
+})
+
+it('keeps ribbon swaps distinct from the neighboring split across the same divider', () => {
+  const closed = { ...right, collapsed: true }
+  const ribbon = { x: 770, y: 0, width: 36, height: 600 }
+  const tree = {
+    ...root,
+    children: [source, area('middle', 'global'), closed],
+    sizes: [1, 1, 1],
+  }
+  const candidates = layoutCandidates(
+    tree,
+    source,
+    bounds,
+    new Set(),
+    undefined,
+    new Map([[closed.id, ribbon]])
+  )
+  const at = (x: number, previous?: string) =>
+    closest(candidates({ x, y: 300, alt: false }), previous)
+  const swap = at(782)
+  const split = at(760)
+  expect(swap?.value.highlight).toEqual(ribbon)
+  expect(swap?.value.action).toBe('swap')
+  expect(split?.value.action).toBe('right')
+  expect(at(765, swap?.key)?.value).toBe(swap?.value)
+  expect(at(769, split?.key)?.value).toBe(split?.value)
+  expect(at(762, swap?.key)?.value).toBe(split?.value)
 })
 
 it('lifts a collapsed Area from a rail into the visible split', () => {

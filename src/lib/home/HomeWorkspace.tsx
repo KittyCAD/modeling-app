@@ -1,3 +1,4 @@
+import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import type { createHomeWorkspace } from '@src/lib/home/workspace'
@@ -20,7 +21,7 @@ export function HomeWorkspace({
   if (!screen) return <p role="status">No compatible Workspace is available.</p>
   if (screen.kind === 'empty')
     return (
-      <>
+      <ArrangeBarProvider>
         <WorkspaceSelectionContext.Provider value={undefined}>
           {header}
         </WorkspaceSelectionContext.Provider>
@@ -33,13 +34,13 @@ export function HomeWorkspace({
             Open Home
           </Link>
         </main>
-      </>
+      </ArrangeBarProvider>
     )
   const { arrangement, tabId, selection } = screen
   const { workspace } = selection
   const layout = arrangement?.get() ?? workspace.layout
   return (
-    <>
+    <ArrangeBarProvider>
       <WorkspaceSelectionContext.Provider value={selection}>
         {header}
       </WorkspaceSelectionContext.Provider>
@@ -60,6 +61,6 @@ export function HomeWorkspace({
           }}
         />
       </main>
-    </>
+    </ArrangeBarProvider>
   )
 }

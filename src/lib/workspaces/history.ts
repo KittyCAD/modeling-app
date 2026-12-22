@@ -34,6 +34,7 @@ function revertLayout(
     // Opening an Area wrapped the original placement in a new split.
     if (
       !same(now.sizes, after.sizes) ||
+      !same(now.frames, after.frames) ||
       !same(
         now.children.map((c) => c.id),
         after.children.map((c) => c.id)
@@ -54,10 +55,13 @@ function revertLayout(
   const structureChanged =
     !same(ids(before), ids(after)) ||
     !same(before.sizes, after.sizes) ||
+    !same(before.frames, after.frames) ||
     before.direction !== after.direction
   if (
     structureChanged &&
-    (!same(ids(now), ids(after)) || !same(now.sizes, after.sizes))
+    (!same(ids(now), ids(after)) ||
+      !same(now.sizes, after.sizes) ||
+      !same(now.frames, after.frames))
   )
     return
   const source = structureChanged ? before : now

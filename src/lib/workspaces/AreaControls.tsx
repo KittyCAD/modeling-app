@@ -1,3 +1,4 @@
+import type { ResizeHandle } from '@src/lib/workspaces/areaResize'
 import type { Point } from '@src/lib/dragging/gesture'
 import { Menu, Portal } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -23,11 +24,17 @@ import {
 
 export type Editing = {
   pins: (item: LayoutLeaf) => { label: string; run: () => void }[]
+  resize: (
+    item: LayoutLeaf,
+    handle: ResizeHandle,
+    dx: number,
+    dy: number
+  ) => void
   track: (point?: Point) => void
   start: (
     event: PointerEvent<HTMLElement>,
     item: LayoutLeaf,
-    resize?: boolean
+    resize?: ResizeHandle
   ) => void
   root: Layout
   update: (layout: Layout) => void
@@ -39,33 +46,6 @@ export type Editing = {
 
 const control =
   'm-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 focus-visible:outline focus-visible:outline-primary'
-export function MoveHandle({
-  edit,
-  item,
-  label,
-}: {
-  edit: Editing
-  item: LayoutLeaf
-  label: string
-}) {
-  return (
-    <button
-      type="button"
-      onPointerDown={(e) => edit.start(e, item)}
-      className={control + ' touch-none cursor-grab aria-pressed:bg-primary/20'}
-      aria-pressed={edit.source === item.id}
-      title={'Move ' + label}
-      aria-label={'Move ' + label}
-      onClick={() => edit.pick(edit.source === item.id ? undefined : item.id)}
-    >
-      <svg aria-hidden width="16" height="16" fill="currentColor">
-        {[4, 8, 12].flatMap((y) =>
-          [6, 10].map((x) => <circle key={x + ',' + y} cx={x} cy={y} r="1.2" />)
-        )}
-      </svg>
-    </button>
-  )
-}
 
 export type AreaMenuHandle = { openAt: (x: number, y: number) => void }
 
@@ -84,7 +64,7 @@ export function AreaControls({
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [position, setPosition] = useState({ left: 0, top: 0 })
-  const direct = item.areaId === emptyId || edit.arranging
+  const direct = edit.arranging
   function positionAt(x: number, y: number) {
     setPosition({
       left: Math.max(4, Math.min(innerWidth - 228, x)),
@@ -103,7 +83,7 @@ export function AreaControls({
     <Menu.Item key={text}>
       <button
         type="button"
-        className="menuButton ui-active:bg-primary/15"
+        className="menuButton hover:bg-transparent"
         onClick={run}
       >
         {text}
@@ -117,30 +97,15 @@ export function AreaControls({
           <Menu.Button
             ref={trigger}
             hidden={!direct}
-            aria-label={
-              item.areaId === emptyId ? 'Add Area' : 'Arrange ' + label
-            }
+            aria-label={'Arrange ' + label}
             title="Area options"
-            className={
-              item.areaId === emptyId
-                ? 'm-0 flex items-center gap-1 rounded border border-dashed b-4 bg-default p-2 text-xs hover:bg-3'
-                : direct
-                  ? control
-                  : 'hidden'
-            }
+            className={direct ? control : 'hidden'}
             onClick={() => {
               const box = trigger.current?.getBoundingClientRect()
               if (box) positionAt(box.left, box.bottom + 4)
             }}
           >
-            {item.areaId === emptyId ? (
-              <>
-                <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
-                Add Area
-              </>
-            ) : (
-              <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-            )}
+            <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
           </Menu.Button>
           <Portal>
             <Menu.Items
@@ -156,22 +121,30 @@ export function AreaControls({
                     ?.focus()
                 }
               }}
-              className="studio-menu fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto p-1 text-sm"
+              className="studio-menu studio-menu-neutral fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto p-1 text-sm"
             >
               {item.areaId !== emptyId &&
                 action('Move or swap', () => edit.pick(item.id))}
               {edit.pins(item).map((pin) => action(pin.label, pin.run))}
-              {action('Duplicate to right', () =>
-                edit.update(duplicateArea(edit.root, item.id, 'right'))
-              )}
-              {action('Split below', () =>
-                edit.update(duplicateArea(edit.root, item.id, 'below'))
-              )}
-              {action('Add space to right', () =>
-                edit.update(insertArea(edit.root, item.id, empty(), 'right'))
-              )}
-              {action('Add space below', () =>
-                edit.update(insertArea(edit.root, item.id, empty(), 'below'))
+              {item.areaId !== emptyId && (
+                <>
+                  {action('Duplicate to right', () =>
+                    edit.update(duplicateArea(edit.root, item.id, 'right'))
+                  )}
+                  {action('Split below', () =>
+                    edit.update(duplicateArea(edit.root, item.id, 'below'))
+                  )}
+                  {action('Add space to right', () =>
+                    edit.update(
+                      insertArea(edit.root, item.id, empty(), 'right')
+                    )
+                  )}
+                  {action('Add space below', () =>
+                    edit.update(
+                      insertArea(edit.root, item.id, empty(), 'below')
+                    )
+                  )}
+                </>
               )}
               {item.areaId !== emptyId &&
                 action('Clear Area', () =>
@@ -181,34 +154,35 @@ export function AreaControls({
                 action('Remove Area', () =>
                   edit.update(removeArea(edit.root, item.id))
                 )}
-              {(['global', 'project', 'file'] as const)
-                .filter(
-                  (scope) =>
-                    (item.areaId === emptyId || scope !== item.scope) &&
-                    areas.some((a) => a.scope === scope)
-                )
-                .map((scope) => (
-                  <div
-                    key={scope}
-                    className="mt-1 flex flex-col border-t b-4 pt-1"
-                  >
-                    <span className="px-2 py-1 text-xs capitalize text-2">
-                      {scope}
-                    </span>
-                    {areas
-                      .filter((a) => a.scope === scope)
-                      .map((a) =>
-                        action(a.label, () =>
-                          edit.update(
-                            changeType(edit.root, item.id, {
-                              scope,
-                              areaId: a.id,
-                            })
+              {item.areaId !== emptyId &&
+                (['global', 'project', 'file'] as const)
+                  .filter(
+                    (scope) =>
+                      scope !== item.scope &&
+                      areas.some((a) => a.scope === scope)
+                  )
+                  .map((scope) => (
+                    <div
+                      key={scope}
+                      className="mt-1 flex flex-col border-t b-4 pt-1"
+                    >
+                      <span className="px-2 py-1 text-xs capitalize text-2">
+                        {scope}
+                      </span>
+                      {areas
+                        .filter((a) => a.scope === scope)
+                        .map((a) =>
+                          action(a.label, () =>
+                            edit.update(
+                              changeType(edit.root, item.id, {
+                                scope,
+                                areaId: a.id,
+                              })
+                            )
                           )
-                        )
-                      )}
-                  </div>
-                ))}
+                        )}
+                    </div>
+                  ))}
             </Menu.Items>
           </Portal>
         </>

@@ -45,6 +45,13 @@ const id = Schema.NonEmptyTrimmedString
 const sizes = Schema.Array(
   Schema.Number.pipe(Schema.finite(), Schema.nonNegative())
 )
+const fraction = Schema.Number.pipe(Schema.between(0, 1))
+const frame = Schema.Struct({
+  x: fraction,
+  y: fraction,
+  width: fraction,
+  height: fraction,
+})
 const area = Schema.Struct({
   kind: Schema.Literal('area'),
   id,
@@ -77,6 +84,8 @@ export type Layout =
       direction: 'horizontal' | 'vertical'
       sizes: readonly number[]
       children: readonly Layout[]
+      /** Fractional bounds for interlocking Areas with no full-width or full-height cut. */
+      frames?: readonly (typeof frame.Type)[]
     }
 // A Split can contain another Split. Schema.suspend delays the reference to
 // layoutSchema until the schema itself has been defined.
@@ -89,6 +98,7 @@ export const layoutSchema: Schema.Schema<Layout> = Schema.suspend(() =>
       sizes,
       direction: Schema.Literal('horizontal', 'vertical'),
       children: Schema.Array(layoutSchema),
+      frames: Schema.optional(Schema.Array(frame)),
     })
   )
 )
@@ -262,6 +272,33 @@ export function validLayout(root: Layout): boolean {
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
     if (node.kind === 'area') return true
+    if (node.frames) {
+      const frames = node.frames
+      if (
+        frames.length !== node.children.length ||
+        frames.some(
+          (a, i) =>
+            !(
+              a.x >= 0 &&
+              a.y >= 0 &&
+              a.width > 0 &&
+              a.height > 0 &&
+              a.x + a.width <= 1.000001 &&
+              a.y + a.height <= 1.000001
+            ) ||
+            frames
+              .slice(0, i)
+              .some(
+                (b) =>
+                  a.x < b.x + b.width - 1e-6 &&
+                  b.x < a.x + a.width - 1e-6 &&
+                  a.y < b.y + b.height - 1e-6 &&
+                  b.y < a.y + a.height - 1e-6
+              )
+        )
+      )
+        return false
+    }
     return (
       node.children.length > 0 &&
       node.sizes.length === node.children.length &&
@@ -506,6 +543,7 @@ export function createArrangement(
     const updated = stackDesignFiles(layout)
     if (validLayout(updated)) layout = updated
   }
+  layout = compactEmpty(layout)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -589,6 +627,8 @@ export function createArrangement(
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
     if (!validLayout(next.root)) return
+    const compact = compactEmpty(next.root)
+    if (compact !== next.root) next = { ...next, root: compact }
     if (next === previous) {
       apply(next)
       return
@@ -763,6 +803,78 @@ export function createArrangement(
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
+}
+
+// Only combine gaps whose union is still one rectangle.
+function joinFrames(a: typeof frame.Type, b: typeof frame.Type) {
+  const close = (x: number, y: number) => Math.abs(x - y) < 1e-8
+  if (
+    close(a.y, b.y) &&
+    close(a.height, b.height) &&
+    (close(a.x + a.width, b.x) || close(b.x + b.width, a.x))
+  ) {
+    return {
+      ...a,
+      x: Math.min(a.x, b.x),
+      width: Math.min(1, a.width + b.width),
+    }
+  }
+  if (
+    close(a.x, b.x) &&
+    close(a.width, b.width) &&
+    (close(a.y + a.height, b.y) || close(b.y + b.height, a.y))
+  ) {
+    return {
+      ...a,
+      y: Math.min(a.y, b.y),
+      height: Math.min(1, a.height + b.height),
+    }
+  }
+}
+
+// A completely empty branch has no placements to protect or dividers to keep.
+export function compactEmpty(root: Layout): Layout {
+  if (root.kind === 'area') return root
+  const children = root.children.map(compactEmpty)
+  const isEmpty = (node: Layout) =>
+    node.kind === 'area' && node.areaId === emptyId
+  if (children.every(isEmpty)) return children[0]
+  if (root.frames) {
+    const frames = [...root.frames]
+    const sizes = [...root.sizes]
+    for (let i = 0; i < children.length; i++) {
+      if (!isEmpty(children[i])) continue
+      for (let j = i + 1; j < children.length; j++) {
+        if (!isEmpty(children[j])) continue
+        const union = joinFrames(frames[i], frames[j])
+        if (!union) continue
+        frames[i] = union
+        frames.splice(j, 1)
+        children.splice(j, 1)
+        sizes[i] += sizes[j]
+        sizes.splice(j, 1)
+        j = i
+      }
+    }
+    return children.length === root.children.length &&
+      children.every((child, i) => child === root.children[i])
+      ? root
+      : { ...root, frames, sizes, children }
+  }
+  const kept: Layout[] = []
+  const weights: number[] = []
+  for (const [i, child] of children.entries()) {
+    if (kept.length && isEmpty(child) && isEmpty(kept[kept.length - 1])) {
+      weights[weights.length - 1] += root.sizes[i]
+    } else {
+      kept.push(child)
+      weights.push(root.sizes[i])
+    }
+  }
+  return kept.length === children.length &&
+    children.every((child, i) => child === root.children[i])
+    ? root
+    : { ...root, children: kept, sizes: weights }
 }
 
 export function leaves(root: Layout): LayoutLeaf[] {
