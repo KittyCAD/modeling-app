@@ -305,6 +305,7 @@ it('filters jobs by every visible field and keeps the current sort when cleared'
     '  FAN  ',
     '1045',
     'Job #1045',
+    'Job ID: 1045',
     'in PRODUCTION',
     submitted.textContent,
     updated.textContent,

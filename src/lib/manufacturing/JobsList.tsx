@@ -163,6 +163,7 @@ export function Manufacturing({
         [
           `Job #${job.id}`,
           `Job ${job.id}`,
+          `Job ID: ${job.id}`,
           job.name,
           job.submittedAt ? `Submitted ${job.submittedAt.text}` : '',
           job.updatedAt ? `Last Updated ${job.updatedAt.text}` : '',
