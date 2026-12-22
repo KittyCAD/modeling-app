@@ -6,7 +6,7 @@ import * as fsp from 'fs/promises'
 import path, { join } from 'path'
 
 test(
-  'Command bar can change a setting, and switch back and forth between arguments',
+  'Changing a setting keeps both fields editable until submission',
   { tag: '@web' },
   async ({ page, homePage, toolbar }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -19,8 +19,9 @@ test(
       name: 'Settings · Debug · Show panel',
       exact: false,
     })
-    const commandLevelArgButton = page.getByRole('button', { name: 'level' })
-    const commandValueArgButton = page.getByRole('button', { name: 'value' })
+    const form = page.getByRole('form', { name: /show panel/i })
+    const level = form.getByLabel('Level')
+    const value = form.getByLabel('Value')
 
     await expect(toolbar.startSketchBtn).not.toBeDisabled()
 
@@ -50,33 +51,23 @@ test(
     await cmdSearchBar.fill(commandName)
     await expect(commandOption).toBeVisible()
     await commandOption.click()
-    const toggleInput = page.getByPlaceholder(/^(On|Off)$/)
-    await expect(toggleInput).toBeVisible()
-    await expect(toggleInput).toBeFocused()
-    await page.getByRole('option', { name: 'Off' }).click()
+    await expect(level).toBeFocused()
+    await value.selectOption({ label: 'Off' })
+    await form.getByRole('button', { name: 'Run' }).click()
 
     // Check the toast appeared
     await expect(
       page.getByText(`Set show panel to "false" for this project`)
     ).toBeVisible()
 
-    const commandOptionInput = page.locator('[id="option-input"]')
-
-    // Test case for https://github.com/KittyCAD/modeling-app/issues/2882
     await commandBarButton.click()
-    await cmdSearchBar.focus()
     await cmdSearchBar.fill(commandName)
     await commandOption.click()
-    await expect(commandValueArgButton).toBeDisabled()
-    await commandOptionInput.focus()
-    await commandOptionInput.fill('on')
-    await commandLevelArgButton.click()
-    await expect(commandLevelArgButton).toBeDisabled()
-
-    // Test case for https://github.com/KittyCAD/modeling-app/issues/2881
-    await commandValueArgButton.click()
-    await expect(commandValueArgButton).toBeDisabled()
-    await expect(commandLevelArgButton).toHaveText(/^Level:\s+project$/)
+    await value.selectOption({ label: 'On' })
+    await level.focus()
+    await value.focus()
+    await expect(level.locator('option:checked')).toHaveText('Project')
+    await expect(value.locator('option:checked')).toHaveText('On')
   }
 )
 
@@ -100,17 +91,9 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
       .getByRole('option', { name: /theme/i })
     await expect(themeOption).toBeVisible()
     await themeOption.click()
-    const themeInput = page.getByPlaceholder('dark')
-    await expect(themeInput).toBeVisible()
-    await expect(themeInput).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('option', { name: 'system' })).toHaveAttribute(
-      'data-headlessui-state',
-      'active'
-    )
-    await page.keyboard.press('Enter')
+    const theme = page.getByRole('form', { name: /theme/i })
+    await theme.getByLabel('Value').selectOption({ label: 'system' })
+    await theme.getByRole('button', { name: 'Run' }).click()
 
     // Check the toast appeared
     await expect(

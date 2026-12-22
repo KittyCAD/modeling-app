@@ -106,7 +106,8 @@ export function CommandComposer({
     [commands, inline, supported, options]
   )
   const behavior = useMemo(
-    () => commandBehavior(options, choose)[(choose, options)]
+    () => commandBehavior(options, choose),
+    [choose, options]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
   return (

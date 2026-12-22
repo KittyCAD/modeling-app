@@ -635,7 +635,9 @@ test.describe(
           const commands = page.getByRole('button', { name: 'Commands' })
           await commands.click()
           await page.getByText('Settings · modeling · default unit').click()
-          await page.getByRole('option', { name: 'm', exact: true }).click()
+          const form = page.getByRole('form', { name: /default unit/i })
+          await form.getByLabel('Value').selectOption({ label: 'm' })
+          await form.getByRole('button', { name: 'Run' }).click()
           await expect(
             page.getByText('Set default unit to "m" for this project')
           ).toBeVisible()
@@ -860,7 +862,11 @@ ${initialCode}`
         await test.step('Fire command to allow experimental features', async () => {
           await cmdBar.openCmdBar()
           await cmdBar.chooseCommand('Set experimental features flag')
-          await cmdBar.selectOption({ name: 'Allow' }).click()
+          const form = page.getByRole('form', {
+            name: /experimental features flag/i,
+          })
+          await form.getByLabel('Level').selectOption({ label: 'allow' })
+          await form.getByRole('button', { name: 'Run' }).click()
         })
 
         await test.step('Check that they are enabled', async () => {
