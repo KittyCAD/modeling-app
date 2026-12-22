@@ -607,8 +607,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "sourceRange": []
             },
             "from": [
-              4.300000000082421,
-              -1.2499999990256103
+              4.3,
+              -1.25
             ],
             "tag": {
               "commentStart": 5914,
@@ -620,7 +620,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.7,
-              -1.2499999990785877
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -630,16 +630,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.7000000005922724,
-              -0.9500000002155695
+              1.7,
+              -0.95
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.7,
+              -1.25
             ],
-            "radius": 0.2999999970201939,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 5995,
               "end": 5999,
@@ -649,8 +649,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc2"
             },
             "to": [
-              1.7,
-              -1.2499999972357634
+              1.5071637173537797,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -666,10 +666,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
               -1.86925333
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.50716372,
+              -1.17981333
             ],
-            "radius": 0.9000000008165447,
+            "radius": 0.900000001737957,
             "tag": {
               "commentStart": 6158,
               "end": 6162,
@@ -679,8 +679,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc3"
             },
             "to": [
-              0.3501460205922722,
-              -1.179813330705843
+              0.35014602000000017,
+              -1.17981333
             ],
             "type": "Arc",
             "units": "in"
@@ -690,16 +690,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.1573097394077277,
-              -0.9500000002155695
+              0.15730974000000017,
+              -0.95
             ],
             "from": [
-              0.15730974,
-              -1.2499999990785877
+              0.35014602000000017,
+              -1.17981333
             ],
-            "radius": 0.2999999988630182,
+            "radius": 0.2999999958832122,
             "tag": {
               "commentStart": 6350,
               "end": 6354,
@@ -709,8 +709,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc4"
             },
             "to": [
-              0.350146021776817,
-              -1.1798133321175281
+              0.1573097400000002,
+              -1.2499999958832122
             ],
             "type": "Arc",
             "units": "in"
@@ -722,7 +722,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               0.15730974,
-              -1.2499999990785877
+              -1.25
             ],
             "tag": {
               "commentStart": 6526,
@@ -782,7 +782,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.85730974,
-              1.3499999988021887
+              1.35
             ],
             "type": "ToPoint",
             "units": "in"
@@ -792,16 +792,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.8573097392300617,
-              1.0500000002802348
+              1.85730974,
+              1.05
             ],
             "from": [
-              2.0501460199761428,
-              1.279813329971568
+              1.85730974,
+              1.35
             ],
-            "radius": 0.29999999612633127,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 6930,
               "end": 6934,
@@ -811,8 +811,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc8"
             },
             "to": [
-              1.85730974,
-              1.349999996406566
+              2.0501460226462203,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -824,14 +824,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              3.0143274315875903,
-              2.4288800000000004
+              3.0143274300000003,
+              2.4288799999999995
             ],
             "from": [
-              2.050146019182347,
-              1.2798133290255593
+              2.05014602,
+              1.27981333
             ],
-            "radius": 1.5000000034573513,
+            "radius": 1.5000000011648253,
             "tag": {
               "commentStart": 7104,
               "end": 7108,
@@ -841,8 +841,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc9"
             },
             "to": [
-              3.978508847997802,
-              1.2798133323861267
+              3.9785088458682414,
+              1.2798133349240386
             ],
             "type": "Arc",
             "units": "in"
@@ -854,14 +854,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              4.171345130414606,
-              1.0500000001509044
+              4.17134513,
+              1.05
             ],
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
-            "radius": 0.2999999992040825,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7290,
               "end": 7295,
@@ -871,8 +871,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc10"
             },
             "to": [
-              3.978508847962385,
-              1.2798133324283352
+              3.9785088473537797,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -884,7 +884,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
             "tag": {
               "commentStart": 7465,
@@ -944,7 +944,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               5.87134513,
-              -1.2499999990809154
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -954,16 +954,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              5.871345130590776,
-              -0.9500000002150248
+              5.87134513,
+              -0.95
             ],
             "from": [
-              5.678508849402539,
-              -1.1798133307120262
+              5.87134513,
+              -1.25
             ],
-            "radius": 0.2999999970277212,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7874,
               "end": 7879,
@@ -973,8 +973,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc14"
             },
             "to": [
-              5.87134513,
-              -1.249999997242746
+              5.67850884735378,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -986,14 +986,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              5.100000000013369,
+              5.1,
               -1.8692533299999998
             ],
             "from": [
-              5.678508849395855,
-              -1.1798133307199927
+              5.67850885,
+              -1.17981333
             ],
-            "radius": 0.9000000007894798,
+            "radius": 0.9000000017379572,
             "tag": {
               "commentStart": 8054,
               "end": 8059,
@@ -1003,8 +1003,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc15"
             },
             "to": [
-              4.521491150615193,
-              -1.1798133307331586
+              4.52149115,
+              -1.179813329999999
             ],
             "type": "Arc",
             "units": "in"
@@ -1014,16 +1014,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              4.325676539289017,
-              -0.9464505602252983
+              4.32567654,
+              -0.9464505599999992
             ],
             "from": [
-              4.300000000164842,
-              -1.2499999980512209
+              4.52149115,
+              -1.179813329999999
             ],
-            "radius": 0.3046334615005858,
+            "radius": 0.3046334582929542,
             "tag": {
               "commentStart": 8242,
               "end": 8247,
@@ -1033,8 +1033,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc16"
             },
             "to": [
-              4.521491151879003,
-              -1.1798133322393078
+              4.3000000004591765,
+              -1.2499999945715918
             ],
             "type": "Arc",
             "units": "in"
@@ -1313,12 +1313,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
         },
         "start": {
           "from": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "to": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "units": "in",
           "tag": null,
@@ -1793,8 +1793,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "sourceRange": []
             },
             "from": [
-              4.300000000082421,
-              -1.2499999990256103
+              4.3,
+              -1.25
             ],
             "tag": {
               "commentStart": 5914,
@@ -1806,7 +1806,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.7,
-              -1.2499999990785877
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1816,16 +1816,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.7000000005922724,
-              -0.9500000002155695
+              1.7,
+              -0.95
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.7,
+              -1.25
             ],
-            "radius": 0.2999999970201939,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 5995,
               "end": 5999,
@@ -1835,8 +1835,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc2"
             },
             "to": [
-              1.7,
-              -1.2499999972357634
+              1.5071637173537797,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -1852,10 +1852,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
               -1.86925333
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.50716372,
+              -1.17981333
             ],
-            "radius": 0.9000000008165447,
+            "radius": 0.900000001737957,
             "tag": {
               "commentStart": 6158,
               "end": 6162,
@@ -1865,8 +1865,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc3"
             },
             "to": [
-              0.3501460205922722,
-              -1.179813330705843
+              0.35014602000000017,
+              -1.17981333
             ],
             "type": "Arc",
             "units": "in"
@@ -1876,16 +1876,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.1573097394077277,
-              -0.9500000002155695
+              0.15730974000000017,
+              -0.95
             ],
             "from": [
-              0.15730974,
-              -1.2499999990785877
+              0.35014602000000017,
+              -1.17981333
             ],
-            "radius": 0.2999999988630182,
+            "radius": 0.2999999958832122,
             "tag": {
               "commentStart": 6350,
               "end": 6354,
@@ -1895,8 +1895,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc4"
             },
             "to": [
-              0.350146021776817,
-              -1.1798133321175281
+              0.1573097400000002,
+              -1.2499999958832122
             ],
             "type": "Arc",
             "units": "in"
@@ -1908,7 +1908,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               0.15730974,
-              -1.2499999990785877
+              -1.25
             ],
             "tag": {
               "commentStart": 6526,
@@ -1968,7 +1968,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.85730974,
-              1.3499999988021887
+              1.35
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1978,16 +1978,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.8573097392300617,
-              1.0500000002802348
+              1.85730974,
+              1.05
             ],
             "from": [
-              2.0501460199761428,
-              1.279813329971568
+              1.85730974,
+              1.35
             ],
-            "radius": 0.29999999612633127,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 6930,
               "end": 6934,
@@ -1997,8 +1997,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc8"
             },
             "to": [
-              1.85730974,
-              1.349999996406566
+              2.0501460226462203,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -2010,14 +2010,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              3.0143274315875903,
-              2.4288800000000004
+              3.0143274300000003,
+              2.4288799999999995
             ],
             "from": [
-              2.050146019182347,
-              1.2798133290255593
+              2.05014602,
+              1.27981333
             ],
-            "radius": 1.5000000034573513,
+            "radius": 1.5000000011648253,
             "tag": {
               "commentStart": 7104,
               "end": 7108,
@@ -2027,8 +2027,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc9"
             },
             "to": [
-              3.978508847997802,
-              1.2798133323861267
+              3.9785088458682414,
+              1.2798133349240386
             ],
             "type": "Arc",
             "units": "in"
@@ -2040,14 +2040,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              4.171345130414606,
-              1.0500000001509044
+              4.17134513,
+              1.05
             ],
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
-            "radius": 0.2999999992040825,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7290,
               "end": 7295,
@@ -2057,8 +2057,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc10"
             },
             "to": [
-              3.978508847962385,
-              1.2798133324283352
+              3.9785088473537797,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -2070,7 +2070,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
             "tag": {
               "commentStart": 7465,
@@ -2130,7 +2130,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               5.87134513,
-              -1.2499999990809154
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2140,16 +2140,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              5.871345130590776,
-              -0.9500000002150248
+              5.87134513,
+              -0.95
             ],
             "from": [
-              5.678508849402539,
-              -1.1798133307120262
+              5.87134513,
+              -1.25
             ],
-            "radius": 0.2999999970277212,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7874,
               "end": 7879,
@@ -2159,8 +2159,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc14"
             },
             "to": [
-              5.87134513,
-              -1.249999997242746
+              5.67850884735378,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -2172,14 +2172,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              5.100000000013369,
+              5.1,
               -1.8692533299999998
             ],
             "from": [
-              5.678508849395855,
-              -1.1798133307199927
+              5.67850885,
+              -1.17981333
             ],
-            "radius": 0.9000000007894798,
+            "radius": 0.9000000017379572,
             "tag": {
               "commentStart": 8054,
               "end": 8059,
@@ -2189,8 +2189,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc15"
             },
             "to": [
-              4.521491150615193,
-              -1.1798133307331586
+              4.52149115,
+              -1.179813329999999
             ],
             "type": "Arc",
             "units": "in"
@@ -2200,16 +2200,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              4.325676539289017,
-              -0.9464505602252983
+              4.32567654,
+              -0.9464505599999992
             ],
             "from": [
-              4.300000000164842,
-              -1.2499999980512209
+              4.52149115,
+              -1.179813329999999
             ],
-            "radius": 0.3046334615005858,
+            "radius": 0.3046334582929542,
             "tag": {
               "commentStart": 8242,
               "end": 8247,
@@ -2219,8 +2219,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc16"
             },
             "to": [
-              4.521491151879003,
-              -1.1798133322393078
+              4.3000000004591765,
+              -1.2499999945715918
             ],
             "type": "Arc",
             "units": "in"
@@ -2499,12 +2499,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
         },
         "start": {
           "from": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "to": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "units": "in",
           "tag": null,
@@ -2979,8 +2979,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "sourceRange": []
             },
             "from": [
-              4.300000000082421,
-              -1.2499999990256103
+              4.3,
+              -1.25
             ],
             "tag": {
               "commentStart": 5914,
@@ -2992,7 +2992,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.7,
-              -1.2499999990785877
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3002,16 +3002,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.7000000005922724,
-              -0.9500000002155695
+              1.7,
+              -0.95
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.7,
+              -1.25
             ],
-            "radius": 0.2999999970201939,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 5995,
               "end": 5999,
@@ -3021,8 +3021,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc2"
             },
             "to": [
-              1.7,
-              -1.2499999972357634
+              1.5071637173537797,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -3038,10 +3038,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
               -1.86925333
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.50716372,
+              -1.17981333
             ],
-            "radius": 0.9000000008165447,
+            "radius": 0.900000001737957,
             "tag": {
               "commentStart": 6158,
               "end": 6162,
@@ -3051,8 +3051,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc3"
             },
             "to": [
-              0.3501460205922722,
-              -1.179813330705843
+              0.35014602000000017,
+              -1.17981333
             ],
             "type": "Arc",
             "units": "in"
@@ -3062,16 +3062,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.1573097394077277,
-              -0.9500000002155695
+              0.15730974000000017,
+              -0.95
             ],
             "from": [
-              0.15730974,
-              -1.2499999990785877
+              0.35014602000000017,
+              -1.17981333
             ],
-            "radius": 0.2999999988630182,
+            "radius": 0.2999999958832122,
             "tag": {
               "commentStart": 6350,
               "end": 6354,
@@ -3081,8 +3081,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc4"
             },
             "to": [
-              0.350146021776817,
-              -1.1798133321175281
+              0.1573097400000002,
+              -1.2499999958832122
             ],
             "type": "Arc",
             "units": "in"
@@ -3094,7 +3094,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               0.15730974,
-              -1.2499999990785877
+              -1.25
             ],
             "tag": {
               "commentStart": 6526,
@@ -3154,7 +3154,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.85730974,
-              1.3499999988021887
+              1.35
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3164,16 +3164,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.8573097392300617,
-              1.0500000002802348
+              1.85730974,
+              1.05
             ],
             "from": [
-              2.0501460199761428,
-              1.279813329971568
+              1.85730974,
+              1.35
             ],
-            "radius": 0.29999999612633127,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 6930,
               "end": 6934,
@@ -3183,8 +3183,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc8"
             },
             "to": [
-              1.85730974,
-              1.349999996406566
+              2.0501460226462203,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -3196,14 +3196,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              3.0143274315875903,
-              2.4288800000000004
+              3.0143274300000003,
+              2.4288799999999995
             ],
             "from": [
-              2.050146019182347,
-              1.2798133290255593
+              2.05014602,
+              1.27981333
             ],
-            "radius": 1.5000000034573513,
+            "radius": 1.5000000011648253,
             "tag": {
               "commentStart": 7104,
               "end": 7108,
@@ -3213,8 +3213,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc9"
             },
             "to": [
-              3.978508847997802,
-              1.2798133323861267
+              3.9785088458682414,
+              1.2798133349240386
             ],
             "type": "Arc",
             "units": "in"
@@ -3226,14 +3226,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              4.171345130414606,
-              1.0500000001509044
+              4.17134513,
+              1.05
             ],
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
-            "radius": 0.2999999992040825,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7290,
               "end": 7295,
@@ -3243,8 +3243,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc10"
             },
             "to": [
-              3.978508847962385,
-              1.2798133324283352
+              3.9785088473537797,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -3256,7 +3256,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
             "tag": {
               "commentStart": 7465,
@@ -3316,7 +3316,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               5.87134513,
-              -1.2499999990809154
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3326,16 +3326,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              5.871345130590776,
-              -0.9500000002150248
+              5.87134513,
+              -0.95
             ],
             "from": [
-              5.678508849402539,
-              -1.1798133307120262
+              5.87134513,
+              -1.25
             ],
-            "radius": 0.2999999970277212,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7874,
               "end": 7879,
@@ -3345,8 +3345,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc14"
             },
             "to": [
-              5.87134513,
-              -1.249999997242746
+              5.67850884735378,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -3358,14 +3358,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              5.100000000013369,
+              5.1,
               -1.8692533299999998
             ],
             "from": [
-              5.678508849395855,
-              -1.1798133307199927
+              5.67850885,
+              -1.17981333
             ],
-            "radius": 0.9000000007894798,
+            "radius": 0.9000000017379572,
             "tag": {
               "commentStart": 8054,
               "end": 8059,
@@ -3375,8 +3375,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc15"
             },
             "to": [
-              4.521491150615193,
-              -1.1798133307331586
+              4.52149115,
+              -1.179813329999999
             ],
             "type": "Arc",
             "units": "in"
@@ -3386,16 +3386,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              4.325676539289017,
-              -0.9464505602252983
+              4.32567654,
+              -0.9464505599999992
             ],
             "from": [
-              4.300000000164842,
-              -1.2499999980512209
+              4.52149115,
+              -1.179813329999999
             ],
-            "radius": 0.3046334615005858,
+            "radius": 0.3046334582929542,
             "tag": {
               "commentStart": 8242,
               "end": 8247,
@@ -3405,8 +3405,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc16"
             },
             "to": [
-              4.521491151879003,
-              -1.1798133322393078
+              4.3000000004591765,
+              -1.2499999945715918
             ],
             "type": "Arc",
             "units": "in"
@@ -3685,12 +3685,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
         },
         "start": {
           "from": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "to": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "units": "in",
           "tag": null,
@@ -3820,8 +3820,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "sourceRange": []
           },
           "from": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "tag": {
             "commentStart": 5914,
@@ -3833,7 +3833,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "to": [
             1.7,
-            -1.2499999990785877
+            -1.25
           ],
           "type": "ToPoint",
           "units": "in"
@@ -3843,16 +3843,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            1.7000000005922724,
-            -0.9500000002155695
+            1.7,
+            -0.95
           ],
           "from": [
-            1.5071637194077276,
-            -1.1798133307058427
+            1.7,
+            -1.25
           ],
-          "radius": 0.2999999970201939,
+          "radius": 0.30000000000000004,
           "tag": {
             "commentStart": 5995,
             "end": 5999,
@@ -3862,8 +3862,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc2"
           },
           "to": [
-            1.7,
-            -1.2499999972357634
+            1.5071637173537797,
+            -1.1798133331536425
           ],
           "type": "Arc",
           "units": "in"
@@ -3879,10 +3879,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
             -1.86925333
           ],
           "from": [
-            1.5071637194077276,
-            -1.1798133307058427
+            1.50716372,
+            -1.17981333
           ],
-          "radius": 0.9000000008165447,
+          "radius": 0.900000001737957,
           "tag": {
             "commentStart": 6158,
             "end": 6162,
@@ -3892,8 +3892,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc3"
           },
           "to": [
-            0.3501460205922722,
-            -1.179813330705843
+            0.35014602000000017,
+            -1.17981333
           ],
           "type": "Arc",
           "units": "in"
@@ -3903,16 +3903,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            0.1573097394077277,
-            -0.9500000002155695
+            0.15730974000000017,
+            -0.95
           ],
           "from": [
-            0.15730974,
-            -1.2499999990785877
+            0.35014602000000017,
+            -1.17981333
           ],
-          "radius": 0.2999999988630182,
+          "radius": 0.2999999958832122,
           "tag": {
             "commentStart": 6350,
             "end": 6354,
@@ -3922,8 +3922,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc4"
           },
           "to": [
-            0.350146021776817,
-            -1.1798133321175281
+            0.1573097400000002,
+            -1.2499999958832122
           ],
           "type": "Arc",
           "units": "in"
@@ -3935,7 +3935,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "from": [
             0.15730974,
-            -1.2499999990785877
+            -1.25
           ],
           "tag": {
             "commentStart": 6526,
@@ -3995,7 +3995,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "to": [
             1.85730974,
-            1.3499999988021887
+            1.35
           ],
           "type": "ToPoint",
           "units": "in"
@@ -4005,16 +4005,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            1.8573097392300617,
-            1.0500000002802348
+            1.85730974,
+            1.05
           ],
           "from": [
-            2.0501460199761428,
-            1.279813329971568
+            1.85730974,
+            1.35
           ],
-          "radius": 0.29999999612633127,
+          "radius": 0.30000000000000004,
           "tag": {
             "commentStart": 6930,
             "end": 6934,
@@ -4024,8 +4024,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc8"
           },
           "to": [
-            1.85730974,
-            1.349999996406566
+            2.0501460226462203,
+            1.2798133331536425
           ],
           "type": "Arc",
           "units": "in"
@@ -4037,14 +4037,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "ccw": true,
           "center": [
-            3.0143274315875903,
-            2.4288800000000004
+            3.0143274300000003,
+            2.4288799999999995
           ],
           "from": [
-            2.050146019182347,
-            1.2798133290255593
+            2.05014602,
+            1.27981333
           ],
-          "radius": 1.5000000034573513,
+          "radius": 1.5000000011648253,
           "tag": {
             "commentStart": 7104,
             "end": 7108,
@@ -4054,8 +4054,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc9"
           },
           "to": [
-            3.978508847997802,
-            1.2798133323861267
+            3.9785088458682414,
+            1.2798133349240386
           ],
           "type": "Arc",
           "units": "in"
@@ -4067,14 +4067,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "ccw": true,
           "center": [
-            4.171345130414606,
-            1.0500000001509044
+            4.17134513,
+            1.05
           ],
           "from": [
             4.17134513,
-            1.349999999354987
+            1.35
           ],
-          "radius": 0.2999999992040825,
+          "radius": 0.30000000000000004,
           "tag": {
             "commentStart": 7290,
             "end": 7295,
@@ -4084,8 +4084,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc10"
           },
           "to": [
-            3.978508847962385,
-            1.2798133324283352
+            3.9785088473537797,
+            1.2798133331536425
           ],
           "type": "Arc",
           "units": "in"
@@ -4097,7 +4097,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "from": [
             4.17134513,
-            1.349999999354987
+            1.35
           ],
           "tag": {
             "commentStart": 7465,
@@ -4157,7 +4157,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "to": [
             5.87134513,
-            -1.2499999990809154
+            -1.25
           ],
           "type": "ToPoint",
           "units": "in"
@@ -4167,16 +4167,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            5.871345130590776,
-            -0.9500000002150248
+            5.87134513,
+            -0.95
           ],
           "from": [
-            5.678508849402539,
-            -1.1798133307120262
+            5.87134513,
+            -1.25
           ],
-          "radius": 0.2999999970277212,
+          "radius": 0.30000000000000004,
           "tag": {
             "commentStart": 7874,
             "end": 7879,
@@ -4186,8 +4186,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc14"
           },
           "to": [
-            5.87134513,
-            -1.249999997242746
+            5.67850884735378,
+            -1.1798133331536425
           ],
           "type": "Arc",
           "units": "in"
@@ -4199,14 +4199,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
           },
           "ccw": true,
           "center": [
-            5.100000000013369,
+            5.1,
             -1.8692533299999998
           ],
           "from": [
-            5.678508849395855,
-            -1.1798133307199927
+            5.67850885,
+            -1.17981333
           ],
-          "radius": 0.9000000007894798,
+          "radius": 0.9000000017379572,
           "tag": {
             "commentStart": 8054,
             "end": 8059,
@@ -4216,8 +4216,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc15"
           },
           "to": [
-            4.521491150615193,
-            -1.1798133307331586
+            4.52149115,
+            -1.179813329999999
           ],
           "type": "Arc",
           "units": "in"
@@ -4227,16 +4227,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            4.325676539289017,
-            -0.9464505602252983
+            4.32567654,
+            -0.9464505599999992
           ],
           "from": [
-            4.300000000164842,
-            -1.2499999980512209
+            4.52149115,
+            -1.179813329999999
           ],
-          "radius": 0.3046334615005858,
+          "radius": 0.3046334582929542,
           "tag": {
             "commentStart": 8242,
             "end": 8247,
@@ -4246,8 +4246,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "arc16"
           },
           "to": [
-            4.521491151879003,
-            -1.1798133322393078
+            4.3000000004591765,
+            -1.2499999945715918
           ],
           "type": "Arc",
           "units": "in"
@@ -4526,12 +4526,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
       },
       "start": {
         "from": [
-          4.300000000082421,
-          -1.2499999990256103
+          4.3,
+          -1.25
         ],
         "to": [
-          4.300000000082421,
-          -1.2499999990256103
+          4.3,
+          -1.25
         ],
         "units": "in",
         "tag": null,
@@ -4669,7 +4669,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.349999999354987,
+                        "n": 1.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4681,7 +4681,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.9785088483769915,
+                        "n": 3.97850885,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4691,7 +4691,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.2798133319342262,
+                        "n": 1.27981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4703,7 +4703,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 4.171345130414606,
+                        "n": 4.17134513,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4713,7 +4713,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.0500000001509044,
+                        "n": 1.05,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4823,7 +4823,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 5.678508849402539,
+                        "n": 5.67850885,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4833,7 +4833,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133307120262,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4855,7 +4855,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999981618308,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4867,7 +4867,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 5.871345130590776,
+                        "n": 5.87134513,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4877,7 +4877,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -0.950000000215025,
+                        "n": -0.95,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4987,7 +4987,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 5.678508849395855,
+                        "n": 5.67850885,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4997,7 +4997,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133307199927,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5009,7 +5009,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.521491150621878,
+                        "n": 4.52149115,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5019,7 +5019,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.179813330741125,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5031,7 +5031,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 5.100000000013369,
+                        "n": 5.1,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5151,7 +5151,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 4.300000000164842,
+                        "n": 4.3,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5161,7 +5161,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999980512209,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5173,7 +5173,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.52149115125044,
+                        "n": 4.52149115,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5183,7 +5183,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133314902162,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5195,7 +5195,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 4.325676539289017,
+                        "n": 4.32567654,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5205,7 +5205,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -0.9464505602252983,
+                        "n": -0.94645056,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5315,7 +5315,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 1.5071637194077276,
+                        "n": 1.50716372,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5325,7 +5325,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133307058427,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5347,7 +5347,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999981571754,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5359,7 +5359,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 1.7000000005922724,
+                        "n": 1.7,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5369,7 +5369,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -0.9500000002155695,
+                        "n": -0.95,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5479,7 +5479,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 1.5071637194077276,
+                        "n": 1.50716372,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5489,7 +5489,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133307058427,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5501,7 +5501,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.35014602059227234,
+                        "n": 0.35014602,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5511,7 +5511,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133307058427,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5653,7 +5653,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999990785877,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5665,7 +5665,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.3501460211845447,
+                        "n": 0.35014602,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5675,7 +5675,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.1798133314116854,
+                        "n": -1.17981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5687,7 +5687,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.15730973940772766,
+                        "n": 0.15730974,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5697,7 +5697,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -0.9500000002155695,
+                        "n": -0.95,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5807,7 +5807,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.0501460199761428,
+                        "n": 2.05014602,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5817,7 +5817,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.279813329971568,
+                        "n": 1.27981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5839,7 +5839,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.3499999976043775,
+                        "n": 1.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5851,7 +5851,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 1.8573097392300617,
+                        "n": 1.85730974,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5861,7 +5861,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.0500000002802348,
+                        "n": 1.05,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5971,7 +5971,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.050146019182347,
+                        "n": 2.05014602,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5981,7 +5981,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.2798133290255593,
+                        "n": 1.27981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5993,7 +5993,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.978508848791598,
+                        "n": 3.97850885,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6003,7 +6003,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.2798133314401174,
+                        "n": 1.27981333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6015,7 +6015,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 3.0143274315875908,
+                        "n": 3.01432743,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7159,7 +7159,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 4.300000000082421,
+                        "n": 4.3,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7169,7 +7169,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999990256103,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7191,7 +7191,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999990785877,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7297,7 +7297,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.349999999354987,
+                        "n": 1.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7575,7 +7575,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999990809154,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7681,7 +7681,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -1.2499999990785877,
+                        "n": -1.25,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7959,7 +7959,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 1.3499999988021887,
+                        "n": 1.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8058,8 +8058,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.300000000082421,
-                    -1.2499999990256103
+                    4.3,
+                    -1.25
                   ],
                   "tag": {
                     "commentStart": 5914,
@@ -8071,7 +8071,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "to": [
                     1.7,
-                    -1.2499999990785877
+                    -1.25
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8081,33 +8081,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
+                  "ccw": false,
+                  "center": [
+                    1.7,
+                    -0.95
+                  ],
                   "from": [
                     1.7,
-                    -1.2499999990785877
+                    -1.25
                   ],
-                  "tag": null,
-                  "to": [
-                    1.5071637194077276,
-                    -1.1798133307058427
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
-                  "center": [
-                    1.7000000005922724,
-                    -0.9500000002155695
-                  ],
-                  "from": [
-                    1.5071637194077276,
-                    -1.1798133307058427
-                  ],
-                  "radius": 0.2999999970201939,
+                  "radius": 0.30000000000000004,
                   "tag": {
                     "commentStart": 5995,
                     "end": 5999,
@@ -8117,8 +8100,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc2"
                   },
                   "to": [
-                    1.7,
-                    -1.2499999972357634
+                    1.5071637173537797,
+                    -1.1798133331536425
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8129,13 +8112,13 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.7,
-                    -1.2499999972357634
+                    1.5071637173537797,
+                    -1.1798133331536425
                   ],
                   "tag": null,
                   "to": [
-                    1.5071637194077276,
-                    -1.1798133307058427
+                    1.50716372,
+                    -1.17981333
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8151,10 +8134,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     -1.86925333
                   ],
                   "from": [
-                    1.5071637194077276,
-                    -1.1798133307058427
+                    1.50716372,
+                    -1.17981333
                   ],
-                  "radius": 0.9000000008165447,
+                  "radius": 0.900000001737957,
                   "tag": {
                     "commentStart": 6158,
                     "end": 6162,
@@ -8164,8 +8147,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc3"
                   },
                   "to": [
-                    0.3501460205922722,
-                    -1.179813330705843
+                    0.35014602000000017,
+                    -1.17981333
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8175,33 +8158,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    0.3501460205922722,
-                    -1.179813330705843
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.15730974,
-                    -1.2499999990785877
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    0.1573097394077277,
-                    -0.9500000002155695
+                    0.15730974000000017,
+                    -0.95
                   ],
                   "from": [
-                    0.15730974,
-                    -1.2499999990785877
+                    0.35014602000000017,
+                    -1.17981333
                   ],
-                  "radius": 0.2999999988630182,
+                  "radius": 0.2999999958832122,
                   "tag": {
                     "commentStart": 6350,
                     "end": 6354,
@@ -8211,8 +8177,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc4"
                   },
                   "to": [
-                    0.350146021776817,
-                    -1.1798133321175281
+                    0.1573097400000002,
+                    -1.2499999958832122
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8223,13 +8189,13 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.350146021776817,
-                    -1.1798133321175281
+                    0.1573097400000002,
+                    -1.2499999958832122
                   ],
                   "tag": null,
                   "to": [
                     0.15730974,
-                    -1.2499999990785877
+                    -1.25
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8241,7 +8207,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "from": [
                     0.15730974,
-                    -1.2499999990785877
+                    -1.25
                   ],
                   "tag": {
                     "commentStart": 6526,
@@ -8301,7 +8267,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "to": [
                     1.85730974,
-                    1.3499999988021887
+                    1.35
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8311,33 +8277,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
+                  "ccw": false,
+                  "center": [
+                    1.85730974,
+                    1.05
+                  ],
                   "from": [
                     1.85730974,
-                    1.3499999988021887
+                    1.35
                   ],
-                  "tag": null,
-                  "to": [
-                    2.0501460199761428,
-                    1.279813329971568
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
-                  "center": [
-                    1.8573097392300617,
-                    1.0500000002802348
-                  ],
-                  "from": [
-                    2.0501460199761428,
-                    1.279813329971568
-                  ],
-                  "radius": 0.29999999612633127,
+                  "radius": 0.30000000000000004,
                   "tag": {
                     "commentStart": 6930,
                     "end": 6934,
@@ -8347,8 +8296,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc8"
                   },
                   "to": [
-                    1.85730974,
-                    1.349999996406566
+                    2.0501460226462203,
+                    1.2798133331536425
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8359,13 +8308,13 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.85730974,
-                    1.349999996406566
+                    2.0501460226462203,
+                    1.2798133331536425
                   ],
                   "tag": null,
                   "to": [
-                    2.050146019182347,
-                    1.2798133290255593
+                    2.05014602,
+                    1.27981333
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8377,14 +8326,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "ccw": true,
                   "center": [
-                    3.0143274315875903,
-                    2.4288800000000004
+                    3.0143274300000003,
+                    2.4288799999999995
                   ],
                   "from": [
-                    2.050146019182347,
-                    1.2798133290255593
+                    2.05014602,
+                    1.27981333
                   ],
-                  "radius": 1.5000000034573513,
+                  "radius": 1.5000000011648253,
                   "tag": {
                     "commentStart": 7104,
                     "end": 7108,
@@ -8394,8 +8343,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc9"
                   },
                   "to": [
-                    3.978508847997802,
-                    1.2798133323861267
+                    3.9785088458682414,
+                    1.2798133349240386
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8406,13 +8355,13 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.978508847997802,
-                    1.2798133323861267
+                    3.9785088458682414,
+                    1.2798133349240386
                   ],
                   "tag": null,
                   "to": [
                     4.17134513,
-                    1.349999999354987
+                    1.35
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8424,14 +8373,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "ccw": true,
                   "center": [
-                    4.171345130414606,
-                    1.0500000001509044
+                    4.17134513,
+                    1.05
                   ],
                   "from": [
                     4.17134513,
-                    1.349999999354987
+                    1.35
                   ],
-                  "radius": 0.2999999992040825,
+                  "radius": 0.30000000000000004,
                   "tag": {
                     "commentStart": 7290,
                     "end": 7295,
@@ -8441,8 +8390,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc10"
                   },
                   "to": [
-                    3.978508847962385,
-                    1.2798133324283352
+                    3.9785088473537797,
+                    1.2798133331536425
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8453,13 +8402,13 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.978508847962385,
-                    1.2798133324283352
+                    3.9785088473537797,
+                    1.2798133331536425
                   ],
                   "tag": null,
                   "to": [
                     4.17134513,
-                    1.349999999354987
+                    1.35
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8471,7 +8420,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "from": [
                     4.17134513,
-                    1.349999999354987
+                    1.35
                   ],
                   "tag": {
                     "commentStart": 7465,
@@ -8531,7 +8480,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "to": [
                     5.87134513,
-                    -1.2499999990809154
+                    -1.25
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8541,33 +8490,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
+                  "ccw": false,
+                  "center": [
+                    5.87134513,
+                    -0.95
+                  ],
                   "from": [
                     5.87134513,
-                    -1.2499999990809154
+                    -1.25
                   ],
-                  "tag": null,
-                  "to": [
-                    5.678508849402539,
-                    -1.1798133307120262
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
-                  "center": [
-                    5.871345130590776,
-                    -0.9500000002150248
-                  ],
-                  "from": [
-                    5.678508849402539,
-                    -1.1798133307120262
-                  ],
-                  "radius": 0.2999999970277212,
+                  "radius": 0.30000000000000004,
                   "tag": {
                     "commentStart": 7874,
                     "end": 7879,
@@ -8577,8 +8509,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc14"
                   },
                   "to": [
-                    5.87134513,
-                    -1.249999997242746
+                    5.67850884735378,
+                    -1.1798133331536425
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8589,13 +8521,13 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    5.87134513,
-                    -1.249999997242746
+                    5.67850884735378,
+                    -1.1798133331536425
                   ],
                   "tag": null,
                   "to": [
-                    5.678508849395855,
-                    -1.1798133307199927
+                    5.67850885,
+                    -1.17981333
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8607,14 +8539,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "ccw": true,
                   "center": [
-                    5.100000000013369,
+                    5.1,
                     -1.8692533299999998
                   ],
                   "from": [
-                    5.678508849395855,
-                    -1.1798133307199927
+                    5.67850885,
+                    -1.17981333
                   ],
-                  "radius": 0.9000000007894798,
+                  "radius": 0.9000000017379572,
                   "tag": {
                     "commentStart": 8054,
                     "end": 8059,
@@ -8624,8 +8556,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc15"
                   },
                   "to": [
-                    4.521491150615193,
-                    -1.1798133307331586
+                    4.52149115,
+                    -1.179813329999999
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8635,33 +8567,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    4.521491150615193,
-                    -1.1798133307331586
-                  ],
-                  "tag": null,
-                  "to": [
-                    4.300000000164842,
-                    -1.2499999980512209
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    4.325676539289017,
-                    -0.9464505602252983
+                    4.32567654,
+                    -0.9464505599999992
                   ],
                   "from": [
-                    4.300000000164842,
-                    -1.2499999980512209
+                    4.52149115,
+                    -1.179813329999999
                   ],
-                  "radius": 0.3046334615005858,
+                  "radius": 0.3046334582929542,
                   "tag": {
                     "commentStart": 8242,
                     "end": 8247,
@@ -8671,8 +8586,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc16"
                   },
                   "to": [
-                    4.521491151879003,
-                    -1.1798133322393078
+                    4.3000000004591765,
+                    -1.2499999945715918
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8683,8 +8598,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.521491151879003,
-                    -1.1798133322393078
+                    4.3000000004591765,
+                    -1.2499999945715918
                   ],
                   "tag": null,
                   "to": [
@@ -9087,12 +9002,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
               },
               "start": {
                 "from": [
-                  4.300000000082421,
-                  -1.2499999990256103
+                  4.3,
+                  -1.25
                 ],
                 "to": [
-                  4.300000000082421,
-                  -1.2499999990256103
+                  4.3,
+                  -1.25
                 ],
                 "units": "in",
                 "tag": null,
@@ -9568,8 +9483,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "sourceRange": []
             },
             "from": [
-              4.300000000082421,
-              -1.2499999990256103
+              4.3,
+              -1.25
             ],
             "tag": {
               "commentStart": 5914,
@@ -9581,7 +9496,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.7,
-              -1.2499999990785877
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -9591,16 +9506,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.7000000005922724,
-              -0.9500000002155695
+              1.7,
+              -0.95
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.7,
+              -1.25
             ],
-            "radius": 0.2999999970201939,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 5995,
               "end": 5999,
@@ -9610,8 +9525,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc2"
             },
             "to": [
-              1.7,
-              -1.2499999972357634
+              1.5071637173537797,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -9627,10 +9542,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
               -1.86925333
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.50716372,
+              -1.17981333
             ],
-            "radius": 0.9000000008165447,
+            "radius": 0.900000001737957,
             "tag": {
               "commentStart": 6158,
               "end": 6162,
@@ -9640,8 +9555,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc3"
             },
             "to": [
-              0.3501460205922722,
-              -1.179813330705843
+              0.35014602000000017,
+              -1.17981333
             ],
             "type": "Arc",
             "units": "in"
@@ -9651,16 +9566,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.1573097394077277,
-              -0.9500000002155695
+              0.15730974000000017,
+              -0.95
             ],
             "from": [
-              0.15730974,
-              -1.2499999990785877
+              0.35014602000000017,
+              -1.17981333
             ],
-            "radius": 0.2999999988630182,
+            "radius": 0.2999999958832122,
             "tag": {
               "commentStart": 6350,
               "end": 6354,
@@ -9670,8 +9585,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc4"
             },
             "to": [
-              0.350146021776817,
-              -1.1798133321175281
+              0.1573097400000002,
+              -1.2499999958832122
             ],
             "type": "Arc",
             "units": "in"
@@ -9683,7 +9598,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               0.15730974,
-              -1.2499999990785877
+              -1.25
             ],
             "tag": {
               "commentStart": 6526,
@@ -9743,7 +9658,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.85730974,
-              1.3499999988021887
+              1.35
             ],
             "type": "ToPoint",
             "units": "in"
@@ -9753,16 +9668,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.8573097392300617,
-              1.0500000002802348
+              1.85730974,
+              1.05
             ],
             "from": [
-              2.0501460199761428,
-              1.279813329971568
+              1.85730974,
+              1.35
             ],
-            "radius": 0.29999999612633127,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 6930,
               "end": 6934,
@@ -9772,8 +9687,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc8"
             },
             "to": [
-              1.85730974,
-              1.349999996406566
+              2.0501460226462203,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -9785,14 +9700,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              3.0143274315875903,
-              2.4288800000000004
+              3.0143274300000003,
+              2.4288799999999995
             ],
             "from": [
-              2.050146019182347,
-              1.2798133290255593
+              2.05014602,
+              1.27981333
             ],
-            "radius": 1.5000000034573513,
+            "radius": 1.5000000011648253,
             "tag": {
               "commentStart": 7104,
               "end": 7108,
@@ -9802,8 +9717,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc9"
             },
             "to": [
-              3.978508847997802,
-              1.2798133323861267
+              3.9785088458682414,
+              1.2798133349240386
             ],
             "type": "Arc",
             "units": "in"
@@ -9815,14 +9730,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              4.171345130414606,
-              1.0500000001509044
+              4.17134513,
+              1.05
             ],
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
-            "radius": 0.2999999992040825,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7290,
               "end": 7295,
@@ -9832,8 +9747,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc10"
             },
             "to": [
-              3.978508847962385,
-              1.2798133324283352
+              3.9785088473537797,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -9845,7 +9760,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
             "tag": {
               "commentStart": 7465,
@@ -9905,7 +9820,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               5.87134513,
-              -1.2499999990809154
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -9915,16 +9830,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              5.871345130590776,
-              -0.9500000002150248
+              5.87134513,
+              -0.95
             ],
             "from": [
-              5.678508849402539,
-              -1.1798133307120262
+              5.87134513,
+              -1.25
             ],
-            "radius": 0.2999999970277212,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7874,
               "end": 7879,
@@ -9934,8 +9849,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc14"
             },
             "to": [
-              5.87134513,
-              -1.249999997242746
+              5.67850884735378,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -9947,14 +9862,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              5.100000000013369,
+              5.1,
               -1.8692533299999998
             ],
             "from": [
-              5.678508849395855,
-              -1.1798133307199927
+              5.67850885,
+              -1.17981333
             ],
-            "radius": 0.9000000007894798,
+            "radius": 0.9000000017379572,
             "tag": {
               "commentStart": 8054,
               "end": 8059,
@@ -9964,8 +9879,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc15"
             },
             "to": [
-              4.521491150615193,
-              -1.1798133307331586
+              4.52149115,
+              -1.179813329999999
             ],
             "type": "Arc",
             "units": "in"
@@ -9975,16 +9890,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              4.325676539289017,
-              -0.9464505602252983
+              4.32567654,
+              -0.9464505599999992
             ],
             "from": [
-              4.300000000164842,
-              -1.2499999980512209
+              4.52149115,
+              -1.179813329999999
             ],
-            "radius": 0.3046334615005858,
+            "radius": 0.3046334582929542,
             "tag": {
               "commentStart": 8242,
               "end": 8247,
@@ -9994,8 +9909,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc16"
             },
             "to": [
-              4.521491151879003,
-              -1.1798133322393078
+              4.3000000004591765,
+              -1.2499999945715918
             ],
             "type": "Arc",
             "units": "in"
@@ -10274,12 +10189,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
         },
         "start": {
           "from": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "to": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "units": "in",
           "tag": null,
@@ -10754,8 +10669,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "sourceRange": []
             },
             "from": [
-              4.300000000082421,
-              -1.2499999990256103
+              4.3,
+              -1.25
             ],
             "tag": {
               "commentStart": 5914,
@@ -10767,7 +10682,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.7,
-              -1.2499999990785877
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -10777,16 +10692,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.7000000005922724,
-              -0.9500000002155695
+              1.7,
+              -0.95
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.7,
+              -1.25
             ],
-            "radius": 0.2999999970201939,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 5995,
               "end": 5999,
@@ -10796,8 +10711,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc2"
             },
             "to": [
-              1.7,
-              -1.2499999972357634
+              1.5071637173537797,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -10813,10 +10728,10 @@ description: Variables in memory after executing exhaust-manifold.kcl
               -1.86925333
             ],
             "from": [
-              1.5071637194077276,
-              -1.1798133307058427
+              1.50716372,
+              -1.17981333
             ],
-            "radius": 0.9000000008165447,
+            "radius": 0.900000001737957,
             "tag": {
               "commentStart": 6158,
               "end": 6162,
@@ -10826,8 +10741,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc3"
             },
             "to": [
-              0.3501460205922722,
-              -1.179813330705843
+              0.35014602000000017,
+              -1.17981333
             ],
             "type": "Arc",
             "units": "in"
@@ -10837,16 +10752,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.1573097394077277,
-              -0.9500000002155695
+              0.15730974000000017,
+              -0.95
             ],
             "from": [
-              0.15730974,
-              -1.2499999990785877
+              0.35014602000000017,
+              -1.17981333
             ],
-            "radius": 0.2999999988630182,
+            "radius": 0.2999999958832122,
             "tag": {
               "commentStart": 6350,
               "end": 6354,
@@ -10856,8 +10771,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc4"
             },
             "to": [
-              0.350146021776817,
-              -1.1798133321175281
+              0.1573097400000002,
+              -1.2499999958832122
             ],
             "type": "Arc",
             "units": "in"
@@ -10869,7 +10784,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               0.15730974,
-              -1.2499999990785877
+              -1.25
             ],
             "tag": {
               "commentStart": 6526,
@@ -10929,7 +10844,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               1.85730974,
-              1.3499999988021887
+              1.35
             ],
             "type": "ToPoint",
             "units": "in"
@@ -10939,16 +10854,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              1.8573097392300617,
-              1.0500000002802348
+              1.85730974,
+              1.05
             ],
             "from": [
-              2.0501460199761428,
-              1.279813329971568
+              1.85730974,
+              1.35
             ],
-            "radius": 0.29999999612633127,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 6930,
               "end": 6934,
@@ -10958,8 +10873,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc8"
             },
             "to": [
-              1.85730974,
-              1.349999996406566
+              2.0501460226462203,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -10971,14 +10886,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              3.0143274315875903,
-              2.4288800000000004
+              3.0143274300000003,
+              2.4288799999999995
             ],
             "from": [
-              2.050146019182347,
-              1.2798133290255593
+              2.05014602,
+              1.27981333
             ],
-            "radius": 1.5000000034573513,
+            "radius": 1.5000000011648253,
             "tag": {
               "commentStart": 7104,
               "end": 7108,
@@ -10988,8 +10903,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc9"
             },
             "to": [
-              3.978508847997802,
-              1.2798133323861267
+              3.9785088458682414,
+              1.2798133349240386
             ],
             "type": "Arc",
             "units": "in"
@@ -11001,14 +10916,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              4.171345130414606,
-              1.0500000001509044
+              4.17134513,
+              1.05
             ],
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
-            "radius": 0.2999999992040825,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7290,
               "end": 7295,
@@ -11018,8 +10933,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc10"
             },
             "to": [
-              3.978508847962385,
-              1.2798133324283352
+              3.9785088473537797,
+              1.2798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -11031,7 +10946,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "from": [
               4.17134513,
-              1.349999999354987
+              1.35
             ],
             "tag": {
               "commentStart": 7465,
@@ -11091,7 +11006,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "to": [
               5.87134513,
-              -1.2499999990809154
+              -1.25
             ],
             "type": "ToPoint",
             "units": "in"
@@ -11101,16 +11016,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              5.871345130590776,
-              -0.9500000002150248
+              5.87134513,
+              -0.95
             ],
             "from": [
-              5.678508849402539,
-              -1.1798133307120262
+              5.87134513,
+              -1.25
             ],
-            "radius": 0.2999999970277212,
+            "radius": 0.30000000000000004,
             "tag": {
               "commentStart": 7874,
               "end": 7879,
@@ -11120,8 +11035,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc14"
             },
             "to": [
-              5.87134513,
-              -1.249999997242746
+              5.67850884735378,
+              -1.1798133331536425
             ],
             "type": "Arc",
             "units": "in"
@@ -11133,14 +11048,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
             },
             "ccw": true,
             "center": [
-              5.100000000013369,
+              5.1,
               -1.8692533299999998
             ],
             "from": [
-              5.678508849395855,
-              -1.1798133307199927
+              5.67850885,
+              -1.17981333
             ],
-            "radius": 0.9000000007894798,
+            "radius": 0.9000000017379572,
             "tag": {
               "commentStart": 8054,
               "end": 8059,
@@ -11150,8 +11065,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc15"
             },
             "to": [
-              4.521491150615193,
-              -1.1798133307331586
+              4.52149115,
+              -1.179813329999999
             ],
             "type": "Arc",
             "units": "in"
@@ -11161,16 +11076,16 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              4.325676539289017,
-              -0.9464505602252983
+              4.32567654,
+              -0.9464505599999992
             ],
             "from": [
-              4.300000000164842,
-              -1.2499999980512209
+              4.52149115,
+              -1.179813329999999
             ],
-            "radius": 0.3046334615005858,
+            "radius": 0.3046334582929542,
             "tag": {
               "commentStart": 8242,
               "end": 8247,
@@ -11180,8 +11095,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
               "value": "arc16"
             },
             "to": [
-              4.521491151879003,
-              -1.1798133322393078
+              4.3000000004591765,
+              -1.2499999945715918
             ],
             "type": "Arc",
             "units": "in"
@@ -11460,12 +11375,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
         },
         "start": {
           "from": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "to": [
-            4.300000000082421,
-            -1.2499999990256103
+            4.3,
+            -1.25
           ],
           "units": "in",
           "tag": null,
@@ -11630,7 +11545,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.499999999999997,
+                        "n": 2.4999999999999973,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11640,7 +11555,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 6.000000000000019,
+                        "n": 6.000000000000015,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11652,7 +11567,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0000000000000000006459185233447858,
+                        "n": -0.000000000000000002330793382131764,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11674,7 +11589,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 2.9997072354642857,
+                        "n": 2.999707235464285,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11684,7 +11599,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 3.0419106371131184,
+                        "n": 3.041910637113115,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11804,7 +11719,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 7.038991364214026,
+                        "n": 7.03922444524069,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11816,7 +11731,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": 11.118117770043897,
+                        "n": 11.118074690985614,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11826,7 +11741,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 10.435154137933365,
+                        "n": 10.435314602788262,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11838,7 +11753,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "center": [
                       {
-                        "n": 8.150275271183508,
+                        "n": 8.150222781788674,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11848,7 +11763,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 9.997077771965534,
+                        "n": 9.997301986008408,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11958,7 +11873,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.000000000000000000042771454196209245,
+                        "n": -0.00000000000000000005142050734508796,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11968,7 +11883,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": -0.00000000000000000020197559059510957,
+                        "n": -0.0000000000000000007602840574574377,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11980,7 +11895,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.00000000000000000018679187165078915,
+                        "n": -0.000000000000000000811211465607314,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12118,7 +12033,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 7.038991364214024,
+                        "n": 7.039224445240691,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12214,7 +12129,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 11.118117770043893,
+                        "n": 11.118074690985614,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12224,7 +12139,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                         }
                       },
                       {
-                        "n": 10.435154137933365,
+                        "n": 10.435314602788262,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12345,8 +12260,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.000000000000000000042771454196209245,
-                    -0.00000000000000000020197559059510957
+                    -0.00000000000000000005142050734508796,
+                    -0.0000000000000000007602840574574377
                   ],
                   "tag": {
                     "commentStart": 608,
@@ -12357,7 +12272,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.00000000000000000018679187165078915,
+                    -0.000000000000000000811211465607314,
                     3.0
                   ],
                   "type": "ToPoint",
@@ -12370,14 +12285,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "ccw": false,
                   "center": [
-                    2.9997072354642853,
-                    3.041910637113118
+                    2.9997072354642844,
+                    3.0419106371131153
                   ],
                   "from": [
-                    -0.00000000000000000018679187165078915,
+                    -0.000000000000000000811211465607314,
                     3.0
                   ],
-                  "radius": 3.000000000000002,
+                  "radius": 3.0000000000000013,
                   "tag": {
                     "commentStart": 687,
                     "end": 691,
@@ -12387,8 +12302,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc2"
                   },
                   "to": [
-                    2.4999999999999947,
-                    6.000000000000022
+                    2.4999999999999964,
+                    6.000000000000019
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12399,8 +12314,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    2.4999999999999947,
-                    6.000000000000022
+                    2.4999999999999964,
+                    6.000000000000019
                   ],
                   "tag": {
                     "commentStart": 835,
@@ -12412,7 +12327,7 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "to": [
                     8.65,
-                    7.038991364214024
+                    7.039224445240691
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -12424,14 +12339,14 @@ description: Variables in memory after executing exhaust-manifold.kcl
                   },
                   "ccw": true,
                   "center": [
-                    8.150275271183508,
-                    9.997077771965532
+                    8.150222781788674,
+                    9.99730198600841
                   ],
                   "from": [
                     8.65,
-                    7.038991364214024
+                    7.039224445240691
                   ],
-                  "radius": 3.000000000052489,
+                  "radius": 3.0000000008395733,
                   "tag": {
                     "commentStart": 956,
                     "end": 960,
@@ -12441,8 +12356,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "value": "arc4"
                   },
                   "to": [
-                    11.118117770019738,
-                    10.435154137929798
+                    11.118074690598998,
+                    10.435314602731205
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12453,8 +12368,8 @@ description: Variables in memory after executing exhaust-manifold.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    11.118117770019738,
-                    10.435154137929798
+                    11.118074690598998,
+                    10.435314602731205
                   ],
                   "tag": {
                     "commentStart": 1111,
@@ -12505,12 +12420,12 @@ description: Variables in memory after executing exhaust-manifold.kcl
               },
               "start": {
                 "from": [
-                  0.000000000000000000042771454196209245,
-                  -0.00000000000000000020197559059510957
+                  -0.00000000000000000005142050734508796,
+                  -0.0000000000000000007602840574574377
                 ],
                 "to": [
-                  0.000000000000000000042771454196209245,
-                  -0.00000000000000000020197559059510957
+                  -0.00000000000000000005142050734508796,
+                  -0.0000000000000000007602840574574377
                 ],
                 "units": "in",
                 "tag": null,
@@ -13558,20 +13473,6 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "circle1"
           },
           "type": "extrudeArc"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 2004,
-            "end": 2011,
-            "moduleId": 0,
-            "start": 2004,
-            "type": "TagDeclarator",
-            "value": "circle2"
-          },
-          "type": "extrudeArc"
         }
       ],
       "sketch": {
@@ -13728,20 +13629,6 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "start": 1921,
             "type": "TagDeclarator",
             "value": "circle1"
-          },
-          "type": "extrudeArc"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 2004,
-            "end": 2011,
-            "moduleId": 0,
-            "start": 2004,
-            "type": "TagDeclarator",
-            "value": "circle2"
           },
           "type": "extrudeArc"
         }
@@ -13902,20 +13789,6 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "value": "circle1"
           },
           "type": "extrudeArc"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 5015,
-            "end": 5022,
-            "moduleId": 0,
-            "start": 5015,
-            "type": "TagDeclarator",
-            "value": "circle2"
-          },
-          "type": "extrudeArc"
         }
       ],
       "sketch": {
@@ -14072,20 +13945,6 @@ description: Variables in memory after executing exhaust-manifold.kcl
             "start": 4934,
             "type": "TagDeclarator",
             "value": "circle1"
-          },
-          "type": "extrudeArc"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 5015,
-            "end": 5022,
-            "moduleId": 0,
-            "start": 5015,
-            "type": "TagDeclarator",
-            "value": "circle2"
           },
           "type": "extrudeArc"
         }
