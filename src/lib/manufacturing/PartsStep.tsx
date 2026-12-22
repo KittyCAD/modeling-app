@@ -2,6 +2,7 @@ import { Dialog } from '@headlessui/react'
 import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
+import { Spinner } from '@src/components/Spinner'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type {
   FactoryAccount,
@@ -11,6 +12,9 @@ import type { Catalog } from '@src/lib/manufacturing/api'
 import {
   availablePDFs,
   canReturnToReview,
+  orderedParts,
+  configure,
+  pendingDrawings,
   type DraftPart,
   type PendingPart,
   pendingEntry,
@@ -34,6 +38,7 @@ import {
 import {
   type Drawing,
   EngineUnavailableError,
+  MultipleSolidsError,
   sameProject,
 } from '@src/lib/manufacturing/part'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
@@ -119,6 +124,40 @@ function PartFields({
   )
 }
 
+type Status =
+  | 'Ready'
+  | 'Incomplete'
+  | 'Invalid model'
+  | 'Analyzing…'
+  | 'Complete'
+
+function PartIcon({ status }: { status: Status }) {
+  if (status === 'Analyzing…')
+    return <Spinner className="size-4 shrink-0" aria-hidden="true" />
+  if (status === 'Incomplete' || status === 'Invalid model')
+    return (
+      <CustomIcon
+        name="triangleExclamation"
+        className={
+          status === 'Incomplete'
+            ? 'size-4 shrink-0 text-warn-70 dark:text-warn-40'
+            : 'size-4 shrink-0 text-destroy-70 dark:text-destroy-40'
+        }
+        aria-hidden
+      />
+    )
+  return <CustomIcon name="model" className={styles.modelIcon} aria-hidden />
+}
+
+function PartStatus({ status }: { status: Status }) {
+  if (status === 'Complete') return null
+  return (
+    <span role="status" className={styles.status} data-status={status}>
+      {status}
+    </span>
+  )
+}
+
 function PendingCard({
   account,
   binding,
@@ -158,7 +197,13 @@ function PendingCard({
   const entry = pendingEntry(card) ?? ''
   const unavailable = !!entry && !entries.includes(entry)
   const model = card.part
-  const ready = !unavailable && !pendingPartError(card, catalog)
+  const status: Status = busy
+    ? 'Analyzing…'
+    : card.issue instanceof MultipleSolidsError
+      ? 'Invalid model'
+      : unavailable || pendingPartError(card, catalog)
+        ? 'Incomplete'
+        : 'Ready'
 
   function choose(path: string) {
     clearError()
@@ -181,10 +226,9 @@ function PendingCard({
   return (
     <details open className={styles.newPart}>
       <summary className={styles.pendingHeader}>
-        <strong>{entry || 'New part'}</strong>
-        <span className={ready ? 'text-default' : 'text-2'}>
-          {ready ? 'Ready' : 'Incomplete'}
-        </span>
+        <PartIcon status={status} />
+        <strong>{card.entry || 'New part'}</strong>
+        <PartStatus status={status} />
         <CustomIcon name="caretDown" aria-hidden className="size-4 shrink-0" />
       </summary>
       <form
@@ -202,7 +246,6 @@ function PendingCard({
           aria-busy={busy}
           onChange={(event) => choose(event.currentTarget.value)}
         />
-        {busy && <output className={styles.note}>Analyzing part…</output>}
         {issue ? (
           <ModelError
             issue={issue}
@@ -299,7 +342,7 @@ export function PartsStep({
   const [feedback, setFeedback] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
-  const pendingList = useRef<HTMLDivElement>(null)
+  const partList = useRef<HTMLUListElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const editor = useRef<HTMLFieldSetElement>(null)
   const keepButton = useRef<HTMLButtonElement>(null)
@@ -337,6 +380,16 @@ export function PartsStep({
   const canPick = availableModels.some((entry) => !reserved.has(entry))
   const part = edit?.model
   const dirty = hasPartEdits(draft)
+  const rows = orderedParts(draft)
+  const incomplete = new Set(
+    parts.filter(
+      (part) =>
+        (edit?.part === part && dirty) ||
+        isErr(configure(part, catalog)) ||
+        (revision ? pendingDrawings([part]) : hasStaleDrawing(part))
+    )
+  )
+  const remaining = cards.length + incomplete.size
   const reading = cards.some((card) => card.reading)
   function startAdding() {
     if (!canEdit() || !canPick) return
@@ -344,7 +397,7 @@ export function PartsStep({
       account.addPendingPart(draft, binding?.opening)
       setProblem('')
     })
-    const forms = pendingList.current?.querySelectorAll('form')
+    const forms = partList.current?.querySelectorAll('details > form')
     if (forms?.length) forms[forms.length - 1].querySelector('select')?.focus()
   }
 
@@ -353,7 +406,7 @@ export function PartsStep({
     if (!cards.length) return true
     const index = cards.findIndex((card) => pendingPartError(card, catalog))
     const form =
-      pendingList.current?.querySelectorAll('form')[Math.max(0, index)]
+      partList.current?.querySelectorAll('details > form')[Math.max(0, index)]
     if (form) {
       const card = form.closest('details')
       if (card) card.open = true
@@ -539,177 +592,180 @@ export function PartsStep({
   return (
     <div className={styles.partsStep}>
       <div className={styles.body}>
-        <form
-          className={styles.composer}
-          aria-labelledby={id + '-heading'}
-          onSubmit={savePart}
-        >
+        <div className={styles.composer}>
           <div className={styles.inline}>
             <h3 ref={heading} tabIndex={-1} id={id + '-heading'}>
               Parts in this job
             </h3>
             <span
               className={styles.count}
-              aria-label={`${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`}
+              aria-label={`${rows.length} ${rows.length === 1 ? 'part' : 'parts'}`}
             >
-              {parts.length}
+              {rows.length}
             </span>
+            {remaining > 0 && (
+              <span className="text-xs font-semibold">
+                {remaining} remaining
+              </span>
+            )}
           </div>
-          {parts.length > 0 && (
-            <ul className={styles.list}>
-              {parts.map((part) => {
-                const row = partSpecs(part)
-                const editing = edit?.part === part
-                const model = editing ? edit.model : part
-                const change =
-                  draft.picking === undefined && revision?.modelChange(model)
+          <ul
+            ref={partList}
+            className={styles.list}
+            aria-labelledby={id + '-heading'}
+          >
+            {rows.map((part) => {
+              if ('id' in part) {
+                const card = part
                 return (
-                  <li
-                    key={part.entry}
-                    className={styles.part}
-                    data-editing={editing}
-                  >
-                    <div className={styles.partHeader}>
-                      <button
+                  <li key={card.id}>
+                    <PendingCard
+                      account={account}
+                      binding={binding}
+                      revision={revision}
+                      catalog={catalog}
+                      card={card}
+                      entries={availableModels.filter(
+                        (entry) => entry === card.entry || !reserved.has(entry)
+                      )}
+                      disabled={pending || busy}
+                      foreignProject={foreignProject}
+                      onCancel={() => {
+                        if (!canEdit()) return
+                        flushSync(() =>
+                          account.cancelPendingPart(draft, card.id)
+                        )
+                        if (addButton.current) addButton.current.focus()
+                        else heading.current?.focus()
+                      }}
+                      onDone={(entry) => {
+                        setFeedback('Added ' + entry + ' to this job.')
+                        heading.current?.focus()
+                      }}
+                    />
+                  </li>
+                )
+              }
+              const status = incomplete.has(part) ? 'Incomplete' : 'Complete'
+              const row = partSpecs(part)
+              const editing = edit?.part === part
+              const model = editing ? edit.model : part
+              const change =
+                draft.picking === undefined && revision?.modelChange(model)
+              return (
+                <li
+                  key={part.entry}
+                  className={styles.part}
+                  data-editing={editing}
+                >
+                  <div className={styles.partHeader}>
+                    <button
+                      type="button"
+                      className={styles.rowToggle}
+                      aria-label={`Edit ${model.entry}`}
+                      aria-expanded={editing}
+                      aria-controls={editing ? id + '-editor' : undefined}
+                      onClick={() => editPart(part)}
+                      disabled={pending || busy || draft.picking !== undefined}
+                    >
+                      <PartIcon status={status} />
+                      <strong>{model.entry}</strong>
+                    </button>
+                    <PartStatus status={status} />
+                    {(!revision || parts.length > 1) && (
+                      <ActionButton
+                        Element="button"
                         type="button"
-                        className={styles.rowToggle}
-                        aria-label={`Edit ${model.entry}`}
-                        aria-expanded={editing}
-                        aria-controls={editing ? id + '-editor' : undefined}
-                        onClick={() => editPart(part)}
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        className={styles.remove}
+                        aria-label={`Remove ${model.entry}`}
+                        title="Remove from this job"
+                        onClick={() => removePart(part)}
                         disabled={
                           pending || busy || draft.picking !== undefined
                         }
                       >
+                        <CustomIcon name="trash" aria-hidden />
+                      </ActionButton>
+                    )}
+                  </div>
+                  {change && (
+                    <div className="grid min-w-0 gap-2 rounded-md border border-warn-70 bg-warn-10/30 p-2 text-sm dark:border-warn-80 dark:bg-warn-80/20">
+                      <strong
+                        role="status"
+                        className="flex items-center gap-1.5 text-warn-70 dark:text-warn-20"
+                      >
                         <CustomIcon
-                          className={styles.modelIcon}
-                          name="model"
+                          name="triangleExclamation"
+                          className="size-4 shrink-0"
                           aria-hidden
                         />
-                        <strong>{model.entry}</strong>
-                      </button>
-                      {(!revision || parts.length > 1) && (
-                        <ActionButton
-                          Element="button"
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          iconOnly
-                          className={styles.remove}
-                          aria-label={`Remove ${model.entry}`}
-                          title="Remove from this job"
-                          onClick={() => removePart(part)}
-                          disabled={
-                            pending || busy || draft.picking !== undefined
-                          }
-                        >
-                          <CustomIcon name="trash" aria-hidden />
-                        </ActionButton>
+                        Model has changed
+                      </strong>
+                      {editing && (
+                        <>
+                          <p className="m-0">
+                            The saved KCL or an imported file differs from the
+                            submitted version. To include it, choose Update
+                            model, then Update Part.
+                          </p>
+                          <div className={styles.actions}>
+                            <ActionButton
+                              Element="button"
+                              type="button"
+                              variant="primary"
+                              disabled={pending || busy}
+                              onClick={() =>
+                                void change.update().catch(reportRejection)
+                              }
+                            >
+                              {busy ? 'Analyzing part…' : 'Update model'}
+                            </ActionButton>
+                            <ActionButton
+                              Element="button"
+                              type="button"
+                              variant="secondary"
+                              disabled={pending || busy}
+                              onClick={change.keep}
+                            >
+                              Keep submitted version
+                            </ActionButton>
+                          </div>
+                        </>
                       )}
                     </div>
-                    {change && (
-                      <div className="grid min-w-0 gap-2 rounded-md border border-warn-70 bg-warn-10/30 p-2 text-sm dark:border-warn-80 dark:bg-warn-80/20">
-                        <strong
-                          role="status"
-                          className="flex items-center gap-1.5 text-warn-70 dark:text-warn-20"
-                        >
-                          <CustomIcon
-                            name="triangleExclamation"
-                            className="size-4 shrink-0"
-                            aria-hidden
-                          />
-                          Model has changed
-                        </strong>
-                        {editing && (
-                          <>
-                            <p className="m-0">
-                              The saved KCL or an imported file differs from the
-                              submitted version. To include it, choose Update
-                              model, then Update Part.
-                            </p>
-                            <div className={styles.actions}>
-                              <ActionButton
-                                Element="button"
-                                type="button"
-                                variant="primary"
-                                disabled={pending || busy}
-                                onClick={() =>
-                                  void change.update().catch(reportRejection)
-                                }
-                              >
-                                {busy ? 'Analyzing part…' : 'Update model'}
-                              </ActionButton>
-                              <ActionButton
-                                Element="button"
-                                type="button"
-                                variant="secondary"
-                                disabled={pending || busy}
-                                onClick={change.keep}
-                              >
-                                Keep submitted version
-                              </ActionButton>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {revision && model.project.version && (
+                  )}
+                  {revision && model.project.version && (
+                    <p className={styles.meta}>
+                      Saved version {model.project.version}
+                    </p>
+                  )}
+                  {editing ? (
+                    <form onSubmit={savePart}>{fields}</form>
+                  ) : (
+                    <>
                       <p className={styles.meta}>
-                        Saved version {model.project.version}
+                        Qty {row.fields.quantity} · {row.fields.material} ·{' '}
+                        {row.fields.finish}
                       </p>
-                    )}
-                    {editing ? (
-                      fields
-                    ) : (
-                      <>
+                      {row.fields.notes && (
+                        <p className={styles.meta}>{row.fields.notes}</p>
+                      )}
+                      {!!part.drawings?.length && (
                         <p className={styles.meta}>
-                          Qty {row.fields.quantity} · {row.fields.material} ·{' '}
-                          {row.fields.finish}
+                          <strong>Supporting PDFs:</strong>{' '}
+                          {part.drawings.map(({ path }) => path).join(', ')}
                         </p>
-                        {row.fields.notes && (
-                          <p className={styles.meta}>{row.fields.notes}</p>
-                        )}
-                        {!!part.drawings?.length && (
-                          <p className={styles.meta}>
-                            <strong>Supporting PDFs:</strong>{' '}
-                            {part.drawings.map(({ path }) => path).join(', ')}
-                          </p>
-                        )}
-                      </>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                      )}
+                    </>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
           <output className="sr-only">{feedback}</output>
-        </form>
-        <div ref={pendingList} className={styles.list}>
-          {cards.map((card) => (
-            <PendingCard
-              key={card.id}
-              account={account}
-              binding={binding}
-              revision={revision}
-              catalog={catalog}
-              card={card}
-              entries={availableModels.filter(
-                (entry) => entry === card.entry || !reserved.has(entry)
-              )}
-              disabled={pending || busy}
-              foreignProject={foreignProject}
-              onCancel={() => {
-                if (!canEdit()) return
-                flushSync(() => account.cancelPendingPart(draft, card.id))
-                if (addButton.current) addButton.current.focus()
-                else heading.current?.focus()
-              }}
-              onDone={(entry) => {
-                setFeedback('Added ' + entry + ' to this job.')
-                heading.current?.focus()
-              }}
-            />
-          ))}
         </div>
         {problem && (
           <p ref={alert} tabIndex={-1} role="alert" className={styles.message}>

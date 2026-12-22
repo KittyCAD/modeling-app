@@ -22,7 +22,7 @@
 }
 
 .pendingHeader {
-  @apply flex cursor-pointer items-center gap-2 text-sm;
+  @apply flex min-h-7 cursor-pointer list-none items-center gap-2 text-sm;
 }
 
 .pendingHeader strong {
@@ -30,11 +30,32 @@
   overflow-wrap: anywhere;
 }
 
-.pendingHeader span {
-  @apply text-xs;
+.status {
+  @apply inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-semibold;
 }
 
-.newPart[open] > .pendingHeader svg {
+.status[data-status="Incomplete"] {
+  @apply border-warn-60 text-warn-80;
+}
+
+:global(.dark) .status[data-status="Incomplete"] {
+  @apply border-warn-40 text-warn-20;
+}
+
+.status[data-status="Invalid model"] {
+  @apply border-destroy-60 text-destroy-80;
+}
+
+:global(.dark) .status[data-status="Invalid model"] {
+  @apply border-destroy-40 text-destroy-20;
+}
+
+.status[data-status="Ready"],
+.status[data-status="Analyzing…"] {
+  @apply b-4 text-default;
+}
+
+.newPart[open] > .pendingHeader > svg:last-child {
   transform: rotate(180deg);
 }
 

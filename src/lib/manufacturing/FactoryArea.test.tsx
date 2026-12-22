@@ -348,7 +348,9 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
 
 // These fixtures include malformed and stale snapshots the editor cannot produce.
 function pendingDraft(part: DraftPart) {
-  return { pendingParts: [{ id: 'pending', entry: part.entry, part }] }
+  return {
+    pendingParts: [{ id: 'pending', position: 0, entry: part.entry, part }],
+  }
 }
 
 function seedDraft(account: FactoryAccount, fixture: FactoryDraft) {
@@ -632,54 +634,80 @@ it('opens each part in an empty card and only commits explicitly added models', 
   )
 })
 
-it('keeps unfinished cards independent and reveals the first missing field on Next', async () => {
-  const projects = testProjects()
-  const account = await projectQuote(projects)
-  const files = ['pin.kcl', 'bracket.kcl']
-  const area = openAssembly(projects, { files })
-  const response = Promise.withResolvers<Response>()
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn<typeof fetch>(async () => assemblyResponse(files))
-      .mockReturnValueOnce(response.promise)
-  )
-  render(area('pin.kcl'))
-  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
-  await chooseModel('pin.kcl')
-  expect(await screen.findByText('Analyzing part…')).toBeVisible()
-  clickButton('Add a Part')
-  const second = within(screen.getByRole('form', { name: 'New part' }))
-  expect(second.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
-  await act(async () => response.resolve(assemblyResponse(files)))
-  const first = within(await screen.findByRole('form', { name: 'pin.kcl' }))
-  await first.findByLabelText('Material')
-  fillField('Material', 'Aluminum', first)
-  fireEvent.click(
-    first
-      .getByLabelText('Material')
-      .closest('details')!
-      .querySelector('summary')!
-  )
-  await chooseModel('bracket.kcl', second)
-  await second.findByLabelText('Material')
-  fillField('Material', 'Aluminum', second)
-  fillField('Finish', 'Anodized', second)
-  expect(screen.getByText('Ready')).toBeVisible()
-  clickButton('Done', second)
-  expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual([
-    'bracket.kcl',
-  ])
-  clickButton('Next: Shipping')
-  expect(first.getByLabelText('Finish')).toHaveFocus()
-  expect(first.getByLabelText('Material')).toHaveValue('Aluminum')
-  fillField('Finish', 'Anodized', first)
-  clickButton('Next: Shipping')
-  expect(first.getByRole('button', { name: 'Done' })).toHaveFocus()
-  clickButton('Cancel', first)
-  expect(screen.getByRole('button', { name: 'Edit bracket.kcl' })).toBeVisible()
-  expect(screen.queryByLabelText('Material')).toBeNull()
-})
+it.each(['Cancel', 'Done'])(
+  'keeps incomplete cards in insertion order and focuses the first missing field before %s',
+  async (action) => {
+    const projects = testProjects()
+    const account = await projectQuote(projects)
+    const files = ['pin.kcl', 'bracket.kcl']
+    const area = openAssembly(projects, { files })
+    const response = Promise.withResolvers<Response>()
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>(async () => assemblyResponse(files))
+        .mockReturnValueOnce(response.promise)
+    )
+    render(area('pin.kcl'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+    await chooseModel('pin.kcl')
+    expect(await screen.findByText('Analyzing…')).toBeVisible()
+    clickButton('Add a Part')
+    const second = within(screen.getByRole('form', { name: 'New part' }))
+    expect(second.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
+    await act(async () => response.resolve(assemblyResponse(files)))
+    const first = within(await screen.findByRole('form', { name: 'pin.kcl' }))
+    await first.findByLabelText('Material')
+    fillField('Material', 'Aluminum', first)
+    fireEvent.click(
+      first
+        .getByLabelText('Material')
+        .closest('details')!
+        .querySelector('summary')!
+    )
+    await chooseModel('bracket.kcl', second)
+    await second.findByLabelText('Material')
+    fillField('Material', 'Aluminum', second)
+    fillField('Finish', 'Anodized', second)
+    expect(screen.getByText('Ready')).toBeVisible()
+    expect(screen.queryByText('Complete')).toBeNull()
+    expect(screen.getByText('2 remaining')).toBeVisible()
+    clickButton('Done', second)
+    const rows = () =>
+      within(
+        screen.getByRole('list', { name: 'Parts in this job' })
+      ).getAllByRole('listitem')
+    expect(rows()[0]).toHaveTextContent('pin.kclIncomplete')
+    expect(rows()[1]).toHaveTextContent('bracket.kclQty')
+    expect(screen.getByText('1 remaining')).toBeVisible()
+    expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual([
+      'bracket.kcl',
+    ])
+    clickButton('Next: Shipping')
+    expect(first.getByLabelText('Finish')).toHaveFocus()
+    expect(first.getByLabelText('Material')).toHaveValue('Aluminum')
+    fillField('Finish', 'Anodized', first)
+    clickButton('Next: Shipping')
+    expect(first.getByRole('button', { name: 'Done' })).toHaveFocus()
+    clickButton(action, first)
+    if (action === 'Done') {
+      expect(rows()[0]).toHaveTextContent('pin.kclQty')
+      expect(rows()[1]).toHaveTextContent('bracket.kclQty')
+      clickButton('Edit pin.kcl')
+      fillField('Quantity', '4')
+      clickButton('Update Part')
+      expect(rows()[0]).toHaveTextContent('pin.kclQty 4')
+      expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual(
+        files
+      )
+    }
+    expect(screen.queryByText(/remaining$/)).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Edit bracket.kcl' })
+    ).toBeVisible()
+    expect(screen.queryByLabelText('Material')).toBeNull()
+  }
+)
 
 async function linkedAreas(files: string[], added: string[] = []) {
   const projects = testProjects()
@@ -1097,7 +1125,7 @@ it.each(['succeeds', 'fails'])(
     await chooseModel('spacer.kcl', left)
 
     for (const pane of [left, right]) {
-      expect(await pane.findByText('Analyzing part…')).toBeVisible()
+      expect(await pane.findByText('Analyzing…')).toBeVisible()
       const next = pane.getByRole('button', { name: 'Next: Shipping' })
       expect(next).toBeDisabled()
       fireEvent.click(next)
@@ -1114,7 +1142,7 @@ it.each(['succeeds', 'fails'])(
       else response.reject(new Error('Offline'))
     })
     for (const pane of [left, right]) {
-      expect(pane.queryByText('Analyzing part…')).toBeNull()
+      expect(pane.queryByText('Analyzing…')).toBeNull()
       expect(pane.getByRole('button', { name: 'Next: Shipping' })).toBeEnabled()
     }
     if (outcome === 'fails') {
@@ -1155,21 +1183,21 @@ it.each(['switching files', 'closing the Area'])(
     const right = pane('Right')
     fireEvent.click(await left.findByRole('button', { name: 'Add a Part' }))
     await chooseModel('spacer.kcl', left)
-    expect(await right.findByText('Analyzing part…')).toBeVisible()
+    expect(await right.findByText('Analyzing…')).toBeVisible()
     view.rerender(panes(change === 'switching files' ? 'spacer.kcl' : null))
 
-    expect(right.queryByText('Analyzing part…')).toBeNull()
+    expect(right.queryByText('Analyzing…')).toBeNull()
     expect(right.getByRole('button', { name: 'Next: Shipping' })).toBeEnabled()
     expect(right.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
       ''
     )
     await chooseModel('plate.kcl', right)
-    expect(await right.findByText('Analyzing part…')).toBeVisible()
+    expect(await right.findByText('Analyzing…')).toBeVisible()
     await act(async () => {
       canceledRead.resolve(assemblyResponse(files))
       await canceledRead.promise
     })
-    expect(right.getByText('Analyzing part…')).toBeVisible()
+    expect(right.getByText('Analyzing…')).toBeVisible()
     expect(right.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
     expect(right.queryByLabelText('Quantity')).toBeNull()
 
@@ -1177,7 +1205,7 @@ it.each(['switching files', 'closing the Area'])(
       activeRead.resolve(assemblyResponse(files))
       await activeRead.promise
     })
-    expect(right.queryByText('Analyzing part…')).toBeNull()
+    expect(right.queryByText('Analyzing…')).toBeNull()
     expect(right.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
       'plate.kcl'
     )
@@ -1267,7 +1295,7 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   )
   const picker = await screen.findByRole('combobox', { name: 'Project Files' })
   expect(picker).toBeDisabled()
-  expect(screen.getByLabelText('0 parts')).toBeVisible()
+  expect(screen.getByLabelText('1 part')).toBeVisible()
   expect(screen.getByText(/Parts from other projects/)).toBeVisible()
   const before = request.mock.calls.length
   clickButton('Submit a New Job')
@@ -1349,7 +1377,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     expect(
       screen.getByRole('heading', { name: 'Project: Fixture' })
     ).toBeVisible()
-    expect(screen.getByLabelText('0 parts')).toBeVisible()
+    expect(screen.getByLabelText('1 part')).toBeVisible()
     expect(account.draft.peek().pendingParts).toHaveLength(1)
     expect(request).toHaveBeenCalledTimes(reads)
   }
@@ -1462,6 +1490,8 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   await chooseModel('bracket.kcl', left)
   const alert = await left.findByRole('alert')
   expect(alert).toHaveTextContent(/modeling engine is temporarily unavailable/i)
+  expect(left.queryByText('Invalid model')).toBeNull()
+  expect(left.getByText('Incomplete')).toBeVisible()
   expect(alert).toHaveTextContent('bracket.kcl')
   expect(
     left.getByRole('combobox', { name: 'Project Files' })
@@ -1639,7 +1669,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
   await chooseModel(entry)
   await waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
-  expect(screen.getByText('Analyzing part…')).toBeVisible()
+  expect(screen.getByText('Analyzing…')).toBeVisible()
   expect(ask).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('Material')).toBeNull()
   expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
@@ -1651,6 +1681,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(warning).toHaveTextContent('One solid body per part')
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   expect(warning).toHaveTextContent(entry + ' contains multiple solid bodies.')
+  expect(screen.getByText('Invalid model')).toBeVisible()
   expect(warning).toHaveTextContent('Hidden solids count.')
   const picker = screen.getByRole('combobox', { name: 'Project Files' })
   expect(picker).toHaveValue(entry)
