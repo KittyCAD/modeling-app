@@ -259,7 +259,7 @@ it('copies the retained quote source without replacing an unrelated tab', async 
   await waitFor(() =>
     expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
       state: {
-        workspaceTabId: expect.stringMatching(/^file-tab:/),
+        workspaceTabId: expect.stringMatching(/^project-tab:/),
         revealArea: expect.objectContaining({ href, areaId: 'manufacturing' }),
       },
     })

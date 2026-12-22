@@ -90,13 +90,19 @@ export function workspaceChoices(
   candidates: readonly WorkspaceCandidate[],
   context: WorkspaceMatchContext,
   preferredId?: string,
-  retained?: Workspace
+  retained?: Workspace,
+  keepLockedLayout = false
 ) {
   const options: Workspace[] = []
   let preferred: Workspace | undefined
   let best: WorkspaceCandidate | undefined
   for (const candidate of candidates) {
-    if (!matchesWorkspace(candidate, context)) continue
+    const locked =
+      keepLockedLayout &&
+      candidate.workspace.id === preferredId &&
+      context.tab.scope === 'file' &&
+      supportsScope(candidate.workspace, 'file')
+    if (!locked && !matchesWorkspace(candidate, context)) continue
     options.push(candidate.workspace)
     if (candidate.workspace.id === preferredId)
       preferred ??= candidate.workspace

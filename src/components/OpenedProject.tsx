@@ -19,7 +19,6 @@ import {
   autoUpdateDownloadProgressSignal,
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
-import { BillingTransition } from '@src/lib/billing'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { WASM_INIT_FAILED_TOAST_ID } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -47,7 +46,7 @@ export function OpenedProject() {
       )
     }
   }, [app.fileOperations])
-  const { auth, billing, settings, layout, project, registry } = app
+  const { settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
@@ -81,26 +80,7 @@ export function OpenedProject() {
     registry.observe(statusBarLocalItemsFacet).value,
     ['file']
   )
-  const authToken = auth.useToken()
   useEngineConnectionSubscriptions()
-  useEffect(() => {
-    // Not too useful for regular flows but on modeling view refresh,
-    // fetch the token count. The regular flow is the count is initialized
-    // by the Projects view.
-    billing.send({
-      type: BillingTransition.Update,
-      apiToken: authToken,
-    })
-
-    // Tell engineStream to wait for dependencies to start streaming.
-    // When leaving the modeling scene, cut the engine stream.
-
-    return () => {
-      // Add any logic to be called when the page gets unmounted.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [])
-
   // We can't use the core `effect()` function for this signal, because
   // it is initially set to `true`, and will break the web app.
   // TODO: get the loading pattern of KclManager in order so that it's for real available,

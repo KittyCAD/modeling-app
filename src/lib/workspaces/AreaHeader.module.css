@@ -152,6 +152,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .area > header::before,
+  :global(:root:not([data-reduce-motion]))
+    :is(.area > header, header.tile)
+    > [data-header-action],
+  :global(:root:not([data-reduce-motion])) .area > header > [data-collapse],
   :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
       opacity 140ms ease-out,
@@ -160,7 +164,13 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .area:not(:hover, :focus-within) > header [data-collapse],
+  /* Keep header actions in place and keyboard reachable while faded out. */
+  :is(
+      .area:not(:hover, :focus-within) > header,
+      header.tile:not(:hover, :focus-within)
+    ):not(:has([aria-expanded="true"]:not([data-collapse])))
+    > [data-header-action],
+  .area:not(:hover, :focus-within) > header > [data-collapse],
   header.tile:not(:hover, :focus-within) [data-collapse] > svg {
     opacity: 0;
   }
@@ -183,10 +193,12 @@
 }
 
 .canvas,
-.activeTab {
+.activeTab,
+.canvasColor {
   --canvas: #e4e5e6;
+  background: var(--canvas);
 }
-:global(.dark) :is(.canvas, .activeTab) {
+:global(.dark) :is(.canvas, .activeTab, .canvasColor) {
   --canvas: #222325;
 }
 .canvas {
@@ -205,11 +217,22 @@
   --cell: oklch(var(--_surface-default));
   --edge: #303133;
 }
-.canvas,
-.activeTab,
-.canvasColor {
-  background: var(--canvas);
+
+.inactiveTab {
+  position: relative;
 }
+
+.inactiveTab + .inactiveTab::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: -2px;
+  inset-block: 6px;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.22;
+}
+
 .activeTab {
   position: relative;
   background-image: linear-gradient(

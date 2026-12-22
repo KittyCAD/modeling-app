@@ -90,6 +90,7 @@ export default function shareProject(
         items: [
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project.share',
+            workspacePlacement: 'end' as const,
             order: 110,
             Component: ShareProjectHeaderItem,
           })),
