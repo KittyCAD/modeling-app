@@ -1,3 +1,9 @@
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { useApp } from '@src/lib/boot'
+import { reportRejection } from '@src/lib/trap'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -78,9 +84,17 @@ export function KclScene({
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
   const preview =
-    context.preview?.value &&
-    context.interactions.active.value?.id !== 'kcl.sketch'
+    useContext(HomePreviewContext) ||
+    (context.preview?.value && interaction?.id !== 'kcl.sketch')
   const BehaviorView = behavior?.Component
+  const app = useApp()
+  const workspace = preview
+    ? app?.registry.optional(workspaceTabsService)?.selection.value
+    : undefined
+  const homeWorkspace = workspace?.workspace.id === 'home.preview'
+  const canOpenDesign =
+    homeWorkspace &&
+    workspace.options.some((option) => option.id === 'modeling')
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
@@ -110,12 +124,30 @@ export function KclScene({
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
-        {BehaviorView && (
+        {BehaviorView && !preview && (
           <Suspense fallback={null}>
             <BehaviorView />
           </Suspense>
         )}
       </Viewer>
+      {canOpenDesign && (
+        <div className="flex items-center justify-end border-t b-4 p-2">
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() =>
+              void Promise.resolve(workspace.select('modeling')).catch(
+                reportRejection
+              )
+            }
+          >
+            <CustomIcon name="arrowRight" aria-hidden="true" />
+            <span>Open in Design</span>
+          </ActionButton>
+        </div>
+      )}
       {!workspaceRole && <ModelingStatusBar context={context} />}
     </div>
   )

@@ -1,4 +1,3 @@
-import type { ModelingConfig } from '@src/lib/kcl/modeling/preview'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -77,11 +76,7 @@ export const homeComposer: Workspace = {
 }
 function projectHome(preview: boolean): Workspace {
   const children = [recentChats, area('ttc', 'project')]
-  if (preview)
-    children.push({
-      ...area('modeling-scene', 'file', 'kcl.modeling'),
-      config: { preview: true } satisfies ModelingConfig,
-    })
+  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
   return {
     id: 'home.preview',
     globalId: 'home.dashboard',
