@@ -205,8 +205,19 @@ export async function openKclScene({
           }),
       }
     }
-    const openModel = async (lifetime: AbortSignal) => {
-      const transport = await open(lifetime)
+    const acquireTransport = (lifetime: AbortSignal) =>
+      connectionPolicy
+        ? connectionPolicy.acquire({
+            signal: lifetime,
+            owner:
+              linked && presentation === 'local' ? 'executor' : 'presentation',
+            token,
+            kclVersion,
+            presentation,
+            open,
+          })
+        : open(lifetime)
+    const openModel = async (transport: SceneTransportLease | Error) => {
       if (isErr(transport)) return transport
       try {
         const runtime = await createKclRuntime(wasm, transport.manager, () =>
@@ -227,7 +238,7 @@ export async function openKclScene({
             await wasm,
             kclVersion,
             token,
-            openModel,
+            async (lifetime) => openModel(await acquireTransport(lifetime)),
             signal,
             () => nativeSettings.executeRevision.peek()
           )
@@ -235,15 +246,7 @@ export async function openKclScene({
     if (isErr(local)) return local
     const transport = local
       ? local.shared.model
-      : connectionPolicy
-        ? await connectionPolicy.acquire({
-            signal,
-            token,
-            kclVersion,
-            presentation,
-            open,
-          })
-        : await open(signal)
+      : await acquireTransport(signal)
     if (isErr(transport)) {
       await dispose()
       return transport
@@ -259,7 +262,11 @@ export async function openKclScene({
         }
       : transport.connection
     lease = local
-      ? { ...transport, release: (cleanup) => cleanup.finally(local.release) }
+      ? {
+          ...transport,
+          release: (cleanup, disposition) =>
+            cleanup.finally(() => local.release(disposition)),
+        }
       : transport
     if (signal.aborted) {
       await dispose()
@@ -275,7 +282,7 @@ export async function openKclScene({
           local.shared,
           manager,
           async (lifetime) => {
-            const draft = await openModel(lifetime)
+            const draft = await openModel(await open(lifetime))
             if (isErr(draft)) return draft
             const watch = watchConnection(
               draft.manager,

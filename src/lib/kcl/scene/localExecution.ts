@@ -7,7 +7,10 @@ import {
   type KclSourceSnapshot,
 } from '@src/lib/kcl/execution/sources'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import type { SceneTransportLease } from '@src/lib/kcl/scene/connectionHandoff'
+import type {
+  ConnectionDisposition,
+  SceneTransportLease,
+} from '@src/lib/kcl/scene/connectionHandoff'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
@@ -27,7 +30,7 @@ export function createLocalExecutions() {
     users: number
     pending: Promise<ReturnType<typeof shareModel> | Error>
     controller: AbortController
-    manager?: ConnectionManager
+    model?: Model
   }
   const entries = new WeakMap<object, Entry>()
   return async (
@@ -45,7 +48,7 @@ export function createLocalExecutions() {
       entry.wasm !== wasm ||
       entry.version !== version ||
       entry.token !== token ||
-      (entry.manager && !entry.manager.isReady)
+      (entry.model && !entry.model.manager.isReady)
     ) {
       const controller = new AbortController()
       const created: Entry = {
@@ -56,7 +59,9 @@ export function createLocalExecutions() {
         users: 0,
         pending: open(controller.signal).then((model) => {
           if (model instanceof Error) return model
-          created.manager = model.manager
+          created.model = model
+          if (created.users > 1 || signal.aborted)
+            model.detachFromPresentation?.()
           return shareModel(model, revision, () => {
             // Reserve the sole viewport's warm model before any sketch mutation.
             // A viewport opened mid-sketch must acquire a complete model of its own.
@@ -75,15 +80,17 @@ export function createLocalExecutions() {
     }
     const current = entry
     current.users++
+    if (current.users === 2) current.model?.detachFromPresentation?.()
     let released = false
-    const release = async () => {
+    const release = async (disposition: ConnectionDisposition = 'drop') => {
       if (released) return
       released = true
       if (--current.users) return
       if (entries.get(key) === current) entries.delete(key)
-      if (!current.manager) current.controller.abort()
+      if (!current.model) current.controller.abort()
       const shared = await current.pending.catch(() => undefined)
-      if (shared && !(shared instanceof Error)) await shared.dispose()
+      if (shared && !(shared instanceof Error))
+        await close(shared.model, disposition)
     }
     const cancel = () => {
       void release().catch(reportRejection)
@@ -111,8 +118,8 @@ export function createLocalExecutions() {
 }
 export type LocalExecutions = ReturnType<typeof createLocalExecutions>
 
-function close(model: Model) {
-  return model.release(model.runtime.dispose(), 'drop')
+function close(model: Model, disposition: ConnectionDisposition = 'drop') {
+  return model.release(model.runtime.dispose(), disposition)
 }
 
 /** Idle machines observe one native model. A full execution retires every
@@ -167,7 +174,6 @@ function shareModel(
       previous = { capture, revision: key, result }
       return result
     },
-    dispose: () => close(model),
   }
 }
 

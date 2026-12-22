@@ -919,11 +919,13 @@ function linkedAreas() {
   const manager = () => new ConnectionManager({ settingsActor })
   const released = vi.fn()
   const replaceScene = vi.fn()
+  const detachFromPresentation = vi.fn()
   const open = vi.fn(async () => {
     const transport = manager()
     vi.spyOn(transport, 'isReady', 'get').mockReturnValue(true)
     return {
       manager: transport,
+      detachFromPresentation,
       connection: {
         presentation: 'local' as const,
         id: transport.id,
@@ -972,11 +974,11 @@ function linkedAreas() {
       },
     }
   }
-  return { area, open, released, replaceScene }
+  return { area, open, released, replaceScene, detachFromPresentation }
 }
 
 it('edits the only local view in place and shares the completed model again', async () => {
-  const { area, open, replaceScene } = linkedAreas()
+  const { area, open, replaceScene, detachFromPresentation } = linkedAreas()
   const a = await area()
   const input = snapshot('@settings(kclVersion = 3.0)\nx = 1')
   const result = await a.runtime.execute(input)
@@ -989,7 +991,9 @@ it('edits the only local view in place and shares the completed model again', as
   expect(await a.runtime.nativeContextHost.create()).toBe(original)
   await a.rejoin()
   expect(a.isDraft()).toBe(false)
+  expect(detachFromPresentation).not.toHaveBeenCalled()
   const b = await area()
+  expect(detachFromPresentation).toHaveBeenCalledOnce()
   expect(await b.runtime.execute(input)).toBe(result)
   expect(open).toHaveBeenCalledOnce()
   expect(replaceScene).not.toHaveBeenCalled()
@@ -1019,8 +1023,9 @@ it('keeps an in-place sketch private from a viewport opened mid-edit', async () 
 })
 
 it('runs one local capture, keeps the draft private and rejoins the completed model', async () => {
-  const { area, open, released } = linkedAreas()
+  const { area, open, released, detachFromPresentation } = linkedAreas()
   const [a, b] = await Promise.all([area(), area()])
+  expect(detachFromPresentation).toHaveBeenCalledOnce()
   const initial = snapshot('@settings(kclVersion = 3.0)\nwidth = 2')
   const [first, second] = await Promise.all([
     a.runtime.execute(initial),
