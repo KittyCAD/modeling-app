@@ -1,3 +1,8 @@
+import {
+  createProjectResultReceiver,
+  saveResultsCommand,
+} from '@src/lib/zookeeper/projectResults'
+import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
@@ -34,6 +39,7 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
   accountId: ReadonlySignal<string | undefined>
   inputs: ApplicationInputs
   activity: ReturnType<typeof createApplicationActivity>
+  projects: ProjectSessionService
   files: FileOperationsRegistryService
   conversationId: () => string | undefined
   isResponding: () => boolean
@@ -135,13 +141,16 @@ export function connectApplication(
   let conversation = ''
   const turn = signal<ActivityTurn>()
   let personal = false
-  const current = () =>
+  const project = deps.opening.project.peek()
+  const local = !project.storage && project.metadata.readWriteAccess
+  let results: ReturnType<typeof createProjectResultReceiver> | undefined
+  const currentConversation = () =>
     !!turn.value &&
     accountId === deps.accountId.value &&
     deps.isCurrent() &&
     !!conversation &&
-    conversation === deps.conversationId() &&
-    origin === inputs.tabId()
+    conversation === deps.conversationId()
+  const current = () => currentConversation() && origin === inputs.tabId()
   function available() {
     return inputs.areas(deps.opening, deps.activeGroup())
   }
@@ -174,7 +183,11 @@ export function connectApplication(
   }
   const automation: ApplicationAutomation = {
     get commands() {
-      return [...commands, ...inputs.lookups.value.map((item) => item.command)]
+      return [
+        ...commands,
+        ...(local ? [saveResultsCommand] : []),
+        ...inputs.lookups.value.map((item) => item.command),
+      ]
     },
     conversation: () => conversation,
     proactive: () => proactiveWorkspaceChanges(accountId),
@@ -185,9 +198,23 @@ export function connectApplication(
     record(action) {
       turn.peek()?.record(action)
     },
-    async execute(request, next, connected) {
+    async execute(request, next, connected, requestId) {
       const actionTurn = turn.peek()
       const { command_id: id, arguments: args } = request
+      if (id === saveResultsCommand.id) {
+        // A tab switch within the same project doesn't cancel a save.
+        return results && requestId
+          ? results.accept(
+              requestId,
+              args,
+              () =>
+                currentConversation() &&
+                actionTurn === turn.value &&
+                deps.isResponding() &&
+                connected()
+            )
+          : new ClientCommandError('No active local project for results.')
+      }
       const lookup = inputs.lookups.value.find((item) => item.command.id === id)
       const isCurrent = () =>
         (!lookup || inputs.lookups.value.includes(lookup)) &&
@@ -382,7 +409,18 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
-    async prepareTurn(requestId, conversationId) {
+    // The transport can replace its socket while this turn is still saving.
+    async prepareTurn(requestId, conversationId, projectId) {
+      results?.discard()
+      results =
+        local && projectId?.startsWith('local:')
+          ? createProjectResultReceiver({
+              projectId,
+              opening: deps.opening,
+              projects: deps.projects,
+              files,
+            })
+          : undefined
       origin = inputs.tabId()
       conversation = conversationId
       turn.value = activity.turn(conversationId, requestId)

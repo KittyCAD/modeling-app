@@ -73,6 +73,7 @@ async function startChat() {
       activity,
       opening,
       files: testFileOperations,
+      projects,
       activeGroup: () => undefined,
       isCurrent: () => true,
       isResponding: () => true,
