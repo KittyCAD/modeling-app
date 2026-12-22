@@ -53,6 +53,7 @@ import {
   getSymmetricToolSelectionStep,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import type { mirrorConstraintTool } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -63,7 +64,7 @@ import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { useSelector } from '@xstate/react'
 import { memo, use, useCallback, useMemo, useRef, useState } from 'react'
-import type { SnapshotFrom } from 'xstate'
+import type { ActorRefFrom, SnapshotFrom } from 'xstate'
 
 type ToolbarProps = {
   isExecuting: boolean
@@ -180,17 +181,30 @@ const Toolbar_ = memo(
           ? snapshot.context.selectedIds.join('|')
           : ''
     )
+    const mirrorActor = useSelector(
+      props.state.children.sketchSolveMachine,
+      (snapshot) =>
+        isSketchSolveSnapshot(snapshot) &&
+        snapshot.context.sketchSolveToolName === 'mirrorConstraintTool'
+          ? (snapshot.context.childTool as
+              | ActorRefFrom<typeof mirrorConstraintTool>
+              | undefined)
+          : undefined
+    )
+    const mirrorShiftHeld = useSelector(
+      mirrorActor,
+      (snapshot) => snapshot?.context.shiftHeld ?? false
+    )
+    const mirrorToolPrompt = mirrorActor
+      ? mirrorShiftHeld || !sketchSolveSelectedIdsKey
+        ? 'Select elements to mirror. Hold Shift to select multiple elements, then release Shift to choose an axis line.'
+        : 'Select a mirror axis. Hold Shift to add more elements.'
+      : null
     const symmetricToolPrompt = useSelector(
       props.state.children.sketchSolveMachine,
       (snapshot) => {
         if (!isSketchSolveSnapshot(snapshot)) {
           return null
-        }
-
-        if (snapshot.context.sketchSolveToolName === 'mirrorConstraintTool') {
-          return snapshot.context.selectedIds.length
-            ? 'Select a mirror axis. Ctrl/Cmd-click to add more elements.'
-            : 'Select elements to mirror, then select an axis line.'
         }
 
         if (
@@ -825,9 +839,11 @@ const Toolbar_ = memo(
               </p>
             </div>
           )}
-          {symmetricToolPrompt && (
-            <div className="mt-2 py-1 px-2 bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 rounded shadow-lg">
-              <p className="text-xs">{symmetricToolPrompt}</p>
+          {(mirrorToolPrompt || symmetricToolPrompt) && (
+            <div className="mt-2 py-1 px-2 bg-2 text-1 border b-4 rounded shadow-lg">
+              <p className="text-xs" role="status">
+                {mirrorToolPrompt ?? symmetricToolPrompt}
+              </p>
             </div>
           )}
           {canBreakMirror && (

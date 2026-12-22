@@ -56,6 +56,7 @@ type ConstraintToolContext = {
   hasInitializedSelectionFromInput: boolean
   modifierKeptSelectionIds: SketchSolveSelectionId[]
   modifierKeepSelectionActive: boolean
+  shiftHeld: boolean
   removeModifierKeepSelectionListener?: () => void
   pendingApply?: ConstraintToolPreparedApply
 }
@@ -167,6 +168,7 @@ function getClosestSelectionTarget(
 
 type ConstraintToolEvent =
   | BaseToolEvent
+  | { type: 'set shift held'; held: boolean }
   | {
       type: 'normalize selection'
       selectionIds: SketchSolveSelectionId[]
@@ -377,12 +379,16 @@ function addConstraintToolListener({
               context.sceneInfra
             )?.selectionId ?? null)
 
+      self.send({ type: 'set shift held', held: mouseEvent.shiftKey })
       self.send({
         type: 'click selection',
         currentSelectionIds: parentData.selectedIds,
         clickedSelectionId,
         objects: parentData.objects,
-        modifierKeepSelection: mouseEvent.metaKey || mouseEvent.ctrlKey,
+        modifierKeepSelection:
+          mouseEvent.metaKey ||
+          mouseEvent.ctrlKey ||
+          (context.toolName === 'mirrorConstraintTool' && mouseEvent.shiftKey),
       })
     },
     onMove: ({ intersectionPoint }) => {
@@ -520,12 +526,16 @@ function addConstraintToolListener({
         sketchId: parentData.sketchId,
       })
 
+      self.send({ type: 'set shift held', held: mouseEvent.shiftKey })
       self.send({
         type: 'commit area selection',
         currentSelectionIds: parentData.selectedIds,
         candidateSelectionIds,
         objects: parentData.objects,
-        modifierKeepSelection: mouseEvent.metaKey || mouseEvent.ctrlKey,
+        modifierKeepSelection:
+          mouseEvent.metaKey ||
+          mouseEvent.ctrlKey ||
+          (context.toolName === 'mirrorConstraintTool' && mouseEvent.shiftKey),
       })
     },
   })
@@ -567,19 +577,21 @@ function getPreparedApplyFromClick({
   clickedSelectionId,
   objects,
   modifierKeepSelection,
+  shiftHeld,
 }: {
   toolName: ConstraintToolName
   currentSelectionIds: SketchSolveSelectionId[]
   clickedSelectionId: SketchSolveSelectionId | null
   objects: ApiObject[]
   modifierKeepSelection: boolean
+  shiftHeld: boolean
 }) {
   return resolveConstraintToolClickAction(
     toolName,
     currentSelectionIds,
     clickedSelectionId,
     objects,
-    modifierKeepSelection
+    modifierKeepSelection || (toolName === 'mirrorConstraintTool' && shiftHeld)
   )
 }
 
@@ -647,27 +659,47 @@ function addModifierKeepSelectionListener({
 }: {
   self: {
     send: (event: ConstraintToolEvent) => void
+    getSnapshot: () => { status: string }
   }
 }) {
+  const send = (event: ConstraintToolEvent) => {
+    if (self.getSnapshot().status !== 'active') {
+      removeListeners()
+      return
+    }
+    self.send(event)
+  }
   const clearModifierKeptSelection = () => {
-    self.send({ type: 'clear modifier-kept selection' })
+    send({ type: 'clear modifier-kept selection' })
   }
   const handleWindowBlur = () => {
+    send({ type: 'set shift held', held: false })
     clearModifierKeptSelection()
   }
+  const updateShift = (event: KeyboardEvent) =>
+    send({ type: 'set shift held', held: event.shiftKey })
+  const handleVisibilityChange = () => {
+    if (document.hidden) handleWindowBlur()
+  }
   const handleWindowKeyUp = (event: KeyboardEvent) => {
+    updateShift(event)
     if (!event.metaKey && !event.ctrlKey) {
       clearModifierKeptSelection()
     }
   }
 
   window.addEventListener('blur', handleWindowBlur)
+  window.addEventListener('keydown', updateShift)
   window.addEventListener('keyup', handleWindowKeyUp)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  return () => {
+  function removeListeners() {
     window.removeEventListener('blur', handleWindowBlur)
+    window.removeEventListener('keydown', updateShift)
     window.removeEventListener('keyup', handleWindowKeyUp)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
   }
+  return removeListeners
 }
 
 function initializeSelectionFromInput({
@@ -730,6 +762,7 @@ export function createConstraintToolMachine({
             currentSelectionIds: event.currentSelectionIds,
             clickedSelectionId: event.clickedSelectionId,
             modifierKeepSelection: event.modifierKeepSelection,
+            shiftHeld: context.shiftHeld,
             objects: event.objects,
           }).type === 'apply'
         )
@@ -773,6 +806,7 @@ export function createConstraintToolMachine({
           currentSelectionIds: event.currentSelectionIds,
           clickedSelectionId: event.clickedSelectionId,
           modifierKeepSelection: event.modifierKeepSelection,
+          shiftHeld: context.shiftHeld,
           objects: event.objects,
         })
 
@@ -811,6 +845,7 @@ export function createConstraintToolMachine({
             currentSelectionIds: event.currentSelectionIds,
             clickedSelectionId: event.clickedSelectionId,
             modifierKeepSelection: event.modifierKeepSelection,
+            shiftHeld: context.shiftHeld,
             objects: event.objects,
           })
 
@@ -977,10 +1012,14 @@ export function createConstraintToolMachine({
       hasInitializedSelectionFromInput: false,
       modifierKeptSelectionIds: [],
       modifierKeepSelectionActive: false,
+      shiftHeld: Boolean(input.kclManager.isShiftDown),
     }),
     id: toolId,
     initial: 'active',
     on: {
+      'set shift held': {
+        actions: assign(({ event }) => ({ shiftHeld: event.held })),
+      },
       unequip: {
         target: `#${toolId}.unequipping`,
       },
