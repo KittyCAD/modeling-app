@@ -187,6 +187,7 @@ export function CommandComposer({
         }
       }
       placeholder="Search or ask"
+      search={search}
       commands={
         showCommands
           ? {

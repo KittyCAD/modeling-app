@@ -1,3 +1,5 @@
+import type { SemanticSearch } from '@src/lib/semanticSearch/registry/contract'
+import { useSuggestedReference } from '@src/lib/composer/useSuggestions'
 import { observeResize } from '@src/lib/observeResize'
 import { useComposerCard } from '@src/lib/composer/useComposerCard'
 import { autoUpdate } from '@floating-ui/dom'
@@ -37,6 +39,7 @@ export interface Props {
     collapse: (done: () => void) => void
   ) => ReactNode
   dictation?: DictationPreference
+  search?: SemanticSearch
   commands?: ComposerInput['commands']
   surface: Surface
   label: string
@@ -81,6 +84,7 @@ export function Composer(props: Props) {
   const [pending, setPending] = useState(false)
   const [dictating, setDictating] = useState(false)
   const [error, setError] = useState('')
+  const [focused, setFocused] = useState(false)
   const [dismissed, dismiss] = useState(false)
   const sendButton = useRef<HTMLButtonElement>(null)
   const pill = useRef<HTMLDivElement>(null)
@@ -143,6 +147,34 @@ export function Composer(props: Props) {
       label: props.sendLabel ?? 'Send message',
       message: true,
       run: props.onSubmit,
+    })
+  const reference = useSuggestedReference(
+    focused &&
+      !menu &&
+      !disabled &&
+      !pending &&
+      !dismissed &&
+      !dictating &&
+      !props.mode
+      ? props.search
+      : undefined,
+    text,
+    behaviors
+  )
+  // An unsolicited reference never takes Enter away from the user's message.
+  if (reference)
+    actions.push({
+      id: 'reference:' + reference,
+      label: 'Use ' + reference,
+      explicit: true,
+      run: () => {
+        insert(
+          text.length,
+          text.length,
+          (/\s$/.test(text) ? '' : ' ') + reference + ' '
+        )
+        return false
+      },
     })
   const first = actions.findIndex((a) => !a.disabled && !a.explicit)
   const position = actions.findIndex((a) => a.id === selectedId)
@@ -474,8 +506,10 @@ export function Composer(props: Props) {
             className={styles.editor}
             ref={root}
             onFocus={() => {
+              setFocused(true)
               dismiss(false)
             }}
+            onBlur={() => setFocused(false)}
             onPointerDown={() => dismiss(false)}
           />
           {attachments.menu}
