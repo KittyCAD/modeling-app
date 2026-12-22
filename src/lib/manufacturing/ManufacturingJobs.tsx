@@ -23,6 +23,7 @@ import {
   DiscardActions,
   discardCopy,
 } from '@src/lib/manufacturing/DiscardActions'
+import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { revisionFor } from '@src/lib/manufacturing/draft'
 import {
@@ -400,6 +401,7 @@ function History({
 } & GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
+  const open = useOpenManufacture()
   const [selected, setSelected] = useState(initial)
   function select(id?: string) {
     const router = registry.optional(routerService)
@@ -475,10 +477,7 @@ function History({
                   .optional(workspaceTabsService)
                   ?.selection.peek()
                 if (active?.arrangement === placement.arrangement)
-                  registry
-                    .required(factoryService)
-                    .peek()
-                    .view.open(active.tabId, placement.id)
+                  open({ action: 'resume', placementId: placement.id })
               }
             : undefined,
         jobs: jobs.map((job) => {

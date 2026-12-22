@@ -2407,9 +2407,17 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
-  it.for(['rebind', 'separate tab'])(
-    'returns to the linked revision file on Go back after switching projects: %s',
-    async (mode, { onTestFinished }) => {
+  it.for([
+    { mode: 'rebind', action: 'Go back', revision: true },
+    { mode: 'separate tab', action: 'Go back', revision: true },
+    { mode: 'rebind', action: 'Go back', revision: false },
+    { mode: 'rebind', action: 'Resume draft', revision: false },
+    { mode: 'cloud order only', action: 'Resume draft', revision: false },
+    { mode: 'same project', action: 'Go back', revision: false },
+    { mode: 'separate tab', action: 'Resume draft', revision: false },
+  ])(
+    'returns to Review on $action ($mode, revision: $revision)',
+    async ({ mode, action, revision }, { onTestFinished }) => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Response.json({ items: [] }))
@@ -2449,7 +2457,7 @@ describe('project screen', () => {
         projects.openProject(params.id === 'source' ? source : other, {
           reuse: true,
         })
-      const file = mode === 'rebind' ? 'plate.kcl' : 'assembly.kcl'
+      const file = revision && mode === 'rebind' ? 'plate.kcl' : 'assembly.kcl'
       const href = '/project/source?file=' + file + '&workspace=manufacture'
       const router = createMemoryRouter(
         [
@@ -2473,61 +2481,82 @@ describe('project screen', () => {
       onTestFinished(() => router.dispose())
       render(<RouterProvider router={router} />)
       await screen.findByRole('button', { name: 'Submit a New Job' })
-      const revision = { jobId: 'job', jobVersionId: 'job-save' }
-      const draft: FactoryDraft = {
-        ...revision,
-        order: {
-          ...revision,
-          expedited: false,
-          parts: [
-            {
-              entry: 'plate.kcl',
-              project: { id: 'source', version: 'save', root: '', pdfs: [] },
-              source: 'Fixture',
-              files: [],
-              specs: {
-                material: 'Aluminum',
-                finish: 'Anodized',
-                quantity: 3,
-                notes: 'Keep this',
-              },
-            },
-          ],
+      const part = {
+        entry: 'plate.kcl',
+        project: { id: 'source', version: 'save', root: '', pdfs: [] },
+        source: 'Fixture',
+        files: [],
+        specs: {
+          material: 'Aluminum',
+          finish: 'Anodized',
+          quantity: 3,
+          notes: 'Keep this',
         },
       }
+      const job = { jobId: 'job', jobVersionId: 'job-save' }
+      const draft: FactoryDraft = revision
+        ? { ...job, order: { ...job, expedited: false, parts: [part] } }
+        : {
+            opening:
+              mode === 'cloud order only'
+                ? undefined
+                : projects.currentSession.peek(),
+            order: {
+              expedited: false,
+              parts: [part],
+              delivery: {
+                contact: { recipient: 'Person', phone: '2025550100' },
+                postal: {
+                  street1: '100 Sample Street',
+                  street2: '',
+                  city: 'Example',
+                  state: 'CA',
+                  zip: '90001',
+                  country: 'US',
+                },
+              },
+            },
+          }
       act(() => {
         ;(account.draft as { value: FactoryDraft }).value = draft
       })
       const tabId = tabs.activeId.peek()
-      if (mode === 'rebind')
+      if (mode === 'rebind' || mode === 'cloud order only')
         await act(() => tabs.selectProject({ remoteProjectId: 'other' }))
-      else
+      else if (mode === 'separate tab')
         await act(() =>
           router.navigate(
             '/project/other?workspace=manufacture&scope=project',
             { state: newWorkspaceTabHistory }
           )
         )
-      await waitFor(() =>
-        expect(router.state.location.pathname).toBe('/project/other')
-      )
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Submit a New Job' })
-      )
-      fireEvent.click(await screen.findByRole('button', { name: 'Go back' }))
-      await waitFor(() =>
-        expect(
-          router.state.location.pathname + router.state.location.search
-        ).toBe(href)
-      )
+      if (mode !== 'same project')
+        await waitFor(() =>
+          expect(router.state.location.pathname).toBe('/project/other')
+        )
+      if (action === 'Go back')
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Submit a New Job' })
+        )
+      fireEvent.click(await screen.findByRole('button', { name: action }))
+      await waitFor(() => {
+        const { pathname, search } = router.state.location
+        expect(pathname).toBe('/project/source')
+        expect(new URLSearchParams(search).get('file')).toBe(file)
+        expect(new URLSearchParams(search).get('workspace')).toBe('manufacture')
+      })
       expect(
-        await screen.findByRole('button', { name: 'Submit revision' })
+        await screen.findByRole('button', {
+          name: revision ? 'Submit revision' : 'Confirm and submit',
+        })
       ).toBeVisible()
       expect(account.draft.peek()).toBe(draft)
-      if (mode === 'separate tab') expect(tabs.activeId.peek()).toBe(tabId)
-      expect(
-        tabs.items.peek().some((t) => t.href.includes('/project/other'))
-      ).toBe(true)
+      if (mode === 'same project' || mode === 'separate tab')
+        expect(tabs.activeId.peek()).toBe(tabId)
+      if (mode !== 'same project')
+        expect(
+          tabs.items.peek().some((t) => t.href.includes('/project/other'))
+        ).toBe(true)
     }
   )
   it('retains the quote source while rebinding the Manufacture tab', async ({
@@ -2675,6 +2704,15 @@ describe('project screen', () => {
     expect(account.draft.peek()).toBe(draft)
     expect(projects.currentSession.peek()).not.toBe(opening)
     expect(opening?.signal.aborted).toBe(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume draft' }))
+    await screen.findByRole('button', { name: 'Edit main.kcl' })
+    expect(router.state.location.pathname).toBe('/local/%2Fprojects%2FBracket')
+    expect(projects.currentSession.peek()).toBe(opening)
+    expect(account.draft.peek()).toBe(draft)
+    await act(() => tabs.selectProject({ localProjectPath: '/projects/Plate' }))
+    await waitFor(() =>
+      expect(projects.currentSession.peek()).not.toBe(opening)
+    )
     act(() => {
       account.discard(draft)
     })

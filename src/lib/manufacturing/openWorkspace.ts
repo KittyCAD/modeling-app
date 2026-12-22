@@ -5,7 +5,7 @@ import {
   confirmDiscard,
   discardCopy,
 } from '@src/lib/manufacturing/DiscardActions'
-import { partsOf } from '@src/lib/manufacturing/draft'
+import { type FactoryDraft, partsOf } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
@@ -21,28 +21,55 @@ import { routerService } from '@src/registry/contracts/router'
 
 type Destination =
   | { job: string; projectId?: string; select?: (id: string) => void }
-  | { action: 'new-job'; placementId?: string }
+  | { action: 'new-job' | 'resume'; placementId?: string }
 
-// Rebinding a tab can retire the original opening. Fall back to the
-// submitted file in a fresh tab without taking over the user's other project.
-function revisionDestination(
+// A project switch can rebind the original tab. Leave that tab alone and
+// reuse a Manufacture tab for the draft's project, or open a fresh one.
+function draftDestination(
   tabs: readonly WorkspaceTab[],
-  id: string,
-  entry: string
+  active: WorkspaceTab | undefined,
+  draft: FactoryDraft,
+  action: 'new-job' | 'resume'
 ) {
-  const linked = tabs.find((item) => {
-    if (item.scope === 'global') return false
-    const project = item.opening.project.peek()
+  if (draft.receipt) return
+  const source = draft.opening?.project.peek()
+  const part = partsOf(draft)[0]
+  const id = source?.storage?.projectId ?? part?.project.id
+  const project = id
+    ? { kind: 'cloud' as const, id }
+    : source && { kind: 'local' as const, path: source.contents.path }
+  if (!project) return
+  function matches(item: WorkspaceTab) {
+    if (item.scope === 'global' || item.opening.signal.aborted) return false
+    const bound = item.opening.project.peek()
     return (
-      !project.version &&
-      project.storage?.projectId === id &&
-      workspaceIdForTab(item) === 'manufacture'
+      !bound.version &&
+      (id ? bound.storage?.projectId === id : item.opening === draft.opening)
     )
-  })
-  const path = linked?.scope === 'file' && linked.file ? linked.file : entry
+  }
+  if (active && matches(active)) return
+  const linked = tabs.find(
+    (item) => matches(item) && workspaceIdForTab(item) === 'manufacture'
+  )
+  // A revision started from job details may never have opened its project.
+  if (
+    !source &&
+    !draft.order &&
+    !linked &&
+    (action === 'resume' || !active || active.scope === 'global')
+  )
+    return
+  const path =
+    linked?.scope === 'file' && linked.file
+      ? linked.file
+      : draft.jobId
+        ? part?.entry
+        : undefined
   return {
     href: projectWorkspaceHref(
-      { scope: 'file', file: { project: { kind: 'cloud', id }, path } },
+      path
+        ? { scope: 'file', file: { project, path } }
+        : { scope: 'project', project },
       'manufacture'
     ),
     tabId: linked?.id ?? newProjectTabId(),
@@ -87,53 +114,54 @@ export function useOpenManufacture() {
     if (start) {
       const state = registry.required(factoryService)
       const value = state.peek()
+      if (start.action === 'resume' && !('account' in value)) return
       if ('account' in value) {
         const { account } = value
         const draft = account.draft.peek()
-        if (!account.canReplace(draft)) return
-        if (hasSubmissionChanges(draft)) {
-          const active = tabs.items
-            .peek()
-            .find((item) => item.id === tab?.tabId)
-          const accepted = await confirmDiscard({
-            copy: discardCopy(draft),
-            project:
-              active && active.scope !== 'global'
-                ? active.opening.project.peek().metadata.title
-                : undefined,
-          })
-          if (
-            state.peek() !== value ||
-            registry.optional(workspaceTabsService) !== tabs ||
-            tabs.selection.peek() !== tab ||
-            !account.canReplace(draft)
-          )
-            return
-          if (!accepted) {
-            const part = partsOf(draft)[0]
-            const id = part?.project.id
+        const active = tabs.items.peek().find((item) => item.id === tab?.tabId)
+        let resume = start.action === 'resume'
+        if (!resume) {
+          if (!account.canReplace(draft)) return
+          if (hasSubmissionChanges(draft)) {
+            const accepted = await confirmDiscard({
+              copy: discardCopy(draft),
+              project:
+                active && active.scope !== 'global'
+                  ? active.opening.project.peek().metadata.title
+                  : undefined,
+            })
             if (
-              !draft.jobId ||
-              !id ||
-              !active ||
-              active.scope === 'global' ||
-              active.opening.project.peek().storage?.projectId === id
+              state.peek() !== value ||
+              registry.optional(workspaceTabsService) !== tabs ||
+              tabs.selection.peek() !== tab ||
+              !account.canReplace(draft)
             )
               return
-            const { href, tabId } = revisionDestination(
-              tabs.items.peek(),
-              id,
-              part.entry
-            )
-            await registry.required(routerService).navigate(href, {
-              state: {
-                workspaceTabId: tabId,
-                revealArea: tabs.requestArea(href, 'manufacturing'),
-              },
-            })
-            view.open(tabId)
+            resume = !accepted
+          }
+        }
+        if (resume) {
+          const target = draftDestination(
+            tabs.items.peek(),
+            active,
+            draft,
+            start.action
+          )
+          if (!target) {
+            if (tab?.workspace.id === 'manufacture')
+              view.open(tab.tabId, start.placementId)
             return
           }
+          const { href, tabId } = target
+          await registry.required(routerService).navigate(href, {
+            state: {
+              workspaceTabId: tabId,
+              revealArea: tabs.requestArea(href, 'manufacturing'),
+            },
+          })
+          if (state.peek() === value && account.draft.peek() === draft)
+            view.open(tabId)
+          return
         }
         account.discard(draft)
       }
