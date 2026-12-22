@@ -23,7 +23,10 @@ import { collectApiPages } from '@src/lib/apiPagination'
 import { authService } from '@src/lib/auth/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { createKCClient } from '@src/lib/kcClient'
-import { reportRejection } from '@src/lib/trap'
+import {
+  apiShortcut,
+  consumeTokenShortcut,
+} from '@src/lib/apiAccount/navigation'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Tokens.module.css'
 
@@ -71,29 +74,11 @@ function TokenPanel({
   useSignals()
   const { registry } = useApp()
   const router = registry.required(routerService)
-  const { search, state, key } = router.location.value
+  const { key, createToken, revealTokens } = apiShortcut(router)
   const target = receivesShortcut(placement, 'api.tokens')
-  const startCreating =
-    target && new URLSearchParams(search).get('action') === 'new-token'
+  const startCreating = target && createToken
   useEffect(() => {
-    if (!startCreating) return
-    const location = router.location.peek()
-    if (location.key !== key) return
-    const params = new URLSearchParams(location.search)
-    params.delete('action')
-    const nextState = { ...location.state }
-    if (nextState.revealArea?.areaId === 'api.tokens')
-      delete nextState.revealArea
-    void Promise.resolve(
-      router.navigate(
-        {
-          pathname: location.pathname,
-          search: params.toString(),
-          hash: location.hash,
-        },
-        { replace: true, state: nextState }
-      )
-    ).catch(reportRejection)
+    if (startCreating) consumeTokenShortcut(router, key)
   }, [router, key, startCreating])
   return (
     <TokenList
@@ -102,11 +87,7 @@ function TokenPanel({
       placement={placement}
       session={registry.optional(tokenSessionService)}
       startCreating={startCreating}
-      requestKey={
-        startCreating || (target && state?.revealArea?.areaId === 'api.tokens')
-          ? key
-          : undefined
-      }
+      requestKey={startCreating || (target && revealTokens) ? key : undefined}
     />
   )
 }

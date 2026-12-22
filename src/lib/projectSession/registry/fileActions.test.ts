@@ -386,7 +386,6 @@ describe('direct project session file actions', () => {
     const opening = s.session
       .openFile('/project/new.kcl', {
         projectPath: '/project',
-        clearProjectId: true,
       })
       .then(complete)
     expect(s.resetForFileSwitch).not.toHaveBeenCalled()

@@ -1,0 +1,107 @@
+import {
+  ASK_TO_OPEN_QUERY_PARAM,
+  CMD_GROUP_QUERY_PARAM,
+  CMD_NAME_QUERY_PARAM,
+  CODE_QUERY_PARAM,
+  CREATE_FILE_URL_PARAM,
+  FILE_NAME_QUERY_PARAM,
+  POOL_QUERY_PARAM,
+  PROJECT_ID_QUERY_PARAM,
+  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+  VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
+  ALLOW_MOBILE_QUERY_PARAM,
+  IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
+} from '@src/lib/constants'
+import { base64ToString } from '@src/lib/base64'
+
+// Older command links encode arguments before passing them to URLSearchParams.
+function argument(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/** Consume one instruction at a time. A prompt can accompany an import and belongs to the resulting project. */
+export function readLaunch(search: string, desktop: boolean) {
+  const params = new URLSearchParams(search)
+  if (!desktop && params.has(ASK_TO_OPEN_QUERY_PARAM)) return
+  function remaining(...keys: string[]) {
+    for (const key of keys) params.delete(key)
+    return params.toString()
+  }
+  if (params.has(CREATE_FILE_URL_PARAM)) {
+    const code = params.get(CODE_QUERY_PARAM) ?? ''
+    const rest = remaining(
+      CREATE_FILE_URL_PARAM,
+      FILE_NAME_QUERY_PARAM,
+      CODE_QUERY_PARAM
+    )
+    try {
+      return {
+        kind: 'file',
+        code: base64ToString(argument(code)),
+        rest,
+      } as const
+    } catch {
+      return { kind: 'invalid', rest } as const
+    }
+  }
+  const projectId = params.get(PROJECT_ID_QUERY_PARAM)
+  if (projectId)
+    return {
+      kind: 'project',
+      projectId,
+      rest: remaining(PROJECT_ID_QUERY_PARAM),
+    } as const
+  const name = params.get(CMD_NAME_QUERY_PARAM)
+  const groupId = params.get(CMD_GROUP_QUERY_PARAM)
+  if (name && groupId) {
+    const reserved = new Set([
+      POOL_QUERY_PARAM,
+      SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+      LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+      ASK_TO_OPEN_QUERY_PARAM,
+      VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
+      ALLOW_MOBILE_QUERY_PARAM,
+      IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
+      'workspace',
+      'job',
+      'file',
+      'version',
+      'scope',
+      'tab',
+      'sort_by',
+      'guide',
+      'action',
+      'callbackUrl',
+    ])
+    params.delete(CMD_NAME_QUERY_PARAM)
+    params.delete(CMD_GROUP_QUERY_PARAM)
+    const args = [...params].filter(([key]) => !reserved.has(key))
+    const argDefaultValues: Record<string, string> = Object.fromEntries(
+      args.map(([key, value]) => [argument(key), argument(value)])
+    )
+    return {
+      kind: 'command',
+      name,
+      groupId,
+      argDefaultValues,
+      rest: remaining(...args.map(([key]) => key)),
+    } as const
+  }
+  const prompt =
+    params.get(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY) ??
+    params.get(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
+  if (prompt)
+    return {
+      kind: 'prompt',
+      prompt,
+      rest: remaining(
+        SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+        LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY
+      ),
+    } as const
+}

@@ -1,15 +1,17 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
-import { routerService } from '@src/registry/contracts/router'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { selectedTab } from '@src/lib/workspaces/tabs'
 import styles from './EmptyViewer.module.css'
 
 export function EmptyViewer() {
   useSignals()
   const { registry } = useApp()
-  const location = registry.required(routerService).location.value
-  const file = new URLSearchParams(location.search).get('file')
-  const browsing = location.pathname === '/home'
+  const tabs = registry.optional(workspaceTabsService)
+  const tab = tabs && selectedTab(tabs)
+  const file = tab?.scope === 'project' ? tab.file : undefined
+  const browsing = tab?.scope === 'global'
   return (
     <div className={styles.empty}>
       <CustomIcon name="model" className="h-12 w-12" aria-hidden />

@@ -1,3 +1,4 @@
+import { entryAddress } from '@src/lib/navigation/desktop'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import { APP_NAME, ARCHIVE_DIR, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
@@ -77,23 +78,7 @@ export function getRouterSearchFromRequestUrl(
   requestUrl: string,
   usesHashRouter: boolean
 ): string {
-  const url = new URL(requestUrl)
-  if (!usesHashRouter || !url.hash) {
-    return url.search
-  }
-
-  const hashPath = url.hash.slice(1)
-  const searchIndex = hashPath.indexOf('?')
-  if (searchIndex === -1) {
-    return url.search
-  }
-
-  const hashSearch = hashPath.slice(searchIndex)
-  const nestedHashIndex = hashSearch.indexOf('#')
-  const routerSearch =
-    nestedHashIndex === -1 ? hashSearch : hashSearch.slice(0, nestedHashIndex)
-
-  return routerSearch === '?' ? '' : routerSearch
+  return entryAddress(new URL(requestUrl), usesHashRouter).search
 }
 
 export async function getProjectMetaByRouteId(

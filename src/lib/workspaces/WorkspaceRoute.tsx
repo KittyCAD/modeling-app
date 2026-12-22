@@ -1,4 +1,4 @@
-import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
+import { useLaunchEffects } from '@src/lib/navigation/useLaunchEffects'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { Outlet } from 'react-router-dom'
@@ -18,7 +18,7 @@ export function WorkspaceRoute({
   children?: ReactNode
 }) {
   useSignals()
-  useQueryParamEffects()
+  useLaunchEffects()
   const destination = global ? { global } : { session: inputs.session.value }
   return (
     <>

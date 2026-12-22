@@ -34,7 +34,7 @@ import {
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
 
@@ -60,12 +60,13 @@ const extension = factory({
     }
     const cloudProject = computed(() => {
       const project = observed.projects.current.value?.currentProject.value
-      const pathname = observed.router.current.value?.location.value.pathname
+      const shell = selectedShell(observed.router.current.value)
       const id = project?.storage?.projectId
       return (
         project?.storage?.type === 'cloud' &&
         id !== undefined &&
-        pathname === `${PATHS.PROJECT}/${encodeURIComponent(id)}`
+        shell?.cloudId === encodeURIComponent(id) &&
+        !shell.dialog
       )
     })
     // TODO: relax this restriction for cloud documents when a CRDT extension

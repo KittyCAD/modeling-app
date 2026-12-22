@@ -1,3 +1,4 @@
+import { entryAddress } from '@src/lib/navigation/desktop'
 import { signal } from '@preact/signals-core'
 import {
   type RouterRegistryService,
@@ -59,9 +60,7 @@ const readBrowserLocation = (): Location => {
   }
 
   return {
-    pathname: window.location.pathname || initialLocation.pathname,
-    search: window.location.search,
-    hash: window.location.hash,
+    ...entryAddress(window.location, Boolean(window.electron)),
     state: readHistoryStateValue(window.history.state),
     key: readHistoryStateKey(window.history.state),
   }

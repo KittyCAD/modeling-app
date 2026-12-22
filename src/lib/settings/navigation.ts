@@ -1,3 +1,4 @@
+import { shellAddress } from '@src/lib/navigation/selection'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
@@ -19,18 +20,8 @@ export function isSettingsTab(tab: unknown): tab is SettingsTab {
   )
 }
 
-// Match the resource before the optional dialog. A library can itself be named "settings".
-function dialogAddress(pathname: string) {
-  if (pathname === PATHS.SETTINGS) return { base: '/', dialog: PATHS.SETTINGS }
-  const match =
-    /^(\/home|\/(?:project|library|local)\/[^/]+)(\/(?:settings|telemetry))?\/?$/.exec(
-      pathname
-    )
-  return { base: match?.[1] ?? PATHS.HOME, dialog: match?.[2] }
-}
-
 export function inSettings({ pathname }: Address) {
-  return dialogAddress(pathname).dialog === PATHS.SETTINGS
+  return shellAddress(pathname).dialog === PATHS.SETTINGS
 }
 
 /** Each Settings visit carries its section independently of the underlying tab. */
@@ -68,7 +59,7 @@ export function readSettingsSection(location: Address): SettingsSection {
 }
 
 export function withoutSettings(location: Location): Location {
-  const { base, dialog } = dialogAddress(location.pathname)
+  const { base, dialog } = shellAddress(location.pathname)
   if (dialog !== PATHS.SETTINGS) return location
   const params = new URLSearchParams(location.search)
   params.delete('tab')
@@ -86,7 +77,7 @@ export function withoutSettings(location: Location): Location {
 /** One push per opening. Section changes replace that same entry, including on a direct link. */
 export function settingsLink(location: Address, section: SettingsSection = {}) {
   const replace = inSettings(location)
-  const { base } = dialogAddress(location.pathname)
+  const { base } = shellAddress(location.pathname)
   const to =
     buildDialogUrl(base, PATHS.SETTINGS, location.search, section.tab) +
     (section.target ? '#' + encodeURIComponent(section.target) : '')

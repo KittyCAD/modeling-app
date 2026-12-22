@@ -1,26 +1,13 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { projectRoute } from '@src/lib/routePaths'
+import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import { selectCommand } from '@src/lib/commandUtils'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 
-import { base64ToString } from '@src/lib/base64'
 import type { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
 import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
-import {
-  ASK_TO_OPEN_QUERY_PARAM,
-  CMD_GROUP_QUERY_PARAM,
-  CMD_NAME_QUERY_PARAM,
-  CODE_QUERY_PARAM,
-  CREATE_FILE_URL_PARAM,
-  FILE_NAME_QUERY_PARAM,
-  POOL_QUERY_PARAM,
-  PROJECT_ENTRYPOINT,
-  PROJECT_ID_QUERY_PARAM,
-  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-} from '@src/lib/constants'
+import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
 import { downloadKclSample } from '@src/lib/kclSamples'
@@ -28,10 +15,8 @@ import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { DEFAULT_WEB_PROJECT_NAME } from '@src/lib/routeLoaders'
 import { err } from '@src/lib/trap'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven imports, project creation, and command dispatch (useNavigate, useSearchParams).
-import { useNavigate, useSearchParams } from 'react-router-dom'
 import { waitFor } from 'xstate'
 
 // For initializing the command arguments, we actually want `method` to be undefined
@@ -42,8 +27,6 @@ export type CreateFileSchemaMethodOptional = Omit<
 > & {
   method?: 'newProject' | 'existingProject'
 }
-
-let pendingWebLayoutProjectCreation: Promise<ProjectAddress> | undefined
 
 async function createFreshWebLayoutProject(app: App) {
   await app.projectLibraries.refreshProjects()
@@ -72,79 +55,45 @@ async function createFreshWebLayoutProject(app: App) {
   return project.address
 }
 
-/**
- * A set of hooks that watch for query parameters and dispatch a callback.
- * Currently watches for:
- * `?createFile`
- * "?cmd=<some-command-name>&groupId=<some-group-id>"
- */
-export function useQueryParamEffects() {
+// Wait for authentication and the desktop chooser before dispatching a launch instruction.
+export function useLaunchEffects() {
   const app = useApp()
   const { auth, commands } = app
-  const authState = auth.useAuthState()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const navigate = useNavigate()
-  const hasAskToOpen = !isDesktop() && searchParams.has(ASK_TO_OPEN_QUERY_PARAM)
-  // Let hasAskToOpen be handled by the OpenInDesktopAppHandler component first to avoid racing with it,
-  // only deal with other params after user decided to open in desktop or web.
-  // Without this the "Zoom to fit to shared model on web" test fails, although manually testing works due
-  // to different timings.
-  const shouldInvokeCreateFile =
-    !hasAskToOpen && searchParams.has(CREATE_FILE_URL_PARAM)
-  const shouldOpenProjectId =
-    !hasAskToOpen && searchParams.has(PROJECT_ID_QUERY_PARAM)
-  const shouldInvokeGenericCmd =
-    !hasAskToOpen &&
-    searchParams.has(CMD_NAME_QUERY_PARAM) &&
-    searchParams.has(CMD_GROUP_QUERY_PARAM)
-
-  /**
-   * Watches for legacy `?create-file` hook, which share links currently use.
-   */
+  const loggedIn = auth.useAuthState().matches('loggedIn')
+  const launch = useLaunchRequest()
+  const pendingLayout = useRef<
+    { launch: typeof launch; creation: Promise<ProjectAddress> } | undefined
+  >(undefined)
   useEffect(() => {
-    if (shouldInvokeCreateFile && authState.matches('loggedIn')) {
-      const webProjectName = !isDesktop()
-        ? (app.settings.actor.getSnapshot().context.currentProject?.name ??
-          DEFAULT_WEB_PROJECT_NAME)
-        : undefined
-      const argDefaultValues = buildCreateFileCommandArgs(
-        searchParams,
-        webProjectName
-      )
+    if (!loggedIn || !launch) return
+    const { request } = launch
+    if (request.kind === 'invalid') {
+      if (launch.consume()) toast.error('Could not read the shared file.')
+      return
+    }
+    if (request.kind === 'file' && launch.consume()) {
+      const argDefaultValues: CreateFileSchemaMethodOptional = {
+        name: PROJECT_ENTRYPOINT,
+        code: request.code,
+        method: isDesktop() ? undefined : 'existingProject',
+      }
+      if (!isDesktop())
+        argDefaultValues.projectName =
+          app.settings.actor.getSnapshot().context.currentProject?.name ??
+          DEFAULT_WEB_PROJECT_NAME
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Import file from URL',
         argDefaultValues,
       })
-
-      // Delete the query params after the command has been invoked.
-      searchParams.delete(CREATE_FILE_URL_PARAM)
-      searchParams.delete(FILE_NAME_QUERY_PARAM)
-      searchParams.delete(CODE_QUERY_PARAM)
-      setSearchParams(searchParams)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [shouldInvokeCreateFile, setSearchParams, authState])
+  }, [app, commands, launch, loggedIn])
 
   useEffect(() => {
-    if (!shouldOpenProjectId || !authState.matches('loggedIn')) return
-
-    const projectId = searchParams.get(PROJECT_ID_QUERY_PARAM)
-    if (!projectId) {
-      return
-    }
-
+    if (!loggedIn || launch?.request.kind !== 'project') return
+    const { projectId } = launch.request
     let cancelled = false
-    const clearProjectIdSearchParam = () => {
-      const nextSearchParams = new URLSearchParams(searchParams)
-      nextSearchParams.delete(PROJECT_ID_QUERY_PARAM)
-      setSearchParams(nextSearchParams)
-    }
-
     void (async () => {
-      // File navigation removes the project-id param while preserving the new
-      // file route. Calling setSearchParams here can re-navigate from the
-      // original query-param route and reopen the project default file.
       await app.projectLibraries.refreshProjects()
       if (cancelled) {
         return
@@ -198,20 +147,15 @@ export function useQueryParamEffects() {
       if (!importedProject?.default_file) {
         return Promise.reject(new Error('Unable to create the shared project.'))
       }
-      if (cancelled) {
-        return
-      }
-      if (cancelled) {
-        return
-      }
+      if (cancelled) return
 
-      void navigate(projectRoute(importedProject.address))
+      launch.open(importedProject.address)
     })().catch((error) => {
       if (cancelled) {
         return
       }
 
-      clearProjectIdSearchParam()
+      launch.consume()
       toast.error(
         err(error) ? error.message : 'Failed to open the shared project.'
       )
@@ -220,19 +164,16 @@ export function useQueryParamEffects() {
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [shouldOpenProjectId, setSearchParams, authState])
+  }, [app, launch, loggedIn])
 
-  /**
-   * Generic commands are triggered by query parameters
-   * with the pattern: `?cmd=<command-name>&groupId=<group-id>`
-   */
   useEffect(() => {
-    if (!shouldInvokeGenericCmd || !authState.matches('loggedIn')) return
-
-    const rawCommandData = buildGenericCommandArgs(searchParams)
-    if (!rawCommandData) return
-    const commandData = rawCommandData
+    if (!loggedIn || launch?.request.kind !== 'command') return
+    const { name, groupId, argDefaultValues } = launch.request
+    const commandData = {
+      name,
+      groupId,
+      argDefaultValues: { ...argDefaultValues },
+    }
     const shouldCreateWebLayoutProject =
       !isDesktop() &&
       commandData.groupId === 'application' &&
@@ -241,24 +182,16 @@ export function useQueryParamEffects() {
 
     if (shouldCreateWebLayoutProject) {
       let cancelled = false
-      pendingWebLayoutProjectCreation ??= createFreshWebLayoutProject(app)
-
-      void pendingWebLayoutProjectCreation
+      if (pendingLayout.current?.launch !== launch)
+        pendingLayout.current = {
+          launch,
+          creation: createFreshWebLayoutProject(app),
+        }
+      void pendingLayout.current.creation
         .then((address) => {
-          if (cancelled) {
-            return
-          }
-
-          void navigate(
-            {
-              pathname: projectRoute(address),
-              search: searchParams.toString(),
-            },
-            { replace: true }
-          )
+          if (!cancelled) launch.open(address, true)
         })
         .catch((error) => {
-          pendingWebLayoutProjectCreation = undefined
           if (!cancelled) {
             toast.error(
               err(error) ? error.message : 'Failed to create a blank project.'
@@ -269,14 +202,6 @@ export function useQueryParamEffects() {
       return () => {
         cancelled = true
       }
-    }
-
-    if (
-      !isDesktop() &&
-      commandData.groupId === 'application' &&
-      commandData.name === 'set-layout'
-    ) {
-      pendingWebLayoutProjectCreation = undefined
     }
 
     let shouldCreateDefaultWebProject = false
@@ -332,13 +257,13 @@ export function useQueryParamEffects() {
           return
         }
 
-        void navigate(projectRoute(importedProject.address))
+        launch.open(importedProject.address)
       })().catch((error) => {
         if (cancelled) {
           return
         }
 
-        cleanupQueryParams()
+        launch.consume()
         toast.error(
           err(error) ? error.message : 'Failed to open the KCL sample.'
         )
@@ -366,13 +291,8 @@ export function useQueryParamEffects() {
       }
     }
 
-    // Helper function to send the command exactly once
-    let sent = false
-    function sendCommand() {
-      if (sent) return
-      sent = true
-      selectCommand(commands, commandData)
-      cleanupQueryParams()
+    const sendCommand = () => {
+      if (launch.consume()) selectCommand(commands, commandData)
     }
 
     // Web-only: wait for folders to load before sending the command
@@ -416,85 +336,5 @@ export function useQueryParamEffects() {
     }
 
     sendCommand()
-
-    // Helper function to clean up query parameters
-    function cleanupQueryParams() {
-      // Delete all the query parameters that aren't reserved
-      searchParams.delete(CMD_NAME_QUERY_PARAM)
-      searchParams.delete(CMD_GROUP_QUERY_PARAM)
-      const keysToDelete = [...searchParams.entries()]
-        // Filter out known keys
-        .filter(([key]) => {
-          const reservedKeys = [
-            CMD_NAME_QUERY_PARAM,
-            CMD_GROUP_QUERY_PARAM,
-            CREATE_FILE_URL_PARAM,
-            POOL_QUERY_PARAM,
-            SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-            LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-          ]
-
-          return !reservedKeys.includes(key)
-        })
-
-      for (const [key] of keysToDelete) {
-        searchParams.delete(key)
-      }
-      setSearchParams(searchParams)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [shouldInvokeGenericCmd, setSearchParams, authState])
-}
-
-function buildCreateFileCommandArgs(
-  searchParams: URLSearchParams,
-  webProjectName?: string
-) {
-  const argDefaultValues: CreateFileSchemaMethodOptional = {
-    name: PROJECT_ENTRYPOINT,
-    code: base64ToString(decodeURIComponent(searchParams.get('code') ?? '')),
-    method: isDesktop() ? undefined : 'existingProject',
-  }
-  if (!isDesktop()) {
-    argDefaultValues.projectName = webProjectName ?? DEFAULT_WEB_PROJECT_NAME
-  }
-
-  return argDefaultValues
-}
-
-function buildGenericCommandArgs(searchParams: URLSearchParams) {
-  // We have already verified these exist before calling
-  const name = searchParams.get('cmd')
-  const groupId = searchParams.get('groupId')
-
-  if (!name || !groupId) {
-    return
-  }
-
-  const filteredParams = [...searchParams.entries()]
-    // Filter out known keys
-    .filter(
-      ([key]) =>
-        [
-          CMD_NAME_QUERY_PARAM,
-          CMD_GROUP_QUERY_PARAM,
-          CREATE_FILE_URL_PARAM,
-          POOL_QUERY_PARAM,
-        ].indexOf(key) === -1
-    )
-  const argDefaultValues = filteredParams.reduce(
-    (acc, [key, value]) => {
-      const decodedKey = decodeURIComponent(key)
-      const decodedValue = decodeURIComponent(value)
-      acc[decodedKey] = decodedValue
-      return acc
-    },
-    {} as Record<string, string>
-  )
-
-  return {
-    name,
-    groupId,
-    argDefaultValues,
-  }
+  }, [app, commands, launch, loggedIn])
 }

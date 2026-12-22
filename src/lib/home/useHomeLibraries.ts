@@ -1,7 +1,7 @@
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { PATHS } from '@src/lib/paths'
+import { libraryNavigation } from '@src/lib/home/navigation'
 import {
   type ProjectLibrary,
   projectLibrariesFromSettings,
@@ -11,20 +11,15 @@ import {
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
 import { useCallback, useState } from 'react'
-import { matchPath } from 'react-router-dom'
 import { routerService } from '@src/registry/contracts/router'
 
 export function useHomeLibraries() {
   const { registry, settings, commands } = useApp()
   const router = registry.required(routerService)
-  const location = router.location.value
-  const libraryRoute = matchPath(
-    { path: PATHS.LIBRARY + '/:libraryId', end: false },
-    location.pathname
-  )
-  const onHome = location.pathname === PATHS.HOME || !!libraryRoute
+  const navigation = libraryNavigation(router)
+  const { onHome } = navigation
   const [localId, setLocalId] = useState<string>()
-  const libraryId = onHome ? libraryRoute?.params.libraryId : localId
+  const libraryId = onHome ? navigation.libraryId : localId
   const settingsValues = settings.useSettings()
   const librarySettings = settingsValues.app.libraries.current
   const projectLibraryTypes = registry.observe(projectLibraryTypesFacet).value
@@ -79,8 +74,7 @@ export function useHomeLibraries() {
     canCreateInLibrary,
     openCreateProjectCommand,
     openImportProjectCommand,
-    location,
-    router,
+    navigation,
     onHome,
     selectLibrary: onHome ? undefined : setLocalId,
   }

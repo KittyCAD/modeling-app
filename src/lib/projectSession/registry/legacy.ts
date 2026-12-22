@@ -7,14 +7,10 @@ import fsZds from '@src/lib/fs-zds'
 import { reportRejection } from '@src/lib/trap'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { getProjectInfo, writeProjectThumbnailFile } from '@src/lib/desktop'
-import {
-  FILE_EXT,
-  PROJECT_SETTINGS_FILE_NAME,
-  ASK_TO_OPEN_QUERY_PARAM,
-  PROJECT_ID_QUERY_PARAM,
-} from '@src/lib/constants'
+import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
-import { PATHS, projectRoute } from '@src/lib/routePaths'
+import { openProjectFile } from '@src/lib/navigation/selection'
+import { PATHS } from '@src/lib/routePaths'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 
@@ -253,30 +249,20 @@ export const projectSessionExtension = defineFactory({
       },
       openFile: async (path, options = {}) => {
         const router = routerInputs.routerService.required()
-        const location = router.getLocation()
         const root =
           options.projectPath ??
           (path.endsWith(FILE_EXT) ? fsZds.dirname(path) : path)
-        const target =
-          projectRoute(addressForProjectDirectory(root)) +
-          (options.subRoute ?? '')
-        // TODO: Move share-link query consumption into route navigation and remove
-        // clearProjectId from ProjectSessionService. These parameters trigger the
-        // desktop-open prompt and shared-project import, not session behavior.
-        // Keep cleanup in this navigation until that move: updating the old URL
-        // separately can navigate back and reopen the project's default file.
-        const params = new URLSearchParams(location.search)
-        params.delete('file')
         const file = getContainedRelativePath(
           { relative: fsZds.relative, sep: fsZds.sep },
           root,
           path
         )
-        if (file) params.set('file', file)
-        params.delete(ASK_TO_OPEN_QUERY_PARAM)
-        if (options.clearProjectId) params.delete(PROJECT_ID_QUERY_PARAM)
-        const search = params.toString()
-        await router.navigate(target + (search ? `?${search}` : ''))
+        await openProjectFile(
+          router,
+          addressForProjectDirectory(root),
+          file ?? undefined,
+          options.subRoute
+        )
       },
       rename: async (source, destination) => {
         if (source === destination) return

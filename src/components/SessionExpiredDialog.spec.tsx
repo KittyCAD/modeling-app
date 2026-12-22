@@ -22,7 +22,7 @@ import {
 } from '@src/lib/auth/registry/contract'
 import authRegistryItem from '@src/lib/auth/registry'
 import SignIn from '@src/routes/SignIn'
-import { generateSignInUrl } from '@src/routes/utils'
+import { authEntry, generateSignInUrl } from '@src/lib/auth/navigation'
 import {
   act,
   cleanup,
@@ -375,6 +375,8 @@ test('sign-in after clearing an API override preserves the shared project URL', 
   previewUrl.searchParams.set('callbackUrl', projectUrl)
   vi.stubGlobal('window', { ...window, location: previewUrl })
 
-  const signInUrl = new URL(generateSignInUrl())
+  const signInUrl = new URL(
+    generateSignInUrl(authEntry(previewUrl, previewUrl.origin).callback)
+  )
   expect(signInUrl.searchParams.get('callbackUrl')).toBe(projectUrl)
 })
