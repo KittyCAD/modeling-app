@@ -807,18 +807,43 @@ export function revealArea(root: Layout, areaId: string): Layout {
   }))
 }
 
+// Other Areas may have folded on the first Home prompt without changing the layout.
+function withoutCollapses(node: Layout): Layout {
+  return node.kind === 'area'
+    ? { ...node, collapsed: false }
+    : { ...node, children: node.children.map(withoutCollapses) }
+}
+
+/** Carry a visible Area across a preset change without overriding user edits. */
+export function revealDefaultArea(arrangement: Arrangement, areaId: string) {
+  const root = arrangement.get()
+  const target = leaves(root).find((item) => item.areaId === areaId)
+  if (
+    !target?.collapsed ||
+    arrangement.arranging.peek() ||
+    arrangement.manuallyCollapsed(target.id) ||
+    !isEqual(
+      withoutCollapses(root),
+      withoutCollapses(arrangement.definition.layout)
+    )
+  )
+    return root
+  return revealArea(root, areaId)
+}
+
 /** Collapse peers in a single undoable edit. Never leave the workspace blank. */
 export function collapseOthers(
   arrangement: Arrangement,
-  keep: (item: LayoutLeaf) => boolean
+  keep: (item: LayoutLeaf) => boolean,
+  reveal?: string
 ) {
   if (arrangement.arranging.peek()) return
   const root = arrangement.get()
-  const open = leaves(root).filter((item) => !item.collapsed)
+  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
+  const open = leaves(next).filter((item) => !item.collapsed)
   const others = open.filter((item) => !keep(item))
-  if (!others.length || others.length === open.length) return
-  let next = root
+  if (others.length === open.length) return
   for (const item of others)
     next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
-  arrangement.set(next)
+  if (next !== root) arrangement.set(next)
 }

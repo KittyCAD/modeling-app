@@ -7,23 +7,23 @@ description: Physical properties rack-blanking-panel.kcl
     "center": {
       "x": 0.0,
       "y": 17.568333333333335,
-      "z": 22.225
+      "z": 22.224999999999998
     },
     "dimensions": {
       "x": 482.6,
       "y": 53.763333333333335,
-      "z": 53.34
+      "z": 53.339999999999996
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 56373.06329883529
+    "value": 56373.06330054059
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 45.180933285870275
+    "value": 45.180933680813624
   }
 }

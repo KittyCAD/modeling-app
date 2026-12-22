@@ -18,9 +18,12 @@ import {
 } from '@src/lib/workspaces/matching'
 import {
   type Layout,
+  type Arrangement,
+  type Workspace,
   collapseOthers,
   createArrangement,
   leaves,
+  revealDefaultArea,
   updateLayout,
   validLayout,
 } from '@src/lib/workspaces/layout'
@@ -613,6 +616,19 @@ it('keeps the dashboard tools below both stages of a Home project', () => {
   }
 })
 
+function selectPreview(workspace: Workspace, arrangement: Arrangement) {
+  const tabs = createWorkspaceTabs()
+  tabs.activeId.value = 'preview'
+  const disconnect = tabs.connectSelection(() => ({
+    tabId: 'preview',
+    workspace,
+    arrangement,
+    options: [workspace],
+    select: vi.fn(),
+  }))
+  return { tabs, disconnect }
+}
+
 it('focuses the conversation and preview as one saved edit with Undo and Redo', () => {
   let value: string | null = null
   const storage = {
@@ -627,15 +643,7 @@ it('focuses the conversation and preview as one saved edit with Undo and Redo', 
     area('custom', 'file', 'code')
   )
   arrangement.set(custom)
-  const tabs = createWorkspaceTabs()
-  tabs.activeId.value = 'preview'
-  const disconnect = tabs.connectSelection(() => ({
-    tabId: 'preview',
-    workspace: homePreview,
-    arrangement,
-    options: [homePreview],
-    select: vi.fn(),
-  }))
+  const { tabs, disconnect } = selectPreview(homePreview, arrangement)
   tabs.focusConversation()
   const focused = arrangement.get()
   expect(
@@ -654,6 +662,56 @@ it('focuses the conversation and preview as one saved edit with Undo and Redo', 
   expect(open().get()).toEqual(
     updateLayout(focused, 'custom', () => area('custom', 'file', 'code'))
   )
+})
+
+it('carries Chats through a Home send in the same undo step as folding the tools', () => {
+  const arrangement = createArrangement(newProjectHome, undefined, {
+    getItem: () => null,
+    setItem: vi.fn(),
+  })
+  const original = arrangement.get()
+  const { tabs, disconnect } = selectPreview(newProjectHome, arrangement)
+  tabs.focusConversation(area('moved-chats', 'global', recentChats.areaId))
+  disconnect()
+  expect(
+    leaves(arrangement.get())
+      .filter((item) => !item.collapsed)
+      .map((item) => item.areaId)
+  ).toEqual([recentChats.areaId, 'ttc'])
+  arrangement.undo()
+  expect(arrangement.get()).toEqual(original)
+  expect(arrangement.canUndo()).toBe(false)
+})
+
+it('respects manual folds and customized layouts when following an Area', () => {
+  let value: string | null = null
+  const open = () =>
+    createArrangement(homePreview, undefined, {
+      getItem: () => value,
+      setItem: (_, next) => {
+        value = next
+      },
+    })
+  const arrangement = open()
+  collapseOthers(arrangement, (item) => item.areaId === 'ttc')
+  const folded = arrangement.get()
+  const visible = revealDefaultArea(arrangement, recentChats.areaId)
+  expect(
+    leaves(visible).find((item) => item.id === recentChats.id)?.collapsed
+  ).toBe(false)
+  arrangement.set(visible)
+  arrangement.set(folded)
+  const restored = open()
+  expect(revealDefaultArea(restored, recentChats.areaId)).toBe(restored.get())
+
+  value = null
+  const custom = open()
+  custom.set(
+    updateLayout(custom.get(), 'cad', () => area('custom', 'global', 'docs'))
+  )
+  expect(revealDefaultArea(custom, recentChats.areaId)).toBe(custom.get())
+  custom.set(area('ttc', 'project'))
+  expect(revealDefaultArea(custom, recentChats.areaId)).toBe(custom.get())
 })
 
 it('leaves the workspace alone without a visible target or during Arrange', () => {

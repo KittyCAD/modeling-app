@@ -465,7 +465,7 @@ test(
 )
 
 test(
-  'switching between completed chats in Recent Chats shows the latest reply',
+  'switching between completed chats in both Chats views shows the latest reply',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context)
@@ -510,7 +510,8 @@ test(
     await page.goto(`/project/${project.id}`)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    await openPane(page, 'recent-chats')
     const lastLine = transcript.getByText('Checks complete.')
     async function ask(question: string) {
       await prompt.fill(question)
@@ -519,12 +520,21 @@ test(
       await expect(transcript).toContainText('Checks complete.')
     }
     await ask('Check the bracket')
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    const url = page.url()
+    await prompt.fill('Unsent reply')
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', { name: 'New chat', exact: true })
+      .click()
+    await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
+    await expect(prompt).toHaveValue('')
+    await expect(prompt).toBeFocused()
+    await expect(page).toHaveURL(url)
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
-    const bracket = recent.getByRole('button', { name: /Check the bracket/ })
-    const plate = recent.getByRole('button', { name: /Check the base plate/ })
+    const bracket = chats.getByRole('button', { name: /Check the bracket/ })
+    const plate = chats.getByRole('button', { name: /Check the base plate/ })
     async function checkSelection(selected: Locator, inactive: Locator) {
       await page.mouse.move(0, 0)
       const transparent = 'rgba(0, 0, 0, 0)'
@@ -538,12 +548,20 @@ test(
         )
       ).toBe('none')
     }
-    await openPane(page, 'recent-chats')
+    await expect(
+      chats.getByRole('button', { name: 'Recent', pressed: true })
+    ).toBeVisible()
     await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
+    await expect(prompt).toHaveValue('Unsent reply')
     await expect(lastLine).toBeInViewport()
     await checkSelection(bracket, plate)
 
+    await chats.getByRole('button', { name: 'By project' }).click()
+    await expect(
+      chats.getByRole('button', { name: project.title, expanded: true })
+    ).toBeVisible()
+    await expect(bracket).toHaveAttribute('aria-current', 'true')
     await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
     await plate.click()
     await expect(transcript).toContainText('Check the base plate')
@@ -669,7 +687,11 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
-    await mockChat(page)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({ end_of_stream: { whole_response: 'Send the width.' } })
+      )
+    })
     await setup(context, page, info, [])
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -678,7 +700,8 @@ test(
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await picker.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(picker).toHaveValue('New project')
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -688,6 +711,9 @@ test(
     await expect(
       page.getByTestId('zookeeper-conversation-scroll')
     ).toContainText('What dimensions do you need?')
+    await expect(
+      page.getByRole('button', { name: 'Send', exact: true })
+    ).toBeVisible()
     await expect(viewer).toHaveCount(0)
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()

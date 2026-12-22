@@ -1,7 +1,12 @@
 import { signal } from '@preact/signals-core'
 import { contribute, provide, Registry, slot } from 'plankton'
 import { expect, it, vi } from 'vitest'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import {
+  workspaceAreasFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import workspaces from '@src/lib/workspaces/registry'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { area as workspaceArea } from '@src/lib/workspaces/presets'
 import {
@@ -61,7 +66,8 @@ it('tracks completion and read state while no chat list is mounted and releases 
   ])
   const contribution = registry
     .get(workspaceAreasFacet)
-    .find((a) => a.label === 'Recent Chats')
+    .find((a) => a.id === 'zookeeper.recent')
+  expect(contribution?.label).toBe('Chats')
   if (contribution?.scope !== 'global')
     throw new Error('Expected a global chat list')
   expect(contribution.badge?.value).toBe(0)
@@ -99,6 +105,84 @@ it('tracks completion and read state while no chat list is mounted and releases 
   await registry.replace(area, [recentChatsArea])
   expect(registry.required(recentChatsService).rows.value).toMatchObject([
     { label: 'Draw a pin', status: 'error' },
+  ])
+})
+
+it('only lists a blank first prompt after New chat and never saves it as history', async () => {
+  await using registry = new Registry()
+  await registry.configure([
+    recentChatsArea,
+    composerDrafts,
+    homeComposerHandoff,
+  ])
+  const sessions = registry.required(homeComposerPrompts)
+  const drafts = registry.required(composerDraftService).current.value
+  const { rows, unread } = registry.required(recentChatsService)
+  const key = firstPromptKey()
+  const leave = sessions.attachHome(key, vi.fn())
+  expect(rows.value).toEqual([])
+  sessions.startDraft()
+  sessions.startDraft()
+  expect(rows.value).toMatchObject([
+    { key, label: 'New chat', projectName: 'New project' },
+  ])
+  expect(drafts.firstPrompts.value).toEqual([])
+  expect(unread.value.size).toBe(0)
+  drafts.get(key).setText('Turn the handle')
+  expect(rows.value).toMatchObject([{ key, label: 'Turn the handle' }])
+  drafts.get(key).setText('   ')
+  expect(rows.value).toMatchObject([{ key, label: 'New chat' }])
+  leave()
+  expect(rows.value).toEqual([])
+})
+
+it('leaves a project draft behind when switching tabs directly to Home', async () => {
+  await using registry = new Registry()
+  await registry.configure([
+    recentChatsArea,
+    composerDrafts,
+    homeComposerHandoff,
+    workspaces,
+    contribute(homeProjectEntriesFacet, () => ({
+      source: 'local' as const,
+      status: 'local' as const,
+      name: 'Gear',
+      localProjectPath: '/gear',
+      readWriteAccess: true,
+    })),
+  ])
+  const tabs = registry.required(workspaceTabsService)
+  const sessions = registry.required(homeComposerPrompts)
+  const { rows } = registry.required(recentChatsService)
+  const drafts = registry.required(composerDraftService).current.value
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  function visitGear() {
+    const opening = projects.openProject({
+      contents: { name: 'Gear', path: '/gear', children: [] },
+      metadata: { title: 'Gear', readWriteAccess: true },
+    })
+    tabs.visitProject(
+      { scope: 'project', project: { kind: 'local', path: '/gear' } },
+      opening,
+      projects.retain
+    )
+    projects.suspend()
+  }
+  visitGear()
+  sessions.startDraft('/gear')
+  expect(rows.value).toMatchObject([{ label: 'New chat', projectName: 'Gear' }])
+  tabs.visitHome('/home')
+  expect(rows.value).toEqual([])
+  visitGear()
+  sessions.startDraft('/gear')
+  drafts.get(firstPromptKey('/gear')).setText('Add teeth')
+  tabs.visitHome('/home')
+  expect(sessions.draftRequest.value).toBeUndefined()
+  expect(rows.value).toMatchObject([
+    { label: 'Add teeth', projectName: 'Gear' },
   ])
 })
 

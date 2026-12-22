@@ -19,6 +19,8 @@ import {
 } from '@src/lib/workspaces/registry/visibility'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { newProjectDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import {
   projectSessionService as shellSession,
   type ProjectSessionService as ShellSession,
@@ -293,20 +295,24 @@ async function homePromptFixture(registry: Registry) {
       },
       metadata: { title: 'Shared', readWriteAccess: true },
     })
-  function send() {
+  function send(design = false) {
+    const tabs = createWorkspaceTabs()
+    if (design)
+      tabs.visitHome(
+        '/home?workspace=design',
+        'home:draft',
+        undefined,
+        'Design',
+        true
+      )
+    else tabs.visitHome('/home')
     sessions.select(project)
-    return prompts.openOnHome(
-      {
-        href: '/local/%2Fshared?workspace=home.preview',
-        state: { workspaceTabId: 'home' },
-      },
-      {
-        projectPath: path,
-        text: 'Private instructions',
-        mode: 'fast',
-        attachments: [attachment],
-      }
-    )
+    return prompts.openWithDraft(newProjectDestination(tabs, project), {
+      projectPath: path,
+      text: 'Private instructions',
+      mode: 'fast',
+      attachments: [attachment],
+    })
   }
   const sendOrQueue = vi
     .fn<ZookeeperSessionController['sendOrQueue']>()
@@ -495,19 +501,34 @@ it('keeps newer Home edits separate from a prompt the new project rejected', asy
   expect(draft.attachments()[0].file).toBe(attachment)
 })
 
-it.each([true, false])(
-  'acknowledges a Home draft only after its controller answers (accepted: %s)',
-  async (accepted) => {
+it.each([
+  { design: false, accepted: true },
+  { design: false, accepted: false },
+  { design: true, accepted: true },
+  { design: true, accepted: false },
+])(
+  'acknowledges a draft only after its controller answers (design: $design, accepted: $accepted)',
+  async ({ design, accepted }) => {
     await using registry = new Registry()
     const { open, send, router, prompts, controller, sendOrQueue, attachment } =
       await homePromptFixture(registry)
     const answered = vi.fn()
     const opening = open()
-    const done = send().then(answered)
-    expect(router.getLocation().state).toMatchObject({
-      workspaceTabId: 'home',
-      newHomeProject: true,
-    })
+    const done = send(design).then(answered)
+    const { state, pathname } = router.getLocation()
+    if (design) {
+      expect(pathname).toBe('/local/%2Fshared?workspace=modeling')
+      expect(state).toMatchObject({
+        workspaceTabId: 'home:draft',
+        revealArea: { areaId: 'zookeeper.recent', keepVisibleIn: 'modeling' },
+      })
+      expect(state).not.toHaveProperty('newHomeProject')
+    } else {
+      expect(state).toMatchObject({
+        workspaceTabId: 'home',
+        newHomeProject: true,
+      })
+    }
     await Promise.resolve()
     expect(answered).not.toHaveBeenCalled()
     sendOrQueue.mockReturnValue(accepted)
