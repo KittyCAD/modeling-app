@@ -528,7 +528,7 @@ export default {
     "moduleName": "assembly",
     "returnType": "AssemblyDefinition",
     "addedIn": "4.0",
-    "summary": "Execute a block once and return an `assembly::AssemblyDefinition`.",
+    "summary": "Execute a block once and return an `AssemblyDefinition`.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,

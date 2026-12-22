@@ -1,11 +1,11 @@
 ---
 title: "assembly::assembly"
 subtitle: "Function in std::assembly"
-excerpt: "Execute a block once and return an `assembly::AssemblyDefinition`."
+excerpt: "Execute a block once and return an [`AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition)."
 layout: manual
 ---
 
-Execute a block once and return an `assembly::AssemblyDefinition`.
+Execute a block once and return an [`AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition).
 
 **Added in KCL 4.0.**
 
@@ -13,13 +13,11 @@ Execute a block once and return an `assembly::AssemblyDefinition`.
 assembly::assembly(block: Block): AssemblyDefinition
 ```
 
-Each call gives the block fresh local bindings and makes the [assembly
-language](/docs/kcl-std/modules/std-assembly-lang) available. A saved block
-keeps the names visible where it was written. The block can be empty.
-Its last expression runs, but its value is ignored.
+Inside the block, the [assembly
+language](/docs/kcl-std/modules/std-assembly-lang) is available.
 
-The block cannot define `id` or `meta`, communicate with the modeling engine,
-or execute another assembly block. Create any geometry before the call.
+The block cannot communicate with the modeling engine or execute another
+assembly block. Create any geometry before the call.
 
 This example uses the same spacer twice. The preview shows the source
 spacer because defining the assembly does not place geometry in the scene.
@@ -32,7 +30,7 @@ spacer because defining the assembly does not place geometry in the scene.
 
 ### Returns
 
-[`AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition) - A reusable description of an assembly created by `assembly::assembly()`.
+[`AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition) - A reusable description of an assembly created by `assembly()`.
 
 
 ### Examples
