@@ -38,6 +38,7 @@ import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
+import { toProjectRelativePath } from '@src/lib/paths'
 import type {
   ProjectStorage,
   ProjectWriteAvailability,
@@ -1322,7 +1323,23 @@ describe('project screen', () => {
         const view = requireSuccess(editors.createAreaGroup(editor))
         editors.revealArea(view.id)
         editor.dispatch({ selection: { anchor: 3 } })
-        await renderFilesPane(session)
+        await renderFilesPane(
+          session,
+          undefined,
+          `/local/${encodeURIComponent(root)}?file=parts%2Fpart.txt&workspace=code`
+        )
+        const tabs = services.required(workspaceTabsService)
+        const original = tabs.activeId.peek()
+        const folderBefore = await screen.findByRole('treeitem', {
+          name: folder.name,
+        })
+        if (folderBefore.getAttribute('aria-expanded') !== 'true')
+          fireEvent.click(folderBefore)
+        fireEvent.contextMenu(
+          await screen.findByRole('treeitem', { name: part.name })
+        )
+        fireEvent.click(await screen.findByText('Open in new Tab'))
+        await vi.waitFor(() => expect(tabs.activeId.peek()).not.toBe(original))
         const pane = within(
           await screen.findByRole('region', { name: 'Project Files' })
         )
@@ -1376,6 +1393,14 @@ describe('project screen', () => {
                 : 'parts'
           )
         ).toBeVisible()
+        const background = tabs.items.peek().find((tab) => tab.id === original)
+        const expected = toProjectRelativePath(root, destination)
+        expect(background).toMatchObject({ file: expected })
+        expect(
+          new URL(background!.href, 'https://app.zoo.dev').searchParams.get(
+            'file'
+          )
+        ).toBe(expected)
         expect(editors.areaGroups.peek()).toContain(view)
         expect(editor.state.selection.main.anchor).toBe(3)
         expect(await readDisk(destination, 'utf8')).toBe('original')

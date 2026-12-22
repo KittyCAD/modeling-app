@@ -1,3 +1,4 @@
+import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import {
   supportsScope,
@@ -265,7 +266,10 @@ export function createWorkspaceTabs(
     | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
-  const owners = new Map<EditorAreaGroup, EditorsService>()
+  const owners = new Map<
+    EditorAreaGroup,
+    { editors: EditorsService; stop: () => void }
+  >()
   let scenes: AbortController | undefined
 
   const releases = new Map<string, () => void>()
@@ -298,7 +302,9 @@ export function createWorkspaceTabs(
     const views = presentations.get(id)
     presentations.delete(id)
     for (const view of views?.values() ?? []) {
-      const editors = owners.get(view)
+      const owner = owners.get(view)
+      owner?.stop()
+      const editors = owner?.editors
       owners.delete(view)
       // Closing the last presentation also closes its buffer. Keep that buffer
       // until the opening retires so a later Tab can recover unsaved work.
@@ -454,7 +460,27 @@ export function createWorkspaceTabs(
       )
       const instance = shared ? editors.createAreaGroup(view.editor) : view
       if (instance instanceof Error) return instance
-      owners.set(instance, editors)
+      // Background tabs do not run route synchronization when an editor moves.
+      let previous = view.editor.src.peek()
+      const stop = view.editor.src.subscribe((source) => {
+        const from = previous
+        previous = source
+        if (!source || !from || source === from) return
+        const current = items.peek().find((item) => item.id === tab)
+        if (current?.scope !== 'file') return
+        const root = current.opening.project.peek().contents.path
+        const before = getRelativePathIfContained(root, from)
+        const after = getRelativePathIfContained(root, source)
+        if (!before || !after || current.file !== toWebSafePath(before)) return
+        const file = toWebSafePath(after)
+        const url = new URL(current.href, 'https://app.zoo.dev')
+        url.searchParams.set('file', file)
+        const href = url.pathname + url.search + url.hash
+        items.value = items
+          .peek()
+          .map((item) => (item === current ? { ...current, file, href } : item))
+      })
+      owners.set(instance, { editors, stop })
       owned.set(view.editor.id, instance)
     },
     retainedDefinition(
