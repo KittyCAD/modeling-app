@@ -1120,7 +1120,9 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   expect(select).toHaveBeenCalledWith('manufacture', 'factory.part')
   expect(picker).toBeEnabled()
   expect(picker).toHaveValue('')
-  expect(screen.getByRole('heading', { name: 'Fixture' })).toBeVisible()
+  expect(
+    screen.getByRole('heading', { name: 'Project: Fixture' })
+  ).toBeVisible()
   expect(screen.getByRole('option', { name: 'main.kcl' })).toBeEnabled()
   expect(screen.queryByText(/Parts from other projects/)).toBeNull()
   expect(request).toHaveBeenCalledTimes(before)
@@ -1186,7 +1188,9 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     })
     expect(picker).toBeEnabled()
     expect(picker).toHaveValue('')
-    expect(screen.getByRole('heading', { name: 'Fixture' })).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Project: Fixture' })
+    ).toBeVisible()
     expect(screen.getByLabelText('0 parts')).toBeVisible()
     expect(account.draft.peek()).toEqual({})
     expect(request).toHaveBeenCalledTimes(reads)
