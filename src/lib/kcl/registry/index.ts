@@ -51,6 +51,8 @@ import { defaultModelingStatusItems } from '@src/lib/kcl/modeling/statusItems'
 import { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
 import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
+import { modelTree, contributeModelTreeArea } from '@src/lib/modelTree/registry'
+import { createModelTreeState } from '@src/lib/modelTree/ModelTree'
 import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
 import {
   kclExecutionSettingsExtension,
@@ -109,6 +111,7 @@ export const kclEditorsExtension = factory({
     modelExportActions: modelingViewActions,
     openScene: sceneFactory,
     camera: cameraCommands,
+    tree: modelTree,
     render: renderCommands,
     bindGeometry: kclGeometryExtension,
     nativeSettings: kclExecutionSettingsFactory,
@@ -129,6 +132,7 @@ export const kclEditorsExtension = factory({
     modelExportActions,
     openScene,
     camera,
+    tree,
     render,
     bindGeometry,
     nativeSettings,
@@ -263,6 +267,7 @@ export const kclEditorsExtension = factory({
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
+        modelTree: { tree, instance, state: createModelTreeState() },
         preview: modelingPreview(host, () => context.selection.clear()),
         settings,
         get behavior() {
@@ -492,6 +497,21 @@ export const kclEditorsExtension = factory({
           'drawings'
         ),
         contribute(workspaceAreasFacet, () => featureTree.view),
+        contributeModelTreeArea({
+          id: 'features',
+          title: 'Features',
+          order: 10,
+          shortcut: 'f',
+          Component: featureTree.Hud,
+          HeaderActions: featureTree.HeaderActions,
+        }),
+        contributeModelTreeArea({
+          id: 'bodies',
+          title: 'Bodies',
+          order: 20,
+          shortcut: 'b',
+          Component: bodies.Hud,
+        }),
         contribute(workspaceAreasFacet, () => bodies.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',

@@ -1,4 +1,5 @@
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
+import type { ModelTreeProps } from '@src/lib/modelTree/ModelTree'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -99,6 +100,7 @@ export interface ModelingViewContext {
 }
 /** The view factory retains acquisition and disposal; presentation receives projections. */
 export interface ModelingViewRuntime extends ModelingViewContext {
+  modelTree?: ModelTreeProps
   executor: Executor
   session: KclSession
   attachScene: (container: HTMLElement, lifetime?: AbortSignal) => () => void

@@ -18,18 +18,26 @@ export function createBodiesArea() {
     panes.set(instance, created)
     return created
   }
+  function ModelingPane({
+    context,
+  }: {
+    context: ReturnType<typeof createSlot>
+  }) {
+    useSignals()
+    const Component = context.value?.value
+    return Component ? <Component /> : null
+  }
   return {
+    Hud: ({ instance }: { instance: EditorAreaGroup }) => (
+      <ModelingPane context={slot(instance)} />
+    ),
     view: defineEditorArea(({ instance }) => slot(instance))({
       id: 'kcl.bodies',
       label: 'Bodies',
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -150,
-      Component: function ModelingPane({ context }) {
-        useSignals()
-        const Component = context.value?.value
-        return Component ? <Component /> : null
-      },
+      Component: ModelingPane,
     }),
     attach(instance: EditorAreaGroup, presentation: Presentation) {
       const attached = slot(instance)

@@ -67,7 +67,7 @@ export function BodiesContents({ host }: { host: BodiesHost }) {
   )
   const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
   return (
-    <section className="overflow-auto mr-1 pb-8">
+    <section className="overflow-auto mr-1 pb-8 group-[]/tree:pb-1">
       <ul>
         {bodies.map(({ id, ...props }, i) => (
           <BodyItem key={id || i} {...props} host={host} />
