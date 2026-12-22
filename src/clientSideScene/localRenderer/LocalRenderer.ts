@@ -248,9 +248,7 @@ type AmbientOcclusionPipeline = {
 }
 /** What three.js reports for a lost WebGPU device or WebGL context. */
 type DeviceLostInfo = Parameters<WebGPURenderer['onDeviceLost']>[0]
-type DisposableGpuDevice = {
-  destroy: () => void
-}
+type DisposableGpuDevice = Pick<GPUDevice, 'destroy' | 'queue'>
 /** Created together by initialize(), once the renderer is ready. */
 type GpuResources = {
   renderer: WebGPURenderer
