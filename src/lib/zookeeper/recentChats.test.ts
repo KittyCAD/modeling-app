@@ -37,18 +37,46 @@ function chat(
 const kit = project('Kit')
 const frame = project('Frame')
 
-it('restores the last Chats view for each account after a reload', ({
-  onTestFinished,
-}) => {
-  onTestFinished(() => localStorage.clear())
-  const first = createChatViewPreference('alice')
-  expect(first.current).toBe('Recent')
-  first.remember('By project')
-  expect(createChatViewPreference('bob').current).toBe('Recent')
-  const restored = createChatViewPreference('alice')
-  expect(restored.current).toBe('By project')
-  restored.remember('Recent')
-  expect(createChatViewPreference('alice').current).toBe('Recent')
+it('keeps independent Area views and restores the latest personal choice', async () => {
+  let saved: string | undefined
+  const directory = {
+    read: async () => saved,
+    write: async (_name: string, text: string) => {
+      saved = text
+    },
+  }
+  const preference = createChatViewPreference(directory)
+  const a = preference.open(),
+    b = preference.open()
+  await a.choose('By project')
+  expect(b.view).toBe('Recent')
+  expect(preference.open().view).toBe('By project')
+  const restored = createChatViewPreference(directory)
+  const first = restored.open(),
+    second = restored.open()
+  const loading = restored.load()
+  await first.choose('Recent')
+  await loading
+  expect(first.view).toBe('Recent')
+  expect(second.view).toBe('By project')
+  expect(restored.open().view).toBe('Recent')
+  expect(saved).toBe('Recent')
+})
+
+it('keeps the session choice after a failed save and retries on the next choice', async () => {
+  const attempts: string[] = []
+  const preference = createChatViewPreference({
+    read: async () => undefined,
+    write: async (_name, text) => {
+      attempts.push(text)
+      if (attempts.length === 1) throw new Error('Storage unavailable')
+    },
+  })
+  const area = preference.open()
+  await area.choose('By project')
+  expect(preference.open().view).toBe('By project')
+  await area.choose('Recent')
+  expect(attempts).toEqual(['By project', 'Recent'])
 })
 
 it('combines duplicate conversations and first prompts across projects in activity order', () => {

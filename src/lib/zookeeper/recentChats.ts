@@ -1,3 +1,8 @@
+import { signal } from '@preact/signals-core'
+import {
+  parseResourceName,
+  type ResourceDirectory,
+} from '@src/lib/resources/directory'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   firstPromptKey,
@@ -15,25 +20,44 @@ import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 export const chatViews = ['Recent', 'By project'] as const
 type ChatView = (typeof chatViews)[number]
 
-export function createChatViewPreference(accountId?: string) {
-  const key = accountId && `zds.zookeeper.user.${accountId}.chatView`
-  let view: ChatView = 'Recent'
-  try {
-    if (key && localStorage.getItem(key) === 'By project') view = 'By project'
-  } catch {
-    // Storage can be unavailable in a restricted browser.
-  }
+const viewFile = parseResourceName('chat-view.txt')
+
+/** Storage supplies an initial value. Subsequent choices seed newly opened
+ * Areas without changing another Area's current view. */
+export function createChatViewPreference(
+  directory?: Pick<ResourceDirectory, 'read' | 'write'>
+) {
+  const initial = signal<ChatView>('Recent')
+  let latest: ChatView | undefined
+  let writes = Promise.resolve()
   return {
-    get current() {
-      return view
-    },
-    remember(next: ChatView) {
-      view = next
-      if (!key) return
+    async load() {
+      if (!directory || viewFile instanceof Error) return
       try {
-        localStorage.setItem(key, next)
+        const saved = await directory.read(viewFile)
+        if (saved === 'By project') initial.value = saved
       } catch {
-        // The choice still survives project switches in this session.
+        // Unavailable storage leaves the session default in effect.
+      }
+    },
+    open() {
+      const selected = signal(latest)
+      return {
+        get view() {
+          return selected.value ?? initial.value
+        },
+        choose(next: ChatView) {
+          selected.value = next
+          latest = next
+          if (!directory || viewFile instanceof Error) return
+          // Serialize rapid toggles so the last choice wins on disk too.
+          writes = writes
+            .then(() => directory.write(viewFile, next))
+            .catch(() => {
+              // Keep the choice in memory and allow the next write to retry.
+            })
+          return writes
+        },
       }
     },
   }
@@ -45,7 +69,6 @@ export interface RecentChat {
   projectName: string
   id?: string
   label: string
-  blank?: boolean
   status: ProjectConversationSummary['status']
   queuedPromptCount?: number
   updatedAt: number
@@ -85,7 +108,6 @@ export function chatRows(
       project,
       projectName: project ? getHomeProjectDisplayName(project) : 'New project',
       label: draft ? (summarizePrompt(draft.text) ?? 'Attachment') : 'New chat',
-      blank: !draft,
       status: 'idle',
       updatedAt: draft?.updatedAt ?? 0,
     })

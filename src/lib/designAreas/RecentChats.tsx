@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import styles from './DesignAreas.module.css'
@@ -238,8 +237,8 @@ export function RecentChats() {
   }, [request])
   // New Areas inherit the last choice without switching an open duplicate.
   const preference = inbox.viewPreference.value
-  const selection = useMemo(() => signal(preference.current), [preference])
-  const view = selection.value
+  const selection = useMemo(() => preference.open(), [preference])
+  const view = selection.view
   const byProject = view === 'By project'
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -317,8 +316,7 @@ export function RecentChats() {
                       type="button"
                       aria-pressed={label === view}
                       onClick={() => {
-                        selection.value = label
-                        preference.remember(label)
+                        void selection.choose(label)
                       }}
                       className={chatStyles.view}
                     >
@@ -340,9 +338,7 @@ export function RecentChats() {
                     key={key}
                     name={group[0].projectName}
                     count={groupCount(
-                      group[0].blank || group[0] === pinned
-                        ? group.length - 1
-                        : group.length,
+                      group.filter((row) => row.id).length,
                       searching,
                       hasMore
                     )}
