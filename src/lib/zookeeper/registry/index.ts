@@ -1,3 +1,4 @@
+import { personalResources } from '@src/lib/zookeeper/registry/resources'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { zookeeperDocking } from '@src/lib/zookeeper/registry/docking'
 import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
@@ -76,6 +77,7 @@ const zookeeper = [
   contribute(workspaceAreasFacet, () => zookeeperArea),
   contribute(workspaceAreasFacet, () => homeComposerArea),
   composerDrafts,
+  personalResources,
   recentChatsArea,
   zookeeperDocking,
   composerLauncher,
