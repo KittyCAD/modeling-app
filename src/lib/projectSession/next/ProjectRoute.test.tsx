@@ -2158,7 +2158,7 @@ describe('project screen', () => {
     expect(tabs.items.peek()).toMatchObject([{ id, scope: 'project' }])
     const header = within(screen.getByTestId('app-header'))
     expect(header.queryByText(/project overview/i)).toBeNull()
-    expect(header.getByRole('heading', { name: 'Bracket' })).toHaveClass(
+    expect(await header.findByRole('heading', { name: 'Bracket' })).toHaveClass(
       'sr-only'
     )
     expect(tabs.selection.peek()?.arrangement).toBe(layout)
