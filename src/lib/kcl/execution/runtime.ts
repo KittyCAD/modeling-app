@@ -18,7 +18,7 @@ import {
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import { collectEditorOutcome } from '@src/lib/rustContext/editorOutcome'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import {
   type ExecState,
@@ -236,8 +236,15 @@ export async function createKclRuntime(
       }
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
-      const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
+      const outcome = yield* fromPromise(() =>
+        collectEditorOutcome((receive) =>
+          native.executeForEditor(
+            JSON.stringify(ast.program),
+            snapshot.src,
+            configuration,
+            receive
+          )
+        )
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
         // Unexpected command-drain rejections use the legacy Logs fallback.
@@ -252,7 +259,7 @@ export async function createKclRuntime(
           })
         )
       )
-      const result = execStateFromRust(delta.exec_outcome)
+      const result = execStateFromRust(outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       executedConfiguration = configuration
       batch(() => {

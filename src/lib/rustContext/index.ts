@@ -1,3 +1,4 @@
+import { collectEditorOutcome } from '@src/lib/rustContext/editorOutcome'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import type { WebSocketResponse } from '@kittycad/lib'
 
@@ -377,12 +378,15 @@ class RustContext {
         : instance
 
       try {
-        const result: SceneGraphDelta = await executionContext.execute(
-          JSON.stringify(node),
-          path,
-          JSON.stringify(settings)
+        const result = await collectEditorOutcome((receive) =>
+          executionContext.executeForEditor(
+            JSON.stringify(node),
+            path,
+            JSON.stringify(settings),
+            receive
+          )
         )
-        const outcome = execStateFromRust(result.exec_outcome)
+        const outcome = execStateFromRust(result)
 
         // Set the default planes, safe to call after execute.
         this.setDefaultPlanes(

@@ -2020,6 +2020,23 @@ impl FrontendState {
         ctx: &ExecutorContext,
         program: Program,
     ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
+        let exec_outcome = self.engine_execute_outcome(ctx, program).await?;
+        Ok(SceneGraphDelta {
+            new_graph: self.scene_graph_for_ui(),
+            exec_outcome,
+            // A full execution doesn't track which objects or IDs changed.
+            new_objects: Default::default(),
+            invalidates_ids: Default::default(),
+        })
+    }
+
+    /// Update the same frontend state without cloning the scene for callers
+    /// that only consume the execution outcome.
+    pub async fn engine_execute_outcome(
+        &mut self,
+        ctx: &ExecutorContext,
+        program: Program,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         self.program = program.clone();
 
         // Engine execution now runs freedom analysis automatically. Clear the
@@ -2027,17 +2044,7 @@ impl FrontendState {
         // we're about to run freedom analysis which will repopulate it.
         self.point_freedom_cache.clear();
         match ctx.run_with_caching(program).await {
-            Ok(outcome) => {
-                let outcome = self.update_state_after_exec(outcome, true);
-                Ok(SceneGraphDelta {
-                    new_graph: self.scene_graph_for_ui(),
-                    exec_outcome: outcome,
-                    // We don't know what the new objects are.
-                    new_objects: Default::default(),
-                    // We don't know if IDs were invalidated.
-                    invalidates_ids: Default::default(),
-                })
-            }
+            Ok(outcome) => Ok(self.update_state_after_exec(outcome, true)),
             Err(mut err) => {
                 // Update state as much as possible, even when there's an error.
                 let outcome = self.exec_outcome_from_exec_error(err.clone())?;

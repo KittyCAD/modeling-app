@@ -12,7 +12,6 @@ use kcl_lib::OperationCallbackArgs;
 use kcl_lib::Program;
 use kcl_lib::ProjectManager;
 use kcl_lib::front::FrontendState;
-use kcl_lib::front::SceneGraphDelta;
 use kcl_lib::wasm_engine::FileManager;
 use wasm_bindgen::prelude::*;
 
@@ -207,36 +206,61 @@ impl Context {
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_typed(program_ast_json, path, settings)
+        let (mut guard, ctx, program) = self
+            .prepare_execution(program_ast_json, path, settings)
             .await
-            .and_then(|outcome| {
-                JsValue::from_serde(&outcome).map_err(|e| {
-                    // The serde-wasm-bindgen does not work here because of weird HashMap issues.
-                    // DO NOT USE serde_wasm_bindgen::to_value it will break the frontend.
-                    KclErrorWithOutputs::no_outputs(KclError::internal(format!(
-                        "Could not serialize successful KCL result. {TRUE_BUG} Details: {e}"
-                    )))
-                })
-            })
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())
+            .map_err(execution_error)?;
+        let delta = guard.engine_execute(&ctx, program).await.map_err(execution_error)?;
+        serialize_result(&delta)
     }
 
-    async fn execute_typed(
+    /// The editor consumes only the outcome. Release the frontend guard before
+    /// handing batches to JS so yielding never holds the scene lock.
+    #[wasm_bindgen(js_name = executeForEditor)]
+    pub async fn execute_for_editor(
         &self,
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
-    ) -> Result<SceneGraphDelta, KclErrorWithOutputs> {
+        receive: js_sys::Function,
+    ) -> Result<JsValue, JsValue> {
+        console_error_panic_hook::set_once();
+        let outcome = {
+            let (mut guard, ctx, program) = self
+                .prepare_execution(program_ast_json, path, settings)
+                .await
+                .map_err(execution_error)?;
+            guard
+                .engine_execute_outcome(&ctx, program)
+                .await
+                .map_err(execution_error)?
+        };
+        crate::editor::transfer(outcome, &receive).await
+    }
+
+    async fn prepare_execution(
+        &self,
+        program_ast_json: &str,
+        path: Option<String>,
+        settings: &str,
+    ) -> Result<
+        (
+            tokio::sync::RwLockWriteGuard<'_, FrontendState>,
+            kcl_lib::ExecutorContext,
+            Program,
+        ),
+        KclErrorWithOutputs,
+    > {
         let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
             KclErrorWithOutputs::no_outputs(err)
         })?;
         let program = program.fill_node_paths();
-        let (mut guard, ctx) = self
+        let (guard, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Engine)
             .await?;
 
-        guard.engine_execute(&ctx, program).await
+        Ok((guard, ctx, program))
     }
 
     /// Send a response to kcl lib's engine.
@@ -256,18 +280,11 @@ impl Context {
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
+        let outcome = self
+            .execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
             .await
-            .and_then(|outcome| {
-                JsValue::from_serde(&outcome).map_err(|e| {
-                    // The serde-wasm-bindgen does not work here because of weird HashMap issues.
-                    // DO NOT USE serde_wasm_bindgen::to_value it will break the frontend.
-                    KclErrorWithOutputs::no_outputs(KclError::internal(format!(
-                        "Could not serialize successful KCL result. {TRUE_BUG} Details: {e}"
-                    )))
-                })
-            })
-            .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())
+            .map_err(execution_error)?;
+        serialize_result(&outcome)
     }
 
     async fn execute_mock_typed(
@@ -345,4 +362,17 @@ impl Context {
             Err(err) => Err(serde_json::to_string(&err).map_err(|serde_err| serde_err.to_string())?),
         }
     }
+}
+
+fn execution_error(error: KclErrorWithOutputs) -> JsValue {
+    JsValue::from_serde(&error).unwrap_or_else(|e| JsValue::from_str(&e.to_string()))
+}
+
+pub(super) fn serialize_result(value: &impl serde::Serialize) -> Result<JsValue, JsValue> {
+    // Keep JSON semantics. serde-wasm-bindgen converts object maps to JS Maps.
+    JsValue::from_serde(value).map_err(|e| {
+        execution_error(KclErrorWithOutputs::no_outputs(KclError::internal(format!(
+            "Could not serialize successful KCL result. {TRUE_BUG} Details: {e}"
+        ))))
+    })
 }
