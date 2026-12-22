@@ -12,7 +12,8 @@ import {
   availablePDFs,
   canReturnToReview,
   type DraftPart,
-  hasCandidateEdits,
+  type PendingPart,
+  pendingPartError,
   hasStaleDrawing,
   type PartSpecs,
   partSpecs,
@@ -42,6 +43,231 @@ import styles from './PartsStep.module.css'
 
 const otherProject = "Parts from other projects aren't supported at this time."
 
+interface RevisionControls {
+  modelChange: (
+    part: DraftPart
+  ) => { keep: () => void; update: () => Promise<void> } | undefined
+  renderDrawings: (
+    part: DraftPart,
+    update: (drawings: Drawing[] | undefined) => void
+  ) => ReactNode
+  footer: (checkPending: () => boolean) => ReactNode
+}
+
+function PartFields({
+  part,
+  catalog,
+  revision,
+  changeSpecs,
+  changeDrawings,
+}: {
+  part: DraftPart
+  catalog: Catalog
+  revision?: RevisionControls
+  changeSpecs: (next: PartSpecs) => void
+  changeDrawings: (drawings: Drawing[] | undefined) => void
+}) {
+  const specs = partSpecs(part)
+  const pdfs = availablePDFs(part)
+  const staleDrawing = hasStaleDrawing(part)
+  return (
+    <>
+      <div className={styles.specifications}>
+        <Specifications
+          catalog={catalog}
+          fields={specs.fields}
+          onChange={(fields) => changeSpecs({ ...specs, fields })}
+        />
+      </div>
+      {revision?.renderDrawings(part, changeDrawings)}
+      {!revision && staleDrawing && (
+        <p className={styles.note}>
+          Some PDFs are from an earlier version. Choose from the PDFs below, or
+          save to remove the earlier PDFs.
+        </p>
+      )}
+      {!revision && pdfs.length > 0 && (
+        <details className={styles.drawings} key={part.entry}>
+          <summary>
+            Supporting PDFs (optional)
+            {specs.pdfs.length ? ` · ${specs.pdfs.length} selected` : ''}
+          </summary>
+          <p className={styles.note}>
+            Select PDFs from this project to include with this part.
+          </p>
+          {pdfs.map((path) => (
+            <label className={styles.check} key={path}>
+              <input
+                type="checkbox"
+                checked={specs.pdfs.includes(path)}
+                onChange={(event) =>
+                  changeSpecs({
+                    ...specs,
+                    pdfs: event.currentTarget.checked
+                      ? [...specs.pdfs, path]
+                      : specs.pdfs.filter((pdf) => pdf !== path),
+                  })
+                }
+              />
+              {path}
+            </label>
+          ))}
+        </details>
+      )}
+    </>
+  )
+}
+
+function PendingCard({
+  account,
+  binding,
+  revision,
+  card,
+  catalog,
+  entries,
+  disabled,
+  foreignProject,
+  onCancel,
+  onDone,
+}: {
+  account: FactoryAccount
+  binding?: Binding
+  revision?: RevisionControls
+  card: PendingPart
+  catalog: Catalog
+  entries: string[]
+  disabled: boolean
+  foreignProject: boolean
+  onCancel: () => void
+  onDone: (entry: string) => void
+}) {
+  useSignals()
+  const draft = account.draft.value
+  const id = useId()
+  const { chooseProjectPart, busy, error, clearError } = usePartPicker({
+    binding,
+    revision: !!revision,
+    cardId: card.id,
+  })
+  const [problem, setProblem] = useState<{
+    card: PendingPart
+    message: string
+  }>()
+  const issue = error || (problem?.card === card && problem.message)
+  const entry = card.issue ? '' : (card.entry ?? '')
+  const unavailable = !!entry && !entries.includes(entry)
+  const model = card.part
+  const ready = !unavailable && !pendingPartError(card, catalog)
+
+  function choose(path: string) {
+    clearError()
+    setProblem(undefined)
+    if (path) {
+      void chooseProjectPart(path).catch(reportRejection)
+    } else {
+      const failure = account.clearPendingSelection(draft, card.id)
+      if (failure) setProblem({ card, message: failure.message })
+    }
+  }
+  function done(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!model || unavailable || disabled || busy || !account.canReplace(draft))
+      return
+    const failure = account.commitPendingPart(draft, card.id, catalog)
+    if (failure) setProblem({ card, message: failure.message })
+    else onDone(model.entry)
+  }
+  return (
+    <details open className={styles.newPart}>
+      <summary className={styles.pendingHeader}>
+        <strong>{entry || 'New part'}</strong>
+        <span className={ready ? 'text-default' : 'text-2'}>
+          {ready ? 'Ready' : 'Incomplete'}
+        </span>
+        <CustomIcon name="caretDown" aria-hidden className="size-4 shrink-0" />
+      </summary>
+      <form
+        aria-label={entry || 'New part'}
+        className={styles.pendingForm}
+        onSubmit={done}
+      >
+        <ProjectFilesSelect
+          required={!(issue instanceof EngineUnavailableError)}
+          entries={entries}
+          value={unavailable ? '' : entry}
+          aria-describedby={id}
+          aria-invalid={!!issue && !(issue instanceof EngineUnavailableError)}
+          disabled={disabled || busy || foreignProject || !entries.length}
+          aria-busy={busy}
+          onChange={(event) => choose(event.currentTarget.value)}
+        />
+        {busy && <output className={styles.note}>Analyzing part…</output>}
+        {issue ? (
+          <ModelError
+            issue={issue}
+            id={id}
+            className={styles.message}
+            onRetry={
+              issue instanceof EngineUnavailableError &&
+              !busy &&
+              !disabled &&
+              entries.includes(issue.entry)
+                ? () => choose(issue.entry)
+                : undefined
+            }
+          />
+        ) : foreignProject ? (
+          <p id={id} role="alert" className={styles.message}>
+            {otherProject}
+          </p>
+        ) : (
+          <p id={id} className={styles.note}>
+            {unavailable || !entries.length
+              ? 'Choose an available KCL model from the original project.'
+              : 'Use a saved KCL model with one solid body.'}
+          </p>
+        )}
+        {!unavailable && !foreignProject && model && !busy && (
+          <fieldset disabled={disabled} className={styles.fields}>
+            <PartFields
+              part={model}
+              catalog={catalog}
+              revision={revision}
+              changeSpecs={(specs) =>
+                account.changePendingSpecs(draft, card.id, specs)
+              }
+              changeDrawings={(drawings) =>
+                account.changePendingDrawings(draft, card.id, drawings ?? [])
+              }
+            />
+          </fieldset>
+        )}
+        <div className={styles.actions}>
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="secondary"
+            disabled={disabled}
+            onClick={onCancel}
+          >
+            Cancel
+          </ActionButton>
+          <ActionButton
+            Element="button"
+            type="submit"
+            variant="primary"
+            disabled={
+              disabled || busy || !model || unavailable || foreignProject
+            }
+          >
+            Done
+          </ActionButton>
+        </div>
+      </form>
+    </details>
+  )
+}
+
 export function PartsStep({
   account,
   binding,
@@ -53,28 +279,14 @@ export function PartsStep({
   binding?: Binding
   catalog: Catalog
   onNext: () => Error | undefined
-  revision?: {
-    modelChange: (
-      part: DraftPart
-    ) => { keep: () => void; update: () => Promise<void> } | undefined
-    renderDrawings: (
-      part: DraftPart,
-      update: (drawings: Drawing[] | undefined) => void
-    ) => ReactNode
-    footer: ReactNode
-  }
+  revision?: RevisionControls
 }) {
   useSignals()
   const draft = account.draft.value
   const parts = draft.parts ?? []
   const returning = canReturnToReview(draft, catalog)
-  const { candidate, editing: edit } = draft
-  const first = parts[0] ?? candidate
-  // Only the request belongs to the initiating picker. Its result is shared.
-  const [request, setRequest] = useState<{
-    entry: string
-    draft: FactoryDraft
-  }>()
+  const { editing: edit, pendingParts: cards = [] } = draft
+  const first = parts[0] ?? cards.find((card) => card.part)?.part
   const [warning, setWarning] = useState<{
     draft: FactoryDraft
     message: string
@@ -83,12 +295,11 @@ export function PartsStep({
   function setProblem(message: string) {
     setWarning(message ? { draft: account.draft.peek(), message } : undefined)
   }
-  const [adding, setAdding] = useState(false)
   const [feedback, setFeedback] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
-  const modelSelect = useRef<HTMLSelectElement>(null)
-  const nextButton = useRef<HTMLButtonElement>(null)
+  const pendingList = useRef<HTMLDivElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
   const editor = useRef<HTMLFieldSetElement>(null)
   const keepButton = useRef<HTMLButtonElement>(null)
   const [switchRequest, setSwitchRequest] = useState<{
@@ -102,24 +313,10 @@ export function PartsStep({
   const pending =
     account.pending.value || account.uncertain.value || !!draft.copyUncertain
 
-  const { entries, chooseProjectPart, project, busy, isStep, error } =
-    usePartPicker({
-      binding,
-      revision: !!revision,
-      onReadError(entry) {
-        if (!candidate || account.draft.peek() !== draft) return
-        account.clearCandidate(draft, 'rejected')
-        setRequest({ entry, draft: account.draft.peek() })
-      },
-      select(part) {
-        const issue = account.chooseCandidate(draft, part, binding?.opening)
-        if (issue) {
-          setProblem(issue.message)
-          return
-        }
-        setRequest(undefined)
-      },
-    })
+  const { entries, project, busy, isStep } = usePartPicker({
+    binding,
+    revision: !!revision,
+  })
 
   const canEdit = () => account.canReplace(draft)
 
@@ -130,50 +327,50 @@ export function PartsStep({
       root: project.contents.path,
       id: project.storage?.projectId,
     })
-  const requested = request?.draft === draft ? request.entry : undefined
-  const picking = error ? undefined : requested
-  const selection = picking ?? candidate?.entry
-  const added = new Set(parts.map((item) => item.entry))
-  const availableModels = entries.filter((entry) => !added.has(entry))
-  const part = edit?.model ?? (picking ? undefined : candidate)
-  const specs = part && partSpecs(part)
+  const added = new Set(parts.map((part) => part.entry))
+  if (edit) added.add(edit.model.entry)
+  const availableModels = foreignProject
+    ? []
+    : entries.filter((entry) => !added.has(entry))
+  const reserved = new Set(cards.map((card) => !card.issue && card.entry))
+  const canPick = availableModels.some((entry) => !reserved.has(entry))
+  const part = edit?.model
   const dirty = hasPartEdits(draft)
-  const pdfs = availablePDFs(part)
-  const staleDrawing = part && hasStaleDrawing(part)
-  const canPick = !!project && !foreignProject && availableModels.length > 0
-  const showPicker =
-    !parts.length || adding || busy || !!candidate || !!requested
+  const reading = cards.some((card) => card.reading)
   function startAdding() {
-    // Native pickers require the original click's user activation.
-    flushSync(() => setAdding(true))
-    const select = modelSelect.current
-    if (!select || select.disabled) return
-    select.focus()
-    try {
-      select.showPicker?.()
-    } catch (error) {
-      // Embedded previews may deny access to the native picker.
-      if (!(error instanceof DOMException)) reportRejection(error)
-    }
+    if (!canEdit() || !canPick) return
+    flushSync(() => {
+      account.addPendingPart(draft, binding?.opening)
+      setProblem('')
+    })
+    const forms = pendingList.current?.querySelectorAll('form')
+    if (forms?.length) forms[forms.length - 1].querySelector('select')?.focus()
   }
-  const modelValue =
-    selection && canPick && availableModels.includes(selection) ? selection : ''
-  const unavailableEntry = !!selection && !modelValue
-  const readingError = requested && error
-  const engineUnavailable = readingError instanceof EngineUnavailableError
-  const showSpecs = !!part && !!specs && (!!edit || !unavailableEntry)
 
-  // A canceled file read must leave the picker ready to select that file again.
-  useLayoutEffect(() => {
-    setRequest(undefined)
-    setAdding(false)
-    setWarning(undefined)
-  }, [
-    binding?.opening,
-    binding?.activePath,
-    project?.contents.path,
-    project?.storage?.projectId,
-  ])
+  // Pending cards must be completed explicitly, even when every field is valid.
+  function checkPending() {
+    if (!cards.length) return true
+    const index = cards.findIndex((card) => pendingPartError(card, catalog))
+    const form =
+      pendingList.current?.querySelectorAll('form')[Math.max(0, index)]
+    if (form) {
+      const card = form.closest('details')
+      if (card) card.open = true
+      const invalid = Array.from(
+        form.querySelectorAll<
+          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+        >('input,textarea,select')
+      ).find((field) => field.willValidate && !field.validity.valid)
+      if (invalid) {
+        invalid.focus()
+        form.reportValidity()
+      } else if (index < 0)
+        form.querySelector<HTMLButtonElement>('button[type=submit]')?.focus()
+      else form.querySelector('select')?.focus()
+    }
+    if (index < 0) setFeedback('Choose Done or Cancel before continuing.')
+    return false
+  }
 
   useLayoutEffect(() => {
     if (problem) alert.current?.focus()
@@ -184,46 +381,8 @@ export function PartsStep({
     focusEdit.current = false
   }, [edit?.part, draft.picking])
 
-  function clearSelection(focus: 'picker' | 'next' = 'picker') {
-    if (!canEdit()) return
-    setAdding(false)
-    if (candidate) account.clearCandidate(draft, 'canceled')
-    setRequest(undefined)
-    setProblem('')
-    if (focus === 'next' && parts.length) nextButton.current?.focus()
-    else if (parts.length) heading.current?.focus()
-    else if (canPick) modelSelect.current?.focus()
-    else heading.current?.focus()
-  }
-
-  function choose(entry: string) {
-    if (!canEdit() || !canPick) return
-    if (!entry) {
-      clearSelection()
-      return
-    }
-    if (!availableModels.includes(entry)) return
-    if (candidate && hasCandidateEdits(candidate)) {
-      setProblem(
-        'Add this part or clear the selection before choosing another model.'
-      )
-      return
-    }
-    setAdding(false)
-    setRequest({ entry, draft })
-    setProblem('')
-    setFeedback('')
-    void chooseProjectPart(entry).catch(reportRejection)
-  }
-
   function editPart(part: DraftPart) {
     if (!canEdit()) return
-    if (revision && candidate) {
-      setProblem(
-        'Add this part or clear the selection before editing another part.'
-      )
-      return
-    }
     if (part === edit?.part) {
       heading.current?.focus()
       return
@@ -236,7 +395,6 @@ export function PartsStep({
   }
 
   function openEditor(target: DraftPart) {
-    setAdding(false)
     focusEdit.current = true
     account.editPart(account.draft.peek(), target)
     setProblem('')
@@ -259,7 +417,6 @@ export function PartsStep({
   function removePart(part: DraftPart) {
     if (!canEdit() || !parts.includes(part)) return
     account.removePart(draft, part)
-    setRequest(undefined)
     setProblem('')
     setFeedback(`Removed ${part.entry}.`)
   }
@@ -276,53 +433,22 @@ export function PartsStep({
   }
 
   function commitPart() {
-    if (
-      !part ||
-      !specs ||
-      !canEdit() ||
-      !showSpecs ||
-      draft.picking !== undefined
-    )
-      return
-    const opening = binding?.opening
-    const currentProject = opening?.project.peek()
-    if (
-      !edit &&
-      (!opening ||
-        opening.signal.aborted ||
-        !currentProject ||
-        unavailableEntry ||
-        !sameProject(part.project, {
-          root: currentProject.contents.path,
-          id: currentProject.storage?.projectId,
-        }))
-    ) {
-      setProblem('Open the original project and choose its KCL model again.')
-      return
-    }
+    if (!part || !canEdit() || draft.picking !== undefined) return
     const issue = account.savePart(draft, catalog)
     if (isErr(issue)) {
       setProblem(issue.message)
       return
     }
-    setRequest(undefined)
     setProblem('')
-    setFeedback(
-      edit ? `Updated ${part.entry}.` : `Added ${part.entry} to this job.`
-    )
+    setFeedback(`Updated ${part.entry}.`)
     heading.current?.focus()
     return true
   }
 
   function next() {
-    if (!canEdit() || !parts.length) return
+    if (!canEdit() || !checkPending() || !parts.length) return
     if (dirty) {
       setProblem('Save or cancel your part changes before continuing.')
-      return
-    }
-    if (selection) {
-      if (edit) account.editPart(draft)
-      setProblem('Add this part or clear the selection to continue.')
       return
     }
     const issue = onNext()
@@ -337,9 +463,15 @@ export function PartsStep({
           parts={parts.map((item) => (item === edit.part ? edit.model : item))}
           index={draft.picking}
           select={(selected) => {
-            if (account.draft.peek() !== draft) return
+            const latest = account.draft.peek()
+            if (latest.editing !== edit || latest.picking !== draft.picking)
+              return
             focusEdit.current = true
-            const issue = account.selectModel(draft, selected, binding?.opening)
+            const issue = account.selectModel(
+              latest,
+              selected,
+              binding?.opening
+            )
             setProblem(issue?.message ?? '')
           }}
           onBack={() => {
@@ -349,7 +481,7 @@ export function PartsStep({
         />
       </div>
     ) : (
-      showSpecs && (
+      part && (
         <fieldset
           ref={editor}
           id={id + '-editor'}
@@ -370,56 +502,20 @@ export function PartsStep({
               Replace model
             </ActionButton>
           )}
-          <div className={styles.specifications}>
-            <Specifications
-              catalog={catalog}
-              fields={specs.fields}
-              onChange={(fields) => changeSpecs({ ...specs, fields })}
-            />
-          </div>
-          {revision &&
-            revision.renderDrawings(part, (drawings) => {
+          <PartFields
+            part={part}
+            catalog={catalog}
+            revision={revision}
+            changeSpecs={changeSpecs}
+            changeDrawings={(drawings) => {
               if (canEdit()) account.revisePart(draft, part, { drawings })
-            })}
-          {!revision && staleDrawing && (
-            <p className={styles.note}>
-              Some PDFs are from an earlier version. Choose from the PDFs below,
-              or save to remove the earlier PDFs.
-            </p>
-          )}
-          {!revision && pdfs.length > 0 && (
-            <details className={styles.drawings} key={part?.entry}>
-              <summary>
-                Supporting PDFs (optional)
-                {specs.pdfs.length ? ` · ${specs.pdfs.length} selected` : ''}
-              </summary>
-              <p className={styles.note}>
-                Select PDFs from this project to include with this part.
-              </p>
-              {pdfs.map((path) => (
-                <label className={styles.check} key={path}>
-                  <input
-                    type="checkbox"
-                    checked={specs.pdfs.includes(path)}
-                    onChange={(event) =>
-                      changeSpecs({
-                        ...specs,
-                        pdfs: event.currentTarget.checked
-                          ? [...specs.pdfs, path]
-                          : specs.pdfs.filter((pdf) => pdf !== path),
-                      })
-                    }
-                  />
-                  {path}
-                </label>
-              ))}
-            </details>
-          )}
-          <div className={styles.actions}>
-            <ActionButton Element="button" type="submit" variant="primary">
-              {edit ? 'Update Part' : 'Add part'}
-            </ActionButton>
-            {edit && (
+            }}
+          />
+          {edit && (
+            <div className={styles.actions}>
+              <ActionButton Element="button" type="submit" variant="primary">
+                Update Part
+              </ActionButton>
               <ActionButton
                 Element="button"
                 type="button"
@@ -433,8 +529,8 @@ export function PartsStep({
               >
                 Cancel
               </ActionButton>
-            )}
-          </div>
+            </div>
+          )}
         </fieldset>
       )
     )
@@ -586,133 +682,74 @@ export function PartsStep({
             </ul>
           )}
           <output className="sr-only">{feedback}</output>
-          {parts.length < 100 &&
-            !showPicker &&
-            !edit &&
-            (canPick ? (
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="justify-self-start"
-                disabled={pending}
-                onClick={startAdding}
-              >
-                <CustomIcon name="plus" aria-hidden className="size-4" />
-                Add part
-              </ActionButton>
-            ) : (
-              <p className={styles.note}>
-                {foreignProject
-                  ? otherProject
-                  : project
-                    ? 'All KCL models are in this job.'
-                    : 'Open the original project to add another part.'}
-              </p>
-            ))}
-          {!edit && showPicker && (
-            <div className={styles.section}>
-              <ProjectFilesSelect
-                ref={modelSelect}
-                entries={canPick ? availableModels : []}
-                value={modelValue}
-                aria-describedby={id + (readingError ? '-error' : '-guide')}
-                aria-invalid={!!readingError && !engineUnavailable}
-                disabled={pending || busy || !canPick}
-                aria-busy={busy}
-                onChange={(event) => choose(event.currentTarget.value)}
-              />
-              <p
-                id={id + '-guide'}
-                className={styles.note}
-                hidden={!!readingError}
-              >
-                {!project
-                  ? 'Open a project from Libraries to choose a KCL model.'
-                  : !entries.length
-                    ? 'This project does not have any KCL models in Project Files.'
-                    : foreignProject
-                      ? null
-                      : !availableModels.length
-                        ? 'All KCL models are in this job. Select a part above to change its quantity.'
-                        : 'Use a saved KCL model with one solid body.'}
-              </p>
-              {foreignProject && (
-                <p role="alert" className={styles.message}>
-                  {otherProject}
-                </p>
+        </form>
+        <div ref={pendingList} className={styles.list}>
+          {cards.map((card) => (
+            <PendingCard
+              key={card.id}
+              account={account}
+              binding={binding}
+              revision={revision}
+              catalog={catalog}
+              card={card}
+              entries={availableModels.filter(
+                (entry) => entry === card.entry || !reserved.has(entry)
               )}
-              {busy && <output className={styles.note}>Analyzing part…</output>}
-              {unavailableEntry && !busy && !foreignProject && project && (
-                <p className={styles.note}>
-                  Choose a saved KCL model from Project Files.
-                </p>
-              )}
-              {readingError && (
-                <ModelError
-                  issue={readingError}
-                  onRetry={
-                    engineUnavailable &&
-                    !busy &&
-                    !pending &&
-                    canPick &&
-                    availableModels.includes(readingError.entry)
-                      ? () => choose(readingError.entry)
-                      : undefined
-                  }
-                  id={id + '-error'}
-                  className={styles.message}
-                />
-              )}
-              {!revision && isStep ? (
-                <StepUploadHelp />
-              ) : !entries.length && !foreignProject ? (
-                <FileUploadHelp />
-              ) : null}
-            </div>
-          )}
-          {!edit && fields}
-          {problem && (
-            <p
-              ref={alert}
-              tabIndex={-1}
-              role="alert"
-              className={styles.message}
-            >
-              {problem}
-            </p>
-          )}
-          {!edit &&
-            selection &&
-            !busy &&
-            (problem || unavailableEntry || readingError) && (
-              <div className={styles.actions}>
-                <ActionButton
-                  Element="button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => clearSelection('next')}
-                >
-                  Clear selection
-                </ActionButton>
-              </div>
-            )}
-          {adding && !edit && !candidate && !busy && (
+              disabled={pending || busy}
+              foreignProject={foreignProject}
+              onCancel={() => {
+                if (!canEdit()) return
+                flushSync(() => account.cancelPendingPart(draft, card.id))
+                if (addButton.current) addButton.current.focus()
+                else heading.current?.focus()
+              }}
+              onDone={(entry) => {
+                setFeedback('Added ' + entry + ' to this job.')
+                heading.current?.focus()
+              }}
+            />
+          ))}
+        </div>
+        {problem && (
+          <p ref={alert} tabIndex={-1} role="alert" className={styles.message}>
+            {problem}
+          </p>
+        )}
+        {parts.length + cards.length < 100 &&
+          (canPick ? (
             <ActionButton
               Element="button"
               type="button"
-              variant="ghost"
-              size="sm"
-              className="justify-self-start"
-              onClick={() => clearSelection('next')}
+              variant="secondary"
+              ref={addButton}
+              className="self-start"
+              disabled={pending || busy || draft.picking !== undefined}
+              onClick={startAdding}
             >
-              Cancel
+              <CustomIcon name="plus" aria-hidden className="size-4" />
+              Add a Part
             </ActionButton>
-          )}
-        </form>
+          ) : (
+            !cards.length &&
+            !edit && (
+              <p className={styles.note}>
+                {foreignProject
+                  ? otherProject
+                  : !project
+                    ? 'Open a project from Libraries to choose a KCL model.'
+                    : !entries.length
+                      ? 'This project does not have any KCL models in Project Files.'
+                      : 'All KCL models are in this job.'}
+              </p>
+            )
+          ))}
+        {!edit &&
+          !revision &&
+          (isStep ? (
+            <StepUploadHelp />
+          ) : !entries.length && !foreignProject ? (
+            <FileUploadHelp />
+          ) : null)}
         {edit && switchTarget && (
           <Dialog
             open
@@ -763,18 +800,23 @@ export function PartsStep({
         )}
       </div>
       {revision ? (
-        revision.footer
+        revision.footer(checkPending)
       ) : (
         <footer className={styles.footer}>
-          {!parts.length && (
-            <p className={styles.note}>Add at least one part to continue.</p>
+          {(!parts.length || cards.length > 0) && (
+            <p className={styles.note}>
+              {cards.length
+                ? 'Choose Done or Cancel on each unfinished part.'
+                : 'Add at least one part to continue.'}
+            </p>
           )}
           <ActionButton
             Element="button"
-            ref={nextButton}
             type="button"
-            variant={selection || dirty ? 'secondary' : 'primary'}
-            disabled={!parts.length || pending || busy}
+            variant={cards.length || dirty ? 'secondary' : 'primary'}
+            disabled={
+              (!parts.length && !cards.length) || pending || busy || reading
+            }
             aria-label={returning ? undefined : 'Next: Shipping'}
             onClick={next}
           >

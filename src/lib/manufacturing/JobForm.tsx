@@ -359,8 +359,9 @@ export function JobForm({
     </ActionButton>
   )
   const drawingPending = pendingDrawings(parts)
+  const hasCards = !!draft.pendingParts?.length
   const incomplete =
-    !!draft.candidate ||
+    hasCards ||
     draft.picking !== undefined ||
     hasPartEdits(draft) ||
     !!account.readingPart.value
@@ -556,41 +557,50 @@ export function JobForm({
   }
   const needsOpen = !!targetId && !preparedProjectIsOpen() && !draft.copiedFrom
 
-  const revisionFooter = draft.jobId && catalog && (
-    <>
-      {drawingProject && isErr(listing) && (
-        <p role="status">{listing.message}</p>
-      )}
-      <p className="m-0 text-xs text-2">
-        Each part must have one solid body. Hidden solids count.
-      </p>
-      {unchanged && !incomplete && (
-        <p id={guidanceId} role="status" className="m-0 text-xs text-2">
-          Make a change to review this revision.
+  const revisionFooter = (checkPending: () => boolean) =>
+    draft.jobId &&
+    catalog && (
+      <>
+        {drawingProject && isErr(listing) && (
+          <p role="status">{listing.message}</p>
+        )}
+        <p className="m-0 text-xs text-2">
+          Each part must have one solid body. Hidden solids count.
         </p>
-      )}
-      <div className={styles.actions}>
-        {discardRevision}
-        <ActionButton
-          Element="button"
-          type="button"
-          variant="primary"
-          aria-describedby={unchanged && !incomplete ? guidanceId : undefined}
-          disabled={pending || drawingPending || unchanged || incomplete}
-          onClick={() => void run(submission.review(catalog))}
-        >
-          {pending ? 'Preparing…' : 'Update job for review'}
-        </ActionButton>
-      </div>
-    </>
-  )
+        {unchanged && !incomplete && (
+          <p id={guidanceId} role="status" className="m-0 text-xs text-2">
+            Make a change to review this revision.
+          </p>
+        )}
+        <div className={styles.actions}>
+          {discardRevision}
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="primary"
+            aria-describedby={unchanged && !incomplete ? guidanceId : undefined}
+            disabled={
+              pending ||
+              drawingPending ||
+              (!hasCards && (unchanged || incomplete)) ||
+              !!draft.pendingParts?.some((card) => card.reading)
+            }
+            onClick={() => {
+              if (checkPending()) void run(submission.review(catalog))
+            }}
+          >
+            {pending ? 'Preparing…' : 'Update job for review'}
+          </ActionButton>
+        </div>
+      </>
+    )
 
   return (
     <div className={styles.sections}>
       <QuoteProject
         account={account}
         binding={binding}
-        part={parts[0] ?? draft.candidate}
+        part={parts[0] ?? draft.pendingParts?.find((card) => card.part)?.part}
       />
       {!catalog &&
         (error ? (

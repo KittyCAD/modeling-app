@@ -17,8 +17,33 @@
   @apply flex min-w-0 items-center gap-2;
 }
 
-.section {
-  @apply grid min-w-0 gap-2;
+.newPart {
+  @apply min-w-0 rounded-lg bg-2 px-2.5 py-2;
+}
+
+.pendingHeader {
+  @apply flex cursor-pointer items-center gap-2 text-sm;
+}
+
+.pendingHeader strong {
+  @apply min-w-0 flex-1 font-semibold;
+  overflow-wrap: anywhere;
+}
+
+.pendingHeader span {
+  @apply text-xs;
+}
+
+.newPart[open] > .pendingHeader svg {
+  transform: rotate(180deg);
+}
+
+.pendingForm {
+  @apply mt-2 grid min-w-0 gap-2.5;
+}
+
+.list:empty {
+  display: none;
 }
 
 .count {
@@ -98,7 +123,7 @@
   @apply grid min-w-0 gap-2.5;
 }
 
-.composer p a {
+.body p a {
   color: color-mix(
     in oklab,
     var(--primary) 54%,
@@ -167,7 +192,7 @@
   @apply flex flex-wrap items-center gap-1;
 }
 
-.composer .message {
+.body .message {
   @apply m-0 rounded-lg bg-2 px-2.5 py-2 text-xs;
 }
 

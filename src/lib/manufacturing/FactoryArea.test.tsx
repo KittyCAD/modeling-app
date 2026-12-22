@@ -307,6 +307,10 @@ async function chooseModel(entry: string, scope: QuoteQueries = screen) {
 }
 
 // These fixtures include malformed and stale snapshots the editor cannot produce.
+function pendingDraft(part: DraftPart) {
+  return { pendingParts: [{ id: 'pending', entry: part.entry, part }] }
+}
+
 function seedDraft(account: FactoryAccount, fixture: FactoryDraft) {
   const state = account.draft as Signal<FactoryDraft>
   state.value = fixture
@@ -467,7 +471,7 @@ it('never presents a historical cloud version as a local model for a new quote',
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-it('starts with a blank Parts chooser and only commits explicitly added models', async () => {
+it('opens each part in an empty card and only commits explicitly added models', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects)
   const files = [
@@ -485,13 +489,18 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   const choose = (entry: string) =>
     fireEvent.change(picker(), { target: { value: entry } })
   const next = () => screen.getByRole('button', { name: 'Next: Shipping' })
+  const add = await screen.findByRole('button', { name: 'Add a Part' })
+  expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
+  fireEvent.click(add)
+  expect(add).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
   expect(
     await screen.findByRole('combobox', { name: 'Project Files' })
   ).toHaveValue('')
   expect(screen.queryByRole('option', { name: 'pin.step' })).toBeNull()
   expect(screen.queryByLabelText('Material')).toBeNull()
   expect(screen.queryByLabelText('Recipient')).toBeNull()
-  expect(next()).toBeDisabled()
+  expect(next()).toBeEnabled()
   expect(request).not.toHaveBeenCalled()
   expect(account.draft.peek().parts).toBeUndefined()
 
@@ -499,43 +508,23 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   await screen.findByLabelText('Material')
   expect(screen.queryByRole('button', { name: 'Edit pin.kcl' })).toBeNull()
   expect(account.draft.peek().parts).toBeUndefined()
-  expect(next()).toBeDisabled()
+  expect(next()).toBeEnabled()
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
   fillField('Quantity', '3')
   fillField('Notes (optional)', 'Deburr edges')
   fireEvent.click(chooseSupportingPdf('dimension.pdf'))
-  clickButton('Add part')
+  clickButton('Done')
   const first = await screen.findByRole('button', { name: 'Edit pin.kcl' })
   expect(first).toBeVisible()
   expect(first.closest('li')).toHaveTextContent('Deburr edges')
   expect(first.closest('li')).toHaveTextContent('dimension.pdf')
   expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
-  const showPicker = vi.fn()
-  const original = Object.getOwnPropertyDescriptor(
-    HTMLSelectElement.prototype,
-    'showPicker'
-  )
-  Object.defineProperty(HTMLSelectElement.prototype, 'showPicker', {
-    configurable: true,
-    value: showPicker,
-  })
-  try {
-    clickButton('Add part')
-    expect(showPicker).toHaveBeenCalledOnce()
-    expect(picker()).toHaveFocus()
-    clickButton('Cancel')
-    expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
-    showPicker.mockImplementationOnce(() => {
-      throw new DOMException('Blocked', 'SecurityError')
-    })
-    clickButton('Add part')
-    expect(picker()).toHaveFocus()
-  } finally {
-    if (original)
-      Object.defineProperty(HTMLSelectElement.prototype, 'showPicker', original)
-    else Reflect.deleteProperty(HTMLSelectElement.prototype, 'showPicker')
-  }
+  clickButton('Add a Part')
+  expect(picker()).toHaveFocus()
+  clickButton('Cancel')
+  expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
+  clickButton('Add a Part')
   expect(picker()).toHaveValue('')
   expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
   expect(screen.getByRole('option', { name: 'bracket.kcl' })).toBeEnabled()
@@ -544,13 +533,11 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   choose('bracket.kcl')
   await screen.findByLabelText('Material')
   clickButton('Next: Shipping')
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    /add this part or clear/i
-  )
+  expect(screen.getByLabelText('Material')).toHaveFocus()
   expect(screen.queryByLabelText('Recipient')).toBeNull()
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
-  clickButton('Add part')
+  clickButton('Done')
   await screen.findByRole('button', { name: 'Edit bracket.kcl' })
 
   clickButton('Edit pin.kcl')
@@ -588,14 +575,14 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
     /1\s*Parts/
   )
   clickButton('Remove bracket.kcl')
-  clickButton('Add part')
+  clickButton('Add a Part')
   expect(screen.queryByRole('button', { name: 'Edit bracket.kcl' })).toBeNull()
   expect(screen.getByRole('option', { name: 'bracket.kcl' })).toBeEnabled()
   expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
   choose('spacer.kcl')
   await screen.findByLabelText('Material')
   clickButton('Next: Shipping')
-  clickButton('Clear selection')
+  clickButton('Cancel')
   expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Edit spacer.kcl' })).toBeNull()
   expect(await advanceToShipping()).toHaveValue('Person')
@@ -603,6 +590,55 @@ it('starts with a blank Parts chooser and only commits explicitly added models',
   expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
     false
   )
+})
+
+it('keeps unfinished cards independent and reveals the first missing field on Next', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects)
+  const files = ['pin.kcl', 'bracket.kcl']
+  const area = openAssembly(projects, { files })
+  const response = Promise.withResolvers<Response>()
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn<typeof fetch>(async () => assemblyResponse(files))
+      .mockReturnValueOnce(response.promise)
+  )
+  render(area('pin.kcl'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel('pin.kcl')
+  expect(await screen.findByText('Analyzing part…')).toBeVisible()
+  clickButton('Add a Part')
+  const second = within(screen.getByRole('form', { name: 'New part' }))
+  expect(second.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
+  await act(async () => response.resolve(assemblyResponse(files)))
+  const first = within(await screen.findByRole('form', { name: 'pin.kcl' }))
+  await first.findByLabelText('Material')
+  fillField('Material', 'Aluminum', first)
+  fireEvent.click(
+    first
+      .getByLabelText('Material')
+      .closest('details')!
+      .querySelector('summary')!
+  )
+  await chooseModel('bracket.kcl', second)
+  await second.findByLabelText('Material')
+  fillField('Material', 'Aluminum', second)
+  fillField('Finish', 'Anodized', second)
+  expect(screen.getByText('Ready')).toBeVisible()
+  clickButton('Done', second)
+  expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual([
+    'bracket.kcl',
+  ])
+  clickButton('Next: Shipping')
+  expect(first.getByLabelText('Finish')).toHaveFocus()
+  expect(first.getByLabelText('Material')).toHaveValue('Aluminum')
+  fillField('Finish', 'Anodized', first)
+  clickButton('Next: Shipping')
+  expect(first.getByRole('button', { name: 'Done' })).toHaveFocus()
+  clickButton('Cancel', first)
+  expect(screen.getByRole('button', { name: 'Edit bracket.kcl' })).toBeVisible()
+  expect(screen.queryByLabelText('Material')).toBeNull()
 })
 
 async function linkedAreas(files: string[], added: string[] = []) {
@@ -768,12 +804,12 @@ it('updates revision specs inline without repinning the model or its drawing', a
   expect(screen.getByLabelText('Quantity')).toHaveValue(3)
   fillField('Quantity', '7')
   clickButton('Update Part')
-  clickButton('Add part')
+  clickButton('Add a Part')
   await chooseModel('bracket.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
-  clickButton('Add part')
+  clickButton('Done')
   clickButton('Update job for review')
   await screen.findByRole('button', { name: 'Submit revision' })
   expect(account.draft.peek().order?.parts).toMatchObject([
@@ -932,6 +968,7 @@ it('uses the exact model path when two filenames differ only in whitespace', asy
   )
   render(panes())
   const left = pane('Left')
+  fireEvent.click(await left.findByRole('button', { name: 'Add a Part' }))
   const picker = await left.findByRole<HTMLSelectElement>('combobox', {
     name: 'Project Files',
   })
@@ -951,6 +988,9 @@ it('shares pending part specs across Areas and blocks Shipping while either Area
     vi.fn(async () => assemblyResponse(files))
   )
   const first = render(panes())
+  fireEvent.click(
+    await pane('Left').findByRole('button', { name: 'Add a Part' })
+  )
   await chooseModel('pin.kcl', pane('Left'))
   await pane('Left').findByLabelText('Material')
   fillField('Material', 'Aluminum', pane('Left'))
@@ -975,7 +1015,7 @@ it('shares pending part specs across Areas and blocks Shipping while either Area
     'Deburr edges'
   )
   expect(chooseSupportingPdf('dimensions.pdf', pane('Right'))).toBeChecked()
-  clickButton('Add part', pane('Right'))
+  clickButton('Done', pane('Right'))
   const row = await pane('Left').findByRole('button', { name: 'Edit pin.kcl' })
   expect(row.closest('li')).toHaveTextContent('dimensions.pdf')
   expect(
@@ -1013,7 +1053,7 @@ it.each(['succeeds', 'fails'])(
     render(panes())
     const left = pane('Left')
     const right = pane('Right')
-    fireEvent.click(await left.findByRole('button', { name: 'Add part' }))
+    fireEvent.click(await left.findByRole('button', { name: 'Add a Part' }))
     await chooseModel('spacer.kcl', left)
 
     for (const pane of [left, right]) {
@@ -1042,8 +1082,8 @@ it.each(['succeeds', 'fails'])(
         'Could not read the part.'
       )
       expect(
-        right.queryByRole('combobox', { name: 'Project Files' })
-      ).toBeNull()
+        right.getByRole('combobox', { name: 'Project Files' })
+      ).toHaveValue('')
       return
     }
     for (const pane of [left, right]) {
@@ -1052,9 +1092,7 @@ it.each(['succeeds', 'fails'])(
       )
     }
     clickButton('Next: Shipping', right)
-    expect(await right.findByRole('alert')).toHaveTextContent(
-      'Add this part or clear the selection to continue.'
-    )
+    expect(right.getByLabelText('Material')).toHaveFocus()
     expect(right.queryByLabelText('Recipient')).toBeNull()
   }
 )
@@ -1075,15 +1113,16 @@ it.each(['switching files', 'closing the Area'])(
     const view = render(panes())
     const left = pane('Left')
     const right = pane('Right')
-    fireEvent.click(await left.findByRole('button', { name: 'Add part' }))
+    fireEvent.click(await left.findByRole('button', { name: 'Add a Part' }))
     await chooseModel('spacer.kcl', left)
     expect(await right.findByText('Analyzing part…')).toBeVisible()
     view.rerender(panes(change === 'switching files' ? 'spacer.kcl' : null))
 
     expect(right.queryByText('Analyzing part…')).toBeNull()
     expect(right.getByRole('button', { name: 'Next: Shipping' })).toBeEnabled()
-    expect(right.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
-    clickButton('Add part', right)
+    expect(right.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+      ''
+    )
     await chooseModel('plate.kcl', right)
     expect(await right.findByText('Analyzing part…')).toBeVisible()
     await act(async () => {
@@ -1183,9 +1222,9 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
 
 it('starts a new job in the active project after selecting a model elsewhere without adding it', async () => {
   const candidate = cloudPart('main.kcl')
-  const { request, select } = await newJobFromLocalProject({
-    candidate,
-  })
+  const { request, select } = await newJobFromLocalProject(
+    pendingDraft(candidate)
+  )
   const picker = await screen.findByRole('combobox', { name: 'Project Files' })
   expect(picker).toBeDisabled()
   expect(screen.getByLabelText('0 parts')).toBeVisible()
@@ -1193,8 +1232,11 @@ it('starts a new job in the active project after selecting a model elsewhere wit
   const before = request.mock.calls.length
   clickButton('Submit a New Job')
   expect(select).toHaveBeenCalledWith('manufacture', 'manufacturing')
-  expect(picker).toBeEnabled()
-  expect(picker).toHaveValue('')
+  expect(picker).not.toBeInTheDocument()
+  clickButton('Add a Part')
+  expect(screen.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+    ''
+  )
   expect(
     screen.getByRole('heading', { name: 'Project: Fixture' })
   ).toBeVisible()
@@ -1209,14 +1251,12 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     const part = cloudPart('main.kcl')
     const draft: FactoryDraft =
       kind === 'specs'
-        ? { candidate: specified(part, 'Keep these notes') }
+        ? pendingDraft(specified(part, 'Keep these notes'))
         : kind === 'PDF'
-          ? {
-              candidate: {
-                ...part,
-                drawings: [{ path: 'detail:rev2.pdf', version: 'save' }],
-              },
-            }
+          ? pendingDraft({
+              ...part,
+              drawings: [{ path: 'detail:rev2.pdf', version: 'save' }],
+            })
           : kind === 'revision'
             ? {
                 parts: [specified(part)],
@@ -1258,6 +1298,9 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
     await waitFor(() =>
       expect(select).toHaveBeenCalledWith('manufacture', 'manufacturing')
     )
+    const add = await screen.findByRole('button', { name: 'Add a Part' })
+    expect(account.draft.peek()).toEqual({})
+    fireEvent.click(add)
     const picker = await screen.findByRole('combobox', {
       name: 'Project Files',
     })
@@ -1267,7 +1310,7 @@ it.each(['specs', 'PDF', 'added part', 'revision'])(
       screen.getByRole('heading', { name: 'Project: Fixture' })
     ).toBeVisible()
     expect(screen.getByLabelText('0 parts')).toBeVisible()
-    expect(account.draft.peek()).toEqual({})
+    expect(account.draft.peek().pendingParts).toHaveLength(1)
     expect(request).toHaveBeenCalledTimes(reads)
   }
 )
@@ -1288,7 +1331,7 @@ it('ignores a stale discard after the shared submission changes', async () => {
 })
 
 it('does not discard a pending or unconfirmed submission on a new job request', async () => {
-  const draft = { candidate: cloudPart('main.kcl') }
+  const draft = pendingDraft(cloudPart('main.kcl'))
   const { account } = await newJobFromLocalProject(draft)
   for (const blocker of [account.pending, account.uncertain]) {
     act(() => {
@@ -1312,9 +1355,10 @@ it('does not discard a pending or unconfirmed submission on a new job request', 
 it('keeps a pending part tied to its source project when filenames match', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects)
-  seedDraft(account, {
-    candidate: specified(cloudPart('pin.kcl'), 'Deburr edges'),
-  })
+  seedDraft(
+    account,
+    pendingDraft(specified(cloudPart('pin.kcl'), 'Deburr edges'))
+  )
   const other = () =>
     openAssembly(projects, {
       root: '/Other',
@@ -1327,23 +1371,20 @@ it('keeps a pending part tied to its source project when filenames match', async
     /parts from other projects aren.t supported/i
   )
   expect(screen.getByRole('combobox', { name: 'Project Files' })).toBeDisabled()
-  expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Clear selection' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Add a Part' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
 
   view.rerender(openAssembly(projects)('pin.kcl'))
   expect(await screen.findByLabelText('Quantity')).toHaveValue(3)
   expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr edges')
   expect(screen.queryByRole('button', { name: 'Edit pin.kcl' })).toBeNull()
   view.rerender(other())
-  const clear = await screen.findByRole('button', { name: 'Clear selection' })
+  const clear = await screen.findByRole('button', { name: 'Cancel' })
   fireEvent.click(clear)
   await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'Clear selection' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   )
-  expect(screen.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
-    ''
-  )
+  expect(screen.queryByRole('combobox', { name: 'Project Files' })).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -1377,7 +1418,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   render(panes())
   const left = pane('Left')
   const right = pane('Right')
-  fireEvent.click(await left.findByRole('button', { name: 'Add part' }))
+  fireEvent.click(await left.findByRole('button', { name: 'Add a Part' }))
   await chooseModel('bracket.kcl', left)
   const alert = await left.findByRole('alert')
   expect(alert).toHaveTextContent(/modeling engine is temporarily unavailable/i)
@@ -1385,7 +1426,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   expect(
     left.getByRole('combobox', { name: 'Project Files' })
   ).not.toBeInvalid()
-  expect(right.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(right.getByRole('button', { name: 'Retry' })).toBeEnabled()
   expect(checkBodies).toHaveBeenCalledOnce()
 
   revision = 'next-save'
@@ -1425,9 +1466,7 @@ it.each([false, true])(
       render(openAssembly(projects, { files })('main.kcl')).container
     )
     const other = within(render(<JobFormView />).container)
-    if (hasPart) {
-      fireEvent.click(await project.findByRole('button', { name: 'Add part' }))
-    }
+    fireEvent.click(await project.findByRole('button', { name: 'Add a Part' }))
     await chooseModel('main.kcl', project)
     expect(await other.findByLabelText('Material')).toBeEnabled()
 
@@ -1442,7 +1481,7 @@ it.each([false, true])(
       ''
     )
     expect(screen.queryAllByLabelText('Material')).toHaveLength(0)
-    expect(other.queryByRole('button', { name: 'Add part' })).toBeNull()
+    expect(other.getByRole('button', { name: 'Done' })).toBeDisabled()
     if (hasPart) {
       expect(
         other.getByRole('button', { name: 'Edit pin.kcl' }).closest('li')
@@ -1500,13 +1539,13 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     'manufacture'
   )
   render(view)
-  fireEvent.click(await screen.findByRole('button', { name: 'Add part' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
   await chooseModel(entry)
   await waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
   expect(screen.getByText('Analyzing part…')).toBeVisible()
   expect(ask).not.toHaveBeenCalled()
   expect(screen.queryByLabelText('Material')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
   await act(async () => {
     validation.resolve(new MultipleSolidsError(checkBodies.mock.calls[0][2][0]))
   })
@@ -1552,17 +1591,20 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   expect(navigate).not.toHaveBeenCalled()
   expect(account.draft.peek()).toBe(draft)
   expect(screen.queryByLabelText('Material')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull()
-  expect(account.draft.peek().candidate).toBeUndefined()
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+  expect(account.draft.peek().pendingParts?.[0]?.part).toBeUndefined()
+  clickButton('Cancel')
   expect(await advanceToShipping()).toBeVisible()
   clickButton('Back')
 
   revision = 'corrected-save'
-  fireEvent.click(await screen.findByRole('button', { name: 'Add part' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
   await chooseModel(entry)
   expect(await screen.findByLabelText('Material')).toBeEnabled()
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(account.draft.peek().candidate?.project.version).toBeUndefined()
+  expect(
+    account.draft.peek().pendingParts?.[0]?.part?.project.version
+  ).toBeUndefined()
   expect(
     screen.queryByRole('button', { name: 'Ask Zookeeper for help' })
   ).toBeNull()
@@ -1594,6 +1636,7 @@ it('uses the latest saved cloud version at confirmation for every selected model
   const onBack = vi.fn()
   const form = openAssembly(projects, { files })('pin.kcl')
   render(<JobFormView {...form.props} onBack={onBack} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
   await chooseModel('pin.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
@@ -1601,16 +1644,16 @@ it('uses the latest saved cloud version at confirmation for every selected model
   fillField('Quantity', '7')
   fillField('Notes (optional)', 'Deburr edges')
   fireEvent.click(chooseSupportingPdf(drawing))
-  clickButton('Add part')
+  clickButton('Done')
   await screen.findByRole('button', { name: 'Edit pin.kcl' })
 
   revision = 'second-pick-save'
-  clickButton('Add part')
+  clickButton('Add a Part')
   await chooseModel('bracket.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
-  clickButton('Add part')
+  clickButton('Done')
   await screen.findByRole('button', { name: 'Edit bracket.kcl' })
   expect(request).toHaveBeenCalledTimes(2)
   expect(
@@ -1728,7 +1771,7 @@ it('keeps the committed parts when browsing a different project', async () => {
   ).toBeVisible()
   expect(screen.queryByRole('option', { name: 'mount.kcl' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Edit pin.kcl' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Add part' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add a Part' })).toBeNull()
   expect(account.draft.peek().parts?.map((part) => part.entry)).toEqual([
     'pin.kcl',
   ])
@@ -1763,9 +1806,14 @@ it.each(['raw KCL', 'project STEP'])(
       Reflect.deleteProperty(part, 'project')
       part.files = [{ path: part.entry, data: new Blob(['raw']) }]
     }
-    const before = account.draft.peek()
-    expect(account.chooseCandidate(before, part)).toBeInstanceOf(Error)
-    expect(account.draft.peek()).toBe(before)
+    const id = account.addPendingPart(account.draft.peek())
+    if (!id) throw new Error('Missing pending part')
+    const signal = new AbortController().signal
+    account.startPartRead(account.draft.peek(), id, part.entry, signal)
+    account.finishPartRead(id, signal, part)
+    const card = account.draft.peek().pendingParts?.[0]
+    expect(card?.issue).toBeInstanceOf(Error)
+    expect(card?.part).toBeUndefined()
     expect(account.catalog).not.toHaveBeenCalled()
   }
 )
@@ -1871,12 +1919,15 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   expect(await screen.findByText('Quote requested')).toBeVisible()
   expect(checkBodies).toHaveBeenCalledTimes(3)
   clickButton('Submit another job')
+  const add = await screen.findByRole('button', { name: 'Add a Part' })
+  expect(screen.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
+  expect(account.draft.peek()).toEqual({})
+  fireEvent.click(add)
   expect(
     await screen.findByRole('combobox', { name: 'Project Files' })
   ).toHaveValue('')
   expect(screen.getByRole('option', { name: 'arm.kcl' })).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
-  expect(account.draft.peek()).toEqual({})
+  expect(account.draft.peek().pendingParts).toHaveLength(1)
   expect(
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
   ).toHaveLength(2)
@@ -3186,7 +3237,7 @@ it.each([
     }
     const originalParts = account.draft.peek().parts
     view.rerender(area('main.kcl'))
-    clickButton('Add part')
+    clickButton('Add a Part')
     const picker = () => screen.getByRole('combobox', { name: 'Project Files' })
     expect(picker()).toHaveValue('')
     expect(screen.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
@@ -3677,12 +3728,13 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
   const files = ['pin.kcl', 'before.pdf']
   const { request } = mockCloudQuote(() => assemblyResponse(files))
   render(openAssembly(projects, { files })('pin.kcl'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
   await chooseModel('pin.kcl')
   await screen.findByLabelText('Material')
   fillField('Material', 'Aluminum')
   fillField('Finish', 'Anodized')
   fireEvent.click(chooseSupportingPdf('before.pdf'))
-  clickButton('Add part')
+  clickButton('Done')
   await advanceToShipping()
   fillFactoryShipping()
   clickButton('Next: Review')
