@@ -173,6 +173,7 @@ export function ProjectZookeeperConnection({
             commands &&
             ((current) =>
               connectApplication(commands, {
+                projects,
                 accountId: currentAccount,
                 inputs: applicationInputs(registry),
                 activity,

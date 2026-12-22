@@ -5,12 +5,12 @@ description: Physical properties field-monitor-stand.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 33.00000000000002,
+      "x": 33.000000000000014,
       "y": -30.0,
       "z": 56.85140355754746
     },
     "dimensions": {
-      "x": 66.00000032419392,
+      "x": 66.0000003241939,
       "y": 72.0,
       "z": 136.4433685381139
     },
@@ -24,6 +24,6 @@ description: Physical properties field-monitor-stand.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 35.392143662618416
+    "value": 35.39214021411767
   }
 }

@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { selectProjectLibraries } from '@e2e/playwright/lib/appTestUtils'
 import { playwrightProjectLibraries } from '@e2e/playwright/storageStates'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -63,6 +63,7 @@ test.describe('Design project creation', () => {
         .getByRole('combobox', { name: 'Workspace', exact: true })
         .press('ArrowDown')
       await page.getByRole('option', { name: 'Design', exact: true }).click()
+      await openPane(page, 'libraries')
       const libraries = page.getByRole('region', {
         name: 'Libraries',
         exact: true,
