@@ -1,3 +1,4 @@
+import type { Operation } from '@src/lib/commands/operation'
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
@@ -15,7 +16,6 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Artifact } from '@src/lang/std/artifactGraph'
 import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   CommandBarContext,
@@ -134,6 +134,7 @@ export type Command<
   name: CommandName
   groupId: T['id']
   needsReview: boolean
+  operation?: Operation
   reviewMessage?:
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)
@@ -232,7 +233,6 @@ export type CommandArgumentConfig<
         | ((
             commandBarContext: {
               argumentsToSubmit: Record<string, unknown>
-              machineManager?: MachineManager
             }, // Should be the commandbarMachine's context, but it creates a circular dependency
             machineContext?: C
           ) => ReadonlyArray<CommandArgumentOption<OutputType>>)

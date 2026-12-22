@@ -6,7 +6,6 @@ import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentat
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
-import { MachineManager } from '@src/lib/MachineManager'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -22,7 +21,6 @@ export function createTestSettings() {
   const commands = createActor(commandBarMachine, {
     input: {
       commands: [],
-      machineManager: new MachineManager(),
       wasmInstancePromise: wasm,
     },
   })

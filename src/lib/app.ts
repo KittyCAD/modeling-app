@@ -233,10 +233,6 @@ export class App implements AppSubsystems {
     }
     this.userFeatures = subsystems.userFeatures
     this.syncAppCommands()
-    this.commands.actor.send({
-      type: 'Set userFeatures',
-      data: this.userFeatures,
-    })
     this.auth.actor.subscribe(this.syncUserFeaturesFromAuth)
     this.userFeatures.actor.subscribe(this.syncAppCommands)
     this.userFeatures.actor.subscribe(this.syncKclRuntimeFlags)

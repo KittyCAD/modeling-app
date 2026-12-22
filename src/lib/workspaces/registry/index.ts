@@ -1,3 +1,5 @@
+import { operationCommand, defineOperation } from '@src/lib/commands/operation'
+import { Schema, Effect } from 'effect'
 import {
   settingsService,
   settingsFacet,
@@ -252,17 +254,24 @@ export default [
             !showsWorkspaceTabs(router.current.value?.location.value.pathname)
           )
             return undefined
-          return {
-            id,
-            name: action,
-            displayName: title,
-            groupId: 'workspaces',
-            description: title,
-            scopes: GLOBAL_COMMAND_SCOPES,
-            needsReview: false,
-            disabled: action !== 'newTab' && !tabs.items.value.length,
-            onSubmit: () => actions[action](),
-          }
+          return operationCommand(
+            {
+              id,
+              name: action,
+              displayName: title,
+              groupId: 'workspaces',
+              description: title,
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              disabled: action !== 'newTab' && !tabs.items.value.length,
+            },
+            defineOperation(Schema.Struct({}), () =>
+              Effect.tryPromise({
+                try: () => actions[action](),
+                catch: (cause) => new Error(title + ' failed', { cause }),
+              })
+            )
+          )
         })
         // Browsers reserve these chords for their own tabs and windows.
         if (!isDesktop()) return [command]
