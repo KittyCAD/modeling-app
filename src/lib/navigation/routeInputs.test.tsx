@@ -53,13 +53,13 @@ it('delivers a prompt once across Areas and retains the current visit when clean
 })
 
 it('ignores an import that finishes after a different project was selected', async () => {
-  const completed = Promise.withResolvers<void>()
+  const completed = Promise.withResolvers<string>()
   function Import() {
     const launch = useLaunchRequest()
     useEffect(() => {
       if (launch?.request.kind === 'project')
-        void completed.promise.then(() =>
-          launch.open({ type: 'cloud', projectId: 'late' })
+        void completed.promise.then((projectId) =>
+          launch.open({ type: 'cloud', projectId })
         )
     }, [launch])
     return null
@@ -70,7 +70,7 @@ it('ignores an import that finishes after a different project was selected', asy
   render(<RouterProvider router={router} />)
   await act(() => router.navigate('/project/next'))
   await act(async () => {
-    completed.resolve()
+    completed.resolve('late')
     await completed.promise
   })
   expect(router.state.location.pathname).toBe('/project/next')
