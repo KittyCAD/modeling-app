@@ -278,41 +278,30 @@ function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
-  // Classic Libraries restores Welcome beside the stock single-pane layout.
-  if (
-    workspace.id === 'home.library' &&
-    workspace.defaultVersion === 2 &&
-    version === 1
-  ) {
-    return presetArea('home.libraries', 'global')
+  function split(sizes: number[], ...ids: string[]): Layout {
+    return {
+      kind: 'split',
+      id: workspace.id,
+      direction: 'horizontal',
+      sizes,
+      children: ids.map((id) => presetArea(id, 'global')),
+    }
+  }
+  if (workspace.defaultVersion === 2 && version === 1) {
+    if (workspace.id === 'manufacture')
+      return split([60, 40], 'cad', 'manufacturing')
+    // Classic Libraries restores Welcome beside the stock single-pane layout.
+    if (workspace.id === 'home.library')
+      return presetArea('home.libraries', 'global')
   }
   if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && (version === 2 || version === 3)
-  if (!home && !(workspace.id === 'api' && version === 1)) return
-  const ids =
-    workspace.id === 'home'
-      ? version === 2
-        ? ['home.welcome', 'home.libraries']
-        : ['home.welcome', 'home.libraries', 'interface']
-      : ['api.tokens', 'api.usage']
-  return {
-    kind: 'split',
-    id: workspace.id,
-    direction: 'horizontal',
-    sizes:
-      workspace.id === 'home'
-        ? version === 2
-          ? [26, 74]
-          : [24, 52, 24]
-        : [45, 55],
-    children: ids.map((id) => ({
-      kind: 'area',
-      id,
-      areaId: id,
-      scope: 'global',
-      collapsed: false,
-    })),
+  if (workspace.id === 'home') {
+    if (version === 2) return split([26, 74], 'home.welcome', 'home.libraries')
+    if (version === 3)
+      return split([24, 52, 24], 'home.welcome', 'home.libraries', 'interface')
   }
+  if (workspace.id === 'api' && version === 1)
+    return split([45, 55], 'api.tokens', 'api.usage')
 }
 
 export function arrangementKey(workspace: Workspace, namespace?: string) {
@@ -475,7 +464,11 @@ export function createArrangement(
           restored.areaId === 'home.composer'
         )
           updated = updateLayout(layout, restored.id, () => restored)
-        if (pair && isEqual(restored, pair)) updated = layout
+        const removedViewer =
+          workspace.id === 'manufacture' &&
+          parsed.version === 4 &&
+          parsed.removedAreas?.includes('viewer')
+        if (pair && !removedViewer && isEqual(restored, pair)) updated = layout
         else if (upgradeInterface)
           updated = upgradeInterfaceLayout(updated, workspace.layout)
         else if (previous) addDesignBrowser = true

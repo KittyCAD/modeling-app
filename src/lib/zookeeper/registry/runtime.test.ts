@@ -1947,6 +1947,21 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   const chat = () => prompts.forProject(opening)!
   expect(chat().ask('Help')?.message).toMatch(/Connect/)
   expect(layout.reveal.peek()?.placementId).toBe('chat')
+  layout.set({
+    kind: 'area',
+    scope: 'project',
+    areaId: 'files',
+    id: 'files',
+    collapsed: false,
+  })
+  expect(chat().reveal()).toBeUndefined()
+  expect(layout.get()).toMatchObject({
+    direction: 'horizontal',
+    children: [{ areaId: 'files' }, { areaId: 'ttc' }],
+  })
+  const withChat = layout.get()
+  expect(chat().reveal()).toBeUndefined()
+  expect(layout.get()).toBe(withChat)
   const clearing = signal(false)
   const detach = prompts.attach(
     {
