@@ -244,11 +244,6 @@ export const ZookeeperConversationPane = (props: {
             : []
         }
         conversation={conversation}
-        generatedModelLinks={
-          props.composer?.home
-            ? controller.generatedModelLinks?.value
-            : undefined
-        }
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}
         olderMessagesError={replayPageError}

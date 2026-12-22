@@ -171,8 +171,7 @@ export function ProjectZookeeperConnection({
             saving
           ),
           refreshOpening: refreshProject,
-          prepareModelReveal: (_requestId, showLink) =>
-            prepareHomeModelReveal(registry, opening, showLink),
+          prepareModelReveal: () => prepareHomeModelReveal(registry, opening),
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&

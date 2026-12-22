@@ -31,9 +31,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   refreshOpening?: () => Promise<void>
   session?: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
-  prepareModelReveal?: (
-    requestId: string
-  ) => ((edits: readonly ProjectFileEdit[]) => void) | undefined
+  prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
   onProjectFilesChanged?: () => void
@@ -138,9 +136,7 @@ export class ZookeeperFileRequestProcessor {
       lastExchange.request?.type === 'user' && !lastExchange.migrationRequestId
         ? lastExchange.request.correlation_id
         : undefined
-    const reveal = requestId
-      ? this.deps.prepareModelReveal?.(requestId)
-      : undefined
+    const reveal = requestId ? this.deps.prepareModelReveal?.() : undefined
     const result = lastResponse.tool_output.result
     const project = this.deps.getProject()
     if (project?.cloudProjectId) {
