@@ -139,12 +139,83 @@ function hasEdits(specs: PartSpecs, saved: PartSpecs) {
   )
 }
 
+export type PendingPart = {
+  id: string
+  entry?: string
+  reading?: AbortSignal
+  issue?: string | Error
+  part?: DraftPart
+}
+
+function stalePart() {
+  return new Error('The quote changed in another pane. Try again.')
+}
+
+function unfinishedPart() {
+  return new Error('Finish or cancel this part before choosing another model.')
+}
+
+function reserved(draft: FactoryDraft, entry: string, id?: string) {
+  return (
+    draft.pendingParts?.some(
+      (card) => card.id !== id && !card.issue && card.entry === entry
+    ) ||
+    (id !== undefined &&
+      (draft.parts?.some((part) => part.entry === entry) ||
+        draft.editing?.model.entry === entry))
+  )
+}
+
+function validateAddition(draft: FactoryDraft, part: Part, id: string) {
+  if (reserved(draft, part.entry, id))
+    return new Error('Choose each model only once.')
+  // An incomplete drawing selection on a sibling card must not block this one.
+  if (
+    draft.pendingParts?.some(
+      (card) =>
+        card.id !== id &&
+        card.part &&
+        !sameProject(card.part.project, part.project)
+    )
+  )
+    return new Error('Choose a model from the same project.')
+  return parseSelection(
+    [part, ...(draft.parts ?? [])],
+    draft.jobId ? 'revision' : 'draft'
+  )
+}
+
+function withSpecs(
+  model: DraftPart,
+  specs: PartSpecs,
+  revising: boolean
+): DraftPart {
+  return {
+    ...model,
+    specs: specs.fields,
+    drawings: revising ? model.drawings : specs.pdfs.map((path) => ({ path })),
+  }
+}
+
+function configuredCard(card: PendingPart, catalog: Catalog) {
+  if (card.reading) return new Error('Wait for part analysis to finish.')
+  if (!card.part || card.issue) return new Error('Choose a saved KCL model.')
+  if (hasStaleDrawing(card.part))
+    return new Error('Choose a supporting PDF from this project.')
+  return configure(card.part, catalog)
+}
+
+export function pendingPartError(card: PendingPart, catalog: Catalog) {
+  const result = configuredCard(card, catalog)
+  if (isErr(result)) return result
+}
+
 type Revision = { jobId: string; jobVersionId: string }
 type Request = Revision | { jobId?: never; jobVersionId?: never }
 type Editable = {
   reviewedDelivery?: Delivery
   parts?: readonly DraftPart[]
-  candidate?: DraftPart
+  pendingParts?: readonly PendingPart[]
   editing?: { part: DraftPart; model: DraftPart }
   picking?: number
   shipping?: false
@@ -154,7 +225,7 @@ type Editable = {
 
 type Committed = {
   reviewedDelivery?: never
-  candidate?: never
+  pendingParts?: never
   editing?: never
   picking?: never
 }
@@ -272,8 +343,8 @@ export function pendingDrawings(parts: readonly Part[]) {
 
 function selectedParts(draft: FactoryDraft) {
   if (draft.shipping) return draft.parts
-  if (draft.candidate)
-    return new Error('Add this part or clear the selection to continue.')
+  if (draft.pendingParts?.length)
+    return new Error('Finish or cancel each part before continuing.')
   const parts = parseSelection(
     draft.parts ?? [],
     draft.jobId ? 'revision' : 'draft'
@@ -286,7 +357,7 @@ function selectedParts(draft: FactoryDraft) {
   return parts
 }
 
-export function hasCandidateEdits(part: DraftPart) {
+function hasCandidateEdits(part: DraftPart) {
   return (
     !!part.drawings?.length ||
     specKeys.some((key) => part.specs[key] !== emptySpecs[key])
@@ -300,7 +371,9 @@ export function hasSubmissionChanges(draft: FactoryDraft) {
       draft.parts?.length ||
       draft.jobId ||
       draft.order ||
-      (draft.candidate && hasCandidateEdits(draft.candidate)) ||
+      draft.pendingParts?.some(
+        (card) => card.part && hasCandidateEdits(card.part)
+      ) ||
       Object.keys(draft.delivery ?? {}).length
     )
   )
@@ -446,6 +519,8 @@ export function selectModel(
     (!selected.project?.id || selected.project.id !== parts[0]?.project.id)
   )
     return new Error('Choose a saved KCL model from the submitted project.')
+  if (reserved(draft, selected.entry))
+    return new Error('Choose each model only once.')
   const edit = draft.editing
   const index = draft.picking ?? (edit ? parts.indexOf(edit.part) : 0)
   if (edit && edit.part !== parts[index])
@@ -506,6 +581,23 @@ export function draftActions(
     )
       state.value = { ...draft, ...changes }
   }
+  function pendingCard(draft: FactoryDraft, id: string) {
+    if (!current(draft) || draft.copyUncertain) return
+    return draft.pendingParts?.find((item) => item.id === id)
+  }
+  function replaceCard(
+    draft: FactoryDraft,
+    card: PendingPart,
+    opening?: OpenProjectSession
+  ) {
+    update(draft, {
+      opening: draft.opening ?? opening,
+      pendingParts: draft.pendingParts?.map((item) =>
+        item.id === card.id ? card : item
+      ),
+    })
+  }
+
   function edit(draft: FactoryDraft, shipping: boolean, catalog?: Catalog) {
     if (!current(draft) || draft.receipt) return
     if (hasPartEdits(draft))
@@ -550,7 +642,7 @@ export function draftActions(
           : draft.delivery,
         editing: undefined,
         parts,
-        candidate: undefined,
+        pendingParts: undefined,
         picking: undefined,
       }
     } else state.value = editable
@@ -577,31 +669,137 @@ export function draftActions(
       if (isErr(next)) return next
       state.value = next
     },
-    chooseCandidate(
-      draft: FactoryDraft,
-      part: Part,
-      opening?: OpenProjectSession
-    ) {
-      if (!current(draft) || draft.copyUncertain)
-        return new Error('The quote changed in another pane. Try again.')
-      const selected = parseSelection(
-        [part, ...(draft.parts ?? [])],
-        draft.jobId ? 'revision' : 'draft'
+    addPendingPart(draft: FactoryDraft, opening?: OpenProjectSession) {
+      const pending = draft.pendingParts ?? []
+      if (
+        !current(draft) ||
+        draft.shipping ||
+        draft.order ||
+        draft.receipt ||
+        draft.copyUncertain ||
+        (draft.parts?.length ?? 0) + pending.length >= 100
       )
-      if (isErr(selected)) return selected
+        return
+      const id = crypto.randomUUID()
       update(draft, {
-        opening,
-        candidate: { ...selected[0], specs: emptySpecs },
+        opening: draft.opening ?? opening,
+        pendingParts: [...pending, { id }],
       })
+      return id
     },
-    clearCandidate(draft: FactoryDraft, reason: 'canceled' | 'rejected') {
+    cancelPendingPart(draft: FactoryDraft, id: string) {
+      const pendingParts = draft.pendingParts?.filter((card) => card.id !== id)
+      if (!pendingParts || pendingParts.length === draft.pendingParts?.length)
+        return
       update(draft, {
-        // An unbound pane needs the same project to show the error and retry.
+        pendingParts,
         opening:
-          reason === 'rejected' || draft.parts?.length
+          draft.parts?.length || pendingParts.length
             ? draft.opening
             : undefined,
-        candidate: undefined,
+      })
+    },
+    clearPendingSelection(draft: FactoryDraft, id: string) {
+      const card = pendingCard(draft, id)
+      if (!card) return stalePart()
+      if (card.part && hasCandidateEdits(card.part)) return unfinishedPart()
+      replaceCard(draft, { id })
+    },
+    startPartRead(
+      draft: FactoryDraft,
+      id: string,
+      entry: string,
+      reading: AbortSignal,
+      opening?: OpenProjectSession
+    ) {
+      const card = pendingCard(draft, id)
+      if (
+        !card ||
+        reading.aborted ||
+        opening?.signal.aborted ||
+        (opening && draft.opening && opening !== draft.opening)
+      )
+        return stalePart()
+      if (card.part && hasCandidateEdits(card.part)) return unfinishedPart()
+      if (reserved(draft, entry, id))
+        return new Error('Choose each model only once.')
+      replaceCard(draft, { id, entry, reading }, opening)
+    },
+    finishPartRead(
+      id: string,
+      reading: AbortSignal,
+      result?: Part | Error | string
+    ) {
+      // Another card may have changed while this one was being analyzed.
+      const draft = state.peek()
+      const card = draft.pendingParts?.find((item) => item.id === id)
+      if (card?.reading !== reading) return
+      if (reading.aborted || !result || !available()) {
+        // Unmount can interrupt a read during a credential refresh, while edits
+        // are blocked. Release only that read; never accept its result.
+        if (draft.pendingParts)
+          state.value = {
+            ...draft,
+            pendingParts: draft.pendingParts.map((item) =>
+              item === card ? { id } : item
+            ),
+          }
+        return
+      }
+      const { entry } = card
+      if (typeof result === 'string' || isErr(result)) {
+        replaceCard(draft, { id, entry, issue: result })
+        return
+      }
+      const opening = draft.opening
+      const project = opening?.project.peek()
+      if (
+        result.entry !== entry ||
+        opening?.signal.aborted ||
+        (project &&
+          !sameProject(result.project, {
+            root: project.contents.path,
+            id: project.storage?.projectId,
+          }))
+      ) {
+        replaceCard(draft, { id, entry, issue: stalePart() })
+        return
+      }
+      const checked = validateAddition(draft, result, id)
+      replaceCard(
+        draft,
+        isErr(checked)
+          ? { id, entry, issue: checked }
+          : { id, entry, part: { ...result, specs: emptySpecs } }
+      )
+    },
+    changePendingSpecs(draft: FactoryDraft, id: string, specs: PartSpecs) {
+      const card = pendingCard(draft, id)
+      if (card?.part)
+        replaceCard(draft, {
+          ...card,
+          part: withSpecs(card.part, specs, !!draft.jobId),
+        })
+    },
+    changePendingDrawings(
+      draft: FactoryDraft,
+      id: string,
+      drawings: Drawing[]
+    ) {
+      const card = pendingCard(draft, id)
+      if (draft.jobId && card?.part)
+        replaceCard(draft, { ...card, part: { ...card.part, drawings } })
+    },
+    commitPendingPart(draft: FactoryDraft, id: string, catalog: Catalog) {
+      const card = pendingCard(draft, id)
+      if (!card) return stalePart()
+      const part = configuredCard(card, catalog)
+      if (isErr(part)) return part
+      const checked = validateAddition(draft, part, id)
+      if (isErr(checked)) return checked
+      update(draft, {
+        parts: [...(draft.parts ?? []), part],
+        pendingParts: draft.pendingParts?.filter((item) => item !== card),
       })
     },
     editPart(draft: FactoryDraft, part?: DraftPart) {
@@ -611,29 +809,25 @@ export function draftActions(
       })
     },
     changeSpecs(draft: FactoryDraft, specs: PartSpecs) {
-      const model = draft.editing?.model ?? draft.candidate
-      if (!model) return
-      const changed = {
-        ...model,
-        specs: specs.fields,
-        drawings: draft.jobId
-          ? model.drawings
-          : specs.pdfs.map((path) => ({ path })),
-      }
-      if (draft.editing)
-        update(draft, { editing: { ...draft.editing, model: changed } })
-      else update(draft, { candidate: changed })
+      const editing = draft.editing
+      if (editing)
+        update(draft, {
+          editing: {
+            ...editing,
+            model: withSpecs(editing.model, specs, !!draft.jobId),
+          },
+        })
     },
     savePart(draft: FactoryDraft, catalog: Catalog) {
-      const { parts = [], candidate, editing } = draft
-      const model = editing?.model ?? candidate
+      const { parts = [], editing } = draft
       if (
         !current(draft) ||
-        !model ||
+        !editing ||
         draft.picking !== undefined ||
-        (editing && !parts.includes(editing.part))
+        !parts.includes(editing.part)
       )
-        return new Error('The quote changed in another pane. Try again.')
+        return stalePart()
+      const model = editing.model
       let drawings = model.drawings
       if (draft.jobId) {
         if (drawings?.some((d) => d.pending))
@@ -641,23 +835,15 @@ export function draftActions(
             'Keep, replace or remove each drawing before updating this part.'
           )
       } else {
-        const pdfs = editing
-          ? partSpecs(model).pdfs
-          : (model.drawings?.map((d) => d.path) ?? [])
-        const available = availablePDFs(model)
-        if (pdfs.some((path) => !available.includes(path)))
-          return new Error('Choose a supporting PDF from this project.')
-        drawings = available
+        const pdfs = partSpecs(model).pdfs
+        drawings = availablePDFs(model)
           .filter((path) => pdfs.includes(path))
           .map((path) => ({ path }))
       }
       const part = configure({ ...model, drawings }, catalog)
       if (isErr(part)) return part
       update(draft, {
-        parts: editing
-          ? parts.map((item) => (item === editing.part ? part : item))
-          : [...parts, part],
-        candidate: editing ? candidate : undefined,
+        parts: parts.map((item) => (item === editing.part ? part : item)),
         editing: undefined,
       })
     },
@@ -670,7 +856,10 @@ export function draftActions(
       const parts = draft.parts?.filter((item) => item !== part) ?? []
       update(draft, {
         parts,
-        opening: parts.length || draft.candidate ? draft.opening : undefined,
+        opening:
+          parts.length || draft.pendingParts?.length
+            ? draft.opening
+            : undefined,
         editing: draft.editing?.part === part ? undefined : draft.editing,
       })
     },
@@ -684,8 +873,6 @@ export function draftActions(
         update(draft, {
           editing: { ...draft.editing, model: { ...part, ...change } },
         })
-      else if (draft.candidate === part)
-        update(draft, { candidate: { ...part, ...change } })
       else
         update(draft, {
           parts: draft.parts?.map((item) =>

@@ -448,7 +448,9 @@ function History({
   const projects = registry.optional(cloudStorageService)?.projects.value
   const draft = account.draft.value
   const canResume =
-    hasSubmissionChanges(draft) || !!draft.candidate || !!draft.receipt
+    hasSubmissionChanges(draft) ||
+    !!draft.pendingParts?.length ||
+    !!draft.receipt
   const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (
     <Manufacturing

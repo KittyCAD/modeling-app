@@ -226,6 +226,11 @@ export function createFactoryAccount(
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {
       const { signal } = lifetime
+      if (draft.peek().pendingParts?.length)
+        return {
+          kind: 'rejected',
+          message: 'Finish or cancel each part before continuing.',
+        }
       if (!available())
         return {
           kind: 'rejected',

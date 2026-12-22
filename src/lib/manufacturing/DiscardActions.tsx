@@ -6,7 +6,8 @@ import { create, type InstanceProps } from 'react-modal-promise'
 export function discardCopy(draft: FactoryDraft) {
   const source =
     draft.opening?.project.peek().metadata.title ??
-    (partsOf(draft)[0] ?? draft.candidate)?.source
+    (partsOf(draft)[0] ?? draft.pendingParts?.find((card) => card.part)?.part)
+      ?.source
   return draft.jobId
     ? {
         title: 'Discard this revision?',

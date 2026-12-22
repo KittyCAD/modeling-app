@@ -1,7 +1,8 @@
-import { signal } from '@preact/signals-core'
+import { signal, type Signal } from '@preact/signals-core'
 import { expect, it } from 'vitest'
 import {
   draftActions,
+  hasSubmissionChanges,
   type FactoryDraft,
   partsOf,
   reviewedDraft,
@@ -30,6 +31,116 @@ const plate: Part = {
   },
 }
 
+function addCard(state: Signal<FactoryDraft>, part: Part) {
+  const actions = draftActions(state, () => true)
+  const id = actions.addPendingPart(state.value)
+  if (!id) throw new Error('Cannot create card')
+  const read = new AbortController().signal
+  expect(
+    actions.startPartRead(state.value, id, part.entry, read)
+  ).toBeUndefined()
+  actions.finishPartRead(id, read, part)
+  return id
+}
+
+it('keeps concurrent selections separate and ignores late completions for canceled or replaced reads', () => {
+  const state = signal<FactoryDraft>({})
+  const actions = draftActions(state, () => true)
+  const first = actions.addPendingPart(state.value)
+  const second = actions.addPendingPart(state.value)
+  if (!first || !second) throw new Error('Missing pending cards')
+  const a = new AbortController().signal
+  const b = new AbortController().signal
+  const c = new AbortController().signal
+  expect(
+    actions.startPartRead(state.value, first, plate.entry, a)
+  ).toBeUndefined()
+  expect(
+    actions.startPartRead(state.value, second, plate.entry, b)
+  ).toBeInstanceOf(Error)
+  expect(
+    actions.startPartRead(state.value, second, 'pin.kcl', b)
+  ).toBeUndefined()
+  actions.finishPartRead(second, b, { ...plate, entry: 'pin.kcl' })
+  actions.changePendingSpecs(state.value, second, {
+    fields,
+    pdfs: ['detail.pdf'],
+  })
+  expect(hasSubmissionChanges(state.value)).toBe(true)
+  expect(actions.clearPendingSelection(state.value, second)).toBeInstanceOf(
+    Error
+  )
+  expect(
+    actions.startPartRead(state.value, second, 'other.kcl', c)
+  ).toBeInstanceOf(Error)
+  expect(
+    actions.commitPendingPart(state.value, second, catalog)
+  ).toBeUndefined()
+  expect(actions.showDetails(state.value, true)).toBeInstanceOf(Error)
+  expect(reviewOrder(state.value, catalog)).toBeInstanceOf(Error)
+  expect(
+    actions.startPartRead(state.value, first, 'shaft.kcl', c)
+  ).toBeUndefined()
+  actions.finishPartRead(first, a, plate)
+  expect(state.value.pendingParts).toMatchObject([
+    { id: first, entry: 'shaft.kcl' },
+  ])
+  actions.cancelPendingPart(state.value, first)
+  actions.finishPartRead(first, c, { ...plate, entry: 'shaft.kcl' })
+  expect(state.value.pendingParts).toHaveLength(0)
+  expect(state.value.parts).toMatchObject([
+    {
+      entry: 'pin.kcl',
+      specs: { quantity: 3, notes: 'Deburr' },
+      drawings: [{ path: 'detail.pdf' }],
+    },
+  ])
+})
+
+it('releases the interrupted read while account edits are paused', () => {
+  const state = signal<FactoryDraft>({})
+  let enabled = true
+  const actions = draftActions(state, () => enabled)
+  const id = actions.addPendingPart(state.value)
+  if (!id) throw new Error('Missing pending card')
+  const controller = new AbortController()
+  actions.startPartRead(state.value, id, plate.entry, controller.signal)
+  enabled = false
+  controller.abort()
+  actions.finishPartRead(id, controller.signal, plate)
+  expect(state.value.pendingParts).toEqual([{ id }])
+})
+
+it('keeps revision model and drawing pins while committing an additional part', () => {
+  const original = { ...plate, specs: fields }
+  const state = signal<FactoryDraft>({
+    jobId: 'job',
+    jobVersionId: 'version',
+    parts: [original],
+  })
+  const actions = draftActions(state, () => true)
+  const id = addCard(state, {
+    ...plate,
+    entry: 'pin.kcl',
+    project: { ...plate.project, version: 'two' },
+  })
+  actions.changePendingDrawings(state.value, id, [
+    { path: 'detail.pdf', version: 'two' },
+  ])
+  actions.changePendingSpecs(state.value, id, { fields, pdfs: [] })
+  expect(actions.commitPendingPart(state.value, id, catalog)).toBeUndefined()
+  expect(state.value.parts?.[0]).toBe(original)
+  expect(reviewOrder(state.value, catalog)).toMatchObject({
+    parts: [
+      { project: { version: 'one' } },
+      {
+        project: { version: 'two' },
+        drawings: [{ path: 'detail.pdf', version: 'two' }],
+      },
+    ],
+  })
+})
+
 it.each(['material', 'finish'] as const)(
   'requires notes on the part with a custom %s, including an unchanged revision line',
   (key) => {
@@ -42,9 +153,9 @@ it.each(['material', 'finish'] as const)(
     const specs = { ...fields, [key]: other, notes: '   ' }
     const state = signal<FactoryDraft>({})
     const actions = draftActions(state, () => true)
-    actions.chooseCandidate(state.value, plate)
-    actions.changeSpecs(state.value, { fields: specs, pdfs: [] })
-    expect(actions.savePart(state.value, options)).toMatchObject({
+    const id = addCard(state, plate)
+    actions.changePendingSpecs(state.value, id, { fields: specs, pdfs: [] })
+    expect(actions.commitPendingPart(state.value, id, options)).toMatchObject({
       message: expect.stringContaining('notes'),
     })
 
@@ -74,19 +185,21 @@ it.each(['material', 'finish'] as const)(
 it('only commits valid specifications and project drawings, even without a form', () => {
   const state = signal<FactoryDraft>({})
   const actions = draftActions(state, () => true)
-  actions.chooseCandidate(state.value, plate)
+  const id = addCard(state, plate)
   for (const input of [
     { fields: { ...fields, quantity: '1.5' }, pdfs: [] },
     { fields, pdfs: ['absent.pdf'] },
     { fields: { ...fields, finish: 'Retired' }, pdfs: [] },
   ]) {
-    actions.changeSpecs(state.value, input)
-    expect(actions.savePart(state.value, catalog)).toBeInstanceOf(Error)
+    actions.changePendingSpecs(state.value, id, input)
+    expect(actions.commitPendingPart(state.value, id, catalog)).toBeInstanceOf(
+      Error
+    )
     expect(state.value.parts).toBeUndefined()
   }
-  actions.changeSpecs(state.value, { fields, pdfs: ['detail.pdf'] })
+  actions.changePendingSpecs(state.value, id, { fields, pdfs: ['detail.pdf'] })
   const before = state.value
-  expect(actions.savePart(before, catalog)).toBeUndefined()
+  expect(actions.commitPendingPart(before, id, catalog)).toBeUndefined()
   expect(state.value.parts).toMatchObject([
     {
       specs: { quantity: 3, notes: 'Deburr' },
@@ -94,17 +207,22 @@ it('only commits valid specifications and project drawings, even without a form'
     },
   ])
   const saved = state.value
-  expect(actions.savePart(before, catalog)).toBeInstanceOf(Error)
-  expect(actions.chooseCandidate(saved, plate)).toBeInstanceOf(Error)
+  expect(actions.commitPendingPart(before, id, catalog)).toBeInstanceOf(Error)
+  const next = actions.addPendingPart(saved)
+  if (!next) throw new Error('Missing pending card')
+  const read = new AbortController().signal
   expect(
-    actions.chooseCandidate(saved, {
-      ...plate,
-      entry: 'shaft.kcl',
-      project: { ...plate.project, id: 'other' },
-    })
+    actions.startPartRead(state.value, next, plate.entry, read)
   ).toBeInstanceOf(Error)
-  expect(state.value).toBe(saved)
-  actions.showDetails(saved, true)
+  actions.startPartRead(state.value, next, 'shaft.kcl', read)
+  actions.finishPartRead(next, read, {
+    ...plate,
+    entry: 'shaft.kcl',
+    project: { ...plate.project, id: 'other' },
+  })
+  expect(state.value.pendingParts?.[0].issue).toBeInstanceOf(Error)
+  actions.cancelPendingPart(state.value, next)
+  actions.showDetails(state.value, true)
   expect(reviewOrder(state.value, catalog)).toBeInstanceOf(Error)
   actions.setDelivery(state.value, 'recipient', 'User')
   actions.setDelivery(state.value, 'phone', '2025550100')
