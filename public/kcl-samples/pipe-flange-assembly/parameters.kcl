@@ -1,6 +1,6 @@
 // Parameters
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Flange (68095K348)
 export pipeDiameter = 2.440

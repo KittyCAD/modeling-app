@@ -1,7 +1,7 @@
 // Robot Arm Base
 
 // Set Units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Import Constants
 import * from "globals.kcl"
@@ -114,6 +114,7 @@ extrude003 = extrude(region003, length = 1)
 chamfer001 = chamfer(
   sketch001,
   length = 1,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

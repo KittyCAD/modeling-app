@@ -6,24 +6,24 @@ description: Physical properties multi-axis-robot.kcl
   "bounding_box": {
     "center": {
       "x": 65.23753132580913,
-      "y": 434.2129999999996,
+      "y": 434.21299999999997,
       "z": 546.0364999999998
     },
     "dimensions": {
       "x": 807.0749130952257,
-      "y": 1147.8260000000007,
+      "y": 1147.826,
       "z": 1098.1689999999996
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 952432.3959275557
+    "value": 952432.3959230083
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 15073.253013121364
+    "value": 15073.253029899646
   }
 }

@@ -1,3 +1,5 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { signal } from '@preact/signals-core'
 import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
 import { homeComposer } from '@src/lib/workspaces/presets'
 import editorsExtension from '@src/lib/editors/registry'
@@ -12,8 +14,20 @@ import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { contribute, provide, Registry } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { createWorkspaceTabs, workspaceTabId } from '@src/lib/workspaces/tabs'
+import {
+  createWorkspaceTabs,
+  workspaceTabId,
+  workspaceIdForTab,
+} from '@src/lib/workspaces/tabs'
 import { expect, it, onTestFinished, vi } from 'vitest'
+
+it('reads the visible workspace from a tab without including fragments or unrelated parameters', () => {
+  const tabs = createWorkspaceTabs()
+  tabs.visitHome('/home?job=123&workspace=manufacture#details', 'home:jobs')
+  expect(workspaceIdForTab(tabs.items.peek()[0])).toBe('manufacture')
+  tabs.visitHome('/home?job=123', 'home:jobs')
+  expect(workspaceIdForTab(tabs.items.peek()[0])).toBeNull()
+})
 
 it('shares the scene lifetime across Home and two openings until the last claim closes', () => {
   const tabs = createWorkspaceTabs()
@@ -150,11 +164,10 @@ it.each(['close', 'switch'])(
           projects.retain
         )
       }
-      expect(
-        tabs.groups
-          .peek()
-          .find((group) => group.tab.id === tabs.activeId.peek())?.members
-      ).toHaveLength(2)
+      expect(tabs.items.peek()).toMatchObject([
+        { scope: 'global' },
+        { file: 'other.kcl' },
+      ])
     } else {
       tabs.visitProject({ scope: 'project', project }, opening, projects.retain)
     }
@@ -211,7 +224,7 @@ it.each(['close', 'switch'])(
         id,
         undefined,
         'project',
-        true
+        { replaceProject: true }
       )
       expect(tabs.activeId.peek()).toBe(id)
       expect(tabs.items.peek().find((tab) => tab.id === id)).toMatchObject({
@@ -297,16 +310,58 @@ it('selects a project in the same Tab independently of the layout and opens a se
     () => undefined
   )
   const entry = { remoteProjectId: 'bracket' }
-  await actions.selectProject(entry)
-  expect(navigate).toHaveBeenCalledWith(
-    '/project/bracket?workspace=browse&scope=project',
-    { state: { workspaceTabId: 'home', replaceProject: true } }
-  )
   await actions.openProject(entry)
   expect(navigate).toHaveBeenLastCalledWith(
     '/project/bracket?workspace=design',
     { state: { newWorkspaceTab: true } }
   )
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const opening = projects.openProject({
+    contents: { name: 'Bracket', path: '/Bracket', children: [] },
+    metadata: { title: 'Bracket', readWriteAccess: true },
+  })
+  const project = { kind: 'cloud' as const, id: 'bracket' }
+  const source = signal('/Bracket/plate.kcl')
+  tabs.visitProject(
+    { scope: 'file', file: { project, path: 'plate.kcl' } },
+    opening,
+    projects.retain,
+    'modeling',
+    'original',
+    undefined,
+    undefined,
+    { source }
+  )
+  tabs.visitHome('/home?workspace=browse', 'home')
+  await actions.selectProject(entry)
+  expect(navigate).toHaveBeenCalledWith(
+    '/project/bracket?workspace=browse&scope=project',
+    { state: { workspaceTabId: 'home', replaceProject: true } }
+  )
+  tabs.visitProject(
+    { scope: 'project', project, projectOnly: true },
+    opening,
+    projects.retain,
+    'browse',
+    'home',
+    undefined,
+    undefined,
+    { replaceProject: true }
+  )
+  expect(tabs.activeId.peek()).toBe('home')
+  expect(tabs.items.peek().map((t) => t.id)).toEqual(['home', 'original'])
+  source.value = '/Bracket/new/plate.kcl'
+  expect(tabs.items.peek()[1]).toMatchObject({
+    file: 'new/plate.kcl',
+    href: '/project/bracket?file=new%2Fplate.kcl&workspace=modeling',
+  })
+  tabs.close('original')
+  source.value = '/Bracket/later.kcl'
+  expect(tabs.items.peek()).toHaveLength(1)
   disconnect()
   tabs.dispose()
 })
@@ -345,24 +400,31 @@ it('keeps files together when reordering and closing projects with matching file
     return { visit, opening }
   }
   const first = open('/paperweight')
+  const original = tabs.activeId.peek()
   first.visit('base.kcl')
+  expect(tabs.activeId.peek()).toBe(original)
   const second = open('/lamp')
-  const [home, paper, lamp] = tabs.groups.peek()
-  expect(paper.members).toHaveLength(2)
-  expect(paper.tab).toMatchObject({ file: 'base.kcl' })
-  expect(lamp.tab).toMatchObject({ file: 'main.kcl' })
-  tabs.reorder(paper.tab.id, 2)
-  expect(tabs.items.peek()).toEqual([home.tab, lamp.tab, ...paper.members])
-  await actions.closeTab(paper.tab.id)
+  const [home, paper, lamp] = tabs.items.peek()
+  expect(tabs.items.peek()).toHaveLength(3)
+  expect(paper).toMatchObject({ file: 'base.kcl' })
+  expect(lamp).toMatchObject({ file: 'main.kcl' })
+  tabs.reorder(paper.id, 2)
+  expect(tabs.items.peek()).toEqual([home, lamp, paper])
+  await actions.openProject({ localProjectPath: '/paperweight' })
+  expect(navigate).toHaveBeenCalledWith(paper.href, {
+    state: expect.objectContaining({ workspaceTabId: paper.id }),
+  })
+  navigate.mockClear()
+  await actions.closeTab(paper.id)
   expect(navigate).not.toHaveBeenCalled()
   expect(first.opening.signal.aborted).toBe(true)
   expect(second.opening.signal.aborted).toBe(false)
-  expect(tabs.items.peek()).toEqual([home.tab, lamp.tab])
+  expect(tabs.items.peek()).toEqual([home, lamp])
   tabs.dispose()
   projects.suspend()
 })
 
-it('closes an explicit file tab without losing the last selection in the project group', async () => {
+it('closes an explicit file tab without losing the last selection in the project tab', async () => {
   const tabs = createWorkspaceTabs()
   const projects = createProjectSessionService({
     readFile: vi.fn(),
@@ -390,11 +452,12 @@ it('closes an explicit file tab without losing the last selection in the project
   if (!id) throw new Error('Missing file tab identity')
   visit('base.kcl', id)
   visit('nested/plate.kcl', id)
-  expect(tabs.groups.peek().map(({ tab }) => tab.id)).toEqual([
-    'home',
-    selected,
-    id,
-  ])
+  tabs.reorder(id, 1)
+  visit('main.kcl')
+  expect(tabs.activeId.peek()).toBe(selected)
+  tabs.reorder(id, 2)
+  visit('nested/plate.kcl', id)
+  expect(tabs.items.peek().map((tab) => tab.id)).toEqual(['home', selected, id])
   const router = createRouterRegistryService()
   router.setNavigate(vi.fn())
   const actions = createTabActions(
@@ -404,10 +467,8 @@ it('closes an explicit file tab without losing the last selection in the project
     () => undefined
   )
   await actions.closeTab(id)
-  expect(tabs.groups.peek().map(({ tab }) => tab.id)).toEqual([
-    'home',
-    selected,
-  ])
+  expect(tabs.items.peek()[1]).toMatchObject({ id: selected, file: 'main.kcl' })
+  expect(tabs.items.peek().map((tab) => tab.id)).toEqual(['home', selected])
   expect(opening.signal.aborted).toBe(false)
   tabs.dispose()
   projects.suspend()

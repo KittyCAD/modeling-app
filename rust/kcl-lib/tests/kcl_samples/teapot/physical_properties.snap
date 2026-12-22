@@ -5,12 +5,12 @@ description: Physical properties teapot.kcl
 {
   "bounding_box": {
     "center": {
-      "x": -0.628084327916298,
+      "x": 0.04279017152096287,
       "y": 25.481907988393942,
       "z": 65.24665797230057
     },
     "dimensions": {
-      "x": 249.74751529649558,
+      "x": 251.08916428729842,
       "y": 210.02281591241433,
       "z": 130.49331594460114
     },
@@ -18,12 +18,12 @@ description: Physical properties teapot.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 147503.73814236184
+    "value": 147502.59502994645
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 411.26971631494894
+    "value": 411.2727228424169
   }
 }

@@ -1,3 +1,4 @@
+import { transitionTab } from '@src/lib/workspaces/tabTransition'
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
@@ -55,7 +56,7 @@ export function WorkspaceTabs() {
   const path = router?.location.value.pathname
   if (!store || !showsWorkspaceTabs(path)) return null
 
-  const items = store.groups.value.map((group) => group.tab)
+  const items = store.items.value
   return (
     <nav
       aria-label="Workspace tabs"
@@ -63,7 +64,7 @@ export function WorkspaceTabs() {
     >
       <div
         ref={stripRef}
-        className="scrollbar-hide flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
+        className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
         {items.map((tab) => {
           const label = tabLabel(tab)
@@ -76,7 +77,7 @@ export function WorkspaceTabs() {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
             if (!selected && router) {
-              void Promise.resolve(
+              void transitionTab(store, tab, () =>
                 router.navigate(tab.href, { state: historyForTab(tab) })
               ).catch((error) => {
                 if (store.projectMenu.peek()?.tabId === tab.id)
@@ -125,7 +126,7 @@ export function WorkspaceTabs() {
                     ? 'transform 140ms ease-out'
                     : 'none',
               }}
-              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : 'h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
+              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : (preview ? '' : styles.inactiveTab) + ' h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >
               <WorkspaceTabLink
                 tab={tab}

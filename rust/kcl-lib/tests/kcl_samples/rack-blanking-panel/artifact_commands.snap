@@ -69,7 +69,7 @@ description: Artifact commands rack-blanking-panel.kcl
         "path": "[uuid]",
         "to": {
           "x": -8.466666666666665,
-          "y": 0.0000000000000000010070038923972206,
+          "y": -0.00000000000000000004072136425916945,
           "z": 0.0
         }
       }
@@ -90,8 +90,8 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -2.4679047640633676,
-            "y": 0.0000000000000000012229131069382696,
+            "x": -2.4676558728679217,
+            "y": -0.00000000000000000026800077619292107,
             "z": 0.0
           },
           "relative": false
@@ -107,32 +107,19 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -2.467922689233716,
-            "y": 2.5011901373030474
+            "x": -2.467660335470338,
+            "y": 2.5009305481850257
           },
-          "radius": 2.501190137367279,
+          "radius": 2.500930548189007,
           "start": {
             "unit": "degrees",
-            "value": -89.99958938083407
+            "value": -89.99989776274103
           },
           "end": {
             "unit": "degrees",
-            "value": -9.355281985664853
+            "value": -9.356151562825982
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -0.0000000000000000010019220708194619,
-          "y": 2.094606875186288,
-          "z": 0.0
         }
       }
     },
@@ -145,8 +132,8 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -0.0000000000000000012921970238562193,
-            "y": 41.98231499128083,
+            "x": -0.0000000000000000012149557262027032,
+            "y": 41.982399068716425,
             "z": 0.0
           },
           "relative": false
@@ -162,17 +149,17 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -2.4677564318150664,
-            "y": 41.98224356818492
+            "x": -2.4676187873156623,
+            "y": 41.98238121268433
           },
-          "radius": 2.467756432848649,
+          "radius": 2.4676187873802666,
           "start": {
             "unit": "degrees",
-            "value": 0.0016582843838194763
+            "value": 0.00041460021432877255
           },
           "end": {
             "unit": "degrees",
-            "value": 89.995923038441
+            "value": 89.99898076033632
           },
           "relative": false
         }
@@ -221,7 +208,7 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -2.4675808351443917,
+            "x": -2.46757489062791,
             "y": 42.931079999999994,
             "z": 0.0
           },
@@ -238,17 +225,17 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -2.4676462725503336,
-            "y": 42.16908
+            "x": -2.467591250008004,
+            "y": 42.16907999999999
           },
-          "radius": 0.7620000028097418,
+          "radius": 0.7620000001756161,
           "start": {
             "unit": "degrees",
-            "value": 89.99507967562529
+            "value": 89.99876991675237
           },
           "end": {
             "unit": "degrees",
-            "value": -0.004500728207980107
+            "value": -0.0011251956633340952
           },
           "relative": false
         }
@@ -263,8 +250,8 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1.7056462725503359,
-            "y": 2.2813120268805562,
+            "x": -1.705591250008006,
+            "y": 2.281018006715283,
             "z": 0.0
           },
           "relative": false
@@ -280,32 +267,19 @@ description: Artifact commands rack-blanking-panel.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -2.4676462725503354,
-            "y": 2.280919999999999
+            "x": -2.467591250008006,
+            "y": 2.2809200000000023
           },
-          "radius": 0.762000100843218,
+          "radius": 0.7620000063027009,
           "start": {
             "unit": "degrees",
-            "value": 0.02947701276886764
+            "value": 0.0073692534364603905
           },
           "end": {
             "unit": "degrees",
-            "value": -90.01943631518188
+            "value": -90.00485907759105
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -2.4679047640633676,
-          "y": 1.5189199999999998,
-          "z": 0.0
         }
       }
     },
@@ -336,7 +310,7 @@ description: Artifact commands rack-blanking-panel.kcl
           "type": "line",
           "end": {
             "x": -8.466666666666665,
-            "y": 0.0000000000000000012298324847395963,
+            "y": 0.0000000000000000001074884102462942,
             "z": 0.0
           },
           "relative": false

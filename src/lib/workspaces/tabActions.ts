@@ -6,6 +6,7 @@ import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
+  isReusableProjectTab,
   recentProjectHref,
   workspaceTabHistory,
   type WorkspaceTab,
@@ -96,15 +97,12 @@ export function createTabActions(
         })
         return
       }
-      const groups = store.groups.peek()
-      const index = groups.findIndex(
-        ({ tab }) => tab.id === store.activeId.peek()
-      )
-      if (index >= 0 && ids.has(groups[index].tab.id)) {
+      const current = store.items.peek()
+      const index = current.findIndex((tab) => tab.id === store.activeId.peek())
+      if (index >= 0 && ids.has(current[index].id)) {
         const neighbor =
-          groups[index].members.find((tab) => !ids.has(tab.id)) ??
-          groups.slice(index + 1).find(({ tab }) => !ids.has(tab.id))?.tab ??
-          groups.slice(0, index).findLast(({ tab }) => !ids.has(tab.id))?.tab
+          current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
+          current.slice(0, index).findLast((tab) => !ids.has(tab.id))
         let switched = false
         await transitionTab(store, neighbor ?? 'empty', async () => {
           if (!stillCurrent() || unsaved().length) return
@@ -124,6 +122,23 @@ export function createTabActions(
     }
   }
 
+  function activateOpenProject(href: string, router: RouterRegistryService) {
+    const destination = new URL(href, 'https://app.zoo.dev')
+    const open = store.items.peek().find((tab) => {
+      if (!isReusableProjectTab(tab)) return false
+      const url = new URL(tab.href, destination)
+      return (
+        url.pathname === destination.pathname &&
+        url.searchParams.get('version') ===
+          destination.searchParams.get('version')
+      )
+    })
+    if (open)
+      return transitionTab(store, open, () =>
+        router.navigate(open.href, { state: historyForTab(open) })
+      )
+  }
+
   return {
     // Opening and selecting have different destinations regardless of which Areas are visible.
     openProject: async (
@@ -136,6 +151,8 @@ export function createTabActions(
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
+      const activated = activateOpenProject(href, router)
+      if (activated) return activated
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
     },
@@ -146,6 +163,7 @@ export function createTabActions(
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
       const href = recentProjectHref(entry, destination, true)
+      // Selection rebinds this workspace even if another tab shows the project.
       if (href) await leaveTabs([tab], href)
     },
     newTab: async () => {
@@ -159,9 +177,7 @@ export function createTabActions(
       )
     },
     closeTab: (id = store.activeId.peek()) =>
-      leaveTabs(
-        store.groups.peek().find((group) => group.tab.id === id)?.members ?? []
-      ),
+      leaveTabs(store.items.peek().filter((tab) => tab.id === id)),
     closeAll: () => leaveTabs(store.items.peek()),
   }
 }
