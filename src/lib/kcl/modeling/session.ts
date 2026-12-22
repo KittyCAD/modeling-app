@@ -80,6 +80,7 @@ export function createKclSession<
   const resource = signal<Resource | undefined>(undefined)
   const stagedScene = signal<KclSceneResource | undefined>(undefined)
   let discardStagedScene: (() => void) | undefined
+  let cancelNativeFade: (() => void) | undefined
   let attempt = opening<Resource>()
   const observers = new Set<ResizeObserver>()
   const detachments = new Set<() => void>()
@@ -151,6 +152,8 @@ export function createKclSession<
   // Hide the failed resource immediately, but retain its disposal promise so
   // opening a replacement waits for pending native work to finish.
   const retire = (disposition: ConnectionDisposition = 'drop') => {
+    cancelNativeFade?.()
+    cancelNativeFade = undefined
     discardStagedScene?.()
     stopSettings?.()
     stopSettings = undefined
@@ -379,6 +382,8 @@ export function createKclSession<
     hasNativeHandoff: () => nativeHandoff,
     noteSourceEdit: () => {
       sourceEpoch++
+      cancelNativeFade?.()
+      cancelNativeFade = undefined
       discardStagedScene?.()
     },
     /**
@@ -489,7 +494,19 @@ export function createKclSession<
             if (prepared.isReady?.() === false)
               throw new Error('The staged native picker is no longer ready')
             return batch(() => {
-              if (!adopt(next)) return false
+              const viewport = container.closest<HTMLElement>(
+                '[data-modeling-viewport]'
+              )
+              const fade = viewport
+                ? active.localHost?.sceneInfra.localRenderer?.captureNativeHandoffFade(
+                    viewport
+                  )
+                : undefined
+              if (!adopt(next)) {
+                fade?.cancel()
+                return false
+              }
+              cancelNativeFade = fade?.cancel
               promoted = true
               request.removeEventListener('abort', discard)
               discardStagedScene = undefined
@@ -515,6 +532,7 @@ export function createKclSession<
               stopSettings = trackSettings(next, owner)
               retired = active.dispose().catch(reportRejection)
               next.resume()
+              fade?.play()
               return true
             })
           } finally {
@@ -628,6 +646,8 @@ export function createKclSession<
         observer.disconnect()
         observers.delete(observer)
         if (element.parentElement !== container) return
+        cancelNativeFade?.()
+        cancelNativeFade = undefined
         element.remove()
         if (!policy || disposed || !started) return
         rememberCamera('snapshot')

@@ -31,10 +31,36 @@ The shader accepts one extrusion followed by a linear sequence of cuts or unions
 
 The offline fixture viewer has no live field protocol or face picking. The normal ZDS route still uses native geometry. Do not treat fixture timings as edit-to-screen latency.
 
+## Local gallery on another machine
+
+Use the matching Engine and modeling-app spike branches and the normal Engine
+SDK and local license setup. Build Engine with
+`cargo build --locked --release --no-default-features --bin engine-api`.
+Start it from the Engine checkout so it can load its assets. For the stock wheel
+and cooler, launch with `ZOO_ENV=Development` and
+`ZOO_EXPERIMENT_PROFILE_PATTERN=1`.
+
+```sh
+target/release/engine-api server --public-address 127.0.0.1:18471 \
+  --metrics-address 127.0.0.1:18473 --geometry-only
+```
+
+Use an installed KCL Wasm package or build the app's Wasm and preview assets
+following [the development setup](../../CONTRIBUTING.md). Run from modeling-app
+with its locked Node dependencies installed:
+
+```sh
+ZDS_GALLERY_PORT=15471 ZDS_GALLERY_ENGINE_PORT=18471 node tools/implicit-preview/serve-gallery.mjs
+```
+
+Open [/demo](http://127.0.0.1:15471/demo) in a WebGPU-capable browser. This setup
+runs the progressive implicit preview and selector without native replay.
+
 ## Background native view in the local gallery (P6A)
 
-With two separate local geometry-only Engine processes running, start the
-gallery from modeling-app.
+For the native handoff, start a second geometry-only Engine from the Engine
+checkout. Use public port 18472 and a separate metrics port, then launch the
+gallery with both modeling ports.
 
 ```sh
 ZDS_GALLERY_PORT=15471 ZDS_GALLERY_ENGINE_PORT=18471 \
@@ -55,6 +81,7 @@ before the native result can support editing or export in this mode. Omit
 Set `ZDS_GALLERY_EDITABLE_NATIVE=1` with the background port to test an
 editable handoff. ZDS stages a second local viewport and mounts it as the
 active scene only after the matching GLB and native picker are installed.
+The outgoing preview fades over the native view when reduced motion is off.
 The **B-rep (handoff)** indicator means that subsequent edits use the same
 live native session. Choose **Implicit** to start a fresh preview.
 

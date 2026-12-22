@@ -744,6 +744,9 @@ function packBody(input: FieldBody) {
         }
       : {}),
     ...(nodes[0].op === 'loft' ? { loft: true } : {}),
+    ...(nodes.length === 1 && nodes[0].op === 'revolve'
+      ? { turn: nodes[0] }
+      : {}),
     ...(nodes[0].op === 'tube'
       ? { tube: nodes[0], wallThickness: nodes[0].outer - nodes[0].inner }
       : {}),

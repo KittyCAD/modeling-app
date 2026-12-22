@@ -19,7 +19,7 @@ import {
   dispatch,
   createExtractor,
   finishGeometry,
-  sweepMesh,
+  analyticMesh,
 } from './mesh-extractor.js'
 import { MeshPool } from './mesh-pool.js'
 import { applyFieldMeshMaterial } from '@src/clientSideScene/localRenderer/implicit/appearance'
@@ -195,7 +195,14 @@ export async function buildMesh(
         const jobs = sources.map((source) => {
           const { data, width, low, high } = source
           return {
-            field: { data, width, low, high, tube: source.tube },
+            field: {
+              data,
+              width,
+              low,
+              high,
+              tube: source.tube,
+              turn: source.turn,
+            },
             pass: resolution,
             resolution: detailFor(source),
             smooth,
@@ -217,7 +224,7 @@ export async function buildMesh(
       checkCurrent()
       const geometry = results
         ? geometryFromBuffers(results[i])
-        : ((parallel ? sweepMesh(source.tube, resolution) : null) ??
+        : ((parallel ? analyticMesh(source, resolution) : null) ??
           finishGeometry(
             await extractor.extract(source, detailFor(source), isCurrent),
             smooth

@@ -4,12 +4,14 @@ import extraction from './mesh-comparison.wgsl?raw'
 import { BufferGeometry, BufferAttribute } from 'three'
 
 import { tubeGeometry } from './mesh-tube.js'
+import { turnGeometry } from './mesh-turn.js'
 import { weldMeshPositions } from './mesh-weld.js'
 
 const MAX_COMPACT_OUTPUT_BYTES = 64 * 1024 * 1024
 
 // Only standalone sweeps can bypass the field. A CSG root must retain its cuts.
-export function sweepMesh(tube, pass) {
+export function analyticMesh({ tube, turn }, pass) {
+  if (turn) return turnGeometry(turn, pass)
   if (!tube) return null
   return tubeGeometry(tube, pass)
     ?.rotateX(-Math.PI / 2)

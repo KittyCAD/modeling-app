@@ -1,3 +1,4 @@
+import { captureViewportCrossfade } from '@src/clientSideScene/localRenderer/viewportCrossfade'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
@@ -324,6 +325,7 @@ export class LocalRenderer {
   private readonly sectionControl?: ReturnType<typeof createSectionControl>
   private implicitNotice: HTMLDivElement | null = null
   private backgroundNativeRequest: AbortController | null = null
+  private backgroundNativeFade?: ReturnType<typeof captureViewportCrossfade>
   private backgroundNativeNotice: HTMLDivElement | null = null
   private backgroundNativeView: {
     scene: Group
@@ -2103,6 +2105,23 @@ export class LocalRenderer {
     return read(gpu.renderer.domElement)
   }
 
+  captureNativeHandoffFade(viewport: HTMLElement) {
+    if (
+      this.disposed ||
+      !this.implicitModel ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    try {
+      return this.readFrame((canvas) =>
+        captureViewportCrossfade(canvas, viewport)
+      )
+    } catch {
+      // Optional presentation must never change whether a candidate is adopted.
+      return undefined
+    }
+  }
+
   private previewDrawVersion = -1
   private measuringFrame?: object
   private measuringPreview?: object
@@ -2693,6 +2712,8 @@ export class LocalRenderer {
   }
 
   private clearBackgroundNativePreview(restorePicker = false) {
+    this.backgroundNativeFade?.cancel()
+    this.backgroundNativeFade = undefined
     this.backgroundNativeRequest?.abort()
     this.backgroundNativeRequest = null
     this.backgroundNativeNotice?.remove()
@@ -2803,6 +2824,9 @@ export class LocalRenderer {
       }
       // Native IDs are owned by the detached execution. Only its visual model
       // can be shown until the editor can adopt that entire scene owner.
+      this.backgroundNativeFade = this.captureNativeHandoffFade(
+        this.container.parentElement ?? this.container
+      )
       const visibility = new Map<Object3D, boolean>()
       for (const object of [
         implicitModel.root,
@@ -2836,6 +2860,7 @@ export class LocalRenderer {
       )
       notice.append(button)
       this.invalidateBaseRender()
+      this.backgroundNativeFade?.play()
     } catch (error) {
       if (current()) {
         this.container.dataset.backgroundNativePreview = 'failed'

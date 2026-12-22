@@ -1,4 +1,8 @@
-import { createExtractor, finishGeometry, sweepMesh } from './mesh-extractor.js'
+import {
+  createExtractor,
+  finishGeometry,
+  analyticMesh,
+} from './mesh-extractor.js'
 
 let extractor
 async function initialize() {
@@ -17,7 +21,7 @@ self.onmessage = async ({
   data: { field, resolution, pass, smooth, warm },
 }) => {
   try {
-    let geometry = sweepMesh(field?.tube, pass)
+    let geometry = field && analyticMesh(field, pass)
     if (!geometry) {
       extractor ??= initialize().catch((error) => {
         extractor = undefined

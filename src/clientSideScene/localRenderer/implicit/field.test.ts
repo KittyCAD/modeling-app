@@ -164,12 +164,18 @@ it('packs a full turn with differences or one intersecting sweep', () => {
     curves: [['circle', [2, 0], 1]],
   }
   const cutter = { ...base.nodes[0], op: 'subtract' }
-  const { data, width } = packField({ ...base, nodes: [revolution, cutter] })
+  const { data, width, turn } = packField({
+    ...base,
+    nodes: [revolution, cutter],
+  })
+  expect(turn).toBeUndefined()
+  expect(packField({ ...base, nodes: [revolution] }).turn).toEqual(revolution)
   expect(data[15]).toBe(3)
   expect(data[width * 4 + 11]).toBeLessThan(0)
   const mask = { ...cutter, op: 'intersect' }
   const clipped = packField({ ...base, nodes: [revolution, mask] })
   expect(clipped.data[clipped.width * 4 + 11]).toBe(2)
+  expect(clipped.turn).toBeUndefined()
   expect(() => packField({ ...base, nodes: [base.nodes[0], mask] })).toThrow()
   expect(() =>
     packField({ ...base, nodes: [revolution, mask, cutter] })
