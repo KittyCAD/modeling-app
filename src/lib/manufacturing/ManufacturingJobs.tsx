@@ -31,6 +31,7 @@ import {
   RemovedParts,
 } from '@src/lib/manufacturing/PartRevisionCard'
 import { partExtension } from '@src/lib/manufacturing/part'
+import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
@@ -123,7 +124,7 @@ function CloudProject({
             className="h-4 w-4 shrink-0 text-2"
           />
           <strong className="truncate font-medium" title={project?.title ?? id}>
-            {project?.title || 'Cloud project · ' + id.slice(-8)}
+            {cloudProjectLabel(id, project?.title)}
           </strong>
         </div>
       )}
