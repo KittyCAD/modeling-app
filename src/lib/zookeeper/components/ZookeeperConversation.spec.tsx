@@ -1,3 +1,4 @@
+import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -12,7 +13,6 @@ import { createActor, waitFor as waitForActor } from 'xstate'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
-  mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'

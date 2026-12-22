@@ -2,6 +2,10 @@ import { observeResize } from '@src/lib/observeResize'
 import { useComposerCard } from '@src/lib/composer/useComposerCard'
 import { autoUpdate } from '@floating-ui/dom'
 import { useSignals } from '@preact/signals-react/runtime'
+import {
+  ComposerDictation,
+  type DictationPreference,
+} from '@src/lib/composer/ComposerDictation'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, placeholder as hint } from '@codemirror/view'
 import { history, historyKeymap, defaultKeymap } from '@codemirror/commands'
@@ -28,6 +32,7 @@ export interface Props {
     clearDraft: () => void,
     collapse: (done: () => void) => void
   ) => ReactNode
+  dictation?: DictationPreference
   surface: Surface
   label: string
   placeholder?: string
@@ -65,6 +70,7 @@ export function Composer(props: Props) {
   const [text, setText] = useState(props.initialText ?? '')
   const [selectedId, select] = useState<string>()
   const [pending, setPending] = useState(false)
+  const [dictating, setDictating] = useState(false)
   const [error, setError] = useState('')
   const [dismissed, dismiss] = useState(false)
   const sendButton = useRef<HTMLButtonElement>(null)
@@ -121,6 +127,7 @@ export function Composer(props: Props) {
   const open =
     !inMode &&
     !dismissed &&
+    !dictating &&
     !pending &&
     (actions.length > 0 || surface === 'palette')
   const active = dismissed
@@ -204,6 +211,7 @@ export function Composer(props: Props) {
   }
   async function execute(action?: ComposerAction) {
     if (
+      dictating ||
       disabled ||
       busy.current ||
       (!action && menu !== undefined) ||
@@ -428,9 +436,24 @@ export function Composer(props: Props) {
               <Component
                 key={id}
                 surface={surface}
-                disabled={!!disabled || pending}
+                disabled={!!disabled || pending || dictating}
               />
             ))}
+            <ComposerDictation
+              preference={props.dictation}
+              disabled={!!disabled || pending}
+              onActiveChange={setDictating}
+              onTranscript={(value) => {
+                const editor = view.current
+                if (!editor) return
+                const { from, to } = editor.state.selection.main
+                const space =
+                  from > 0 && !/\s/.test(editor.state.sliceDoc(from - 1, from))
+                    ? ' '
+                    : ''
+                insert(from, to, space + value)
+              }}
+            />
             {!props.hideSend &&
               (stop ? (
                 <button
@@ -459,6 +482,7 @@ export function Composer(props: Props) {
                   ref={sendButton}
                   className={styles.send}
                   disabled={
+                    dictating ||
                     disabled ||
                     pending ||
                     (!active && (menu !== undefined || !props.onSubmit))
