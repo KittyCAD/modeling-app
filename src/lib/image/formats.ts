@@ -1,17 +1,10 @@
-import fsZds from '@src/lib/fs-zds'
+import type { EditorFileFormat } from '@src/lib/editors/registry/contract'
 
-const raster = new Map([
-  ['.png', 'image/png'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.webp', 'image/webp'],
-  ['.gif', 'image/gif'],
-])
-
-export const binaryExtensions = [...raster.keys()]
-export const imageExtensions = [...binaryExtensions, '.svg']
-
-export function imageType(src: string) {
-  const extension = fsZds.extname(src).toLowerCase()
-  return extension === '.svg' ? 'image/svg+xml' : raster.get(extension)
-}
+export const imageFormats = [
+  { extension: '.png', representation: 'binary', mediaType: 'image/png' },
+  { extension: '.jpg', representation: 'binary', mediaType: 'image/jpeg' },
+  { extension: '.jpeg', representation: 'binary', mediaType: 'image/jpeg' },
+  { extension: '.webp', representation: 'binary', mediaType: 'image/webp' },
+  { extension: '.gif', representation: 'binary', mediaType: 'image/gif' },
+  { extension: '.svg', representation: 'text', mediaType: 'image/svg+xml' },
+] satisfies EditorFileFormat[]

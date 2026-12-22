@@ -75,9 +75,15 @@ export interface EditorAreaGroup {
 }
 
 /** Language identity is distinct from a filename extension; not every language has a media type. */
-export interface EditorClassification {
-  readonly languageId: string
-  readonly mediaType?: string
+export type EditorClassification =
+  | { readonly languageId: string; readonly mediaType?: string }
+  | { readonly languageId?: never; readonly mediaType: string }
+
+/** Storage format known before reading text. Unregistered extensions use the text reader. */
+export interface EditorFileFormat {
+  readonly extension: `.${string}`
+  readonly representation: 'text' | 'binary'
+  readonly mediaType: string
 }
 
 /** Independent language descriptors classify source snapshots, before any editing behavior is installed. */
@@ -131,8 +137,6 @@ export interface EditorAreaMetadata {
   zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number
-  /** Opt into byte-backed project files before the loader attempts text decoding. */
-  binaryExtensions?: readonly string[]
   independentSurface?: boolean
   icon?: CustomIconName
   id: string
@@ -283,6 +287,11 @@ export const editorsContract = contract({
     EditorReadOnlyPolicy,
     readonly EditorReadOnlyPolicy[]
   >('editors.readOnlyPolicies', (values) => values),
+  /** First matching extension in Plankton precedence order wins. */
+  editorFileFormatsFacet: new Facet<
+    EditorFileFormat,
+    readonly EditorFileFormat[]
+  >('editors.fileFormats', (inputs) => inputs),
   editorLanguagesFacet: new Facet<EditorLanguage, readonly EditorLanguage[]>(
     'editors.languages',
     (inputs) => inputs
@@ -304,6 +313,7 @@ export const editorsContract = contract({
 export const {
   editorNamingService,
   editorsService,
+  editorFileFormatsFacet,
   editorLanguagesFacet,
   editorReadOnlyPoliciesFacet,
   editorCapabilityFacet,
@@ -317,5 +327,6 @@ export const observations = inputs({
   editorCapabilityFacet: observe(editorCapabilityFacet),
   workspaceAreasFacet: observe(workspaceAreasFacet),
   codeEditorsExtensionFacet: observe(codeEditorsExtensionFacet),
+  editorFileFormatsFacet: observe(editorFileFormatsFacet),
   editorLanguagesFacet: observe(editorLanguagesFacet),
 })

@@ -3,12 +3,11 @@ import { useMemo } from 'react'
 import type { EditorSurfaceProps } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { ImageCanvas } from '@src/lib/image/ImageCanvas'
-import { imageType } from '@src/lib/image/formats'
 
 export default function ImageView({ editor }: EditorSurfaceProps) {
   useSignals()
   const src = editor.src.value
-  const type = src && imageType(src)
+  const type = editor.classification.value?.mediaType
   const bytes = editor.binary?.value
   const text =
     type === 'image/svg+xml' && !bytes ? editor.contents.value : undefined

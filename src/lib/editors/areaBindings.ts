@@ -7,11 +7,7 @@ import {
 } from '@preact/signals-core'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
-import {
-  acceptsBinary,
-  editorMatchContext,
-  matchesEditor,
-} from '@src/lib/editors/matching'
+import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
 import type {
   EditorAreaGroup,
   EditorAreaBinding,
@@ -31,12 +27,11 @@ export function createAreaBindings(
   const choice = signal<string | undefined>(undefined)
   const options = computed(() => {
     const available = areas.value
-      .filter((area) => {
-        const src = editor.src.value
-        if (!src) return true
-        if (editor.binary) return acceptsBinary(area, src)
-        return matchesEditor(area.matches, editorMatchContext(editor))
-      })
+      .filter(
+        (area) =>
+          !editor.src.value ||
+          matchesEditor(area.matches, editorMatchContext(editor))
+      )
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
     return {
       available,

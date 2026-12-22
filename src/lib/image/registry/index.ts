@@ -1,7 +1,8 @@
 import { lazy } from 'react'
 import { contribute } from 'plankton'
 import { defineEditorArea } from '@src/lib/editors/areas'
-import { binaryExtensions, imageExtensions } from '@src/lib/image/formats'
+import { editorFileFormatsFacet } from '@src/lib/editors/registry/contract'
+import { imageFormats } from '@src/lib/image/formats'
 import { area, withFiles } from '@src/lib/workspaces/presets'
 import {
   workspaceAreasFacet,
@@ -12,12 +13,21 @@ const image = defineEditorArea({
   id: 'image',
   label: 'Image',
   icon: 'camera',
-  binaryExtensions,
-  matches: '.svg',
+  matches: ({ mediaType, representation }) =>
+    imageFormats.some(
+      (format) =>
+        format.mediaType === mediaType &&
+        format.representation === representation
+    ),
   Component: lazy(() => import('@src/lib/image/ImageView')),
 })
 
+export const formats = imageFormats.map((format) =>
+  contribute(editorFileFormatsFacet, () => format)
+)
+
 export default [
+  formats,
   contribute(workspaceAreasFacet, () => image),
   contribute(workspaceDefinitionsFacet, () => ({
     workspace: {
@@ -26,7 +36,7 @@ export default [
       defaultScope: 'file' as const,
       defaultVersion: 1,
       layout: withFiles(area(image.id, 'file')),
-      fileRules: imageExtensions.map((extension) => ({
+      fileRules: imageFormats.map(({ extension }) => ({
         kind: 'extension' as const,
         extension,
       })),

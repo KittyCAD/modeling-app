@@ -5,7 +5,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
-import { acceptsBinary, matchesEditor } from '@src/lib/editors/matching'
+import { matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
 import {
   computed,
@@ -15,7 +15,10 @@ import {
 } from '@preact/signals-core'
 import { CodeArea, CodeErrorIndicator } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
-import { createEditorClassification } from '@src/lib/editors/classification'
+import {
+  createEditorClassification,
+  fileFormat,
+} from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { defaultEditorExtensions } from '@src/lib/editors/defaults'
@@ -102,6 +105,7 @@ const extension: Factory = defineFactory({
       )
     )
     const codeExtensions = editorsInputs.codeEditorsExtensionFacet
+    const formats = editorsInputs.editorFileFormatsFacet
     const languages = editorsInputs.editorLanguagesFacet
     const contextBoundary = createEditorContextBoundary()
     // Internal project/service shutdown must still release resources if triggered from contributed code.
@@ -222,11 +226,13 @@ const extension: Factory = defineFactory({
           return new Error('The project opening is closed')
         // Decide once at open. Renaming a binary file or removing its Area
         // must never turn its empty text document into a writable source.
+        const format =
+          typeof input !== 'string' && src
+            ? fileFormat(src, formats.peek())
+            : undefined
         const binary =
-          typeof input !== 'string' &&
-          src &&
-          fileAreas.peek().some((area) => acceptsBinary(area, src))
-            ? signal(input.bytes)
+          typeof input !== 'string' && format?.representation === 'binary'
+            ? { bytes: signal(input.bytes), mediaType: format.mediaType }
             : undefined
         const contents =
           typeof input === 'string'
@@ -259,7 +265,13 @@ const extension: Factory = defineFactory({
           resources.onDispose(() => projectHistory.forget(backing.document))
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
-        const language = createEditorClassification(source, text, languages)
+        const language = createEditorClassification(
+          source,
+          text,
+          languages,
+          formats,
+          binary?.mediaType
+        )
         const readOnly: ReadonlySignal<boolean> = computed(
           () =>
             !!binary ||
@@ -278,7 +290,7 @@ const extension: Factory = defineFactory({
         const editor: Editor = {
           readOnly,
           ...backing.document,
-          binary,
+          binary: binary?.bytes,
           get state() {
             return backing.document.state
           },
@@ -441,7 +453,7 @@ const extension: Factory = defineFactory({
       independentSurface: true,
       focusPriority: 50,
       label: 'Code',
-      matches: '*',
+      matches: ({ representation }) => representation !== 'binary',
       priority: -100,
       Component: ({ context, active, editor, instance, workspaceRole }) =>
         createElement(CodeArea, {

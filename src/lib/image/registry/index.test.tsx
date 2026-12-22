@@ -14,7 +14,7 @@ import { editorSaveService } from '@src/lib/save/registry/contract'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import images from '@src/lib/image/registry'
+import images, { formats } from '@src/lib/image/registry'
 import ImageView from '@src/lib/image/ImageView'
 
 beforeAll(async () => {
@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const formats = slot(images)
+const imageExtension = slot(images)
 const raster = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0xff])
 async function open(registry: Registry, name: string, bytes = raster) {
   const readFile = vi.fn(async () => bytes)
@@ -44,7 +44,7 @@ async function open(registry: Registry, name: string, bytes = raster) {
   await registry.configure([
     editorsExtension,
     saving,
-    formats,
+    imageExtension,
     provide(fileOperationsService, files),
   ])
   const editors = registry.required(editorsService)
@@ -92,15 +92,35 @@ it.each(['part.PNG', 'part.jpg', 'part.JPEG', 'part.webp', 'part.gif'])(
   }
 )
 
+it('opens a byte-backed document without a viewer and matches a later Area by media type', async () => {
+  await using registry = new Registry()
+  await registry.configure([editorsExtension, imageExtension])
+  await registry.replace(imageExtension, formats)
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(
+    editors.openEditor('sample.PNG', { bytes: raster })
+  )
+  const instance = presentation(editors, editor)
+  const state = editors.areaState(instance)
+  expect(editor.binary?.value).toEqual(raster)
+  expect(editor.classification.value).toEqual({ mediaType: 'image/png' })
+  expect(state.value.available).toHaveLength(0)
+  await registry.replace(imageExtension, images)
+  expect(state.value.selected?.id).toBe('image')
+  editors.setSource(editor.id, 'renamed.svg')
+  expect(state.value.available.map((area) => area.id)).toEqual(['image'])
+  expect(editor.classification.value?.mediaType).toBe('image/png')
+})
+
 it('retains binary protection when the Area is withdrawn or a file is renamed', async () => {
   await using registry = new Registry()
   const { editor, editors, instance, save, writeFile } = await open(
     registry,
     'item.png'
   )
-  await registry.replace(formats, [])
+  await registry.replace(imageExtension, [])
   expect(editors.areaState(instance).value.available).toHaveLength(0)
-  await registry.replace(formats, images)
+  await registry.replace(imageExtension, images)
   expect(editors.areaState(instance).value.selected?.id).toBe('image')
   editors.setSource(editor.id, '/parts/item.txt')
   expect(editor.readOnly.value).toBe(true)
@@ -148,12 +168,15 @@ it('releases the previous image on storage refresh and the last image on unmount
 
 it('renders SVG source edits as an image without inserting SVG markup into the page', async () => {
   await using registry = new Registry()
-  const { editor, instance } = await open(
+  const { editor, instance, editors } = await open(
     registry,
     'drawing.svg',
     new TextEncoder().encode('<svg/>')
   )
   expect(editor.readOnly.value).toBe(false)
+  expect(
+    editors.areaState(instance).value.available.map((area) => area.id)
+  ).toEqual(['image', 'editors.code'])
   const view = render(<ImageView editor={editor} instance={instance} active />)
   const text = '<svg><title>Revised</title></svg>'
   act(() =>
