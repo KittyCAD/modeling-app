@@ -1487,8 +1487,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -1.7499999959999992,
-              0.7499999963999996
+              -1.75,
+              0.75
             ],
             "tag": {
               "commentStart": 6445,
@@ -1499,8 +1499,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line1"
             },
             "to": [
-              1.750000001000001,
-              0.7499999948999996
+              1.75,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1511,8 +1511,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              1.7499999987500003,
-              0.7499999941499995
+              1.75,
+              0.75
             ],
             "tag": {
               "commentStart": 6510,
@@ -1523,8 +1523,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line2"
             },
             "to": [
-              1.7499999972500002,
-              1.1499999948999995
+              1.75,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1535,8 +1535,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              1.7499999965000002,
-              1.1499999950499995
+              1.75,
+              1.15
             ],
             "tag": {
               "commentStart": 6575,
@@ -1547,8 +1547,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line3"
             },
             "to": [
-              -1.7499999854999984,
-              1.1499999953499995
+              -1.75,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1559,8 +1559,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -1.7499999872499985,
-              1.1499999957999996
+              -1.75,
+              1.15
             ],
             "tag": {
               "commentStart": 6640,
@@ -1571,8 +1571,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line4"
             },
             "to": [
-              -1.7499999907499988,
-              0.7499999956499995
+              -1.75,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1611,12 +1611,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            -1.7499999959999992,
-            0.7499999963999996
+            -1.75,
+            0.75
           ],
           "to": [
-            -1.7499999959999992,
-            0.7499999963999996
+            -1.75,
+            0.75
           ],
           "units": "m",
           "tag": null,
@@ -1702,7 +1702,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.7499999959999992,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1712,7 +1712,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7499999963999996,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1724,7 +1724,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.750000001000001,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1734,7 +1734,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7499999948999996,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1830,7 +1830,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.7499999987500003,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1840,7 +1840,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7499999941499995,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1852,7 +1852,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.7499999972500002,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1862,7 +1862,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.1499999948999995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1958,7 +1958,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.7499999965000002,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1968,7 +1968,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.1499999950499995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1980,7 +1980,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.7499999854999984,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1990,7 +1990,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.1499999953499995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2086,7 +2086,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.7499999872499985,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2096,7 +2096,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.1499999957999996,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2108,7 +2108,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.7499999907499988,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2118,7 +2118,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7499999956499995,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2217,8 +2217,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.7499999959999992,
-                    0.7499999963999996
+                    -1.75,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 6445,
@@ -2229,8 +2229,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line1"
                   },
                   "to": [
-                    1.750000001000001,
-                    0.7499999948999996
+                    1.75,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2241,25 +2241,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.750000001000001,
-                    0.7499999948999996
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.7499999987500003,
-                    0.7499999941499995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.7499999987500003,
-                    0.7499999941499995
+                    1.75,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 6510,
@@ -2270,8 +2253,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line2"
                   },
                   "to": [
-                    1.7499999972500002,
-                    1.1499999948999995
+                    1.75,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2282,25 +2265,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.7499999972500002,
-                    1.1499999948999995
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.7499999965000002,
-                    1.1499999950499995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.7499999965000002,
-                    1.1499999950499995
+                    1.75,
+                    1.15
                   ],
                   "tag": {
                     "commentStart": 6575,
@@ -2311,8 +2277,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.7499999854999984,
-                    1.1499999953499995
+                    -1.75,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2323,25 +2289,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.7499999854999984,
-                    1.1499999953499995
-                  ],
-                  "tag": null,
-                  "to": [
-                    -1.7499999872499985,
-                    1.1499999957999996
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -1.7499999872499985,
-                    1.1499999957999996
+                    -1.75,
+                    1.15
                   ],
                   "tag": {
                     "commentStart": 6640,
@@ -2352,8 +2301,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line4"
                   },
                   "to": [
-                    -1.7499999907499988,
-                    0.7499999956499995
+                    -1.75,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2392,12 +2341,12 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "start": {
                 "from": [
-                  -1.7499999959999992,
-                  0.7499999963999996
+                  -1.75,
+                  0.75
                 ],
                 "to": [
-                  -1.7499999959999992,
-                  0.7499999963999996
+                  -1.75,
+                  0.75
                 ],
                 "units": "m",
                 "tag": null,
@@ -2427,7 +2376,7 @@ description: Variables in memory after executing stylized-car.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -2448,8 +2397,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -1.7499999959999992,
-            0.7499999963999996
+            -1.75,
+            0.75
           ],
           "tag": {
             "commentStart": 6445,
@@ -2460,8 +2409,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line1"
           },
           "to": [
-            1.750000001000001,
-            0.7499999948999996
+            1.75,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2472,8 +2421,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            1.7499999987500003,
-            0.7499999941499995
+            1.75,
+            0.75
           ],
           "tag": {
             "commentStart": 6510,
@@ -2484,8 +2433,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line2"
           },
           "to": [
-            1.7499999972500002,
-            1.1499999948999995
+            1.75,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2496,8 +2445,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            1.7499999965000002,
-            1.1499999950499995
+            1.75,
+            1.15
           ],
           "tag": {
             "commentStart": 6575,
@@ -2508,8 +2457,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line3"
           },
           "to": [
-            -1.7499999854999984,
-            1.1499999953499995
+            -1.75,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2520,8 +2469,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -1.7499999872499985,
-            1.1499999957999996
+            -1.75,
+            1.15
           ],
           "tag": {
             "commentStart": 6640,
@@ -2532,8 +2481,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line4"
           },
           "to": [
-            -1.7499999907499988,
-            0.7499999956499995
+            -1.75,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2572,12 +2521,12 @@ description: Variables in memory after executing stylized-car.kcl
       },
       "start": {
         "from": [
-          -1.7499999959999992,
-          0.7499999963999996
+          -1.75,
+          0.75
         ],
         "to": [
-          -1.7499999959999992,
-          0.7499999963999996
+          -1.75,
+          0.75
         ],
         "units": "m",
         "tag": null,
@@ -2641,8 +2590,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -0.525000000000283,
-            0.35000000000001047
+            -0.5249999999999999,
+            0.35
           ],
           "tag": {
             "commentStart": 4260,
@@ -2653,8 +2602,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line1"
           },
           "to": [
-            -0.26250000000014817,
-            0.8046633388240976
+            -0.2625,
+            0.8046633369868301
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2665,8 +2614,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -0.26250000000014817,
-            0.8046633388240976
+            -0.2625,
+            0.8046633369868301
           ],
           "tag": {
             "commentStart": 4337,
@@ -2677,8 +2626,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line2"
           },
           "to": [
-            0.26250000000013557,
-            0.8046633388241029
+            0.26249999999999996,
+            0.8046633369868301
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2689,8 +2638,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            0.26250000000013557,
-            0.8046633388241029
+            0.26249999999999996,
+            0.8046633369868301
           ],
           "tag": {
             "commentStart": 4453,
@@ -2701,8 +2650,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line3"
           },
           "to": [
-            0.525000000000228,
-            0.3500000000000027
+            0.5249999999999999,
+            0.35
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2713,8 +2662,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            0.525000000000228,
-            0.3500000000000027
+            0.5249999999999999,
+            0.35
           ],
           "tag": {
             "commentStart": 4609,
@@ -2725,8 +2674,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line4"
           },
           "to": [
-            0.26250000000010876,
-            -0.10466333882410365
+            0.2625,
+            -0.10466333698683025
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2737,8 +2686,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            0.26250000000010876,
-            -0.10466333882410365
+            0.2625,
+            -0.10466333698683025
           ],
           "tag": {
             "commentStart": 4725,
@@ -2749,8 +2698,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line5"
           },
           "to": [
-            -0.26250000000018126,
-            -0.10466333882409196
+            -0.2624999999999999,
+            -0.10466333698683014
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2761,8 +2710,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -0.26250000000018126,
-            -0.10466333882409196
+            -0.2624999999999999,
+            -0.10466333698683014
           ],
           "tag": {
             "commentStart": 4843,
@@ -2773,8 +2722,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line6"
           },
           "to": [
-            -0.5250000000002846,
-            0.35000000000000775
+            -0.5249999999999999,
+            0.35
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2813,12 +2762,12 @@ description: Variables in memory after executing stylized-car.kcl
       },
       "start": {
         "from": [
-          -0.525000000000283,
-          0.35000000000001047
+          -0.5249999999999999,
+          0.35
         ],
         "to": [
-          -0.525000000000283,
-          0.35000000000001047
+          -0.5249999999999999,
+          0.35
         ],
         "units": "m",
         "tag": null,
@@ -2964,8 +2913,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -0.525000000000283,
-              0.35000000000001047
+              -0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4260,
@@ -2976,8 +2925,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line1"
             },
             "to": [
-              -0.26250000000014817,
-              0.8046633388240976
+              -0.2625,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -2988,8 +2937,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -0.26250000000014817,
-              0.8046633388240976
+              -0.2625,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4337,
@@ -3000,8 +2949,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line2"
             },
             "to": [
-              0.26250000000013557,
-              0.8046633388241029
+              0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3012,8 +2961,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000013557,
-              0.8046633388241029
+              0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4453,
@@ -3024,8 +2973,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line3"
             },
             "to": [
-              0.525000000000228,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3036,8 +2985,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              0.525000000000228,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4609,
@@ -3048,8 +2997,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000010876,
-              -0.10466333882410365
+              0.2625,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3060,8 +3009,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000010876,
-              -0.10466333882410365
+              0.2625,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4725,
@@ -3072,8 +3021,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line5"
             },
             "to": [
-              -0.26250000000018126,
-              -0.10466333882409196
+              -0.2624999999999999,
+              -0.10466333698683014
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3084,8 +3033,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -0.26250000000018126,
-              -0.10466333882409196
+              -0.2624999999999999,
+              -0.10466333698683014
             ],
             "tag": {
               "commentStart": 4843,
@@ -3096,8 +3045,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000002846,
-              0.35000000000000775
+              -0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3136,12 +3085,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            -0.525000000000283,
-            0.35000000000001047
+            -0.5249999999999999,
+            0.35
           ],
           "to": [
-            -0.525000000000283,
-            0.35000000000001047
+            -0.5249999999999999,
+            0.35
           ],
           "units": "m",
           "tag": null,
@@ -3223,14 +3172,14 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "ccw": true,
             "center": [
-              -0.0007138987956651704,
-              0.35000000000000525
+              -0.0007138987622838762,
+              0.35
             ],
             "from": [
-              0.1520856463105938,
-              0.43530708681476643
+              0.15208564622253,
+              0.4353070867656013
             ],
-            "radius": 0.17500000013000247,
+            "radius": 0.175,
             "tag": {
               "commentStart": 9963,
               "end": 9970,
@@ -3240,8 +3189,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "circle2"
             },
             "to": [
-              0.1520856463105938,
-              0.43530708681476643
+              0.15208564622253,
+              0.4353070867656013
             ],
             "type": "Circle",
             "units": "m"
@@ -3280,12 +3229,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            0.3200560503374278,
-            0.20997628856583403
+            0.32005605032534296,
+            0.20997628857110923
           ],
           "to": [
-            0.3200560503374278,
-            0.20997628856583403
+            0.32005605032534296,
+            0.20997628857110923
           ],
           "units": "m",
           "tag": null,
@@ -3328,14 +3277,14 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "ccw": true,
           "center": [
-            -0.0007138987956651704,
-            0.35000000000000525
+            -0.0007138987622838762,
+            0.35
           ],
           "from": [
-            0.1520856463105938,
-            0.43530708681476643
+            0.15208564622253,
+            0.4353070867656013
           ],
-          "radius": 0.17500000013000247,
+          "radius": 0.175,
           "tag": {
             "commentStart": 9963,
             "end": 9970,
@@ -3345,8 +3294,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "circle2"
           },
           "to": [
-            0.1520856463105938,
-            0.43530708681476643
+            0.15208564622253,
+            0.4353070867656013
           ],
           "type": "Circle",
           "units": "m"
@@ -3385,12 +3334,12 @@ description: Variables in memory after executing stylized-car.kcl
       },
       "start": {
         "from": [
-          0.3200560503374278,
-          0.20997628856583403
+          0.32005605032534296,
+          0.20997628857110923
         ],
         "to": [
-          0.3200560503374278,
-          0.20997628856583403
+          0.32005605032534296,
+          0.20997628857110923
         ],
         "units": "m",
         "tag": null,
@@ -3492,8 +3441,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999959999993,
-              0.3999999993999999
+              -1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 3111,
@@ -3504,8 +3453,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line1"
             },
             "to": [
-              1.8500000006000006,
-              0.3999999985999999
+              1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3516,8 +3465,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              1.84999999805,
-              0.3999999981999999
+              1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 3176,
@@ -3528,8 +3477,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line2"
             },
             "to": [
-              1.8499999963499998,
-              0.7500000019000002
+              1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3540,8 +3489,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              1.8499999954999997,
-              0.7500000016500001
+              1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 3241,
@@ -3552,8 +3501,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line3"
             },
             "to": [
-              -1.8499999848999984,
-              0.7500000011500001
+              -1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3564,8 +3513,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999867499985,
-              0.7500000004
+              -1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 3306,
@@ -3576,8 +3525,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line4"
             },
             "to": [
-              -1.8499999904499989,
-              0.3999999989999999
+              -1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3616,12 +3565,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "to": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "units": "m",
           "tag": null,
@@ -3736,8 +3685,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999959999993,
-              0.3999999993999999
+              -1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 3111,
@@ -3748,8 +3697,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line1"
             },
             "to": [
-              1.8500000006000006,
-              0.3999999985999999
+              1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3760,8 +3709,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              1.84999999805,
-              0.3999999981999999
+              1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 3176,
@@ -3772,8 +3721,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line2"
             },
             "to": [
-              1.8499999963499998,
-              0.7500000019000002
+              1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3784,8 +3733,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              1.8499999954999997,
-              0.7500000016500001
+              1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 3241,
@@ -3796,8 +3745,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line3"
             },
             "to": [
-              -1.8499999848999984,
-              0.7500000011500001
+              -1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3808,8 +3757,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999867499985,
-              0.7500000004
+              -1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 3306,
@@ -3820,8 +3769,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line4"
             },
             "to": [
-              -1.8499999904499989,
-              0.3999999989999999
+              -1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3860,12 +3809,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "to": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "units": "m",
           "tag": null,
@@ -3951,7 +3900,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.8499999959999993,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3961,7 +3910,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.3999999993999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3973,7 +3922,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.8500000006000006,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3983,7 +3932,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.3999999985999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4079,7 +4028,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.84999999805,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4089,7 +4038,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.3999999981999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4101,7 +4050,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.8499999963499998,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4111,7 +4060,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7500000019000002,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4207,7 +4156,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.8499999954999997,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4217,7 +4166,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7500000016500001,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4229,7 +4178,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.8499999848999984,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4239,7 +4188,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7500000011500001,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4335,7 +4284,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.8499999867499985,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4345,7 +4294,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.7500000004,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4357,7 +4306,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.8499999904499989,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4367,7 +4316,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.3999999989999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4466,8 +4415,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.8499999959999993,
-                    0.3999999993999999
+                    -1.85,
+                    0.4
                   ],
                   "tag": {
                     "commentStart": 3111,
@@ -4478,8 +4427,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line1"
                   },
                   "to": [
-                    1.8500000006000006,
-                    0.3999999985999999
+                    1.85,
+                    0.4
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4490,25 +4439,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.8500000006000006,
-                    0.3999999985999999
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.84999999805,
-                    0.3999999981999999
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.84999999805,
-                    0.3999999981999999
+                    1.85,
+                    0.4
                   ],
                   "tag": {
                     "commentStart": 3176,
@@ -4519,8 +4451,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line2"
                   },
                   "to": [
-                    1.8499999963499998,
-                    0.7500000019000002
+                    1.85,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4531,25 +4463,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.8499999963499998,
-                    0.7500000019000002
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.8499999954999997,
-                    0.7500000016500001
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.8499999954999997,
-                    0.7500000016500001
+                    1.85,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 3241,
@@ -4560,8 +4475,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.8499999848999984,
-                    0.7500000011500001
+                    -1.85,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4572,25 +4487,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.8499999848999984,
-                    0.7500000011500001
-                  ],
-                  "tag": null,
-                  "to": [
-                    -1.8499999867499985,
-                    0.7500000004
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -1.8499999867499985,
-                    0.7500000004
+                    -1.85,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 3306,
@@ -4601,8 +4499,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line4"
                   },
                   "to": [
-                    -1.8499999904499989,
-                    0.3999999989999999
+                    -1.85,
+                    0.4
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4641,12 +4539,12 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "start": {
                 "from": [
-                  -1.8499999959999993,
-                  0.3999999993999999
+                  -1.85,
+                  0.4
                 ],
                 "to": [
-                  -1.8499999959999993,
-                  0.3999999993999999
+                  -1.85,
+                  0.4
                 ],
                 "units": "m",
                 "tag": null,
@@ -4676,7 +4574,7 @@ description: Variables in memory after executing stylized-car.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -4697,8 +4595,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "tag": {
             "commentStart": 3111,
@@ -4709,8 +4607,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line1"
           },
           "to": [
-            1.8500000006000006,
-            0.3999999985999999
+            1.85,
+            0.4
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4721,8 +4619,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            1.84999999805,
-            0.3999999981999999
+            1.85,
+            0.4
           ],
           "tag": {
             "commentStart": 3176,
@@ -4733,8 +4631,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line2"
           },
           "to": [
-            1.8499999963499998,
-            0.7500000019000002
+            1.85,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4745,8 +4643,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            1.8499999954999997,
-            0.7500000016500001
+            1.85,
+            0.75
           ],
           "tag": {
             "commentStart": 3241,
@@ -4757,8 +4655,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line3"
           },
           "to": [
-            -1.8499999848999984,
-            0.7500000011500001
+            -1.85,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4769,8 +4667,8 @@ description: Variables in memory after executing stylized-car.kcl
             "sourceRange": []
           },
           "from": [
-            -1.8499999867499985,
-            0.7500000004
+            -1.85,
+            0.75
           ],
           "tag": {
             "commentStart": 3306,
@@ -4781,8 +4679,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "line4"
           },
           "to": [
-            -1.8499999904499989,
-            0.3999999989999999
+            -1.85,
+            0.4
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4821,12 +4719,12 @@ description: Variables in memory after executing stylized-car.kcl
       },
       "start": {
         "from": [
-          -1.8499999959999993,
-          0.3999999993999999
+          -1.85,
+          0.4
         ],
         "to": [
-          -1.8499999959999993,
-          0.3999999993999999
+          -1.85,
+          0.4
         ],
         "units": "m",
         "tag": null,
@@ -4978,8 +4876,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4260,
@@ -4990,8 +4888,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5002,8 +4900,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4337,
@@ -5014,8 +4912,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5026,8 +4924,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4453,
@@ -5038,8 +4936,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5050,8 +4948,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4609,
@@ -5062,8 +4960,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line4"
                 },
                 "to": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5074,8 +4972,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "tag": {
                   "commentStart": 4725,
@@ -5086,8 +4984,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line5"
                 },
                 "to": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5098,8 +4996,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "tag": {
                   "commentStart": 4843,
@@ -5110,8 +5008,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line6"
                 },
                 "to": [
-                  -0.5250000000002846,
-                  0.35000000000000775
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5150,12 +5048,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "to": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -5306,8 +5204,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4260,
@@ -5318,8 +5216,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5330,8 +5228,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4337,
@@ -5342,8 +5240,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5354,8 +5252,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4453,
@@ -5366,8 +5264,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5378,8 +5276,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4609,
@@ -5390,8 +5288,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line4"
                 },
                 "to": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5402,8 +5300,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "tag": {
                   "commentStart": 4725,
@@ -5414,8 +5312,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line5"
                 },
                 "to": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5426,8 +5324,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "tag": {
                   "commentStart": 4843,
@@ -5438,8 +5336,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line6"
                 },
                 "to": [
-                  -0.5250000000002846,
-                  0.35000000000000775
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5478,12 +5376,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "to": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -5634,8 +5532,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4260,
@@ -5646,8 +5544,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5658,8 +5556,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4337,
@@ -5670,8 +5568,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5682,8 +5580,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4453,
@@ -5694,8 +5592,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5706,8 +5604,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4609,
@@ -5718,8 +5616,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line4"
                 },
                 "to": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5730,8 +5628,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "tag": {
                   "commentStart": 4725,
@@ -5742,8 +5640,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line5"
                 },
                 "to": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5754,8 +5652,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "tag": {
                   "commentStart": 4843,
@@ -5766,8 +5664,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line6"
                 },
                 "to": [
-                  -0.5250000000002846,
-                  0.35000000000000775
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5806,12 +5704,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "to": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -5962,8 +5860,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4260,
@@ -5974,8 +5872,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -5986,8 +5884,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4337,
@@ -5998,8 +5896,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6010,8 +5908,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4453,
@@ -6022,8 +5920,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6034,8 +5932,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4609,
@@ -6046,8 +5944,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line4"
                 },
                 "to": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6058,8 +5956,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "tag": {
                   "commentStart": 4725,
@@ -6070,8 +5968,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line5"
                 },
                 "to": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6082,8 +5980,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "tag": {
                   "commentStart": 4843,
@@ -6094,8 +5992,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line6"
                 },
                 "to": [
-                  -0.5250000000002846,
-                  0.35000000000000775
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6134,12 +6032,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "to": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -6295,8 +6193,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4260,
@@ -6307,8 +6205,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6319,8 +6217,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4337,
@@ -6331,8 +6229,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6343,8 +6241,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4453,
@@ -6355,8 +6253,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6367,8 +6265,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4609,
@@ -6379,8 +6277,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line4"
                 },
                 "to": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6391,8 +6289,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "tag": {
                   "commentStart": 4725,
@@ -6403,8 +6301,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line5"
                 },
                 "to": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6415,8 +6313,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "tag": {
                   "commentStart": 4843,
@@ -6427,8 +6325,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line6"
                 },
                 "to": [
-                  -0.5250000000002846,
-                  0.35000000000000775
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6467,12 +6365,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "to": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -6623,8 +6521,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4260,
@@ -6635,8 +6533,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6647,8 +6545,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000014817,
-                  0.8046633388240976
+                  -0.2625,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4337,
@@ -6659,8 +6557,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6671,8 +6569,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000013557,
-                  0.8046633388241029
+                  0.26249999999999996,
+                  0.8046633369868301
                 ],
                 "tag": {
                   "commentStart": 4453,
@@ -6683,8 +6581,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6695,8 +6593,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.525000000000228,
-                  0.3500000000000027
+                  0.5249999999999999,
+                  0.35
                 ],
                 "tag": {
                   "commentStart": 4609,
@@ -6707,8 +6605,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line4"
                 },
                 "to": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6719,8 +6617,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.26250000000010876,
-                  -0.10466333882410365
+                  0.2625,
+                  -0.10466333698683025
                 ],
                 "tag": {
                   "commentStart": 4725,
@@ -6731,8 +6629,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line5"
                 },
                 "to": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6743,8 +6641,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.26250000000018126,
-                  -0.10466333882409196
+                  -0.2624999999999999,
+                  -0.10466333698683014
                 ],
                 "tag": {
                   "commentStart": 4843,
@@ -6755,8 +6653,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "line6"
                 },
                 "to": [
-                  -0.5250000000002846,
-                  0.35000000000000775
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -6795,12 +6693,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "to": [
-                -0.525000000000283,
-                0.35000000000001047
+                -0.5249999999999999,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -6953,8 +6851,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -0.525000000000283,
-              0.35000000000001047
+              -0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4260,
@@ -6965,8 +6863,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line1"
             },
             "to": [
-              -0.26250000000014817,
-              0.8046633388240976
+              -0.2625,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6977,8 +6875,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -0.26250000000014817,
-              0.8046633388240976
+              -0.2625,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4337,
@@ -6989,8 +6887,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line2"
             },
             "to": [
-              0.26250000000013557,
-              0.8046633388241029
+              0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -7001,8 +6899,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000013557,
-              0.8046633388241029
+              0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4453,
@@ -7013,8 +6911,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line3"
             },
             "to": [
-              0.525000000000228,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -7025,8 +6923,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              0.525000000000228,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4609,
@@ -7037,8 +6935,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000010876,
-              -0.10466333882410365
+              0.2625,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -7049,8 +6947,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000010876,
-              -0.10466333882410365
+              0.2625,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4725,
@@ -7061,8 +6959,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line5"
             },
             "to": [
-              -0.26250000000018126,
-              -0.10466333882409196
+              -0.2624999999999999,
+              -0.10466333698683014
             ],
             "type": "ToPoint",
             "units": "m"
@@ -7073,8 +6971,8 @@ description: Variables in memory after executing stylized-car.kcl
               "sourceRange": []
             },
             "from": [
-              -0.26250000000018126,
-              -0.10466333882409196
+              -0.2624999999999999,
+              -0.10466333698683014
             ],
             "tag": {
               "commentStart": 4843,
@@ -7085,8 +6983,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000002846,
-              0.35000000000000775
+              -0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -7125,12 +7023,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            -0.525000000000283,
-            0.35000000000001047
+            -0.5249999999999999,
+            0.35
           ],
           "to": [
-            -0.525000000000283,
-            0.35000000000001047
+            -0.5249999999999999,
+            0.35
           ],
           "units": "m",
           "tag": null,
@@ -7204,10 +7102,10 @@ description: Variables in memory after executing stylized-car.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 11799,
-                "end": 11806,
+                "commentStart": 11817,
+                "end": 11824,
                 "moduleId": 0,
-                "start": 11799,
+                "start": 11817,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -7226,24 +7124,24 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  0.6749999987899999,
+                  0.675,
                   0.95
                 ],
                 "from": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
-                "radius": 0.1599999993650001,
+                "radius": 0.16000000000000003,
                 "tag": {
-                  "commentStart": 11799,
-                  "end": 11806,
+                  "commentStart": 11817,
+                  "end": 11824,
                   "moduleId": 0,
-                  "start": 11799,
+                  "start": 11817,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
                 "to": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "type": "Circle",
@@ -7283,11 +7181,11 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "units": "m",
@@ -7335,24 +7233,24 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  0.6749999987899999,
+                  0.675,
                   0.95
                 ],
                 "from": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
-                "radius": 0.1599999993650001,
+                "radius": 0.16000000000000003,
                 "tag": {
-                  "commentStart": 11799,
-                  "end": 11806,
+                  "commentStart": 11817,
+                  "end": 11824,
                   "moduleId": 0,
-                  "start": 11799,
+                  "start": 11817,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
                 "to": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "type": "Circle",
@@ -7392,11 +7290,11 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "units": "m",
@@ -7496,24 +7394,24 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "ccw": true,
               "center": [
-                0.6749999987899999,
+                0.675,
                 0.95
               ],
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
-              "radius": 0.1599999993650001,
+              "radius": 0.16000000000000003,
               "tag": {
-                "commentStart": 11799,
-                "end": 11806,
+                "commentStart": 11817,
+                "end": 11824,
                 "moduleId": 0,
-                "start": 11799,
+                "start": 11817,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "type": "Circle",
@@ -7553,11 +7451,11 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "start": {
             "from": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "to": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "units": "m",
@@ -7592,24 +7490,24 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "ccw": true,
               "center": [
-                0.6749999987899999,
+                0.675,
                 0.95
               ],
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
-              "radius": 0.1599999993650001,
+              "radius": 0.16000000000000003,
               "tag": {
-                "commentStart": 11799,
-                "end": 11806,
+                "commentStart": 11817,
+                "end": 11824,
                 "moduleId": 0,
-                "start": 11799,
+                "start": 11817,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "type": "Circle",
@@ -7649,11 +7547,11 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "start": {
             "from": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "to": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "units": "m",
@@ -7703,7 +7601,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.834999998155,
+                        "n": 0.8350000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7725,7 +7623,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.6749999987899999,
+                        "n": 0.675,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7835,24 +7733,24 @@ description: Variables in memory after executing stylized-car.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.6749999987899999,
+                    0.675,
                     0.95
                   ],
                   "from": [
-                    0.834999998155,
+                    0.8350000000000001,
                     0.95
                   ],
-                  "radius": 0.1599999993650001,
+                  "radius": 0.16000000000000003,
                   "tag": {
-                    "commentStart": 11799,
-                    "end": 11806,
+                    "commentStart": 11817,
+                    "end": 11824,
                     "moduleId": 0,
-                    "start": 11799,
+                    "start": 11817,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
                   "to": [
-                    0.834999998155,
+                    0.8350000000000001,
                     0.95
                   ],
                   "type": "Circle",
@@ -7892,11 +7790,11 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "start": {
                 "from": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "to": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "units": "m",
@@ -9136,10 +9034,10 @@ description: Variables in memory after executing stylized-car.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12634,
-                "end": 12639,
+                "commentStart": 12652,
+                "end": 12657,
                 "moduleId": 0,
-                "start": 12634,
+                "start": 12652,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -9150,10 +9048,10 @@ description: Variables in memory after executing stylized-car.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12699,
-                "end": 12704,
+                "commentStart": 12717,
+                "end": 12722,
                 "moduleId": 0,
-                "start": 12699,
+                "start": 12717,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -9164,10 +9062,10 @@ description: Variables in memory after executing stylized-car.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12764,
-                "end": 12769,
+                "commentStart": 12782,
+                "end": 12787,
                 "moduleId": 0,
-                "start": 12764,
+                "start": 12782,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -9178,10 +9076,10 @@ description: Variables in memory after executing stylized-car.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12829,
-                "end": 12834,
+                "commentStart": 12847,
+                "end": 12852,
                 "moduleId": 0,
-                "start": 12829,
+                "start": 12847,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -9199,20 +9097,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 12634,
-                  "end": 12639,
+                  "commentStart": 12652,
+                  "end": 12657,
                   "moduleId": 0,
-                  "start": 12634,
+                  "start": 12652,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
                 "to": [
-                  -0.45999998503999895,
-                  0.8299999947399995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9223,20 +9121,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.45999998065999814,
-                  0.8299999939099995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 12699,
-                  "end": 12704,
+                  "commentStart": 12717,
+                  "end": 12722,
                   "moduleId": 0,
-                  "start": 12699,
+                  "start": 12717,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
                 "to": [
-                  -0.4599999777399979,
-                  1.0699999956999997
+                  -0.46,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9247,20 +9145,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.4599999762799978,
-                  1.0699999957699997
+                  -0.46,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 12764,
-                  "end": 12769,
+                  "commentStart": 12782,
+                  "end": 12787,
                   "moduleId": 0,
-                  "start": 12764,
+                  "start": 12782,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
                 "to": [
-                  -0.8199999859599989,
-                  1.0699999959099997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9271,20 +9169,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.819999986779999,
-                  1.0699999961199997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 12829,
-                  "end": 12834,
+                  "commentStart": 12847,
+                  "end": 12852,
                   "moduleId": 0,
-                  "start": 12829,
+                  "start": 12847,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
                 "to": [
-                  -0.8199999884199991,
-                  0.8299999955699996
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9323,12 +9221,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "to": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "units": "m",
               "tag": null,
@@ -9386,20 +9284,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 12634,
-                  "end": 12639,
+                  "commentStart": 12652,
+                  "end": 12657,
                   "moduleId": 0,
-                  "start": 12634,
+                  "start": 12652,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
                 "to": [
-                  -0.45999998503999895,
-                  0.8299999947399995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9410,20 +9308,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.45999998065999814,
-                  0.8299999939099995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 12699,
-                  "end": 12704,
+                  "commentStart": 12717,
+                  "end": 12722,
                   "moduleId": 0,
-                  "start": 12699,
+                  "start": 12717,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
                 "to": [
-                  -0.4599999777399979,
-                  1.0699999956999997
+                  -0.46,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9434,20 +9332,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.4599999762799978,
-                  1.0699999957699997
+                  -0.46,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 12764,
-                  "end": 12769,
+                  "commentStart": 12782,
+                  "end": 12787,
                   "moduleId": 0,
-                  "start": 12764,
+                  "start": 12782,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
                 "to": [
-                  -0.8199999859599989,
-                  1.0699999959099997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9458,20 +9356,20 @@ description: Variables in memory after executing stylized-car.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.819999986779999,
-                  1.0699999961199997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 12829,
-                  "end": 12834,
+                  "commentStart": 12847,
+                  "end": 12852,
                   "moduleId": 0,
-                  "start": 12829,
+                  "start": 12847,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
                 "to": [
-                  -0.8199999884199991,
-                  0.8299999955699996
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -9510,12 +9408,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "to": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "units": "m",
               "tag": null,
@@ -9647,20 +9545,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 12634,
-                "end": 12639,
+                "commentStart": 12652,
+                "end": 12657,
                 "moduleId": 0,
-                "start": 12634,
+                "start": 12652,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
               "to": [
-                -0.45999998503999895,
-                0.8299999947399995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9671,20 +9569,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.45999998065999814,
-                0.8299999939099995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 12699,
-                "end": 12704,
+                "commentStart": 12717,
+                "end": 12722,
                 "moduleId": 0,
-                "start": 12699,
+                "start": 12717,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
               "to": [
-                -0.4599999777399979,
-                1.0699999956999997
+                -0.46,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9695,20 +9593,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.4599999762799978,
-                1.0699999957699997
+                -0.46,
+                1.07
               ],
               "tag": {
-                "commentStart": 12764,
-                "end": 12769,
+                "commentStart": 12782,
+                "end": 12787,
                 "moduleId": 0,
-                "start": 12764,
+                "start": 12782,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
               "to": [
-                -0.8199999859599989,
-                1.0699999959099997
+                -0.8200000000000001,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9719,20 +9617,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.819999986779999,
-                1.0699999961199997
+                -0.8200000000000001,
+                1.07
               ],
               "tag": {
-                "commentStart": 12829,
-                "end": 12834,
+                "commentStart": 12847,
+                "end": 12852,
                 "moduleId": 0,
-                "start": 12829,
+                "start": 12847,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
               "to": [
-                -0.8199999884199991,
-                0.8299999955699996
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9771,12 +9669,12 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "start": {
             "from": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "to": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "units": "m",
             "tag": null,
@@ -9821,20 +9719,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 12634,
-                "end": 12639,
+                "commentStart": 12652,
+                "end": 12657,
                 "moduleId": 0,
-                "start": 12634,
+                "start": 12652,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
               "to": [
-                -0.45999998503999895,
-                0.8299999947399995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9845,20 +9743,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.45999998065999814,
-                0.8299999939099995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 12699,
-                "end": 12704,
+                "commentStart": 12717,
+                "end": 12722,
                 "moduleId": 0,
-                "start": 12699,
+                "start": 12717,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
               "to": [
-                -0.4599999777399979,
-                1.0699999956999997
+                -0.46,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9869,20 +9767,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.4599999762799978,
-                1.0699999957699997
+                -0.46,
+                1.07
               ],
               "tag": {
-                "commentStart": 12764,
-                "end": 12769,
+                "commentStart": 12782,
+                "end": 12787,
                 "moduleId": 0,
-                "start": 12764,
+                "start": 12782,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
               "to": [
-                -0.8199999859599989,
-                1.0699999959099997
+                -0.8200000000000001,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9893,20 +9791,20 @@ description: Variables in memory after executing stylized-car.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.819999986779999,
-                1.0699999961199997
+                -0.8200000000000001,
+                1.07
               ],
               "tag": {
-                "commentStart": 12829,
-                "end": 12834,
+                "commentStart": 12847,
+                "end": 12852,
                 "moduleId": 0,
-                "start": 12829,
+                "start": 12847,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
               "to": [
-                -0.8199999884199991,
-                0.8299999955699996
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -9945,12 +9843,12 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "start": {
             "from": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "to": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "units": "m",
             "tag": null,
@@ -10011,7 +9909,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.8199999908799993,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10021,7 +9919,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8299999963999997,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10033,7 +9931,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.45999998503999895,
+                        "n": -0.4600000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10043,7 +9941,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8299999947399995,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10139,7 +10037,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.45999998065999814,
+                        "n": -0.4600000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10149,7 +10047,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8299999939099995,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10161,7 +10059,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.4599999777399979,
+                        "n": -0.46,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10171,7 +10069,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.0699999956999997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10267,7 +10165,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.4599999762799978,
+                        "n": -0.46,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10277,7 +10175,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.0699999957699997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10289,7 +10187,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8199999859599989,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10299,7 +10197,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.0699999959099997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10395,7 +10293,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.819999986779999,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10405,7 +10303,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 1.0699999961199997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10417,7 +10315,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8199999884199991,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10427,7 +10325,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8299999955699996,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10526,20 +10424,20 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8199999908799993,
-                    0.8299999963999997
+                    -0.8200000000000001,
+                    0.8300000000000001
                   ],
                   "tag": {
-                    "commentStart": 12634,
-                    "end": 12639,
+                    "commentStart": 12652,
+                    "end": 12657,
                     "moduleId": 0,
-                    "start": 12634,
+                    "start": 12652,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
-                    -0.45999998503999895,
-                    0.8299999947399995
+                    -0.4600000000000001,
+                    0.8300000000000001
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10550,37 +10448,20 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.45999998503999895,
-                    0.8299999947399995
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.45999998065999814,
-                    0.8299999939099995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.45999998065999814,
-                    0.8299999939099995
+                    -0.4600000000000001,
+                    0.8300000000000001
                   ],
                   "tag": {
-                    "commentStart": 12699,
-                    "end": 12704,
+                    "commentStart": 12717,
+                    "end": 12722,
                     "moduleId": 0,
-                    "start": 12699,
+                    "start": 12717,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
                   "to": [
-                    -0.4599999777399979,
-                    1.0699999956999997
+                    -0.46,
+                    1.07
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10591,37 +10472,20 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.4599999777399979,
-                    1.0699999956999997
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.4599999762799978,
-                    1.0699999957699997
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.4599999762799978,
-                    1.0699999957699997
+                    -0.46,
+                    1.07
                   ],
                   "tag": {
-                    "commentStart": 12764,
-                    "end": 12769,
+                    "commentStart": 12782,
+                    "end": 12787,
                     "moduleId": 0,
-                    "start": 12764,
+                    "start": 12782,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
                   "to": [
-                    -0.8199999859599989,
-                    1.0699999959099997
+                    -0.8200000000000001,
+                    1.07
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10632,37 +10496,20 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8199999859599989,
-                    1.0699999959099997
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.819999986779999,
-                    1.0699999961199997
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.819999986779999,
-                    1.0699999961199997
+                    -0.8200000000000001,
+                    1.07
                   ],
                   "tag": {
-                    "commentStart": 12829,
-                    "end": 12834,
+                    "commentStart": 12847,
+                    "end": 12852,
                     "moduleId": 0,
-                    "start": 12829,
+                    "start": 12847,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
                   "to": [
-                    -0.8199999884199991,
-                    0.8299999955699996
+                    -0.8200000000000001,
+                    0.8300000000000001
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10701,12 +10548,12 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "start": {
                 "from": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "to": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "units": "m",
                 "tag": null,
@@ -10736,7 +10583,7 @@ description: Variables in memory after executing stylized-car.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -10782,7 +10629,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.5250000000002878,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10792,7 +10639,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000027,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10804,7 +10651,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.000000000000000000014812878990961126,
+                        "n": -0.0000000000000000000000001161092516147796,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10911,7 +10758,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.525000000000283,
+                        "n": -0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10921,7 +10768,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000001047,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10933,7 +10780,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.26250000000014817,
+                        "n": -0.2625,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10943,7 +10790,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240976,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11039,7 +10886,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.2625000000001466,
+                        "n": -0.2625,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11049,7 +10896,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240921,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11061,7 +10908,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.26250000000013557,
+                        "n": 0.26249999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11071,7 +10918,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388241029,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11167,7 +11014,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.2625000000001293,
+                        "n": 0.26249999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11177,7 +11024,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240947,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11189,7 +11036,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.525000000000228,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11199,7 +11046,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000027,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11295,7 +11142,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.5250000000001698,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11317,7 +11164,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.26250000000010876,
+                        "n": 0.2625,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11327,7 +11174,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882410365,
+                        "n": -0.10466333698683025,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11423,7 +11270,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.2625000000001072,
+                        "n": 0.2625,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11433,7 +11280,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": -0.1046633388240982,
+                        "n": -0.10466333698683025,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11445,7 +11292,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.26250000000018126,
+                        "n": -0.2624999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11455,7 +11302,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882409196,
+                        "n": -0.10466333698683014,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11551,7 +11398,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.262500000000175,
+                        "n": -0.2624999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11561,7 +11408,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882408378,
+                        "n": -0.10466333698683014,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11573,7 +11420,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.5250000000002846,
+                        "n": -0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11583,7 +11430,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000000775,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11679,7 +11526,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.00000000000005663856320632382,
+                        "n": 0.00000000000000000012731112398553975,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11701,7 +11548,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5250000000001132,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11811,8 +11658,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.525000000000283,
-                    0.35000000000001047
+                    -0.5249999999999999,
+                    0.35
                   ],
                   "tag": {
                     "commentStart": 4260,
@@ -11823,8 +11670,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.26250000000014817,
-                    0.8046633388240976
+                    -0.2625,
+                    0.8046633369868301
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11835,8 +11682,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.26250000000014817,
-                    0.8046633388240976
+                    -0.2625,
+                    0.8046633369868301
                   ],
                   "tag": {
                     "commentStart": 4337,
@@ -11847,8 +11694,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line2"
                   },
                   "to": [
-                    0.26250000000013557,
-                    0.8046633388241029
+                    0.26249999999999996,
+                    0.8046633369868301
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11859,8 +11706,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.26250000000013557,
-                    0.8046633388241029
+                    0.26249999999999996,
+                    0.8046633369868301
                   ],
                   "tag": {
                     "commentStart": 4453,
@@ -11871,8 +11718,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line3"
                   },
                   "to": [
-                    0.525000000000228,
-                    0.3500000000000027
+                    0.5249999999999999,
+                    0.35
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11883,8 +11730,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.525000000000228,
-                    0.3500000000000027
+                    0.5249999999999999,
+                    0.35
                   ],
                   "tag": {
                     "commentStart": 4609,
@@ -11895,8 +11742,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line4"
                   },
                   "to": [
-                    0.26250000000010876,
-                    -0.10466333882410365
+                    0.2625,
+                    -0.10466333698683025
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11907,8 +11754,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.26250000000010876,
-                    -0.10466333882410365
+                    0.2625,
+                    -0.10466333698683025
                   ],
                   "tag": {
                     "commentStart": 4725,
@@ -11919,8 +11766,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line5"
                   },
                   "to": [
-                    -0.26250000000018126,
-                    -0.10466333882409196
+                    -0.2624999999999999,
+                    -0.10466333698683014
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11931,8 +11778,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.26250000000018126,
-                    -0.10466333882409196
+                    -0.2624999999999999,
+                    -0.10466333698683014
                   ],
                   "tag": {
                     "commentStart": 4843,
@@ -11943,8 +11790,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "line6"
                   },
                   "to": [
-                    -0.5250000000002846,
-                    0.35000000000000775
+                    -0.5249999999999999,
+                    0.35
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11983,12 +11830,12 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "start": {
                 "from": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "to": [
-                  -0.525000000000283,
-                  0.35000000000001047
+                  -0.5249999999999999,
+                  0.35
                 ],
                 "units": "m",
                 "tag": null,
@@ -12099,14 +11946,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956659997,
-                  0.35000000000000503
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
-                "radius": 0.35000000004378223,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 9878,
                   "end": 9885,
@@ -12116,8 +11963,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12129,14 +11976,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -12146,8 +11993,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12186,12 +12033,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -12257,14 +12104,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -12274,8 +12121,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12314,12 +12161,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -12404,14 +12251,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956659997,
-                  0.35000000000000503
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
-                "radius": 0.35000000004378223,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 9878,
                   "end": 9885,
@@ -12421,8 +12268,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12434,14 +12281,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -12451,8 +12298,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12491,12 +12338,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -12562,14 +12409,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -12579,8 +12426,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12619,12 +12466,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -12680,14 +12527,14 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "ccw": true,
           "center": [
-            -0.0007138987956659997,
-            0.35000000000000503
+            -0.0007138987622838762,
+            0.35
           ],
           "from": [
-            0.3200560503374278,
-            0.20997628856583403
+            0.32005605032534296,
+            0.20997628857110923
           ],
-          "radius": 0.35000000004378223,
+          "radius": 0.35,
           "tag": {
             "commentStart": 9878,
             "end": 9885,
@@ -12697,8 +12544,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "circle1"
           },
           "to": [
-            0.3200560503374278,
-            0.20997628856583403
+            0.32005605032534296,
+            0.20997628857110923
           ],
           "type": "Circle",
           "units": "m"
@@ -12710,14 +12557,14 @@ description: Variables in memory after executing stylized-car.kcl
           },
           "ccw": true,
           "center": [
-            -0.0007138987956651704,
-            0.35000000000000525
+            -0.0007138987622838762,
+            0.35
           ],
           "from": [
-            0.1520856463105938,
-            0.43530708681476643
+            0.15208564622253,
+            0.4353070867656013
           ],
-          "radius": 0.17500000013000247,
+          "radius": 0.175,
           "tag": {
             "commentStart": 9963,
             "end": 9970,
@@ -12727,8 +12574,8 @@ description: Variables in memory after executing stylized-car.kcl
             "value": "circle2"
           },
           "to": [
-            0.1520856463105938,
-            0.43530708681476643
+            0.15208564622253,
+            0.4353070867656013
           ],
           "type": "Circle",
           "units": "m"
@@ -12767,12 +12614,12 @@ description: Variables in memory after executing stylized-car.kcl
       },
       "start": {
         "from": [
-          0.3200560503374278,
-          0.20997628856583403
+          0.32005605032534296,
+          0.20997628857110923
         ],
         "to": [
-          0.3200560503374278,
-          0.20997628856583403
+          0.32005605032534296,
+          0.20997628857110923
         ],
         "units": "m",
         "tag": null,
@@ -12850,14 +12697,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956659997,
-                  0.35000000000000503
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
-                "radius": 0.35000000004378223,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 9878,
                   "end": 9885,
@@ -12867,8 +12714,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12880,14 +12727,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -12897,8 +12744,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12937,12 +12784,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -13008,14 +12855,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -13025,8 +12872,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -13065,12 +12912,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -13155,14 +13002,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956659997,
-                  0.35000000000000503
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
-                "radius": 0.35000000004378223,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 9878,
                   "end": 9885,
@@ -13172,8 +13019,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -13185,14 +13032,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -13202,8 +13049,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -13242,12 +13089,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -13313,14 +13160,14 @@ description: Variables in memory after executing stylized-car.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0007138987956651704,
-                  0.35000000000000525
+                  -0.0007138987622838762,
+                  0.35
                 ],
                 "from": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
-                "radius": 0.17500000013000247,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 9963,
                   "end": 9970,
@@ -13330,8 +13177,8 @@ description: Variables in memory after executing stylized-car.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.1520856463105938,
-                  0.43530708681476643
+                  0.15208564622253,
+                  0.4353070867656013
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -13370,12 +13217,12 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "start": {
               "from": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "to": [
-                0.3200560503374278,
-                0.20997628856583403
+                0.32005605032534296,
+                0.20997628857110923
               ],
               "units": "m",
               "tag": null,
@@ -13422,7 +13269,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.3200560503374278,
+                        "n": 0.32005605032534296,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13432,7 +13279,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.20997628856583403,
+                        "n": 0.20997628857110923,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13444,7 +13291,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.0007138987956659997,
+                        "n": -0.0007138987622838762,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13454,7 +13301,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000000503,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13550,7 +13397,7 @@ description: Variables in memory after executing stylized-car.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.1520856463105938,
+                        "n": 0.15208564622253,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13560,7 +13407,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.43530708681476643,
+                        "n": 0.4353070867656013,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13572,7 +13419,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.0007138987956651704,
+                        "n": -0.0007138987622838762,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13582,7 +13429,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000000525,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13688,7 +13535,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000001765884808083222,
+                        "n": 0.000000000000000000000439059019417333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13700,7 +13547,7 @@ description: Variables in memory after executing stylized-car.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0007138987956665543,
+                        "n": -0.0007138987622838762,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13710,7 +13557,7 @@ description: Variables in memory after executing stylized-car.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000000353,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13811,14 +13658,14 @@ description: Variables in memory after executing stylized-car.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.0007138987956659997,
-                    0.35000000000000503
+                    -0.0007138987622838762,
+                    0.35
                   ],
                   "from": [
-                    0.3200560503374278,
-                    0.20997628856583403
+                    0.32005605032534296,
+                    0.20997628857110923
                   ],
-                  "radius": 0.35000000004378223,
+                  "radius": 0.35,
                   "tag": {
                     "commentStart": 9878,
                     "end": 9885,
@@ -13828,8 +13675,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "circle1"
                   },
                   "to": [
-                    0.3200560503374278,
-                    0.20997628856583403
+                    0.32005605032534296,
+                    0.20997628857110923
                   ],
                   "type": "Circle",
                   "units": "m"
@@ -13840,13 +13687,13 @@ description: Variables in memory after executing stylized-car.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.3200560503374278,
-                    0.20997628856583403
+                    0.32005605032534296,
+                    0.20997628857110923
                   ],
                   "tag": null,
                   "to": [
-                    0.1520856463105938,
-                    0.43530708681476643
+                    0.15208564622253,
+                    0.4353070867656013
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -13858,14 +13705,14 @@ description: Variables in memory after executing stylized-car.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.0007138987956651704,
-                    0.35000000000000525
+                    -0.0007138987622838762,
+                    0.35
                   ],
                   "from": [
-                    0.1520856463105938,
-                    0.43530708681476643
+                    0.15208564622253,
+                    0.4353070867656013
                   ],
-                  "radius": 0.17500000013000247,
+                  "radius": 0.175,
                   "tag": {
                     "commentStart": 9963,
                     "end": 9970,
@@ -13875,8 +13722,8 @@ description: Variables in memory after executing stylized-car.kcl
                     "value": "circle2"
                   },
                   "to": [
-                    0.1520856463105938,
-                    0.43530708681476643
+                    0.15208564622253,
+                    0.4353070867656013
                   ],
                   "type": "Circle",
                   "units": "m"
@@ -13915,12 +13762,12 @@ description: Variables in memory after executing stylized-car.kcl
               },
               "start": {
                 "from": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
                 "to": [
-                  0.3200560503374278,
-                  0.20997628856583403
+                  0.32005605032534296,
+                  0.20997628857110923
                 ],
                 "units": "m",
                 "tag": null,
@@ -14001,14 +13848,14 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "ccw": true,
             "center": [
-              -0.0007138987956659997,
-              0.35000000000000503
+              -0.0007138987622838762,
+              0.35
             ],
             "from": [
-              0.3200560503374278,
-              0.20997628856583403
+              0.32005605032534296,
+              0.20997628857110923
             ],
-            "radius": 0.35000000004378223,
+            "radius": 0.35,
             "tag": {
               "commentStart": 9878,
               "end": 9885,
@@ -14018,8 +13865,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "circle1"
             },
             "to": [
-              0.3200560503374278,
-              0.20997628856583403
+              0.32005605032534296,
+              0.20997628857110923
             ],
             "type": "Circle",
             "units": "m"
@@ -14031,14 +13878,14 @@ description: Variables in memory after executing stylized-car.kcl
             },
             "ccw": true,
             "center": [
-              -0.0007138987956651704,
-              0.35000000000000525
+              -0.0007138987622838762,
+              0.35
             ],
             "from": [
-              0.1520856463105938,
-              0.43530708681476643
+              0.15208564622253,
+              0.4353070867656013
             ],
-            "radius": 0.17500000013000247,
+            "radius": 0.175,
             "tag": {
               "commentStart": 9963,
               "end": 9970,
@@ -14048,8 +13895,8 @@ description: Variables in memory after executing stylized-car.kcl
               "value": "circle2"
             },
             "to": [
-              0.1520856463105938,
-              0.43530708681476643
+              0.15208564622253,
+              0.4353070867656013
             ],
             "type": "Circle",
             "units": "m"
@@ -14088,12 +13935,12 @@ description: Variables in memory after executing stylized-car.kcl
         },
         "start": {
           "from": [
-            0.3200560503374278,
-            0.20997628856583403
+            0.32005605032534296,
+            0.20997628857110923
           ],
           "to": [
-            0.3200560503374278,
-            0.20997628856583403
+            0.32005605032534296,
+            0.20997628857110923
           ],
           "units": "m",
           "tag": null,
