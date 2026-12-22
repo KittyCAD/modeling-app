@@ -3297,7 +3297,18 @@ describe('project screen', () => {
     await add()
     await select(0)
     await select(1)
+    const selectedEntry = router.state.location.key
     await select(1)
+    expect(router.state.location.key).toBe(selectedEntry)
+    // Both tabs share /home. Traversal must follow their distinct selections.
+    await act(() => router.navigate(-1))
+    await waitFor(() =>
+      expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    )
+    await act(() => router.navigate(1))
+    await waitFor(() =>
+      expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    )
     expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
 
     reduce = true
