@@ -19,9 +19,7 @@ const lastLayout = new WeakMap<
 >()
 
 function isHome(id: string | undefined) {
-  return (
-    id === 'home.dashboard' || id === 'home.composer' || id === 'home.preview'
-  )
+  return id === 'home.dashboard' || id === 'home.composer'
 }
 
 function slideDirection(
@@ -70,17 +68,11 @@ export function createAreaPlacement() {
       }
       lastLayout.set(owner, { workspace, visible })
       if (!previous || reduceMotion) return
-      // Choosing a project adds a preview to Home and keeps its composer in place.
-      const changingPreview =
-        previous.workspace !== workspace &&
-        isHome(previous.workspace) &&
-        isHome(workspace)
       if (
         selection &&
         previous.workspace &&
         workspace &&
-        previous.workspace !== workspace &&
-        !changingPreview
+        previous.workspace !== workspace
       ) {
         const direction = slideDirection(
           selection,
@@ -100,8 +92,7 @@ export function createAreaPlacement() {
       if (slide?.playState === 'running') return
       for (const [id, type] of visible) {
         if (previous.visible.get(id) === type) continue
-        if (changingPreview && (type === 'ttc' || type === 'home.composer'))
-          continue
+
         regionFor(id)?.animate?.(
           [
             { opacity: 0, transform: 'translateY(8px) scale(0.985)' },

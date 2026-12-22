@@ -1,4 +1,3 @@
-import type { ReadonlySignal } from '@preact/signals-core'
 import { isArray } from '@src/lib/utils'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
@@ -19,7 +18,6 @@ import type {
 export function createSessionImportCommand(
   session: OpenProjectSession,
   deps: {
-    homePreview?: ReadonlySignal<boolean>
     projects: ProjectSessionService
     destination: () => Pick<ActiveWorkspace, 'tabId' | 'openFile'> | undefined
     files: FileOperationsRegistryService
@@ -28,8 +26,7 @@ export function createSessionImportCommand(
 ) {
   const project = session.project.peek()
   const root = project.contents.path
-  const canImport = () =>
-    session.project.value.metadata.readWriteAccess && !deps.homePreview?.value
+  const canImport = () => session.project.value.metadata.readWriteAccess
   return createAddFileToProjectCommand({
     isAvailable: canImport,
     onSubmit: async (data) => {

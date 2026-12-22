@@ -292,8 +292,7 @@ export function createWorkspaceCommands(deps: {
       !supportsScope(current.workspace, context.tab.scope)
     )
       return
-    // Home preview also offers global destinations in the header. Project
-    // commands must stay on the same binding so the switch can be undone.
+    // Project commands must stay on the same binding so the switch can be undone.
     const options = current.options.filter((w) =>
       supportsScope(w, context.tab.scope)
     )

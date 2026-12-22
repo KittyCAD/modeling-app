@@ -6,10 +6,7 @@ import {
   projectKey,
 } from '@src/lib/workspaces/projectDefinitions'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
-import {
-  globalWorkspaceOptions,
-  matchesWorkspace,
-} from '@src/lib/workspaces/matching'
+import { matchesWorkspace } from '@src/lib/workspaces/matching'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
   createArrangement,
@@ -120,11 +117,7 @@ export function createProjectWorkspace(
       available: view ? editors.areaState(view).value.available : undefined,
       ...view?.editor.classification.value,
     }
-    const candidates = inputs.definitions.value.filter(
-      (candidate) =>
-        candidate.workspace.id !== 'home.preview' ||
-        target.workspace === 'home.preview'
-    )
+    const candidates = inputs.definitions.value
     const destination =
       target.workspace === 'design'
         ? binding.scope === 'project'
@@ -152,20 +145,6 @@ export function createProjectWorkspace(
         filePath
       )
     )
-    // Home and Interface already have file-scoped choices in the preview.
-    const globals =
-      workspace?.id === 'home.preview'
-        ? inputs.definitions.value.filter(
-            (candidate) =>
-              matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
-              !options.some(
-                (item) =>
-                  item.id === candidate.workspace.id ||
-                  item.globalId === candidate.workspace.id
-              ) &&
-              candidate.workspace.id !== 'api'
-          )
-        : []
     const namespace = workspace?.id.startsWith('shared.')
       ? projectKey(opening)
       : undefined
@@ -283,7 +262,7 @@ export function createProjectWorkspace(
         view,
         workspace,
         arrangement,
-        options: [...options, ...globalWorkspaceOptions(globals)],
+        options,
         settingsHref: workspaceSettingsHref(location),
         projectProblem: tabs?.projectProblem?.value,
         share: project.metadata.readWriteAccess
@@ -299,9 +278,7 @@ export function createProjectWorkspace(
           : undefined,
 
         select: (id: string, areaId?: string) => {
-          const destination = globals.some((item) => item.workspace.id === id)
-            ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
-            : publish(binding, id)
+          const destination = publish(binding, id)
           return navigate(destination, {
             replace: !onProjectRoute,
             state: {

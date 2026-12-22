@@ -518,12 +518,11 @@ it.each([
     const { state, pathname } = router.getLocation()
     expect(pathname).toBe('/local/%2Fshared?workspace=modeling')
     expect(state).toMatchObject({
-      ...(design
-        ? { workspaceTabId: 'home:draft' }
-        : { newWorkspaceTab: true }),
+      workspaceTabId: design ? 'home:draft' : 'home',
       revealArea: {
         areaId: design ? 'zookeeper.recent' : 'ttc',
-        keepVisibleIn: 'modeling',
+        workspace: 'modeling',
+        policy: design ? 'preserve' : 'reveal',
       },
     })
     await Promise.resolve()

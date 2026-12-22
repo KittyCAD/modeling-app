@@ -1,9 +1,7 @@
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { Registry, slot } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { expect, it, vi } from 'vitest'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import manufacture from '@src/lib/manufacturing/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import apiAccount from '@src/lib/apiAccount/registry'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
@@ -13,14 +11,12 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import {
+  areaChoices,
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
 import {
   type Layout,
-  type Arrangement,
-  type Workspace,
-  collapseOthers,
   createArrangement,
   leaves,
   revealDefaultArea,
@@ -32,7 +28,6 @@ import {
   area,
   modeling,
   libraryView,
-  homePreview,
   recentChats,
 } from '@src/lib/workspaces/presets'
 
@@ -496,57 +491,6 @@ function connect(registry: Registry, opening: OpenProjectSession) {
   }
 }
 
-it('lets Zookeeper reopen Manufacturing in a Home preview', async ({
-  onTestFinished,
-}) => {
-  const registry = new Registry()
-  onTestFinished(() => registry.dispose())
-  const { tabs, features, opening, projects } = await setup(registry)
-  await registry.replace(features, [manufacture])
-  tabs.visitProject(
-    {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/example' }, path: 'main.kcl' },
-    },
-    opening,
-    projects.retain,
-    homePreview.id
-  )
-  const preview = createArrangement(homePreview)
-  const areaId = 'manufacturing'
-  preview.set(
-    updateLayout(preview.get(), areaId, () =>
-      area(areaId, 'global', areaId, true)
-    )
-  )
-  const tabId = tabs.activeId.peek()
-  if (!tabId) throw new Error('Expected Home preview tab')
-  tabs.connectSelection(() => ({
-    tabId,
-    workspace: homePreview,
-    arrangement: preview,
-    options: [homePreview],
-    select: vi.fn(),
-  }))
-  const request = connect(registry, opening)
-  const { result } = await request()
-  expect(result.areas).toContainEqual(
-    expect.objectContaining({ areaId, scope: 'global' })
-  )
-  expect(
-    (await request('open', { token: result.token, area_id: areaId })).result
-  ).toMatchObject({ area_id: areaId })
-  const placed = leaves(preview.get())
-  expect(placed).toEqual(expect.arrayContaining(leaves(homePreview.layout)))
-  expect(placed).toContainEqual(
-    expect.objectContaining({ areaId, collapsed: false })
-  )
-  await registry.replace(features, [projectExplorer])
-  expect((await request()).result.areas).not.toContainEqual(
-    expect.objectContaining({ areaId })
-  )
-})
-
 it('lets a connected conversation inspect current Area providers only while its project is selected', async ({
   onTestFinished,
 }) => {
@@ -570,6 +514,16 @@ it('lets a connected conversation inspect current Area providers only while its 
   expect(next).not.toContainEqual(expect.objectContaining({ areaId: 'files' }))
   tabs.visitHome('/home')
   expect((await inspect()).status).toBe('rejected')
+})
+
+it('offers the global Zookeeper composer on Home and project conversations only with a project', async () => {
+  const { homeComposerArea, zookeeperArea } = await import(
+    '@src/lib/zookeeper/registry/area'
+  )
+  const areas = [zookeeperArea, homeComposerArea]
+  expect(areaChoices(areas, 'global', []).choices).toEqual([homeComposerArea])
+  for (const scope of ['project', 'file'] as const)
+    expect(areaChoices(areas, scope, []).choices).toEqual(areas)
 })
 
 it('opens the dashboard by default', () => {
@@ -596,82 +550,20 @@ it('opens the dashboard by default', () => {
   ])
 })
 
-it('keeps the dashboard tools below the project preview', () => {
-  const layout = homePreview.layout
-  expect(validLayout(layout)).toBe(true)
-  if (layout.kind !== 'split') throw new Error('Missing dashboard split')
-  expect(layout.direction).toBe('vertical')
-  expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual([
-    'zookeeper.recent',
-    'ttc',
-    'kcl.modeling',
-  ])
-  expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
-    'cad',
-    'manufacturing',
-    'interface',
-  ])
-})
-
-function selectPreview(workspace: Workspace, arrangement: Arrangement) {
-  const tabs = createWorkspaceTabs()
-  tabs.activeId.value = 'preview'
-  const disconnect = tabs.connectSelection(() => ({
-    tabId: 'preview',
-    workspace,
-    arrangement,
-    options: [workspace],
-    select: vi.fn(),
-  }))
-  return { tabs, disconnect }
-}
-
-it('focuses the conversation and preview as one saved edit with Undo and Redo', () => {
-  let value: string | null = null
-  const storage = {
-    getItem: () => value,
-    setItem: (_: string, next: string) => {
-      value = next
-    },
-  }
-  const open = () => createArrangement(homePreview, undefined, storage)
-  const arrangement = open()
-  const custom = updateLayout(arrangement.get(), 'cad', () =>
-    area('custom', 'file', 'code')
-  )
-  arrangement.set(custom)
-  const { tabs, disconnect } = selectPreview(homePreview, arrangement)
-  tabs.focusConversation()
-  const focused = arrangement.get()
-  expect(
-    leaves(focused)
-      .filter((a) => !a.collapsed)
-      .map((a) => a.id)
-  ).toEqual(['ttc', 'modeling-scene'])
-  expect(open().get()).toEqual(focused)
-  tabs.focusConversation()
-  disconnect()
-  arrangement.undo()
-  expect(open().get()).toEqual(custom)
-  arrangement.redo()
-  expect(open().get()).toEqual(focused)
-  arrangement.revealPlacement('custom')
-  expect(open().get()).toEqual(
-    updateLayout(focused, 'custom', () => area('custom', 'file', 'code'))
-  )
-})
-
 it('respects manual folds and customized layouts when following an Area', () => {
+  const dashboard = presets.find(
+    (p) => p.workspace.id === 'home.dashboard'
+  )?.workspace
+  if (!dashboard) throw new Error('Missing Home dashboard')
   let value: string | null = null
   const open = () =>
-    createArrangement(homePreview, undefined, {
+    createArrangement(dashboard, undefined, {
       getItem: () => value,
       setItem: (_, next) => {
         value = next
       },
     })
   const arrangement = open()
-  collapseOthers(arrangement, (item) => item.areaId === 'ttc')
   const folded = arrangement.get()
   const visible = revealDefaultArea(arrangement, recentChats.areaId)
   expect(
@@ -688,18 +580,8 @@ it('respects manual folds and customized layouts when following an Area', () => 
     updateLayout(custom.get(), 'cad', () => area('custom', 'global', 'docs'))
   )
   expect(revealDefaultArea(custom, recentChats.areaId)).toBe(custom.get())
-  custom.set(area('ttc', 'project'))
+  custom.set(area('composer', 'global', 'home.composer'))
   expect(revealDefaultArea(custom, recentChats.areaId)).toBe(custom.get())
-})
-
-it('leaves the workspace alone without a visible target or during Arrange', () => {
-  const arrangement = createArrangement(homePreview)
-  const original = arrangement.get()
-  collapseOthers(arrangement, () => false)
-  expect(arrangement.get()).toBe(original)
-  arrangement.begin()
-  collapseOthers(arrangement, (item) => item.id === 'ttc')
-  expect(arrangement.get()).toBe(original)
 })
 
 it('falls back to the current dashboard for retired Home links', () => {

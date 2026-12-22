@@ -143,7 +143,7 @@ test(
       docs.getByRole('button', { name: 'Extrude Solid', exact: true })
     ).toBeVisible()
     expect(result.displayed).toBe(true)
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expect(page).toHaveURL(/workspace=modeling/)
     const inspection = (await command('workspaces.inspect'))?.result
     if (!isRecord(inspection)) throw new Error('No area context')
     expect(inspection.areaContext).toContainEqual(
@@ -166,7 +166,7 @@ test(
     await expect(
       docs.getByRole('article', { name: 'Extrude Solid' })
     ).toBeVisible()
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expect(page).toHaveURL(/workspace=modeling/)
     expect(await openDocs('https://example.org/docs')).toMatchObject({
       status: 'rejected',
     })
@@ -193,7 +193,6 @@ test(
       docs.getByRole('button', { name: 'zoo auth login', exact: true })
     ).toBeVisible()
     expect(usage).not.toContain('Use blue fasteners.')
-    expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toContainText('Show me the project files')
     await expect(chat).not.toContainText('blue fasteners')
@@ -207,7 +206,7 @@ test(
     })
     await expect(docs).toHaveCount(0)
     const initial = (await command('workspaces.inspect'))?.result
-    if (!isRecord(initial)) throw new Error('No Home snapshot')
+    if (!isRecord(initial)) throw new Error('No Modeling snapshot')
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     await expect(viewer).toHaveCount(0)
     expect(JSON.stringify(initial.layout)).toContain('kcl.modeling')
@@ -235,8 +234,8 @@ test(
     ).toMatchObject({ status: 'rejected' })
     await expect(viewer).toHaveCount(0)
     expect(
-      await command('workspaces.select', {
-        workspace_id: 'modeling',
+      await command('workspaces.open', {
+        area_id: 'editors.code',
         token: initial.token,
         intent: 'proactive',
       })
@@ -258,18 +257,18 @@ test(
       tree.getByRole('treeitem', { name: 'main.kcl' })
     ).toHaveAttribute('aria-selected', 'true')
     await chat.getByRole('button', { name: 'Undo all' }).click()
-    await expect(page).toHaveURL(/workspace=home.preview/)
-    await expect(tree).toBeHidden()
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await expect(page.locator('[data-area-type="editors.code"]')).toBeHidden()
     const state = (await command('workspaces.inspect'))?.result
     if (!isRecord(state)) throw new Error('No Workspace snapshot')
     expect(
-      await command('workspaces.select', {
-        workspace_id: 'modeling',
+      await command('workspaces.open', {
+        area_id: 'editors.code',
         token: state.token,
         intent: 'proactive',
       })
     ).toMatchObject({ status: 'rejected' })
-    await expect(tree).toBeHidden()
+    await expect(page.locator('[data-area-type="editors.code"]')).toBeHidden()
     await page.evaluate(
       (prefix) => localStorage.setItem(prefix + 'instructionMode', 'default'),
       prefix
@@ -283,12 +282,12 @@ test(
     expect(attachments[1].get('APP_USAGE.md')).not.toContain('project.describe')
     expect([...attachments[1].keys()]).toEqual(['APP_USAGE.md'])
     expect(attachments[1].get('APP_USAGE.md')).not.toContain('blue fasteners')
-    const home = (await command('workspaces.inspect'))?.result
-    if (!isRecord(home)) throw new Error('No Home snapshot')
+    const workspace = (await command('workspaces.inspect'))?.result
+    if (!isRecord(workspace)) throw new Error('No Modeling snapshot')
     expect(
       await command('workspaces.open', {
         area_id: 'kcl.modeling',
-        token: home.token,
+        token: workspace.token,
         intent: 'proactive',
       })
     ).toMatchObject({ status: 'rejected' })
@@ -588,7 +587,7 @@ test(
 )
 
 test(
-  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  'Zookeeper selects Corner Rectangle and switches tools in the same Modeling sketch',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context, { mockModeling: false })
@@ -628,17 +627,9 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch' })
     ).toBeVisible({ timeout: 30000 })
-    const more = viewer.getByRole('button', { name: 'More', exact: true })
-    const less = viewer.getByRole('button', { name: 'Less', exact: true })
-    const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
-    await expect(extrude).toBeHidden()
-    await more.press('Enter')
-    await expect(extrude).toBeVisible()
-    await expect(extrude).toBeEnabled()
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await less.click()
-    await expect(extrude).toBeHidden()
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await expect(
+      viewer.getByRole('button', { name: 'Extrude', exact: true })
+    ).toBeEnabled()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
@@ -651,13 +642,13 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(page).toHaveURL(/workspace=modeling/)
     await expect(prompt).toBeVisible()
   }
 )
 
 test(
-  'Home keeps resized and collapsed Areas when switching projects',
+  'Modeling tabs retain their own arrangements when switching projects',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const other = {
@@ -689,10 +680,14 @@ test(
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
+    await page.getByRole('button', { name: 'New Home tab' }).click()
     await select(other.title)
-    await expect.poll(width).toBe(resized)
     await viewer.getByRole('button', { name: 'Collapse Modeling' }).click()
+    await page.getByRole('button', { name: 'New Home tab' }).click()
     await select(project.title)
+    await expect.poll(width).toBe(resized)
+    await page.getByRole('button', { name: 'New Home tab' }).click()
+    await select(other.title)
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
     ).toBeVisible()
@@ -700,7 +695,7 @@ test(
 )
 
 test(
-  'a new project opens in Modeling even after previewing another project on Home',
+  'a new project opens in Modeling even after choosing another project from Home',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
@@ -717,8 +712,7 @@ test(
     await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
-    await openComposerProjectPicker(page)
-    await page.getByRole('option', { name: 'New project', exact: true }).click()
+    await page.getByRole('button', { name: 'New Home tab' }).click()
     await expect(picker).toHaveCount(0)
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -730,10 +724,7 @@ test(
     ).toBeVisible()
     await expect(page).toHaveURL(/workspace=modeling/)
     await expect(viewer).toBeVisible()
-    await page
-      .getByRole('navigation', { name: 'Workspace tabs' })
-      .getByRole('link', { name: 'Home', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'New Home tab' }).click()
     await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
@@ -752,7 +743,7 @@ test(
 )
 
 test(
-  'Home keeps chat and reasoning within the composer as the pane resizes',
+  'Modeling keeps chat and reasoning within the composer as the pane resizes',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
@@ -872,9 +863,9 @@ test(
 for (const reduceMotion of [undefined, 'system', 'app']) {
   test(
     reduceMotion
-      ? 'the first prompt docks immediately with reduced motion enabled by the ' +
+      ? 'the project composer stays docked with reduced motion enabled by the ' +
           reduceMotion
-      : 'the first prompt slides to the bottom of Home for existing projects',
+      : 'the project composer stays docked while the first message animates',
     { tag: ['@web', '@zookeeper'] },
     async ({ page, context }, info) => {
       await page.setViewportSize({ width: 1440, height: 1320 })
@@ -912,11 +903,15 @@ for (const reduceMotion of [undefined, 'system', 'app']) {
       const samples = await page.evaluateHandle(() => {
         const positions: number[] = []
         let missingFrames = 0
+        let animated = false
         let frame: number
         function sample() {
-          const field = document.querySelector(
-            '[data-zookeeper-composer] [role="textbox"]'
+          const field = document.querySelector('[data-zookeeper-column]')
+          if (
+            document.querySelector('[data-zookeeper-thread]')?.getAnimations()
+              .length
           )
+            animated = true
           if (
             field?.checkVisibility({
               checkOpacity: true,
@@ -944,7 +939,7 @@ for (const reduceMotion of [undefined, 'system', 'app']) {
           )
           await new Promise(requestAnimationFrame)
           cancelAnimationFrame(frame)
-          return { positions, missingFrames }
+          return { positions, missingFrames, animated }
         }
       })
       await send.click()
@@ -953,7 +948,7 @@ for (const reduceMotion of [undefined, 'system', 'app']) {
         .poll(() =>
           prompt.evaluate((field) => {
             const area = field.closest('[data-area-type="ttc"]')
-            const box = field.closest('[data-zookeeper-prompt]')
+            const box = field.closest('[data-zookeeper-column]')
             if (!area || !box) return Infinity
             return Math.abs(
               area.getBoundingClientRect().bottom -
@@ -962,22 +957,15 @@ for (const reduceMotion of [undefined, 'system', 'app']) {
           })
         )
         .toBeLessThanOrEqual(9)
-      const { positions, missingFrames } = await samples.evaluate((finish) =>
-        finish()
+      const { positions, missingFrames, animated } = await samples.evaluate(
+        (finish) => finish()
       )
       expect(missingFrames).toBe(0)
-      const start = positions[0]
-      const end = positions.at(-1) ?? start
-      expect(end - start).toBeGreaterThan(100)
-      // Once the field reaches the bottom, it must not jump back to the center.
-      const arrival = positions.findIndex((top) => top >= end - 1)
-      expect(positions.slice(arrival).every((top) => top >= end - 1)).toBe(true)
-      const intermediate = new Set(
-        positions.filter((top) => top > start + 1 && top < end - 1)
-      )
-      if (reduceMotion) expect(intermediate.size).toBe(0)
-      else expect(intermediate.size).toBeGreaterThan(2)
-      expect(positions.every((top) => top <= end + 1)).toBe(true)
+      expect(positions.length).toBeGreaterThan(0)
+      expect(
+        Math.max(...positions) - Math.min(...positions)
+      ).toBeLessThanOrEqual(1)
+      expect(animated).toBe(!reduceMotion)
       await expect(
         page.getByRole('button', { name: 'Stop response', exact: true })
       ).toBeVisible()

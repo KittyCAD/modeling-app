@@ -32,7 +32,6 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/composer/dictationSession'
 import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
-import { useHomeChatTransition } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
   composerLauncherService,
   homeComposerPrompts,
@@ -55,7 +54,6 @@ function HomeComposerContent() {
   useSignals()
   const app = useApp()
   const reducedMotion = useReducedMotion()
-  const area = useHomeChatTransition('welcome')
   const launcher = app.registry.optional(composerLauncherService)
   const [intro, setIntro] = useState(false)
   const [sweep, setSweep] = useState(false)
@@ -195,7 +193,6 @@ function HomeComposerContent() {
 
   return (
     <div
-      ref={area}
       data-zookeeper-home="welcome"
       className={styles.area}
       onFocusCapture={handleInteraction}

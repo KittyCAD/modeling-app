@@ -24,11 +24,9 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useLayoutEffect } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { homeDestination } from '@src/lib/zookeeper/components/HomeProjectPicker'
 
 /** Keep the chat connected for the project opening, including while its pane is closed. */
 export function ProjectZookeeperConnection({
@@ -295,7 +293,6 @@ export function ProjectZookeeperPane({
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
-  const preview = useContext(HomePreviewContext)
   const navigation = useRecentChatNavigation()
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
@@ -332,22 +329,16 @@ export function ProjectZookeeperPane({
       composer={{
         autoFocus,
         onNewChat: navigation.newChat,
-        onFirstPrompt: preview ? navigation.focusConversation : undefined,
-        home: preview,
         existingChat,
-        homeMode: preview ? sessions?.reasoning.value : undefined,
-        destination: preview
-          ? homeDestination(project, existingChat)
-          : {
-              kind: 'fixed',
-              label: project.metadata.title,
-              description: 'Project locked to this conversation',
-            },
+        destination: {
+          kind: 'fixed',
+          label: project.metadata.title,
+          description: 'Project locked to this conversation',
+        },
       }}
       renderFrame={autoFocus ? (_menu, content) => content : undefined}
       zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
       onMlCopilotModeChange={(mode) => {
-        if (preview && sessions) return sessions.setReasoning(mode)
         chat.settings.value.send({
           type: 'set.app.zookeeperMode',
           data: { level: 'project', value: mode },

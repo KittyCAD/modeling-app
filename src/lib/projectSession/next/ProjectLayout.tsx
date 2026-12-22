@@ -1,4 +1,3 @@
-import { workspaceAreas } from '@src/lib/workspaces/matching'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
@@ -96,7 +95,7 @@ export function ProjectLayout({
       layout={layout}
       companions={companions}
       arrangement={arrangement}
-      areas={workspaceAreas(areas, workspace?.id)}
+      areas={areas}
       tabs={selected?.tabs}
       selection={selected?.tabs?.selection}
       context={{

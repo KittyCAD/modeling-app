@@ -14,12 +14,12 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import workspaces from '@src/lib/workspaces/registry'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { area, homePreview } from '@src/lib/workspaces/presets'
+import { area } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 
@@ -169,25 +169,27 @@ it('only carries an Area to the selected destination once, even if the URL gains
   const router = createRouterRegistryService()
   await registry.configure([workspaces, provide(routerService, router)])
   const tabs = registry.required(workspaceTabsService)
+  const modeling = presets.find((p) => p.workspace.id === 'modeling')?.workspace
+  if (!modeling) throw new Error('Missing Modeling workspace')
   const target = tabs.requestArea(
-    '/project/one?workspace=home.preview',
+    '/project/one?workspace=modeling',
     'zookeeper.recent',
-    { keepVisibleIn: 'home.preview' }
+    { workspace: 'modeling', policy: 'preserve' }
   )
   const route = {
     ...router.getLocation(),
     pathname: '/project/one',
-    search: '?workspace=home.preview&file=main.kcl',
+    search: '?workspace=modeling&file=main.kcl',
     state: { workspaceTabId: 'home', revealArea: target },
   }
-  const arrangement = createArrangement(homePreview)
+  const arrangement = createArrangement(modeling)
   tabs.visitHome('/home')
   tabs.connectSelection(() => ({
     tabId: 'home',
-    workspace: homePreview,
+    workspace: modeling,
     arrangement,
     select: () => {},
-    options: [homePreview],
+    options: [modeling],
   }))
   router.setLocation({ ...route, pathname: '/project/two' })
   expect(tabs.areaRequest(arrangement)).toBeUndefined()

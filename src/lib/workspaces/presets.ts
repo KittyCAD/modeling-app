@@ -1,4 +1,3 @@
-import type { ModelingConfig } from '@src/lib/kcl/modeling/preview'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -75,29 +74,6 @@ export const homeComposer: Workspace = {
     children: [recentChats, area('home.composer', 'global')],
   },
 }
-export const homePreview: Workspace = {
-  id: 'home.preview',
-  globalId: 'home.dashboard',
-  statusBar,
-  label: 'Home',
-  defaultScope: 'file',
-  defaultVersion: 2,
-  layout: dashboard({
-    kind: 'split',
-    id: 'home-preview',
-    direction: 'horizontal',
-    sizes: [20, 35, 45],
-    children: [
-      recentChats,
-      area('ttc', 'project'),
-      {
-        ...area('modeling-scene', 'file', 'kcl.modeling'),
-        config: { preview: true } satisfies ModelingConfig,
-      },
-    ],
-  }),
-}
-
 const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {
   return {

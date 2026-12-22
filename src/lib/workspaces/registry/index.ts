@@ -39,7 +39,6 @@ import type { Workspace } from '@src/lib/workspaces/layout'
 import {
   designLayout,
   home,
-  homePreview,
   statusBar,
   area,
 } from '@src/lib/workspaces/presets'
@@ -131,7 +130,6 @@ const modelDesign: WorkspaceCandidate = {
     available.some((area) => area.id === 'kcl.modeling'),
 }
 export const presets: WorkspaceCandidate[] = [
-  { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,

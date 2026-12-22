@@ -2,12 +2,12 @@ import type { ProjectRef } from '@src/lib/workspaces/scope'
 import {
   selectedTab,
   isDesignDraft,
-  isHomePreview,
   historyForTab,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
   workspaceTabHistory,
   type createWorkspaceTabs,
+  type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
 import { recentChats } from '@src/lib/workspaces/presets'
 import type { Project } from '@src/lib/projectSession/next/types'
@@ -24,58 +24,53 @@ export function matchesChatProject(project: Project, ref: ChatProject) {
 export function homeTabId(tabs: Tabs) {
   const homes = tabs.items
     .peek()
-    .filter(
-      (tab) =>
-        (tab.scope === 'global' && !isDesignDraft(tab)) || isHomePreview(tab)
-    )
+    .filter((tab) => tab.scope === 'global' && !isDesignDraft(tab))
   return (
     homes.find((tab) => tab.id === tabs.activeId.peek())?.id ??
-    homes.find((tab) => isHomePreview(tab) || tab.href === '/home')?.id ??
+    homes.find((tab) => tab.href === '/home')?.id ??
     'home:' + crypto.randomUUID()
   )
 }
 
+// Follow project-card navigation. A global tab can take on the project,
+// while a bound tab keeps its editors and pending saves.
+function projectTabHistory(active: WorkspaceTab | undefined) {
+  return active?.scope === 'global'
+    ? workspaceTabHistory(active.id)
+    : newWorkspaceTabHistory
+}
+
 export function newProjectDestination(tabs: Tabs, project: ChatProject) {
   const active = selectedTab(tabs)
-  // A Design draft already has a dedicated tab. Leave an ordinary Home
-  // tab unbound so returning to it always starts a separate design.
   const draft = active && isDesignDraft(active)
   const href = projectWorkspaceHref({ scope: 'project', project }, 'modeling')
   return {
     href,
     state: {
-      ...(draft ? workspaceTabHistory(active.id) : newWorkspaceTabHistory),
+      ...projectTabHistory(active),
       revealArea: tabs.requestArea(href, draft ? recentChats.areaId : 'ttc', {
-        keepVisibleIn: 'modeling',
+        workspace: 'modeling',
+        policy: draft ? 'preserve' : 'reveal',
       }),
     },
   }
 }
 
-export function chatDestination(
-  tabs: Tabs,
-  project: ChatProject,
-  home: boolean
-) {
-  if (!home) {
-    const design = tabs.items
-      .peek()
-      .filter(
-        (tab) =>
-          tab.scope !== 'global' &&
-          matchesChatProject(tab.opening.project.peek(), project) &&
-          new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-            'modeling'
-      )
-    const target =
-      design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
-    if (target) return { href: target.href, state: historyForTab(target) }
-  }
+export function chatDestination(tabs: Tabs, project: ChatProject) {
+  const design = tabs.items
+    .peek()
+    .filter(
+      (tab) =>
+        tab.scope !== 'global' &&
+        matchesChatProject(tab.opening.project.peek(), project) &&
+        new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
+          'modeling'
+    )
+  const target =
+    design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
+  if (target) return { href: target.href, state: historyForTab(target) }
   return {
-    href: projectWorkspaceHref(
-      { scope: 'project', project },
-      home ? 'home.preview' : 'modeling'
-    ),
-    state: home ? workspaceTabHistory(homeTabId(tabs)) : newWorkspaceTabHistory,
+    href: projectWorkspaceHref({ scope: 'project', project }, 'modeling'),
+    state: projectTabHistory(selectedTab(tabs)),
   }
 }

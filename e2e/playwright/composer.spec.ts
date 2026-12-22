@@ -483,8 +483,11 @@ test(
     await expect(transcript).toContainText(
       'Design a 3-inch bracket with two holes'
     )
+    await expect(
+      tabs.getByRole('link', { name: 'Home', exact: true })
+    ).toHaveCount(0)
     // Leave the response streaming while starting a different design.
-    await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    await page.getByRole('button', { name: 'New Home tab' }).click()
     await expect(page).toHaveURL(/\/home$/)
     await expect(logo).toBeVisible()
     await expect(project).toHaveCount(0)
@@ -661,7 +664,7 @@ test(
 )
 
 test(
-  'Home keeps the picker after sending and Design locks the active project',
+  'Choosing a project opens Design and locks the active conversation',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
@@ -674,9 +677,6 @@ test(
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(prompt.locator('.cm-placeholder')).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Expand Manufacturing' })
-    ).toBeVisible()
     await expect(
       chats.getByRole('button', { name: /Design a base plate/ })
     ).toHaveAttribute('aria-current', 'true')
@@ -696,24 +696,6 @@ test(
       )
     ).toBeVisible()
     await expect(project).toHaveText('Cloud memory model')
-    await openComposerProjectPicker(page)
-    await expect(
-      page.getByRole('option', { name: 'New project' })
-    ).toBeVisible()
-    await page.keyboard.press('Escape')
-    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
-    for (const name of [
-      'Home',
-      'Design',
-      'Manufacture',
-      'Interface',
-      'Account',
-    ]) {
-      await expect(page.getByRole('option', { name, exact: true })).toHaveCount(
-        1
-      )
-    }
-    await page.getByRole('option', { name: 'Design', exact: true }).click()
     await expect(page).toHaveURL(/workspace=modeling/)
     const lock = page.getByLabel('Project locked')
     await expect(lock).toBeVisible()
@@ -740,7 +722,6 @@ test(
     await expect(queued).toBeVisible()
     await prompt.fill('Unsent reply')
     const url = page.url()
-    await expandChats(page)
     await chats.getByRole('button', { name: 'New chat', exact: true }).click()
     await current.click()
     await expect(
@@ -763,7 +744,17 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
-    await page.getByRole('button', { name: 'Collapse Modeling' }).click()
+    // Isolate the chat column before testing it at phone width.
+    for (const name of [
+      'Libraries',
+      'Project Files',
+      'Feature Tree',
+      'Modeling',
+    ]) {
+      await page
+        .getByRole('button', { name: 'Collapse ' + name, exact: true })
+        .click()
+    }
     await prompt.fill('Make a plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const stop = page.getByRole('button', { name: 'Stop response' })
@@ -988,7 +979,7 @@ test(
 )
 
 test(
-  'Home keeps Design, Manufacturing and Interface below the chat and preview',
+  'Home keeps its global layout when a project opens in Design',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
@@ -1006,11 +997,19 @@ test(
     await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveText('Cloud memory model')
-    const chat = await bounds('ttc')
-    const viewer = await bounds('kcl.modeling')
-    expect(viewer.x).toBeGreaterThanOrEqual(chat.x + chat.width)
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await bounds('ttc')
+    await bounds('kcl.modeling')
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Workspace tabs' })
+        .getByRole('link', { name: 'Home', exact: true })
+    ).toHaveCount(0)
+    await page.goBack()
+    await bounds('home.composer')
+    await expect(project).toHaveCount(0)
     for (const [index, box] of (await tools()).entries()) {
-      expect(box.y).toBeGreaterThanOrEqual(viewer.y + viewer.height)
+      expect(box.y).toBeCloseTo(before[index].y, 0)
       expect(box.x).toBeCloseTo(before[index].x, 0)
       expect(box.width).toBeCloseTo(before[index].width, 0)
     }
@@ -1018,13 +1017,13 @@ test(
 )
 
 test(
-  'Home shows command completions below the composer without moving it',
+  'Home shows slash commands without covering or moving the composer',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const list = page.getByRole('listbox', { name: 'Command completions' })
+    const list = page.getByRole('listbox', { name: 'Suggestions' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
 
     await prompt.focus()
@@ -1032,21 +1031,23 @@ test(
     await expect(
       page.getByRole('group', { name: 'Message destination' })
     ).toHaveCount(0)
+    await prompt.press('/')
     await prompt.press('n')
     expect(await prompt.boundingBox()).toEqual(before)
     await prompt.press('e')
     await expect(list.getByRole('option', { name: 'New Tab' })).toBeVisible()
     expect(await prompt.boundingBox()).toEqual(before)
-    const bottom = await send.evaluate(
-      (button) => button.getBoundingClientRect().bottom
-    )
+    const menu = await list.boundingBox()
+    const button = await send.boundingBox()
+    if (!menu || !button || !before)
+      throw new Error('Expected a visible composer and suggestions')
     expect(
-      await list.evaluate((menu) => menu.getBoundingClientRect().top)
-    ).toBeGreaterThanOrEqual(bottom)
+      menu.y + menu.height <= before.y || menu.y >= button.y + button.height
+    ).toBe(true)
 
     await prompt.press('Escape')
     await expect(list).toBeHidden()
-    await expect(prompt).toHaveText('ne')
+    await expect(prompt).toHaveText('/ne')
     expect(await prompt.boundingBox()).toEqual(before)
 
     // Keep the first draft still while typing. Once we switch projects,
@@ -1059,8 +1060,8 @@ test(
     await expandChats(page)
     await expect(chats.getByRole('searchbox')).toBeVisible()
     await expect(chats.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
-    await chats.getByText('ne', { exact: true }).click()
-    await expect(prompt).toHaveText('ne')
+    await chats.getByText('/ne', { exact: true }).click()
+    await expect(prompt).toHaveText('/ne')
   }
 )
 

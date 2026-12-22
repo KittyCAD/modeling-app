@@ -132,25 +132,6 @@ export function resolveWorkspace(
 
 const scopeOrder = { file: 0, project: 1, global: 2 }
 
-export function workspaceAreas(
-  areas: readonly AreaContribution[],
-  workspaceId?: string
-) {
-  return workspaceId === 'home.preview'
-    ? areas.filter((area) =>
-        [
-          'ttc',
-          'zookeeper.recent',
-          'kcl.modeling',
-          'cad',
-          'manufacturing',
-          'interface',
-          'docs',
-        ].includes(area.id)
-      )
-    : areas
-}
-
 export function areaChoices(
   areas: readonly AreaContribution[],
   scope: TabBinding['scope'],

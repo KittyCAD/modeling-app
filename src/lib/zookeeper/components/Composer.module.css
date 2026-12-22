@@ -1,32 +1,3 @@
-:root:active-view-transition-type(new-chat) {
-  view-transition-name: none;
-}
-
-:root:active-view-transition-type(new-chat)
-  [data-zookeeper-home="chat"]
-  [data-zookeeper-thread] {
-  view-transition-name: zookeeper-thread;
-}
-
-:root::view-transition-group(zookeeper-thread) {
-  animation: none;
-  overflow: clip;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion])::view-transition-old(zookeeper-thread) {
-    animation: threadExit 150ms ease-in-out both;
-  }
-}
-
-@keyframes threadExit {
-  to {
-    opacity: 0;
-    transform: translateY(32px);
-  }
-}
-
 .area {
   container: composer zookeeper / size;
   position: relative;
