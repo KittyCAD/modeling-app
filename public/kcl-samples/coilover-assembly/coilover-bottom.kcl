@@ -108,7 +108,8 @@ eyeEndExtrude = extrude(
      )
   |> fillet(
        radius = eyeEndRootFillet,
-       tangentChain = false,
+       // The tip fillet splits the circular root edge into tangent arcs.
+       tangentChain = true,
        edges = [
          {
            sideFaces = [region004.tags.circle1, capStart002]
