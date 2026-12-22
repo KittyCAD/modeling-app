@@ -295,6 +295,115 @@ it('prefetches hidden bodies and recovers commands skipped by an older Engine ba
   dispose()
 })
 
+it('returns the cached aggregate while recovering an omitted body', async () => {
+  const key = {}
+  const state = getLocalSceneMeasurementState(key)
+  const recovery = Promise.withResolvers<unknown>()
+  const send = vi.fn(() => recovery.promise)
+  type BatchRequest = Parameters<
+    NonNullable<Parameters<typeof publishLocalSceneMeasurements>[7]>
+  >[0]
+  const sendBatch = async ({ requests }: BatchRequest) => ({
+    success: true,
+    resp: {
+      type: 'modeling_batch',
+      data: {
+        responses: {
+          [requests[0].cmd_id]: {
+            response: {
+              type: 'physical_properties',
+              data: {
+                volume: { volume: 5 },
+                surface_area: { surface_area: 8 },
+                center_of_mass: { center_of_mass: { x: 0, y: 0, z: 0 } },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  const dispose = publishLocalSceneMeasurements(
+    key,
+    7,
+    gltf,
+    send,
+    () => true,
+    undefined,
+    true,
+    sendBatch
+  )
+  try {
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    const result = vi.fn()
+    void state
+      .value!.sendModelingCommand({
+        type: 'volume',
+        entity_ids: [],
+        output_unit: 'm3',
+      })
+      .then(result)
+    await vi.waitFor(
+      () =>
+        expect(result).toHaveBeenCalledWith(
+          expect.objectContaining({
+            resp: {
+              type: 'modeling',
+              data: {
+                modeling_response: { type: 'volume', data: { volume: 5 } },
+              },
+            },
+          })
+        ),
+      { timeout: 250 }
+    )
+    expect(state.value?.status).toBe('pending')
+  } finally {
+    dispose()
+    recovery.resolve(null)
+  }
+})
+
+it('yields between prefetch batches and stops after a new execution starts', async () => {
+  const key = {}
+  const model = fixture({
+    ...brep,
+    solids: Array.from({ length: 24 }, (_, index) => ({
+      ...brep.solids[0],
+      extras: { KITTYCAD: { material: 0, uuid: String(index) } },
+    })),
+  })
+  const reply = Promise.withResolvers<unknown>()
+  type BatchRequest = Parameters<
+    NonNullable<Parameters<typeof publishLocalSceneMeasurements>[7]>
+  >[0]
+  const sendBatch = vi.fn((_request: BatchRequest) => reply.promise)
+  const send = vi.fn()
+  let current = true
+  const dispose = publishLocalSceneMeasurements(
+    key,
+    7,
+    model,
+    send,
+    () => current,
+    undefined,
+    true,
+    sendBatch
+  )
+  try {
+    await vi.waitFor(() => expect(sendBatch).toHaveBeenCalledTimes(1))
+    expect(sendBatch.mock.calls[0][0].requests.length).toBeLessThan(24)
+    current = false
+    reply.resolve(null)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sendBatch).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    dispose()
+    reply.resolve(null)
+  }
+})
+
 it('uses visible solids for whole-scene analysis and keeps hidden solids cached', async () => {
   const key = {}
   const state = getLocalSceneMeasurementState(key)

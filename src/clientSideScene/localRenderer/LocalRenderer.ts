@@ -1655,6 +1655,7 @@ export class LocalRenderer {
     generation: number | null,
     gltf: KITTYCAD_GLTF | undefined
   ) {
+    const version = this.executionVersion
     const dispose = publishLocalSceneMeasurements(
       this.host.executionEvents,
       generation,
@@ -1665,7 +1666,10 @@ export class LocalRenderer {
           cmd_id: uuidv4(),
           cmd,
         }),
-      () => !this.disposed && this.host.currentSceneGeneration() === generation,
+      () =>
+        !this.disposed &&
+        version === this.executionVersion &&
+        this.host.currentSceneGeneration() === generation,
       undefined,
       true,
       (batch) => this.host.commands.sendSceneCommand(batch)

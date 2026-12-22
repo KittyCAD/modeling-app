@@ -24,6 +24,9 @@ type SendCommand = (command: ModelingCmd) => Promise<unknown>
 type SendBatch = (
   command: Extract<WebSocketRequest, { type: 'modeling_cmd_batch_req' }>
 ) => Promise<unknown>
+// Engine drains a modeling batch before handling the next command.
+const physicalPropertiesBatchSize = 8
+
 type BodyProperties = { volume: number; area: number; center: Point3d }
 type Geometry = { bounds: Box3; length?: number }
 
@@ -323,6 +326,13 @@ export function publishLocalSceneMeasurements(
     !gltf?.userData.KITTYCAD?.selectionTopology
   const prefetchIds =
     useSceneAggregate && solids?.length ? [null, ...bodyIds] : bodyIds
+  const pendingPrefetch = new Map(
+    sendBatch
+      ? prefetchIds.map(
+          (id) => [id, Promise.withResolvers<undefined>()] as const
+        )
+      : []
+  )
   let prefetch: Promise<void> | undefined
   let visibilityVersion = 0
   const setObjectsHidden = (hidden: ReadonlyMap<string, boolean>) => {
@@ -498,17 +508,23 @@ export function publishLocalSceneMeasurements(
             ? sendLive(command)
             : new Error('The selected body is unavailable.')
         }
-        await prefetch
-        if (!current())
-          return new Error(
-            'The model changed before physical analysis finished.'
-          )
         const ids = sceneAggregate
           ? [null]
           : command.entity_ids.length
             ? command.entity_ids
             : visibleBodyIds
         const version = visibilityVersion
+        await Promise.all(
+          ids.map((id) =>
+            bodyProperties.has(id)
+              ? Promise.resolve()
+              : (pendingPrefetch.get(id)?.promise ?? Promise.resolve())
+          )
+        )
+        if (!current() || (sceneAggregate && version !== visibilityVersion))
+          return new Error(
+            'The model changed before physical analysis finished.'
+          )
         const bodies = await Promise.all(ids.map(propertiesFor))
         if (!current() || (sceneAggregate && version !== visibilityVersion))
           return new Error(
@@ -566,67 +582,90 @@ export function publishLocalSceneMeasurements(
 
   if (sendBatch && prefetchIds.length) {
     const version = visibilityVersion
-    prefetch = Promise.resolve().then(async () => {
-      if (typeof requestAnimationFrame === 'function') {
-        await new Promise<void>((resolve) => {
-          const timeout = setTimeout(resolve, 100)
-          requestAnimationFrame(() => {
-            clearTimeout(timeout)
-            setTimeout(resolve, 0)
+    prefetch = Promise.resolve()
+      .then(async () => {
+        if (typeof requestAnimationFrame === 'function') {
+          await new Promise<void>((resolve) => {
+            const timeout = setTimeout(resolve, 100)
+            requestAnimationFrame(() => {
+              clearTimeout(timeout)
+              setTimeout(resolve, 0)
+            })
           })
-        })
-      }
-      if (!current()) return
-
-      const requests = prefetchIds.map((id) => ({ id, cmd_id: uuidv4() }))
-      let results:
-        | Extract<
-            OkWebSocketResponseData,
-            { type: 'modeling_batch' }
-          >['data']['responses']
-        | undefined
-      try {
-        const response = await sendBatch({
-          type: 'modeling_cmd_batch_req',
-          batch_id: uuidv4(),
-          requests: requests.map(({ id, cmd_id }) => ({
-            cmd_id,
-            cmd: bodyPropertiesCommand(id),
-          })),
-          responses: true,
-        })
-        const reply = isArray(response) ? response[0] : response
-        if (reply && isModelingBatchResponse(reply) && reply.success) {
-          results = reply.resp.data.responses
         }
-      } catch {
-        // Retry individually if the connection or the Engine rejected the batch.
-      }
 
-      for (const { id, cmd_id } of requests) {
-        if (!current()) return
-        if (id === null && version !== visibilityVersion) continue
-        const result = results?.[cmd_id]
-        if (
-          result &&
-          'response' in result &&
-          result.response.type === 'physical_properties'
+        for (
+          let offset = 0;
+          offset < prefetchIds.length;
+          offset += physicalPropertiesBatchSize
         ) {
-          const properties = parseBodyProperties(result.response.data)
-          if (!isErr(properties)) {
-            bodyProperties.set(id, Promise.resolve(properties))
-            continue
+          if (!current()) return
+          const requests = prefetchIds
+            .slice(offset, offset + physicalPropertiesBatchSize)
+            .filter((id) => id !== null || version === visibilityVersion)
+            .map((id) => ({ id, cmd_id: uuidv4() }))
+          if (!requests.length) continue
+
+          let results:
+            | Extract<
+                OkWebSocketResponseData,
+                { type: 'modeling_batch' }
+              >['data']['responses']
+            | undefined
+          try {
+            const response = await sendBatch({
+              type: 'modeling_cmd_batch_req',
+              batch_id: uuidv4(),
+              requests: requests.map(({ id, cmd_id }) => ({
+                cmd_id,
+                cmd: bodyPropertiesCommand(id),
+              })),
+              responses: true,
+            })
+            const reply = isArray(response) ? response[0] : response
+            if (reply && isModelingBatchResponse(reply) && reply.success) {
+              results = reply.resp.data.responses
+            }
+          } catch {
+            // Retry individually if the connection or the Engine rejected the batch.
+          }
+
+          // Publish completed results before replaying any omitted requests.
+          for (const { id, cmd_id } of requests) {
+            if (!current()) return
+            if (id === null && version !== visibilityVersion) continue
+            const result = results?.[cmd_id]
+            if (!result) continue
+            if (
+              'response' in result &&
+              result.response.type === 'physical_properties'
+            ) {
+              const properties = parseBodyProperties(result.response.data)
+              if (!isErr(properties)) {
+                bodyProperties.set(id, Promise.resolve(properties))
+              }
+            }
+            pendingPrefetch.get(id)?.resolve(undefined)
+          }
+
+          // Older Engine versions may omit commands after a per-body error.
+          for (const { id, cmd_id } of requests) {
+            if (!current()) return
+            if (id === null && version !== visibilityVersion) continue
+            if (!results?.[cmd_id]) {
+              await propertiesFor(id)
+              pendingPrefetch.get(id)?.resolve(undefined)
+            }
           }
         }
-        // Older engines stop at the first failed command. Recover the bodies
-        // that never ran while preserving all successful entries in the batch.
-        if (!result) {
-          await propertiesFor(id)
-        }
-      }
 
-      if (visibilityVersion === version) await updateReadiness()
-    })
+        if (visibilityVersion === version) await updateReadiness()
+      })
+      .finally(() => {
+        for (const pending of pendingPrefetch.values())
+          pending.resolve(undefined)
+        pendingPrefetch.clear()
+      })
   }
 
   state.value = {
