@@ -141,7 +141,7 @@ hidden003 = hide(sketch003)`
 
       const visibility = resolveFeatureTreeVisibility({
         item,
-        operations,
+        getVisibilityOperations: () => operations,
         artifactGraph: result.artifactGraph,
       })
       expect(visibility.canToggleVisibility).toBe(true)
@@ -164,7 +164,7 @@ hidden003 = hide(sketch003)`
 
     const visibilityState = resolveFeatureTreeVisibility({
       item,
-      operations: [hideOp],
+      getVisibilityOperations: () => [hideOp],
       artifactGraph: toArtifactGraph([artifact]),
     })
 
@@ -190,7 +190,7 @@ hidden003 = hide(sketch003)`
 
     const visibilityState = resolveFeatureTreeVisibility({
       item,
-      operations: [hideOp],
+      getVisibilityOperations: () => [hideOp],
       artifactGraph: toArtifactGraph([artifact, path]),
     })
 
@@ -205,7 +205,7 @@ hidden003 = hide(sketch003)`
 
     const visibilityState = resolveFeatureTreeVisibility({
       item,
-      operations: [],
+      getVisibilityOperations: () => [],
       artifactGraph: new Map(),
     })
 
@@ -226,7 +226,7 @@ hidden003 = hide(sketch003)`
 
     const visibilityState = resolveFeatureTreeVisibility({
       item,
-      operations: [hideOp],
+      getVisibilityOperations: () => [hideOp],
       artifactGraph: toArtifactGraph([artifact]),
     })
 
@@ -251,7 +251,7 @@ hidden003 = hide(sketch003)`
 
     const visibilityState = resolveFeatureTreeVisibility({
       item,
-      operations: [hideOp],
+      getVisibilityOperations: () => [hideOp],
       artifactGraph: toArtifactGraph([artifact]),
     })
 

@@ -1805,7 +1805,7 @@ export function retrieveSelectionsFromArtifactIds(
 }
 
 export function findOperationArtifact(
-  operation: StdLibCallOp,
+  operation: Pick<StdLibCallOp, 'name' | 'nodePath' | 'sourceRange'>,
   artifactGraph: ArtifactGraph
 ) {
   const nodePath = JSON.stringify(operation.nodePath)
@@ -1918,7 +1918,7 @@ export function findOperationForArtifact({
 }
 
 export function findOperationPlaneArtifact(
-  operation: StdLibCallOp,
+  operation: Pick<StdLibCallOp, 'nodePath'>,
   artifactGraph: ArtifactGraph
 ) {
   const nodePath = JSON.stringify(operation.nodePath)
