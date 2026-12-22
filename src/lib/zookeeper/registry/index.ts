@@ -12,8 +12,6 @@ import {
 } from '@src/lib/zookeeper/registry/area'
 import { useSignals } from '@preact/signals-react/runtime'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
-import { observations as authInputs } from '@src/lib/auth/registry/contract'
-import { BillingTransition } from '@src/lib/billing/machine'
 import { observations as billingInputs } from '@src/lib/billing/registry/contract'
 import { zookeeperRuntimeRegistryItem } from '@src/lib/zookeeper/registry/runtime'
 
@@ -23,7 +21,7 @@ import {
   type Extension,
   type Factory,
 } from 'plankton'
-import { createElement, lazy, Suspense, useEffect } from 'react'
+import { createElement, lazy, Suspense } from 'react'
 
 const ZookeeperCreditsMenu = lazy(async () => {
   const { ZookeeperCreditsMenu } = await import(
@@ -33,20 +31,12 @@ const ZookeeperCreditsMenu = lazy(async () => {
 })
 
 const zookeeperCredits = defineFactory({
-  dependencies: { billing: billingInputs, auth: authInputs },
+  dependencies: { billing: billingInputs },
   key: 'zookeeper.credits-header',
-  create: ({ billing, auth }) => {
+  create: ({ billing }) => {
     function Credits() {
       useSignals()
       const service = billing.billingService.current.value
-      const apiToken = auth.authService.current.value?.token.value
-      useEffect(() => {
-        // Direct project links can bypass Home's initial balance request.
-        if (!service || !apiToken) return
-        const current = service.context.peek()
-        if (!current.lastFetch && !current.updateApiToken)
-          service.send({ type: BillingTransition.Update, apiToken })
-      }, [service, apiToken])
       const billingContext = service?.context.value
       if (!billingContext) return null
       return createElement(

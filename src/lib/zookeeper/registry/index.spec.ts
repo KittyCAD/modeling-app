@@ -1,15 +1,8 @@
 import {
-  authService,
-  type AuthRegistryService,
-} from '@src/lib/auth/registry/contract'
-import {
   billingService,
   type BillingRegistryService,
 } from '@src/lib/billing/registry/contract'
-import {
-  BILLING_CONTEXT_DEFAULTS,
-  BillingTransition,
-} from '@src/lib/billing/machine'
+import { BILLING_CONTEXT_DEFAULTS } from '@src/lib/billing/machine'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { type Signal, signal } from '@preact/signals-core'
 import { LayoutRootNode } from '@src/lib/layout/components'
@@ -183,18 +176,13 @@ describe('Zookeeper extension', () => {
     ).toBeUndefined()
   })
 
-  it('loads the balance on a direct project visit without a chat or layout', async () => {
+  it('displays the balance without owning billing refreshes', async () => {
     const { default: zookeeper } = await import('.')
     const registry = new Registry()
     const send = vi.fn()
     const context = signal({ ...BILLING_CONTEXT_DEFAULTS, balance: 18 })
     await registry.configure([
       zookeeper,
-      provide(authService, {
-        token: signal('example'),
-        isLoggedIn: signal(true),
-        user: signal(undefined),
-      } as unknown as AuthRegistryService),
       provide(billingService, {
         context,
         send,
@@ -204,10 +192,7 @@ describe('Zookeeper extension', () => {
     const view = render(createElement(credits.Component, { className: '' }))
     try {
       expect(await screen.findByText('18 min')).toBeVisible()
-      expect(send).toHaveBeenCalledWith({
-        type: BillingTransition.Update,
-        apiToken: 'example',
-      })
+      expect(send).not.toHaveBeenCalled()
     } finally {
       view.unmount()
       await registry.dispose()

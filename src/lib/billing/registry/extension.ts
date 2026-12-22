@@ -1,7 +1,9 @@
-import { signal } from '@preact/signals-core'
+import { observations as authInputs } from '@src/lib/auth/registry/contract'
+import { computed, effect, untracked, signal } from '@preact/signals-core'
 import {
   BILLING_CONTEXT_DEFAULTS,
   billingMachine,
+  BillingTransition,
 } from '@src/lib/billing/machine'
 import {
   type BillingRegistryService,
@@ -13,7 +15,13 @@ import { factory as defineFactory, provide, type Factory } from 'plankton'
 import { createActor } from 'xstate'
 export const billingExtension = defineFactory({
   key: 'billing-extension',
-  create: () => {
+  dependencies: { auth: authInputs },
+  create: ({ auth }) => {
+    const token = computed(() => auth.authService.current.value?.token.value)
+    const user = computed(() => auth.authService.current.value?.user?.value?.id)
+    const organization = computed(
+      () => auth.authService.current.value?.organization?.current.value?.id
+    )
     const actor = createActor(billingMachine, {
       input: {
         ...BILLING_CONTEXT_DEFAULTS,
@@ -29,7 +37,14 @@ export const billingExtension = defineFactory({
 
     const serviceImpl: BillingRegistryService = {
       actor,
-      send: (...args: Parameters<typeof actor.send>) => actor.send(...args),
+      send(event) {
+        if (
+          event.type === BillingTransition.Update &&
+          event.apiToken !== token.peek()
+        )
+          return
+        actor.send(event)
+      },
       state,
       context,
       useContext: () => useSelector(actor, ({ context }) => context),
@@ -37,6 +52,19 @@ export const billingExtension = defineFactory({
 
     return {
       items: [provide(billingService, serviceImpl)],
+      start: () =>
+        effect(() => {
+          const apiToken = token.value
+          // A profile edit retains the balance. Account or organization changes
+          // invalidate it even if the provider has kept the same credentials.
+          user.value
+          organization.value
+          untracked(() => {
+            actor.send({ type: BillingTransition.Reset })
+            if (apiToken)
+              actor.send({ type: BillingTransition.Update, apiToken })
+          })
+        }),
       dispose: () => {
         subscription.unsubscribe()
         actor.stop()

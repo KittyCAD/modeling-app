@@ -4,7 +4,6 @@ import { HomeWorkspaceHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
-import { BillingTransition } from '@src/lib/billing'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -23,7 +22,7 @@ import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 const Home = () => {
   useSignals()
   const app = useApp()
-  const { auth, billing, commands, settings, registry } = app
+  const { auth, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
   const settingsActor = settings.actor
   useQueryParamEffects()
@@ -38,7 +37,6 @@ const Home = () => {
   }, [keymap])
   const navigate = useNavigate()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const apiToken = auth.useToken()
   const session = registry.required(projectSession)
   const {
     selectedProjectLibrary,
@@ -87,12 +85,6 @@ const Home = () => {
         .catch(reportRejection)
     }
   }, [])
-  useEffect(() => {
-    billing.send({
-      type: BillingTransition.Update,
-      apiToken,
-    })
-  }, [apiToken, billing])
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
     if (data.menuLabel === 'File.Create project') {
