@@ -97,6 +97,7 @@ import * as desktop from '@src/lib/isDesktop'
 import { computed, signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
+import executorsExtension from '@src/lib/executors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -989,6 +990,55 @@ describe('project screen', () => {
     await user.click(await screen.findByRole('treeitem', { name: 'notes.txt' }))
     expect(await screen.findByRole('region', { name: 'Code' })).toBeVisible()
     expect(editor.contents.peek()).toBe('draft')
+  })
+
+  it('follows a Markdown link in the same tab and saved cloud revision', async () => {
+    await services.replace(menuEntries, [executorsExtension])
+    const root = '/projects/Bracket'
+    const { contents, metadata } = createSession(
+      'Bracket',
+      ['guide.md', 'part one.kcl'].map((name) => ({
+        name,
+        path: root + '/' + name,
+        children: null,
+      }))
+    ).project.peek()
+    const session = services.required(projectSessionService).openProject({
+      contents,
+      metadata,
+      version: {
+        origin: { type: 'cloud', projectId: 'bracket' },
+        versionId: 'v1',
+        label: 'One',
+        caseSensitive: true,
+        signal: new AbortController().signal,
+      },
+    })
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
+    )
+    requireSuccess(editors.createAreaGroup(editor))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/project/bracket?version=v1&file=guide.md&workspace=code'
+    )
+    const tabs = services.required(workspaceTabsService)
+    const selection = tabs.selection.peek()
+    if (!selection) throw new Error('Missing workspace selection')
+    act(() =>
+      selection.arrangement.set(area('preview', 'file', 'markdown.preview'))
+    )
+    fireEvent.click(await screen.findByRole('link', { name: 'Part' }))
+    const router = services.required(routerService)
+    await waitFor(() =>
+      expect(router.location.peek().search).toBe(
+        '?version=v1&file=part+one.kcl&workspace=code'
+      )
+    )
+    expect(router.location.peek().pathname).toBe('/project/bracket')
+    expect(tabs.activeId.peek()).toBe(selection.tabId)
   })
 
   it.each(['local', 'cloud'])(
