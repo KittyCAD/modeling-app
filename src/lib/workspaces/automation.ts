@@ -18,7 +18,10 @@ import {
   type Arrangement,
 } from '@src/lib/workspaces/layout'
 import { insertArea, type Edge } from '@src/lib/workspaces/layoutEdits'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import type {
+  AreaContribution,
+  AreaPlacementHints,
+} from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
 
@@ -26,7 +29,8 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
-> & { openBelow?: string; hideOnReveal?: string }
+> &
+  AreaPlacementHints
 
 /** Workspace commands and Area actions must agree on what this opening can use. */
 export function workspaceCommandAreas({
