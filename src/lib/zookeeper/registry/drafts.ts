@@ -1,7 +1,7 @@
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { authService } from '@src/lib/auth/registry/contract'
 import { createComposerDrafts } from '@src/lib/zookeeper/composerDrafts'
-import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import { discardDictation } from '@src/lib/composer/dictationSession'
 import { observeService } from '@src/registry/inputs'
 import { factory, provide, service } from 'plankton'
 

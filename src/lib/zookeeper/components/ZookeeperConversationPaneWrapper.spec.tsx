@@ -22,7 +22,6 @@ let registry: Registry | undefined
 
 const mocks = vi.hoisted(() => ({
   browserSaveFile: vi.fn(async () => undefined),
-  contextModeling: { selectionRanges: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
   kclVersion: '2.0',
@@ -96,10 +95,6 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperConversationPane', () => ({
   },
 }))
 
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({ context: mocks.contextModeling }),
-}))
-
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
@@ -166,7 +161,6 @@ describe('ZookeeperConversationPaneWrapper', () => {
       <ZookeeperPane
         controller={controller}
         composer={{ autoFocus: false, onNewChat }}
-        selectionRanges={null}
         zookeeperMode={
           new Setting<string | undefined>({
             defaultValue: undefined,
@@ -197,7 +191,6 @@ describe('ZookeeperConversationPaneWrapper', () => {
 
     expect(mocks.paneProps).toMatchObject({
       controller,
-      selectionRanges: mocks.contextModeling.selectionRanges,
       zookeeperMode: mocks.settings.app.zookeeperMode,
     })
 

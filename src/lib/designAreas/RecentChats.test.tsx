@@ -283,11 +283,17 @@ it.each(['visible', 'collapsed', 'missing'])(
             label: 'Zookeeper',
             icon: 'sparkles',
             Component: () => (
-              <textarea
-                data-zookeeper-composer=""
-                aria-label="Ask Zookeeper"
-                defaultValue="draft"
-              />
+              <div data-zookeeper-composer="">
+                <div
+                  role="textbox"
+                  contentEditable
+                  suppressContentEditableWarning
+                  tabIndex={0}
+                  aria-label="Ask Zookeeper"
+                >
+                  draft
+                </div>
+              </div>
             ),
           },
         ]}
@@ -304,7 +310,7 @@ it.each(['visible', 'collapsed', 'missing'])(
     const prompt = await screen.findByLabelText('Ask Zookeeper')
     await waitFor(() => expect(prompt).toHaveFocus())
     expect(sessions.draftRequest.value?.key).toBe(firstPromptKey())
-    expect(prompt).toHaveValue('draft')
+    expect(prompt).toHaveTextContent('draft')
     button.focus()
     fireEvent.click(button)
     expect(prompt).toHaveFocus()
@@ -336,7 +342,14 @@ it('resumes an attachment-only draft in an existing unbound Zookeeper Area', () 
     <div data-layout-surface="">
       <RecentChats />
       <section data-area-id="starter">
-        <textarea data-zookeeper-composer="" aria-label="Ask Zookeeper" />
+        <div data-zookeeper-composer="">
+          <div
+            contentEditable
+            role="textbox"
+            tabIndex={0}
+            aria-label="Ask Zookeeper"
+          />
+        </div>
       </section>
     </div>
   )
@@ -356,7 +369,14 @@ it.each(['trigger', 'search'])(
         <RecentChats />
         <section data-area-id="starter">
           {ready && (
-            <textarea data-zookeeper-composer="" aria-label="Ask Zookeeper" />
+            <div data-zookeeper-composer="">
+              <div
+                contentEditable
+                role="textbox"
+                tabIndex={0}
+                aria-label="Ask Zookeeper"
+              />
+            </div>
           )}
         </section>
       </div>
@@ -521,13 +541,21 @@ it.each([
           {!header && <RecentChats />}
           <section data-area-id="chat" data-area-type="ttc">
             {header && <ProjectHeader />}
-            <textarea
+            <div
               key={String(followUp)}
               data-zookeeper-composer=""
               data-follow-up={followUp || undefined}
-              aria-label="Ask Zookeeper"
-              defaultValue={followUp ? 'Unsent reply' : draft.text()}
-            />
+            >
+              <div
+                role="textbox"
+                contentEditable
+                suppressContentEditableWarning
+                tabIndex={0}
+                aria-label="Ask Zookeeper"
+              >
+                {followUp ? 'Unsent reply' : draft.text()}
+              </div>
+            </div>
           </section>
         </div>
       </HomePreviewContext.Provider>
@@ -556,12 +584,14 @@ it.each([
       conversationId: null,
     })
     expect(screen.getByLabelText('Ask Zookeeper')).not.toHaveFocus()
-    expect(screen.getByLabelText('Ask Zookeeper')).toHaveValue('Unsent reply')
+    expect(screen.getByLabelText('Ask Zookeeper')).toHaveTextContent(
+      'Unsent reply'
+    )
     sessions.setActiveKey(conversationKey(path))
     view.rerender(workspace(false))
     const fresh = screen.getByLabelText('Ask Zookeeper')
     await waitFor(() => expect(fresh).toHaveFocus())
-    expect(fresh).toHaveValue('Keep the pitch')
+    expect(fresh).toHaveTextContent('Keep the pitch')
     resumeDraft()
     expect(sessions.selection.peek()).toBe(request)
     act(() => draft.setText(''))

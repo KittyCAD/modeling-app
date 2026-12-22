@@ -6,6 +6,7 @@ import { lazy } from 'react'
 const EmptyViewer = lazy(async () => ({
   default: (await import('@src/lib/kcl/EmptyViewer')).EmptyViewer,
 }))
+import { modelingSelectionAttachment } from '@src/lib/kcl/registry/promptSelection'
 import {
   trackProjectThumbnail,
   type ProjectThumbnailState,
@@ -471,6 +472,9 @@ export const kclEditorsExtension = factory({
       dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
+        modelingSelectionAttachment(
+          (group) => contexts.value.get(group)?.document?.value
+        ),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,

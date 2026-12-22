@@ -36,6 +36,10 @@ export function CommandComposer({
   const { commands, registry, settings } = useApp()
   const dictation = settings?.current?.value.composer?.onDeviceDictation
   const [executing, setExecuting] = useState(false)
+  const [draft, setDraft] = useState(props.initialText ?? '')
+  const chat = props.surface === 'conversation'
+  const query = props.draftText ?? draft
+  const showCommands = !chat || query.startsWith('/')
   const renderers = registry?.observe(composerInputsFacet).value ?? noRenderers
   const [form, setForm] = useState<{
     initial: ReturnType<typeof formContext>
@@ -118,14 +122,23 @@ export function CommandComposer({
   )
   const behavior = useMemo(
     () =>
-      commandBehavior(
-        options,
-        choose,
-        sources.flatMap((s) => (s.command ? [s.command] : []))
-      ),
-    [choose, options, sources]
+      showCommands
+        ? commandBehavior(
+            options,
+            choose,
+            sources.flatMap((s) => (s.command ? [s.command] : []))
+          )
+        : undefined,
+    [choose, options, sources, showCommands]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
+  // More specific menus such as /macro take precedence. A slash query
+  // must never be sent as a chat message when no command is selected.
+  const behaviors = !behavior
+    ? contributed
+    : chat
+      ? [...contributed, { id: behavior.id, menu: behavior.actions }]
+      : [behavior, ...contributed]
   return (
     <Composer
       mode={
@@ -155,8 +168,8 @@ export function CommandComposer({
             }),
         }
       }
-      placeholder="Search commands"
-      behaviors={[behavior, ...contributed]}
+      placeholder="Search or ask"
+      behaviors={behaviors}
       testId={inline ? undefined : 'cmd-bar-search'}
       onClose={inline ? undefined : () => commands.send({ type: 'Close' })}
       {...props}
@@ -166,6 +179,10 @@ export function CommandComposer({
         ...(props.controls ?? []),
       ]}
       attachmentSources={sources}
+      onDraftChange={(text) => {
+        setDraft(text)
+        props.onDraftChange?.(text)
+      }}
     />
   )
 }

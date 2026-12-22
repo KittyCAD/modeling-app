@@ -23,7 +23,7 @@ import { useApp } from '@src/lib/boot'
 import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { homeDestination } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import {
   ZookeeperAnnouncements,
   ZookeeperGreeting,
@@ -34,7 +34,7 @@ import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { useComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
-import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import { discardDictation } from '@src/lib/composer/dictationSession'
 import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { useHomeChatTransition } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
@@ -113,12 +113,11 @@ function HomeComposerContent() {
     if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
     // The tab switch can remount Home before the browser paints it.
     const frame = requestAnimationFrame(() => {
-      prompt.field.current?.focus()
+      prompt.editor.current?.focus()
       sessions.clearHomeFocus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [sessions, homeChat, collapsed, signedIn, busy, prompt.field])
-
+  }, [sessions, homeChat, collapsed, signedIn, busy, prompt.editor])
   const discovery =
     app.registry.optional(zookeeperHomeService)?.reasoningModes?.value
   const modes = discovery?.current.value
@@ -293,12 +292,10 @@ function HomeComposerContent() {
             onNewChat: navigation.newChat,
             home: true,
             onIntroSweepEnd: sweep ? skipIntro : undefined,
-            projectPicker: <HomeProjectPicker />,
+            destination: homeDestination(),
           }}
           disabled={!signedIn || busy}
           commandPending={busy}
-          contexts={[]}
-          needsReconnect={false}
           onProcess={start}
           modeScopeKey={signedIn ? app.auth.user.value?.id : undefined}
           modeOptions={modes?.modeOptions}
@@ -312,8 +309,6 @@ function HomeComposerContent() {
           hasPromptCompleted
           hasAlreadySentPrompts={false}
           isProcessing={false}
-          queue={[]}
-          onRemoveFromQueue={() => {}}
         />
         {!signedIn && (
           <p role="status" className="px-2 text-sm">

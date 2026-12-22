@@ -145,6 +145,8 @@ export function createProjectConnections(
   return {
     projects: () =>
       Array.from(entries.value.values(), ({ project }) => project),
+    activeGroupForPath: (path: string) =>
+      entries.value.get(path)?.binding.value?.activeGroup?.(),
     forPath: (path: string) => entries.value.get(path)?.controller,
     updateToken(token: string) {
       for (const entry of entries.peek().values())

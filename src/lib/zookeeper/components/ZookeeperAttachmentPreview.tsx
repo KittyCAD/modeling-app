@@ -9,9 +9,11 @@ const PREVIEW_BYTES = 256
 
 export const ZookeeperAttachmentPreview = ({
   file,
+  compact = false,
   isPastedText = false,
 }: {
   file: File | MlCopilotFile
+  compact?: boolean
   isPastedText?: boolean
 }) => {
   const mimetype = file instanceof File ? file.type : file.mimetype
@@ -58,7 +60,7 @@ export const ZookeeperAttachmentPreview = ({
   if (isImage) {
     return (
       <span
-        className="inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded"
+        className={`inline-flex ${compact ? 'h-6 w-6' : 'h-12 w-12'} shrink-0 items-center justify-center overflow-hidden rounded`}
         title={file.name}
       >
         {imageUrl ? (

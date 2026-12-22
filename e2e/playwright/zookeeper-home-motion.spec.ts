@@ -1,4 +1,5 @@
 import { openPane } from '@e2e/playwright/lib/paneSupport'
+import { openComposerProjectPicker } from '@e2e/playwright/lib/composerProject'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -63,7 +64,7 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const welcome = page.getByTestId('ml-ephant-conversation-welcome')
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
-    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+    const picker = page.getByRole('group', { name: 'Message destination' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
     const tools = page
       .getByRole('toolbar', { name: 'Collapsed areas' })
@@ -74,7 +75,7 @@ test(
       name: 'Collapse Projects',
       exact: true,
     })
-    await picker.click()
+    await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(
       page.getByRole('region', { name: 'Modeling', exact: true })
@@ -162,11 +163,11 @@ test(
     await tools.getByRole('button', { name: 'Expand Projects' }).click()
     await expect(projects).toBeVisible()
     await expect(transcript).toContainText('Checks complete.')
-    await picker.click()
+    await openComposerProjectPicker(page)
     const back = await observeMove()
     await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(welcome).toBeVisible()
-    await expect(picker).toHaveValue('New project')
+    await expect(picker).toHaveCount(0)
     await expect(projects).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
@@ -196,7 +197,7 @@ test(
     await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
     await expect(welcome).toBeVisible()
     await expect(prompt).toBeFocused()
-    await expect(picker).toHaveValue(project.title)
+    await expect(picker).toHaveText(project.title)
     await expect(page).toHaveURL(url)
     await openPane(page, 'recent-chats')
     const blank = chats

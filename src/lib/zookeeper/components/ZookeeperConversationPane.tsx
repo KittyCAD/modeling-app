@@ -27,7 +27,6 @@ import {
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,7 +37,6 @@ export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
-  selectionRanges: ModelingMachineContext['selectionRanges'] | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
@@ -238,11 +236,6 @@ export const ZookeeperConversationPane = (props: {
         }
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
-        contexts={
-          props.selectionRanges
-            ? [{ type: 'selections', data: props.selectionRanges }]
-            : []
-        }
         conversation={conversation}
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}
@@ -258,9 +251,14 @@ export const ZookeeperConversationPane = (props: {
           })
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
-        onProcess={(prompt, mode, attachments) => {
+        onProcess={(prompt, mode, attachments, selections) => {
           const first = !hasStartedConversation(controller)
-          const accepted = controller.sendOrQueue(prompt, mode, attachments)
+          const accepted = controller.sendOrQueue(
+            prompt,
+            mode,
+            attachments,
+            selections
+          )
           if (accepted && first) props.composer?.onFirstPrompt?.()
           return accepted
         }}

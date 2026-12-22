@@ -8,7 +8,7 @@ import {
 import {
   discardDictation,
   isDictating,
-} from '@src/lib/zookeeper/components/ComposerDictation'
+} from '@src/lib/composer/dictationSession'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { observeService } from '@src/registry/inputs'
 

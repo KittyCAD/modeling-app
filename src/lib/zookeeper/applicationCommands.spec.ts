@@ -1,6 +1,5 @@
-import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
-import { useComposerCompletions } from '@src/lib/zookeeper/components/ComposerCompletions'
+import { paletteCommands } from '@src/lib/commands/paletteCommands'
 import { factory, provide, Registry, slot } from 'plankton'
 import { createActor, fromPromise, waitFor } from 'xstate'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -423,23 +422,13 @@ it('offers the same view commands in the composer and automation when focus leav
   expect(await ask('application.search', { query: 'extrude' })).toMatchObject({
     commands: [{ id: 'modeling:Extrude' }],
   })
-  const { result, unmount } = renderHook(() =>
-    useComposerCompletions(
+  const options = () =>
+    paletteCommands(
       registry,
-      registry.required(commandSystemService),
-      true,
-      'extrude',
-      { current: null }
-    )
-  )
-  try {
-    act(() => result.current.focus())
-    expect(result.current.options.map((command) => command.name)).toContain(
-      'Extrude'
-    )
-    act(() => view.dispose())
-    expect(result.current.options).toEqual([])
-  } finally {
-    unmount()
-  }
+      registry.required(commandSystemService).actor.getSnapshot().context
+        .commands
+    ).map((command) => command.name)
+  expect(options()).toContain('Extrude')
+  view.dispose()
+  expect(options()).not.toContain('Extrude')
 })
