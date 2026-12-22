@@ -43,6 +43,9 @@ vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
 }))
 
 const tabStore = {
+  activeId: signal(undefined),
+  openProject: vi.fn(),
+  openLibraries: vi.fn(async () => {}),
   selection: signal(undefined),
   items: signal([]),
   requestArea: (href: string, areaId: string) => ({
@@ -53,7 +56,6 @@ const tabStore = {
 }
 const workspaceTabs = vi.fn()
 const send = vi.fn()
-const navigate = vi.fn()
 const destinations = ['manufacture', 'api', 'account'].map((id) => ({
   workspace: { id, defaultScope: 'global' },
 }))
@@ -156,14 +158,14 @@ vi.mock('@src/lib/boot', () => ({
         return undefined
       },
       required: (service: unknown) => {
-        if (service === workspaceTabsService) return tabStore
+        if (service === workspaceTabsService) return workspaceTabs() ?? tabStore
         if (service === projectOperationsService) return { pending }
         if (service === homeProjectActionsService) return actions
         if (service === settingsService) return settings
         if (service === cloudStorageService) return {}
         if (service === routerService)
           return {
-            navigate,
+            navigate: vi.fn(),
             location: signal({ pathname: '/project', search: '' }),
           }
         throw new Error('Unexpected service')
@@ -188,7 +190,8 @@ afterEach(() => {
   actions.canOpen.mockReset()
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
-  navigate.mockReset()
+  tabStore.openProject.mockReset()
+  tabStore.openLibraries.mockClear()
   workspaceTabs.mockReset()
   projectSearchFocusRequest.value = 0
 })
@@ -266,11 +269,7 @@ it('opens the registered Libraries workspace from the project filter', async () 
   )
   await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
   await user.click(await screen.findByText('Manage Libraries...'))
-  expect(navigate).toHaveBeenCalledWith('/home?workspace=home.library', {
-    state: expect.objectContaining({
-      workspaceTabId: expect.stringMatching(/^home:/),
-    }),
-  })
+  expect(tabStore.openLibraries).toHaveBeenCalledExactlyOnceWith()
 })
 
 it('filters by any checked library and keeps the controls available when all libraries are off', async () => {
@@ -367,11 +366,9 @@ it('opens the selected project in its library from the actions menu', async () =
   await user.click(
     screen.getByRole('menuitem', { name: 'Manage in Libraries...' })
   )
-  expect(navigate).toHaveBeenCalledExactlyOnceWith('/library/personal', {
-    state: {
-      workspaceTabId: expect.stringMatching(/^home:/),
-      focusProjectId: 'b',
-    },
+  expect(tabStore.openLibraries).toHaveBeenCalledExactlyOnceWith({
+    libraryId: 'personal',
+    projectId: 'b',
   })
   expect(screen.queryByRole('menu')).toBeNull()
 })
@@ -393,7 +390,7 @@ it('expands one project at a time and prefills only that source for duplication'
   await user.keyboard('{Enter}')
   expect(hub).toHaveAttribute('aria-expanded', 'true')
   expect(bearing).toHaveAttribute('aria-expanded', 'false')
-  expect(navigate).not.toHaveBeenCalled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
   await user.tab()
   expect(projectActionsMenu()).toHaveFocus()
@@ -410,7 +407,7 @@ it('expands one project at a time and prefills only that source for duplication'
       argDefaultValues: { project: 'b' },
     },
   })
-  expect(navigate).not.toHaveBeenCalled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
   await user.tab()
   expect(screen.getByRole('button', { name: 'Open in new tab' })).toHaveFocus()
   await user.click(hub)
@@ -420,11 +417,11 @@ it('expands one project at a time and prefills only that source for duplication'
 })
 
 it.each([
-  ['Bearing', '/local/%2Fbearing'],
-  ['Hub', '/project/hub'],
+  ['Bearing', entries[0]],
+  ['Hub', entries[1]],
 ])(
   'opens %s once on double-click without toggling the row twice',
-  async (name, href) => {
+  async (name, entry) => {
     const user = userEvent.setup()
     render(
       <MemoryRouter>
@@ -433,10 +430,7 @@ it.each([
     )
     const row = screen.getByRole('button', { name: new RegExp(name) })
     await user.dblClick(row)
-    expect(navigate).toHaveBeenCalledTimes(1)
-    expect(navigate).toHaveBeenCalledWith(href, {
-      state: { newWorkspaceTab: true },
-    })
+    expect(tabStore.openProject).toHaveBeenCalledExactlyOnceWith(entry)
     expect(row).toHaveAttribute('aria-expanded', 'true')
   }
 )
@@ -499,9 +493,7 @@ it('opens the original project when expansion moves an action under the pointer'
     detail: 2,
   })
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(navigate).toHaveBeenCalledWith('/project/hub', {
-    state: { newWorkspaceTab: true },
-  })
+  expect(tabStore.openProject).toHaveBeenCalledWith(entries[1])
 })
 
 it('renames the expanded project inline without opening it and cancels with Escape', async () => {
@@ -533,7 +525,7 @@ it('renames the expanded project inline without opening it and cancels with Esca
     'aria-expanded',
     'true'
   )
-  expect(navigate).not.toHaveBeenCalled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
 })
 
 it('rechecks project permissions before saving an inline rename', async () => {
@@ -568,7 +560,7 @@ it('checks opening permissions and destination availability independently', () =
   fireEvent.click(screen.getByRole('button', { name: /Bearing/ }), {
     detail: 2,
   })
-  expect(navigate).not.toHaveBeenCalled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
   expect(actions.canOpen).toHaveBeenCalledWith(entries[0])
   expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeDisabled()
   expect(
@@ -606,7 +598,7 @@ it('requires confirmation to delete the expanded project and allows cancellation
   await user.click(projectAction('Delete Project'))
   await user.click(screen.getByRole('button', { name: 'Delete' }))
   expect(actions.delete).toHaveBeenCalledExactlyOnceWith(entries[1])
-  expect(navigate).not.toHaveBeenCalled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -676,7 +668,7 @@ it('disables all row actions while a project is busy and restores them when it i
   expect(screen.getByText('Deleting')).toBeVisible()
   expect(hub).toHaveAccessibleName(/Deleting/)
   fireEvent.click(hub, { detail: 2 })
-  expect(navigate).not.toHaveBeenCalled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
   expect(projectAction('Rename Project')).toBeDisabled()
   expect(hub).toHaveAccessibleDescription(
     'Wait for the current project action to finish.'
@@ -695,7 +687,7 @@ it('disables all row actions while a project is busy and restores them when it i
 
 it('prevents repeat activation until workspace navigation settles', async () => {
   const pending = Promise.withResolvers<undefined>()
-  navigate.mockReturnValueOnce(pending.promise)
+  tabStore.openProject.mockReturnValueOnce(pending.promise)
   render(
     <MemoryRouter>
       <Projects />
@@ -712,10 +704,8 @@ it('prevents repeat activation until workspace navigation settles', async () => 
   const hub = screen.getByRole('button', { name: /Hub/ })
   fireEvent.click(hub)
   await userEvent.setup().dblClick(hub)
-  expect(navigate).toHaveBeenCalledTimes(1)
-  expect(navigate).toHaveBeenCalledWith('/project/hub', {
-    state: { newWorkspaceTab: true },
-  })
+  expect(tabStore.openProject).toHaveBeenCalledTimes(1)
+  expect(tabStore.openProject).toHaveBeenCalledWith(entries[1])
   await act(async () => {
     pending.resolve(undefined)
   })
@@ -808,9 +798,7 @@ it('lists the latest library projects first and opens local workspaces on reques
   await user.click(
     within(bearing).getByRole('button', { name: 'Open in new tab' })
   )
-  expect(navigate).toHaveBeenCalledWith('/local/%2Fbearing', {
-    state: { newWorkspaceTab: true },
-  })
+  expect(tabStore.openProject).toHaveBeenCalledWith(entries[0])
 })
 
 it('shows all projects and all matches without pagination and resets on Escape', () => {

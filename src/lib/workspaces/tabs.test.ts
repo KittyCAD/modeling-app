@@ -269,6 +269,35 @@ it.each([false, true])(
   }
 )
 
+it('opens a fresh Libraries tab and scopes project focus to that visit', async () => {
+  const tabs = createWorkspaceTabs()
+  onTestFinished(() => tabs.dispose())
+  const router = createRouterRegistryService()
+  const navigate = vi.fn()
+  router.setNavigate(navigate)
+  const actions = createTabActions(
+    tabs,
+    () => router,
+    () => undefined,
+    () => undefined
+  )
+
+  await actions.openLibraries({ libraryId: 'team/a', projectId: 'bracket' })
+  await actions.openLibraries()
+  expect(navigate).toHaveBeenNthCalledWith(1, '/library/team%2Fa', {
+    state: {
+      workspaceTabId: expect.stringMatching(/^home:/),
+      focusProjectId: 'bracket',
+    },
+  })
+  expect(navigate).toHaveBeenNthCalledWith(2, '/home?workspace=home.library', {
+    state: { workspaceTabId: expect.stringMatching(/^home:/) },
+  })
+  expect(navigate.mock.calls[0][1].state.workspaceTabId).not.toBe(
+    navigate.mock.calls[1][1].state.workspaceTabId
+  )
+})
+
 it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
   const tabs = createWorkspaceTabs()
   tabs.visitHome('/home?workspace=browse', 'home')
