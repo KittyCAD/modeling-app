@@ -1,10 +1,11 @@
-import type { NavigateFunction } from 'react-router-dom'
+import type { RouterRegistryService } from '@src/registry/contracts/router'
+import { openSettings } from '@src/lib/settings/navigation'
 
 import type { Command } from '@src/lib/commandTypes'
 import { PATHS, webSafeJoin } from '@src/lib/paths'
 
 export function createRouteCommands(
-  navigate: NavigateFunction,
+  router: RouterRegistryService,
   scopes: Command['scopes']
 ) {
   const RouteTelemetryCommand: Command = {
@@ -17,7 +18,7 @@ export function createRouteCommands(
     needsReview: false,
     onSubmit: (_data) => {
       const path = webSafeJoin([PATHS.HOME, PATHS.TELEMETRY])
-      void navigate(path)
+      void router.navigate(path)
     },
   }
 
@@ -30,7 +31,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      void navigate(PATHS.HOME)
+      void router.navigate(PATHS.HOME)
     },
   }
 
@@ -43,7 +44,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      void navigate(PATHS.HOME_SETTINGS)
+      void openSettings(router)
     },
   }
 

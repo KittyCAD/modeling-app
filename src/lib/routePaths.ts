@@ -10,10 +10,6 @@ export const PATHS = {
   LOCAL: '/local',
   PROJECT: '/project',
   SETTINGS,
-  SETTINGS_USER: `${SETTINGS}?tab=user` as const,
-  SETTINGS_PROJECT: `${SETTINGS}?tab=project` as const,
-  SETTINGS_KEYBINDINGS: `${SETTINGS}?tab=keybindings` as const,
-  HOME_SETTINGS: `${HOME}${SETTINGS}` as const,
   SIGN_IN: '/signin',
   TELEMETRY: '/telemetry',
 } as const

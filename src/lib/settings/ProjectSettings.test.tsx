@@ -1,16 +1,21 @@
+import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
+import { Setting } from '@src/lib/settings/Setting'
 import { signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
 import { Settings } from '@src/routes/Settings'
+import { settingsLink } from '@src/lib/settings/navigation'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Registry } from 'plankton'
 import {
+  Link,
   MemoryRouter,
   createMemoryRouter,
   RouterProvider,
 } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
+const save = vi.fn()
 let registry: Registry
 let legacyProject:
   | {
@@ -23,6 +28,7 @@ let allowLegacyProject = false
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
+    settings: { send: save, useSettings: () => ({}) },
     get project() {
       if (!allowLegacyProject)
         throw new Error('The new screen accessed the legacy project')
@@ -32,15 +38,26 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/lib/settings/components/AllSettingsFields', () => ({
   AllSettingsFields: ({
-    searchParamTab,
+    level,
     projectReadOnly,
   }: {
-    searchParamTab: string
+    level: string
     projectReadOnly?: boolean
   }) => (
     <div>
-      <p>Editing {searchParamTab} settings</p>
-      <button disabled={searchParamTab === 'project' && projectReadOnly}>
+      <p>Editing {level} settings</p>
+      <SettingsFieldInput
+        category="projects"
+        settingName="defaultProjectName"
+        settingsLevel="user"
+        setting={
+          new Setting<unknown>({
+            defaultValue: 'Project',
+            validate: () => true,
+          })
+        }
+      />
+      <button disabled={level === 'project' && projectReadOnly}>
         Change setting
       </button>
     </div>
@@ -58,6 +75,7 @@ vi.mock('@src/lib/settings/components/SettingsSearchBar', () => ({
 
 afterEach(async () => {
   cleanup()
+  save.mockClear()
   await registry?.dispose()
   allowLegacyProject = false
   legacyProject = undefined
@@ -115,4 +133,85 @@ it('keeps Home settings independent of an old project', () => {
   )
   expect(screen.queryByText('This project')).not.toBeInTheDocument()
   expect(screen.queryByText('Editing project settings')).not.toBeInTheDocument()
+})
+
+it.each(['Close', 'Back'])(
+  'returns to the original visit on %s and restores the last section on Forward',
+  async (action) => {
+    registry = new Registry()
+    const initial = {
+      pathname: '/home',
+      search: '?workspace=design&tag=a&tag=b',
+      state: { workspaceTabId: 'home:prompt', designDraft: true },
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/home',
+          element: (
+            <Link
+              {...settingsLink(initial, { tab: 'user', target: 'workspaces' })}
+            >
+              Manage Workspaces
+            </Link>
+          ),
+        },
+        { path: '/home/settings', element: <Settings /> },
+      ],
+      { initialEntries: [initial] }
+    )
+    const original = router.state.location.key
+    render(<RouterProvider router={router} />)
+    fireEvent.click(screen.getByText('Manage Workspaces'))
+    expect(router.state.location.hash).toBe('#workspaces')
+    fireEvent.click(await screen.findByText('Plugins'))
+    fireEvent.click(screen.getByText('Keybindings'))
+    fireEvent.click(screen.getByText('User'))
+    expect(router.state.location.search).toBe(
+      '?workspace=design&tag=a&tag=b&tab=user'
+    )
+    expect(router.state.location.hash).toBe('')
+    const field = screen.getByTestId('projects-defaultProjectName')
+    field.focus()
+    fireEvent.change(field, { target: { value: 'Workbench' } })
+    if (action === 'Close')
+      fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    else await act(() => router.navigate(-1))
+    await screen.findByText('Manage Workspaces')
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      type: 'set.projects.defaultProjectName',
+      data: { level: 'user', value: 'Workbench' },
+    })
+    expect(router.state.location).toMatchObject({ ...initial, key: original })
+    await act(() => router.navigate(1))
+    expect(await screen.findByText('Editing user settings')).toBeVisible()
+    expect(router.state.location.state).toMatchObject(initial.state)
+    router.dispose()
+  }
+)
+
+it('closes a direct Settings link in place over the same job', async () => {
+  registry = new Registry()
+  const job = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  const search = '?workspace=manufacture&job=' + job
+  const router = createMemoryRouter(
+    [
+      { path: '/home', element: <p>Job</p> },
+      { path: '/home/settings', element: <Settings /> },
+    ],
+    { initialEntries: ['/home/settings' + search + '&tab=plugins#%ZZ'] }
+  )
+  render(<RouterProvider router={router} />)
+  expect(screen.getByText('Installed plugins')).toBeVisible()
+  fireEvent.click(screen.getByText('Keybindings'))
+  fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+  await screen.findByText('Job')
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(router.state.location).toMatchObject({
+    pathname: '/home',
+    search,
+    hash: '',
+  })
+  expect(router.state.location.state?.settings).toBeUndefined()
+  router.dispose()
 })

@@ -3,7 +3,7 @@ import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
-import { PATHS } from '@src/lib/paths'
+import { openSettings } from '@src/lib/settings/navigation'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
 import type { WebContentSendPayload } from '@src/menu/channels'
@@ -29,7 +29,7 @@ export function GlobalWorkspaceEffects() {
       keymap.removeScope(HOME_COMMAND_SCOPE)
     }
   }, [keymap])
-  const { navigate } = registry.required(routerService)
+  const router = registry.required(routerService)
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const session = registry.required(projectSession)
   const {
@@ -48,7 +48,7 @@ export function GlobalWorkspaceEffects() {
   }, [session, selectedProjectLibraryId])
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
-      navigate,
+      router,
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -65,7 +65,7 @@ export function GlobalWorkspaceEffects() {
         },
       })
     }
-  }, [navigate, commands])
+  }, [router, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -109,13 +109,13 @@ export function GlobalWorkspaceEffects() {
         name: 'Import file from URL',
       })
     } else if (data.menuLabel === 'File.Preferences.User settings') {
-      void navigate(PATHS.HOME + PATHS.SETTINGS)
+      void openSettings(router, { tab: 'user' })
     } else if (data.menuLabel === 'File.Preferences.Keybindings') {
-      void navigate(PATHS.HOME + PATHS.SETTINGS_KEYBINDINGS)
+      void openSettings(router, { tab: 'keybindings' })
     } else if (data.menuLabel === 'File.Preferences.User default units') {
-      void navigate(`${PATHS.HOME}${PATHS.SETTINGS_USER}#defaultUnit`)
+      void openSettings(router, { tab: 'user', target: 'defaultUnit' })
     } else if (data.menuLabel === 'Edit.Change project directory') {
-      void navigate(`${PATHS.HOME}${PATHS.SETTINGS_USER}#libraries`)
+      void openSettings(router, { tab: 'user', target: 'libraries' })
     } else if (data.menuLabel === 'File.Sign out') {
       auth.send({
         type: 'Log out',

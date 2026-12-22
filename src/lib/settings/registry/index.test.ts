@@ -43,7 +43,7 @@ describe('settings extension', () => {
     openAccountSettings('keybindings', router)
     expect(navigate).toHaveBeenCalledWith(
       '/library/team/settings?pool=existing&tab=keybindings',
-      undefined
+      expect.objectContaining({ replace: false })
     )
   })
   it('constructs its actor from injected commands and files without global service providers', async () => {

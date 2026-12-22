@@ -1,3 +1,4 @@
+import { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
@@ -80,6 +81,10 @@ export default function Libraries() {
     selectLibrary,
     openCreateProjectCommand,
   } = useHomeLibraries()
+  const directorySettings = settingsLink(location, {
+    tab: 'user',
+    target: 'libraries',
+  })
   const keymap = registry.optional(keymapService)
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
@@ -253,6 +258,7 @@ export default function Libraries() {
     <div className={styles.frame}>
       <div className={styles.libraries}>
         <HomeHeader
+          librarySettings={directorySettings}
           compact
           onCreateProject={openCreateProjectCommand}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
@@ -338,6 +344,7 @@ export default function Libraries() {
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
+              directorySettings={directorySettings}
               librarySections={librarySections}
             />
           )}
@@ -373,6 +380,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  directorySettings: ReturnType<typeof settingsLink>
   librarySections: readonly {
     type: ProjectLibrary['type']
     title: string
@@ -394,6 +402,7 @@ function ProjectLibraryOverview({
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
+  directorySettings,
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
@@ -498,7 +507,7 @@ function ProjectLibraryOverview({
             isDesktop() && (
               <ActionButton
                 Element="link"
-                to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                {...directorySettings}
                 aria-label="Manage in Settings"
                 variant="secondary"
                 size="sm"

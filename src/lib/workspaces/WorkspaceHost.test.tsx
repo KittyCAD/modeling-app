@@ -1,3 +1,4 @@
+import { settingsLink } from '@src/lib/settings/navigation'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -430,7 +431,7 @@ it('keeps layout changes with Done and disables workspace options while arrangin
       workspace={current.definition}
       options={[current.definition]}
       select={vi.fn()}
-      settingsHref="/settings"
+      settings={settingsLink({ pathname: '/home', search: '' })}
     />
   )
   const toggle = screen.getByRole('button', { name: 'Arrange', pressed: false })

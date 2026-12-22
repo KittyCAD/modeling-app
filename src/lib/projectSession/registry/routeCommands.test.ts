@@ -67,7 +67,12 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
       })
       expect(command(name).disabled).toBe(false)
       command(name).onSubmit()
-      expect(navigate).toHaveBeenLastCalledWith(base + suffix, undefined)
+      expect(navigate).toHaveBeenLastCalledWith(
+        base + suffix,
+        suffix === '/settings'
+          ? expect.objectContaining({ replace: true })
+          : undefined
+      )
     }
     projects.closeProject()
     expect(command('Go to Telemetry').hideFromSearch).toBe(true)
