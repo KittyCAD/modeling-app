@@ -18,7 +18,7 @@ import type {
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type OpenWorkspaceFile = (
   path: string,
-  destination?: 'newTab' | 'newWindow'
+  destination?: 'newTab' | 'newWindow' | { workspace: string }
 ) => void
 
 export type ProjectAreaProps = {
