@@ -113,7 +113,7 @@ it('sends the reviewed project pins, exact catalog choices and saved address in 
     kind: 'submitted',
     id: 'job-1',
     status: 'new',
-    submitted: { file: 'main.kcl', versions: ['one'] },
+    submittedFile: 'main.kcl',
   })
   expect(request).toHaveBeenCalledTimes(1)
   const [url, init] = request.mock.calls[0]
@@ -510,7 +510,7 @@ it('fills in job dates from the server after an undated receipt', async () => {
     expect(account.history.peek()[0]).toMatchObject({
       createdAt: job.created_at,
       updatedAt: job.updated_at,
-      submitted: { file: 'main.kcl' },
+      submittedFile: 'main.kcl',
     })
   )
   expect(request).toHaveBeenCalledTimes(2)

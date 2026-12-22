@@ -5,7 +5,7 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import toast from 'react-hot-toast'
-import type { FactoryCustomerJobDetail, SubmittedPart } from '@kittycad/lib'
+import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -20,17 +20,10 @@ import {
   type RecentJob,
   summary,
 } from '@src/lib/manufacturing/account'
-import { submittedModels } from '@src/lib/manufacturing/api'
 import {
   DiscardActions,
   discardCopy,
 } from '@src/lib/manufacturing/DiscardActions'
-import {
-  PartRevisionCard,
-  RevisionFields,
-  RemovedParts,
-} from '@src/lib/manufacturing/PartRevisionCard'
-import { partExtension } from '@src/lib/manufacturing/part'
 import { revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
@@ -104,12 +97,10 @@ function CloudProject({
     .value.get(CLOUD_PROJECT_LIBRARY_TYPE)
     ?.libraries?.find((l) => l.id === libraryId && !l.hiddenByDefault)
   const models =
-    job.submitted?.file ??
+    job.submittedFile ??
     (job.partCount
       ? job.partCount + (job.partCount === 1 ? ' part' : ' parts')
       : undefined)
-  const latest = project?.revision?.toString()
-  const versions = job.submitted?.versions
   const label = [library?.title, models].filter(Boolean).join(' · ')
   if (!details && !label && alreadyOpen) return null
   return (
@@ -132,21 +123,6 @@ function CloudProject({
         </span>
       )}
       <div className="mt-1 flex flex-wrap items-center justify-between gap-2 empty:hidden">
-        {details && (
-          <div className="flex flex-col text-xs text-2">
-            {!!versions?.length && (
-              <span title={versions.join(', ')}>
-                Submitted{' '}
-                {versions.length === 1
-                  ? versions[0].slice(-8)
-                  : '· ' + versions.length + ' versions'}
-              </span>
-            )}
-            {latest && (versions?.length !== 1 || latest !== versions[0]) && (
-              <span title={latest}>Latest {latest.slice(-8)}</span>
-            )}
-          </div>
-        )}
         {alreadyOpen ? null : unavailable ? (
           <div className="flex items-center gap-1 text-xs text-2">
             {cloud.projectListStatus.value === 'failed'
@@ -213,7 +189,7 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
   if (parts?.length && detail.project_id && validate(detail.project_id)) {
     row.projectId = detail.project_id
     row.partCount = parts.length
-    row.submitted = submittedModels(parts)
+    if (parts.length === 1) row.submittedFile = parts[0].path
   }
   return row
 }
@@ -232,9 +208,8 @@ function JobDetail({
   const [loaded, setLoaded] = useState<{
     detail: FactoryCustomerJobDetail
     row: RecentJob
-    previous?: SubmittedPart[]
   }>()
-  const { detail, row, previous } = loaded ?? {}
+  const { detail, row } = loaded ?? {}
   const [failed, setFailed] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
@@ -242,7 +217,7 @@ function JobDetail({
     setFailed(false)
     account
       .detail(id, controller.signal)
-      .then(async (result) => {
+      .then((result) => {
         if (controller.signal.aborted || account.lifetime.aborted) return
         if (result.job?.id !== id) {
           setFailed(true)
@@ -250,28 +225,8 @@ function JobDetail({
         }
         const row = detailSummary(result)
         setLoaded({ detail: result, row })
-        if (
-          !row.submitted ||
-          !row.jobVersionId ||
-          result.current_version?.id !== row.jobVersionId
-        )
-          return
-        account.rememberSubmission(row)
-        if (
-          !result.current_version.submitted_inputs?.parts.every((part) =>
-            partExtension.test(part.path)
-          )
-        )
-          return
-        const previous = await account
-          .previousParts(id, row.jobVersionId, controller.signal)
-          .catch(() => undefined)
-        if (
-          previous?.length &&
-          !controller.signal.aborted &&
-          !account.lifetime.aborted
-        )
-          setLoaded({ detail: result, row, previous })
+        if (row.jobVersionId && result.current_version?.id === row.jobVersionId)
+          account.rememberSubmission(row)
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true)
@@ -364,25 +319,29 @@ function JobDetail({
             </div>
           )}
           <CloudProject job={row} details />
-          {selected && <RemovedParts parts={selected} previous={previous} />}
           {selected?.map((item) => (
-            <PartRevisionCard part={item} previous={previous} key={item.path}>
-              <dl className={styles.summary}>
-                <dt>Part</dt>
-                <dd>{item.path}</dd>
-                <dt>Saved version</dt>
-                <dd>{item.project_version_id}</dd>
-                <RevisionFields part={item} previous={previous} />
-                {item.supporting_files?.map((d) => (
-                  <Fragment key={d.path + d.project_version_id}>
-                    <dt>PDF</dt>
-                    <dd>
-                      {d.path} · {d.project_version_id}
-                    </dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </PartRevisionCard>
+            <dl key={item.path} className={styles.summary}>
+              <dt>Part</dt>
+              <dd>{item.path}</dd>
+              <dt>Saved version</dt>
+              <dd>{item.project_version_id}</dd>
+              <dt>Material</dt>
+              <dd>{item.material ?? 'None'}</dd>
+              <dt>Finish</dt>
+              <dd>{item.finish ?? 'None'}</dd>
+              <dt>Quantity</dt>
+              <dd>{item.quantity ?? 'None'}</dd>
+              <dt>Notes</dt>
+              <dd>{item.notes?.trim() ? item.notes : 'None'}</dd>
+              {item.supporting_files?.map((d) => (
+                <Fragment key={d.path + d.project_version_id}>
+                  <dt>PDF</dt>
+                  <dd>
+                    {d.path} · {d.project_version_id}
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
           ))}
           <dl className={styles.summary}>
             <dt>Submitted</dt>

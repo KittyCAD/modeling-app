@@ -1,32 +1,15 @@
-import type { SubmittedPart } from '@kittycad/lib'
 import type { DraftPart } from '@src/lib/manufacturing/draft'
 import { Fragment, type ReactNode } from 'react'
 
-type Part = SubmittedPart | DraftPart
 interface Comparison {
-  part: Part
-  previous?: readonly Part[]
-}
-
-const pathOf = (part: Part) => ('entry' in part ? part.entry : part.path)
-const versionOf = (part: Part) =>
-  'project' in part ? part.project.version : part.project_version_id
-function drawings(part: Part) {
-  return 'entry' in part
-    ? (part.drawings ?? [])
-    : (part.supporting_files ?? []).map((file) => ({
-        path: file.path,
-        version: file.project_version_id,
-      }))
-}
-function specs(part: Part) {
-  return 'specs' in part ? part.specs : part
+  part: DraftPart
+  previous?: readonly DraftPart[]
 }
 
 const labels = ['Material', 'Finish', 'Quantity', 'Notes'] as const
 
-function values(part: Part) {
-  const { material, finish, quantity, notes } = specs(part)
+function values(part: DraftPart) {
+  const { material, finish, quantity, notes } = part.specs
   return [
     material,
     finish,
@@ -36,7 +19,7 @@ function values(part: Part) {
 }
 
 function fields({ part, previous }: Comparison) {
-  const before = previous?.find((item) => pathOf(item) === pathOf(part))
+  const before = previous?.find((item) => item.entry === part.entry)
   const original = before && values(before)
   const current = values(part)
   return labels.map((label, index) => ({
@@ -48,7 +31,7 @@ function fields({ part, previous }: Comparison) {
 }
 
 export function RevisionFields({ part, previous }: Comparison) {
-  const hideEmptyNotes = !previous && 'entry' in part && !part.specs.notes
+  const hideEmptyNotes = !previous && !part.specs.notes
   return (
     <>
       {fields({ part, previous }).map(({ label, from, to, changed }) =>
@@ -77,16 +60,16 @@ export function RevisionFields({ part, previous }: Comparison) {
   )
 }
 
-function fileChanges(part: Part, before: Part) {
+function fileChanges(part: DraftPart, before: DraftPart) {
   const changes: string[] = []
   if (
-    versionOf(part) &&
-    versionOf(before) &&
-    versionOf(part) !== versionOf(before)
+    part.project.version &&
+    before.project.version &&
+    part.project.version !== before.project.version
   )
     changes.push('Model version updated')
-  const current = drawings(part)
-  const existing = drawings(before)
+  const current = part.drawings ?? []
+  const existing = before.drawings ?? []
   for (const pdf of current) {
     const prior = existing.find((file) => file.path === pdf.path)
     if (!prior) changes.push('PDF added: ' + pdf.path)
@@ -111,7 +94,7 @@ export function PartRevisionCard({
   children,
 }: Comparison & { children: ReactNode }) {
   if (!previous?.length) return children
-  const before = previous.find((item) => pathOf(item) === pathOf(part))
+  const before = previous.find((item) => item.entry === part.entry)
   const files = before ? fileChanges(part, before) : []
   if (
     before &&
@@ -120,7 +103,7 @@ export function PartRevisionCard({
   )
     return children
   return (
-    <section className={card} aria-label={pathOf(part)}>
+    <section className={card} aria-label={part.entry}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className={badge}>{before ? 'Updated' : 'Added'}</span>
         {files.map((change) => (
@@ -136,14 +119,14 @@ export function RemovedParts({
   parts,
   previous,
 }: {
-  parts: readonly Part[]
-  previous?: readonly Part[]
+  parts: readonly DraftPart[]
+  previous?: readonly DraftPart[]
 }) {
   return previous
-    ?.filter((item) => !parts.some((part) => pathOf(part) === pathOf(item)))
+    ?.filter((item) => !parts.some((part) => part.entry === item.entry))
     .map((item) => (
-      <div key={pathOf(item)} className={card}>
-        <span className={badge}>Removed</span> {pathOf(item)}
+      <div key={item.entry} className={card}>
+        <span className={badge}>Removed</span> {item.entry}
       </div>
     ))
 }

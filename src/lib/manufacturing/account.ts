@@ -12,7 +12,6 @@ import {
   type Order,
   type Outcome,
   submitJob,
-  type submittedModels,
 } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
 
@@ -38,7 +37,7 @@ export interface RecentJob {
   projectId?: string
   partCount?: number
   jobVersionId?: string
-  submitted?: ReturnType<typeof submittedModels>
+  submittedFile?: string
 }
 
 export function summary(
@@ -127,7 +126,8 @@ export function createFactoryAccount(
       for (const job of page.items) {
         const row = summary(job)
         const cached = known.get(job.id)
-        if (sameSubmission(row, cached)) row.submitted = cached?.submitted
+        if (sameSubmission(row, cached))
+          row.submittedFile = cached?.submittedFile
         rows.set(job.id, row)
       }
       history.value = [...rows.values()]
@@ -195,35 +195,17 @@ export function createFactoryAccount(
     },
     history,
     rememberSubmission(row: RecentJob) {
-      if (lifetime.signal.aborted || !row.submitted) return
+      if (lifetime.signal.aborted || !row.submittedFile) return
       history.value = history
         .peek()
         .map((job) =>
-          sameSubmission(row, job) ? { ...job, submitted: row.submitted } : job
+          sameSubmission(row, job)
+            ? { ...job, submittedFile: row.submittedFile }
+            : job
         )
     },
     nextPage,
     detail,
-    async previousParts(jobId: string, versionId: string, signal: AbortSignal) {
-      const listVersions = org
-        ? factory.list_org_factory_job_versions
-        : factory.list_user_factory_job_versions
-      const { items } = await listVersions({
-        client: clientFor(AbortSignal.any([lifetime.signal, signal])),
-        job_id: jobId,
-        limit: 2,
-        sort_by: 'created_at_descending',
-      })
-      const [current, previous] = items
-      // A newer submission may have landed after we fetched details.
-      if (
-        current?.id !== versionId ||
-        !previous?.id ||
-        previous.id === versionId
-      )
-        return
-      return previous.submitted_inputs?.parts
-    },
     loading,
     failed,
     readingPart,
@@ -302,7 +284,7 @@ export function createFactoryAccount(
             project_id: order.parts[0].project.id,
             part_count: order.parts.length,
           })
-          row.submitted = outcome.submitted
+          row.submittedFile = outcome.submittedFile
           row.createdAt = history
             .peek()
             .find((job) => job.id === row.id)?.createdAt

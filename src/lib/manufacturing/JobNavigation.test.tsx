@@ -39,7 +39,6 @@ vi.mock('@src/lib/boot', () => ({
             account: {
               history: jobs,
               detail,
-              previousParts: vi.fn(async () => undefined),
               startRevision,
               rememberSubmission: vi.fn(),
               pending: signal(false),

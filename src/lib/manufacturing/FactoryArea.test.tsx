@@ -2504,7 +2504,7 @@ it('explains the ownership change and lets the user cancel before moving the pro
   expect(account.history.value[0]).toMatchObject({
     projectId: id,
     partCount: 2,
-    submitted: { versions: [revision] },
+    submittedFile: undefined,
   })
   expect(writes()).toHaveLength(2)
   expect(await submittedParts(jobs())).toMatchObject({
@@ -2884,7 +2884,6 @@ function manufacturingList() {
 
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
   const account = await projectQuote()
-  vi.spyOn(account, 'previousParts').mockResolvedValue(undefined)
   const unfinished = { parts: [cloudPart('another.kcl')] }
   seedDraft(account, unfinished)
   const router = registry.required(routerService)
@@ -3392,26 +3391,6 @@ it('opens a linked personal job even if it is not on the first page, and can ret
   account.dispose()
 })
 
-it('compares only the displayed job revision with its immediate predecessor', async () => {
-  const account = await projectQuote()
-  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(
-    Response.json({
-      items: [
-        { id: 'newer' },
-        { id: 'displayed', submitted_inputs: { parts: [{ path: 'pin.kcl' }] } },
-      ],
-    })
-  )
-  vi.stubGlobal('fetch', request)
-  expect(
-    await account.previousParts(jobId, 'displayed', account.lifetime)
-  ).toBeUndefined()
-  const url = new URL(String(request.mock.calls[0][0]))
-  expect(url.pathname).toBe('/user/factory/jobs/' + jobId + '/versions')
-  expect(url.searchParams.get('limit')).toBe('2')
-  expect(url.searchParams.get('sort_by')).toBe('created_at_descending')
-})
-
 it('opens the linked Studio project in a new Manufacture tab without losing the draft or fetching each job', async () => {
   registry = new Registry()
   const account = createFactoryAccount('test', true, 'Workshop')
@@ -3476,31 +3455,6 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
       })
     )
     .mockResolvedValueOnce(
-      Response.json({
-        items: [
-          { id: studio.current_version_id },
-          {
-            id: 'prior',
-            submitted_inputs: {
-              parts: [
-                { ...part, path: 'pin.kcl', project_version_id: 'savedB' },
-                {
-                  ...part,
-                  path: 'plate.kcl',
-                  project_version_id: 'previous',
-                  quantity: 3,
-                  notes: 'Deburr',
-                  supporting_files: [
-                    { path: 'old.pdf', project_version_id: 'previous' },
-                  ],
-                },
-              ],
-            },
-          },
-        ],
-      })
-    )
-    .mockResolvedValueOnce(
       Response.json({ items: [{ ...studio, current_version_id: 'changed' }] })
     )
   vi.stubGlobal('fetch', request)
@@ -3531,23 +3485,14 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
   )
   expect(account.draft.peek()).toBe(draft)
   clickButton('View Job Details')
-  expect(await screen.findByText('Submitted · 2 versions')).toBeVisible()
-  expect(screen.getByText('savedA')).toBeVisible()
+  expect(await screen.findByText('savedA')).toBeVisible()
   expect(screen.getByText('savedB')).toBeVisible()
-  expect(await screen.findByText('Model version updated')).toBeVisible()
-  const changed = within(screen.getByRole('region', { name: 'plate.kcl' }))
-  expect(changed.getByText('Updated')).toBeVisible()
-  expect(changed.getByText('Quantity').nextElementSibling).toHaveTextContent(
-    'Before: 3Now: 1'
-  )
-  expect(changed.getByText('Notes').nextElementSibling).toHaveTextContent(
-    'Before: DeburrNow: None'
-  )
-  expect(screen.queryByRole('region', { name: 'pin.kcl' })).toBeNull()
-  expect(screen.getByText('PDF removed: old.pdf')).toBeVisible()
-  expect(String(request.mock.calls[2][0])).toContain(
-    '/org/factory/jobs/' + jobId + '/versions'
-  )
+  expect(screen.getAllByText('Steel')).toHaveLength(2)
+  expect(screen.getAllByText('Plain')).toHaveLength(2)
+  expect(screen.queryByText(/^Submitted .+/)).toBeNull()
+  expect(screen.queryByText(/^Latest /)).toBeNull()
+  expect(screen.queryByText('Updated')).toBeNull()
+  expect(request).toHaveBeenCalledTimes(2)
   expect(open()).toHaveAttribute(
     'href',
     '/project/' + id + '?workspace=manufacture'
@@ -3579,7 +3524,7 @@ it('opens the linked Studio project in a new Manufacture tab without losing the 
     await account.refresh()
   })
   expect(screen.queryByText(/^Submitted .+/)).toBeNull()
-  expect(request).toHaveBeenCalledTimes(4)
+  expect(request).toHaveBeenCalledTimes(3)
   expect(
     screen.queryByRole('button', { name: 'Manufacturing Workspace' })
   ).toBeNull()

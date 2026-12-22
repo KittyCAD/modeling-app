@@ -213,30 +213,13 @@ export async function loadCatalog(
   }
 }
 
-export function submittedModels(
-  parts: readonly {
-    path: string
-    project_version_id?: string
-    supporting_files?: readonly { project_version_id?: string }[]
-  }[]
-) {
-  const pins = parts.flatMap((p) => [
-    p.project_version_id,
-    ...(p.supporting_files ?? []).map((d) => d.project_version_id),
-  ])
-  return {
-    file: parts.length === 1 ? parts[0].path : undefined,
-    versions: [...new Set(pins.filter((v): v is string => !!v))],
-  }
-}
-
 export type Outcome =
   | {
       kind: 'submitted'
       id: string
       status: string
       current_version_id?: string
-      submitted?: ReturnType<typeof submittedModels>
+      submittedFile?: string
     }
   | { kind: 'rejected'; message: string; revision?: string }
   | { kind: 'uncertain' }
@@ -377,7 +360,7 @@ export async function submitJob(
         id: result.id,
         status: result.status,
         current_version_id: result.current_version_id,
-        submitted: submittedModels(parts),
+        submittedFile: parts.length === 1 ? parts[0].path : undefined,
       }
   } catch (error) {
     if (
