@@ -744,6 +744,60 @@ it('packs both angular caps of a circular sector without changing the meridian',
   expect(() => pack({ ...sector, caps: [] })).toThrow()
 })
 
+it('packs a recessed polygon sector and requires a closed axis-clear meridian', () => {
+  const points = [
+    [4, 0],
+    [9, 0],
+    [9, 2],
+    [6, 2],
+    [6, 4],
+    [9, 4],
+    [9, 6],
+    [4, 6],
+  ]
+  const curves = points.map((point, i) => [
+    'line',
+    point,
+    points[(i + 1) % points.length],
+  ])
+  const sector = {
+    op: 'sector',
+    axis: [0, 0, 1],
+    origin: [0, 0, 0],
+    caps: [
+      [0, -1, 0],
+      [-1, 0, 0],
+    ],
+    curves,
+  }
+  const pack = (node: unknown) => packField({ ...fixture(), nodes: [node] })
+  const packed = pack(sector)
+  expect(Array.from(packed.data.slice(3, 16))).toEqual([
+    1, 0, -1, 0, 8, 0, 0, 1, 0, -1, 0, 0, 2,
+  ])
+  expect(Array.from(packed.data.slice(16, 20))).toEqual([4, 0, 9, 0])
+  expect(packed.turn).toBeUndefined()
+  expect(() => pack({ ...sector, curves: curves.slice(1) })).toThrow()
+  expect(() =>
+    pack({ ...sector, curves: [['circle', [8, 1], 1], ...curves] })
+  ).toThrow()
+  const axisTouch = [
+    [0, 0],
+    [2, 0],
+    [1, 1],
+  ]
+  expect(() =>
+    pack({
+      ...sector,
+      curves: axisTouch.map((point, i) => [
+        'line',
+        point,
+        axisTouch[(i + 1) % axisTouch.length],
+      ]),
+    })
+  ).toThrow()
+})
+
 it('packs a countersink as a subtractive turn and rejects invalid use', () => {
   const scene = fixture()
   const [base] = scene.nodes

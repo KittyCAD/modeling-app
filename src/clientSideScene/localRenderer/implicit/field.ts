@@ -503,8 +503,24 @@ function validateBody(s: FieldBody) {
             Math.abs(Math.hypot(...normal) - 1) <= 1e-5 &&
             Math.abs(new Vector3(...normal).dot(new Vector3(...n.axis))) < 1e-5
         ) ||
-        n.curves.length !== 1 ||
-        n.curves[0]?.[0] !== 'circle')
+        !(
+          (n.curves.length === 1 && n.curves[0]?.[0] === 'circle') ||
+          (n.curves.length >= 3 &&
+            n.curves.every((c, i, curves) => {
+              const next = curves[(i + 1) % curves.length]
+              return (
+                isArray(c) &&
+                c[0] === 'line' &&
+                vector(c[1], 2) &&
+                vector(c[2], 2) &&
+                c[1][0] > 0 &&
+                isArray(next) &&
+                vector(next[1], 2) &&
+                c[2][0] === next[1][0] &&
+                c[2][1] === next[1][1]
+              )
+            }))
+        ))
     ) {
       // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Snapshot validation rejects invalid packets.
       throw Error('Invalid sector caps or profile')
