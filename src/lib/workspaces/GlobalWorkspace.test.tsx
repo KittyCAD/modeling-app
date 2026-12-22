@@ -29,7 +29,7 @@ import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { routerService } from '@src/registry/contracts/router'
 import homeProjects from '@src/registry/extensions/homeProjects'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 
 let registry: Registry
 const send = vi.fn()
@@ -204,4 +204,13 @@ it('opens Projects when a saved workspace contained only Project Drawer', () => 
     layout: area('drawer', 'global', 'zookeeper.projectDrawer'),
   })
   expect(arrangement.get()).toEqual(area('drawer', 'global', 'cad'))
+})
+
+it('keeps a job selected when its navigation provider is disabled', async () => {
+  const { router } = await setup()
+  await act(() => router.navigate('/home?job=missing'))
+  expect(screen.getByRole('status').textContent).toBe(
+    'This resource is unavailable.'
+  )
+  expect(router.state.location.search).toBe('?job=missing')
 })

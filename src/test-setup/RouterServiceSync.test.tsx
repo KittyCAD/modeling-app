@@ -1,8 +1,8 @@
 import { render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
-import { createRouterRegistryService } from '.'
-import { RouterServiceSync } from './RouterServiceSync'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 
 describe('RouterServiceSync', () => {
   it('seeds the router service from React Router hooks', async () => {

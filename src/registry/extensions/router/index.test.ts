@@ -23,7 +23,7 @@ describe('router extension', () => {
     registry = undefined
     window.history.replaceState(null, '', '/')
   })
-  it('provides non-nullable browser-backed fallback values', async () => {
+  it('keeps unmounted navigation isolated from the browser', async () => {
     window.history.replaceState(
       { usr: { from: 'browser' }, key: 'browser-key' },
       '',
@@ -37,11 +37,7 @@ describe('router extension', () => {
     const navigate = vi.fn()
 
     expect(router.location.value).toMatchObject({
-      pathname: '/browser',
-      search: '?tab=unit',
-      hash: '#anchor',
-      state: { from: 'browser' },
-      key: 'browser-key',
+      pathname: '/',
     })
     expect(router.getLocation()).toBe(router.location.value)
     expect(router.isReady.value).toBe(false)
@@ -61,7 +57,7 @@ describe('router extension', () => {
       { replace: true, state }
     )
 
-    expect(window.history.state).toEqual(state)
+    expect(window.location.pathname).toBe('/browser')
     expect(router.location.value).toMatchObject({
       pathname: '/replace',
       search: '?x=1',
@@ -75,7 +71,7 @@ describe('router extension', () => {
 
     void router.navigate(-1)
 
-    expect(historyGo).toHaveBeenCalledWith(-1)
+    expect(historyGo).not.toHaveBeenCalled()
     historyGo.mockRestore()
 
     router.setLocation(location)

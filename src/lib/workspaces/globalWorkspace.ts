@@ -76,14 +76,24 @@ export function createGlobalWorkspace({
   const route = computed(() => {
     const location = withoutSettings(router.value.location.value)
     const params = new URLSearchParams(location.search)
-    let resource
-    if (location.pathname === PATHS.HOME) {
-      for (const reader of navigation.value) {
-        if (reader.kind !== 'global') continue
-        resource = reader.read(params)
-        if (resource) break
-      }
-    }
+    const home = location.pathname === PATHS.HOME
+    const matches = home
+      ? navigation.value.flatMap((reader) => {
+          if (reader.kind !== 'global') return []
+          const resource = reader.read(params)
+          return resource ? [resource] : []
+        })
+      : []
+    const unavailable =
+      matches.length > 1 || (home && params.has('job') && !matches.length)
+    const resource = unavailable
+      ? {
+          kind: 'unavailable',
+          label: 'Unavailable resource',
+          id: null,
+          defaultWorkspace: defaultWorkspace.value,
+        }
+      : matches[0]
     const requested = params.get('workspace') ?? resource?.defaultWorkspace
     const store = tabs.value
     const defaultToLibraries =
@@ -104,6 +114,10 @@ export function createGlobalWorkspace({
     )
     return {
       location,
+      entryKey:
+        home || location.pathname.startsWith(PATHS.LIBRARY + '/')
+          ? location.key
+          : undefined,
       resource,
       empty: location.state?.emptyWorkspace === true,
       ...choices,
@@ -117,6 +131,7 @@ export function createGlobalWorkspace({
           return
         return {
           ...view.selection,
+          entryKey: route.value.entryKey,
           tabId: view.tabId,
           arrangement: view.arrangement,
         }
@@ -204,6 +219,7 @@ export function createGlobalWorkspace({
     }
     return {
       kind: 'workspace' as const,
+      unavailable: route.value.resource?.kind === 'unavailable',
       tabId,
       arrangement,
       selection: {

@@ -449,15 +449,17 @@ describe('keymap extension', () => {
         }),
         { source: 'global' }
       )
-      expect(window.location.pathname).toBe(
+      expect(registry.required(routerService).getLocation().pathname).toBe(
         new URL(pathname, window.location.origin).pathname.replace(
           '/telemetry',
           '/settings'
         )
       )
-      expect(new URLSearchParams(window.location.search).get('pool')).toBe(
-        new URL(pathname, window.location.origin).searchParams.get('pool')
-      )
+      expect(
+        new URLSearchParams(
+          registry.required(routerService).getLocation().search
+        ).get('pool')
+      ).toBe(new URL(pathname, window.location.origin).searchParams.get('pool'))
     } finally {
       await registry.dispose()
     }
@@ -469,7 +471,6 @@ describe('keymap extension', () => {
     'does not navigate again when the Settings shortcut is used at %s',
     async (url) => {
       window.history.replaceState(null, '', url)
-      const navigate = vi.spyOn(window.history, 'pushState')
       const registry = await createRegistryWithKeymapItems([
         {
           id: 'test.open-settings',
@@ -480,6 +481,7 @@ describe('keymap extension', () => {
           when: ['base'],
         },
       ])
+      const navigate = vi.spyOn(registry.required(routerService), 'navigate')
       try {
         registry.required(keymapService).handleKeyDown(
           new KeyboardEvent('keydown', {
@@ -491,7 +493,10 @@ describe('keymap extension', () => {
           { source: 'global' }
         )
         expect(navigate).not.toHaveBeenCalled()
-        expect(window.location.pathname + window.location.search).toBe(url)
+        expect(
+          registry.required(routerService).getLocation().pathname +
+            registry.required(routerService).getLocation().search
+        ).toBe(url)
       } finally {
         navigate.mockRestore()
         await registry.dispose()
@@ -523,9 +528,11 @@ describe('keymap extension', () => {
         source: 'global',
       })
     ).toBe(true)
-    expect(new URL(window.location.href).searchParams.get('tab')).toBe(
-      'keybindings'
-    )
+    expect(
+      new URLSearchParams(
+        registry.required(routerService).getLocation().search
+      ).get('tab')
+    ).toBe('keybindings')
     await registry.dispose()
   })
   it('does not let a user binding broaden a built-in action context', async () => {
@@ -1211,7 +1218,16 @@ async function createRegistryWithKeymapItems(
   const registry = new Registry()
   await registry.configure([
     [provide(fileOperationsService, testFileOperations)],
-    provide(routerService, createRouterRegistryService()),
+    provide(
+      routerService,
+      createRouterRegistryService({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash,
+        state: null,
+        key: 'test',
+      })
+    ),
     keymapExtension,
     ...(commands.length > 0
       ? [createTestCommandSystemItem(commands, options.send ?? vi.fn())]

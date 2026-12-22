@@ -1,3 +1,4 @@
+import { shellAddress } from '@src/lib/navigation/selection'
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
@@ -241,10 +242,12 @@ export function createProjectWorkspace(
 
     const base = new URL(publish({ scope: 'project', project: ref }), url)
       .pathname
-    const onProjectRoute =
+    const shell = shellAddress(location.pathname)
+    const ownsEntry =
+      shell.project &&
       (url.searchParams.get('version') ?? undefined) === ref.versionId &&
-      (location.pathname === base ||
-        decodeURI(location.pathname) === decodeURI(base))
+      (shell.base === base || decodeURI(shell.base) === decodeURI(base))
+    const onProjectRoute = ownsEntry && !shell.dialog
     function synchronize() {
       if (
         !tabs ||
@@ -253,7 +256,7 @@ export function createProjectWorkspace(
         projects.currentSession.peek() !== opening
       )
         return
-      if (!onProjectRoute) return
+      if (!ownsEntry) return
       // Close can remove the tab before React publishes the replacement route.
       // Do not recreate it while synchronizing the outgoing history entry.
       if (
@@ -292,6 +295,8 @@ export function createProjectWorkspace(
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)
       }
+      // A direct dialog link selects the underlying tab. The dialog owns its address.
+      if (shell.dialog) return
       const merged = new URLSearchParams(location.search)
       const canonical = new URL(href, 'https://app.zoo.dev').searchParams
       for (const key of ['file', 'workspace', 'scope']) {
@@ -331,6 +336,7 @@ export function createProjectWorkspace(
       navigate,
       synchronize,
       selection: {
+        entryKey: ownsEntry ? location.key : undefined,
         preview,
         tabs,
         tabId,
@@ -426,6 +432,7 @@ export function createProjectWorkspace(
           } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
+              entryKey: current.value.selection.entryKey,
               tabId,
               workspace,
               arrangement,

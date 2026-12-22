@@ -72,3 +72,10 @@ export async function openProjectLibrary(page: Page, title: string) {
     .click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
 }
+
+export async function expectWorkspaceVisit(page: Page, workspace: string) {
+  await expect
+    .poll(() => page.evaluate(() => history.state?.workspace))
+    .toBe(workspace)
+  await expect(page).not.toHaveURL(/[?&]workspace=/)
+}
