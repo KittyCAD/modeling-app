@@ -378,7 +378,7 @@ description: Artifact commands countersunk-plate.kcl
         "origin": {
           "x": 63.5,
           "y": 0.0,
-          "z": 9.525
+          "z": 9.524999999999999
         },
         "x_axis": {
           "x": -0.0,
@@ -664,7 +664,7 @@ description: Artifact commands countersunk-plate.kcl
         "origin": {
           "x": -63.5,
           "y": 0.0,
-          "z": 9.525
+          "z": 9.524999999999999
         },
         "x_axis": {
           "x": -0.0,

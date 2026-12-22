@@ -6,7 +6,7 @@ description: Physical properties artificial-heart.kcl
   "bounding_box": {
     "center": {
       "x": -37.512564864909194,
-      "y": 0.14525896767005264,
+      "y": 0.14525896767005975,
       "z": -13.459004017098266
     },
     "dimensions": {
@@ -18,12 +18,12 @@ description: Physical properties artificial-heart.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 144390.73629787852
+    "value": 144390.64229289384
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 121.86930770784171
+    "value": 121.86928273058709
   }
 }
