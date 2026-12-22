@@ -442,7 +442,7 @@ describe('project screen', () => {
       )
       expect(navigate).toHaveBeenCalledWith(
         path + '/settings?pool=existing&tab=project',
-        undefined
+        expect.objectContaining({ replace: false })
       )
       expect(screen.queryByTestId('project-tab-menu')).not.toBeInTheDocument()
       expect(

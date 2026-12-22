@@ -1,3 +1,5 @@
+import { routerService } from '@src/registry/contracts/router'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -1209,6 +1211,7 @@ async function createRegistryWithKeymapItems(
   const registry = new Registry()
   await registry.configure([
     [provide(fileOperationsService, testFileOperations)],
+    provide(routerService, createRouterRegistryService()),
     keymapExtension,
     ...(commands.length > 0
       ? [createTestCommandSystemItem(commands, options.send ?? vi.fn())]

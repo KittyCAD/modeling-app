@@ -1,3 +1,4 @@
+import { openSettings } from '@src/lib/settings/navigation'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
@@ -54,6 +55,7 @@ export function projectRouteCommands(projects: ProjectSessionService) {
                 getProjectShellBasePath(navigation.location.value.pathname)
               if (!navigation || !base)
                 return new Error('No project route is active')
+              if (path === PATHS.SETTINGS) return openSettings(navigation, {})
               const destination = buildDialogUrl(
                 base,
                 path,

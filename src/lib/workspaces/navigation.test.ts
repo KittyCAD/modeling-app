@@ -1,4 +1,4 @@
-import { userSettingHref } from '@src/lib/settings/navigation'
+import { settingsLink } from '@src/lib/settings/navigation'
 import { expect, it, vi } from 'vitest'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
@@ -172,12 +172,12 @@ vi.mock('@src/lib/fs-zds', async () => ({
 }))
 
 it('links to the user setting without losing the active file or reopening a nested dialog', () => {
-  const href = userSettingHref(
+  const { to: href } = settingsLink(
     {
       pathname: '/project/p/settings',
       search: '?file=parts%2Fgear.kcl&workspace=code&tab=project',
     },
-    'workspaces'
+    { tab: 'user', target: 'workspaces' }
   )
   expect(href).toBe(
     '/project/p/settings?file=parts%2Fgear.kcl&workspace=code&tab=user#workspaces'

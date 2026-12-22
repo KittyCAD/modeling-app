@@ -5,7 +5,7 @@ import {
   saveToProject,
   projectKey,
 } from '@src/lib/workspaces/projectDefinitions'
-import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import { settingsLink } from '@src/lib/settings/navigation'
 import {
   globalWorkspaceOptions,
   matchesWorkspace,
@@ -328,7 +328,7 @@ export function createProjectWorkspace(
         arrangement,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
-        settingsHref: workspaceSettingsHref(location),
+        settings: settingsLink(location, { tab: 'user', target: 'workspaces' }),
         projectProblem: tabs?.projectProblem?.value,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>

@@ -14,7 +14,7 @@ import {
 } from '@src/lib/projectSession/next/projectMenu'
 import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import { openSettings } from '@src/lib/settings/navigation'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
@@ -50,9 +50,7 @@ export function ProjectSettingsMenuItem({
           const location = navigation.location.peek()
           const base = getProjectShellBasePath(location.pathname)
           if (!base) return
-          void navigation.navigate(
-            buildDialogUrl(base, PATHS.SETTINGS, location.search, 'project')
-          )
+          void openSettings(navigation, { tab: 'project' })
           close()
         }}
       >

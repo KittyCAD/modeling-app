@@ -1,3 +1,4 @@
+import { inSettings, readSettingsSection } from '@src/lib/settings/navigation'
 import {
   createProjectResultReceiver,
   saveResultsCommand,
@@ -167,9 +168,10 @@ export function connectApplication(
     const location = inputs.router()?.location.peek()
     return {
       interaction: activeInteraction(deps),
-      settingsSection: location?.pathname.endsWith('/settings')
-        ? location.hash
-        : undefined,
+      settingsSection:
+        location && inSettings(location)
+          ? readSettingsSection(location).target
+          : undefined,
       areaContext: available().flatMap(({ id, zookeeper }) => {
         if (!zookeeper) return []
         const state = visible.has(id) ? zookeeper.state?.(group) : undefined

@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useApp, useSingletons } from '@src/lib/boot'
-import { PATHS } from '@src/lib/paths'
+import { withoutSettings } from '@src/lib/settings/navigation'
 import type { Setting } from '@src/lib/settings/Setting'
 import { reportRejection } from '@src/lib/trap'
 import { routerService } from '@src/registry/contracts/router'
@@ -36,11 +36,12 @@ export function SettingRestartButton({
         // Reloading before the change is saved would start with the old value.
         waitFor(settings.actor, (state) => state.matches('idle'))
           // The settings dialog is a route, so leave it or the reload reopens it.
-          .then(() =>
-            router.navigate(
-              router.getLocation().pathname.replace(PATHS.SETTINGS, '')
+          .then(() => {
+            const { pathname, search, state } = withoutSettings(
+              router.getLocation()
             )
-          )
+            return router.navigate(pathname + search, { replace: true, state })
+          })
           .then(() => window.location.reload())
           .catch(reportRejection)
       }}

@@ -1,3 +1,4 @@
+import { SettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { signal } from '@preact/signals-core'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
@@ -67,7 +68,14 @@ it.each([
             </>
           ),
           children: [
-            { path: 'settings', element: <SettingsSearchBar hasOpenProject /> },
+            {
+              path: 'settings',
+              element: (
+                <SettingsNavigation>
+                  <SettingsSearchBar hasOpenProject />
+                </SettingsNavigation>
+              ),
+            },
           ],
         },
       ],
@@ -138,7 +146,9 @@ it('links a registered plugin search result to its actual toggle row', async () 
       path: '*',
       element: (
         <>
-          <SettingsSearchBar hasOpenProject />
+          <SettingsNavigation>
+            <SettingsSearchBar hasOpenProject />
+          </SettingsNavigation>
           <PluginsList />
         </>
       ),
@@ -180,7 +190,14 @@ it.each([
 ])('only offers %s when the editor has an account', async (title, id) => {
   registry = new Registry()
   router = createMemoryRouter([
-    { path: '*', element: <SettingsSearchBar hasOpenProject /> },
+    {
+      path: '*',
+      element: (
+        <SettingsNavigation>
+          <SettingsSearchBar hasOpenProject />
+        </SettingsNavigation>
+      ),
+    },
   ])
   render(<RouterProvider router={router} />)
   const user = userEvent.setup()

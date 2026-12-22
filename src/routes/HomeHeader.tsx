@@ -1,3 +1,4 @@
+import { settingsLink } from '@src/lib/settings/navigation'
 import { ListSortControls } from '@src/lib/designAreas/ListSort'
 import { libraryListStyles } from '@src/lib/designAreas/libraryListStyles'
 import { libraryLink } from '@src/lib/home/libraryLink'
@@ -40,6 +41,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   setSearchParams: (params: Record<string, string>) => void
   readWriteProjectDir: ReadWriteProjectState
   projectSearchKeybinding?: string
+  librarySettings?: ReturnType<typeof settingsLink>
   libraryDetails?: ReactNode
   libraryMenu?: ReactNode
 }
@@ -61,6 +63,10 @@ export function HomeHeader({
   setSearchParams,
   readWriteProjectDir,
   projectSearchKeybinding,
+  librarySettings = settingsLink(
+    { pathname: PATHS.HOME, search: '' },
+    { tab: 'user', target: 'libraries' }
+  ),
   libraryDetails,
   libraryMenu,
   ...rest
@@ -215,7 +221,7 @@ export function HomeHeader({
                   Folder:{' '}
                   <Link
                     data-testid="project-directory-settings-link"
-                    to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                    {...librarySettings}
                     className="text-chalkboard-90 dark:text-chalkboard-20 underline underline-offset-2"
                   >
                     {library.path}
@@ -242,7 +248,7 @@ export function HomeHeader({
               {canManageLocalLibraries && (
                 <Link
                   data-testid="project-directory-settings-link"
-                  to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                  {...librarySettings}
                   className="py-1 text-white underline underline-offset-2 text-sm"
                 >
                   Manage Project Libraries

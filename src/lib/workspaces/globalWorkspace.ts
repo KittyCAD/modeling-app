@@ -1,6 +1,10 @@
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
-import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  settingsLink,
+  inSettings,
+  withoutSettings,
+} from '@src/lib/settings/navigation'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
@@ -70,7 +74,7 @@ export function createGlobalWorkspace({
     homebase.value && hasComposer.value ? 'home.dashboard' : libraryView.id
   )
   const route = computed(() => {
-    const location = router.value.location.value
+    const location = withoutSettings(router.value.location.value)
     const params = new URLSearchParams(location.search)
     let resource
     if (location.pathname === PATHS.HOME) {
@@ -174,12 +178,9 @@ export function createGlobalWorkspace({
       : undefined
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
-      const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
-      if (inSettings) params.delete('tab')
+      const replace = inSettings(router.value.location.peek())
       const pathname =
-        next === 'home.dashboard'
-          ? PATHS.HOME
-          : location.pathname.replace(/\/settings$/, '')
+        next === 'home.dashboard' ? PATHS.HOME : location.pathname
       if (
         (!route.peek().resource && next === defaultWorkspace.peek()) ||
         (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
@@ -191,7 +192,7 @@ export function createGlobalWorkspace({
       return router.value.navigate(
         { ...location, pathname, search },
         {
-          replace: inSettings,
+          replace,
           state: {
             ...location.state,
             designDraft: designDraft && next === 'design',
@@ -210,7 +211,10 @@ export function createGlobalWorkspace({
         options: globalWorkspaceOptions(
           options.map((workspace) => ({ workspace }))
         ),
-        settingsHref: workspaceSettingsHref(location),
+        settings: settingsLink(router.value.location.value, {
+          tab: 'user',
+          target: 'workspaces',
+        }),
         arrangement,
         select,
       },
