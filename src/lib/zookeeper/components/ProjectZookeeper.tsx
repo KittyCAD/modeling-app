@@ -1,5 +1,3 @@
-import { leaves } from '@src/lib/workspaces/layout'
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { prepareHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
@@ -311,23 +309,9 @@ export function ProjectZookeeperPane({
   const navigation = useRecentChatNavigation()
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
-  const tabs = registry.optional(workspaceTabsService)
-  const workspace = tabs?.selection.value
-  const modeling = workspace?.workspace.id === 'modeling'
-  const editor = chat?.editor.value
-  const hasVisibleModeling =
-    workspace &&
-    leaves(workspace.arrangement.get()).some(
-      (area) => area.areaId === 'kcl.modeling' && !area.collapsed
-    )
-  const view =
-    (preview || modeling) && hasVisibleModeling && editor
-      ? tabs?.presentation(workspace.tabId, editor.id)
-      : undefined
-  const previewScene = view
-    ? registry.optional(modelingViewContextsService)?.value.get(view)?.session
-        .resource.value
-    : undefined
+  const modeling =
+    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ===
+    'modeling'
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const document = chat?.document.value
   const selections = document?.selectionRanges.value ?? emptySelection
@@ -367,10 +351,6 @@ export function ProjectZookeeperPane({
           onNewChat: navigation.newChat,
           onFirstPrompt: preview ? navigation.focusConversation : undefined,
           home: preview,
-          captureViewport: previewScene?.captureScreenshot,
-          viewportTarget: previewScene
-            ? () => previewScene.element.closest('[data-modeling-viewport]')
-            : undefined,
           existingChat,
           homeMode: preview ? sessions?.reasoning.value : undefined,
           projectPicker:

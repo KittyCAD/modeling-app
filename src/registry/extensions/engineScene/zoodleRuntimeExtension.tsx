@@ -50,7 +50,7 @@ const clampZoodleBrushSize = (brushSize: number) => {
   )
 }
 
-export function createZoodleService(): ZoodleService {
+function createZoodleService(): ZoodleService {
   const activeToolKey = signal<ZoodleToolKey>(defaultZoodleToolKey)
   const brushSize = signal(ZOODLE_BRUSH_SIZE_DEFAULT_PX)
 

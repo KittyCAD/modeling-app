@@ -14,10 +14,7 @@ import { isExternalFileDrag } from '@src/components/Explorer/utils'
 import Loading from '@src/components/Loading'
 import { MakeathonAnnouncement } from '@src/components/MakeathonAnnouncement'
 import Tooltip from '@src/components/Tooltip'
-import {
-  type CaptureZoodleImage,
-  ViewportAnnotationOverlay,
-} from '@src/components/ViewportAnnotationOverlay'
+import type { CaptureZoodleImage } from '@src/components/ViewportAnnotationOverlay'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
@@ -77,7 +74,6 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import {
   activateZoodleRuntimeExtension,
-  createZoodleService,
   deactivateZoodleRuntimeExtension,
 } from '@src/registry/extensions/engineScene/zoodleRuntimeExtension'
 import type { ChangeEvent, ReactNode, RefObject } from 'react'
@@ -103,8 +99,6 @@ export interface ZookeeperConversationProps {
     onCommand?: () => void
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
-    captureViewport?: () => string
-    viewportTarget?: () => Element | null
     onIntroSweepEnd?: () => void
     existingChat?: boolean
     onFirstPrompt?: () => void
@@ -304,48 +298,6 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
   const currentMode = getSelectableModeOption(props.mode, props.modeOptions)
   const modeOptions = props.modeOptions ?? []
 
-  const home = props.composer?.home
-  const captureActions = (
-    <>
-      <ActionButton
-        Element="button"
-        size="sm"
-        iconOnly
-        type="button"
-        data-testid="ml-ephant-screenshot-button"
-        onClick={props.onCaptureScreenshot}
-        disabled={props.attachmentsDisabled}
-        variant="secondary"
-        aria-label="Capture viewport screenshot"
-      >
-        <CustomIcon name="camera" className="w-5 h-5" />
-        <Tooltip position="top" hoverOnly={true}>
-          <span>Capture viewport screenshot</span>
-        </Tooltip>
-      </ActionButton>
-
-      <ActionButton
-        Element="button"
-        size="sm"
-        type="button"
-        data-testid="ml-ephant-annotate-screenshot-button"
-        iconOnly={home}
-        className={home ? undefined : styles.zoodleButton}
-        onClick={props.onAnnotateScreenshot}
-        disabled={props.attachmentsDisabled && !props.isZoodleActive}
-        aria-pressed={props.isZoodleActive ?? false}
-        variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
-        aria-label="Zoodle"
-      >
-        <CustomIcon name="sketch" className="w-5 h-5" />
-        {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
-        <Tooltip position="top" keepInViewport>
-          <span>Annotate a screenshot with Zoodle</span>
-        </Tooltip>
-      </ActionButton>
-    </>
-  )
-
   return (
     <div className={styles.extraInputs} data-testid="ml-ephant-extra-inputs">
       <div className={styles.tools}>
@@ -368,7 +320,44 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
             <span>Attach files</span>
           </Tooltip>
         </ActionButton>
-        {(!home || props.composer?.captureViewport) && captureActions}
+        {!props.composer?.home && (
+          <>
+            <ActionButton
+              Element="button"
+              size="sm"
+              iconOnly
+              type="button"
+              data-testid="ml-ephant-screenshot-button"
+              onClick={props.onCaptureScreenshot}
+              disabled={props.attachmentsDisabled}
+              variant="secondary"
+              aria-label="Capture viewport screenshot"
+            >
+              <CustomIcon name="camera" className="w-5 h-5" />
+              <Tooltip position="top" hoverOnly={true}>
+                <span>Capture viewport screenshot</span>
+              </Tooltip>
+            </ActionButton>
+            <ActionButton
+              Element="button"
+              size="sm"
+              type="button"
+              data-testid="ml-ephant-annotate-screenshot-button"
+              className={styles.zoodleButton}
+              onClick={props.onAnnotateScreenshot}
+              disabled={props.attachmentsDisabled && !props.isZoodleActive}
+              aria-pressed={props.isZoodleActive ?? false}
+              variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
+              aria-label="Zoodle"
+            >
+              <CustomIcon name="sketch" className="w-5 h-5" />
+              <span className={styles.zoodleLabel}>Zoodle</span>
+              <Tooltip position="top" keepInViewport>
+                <span>Annotate a screenshot with Zoodle</span>
+              </Tooltip>
+            </ActionButton>
+          </>
+        )}
       </div>
       {SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN &&
         (currentMode || (props.composer && modeOptions.length > 0)) && (
@@ -527,11 +516,6 @@ export const ZookeeperConversationInput = (
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
   const captureZoodleImage = useRef<CaptureZoodleImage>(null)
-  const [viewerAnnotation, setViewerAnnotation] = useState<{
-    target: Element
-    image: string
-    tools: ReturnType<typeof createZoodleService>
-  }>()
   const zoodleUpdates = useRef(Promise.resolve())
   const queueZoodleUpdate = useCallback((update: () => Promise<void>) => {
     zoodleUpdates.current = zoodleUpdates.current
@@ -541,7 +525,6 @@ export const ZookeeperConversationInput = (
 
   const stopZoodleRuntimeExtension = useCallback(() => {
     setIsZoodleActive(false)
-    setViewerAnnotation(undefined)
     queueZoodleUpdate(() => deactivateZoodleRuntimeExtension(registry))
   }, [queueZoodleUpdate, registry])
 
@@ -550,12 +533,6 @@ export const ZookeeperConversationInput = (
       stopZoodleRuntimeExtension()
     }
   }, [stopZoodleRuntimeExtension])
-
-  const annotationViewport = props.composer?.viewportTarget
-  useEffect(() => {
-    if (viewerAnnotation && annotationViewport?.() !== viewerAnnotation.target)
-      stopZoodleRuntimeExtension()
-  }, [annotationViewport, stopZoodleRuntimeExtension, viewerAnnotation])
 
   // Without this the cursor ends up at the start of the text
   const initializedPrompt = useRef<string>(undefined)
@@ -722,16 +699,10 @@ export const ZookeeperConversationInput = (
     fileInputRef.current?.click()
   }
 
-  const captureViewport = () => {
-    if (props.composer?.captureViewport) return props.composer.captureViewport()
-    if (!props.composer?.home)
-      return registry.required(viewportScreenshotService).capture()
-  }
-
   const onCaptureScreenshot = () => {
     if (props.disabled) return
     try {
-      const dataUrl = captureViewport()
+      const dataUrl = registry.required(viewportScreenshotService).capture()
       if (!dataUrl) return
       appendDataUrlAttachment(
         dataUrl,
@@ -742,13 +713,6 @@ export const ZookeeperConversationInput = (
     }
   }
 
-  const attachZoodle = () => {
-    const file = captureZoodleAttachment(false)
-    if (trap(file) || !file) return
-    appendAttachments([file])
-    stopZoodleRuntimeExtension()
-  }
-
   const onAnnotateScreenshot = () => {
     if (isZoodleActive) {
       stopZoodleRuntimeExtension()
@@ -757,25 +721,20 @@ export const ZookeeperConversationInput = (
 
     if (props.disabled) return
     try {
-      const dataUrl = captureViewport()
+      const dataUrl = registry.required(viewportScreenshotService).capture()
       if (!dataUrl) return
-      const target = props.composer?.viewportTarget?.()
-      if (props.composer?.viewportTarget && !target) return
       setIsZoodleActive(true)
-      if (target) {
-        setViewerAnnotation({
-          target,
-          image: dataUrl,
-          tools: createZoodleService(),
-        })
-        return
-      }
       queueZoodleUpdate(() =>
         activateZoodleRuntimeExtension(registry, {
           imageDataUrl: dataUrl,
           captureImageRef: captureZoodleImage,
           onCancel: stopZoodleRuntimeExtension,
-          onAttach: attachZoodle,
+          onAttach: () => {
+            const file = captureZoodleAttachment(false)
+            if (trap(file) || !file) return
+            appendAttachments([file])
+            stopZoodleRuntimeExtension()
+          },
         }).catch((reason) => {
           setIsZoodleActive(false)
           reportRejection(reason)
@@ -889,17 +848,6 @@ export const ZookeeperConversationInput = (
       className={`${styles.input} min-w-0 ${props.className}`}
       disabled={commandLocked}
     >
-      {viewerAnnotation &&
-        createPortal(
-          <ViewportAnnotationOverlay
-            imageDataUrl={viewerAnnotation.image}
-            captureImageRef={captureZoodleImage}
-            onCancel={stopZoodleRuntimeExtension}
-            onAttach={attachZoodle}
-            zoodle={viewerAnnotation.tools}
-          />,
-          viewerAnnotation.target
-        )}
       {newChat && (
         <AreaMenu>
           <NewChatButton
@@ -1070,7 +1018,7 @@ export const ZookeeperConversationInput = (
             onAttachFiles={onAttachFiles}
             onCaptureScreenshot={onCaptureScreenshot}
             onAnnotateScreenshot={onAnnotateScreenshot}
-            attachmentsDisabled={props.disabled || commandLocked}
+            attachmentsDisabled={props.disabled}
             isZoodleActive={isZoodleActive}
             modeOptions={props.modeOptions}
           />
