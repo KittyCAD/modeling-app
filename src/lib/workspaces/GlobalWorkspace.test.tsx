@@ -214,3 +214,14 @@ it('keeps a job selected when its navigation provider is disabled', async () => 
   )
   expect(router.state.location.search).toBe('?job=missing')
 })
+
+it('keeps Home under Telemetry and releases its composer when a project takes over', async () => {
+  const { router } = await setup()
+  await act(() => router.navigate('/home/telemetry'))
+  expect(screen.getByRole('textbox', { name: 'Ask Zookeeper' })).toBeVisible()
+  await act(() => router.navigate('/project/new?workspace=modeling'))
+  expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
+  expect(
+    registry.required(workspaceTabsService).selection.peek()
+  ).toBeUndefined()
+})
