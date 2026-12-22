@@ -5425,64 +5425,82 @@ fn region_name_from_path_source(ast: &ast::Node<ast::Program>, path_source: &Sou
     Some(candidate)
 }
 
-fn downstream_composite_code_ref_for_source(artifact_graph: &ArtifactGraph, source_id: ArtifactId) -> Option<&CodeRef> {
-    let mut current_id = source_id;
-    let mut current_composite = None;
-    let mut visited = HashSet::new();
-
-    while visited.insert(current_id) {
-        let next_composite_id = downstream_composite_id_for_solid_source(artifact_graph, current_id);
-
-        let Some(composite_id) = next_composite_id else {
-            break;
-        };
-        let Some(Artifact::CompositeSolid(composite)) = artifact_graph.get(&composite_id) else {
-            break;
-        };
-
-        current_id = composite.id;
-        current_composite = Some(composite);
-
-        if !composite.consumed {
-            break;
-        }
-    }
-
-    current_composite.map(|composite| &composite.code_ref)
+struct SweepFaceSource<'a> {
+    sweep: &'a kcl_api::artifact::Sweep,
+    solid: &'a CodeRef,
+    output_index: Option<usize>,
 }
 
-fn downstream_composite_id_for_solid_source(
-    artifact_graph: &ArtifactGraph,
-    source_id: ArtifactId,
-) -> Option<ArtifactId> {
-    // Source is a path, find its solid.
-    if let Some(Artifact::Path(path)) = artifact_graph.get(&source_id)
-        && let Some(composite_id) = path.composite_solid_id
-        && let Some(Artifact::CompositeSolid(composite)) = artifact_graph.get(&composite_id)
-        && composite_contains_path_input(&composite.solid_ids, &composite.tool_ids, path.id, path.solid2d_id)
-    {
-        return Some(composite_id);
-    }
-
-    // Source is a sweep, find its path -> then find the solid
-    for artifact in artifact_graph.values() {
-        if let Artifact::Path(path) = artifact
-            && path.sweep_id == Some(source_id)
-            && let Some(composite_id) = path.composite_solid_id
-            && let Some(Artifact::CompositeSolid(composite)) = artifact_graph.get(&composite_id)
-            && composite_contains_path_input(&composite.solid_ids, &composite.tool_ids, path.id, path.solid2d_id)
-        {
-            return Some(composite_id);
+/// Resolve the solid once per sweep. Looking up a composite or sibling sweeps
+/// by scanning the entire graph for each wall and cap is quadratic.
+fn sweep_face_sources(graph: &ArtifactGraph) -> HashMap<ArtifactId, SweepFaceSource<'_>> {
+    let mut downstream = HashMap::new();
+    let mut siblings = IndexMap::new();
+    for artifact in graph.values() {
+        match artifact {
+            Artifact::Sweep(sweep) => {
+                siblings
+                    .entry((sweep.code_ref.range, &sweep.code_ref.node_path))
+                    .or_insert_with(Vec::new)
+                    .push(sweep);
+            }
+            Artifact::Path(path) => {
+                if let Some(sweep_id) = path.sweep_id
+                    && let Some(composite_id) = path.composite_solid_id
+                    && let Some(Artifact::CompositeSolid(composite)) = graph.get(&composite_id)
+                    && composite_contains_path_input(
+                        &composite.solid_ids,
+                        &composite.tool_ids,
+                        path.id,
+                        path.solid2d_id,
+                    )
+                {
+                    downstream.entry(sweep_id).or_insert(composite);
+                }
+            }
+            _ => {}
         }
     }
 
-    // Source is a solid, find its downstream solid.
-    artifact_graph.values().find_map(|artifact| {
-        let Artifact::CompositeSolid(composite) = artifact else {
-            return None;
-        };
-        composite_contains_input(&composite.solid_ids, &composite.tool_ids, source_id).then_some(composite.id)
-    })
+    // A validated path link takes precedence over direct solid and tool inputs.
+    // For multiple matches, keep the first in artifact order.
+    for artifact in graph.values() {
+        if let Artifact::CompositeSolid(composite) = artifact {
+            for input in composite.solid_ids.iter().chain(&composite.tool_ids) {
+                downstream.entry(*input).or_insert(composite);
+            }
+        }
+    }
+
+    let mut sources = HashMap::new();
+    let mut visited = HashSet::new();
+    for group in siblings.into_values() {
+        let multiple = group.len() > 1;
+        for (index, sweep) in group.into_iter().enumerate() {
+            let mut source = SweepFaceSource {
+                sweep,
+                solid: &sweep.code_ref,
+                output_index: multiple.then_some(index),
+            };
+            let mut id = sweep.id;
+            visited.clear();
+            while let Some(composite) = downstream.get(&id) {
+                if !visited.insert(id) {
+                    break;
+                }
+                source.solid = &composite.code_ref;
+                // Constituent sweeps are not separate outputs, even if a clone
+                // shares the same code reference as the composite.
+                source.output_index = None;
+                if !composite.consumed {
+                    break;
+                }
+                id = composite.id;
+            }
+            sources.insert(sweep.id, source);
+        }
+    }
+    sources
 }
 
 fn composite_contains_path_input(
@@ -5507,45 +5525,13 @@ fn code_ref_source_ref_range(code_ref: &CodeRef) -> SourceRefRange {
     }
 }
 
-fn solid_output_index_for_sweep(
-    artifact_graph: &ArtifactGraph,
-    sweep_id: ArtifactId,
-    sweep_code_ref: &CodeRef,
-) -> Option<usize> {
-    // Constituent sweeps are implementation details of one composite body,
-    // even when cloning gives them the same CodeRef as the composite root.
-    if downstream_composite_id_for_solid_source(artifact_graph, sweep_id).is_some() {
-        return None;
-    }
-
-    let sibling_sweeps = artifact_graph
-        .values()
-        .filter_map(|artifact| match artifact {
-            Artifact::Sweep(sweep)
-                if sweep.code_ref.range == sweep_code_ref.range
-                    && sweep.code_ref.node_path == sweep_code_ref.node_path =>
-            {
-                Some(sweep)
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    if sibling_sweeps.len() <= 1 {
-        return None;
-    }
-
-    sibling_sweeps
-        .iter()
-        .position(|sibling_sweep| sibling_sweep.id == sweep_id)
-}
-
 fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artifact_graph: &ArtifactGraph) {
     let mut existing_artifact_ids = scene_objects
         .iter()
         .map(|object| object.artifact_id)
         .collect::<HashSet<_>>();
 
+    let sources = sweep_face_sources(artifact_graph);
     for artifact in artifact_graph.values() {
         match artifact {
             Artifact::Wall(wall) => {
@@ -5559,12 +5545,10 @@ fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artif
                 }) else {
                     continue;
                 };
-                let Some(sweep) = artifact_graph.get(&wall.sweep_id).and_then(|artifact| match artifact {
-                    Artifact::Sweep(sweep) => Some(sweep),
-                    _ => None,
-                }) else {
+                let Some(face_source) = sources.get(&wall.sweep_id) else {
                     continue;
                 };
+                let sweep = face_source.sweep;
                 let source_segment = segment
                     .original_seg_id
                     .and_then(|original_seg_id| artifact_graph.get(&original_seg_id))
@@ -5573,8 +5557,6 @@ fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artif
                         _ => None,
                     })
                     .unwrap_or(segment);
-                let solid_code_ref =
-                    downstream_composite_code_ref_for_source(artifact_graph, wall.sweep_id).unwrap_or(&sweep.code_ref);
                 let path_code_ref = artifact_graph
                     .get(&segment.path_id)
                     .or_else(|| sweep.path_id.and_then(|path_id| artifact_graph.get(&path_id)))
@@ -5583,15 +5565,11 @@ fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artif
                         _ => None,
                     });
                 let source = WallSource {
-                    solid: code_ref_source_ref_range(solid_code_ref),
+                    solid: code_ref_source_ref_range(face_source.solid),
                     sweep: code_ref_source_ref_range(&sweep.code_ref),
                     path: path_code_ref.map(code_ref_source_ref_range),
                     segment: code_ref_source_ref_range(&source_segment.code_ref),
                 };
-                let solid_output_index = (solid_code_ref.range == sweep.code_ref.range
-                    && solid_code_ref.node_path == sweep.code_ref.node_path)
-                    .then(|| solid_output_index_for_sweep(artifact_graph, sweep.id, &sweep.code_ref))
-                    .flatten();
                 let object_source = source_ref_from_source_ref_range(&source.solid);
                 let id = ObjectId(scene_objects.len());
                 scene_objects.push(kcl_api::Object {
@@ -5599,7 +5577,7 @@ fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artif
                     kind: ObjectKind::Wall(kcl_api::Wall {
                         id,
                         source,
-                        solid_output_index,
+                        solid_output_index: face_source.output_index,
                     }),
                     label: Default::default(),
                     comments: Default::default(),
@@ -5613,27 +5591,19 @@ fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artif
                     continue;
                 }
 
-                let Some(sweep) = artifact_graph.get(&cap.sweep_id).and_then(|artifact| match artifact {
-                    Artifact::Sweep(sweep) => Some(sweep),
-                    _ => None,
-                }) else {
+                let Some(face_source) = sources.get(&cap.sweep_id) else {
                     continue;
                 };
+                let sweep = face_source.sweep;
                 let id = ObjectId(scene_objects.len());
                 let kind = match cap.sub_type {
                     CapSubType::Start => kcl_api::CapKind::Start,
                     CapSubType::End => kcl_api::CapKind::End,
                 };
-                let solid_code_ref =
-                    downstream_composite_code_ref_for_source(artifact_graph, cap.sweep_id).unwrap_or(&sweep.code_ref);
                 let source = CapSource {
-                    solid: code_ref_source_ref_range(solid_code_ref),
+                    solid: code_ref_source_ref_range(face_source.solid),
                     sweep: code_ref_source_ref_range(&sweep.code_ref),
                 };
-                let solid_output_index = (solid_code_ref.range == sweep.code_ref.range
-                    && solid_code_ref.node_path == sweep.code_ref.node_path)
-                    .then(|| solid_output_index_for_sweep(artifact_graph, sweep.id, &sweep.code_ref))
-                    .flatten();
                 let object_source = source_ref_from_source_ref_range(&source.solid);
                 scene_objects.push(kcl_api::Object {
                     id,
@@ -5641,7 +5611,7 @@ fn add_wall_and_cap_face_objects(scene_objects: &mut Vec<kcl_api::Object>, artif
                         id,
                         kind,
                         source,
-                        solid_output_index,
+                        solid_output_index: face_source.output_index,
                     }),
                     label: Default::default(),
                     comments: Default::default(),
@@ -7463,6 +7433,7 @@ second = sketch(on = XZ) {
 
         let first_sweep_id = ArtifactId::new(Uuid::new_v4());
         let second_sweep_id = ArtifactId::new(Uuid::new_v4());
+        let third_sweep_id = ArtifactId::new(Uuid::new_v4());
         let composite_id = ArtifactId::new(Uuid::new_v4());
         let code_ref = CodeRef::placeholder(SourceRange::synthetic());
         let sweep = |id| {
@@ -7483,17 +7454,13 @@ second = sketch(on = XZ) {
         let mut artifacts = IndexMap::from([
             (first_sweep_id, sweep(first_sweep_id)),
             (second_sweep_id, sweep(second_sweep_id)),
+            (third_sweep_id, sweep(third_sweep_id)),
         ]);
 
         let top_level_graph = ArtifactGraph::from_parts(artifacts.clone(), artifacts.len());
-        assert_eq!(
-            solid_output_index_for_sweep(&top_level_graph, first_sweep_id, &code_ref),
-            Some(0)
-        );
-        assert_eq!(
-            solid_output_index_for_sweep(&top_level_graph, second_sweep_id, &code_ref),
-            Some(1)
-        );
+        let sources = sweep_face_sources(&top_level_graph);
+        assert_eq!(sources[&first_sweep_id].output_index, Some(0));
+        assert_eq!(sources[&second_sweep_id].output_index, Some(1));
 
         artifacts.insert(
             composite_id,
@@ -7510,14 +7477,40 @@ second = sketch(on = XZ) {
             }),
         );
         let composite_graph = ArtifactGraph::from_parts(artifacts.clone(), artifacts.len());
-        assert_eq!(
-            solid_output_index_for_sweep(&composite_graph, first_sweep_id, &CodeRef::default()),
-            None
-        );
-        assert_eq!(
-            solid_output_index_for_sweep(&composite_graph, second_sweep_id, &CodeRef::default()),
-            None
-        );
+        let sources = sweep_face_sources(&composite_graph);
+        assert_eq!(sources[&first_sweep_id].output_index, None);
+        assert_eq!(sources[&second_sweep_id].output_index, None);
+        // A sibling that remains selectable keeps its original position.
+        assert_eq!(sources[&third_sweep_id].output_index, Some(2));
+
+        // Follow a consumed composite through a tool input, even when a later
+        // operation also references that input.
+        let Some(Artifact::CompositeSolid(composite)) = artifacts.get_mut(&composite_id) else {
+            panic!("missing composite");
+        };
+        composite.consumed = true;
+        for start in [10, 20] {
+            let id = ArtifactId::new(Uuid::new_v4());
+            artifacts.insert(
+                id,
+                Artifact::CompositeSolid(CompositeSolid {
+                    id,
+                    consumed: false,
+                    sub_type: CompositeSolidSubType::Subtract,
+                    output_index: None,
+                    solid_ids: vec![ArtifactId::new(Uuid::new_v4())],
+                    tool_ids: vec![composite_id],
+                    code_ref: CodeRef::placeholder([start, start + 1, 0].into()),
+                    composite_solid_id: None,
+                    pattern_ids: Vec::new(),
+                }),
+            );
+        }
+        let nested = ArtifactGraph::from_parts(artifacts.clone(), artifacts.len());
+        let sources = sweep_face_sources(&nested);
+        assert_eq!(sources[&first_sweep_id].solid.range, SourceRange::from([10, 11, 0]));
+        assert_eq!(sources[&second_sweep_id].solid.range, SourceRange::from([10, 11, 0]));
+        assert_eq!(sources[&third_sweep_id].output_index, Some(2));
     }
 
     #[test]
