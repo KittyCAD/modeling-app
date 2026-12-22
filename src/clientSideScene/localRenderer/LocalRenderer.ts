@@ -315,7 +315,7 @@ export class LocalRenderer {
   private currentModel: Object3D | null = null
   private appliedImplicitField: ImplicitFieldView | null = null
   private implicitModel: {
-    progressive?: 'building' | 'complete'
+    progressive?: 'building' | 'complete' | 'failed'
     omittedBodyIds?: Set<string>
     token: string
     root: Object3D

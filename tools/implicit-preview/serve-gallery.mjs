@@ -100,6 +100,9 @@ const server = await createServer({
     const packed = field.field
     delete this.container.dataset.implicitMeshDetail
     delete this.container.dataset.implicitMeshFrames
+    delete this.container.dataset.implicitMeshRefinement
+    delete this.container.dataset.implicitMeshGeometryBytes
+    delete this.container.dataset.implicitDrawnTriangles
     const meshPass = this.host.meshPass
     if (meshPass) meshPass.value = 32
     const {passes, detailFor} = meshDetailPlan(packed)
@@ -109,7 +112,7 @@ const server = await createServer({
     })
     void buildMesh(gpu.device, packed, 'gpu', 32, false, {
       isCurrent, signal, parallel: true, createMaterial, detailFor: detailFor(32),
-    }).then(async ({model: root}) => {
+    }).then(async ({model: root, geometryBytes, drawnTriangles}) => {
       if (!isCurrent()) {
         disposeObject3D(root)
         return
@@ -128,6 +131,8 @@ const server = await createServer({
       }
       this.implicitModel = model
       this.container.dataset.implicitMeshDetail = '32'
+      this.container.dataset.implicitMeshGeometryBytes = String(geometryBytes)
+      this.container.dataset.implicitDrawnTriangles = String(drawnTriangles)
       this.updateAmbientOcclusionScale(this.modelBounds)
       if (this.cameraFraming.phase === 'initial-load') {
         this.frameCamera(false).catch(reportRejection)
@@ -147,15 +152,16 @@ const server = await createServer({
         this.container.dataset.implicitMeshFrames = presented.join(',')
         return true
       }
+      if (!(await waitForFrame(32))) return
+      const background = this.beginBackgroundNativePreview(field)
       try {
-        if (!(await waitForFrame(32))) return
-        const background = this.beginBackgroundNativePreview(field)
         for (const detail of passes) {
           if (meshPass) meshPass.value = detail
-          const {model: refined} = await buildMesh(gpu.device, packed, 'gpu', detail, false, {
+          const refinedMesh = await buildMesh(gpu.device, packed, 'gpu', detail, false, {
             isCurrent: isCurrentModel, signal, parallel: true, smooth: true, createMaterial,
             detailFor: detailFor(detail),
           })
+          const {model: refined} = refinedMesh
           if (!isCurrentModel()) {
             disposeObject3D(refined)
             return
@@ -167,16 +173,21 @@ const server = await createServer({
           model.root = refined
           model.firstDraw = Promise.withResolvers<boolean>()
           this.container.dataset.implicitMeshDetail = String(detail)
+          this.container.dataset.implicitMeshGeometryBytes = String(refinedMesh.geometryBytes)
+          this.container.dataset.implicitDrawnTriangles = String(refinedMesh.drawnTriangles)
           if (this.implicitBodySelectionToken || model.omittedBodyIds?.size) this.rebuildSelectionTargets()
           disposeObject3D(previous)
           this.invalidateBaseRender()
           if (!(await waitForFrame(detail))) return
         }
         model.progressive = 'complete'
-        void this.presentBackgroundNativePreview(field, background)
       } catch (error) {
-        if (isCurrentModel()) console.warn('Mesh preview refinement failed', error)
+        if (!isCurrentModel()) return
+        model.progressive = 'failed'
+        this.container.dataset.implicitMeshRefinement = 'failed'
+        console.warn('Mesh preview refinement failed', error)
       }
+      if (isCurrentModel()) void this.presentBackgroundNativePreview(field, background)
     }).catch((error) => {
       if (!isCurrent()) return
       this.implicitNotice?.remove()

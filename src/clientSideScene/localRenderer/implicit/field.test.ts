@@ -33,23 +33,39 @@ function fixture() {
 describe('ZDS field snapshot', () => {
   it('marks only axis-aligned rectangular sweeps for the low fit-view LOD', () => {
     const scene = fixture()
-    const rectangle = [[0, 0], [3, 0], [3, 2], [0, 2]]
-    const parallelogram = [[0, 0], [3, 1], [2, 3], [-1, 2]]
+    const rectangle = [
+      [0, 0],
+      [3, 0],
+      [3, 2],
+      [0, 2],
+    ]
+    const parallelogram = [
+      [0, 0],
+      [3, 1],
+      [2, 3],
+      [-1, 2],
+    ]
     const sweep = (points: number[][], frame: object = {}) =>
       packField({
         ...scene,
-        nodes: [{
-          ...scene.nodes[0],
-          ...frame,
-          curves: points.map((point, index) => [
-            'line', point, points[(index + 1) % points.length],
-          ]),
-        }],
+        nodes: [
+          {
+            ...scene.nodes[0],
+            ...frame,
+            curves: points.map((point, index) => [
+              'line',
+              point,
+              points[(index + 1) % points.length],
+            ]),
+          },
+        ],
       })
     expect(sweep(rectangle).axisAlignedBox).toBe(true)
     expect(sweep(parallelogram).axisAlignedBox).toBe(false)
     const a = Math.SQRT1_2
-    expect(sweep(rectangle, {x: [a, a, 0], y: [-a, a, 0]}).axisAlignedBox).toBe(false)
+    expect(
+      sweep(rectangle, { x: [a, a, 0], y: [-a, a, 0] }).axisAlignedBox
+    ).toBe(false)
   })
 
   it('packs a monotone quadratic loft and rejects folded or incomplete rails', () => {

@@ -15,20 +15,22 @@ export function meshDetailPlan({ bodies }) {
   }
   const extent = Math.max(...max.map((v, i) => v - min[i]))
   const targets = new Map()
+  const largeScene = bodies.length > 128
   for (const [source, copies] of counts) {
     const span = Math.max(...source.high.map((v, i) => v - source.low[i]))
     // Repeated meshes save extraction but still cost triangles on every draw.
     const goal = (512 * span) / extent
     const budget = copies > 8 ? 128 : 256
+    const minimum = largeScene && source.axisAlignedBox ? 8 : 64
     targets.set(
       source,
       source.tube
         ? 256
-        : Math.min(budget, Math.max(64, 2 ** Math.round(Math.log2(goal))))
+        : Math.min(budget, Math.max(minimum, 2 ** Math.round(Math.log2(goal))))
     )
   }
   const final = Math.max(...targets.values())
-  const passes = final > 64 ? [64, final] : [64]
+  const passes = final > 64 ? [64, final] : final > 32 ? [64] : []
   function detailFor(pass) {
     return (source) => {
       const { low, high, wallThickness } = source

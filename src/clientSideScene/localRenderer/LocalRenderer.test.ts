@@ -113,7 +113,7 @@ type RendererInternals = {
   implicitModel: {
     token: string
     root: Object3D
-    progressive?: 'building' | 'complete'
+    progressive?: 'building' | 'complete' | 'failed'
     firstDraw: PromiseWithResolvers<boolean>
     selectionSettled: PromiseWithResolvers<void>
   } | null

@@ -416,7 +416,8 @@ function validateBody(s: FieldBody) {
           !finite(n.length))) ||
       !isArray(n.curves) ||
       !n.curves.length ||
-      n.curves.length > (turn || n.op === 'tube' ? MAX_OTHER_CURVES : MAX_SWEEP_CURVES)
+      n.curves.length >
+        (turn || n.op === 'tube' ? MAX_OTHER_CURVES : MAX_SWEEP_CURVES)
     ) {
       throw Error('Invalid field node')
     }
@@ -743,9 +744,10 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
       ? {
           axisAlignedBox:
             nodes[0].curves.length === 4 &&
-            nodes[0].curves.every((curve) =>
-              curve[0] === 'line' &&
-              (curve[1][0] === curve[2][0] || curve[1][1] === curve[2][1])
+            nodes[0].curves.every(
+              (curve) =>
+                curve[0] === 'line' &&
+                (curve[1][0] === curve[2][0] || curve[1][1] === curve[2][1])
             ) &&
             [nodes[0].x, nodes[0].y, nodes[0].normal].every(
               (axis) => axis.filter((value) => value !== 0).length === 1

@@ -34,3 +34,22 @@ test('preserves the thin sweep fallback at coarse detail', () => {
   const plan = meshDetailPlan({ bodies: [tube] })
   assert.equal(plan.detailFor(32)(tube), 256)
 })
+
+test('limits tiny solid sweeps to fit-view detail in a large scene', () => {
+  const prototype = { ...body(3), axisAlignedBox: true }
+  const bodies = Array.from({ length: 960 }, (_, i) => ({
+    prototype,
+    bounds: [
+      [(i % 32) * 6, Math.floor(i / 32) * 6, 0],
+      [(i % 32) * 6 + 3, Math.floor(i / 32) * 6 + 3, 3],
+    ],
+  }))
+  const plan = meshDetailPlan({ bodies })
+  assert.equal(plan.detailFor(32)(prototype), 8)
+  assert.deepEqual(plan.passes, [])
+
+  const complex = body(3)
+  const mixedPlan = meshDetailPlan({ bodies: [...bodies, complex] })
+  assert.equal(mixedPlan.detailFor(64)(complex), 64)
+  assert.deepEqual(mixedPlan.passes, [64])
+})

@@ -29,6 +29,7 @@ import {
 } from '@src/clientSideScene/localRenderer/implicit/field'
 
 const dimensions = [480, 360]
+const MAX_MESH_PASS_BYTES = 64 * 1024 * 1024
 const elapsed = (start) => Math.round((performance.now() - start) * 10) / 10
 function setupCanvas() {
   const canvas = document.createElement('canvas')
@@ -181,18 +182,35 @@ export async function buildMesh(
   const model = new Group()
   let uniqueTriangles = 0
   let drawnTriangles = 0
+  let geometryBytes = 0
   let extractor
   const checkCurrent = () => {
     if (!isCurrent() || signal?.aborted)
       throw new DOMException('Preview superseded', 'AbortError')
   }
+  const storeGeometry = (source, geometry) => {
+    geometryCache.set(source, geometry)
+    geometryBytes +=
+      Object.values(geometry.attributes).reduce(
+        (bytes, attribute) => bytes + attribute.array.byteLength,
+        0
+      ) + (geometry.index?.array.byteLength ?? 0)
+    if (geometryBytes > MAX_MESH_PASS_BYTES)
+      throw Error('Implicit mesh pass exceeds its geometry byte budget')
+    uniqueTriangles +=
+      (geometry.index?.count ?? geometry.attributes.position.count) / 3
+  }
   try {
     checkCurrent()
-    let results
-    if (parallel && mode === 'gpu') {
-      try {
-        // Copy only the compact field. Keep its buffer for the next pass.
-        const jobs = sources.map((source) => {
+    let useWorkers = parallel && mode === 'gpu'
+    for (let start = 0; start < sources.length; start += workerCount) {
+      checkCurrent()
+      const batch = sources.slice(start, start + workerCount)
+      let results
+      if (useWorkers) {
+        // Keep one readback per worker in flight and charge each batch
+        // against the pass budget before starting the next batch.
+        const jobs = batch.map((source) => {
           const { data, width, low, high } = source
           return {
             field: {
@@ -208,30 +226,31 @@ export async function buildMesh(
             smooth,
           }
         })
-        results = await runJobs(jobs, signal)
-      } catch (error) {
-        checkCurrent()
-        // Some browsers expose WebGPU only on the window.
-        console.warn(
-          'Mesh workers unavailable, using the renderer device',
-          error
-        )
+        try {
+          results = await runJobs(jobs, signal)
+        } catch (error) {
+          checkCurrent()
+          // Some browsers expose WebGPU only on the window.
+          console.warn(
+            'Mesh workers unavailable, using the renderer device',
+            error
+          )
+          useWorkers = false
+        }
       }
-    }
-    checkCurrent()
-    if (!results) extractor = await createExtractor(device, mode)
-    for (const [i, source] of sources.entries()) {
       checkCurrent()
-      const geometry = results
-        ? geometryFromBuffers(results[i])
-        : ((parallel ? analyticMesh(source, resolution) : null) ??
-          finishGeometry(
-            await extractor.extract(source, detailFor(source), isCurrent),
-            smooth
-          ))
-      geometryCache.set(source, geometry)
-      uniqueTriangles +=
-        (geometry.index?.count ?? geometry.attributes.position.count) / 3
+      if (!results) extractor ??= await createExtractor(device, mode)
+      for (const [i, source] of batch.entries()) {
+        checkCurrent()
+        const geometry = results
+          ? geometryFromBuffers(results[i])
+          : ((parallel ? analyticMesh(source, resolution) : null) ??
+            finishGeometry(
+              await extractor.extract(source, detailFor(source), isCurrent),
+              smooth
+            ))
+        storeGeometry(source, geometry)
+      }
     }
     checkCurrent()
     for (const body of packed.bodies) {
@@ -249,6 +268,7 @@ export async function buildMesh(
       drawnTriangles +=
         (geometry.index?.count ?? geometry.attributes.position.count) / 3
     }
+    if (!drawnTriangles) throw Error('Mesh is empty')
   } catch (error) {
     for (const geometry of geometryCache.values()) geometry.dispose()
     for (const mesh of model.children) mesh.material.dispose()
@@ -256,12 +276,12 @@ export async function buildMesh(
   } finally {
     extractor?.dispose()
   }
-  if (!drawnTriangles) throw Error('Mesh is empty')
   return {
     model,
     uniqueFields: geometryCache.size,
     uniqueTriangles,
     drawnTriangles,
+    geometryBytes,
   }
 }
 
