@@ -19,6 +19,17 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-react-router-hooks', rule, {
   valid: [
+    {
+      filename: 'e2e/playwright/lib/appSetup.ts',
+      code: 'window.history.back()',
+    },
+    {
+      filename: 'src/lib/navigation/browser.ts',
+      code: 'window.location.search',
+    },
+    `function parse(location) { return location.search }`,
+    `window.location.href = externalLink`,
+    `window.location.reload()`,
     `import { Link, Outlet, createBrowserRouter } from 'react-router-dom'`,
     `import type { Location, NavigateFunction } from 'react-router-dom'`,
     `export { Link as AppLink } from 'react-router-dom'`,
@@ -28,6 +39,15 @@ ruleTester.run('no-react-router-hooks', rule, {
     `const useLocalState = () => {}; export { useLocalState }`,
   ],
   invalid: [
+    ...[
+      'window.location.search',
+      'document.location.hash',
+      'globalThis.location.href',
+      'location.pathname',
+      'window.history.pushState(null, "", "/home")',
+      'history.back()',
+      'const {search} = window.location',
+    ].map((code) => ({ code, errors: [{ messageId: 'browserState' }] })),
     ...[
       'useLocation',
       'useNavigate',
