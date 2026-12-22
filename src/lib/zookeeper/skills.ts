@@ -5,9 +5,7 @@ import {
   type ResourceDirectory,
 } from '@src/lib/resources/directory'
 
-const namespace = 'zookeeper.skills'
-if (!isResourceName(namespace)) throw new Error('Invalid skill namespace')
-export const skillsNamespace = namespace
+export const skillsNamespace = 'zookeeper.skills'
 const token = /(?:^|\s)\$((?:project:)?[a-zA-Z0-9_-]+)(?![a-zA-Z0-9_:-])/g
 
 /** Keep references editable. Only resolve a skill when sending a message. */

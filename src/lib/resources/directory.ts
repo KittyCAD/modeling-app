@@ -50,8 +50,9 @@ export function personalDirectory(
 export function projectDirectory(
   files: Files,
   root: string,
-  namespace: ResourceName
+  namespace: string
 ) {
+  if (!isResourceName(namespace)) return
   return resourceDirectory(files, async () => root, [
     PROJECT_ARTIFACTS_DIRECTORY,
     namespace,
