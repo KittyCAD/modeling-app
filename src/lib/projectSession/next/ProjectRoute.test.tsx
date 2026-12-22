@@ -12,7 +12,12 @@ import {
   testNavigation,
 } from '@src/test-setup/navigation'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
-import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import {
+  homeComposerArea,
+  zookeeperArea,
+} from '@src/lib/zookeeper/registry/area'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -142,6 +147,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -692,6 +698,59 @@ describe('project screen', () => {
     } finally {
       window.electron = original
     }
+  })
+  it('only reads and sends the selected STEP after confirming File > Convert', async () => {
+    const user = userEvent.setup()
+    const menuOn = vi.fn<NonNullable<Window['electron']>['menuOn']>(
+      () => () => {}
+    )
+    const readStep = vi.fn(async (_path: string) =>
+      new TextEncoder().encode('STEP data')
+    )
+    vi.stubGlobal('electron', {
+      menuOn,
+      path: { basename },
+      open: async () => ({ canceled: false, filePaths: ['/parts/plate.stp'] }),
+      readFile: readStep,
+    })
+    const startConversation =
+      vi.fn<ZookeeperSessionController['startConversation']>()
+    const shell = inputs()
+    vi.spyOn(shell.areas, 'peek').mockReturnValue([zookeeperArea])
+    vi.spyOn(shell.conversation.connections, 'peek').mockReturnValue({
+      forPath: () => ({ startConversation }),
+    } as unknown as ReturnType<typeof shell.conversation.connections.peek>)
+    const session = openProject('Bracket')
+    renderHook(() => useProjectNativeMenu(shell, session, undefined))
+    render(<ModalContainer enterTimeout={0} exitTimeout={0} />)
+    const convert = async () => {
+      await act(async () =>
+        menuOn.mock.calls[0][0]({ menuLabel: 'File.Convert' })
+      )
+      return screen.findByRole('dialog')
+    }
+
+    const dialog = await convert()
+    expect(dialog).toHaveTextContent('plate.stp')
+    expect(dialog).toHaveTextContent(/ZooKeeper reasoning time/i)
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+
+    const retry = await convert()
+    await user.click(within(retry).getByRole('button', { name: 'Continue' }))
+    expect(readStep).toHaveBeenCalledExactlyOnceWith('/parts/plate.stp')
+    expect(startConversation).toHaveBeenCalledOnce()
+    const prompt = startConversation.mock.calls[0][0]
+    expect(prompt?.attachments).toHaveLength(1)
+    expect(prompt?.attachments[0].name).toBe('plate.stp')
+    expect(await prompt?.attachments[0].text()).toBe('STEP data')
+
+    const stale = await convert()
+    openProject('Other')
+    await user.click(within(stale).getByRole('button', { name: 'Continue' }))
+    expect(readStep).toHaveBeenCalledOnce()
+    expect(startConversation).toHaveBeenCalledOnce()
   })
   it('opens Project Files on repeated native menu requests and ignores a replaced opening', async () => {
     const user = userEvent.setup()
