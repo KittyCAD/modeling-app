@@ -59,6 +59,7 @@ export function ArrangeBar({
       setAvailable(Math.max(0, right - 16))
     }
     measure()
+    search.current?.focus({ preventScroll: true })
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [open])
@@ -192,18 +193,6 @@ export function ArrangeBar({
           if (!e.currentTarget.contains(e.relatedTarget) && !pointer.peek())
             close()
         }}
-        onPointerEnter={(e) => {
-          if (e.pointerType === 'mouse' && !e.buttons && !pointer.peek())
-            setOpen(true)
-        }}
-        onPointerLeave={(e) => {
-          if (
-            e.pointerType === 'mouse' &&
-            !pointer.peek() &&
-            !e.currentTarget.contains(document.activeElement)
-          )
-            close()
-        }}
       >
         <ActionButton
           Element="button"
@@ -214,12 +203,12 @@ export function ArrangeBar({
           aria-expanded={open}
           aria-controls={open ? id : undefined}
           aria-label="Add Area"
+          onMouseDown={(event) => {
+            if (open) event.preventDefault()
+          }}
           onClick={() => {
-            setOpen(true)
-            requestAnimationFrame(() => {
-              search.current?.focus()
-              search.current?.select()
-            })
+            if (open) trigger.current?.focus()
+            setOpen(!open)
           }}
         >
           <CustomIcon name="plus" className="h-4 w-4" aria-hidden />{' '}

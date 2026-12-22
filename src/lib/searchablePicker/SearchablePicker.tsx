@@ -359,6 +359,10 @@ export function PickerPanel({
       <Combobox.Options
         static={alwaysOpen}
         as="div"
+        // Keep a scrollable list out of the Tab order while the input owns navigation.
+        ref={(list) => {
+          if (alwaysOpen && list) list.tabIndex = -1
+        }}
         // Blurring the input clears the filter and moves options before click.
         onMouseDown={(event) => event.preventDefault()}
         onPointerMove={() => {
