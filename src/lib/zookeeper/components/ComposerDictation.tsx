@@ -7,7 +7,6 @@ import {
   startDictation,
 } from '@src/lib/composer/dictationSession'
 import type { ReactNode } from 'react'
-import { useApp } from '@src/lib/boot'
 export {
   discardDictation,
   finishDictation,
@@ -16,6 +15,7 @@ export {
 
 export function ComposerDictation({
   idleContent,
+  prefersLocalSpeech,
   disabled,
   onTranscript,
   onActiveChange,
@@ -24,6 +24,7 @@ export function ComposerDictation({
   onStart,
 }: {
   idleContent?: ReactNode
+  prefersLocalSpeech?: () => boolean
   disabled: boolean
   onTranscript: (text: string, final: boolean) => void
   onActiveChange: (active: boolean) => void
@@ -37,9 +38,6 @@ export function ComposerDictation({
   const canvas = useRef<HTMLCanvasElement>(null)
   const [problem, setProblem] = useState('')
   const session = dictationFor(identity)
-  const onDevice =
-    useApp().settings?.current?.value.composer?.onDeviceDictation.currentSignal
-      .value ?? false
   const phase = session?.phase ?? 'idle'
   const supported =
     !!navigator.mediaDevices?.getUserMedia && !!window.AudioContext
@@ -104,7 +102,7 @@ export function ComposerDictation({
                 owner: identity,
                 onTranscript,
                 onError: setProblem,
-                onDevice,
+                onDevice: prefersLocalSpeech?.() ?? false,
               })
             }
           }}
