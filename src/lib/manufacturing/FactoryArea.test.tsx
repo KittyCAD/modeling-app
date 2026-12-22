@@ -664,6 +664,86 @@ it('shows custom notes errors on the field and clears them when corrected', asyn
   expect(notes).toBeValid()
 })
 
+it.each(['Keep submitted version', 'Update model'])(
+  'flags only changed KCL and preserves the unaffected pins: %s',
+  async (action) => {
+    const account = await projectQuote()
+    const plate = specified(cloudPart('plate.kcl'))
+    const pin = specified(cloudPart('pin.kcl'), 'Deburr')
+    plate.project.root = ''
+    pin.project.root = ''
+    pin.drawings = [{ path: 'detail.pdf', version: 'drawing-save' }]
+    const parts = [plate, pin]
+    seedDraft(account, {
+      jobId,
+      jobVersionId: 'job-save',
+      parts,
+      submittedParts: parts,
+    })
+    const files = ['pin.kcl', 'plate.kcl', 'detail.pdf']
+    const { request } = mockCloudQuote(() =>
+      assemblyResponse(files, 'next-save')
+    )
+    request
+      .mockResolvedValueOnce(assemblyResponse(files, 'next-save'))
+      .mockResolvedValueOnce(
+        Response.json({
+          id: 'save',
+          files: files.map((relative_path) => ({
+            relative_path,
+            file_role: 'project_file',
+            byte_size: relative_path === 'pin.kcl' ? 10 : 27,
+          })),
+        })
+      )
+    render(<GlobalFactoryArea />)
+    const warning = await screen.findByText('Model has changed')
+    expect(warning.closest('li')).toHaveTextContent('pin.kcl')
+    expect(screen.queryByRole('button', { name: 'Update model' })).toBeNull()
+    clickButton('Edit pin.kcl')
+    fillField('Quantity', '7')
+    if (action === 'Keep submitted version') {
+      clickButton(action)
+      expect(screen.queryByText('Model has changed')).toBeNull()
+      clickButton('Update Part')
+      expect(checkBodies).not.toHaveBeenCalled()
+      expect(account.draft.peek().parts?.[1]).toMatchObject({
+        project: { version: 'save' },
+        specs: { quantity: 7 },
+        drawings: pin.drawings,
+      })
+      return
+    }
+    checkBodies.mockImplementationOnce(
+      async (_, __, [part]) => new MultipleSolidsError(part)
+    )
+    clickButton('Update model')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'multiple solid bodies'
+    )
+    expect(account.draft.peek().parts).toBe(parts)
+    clickButton('Update model')
+    await screen.findByRole('button', { name: 'Keep' })
+    expect(screen.queryByText('Model has changed')).toBeNull()
+    expect(screen.getByLabelText('Quantity')).toHaveValue(7)
+    expect(account.draft.peek().parts).toBe(parts)
+    clickButton('Keep')
+    clickButton('Update Part')
+    expect(account.draft.peek().parts).toMatchObject([
+      plate,
+      {
+        project: { version: 'next-save' },
+        specs: { quantity: 7, notes: 'Deburr' },
+        drawings: [{ path: 'detail.pdf', version: 'drawing-save' }],
+      },
+    ])
+    expect(checkBodies).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+      false
+    )
+  }
+)
+
 it('updates revision specs inline without repinning the model or its drawing', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects)
@@ -3066,8 +3146,8 @@ it.each([
       screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
     ).toBeVisible()
     expect(
-      screen.getByText(/saving your project doesn’t update the job/i)
-    ).toBeVisible()
+      screen.queryByText(/saving your project doesn’t update the job/i)
+    ).toBeNull()
     const review = screen.getByRole('button', { name: 'Update job for review' })
     expect(review).toBeDisabled()
     if (base === 'unchanged') {

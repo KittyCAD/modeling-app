@@ -40,7 +40,9 @@ import {
   needsCloudLibrary,
   type Part,
 } from '@src/lib/manufacturing/part'
-import { savedDrawings } from '@src/lib/manufacturing/project'
+import { partFromListing, savedDrawings } from '@src/lib/manufacturing/project'
+import { changedModels } from '@src/lib/manufacturing/modelChange'
+import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
 import type {
   AddressSuggestion,
@@ -372,14 +374,36 @@ export function JobForm({
       : undefined
   const [listing, setListing] =
     useState<Awaited<ReturnType<typeof savedDrawings>>>()
+  const { submittedParts } = draft
+  const cloudRevision =
+    drawingProject &&
+    app.registry
+      .optional(cloudStorageService)
+      ?.projects.value.find((p) => p.id === drawingProject)?.revision
+  const [changes, setChanges] = useState<{
+    submitted: readonly DraftPart[]
+    signal: AbortSignal
+    entries: ReadonlySet<string>
+  }>()
   useEffect(() => {
     if (!drawingProject) return
     const controller = new AbortController()
     const signal = AbortSignal.any([account.lifetime, controller.signal])
     setListing(undefined)
+    setChanges(undefined)
     savedDrawings(account, drawingProject, signal)
-      .then((result) => {
-        if (!signal.aborted) setListing(result)
+      .then(async (result) => {
+        if (signal.aborted) return
+        setListing(result)
+        if (!submittedParts || isErr(result)) return
+        const entries = await changedModels(
+          account,
+          result,
+          submittedParts,
+          signal
+        ).catch(() => undefined)
+        if (entries && !signal.aborted)
+          setChanges({ submitted: submittedParts, signal, entries })
       })
       .catch(() => {
         if (!signal.aborted)
@@ -390,7 +414,67 @@ export function JobForm({
           )
       })
     return () => controller.abort()
-  }, [account, drawingProject, draft.jobId])
+  }, [account, drawingProject, draft.jobId, submittedParts, cloudRevision])
+
+  function modelChange(part: DraftPart) {
+    if (
+      !changes ||
+      changes.signal.aborted ||
+      changes.submitted !== submittedParts ||
+      !listing ||
+      isErr(listing) ||
+      listing.id !== part.project.id ||
+      !changes.entries.has(part.entry) ||
+      !submittedParts.some(
+        (p) =>
+          p.entry === part.entry && p.project.version === part.project.version
+      )
+    )
+      return
+    const saved = partFromListing(listing, part.entry, part.project.root)
+    if (isErr(saved)) return
+    const { signal, entries } = changes
+    return {
+      keep() {
+        if (!account.canReplace(draft) || signal.aborted) return
+        setError('')
+        const remaining = new Set(entries)
+        remaining.delete(part.entry)
+        setChanges({ ...changes, entries: remaining })
+      },
+      async update() {
+        if (
+          !account.canReplace(draft) ||
+          draft.editing?.model !== part ||
+          signal.aborted
+        )
+          return
+        const release = () => {
+          if (account.readingPart.peek() === signal)
+            account.readingPart.value = undefined
+        }
+        setError('')
+        account.readingPart.value = signal
+        signal.addEventListener('abort', release, { once: true })
+        try {
+          const result = await checkBodies(
+            app,
+            account.clientFor(signal),
+            [saved],
+            signal
+          )
+          if (signal.aborted || account.draft.peek() !== draft) return
+          const issue = isErr(result)
+            ? result
+            : account.selectModel(draft, saved)
+          if (issue) setError({ draft, issue })
+        } finally {
+          signal.removeEventListener('abort', release)
+          release()
+        }
+      },
+    }
+  }
 
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
@@ -478,16 +562,9 @@ export function JobForm({
         Each part must have one solid body. Hidden solids count.
       </p>
       {unchanged && !incomplete && (
-        <div
-          id={guidanceId}
-          role="status"
-          className="rounded-md border border-primary bg-primary/15 p-3 text-sm text-default"
-        >
-          <strong className="mb-1 block font-semibold">
-            Make a change to review this revision.
-          </strong>
-          Edit a part’s specifications or drawings, or replace its model.
-        </div>
+        <p id={guidanceId} role="status" className="m-0 text-xs text-2">
+          Make a change to review this revision.
+        </p>
       )}
       <div className={styles.actions}>
         {discardRevision}
@@ -535,6 +612,7 @@ export function JobForm({
           revision={
             draft.jobId
               ? {
+                  modelChange,
                   renderDrawings: (part, update) => (
                     <Drawings
                       part={part}

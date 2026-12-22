@@ -258,19 +258,6 @@ function Request({
             {state.jobId && (
               <div className={styles.stack}>
                 <span className={styles.status}>Job {state.jobId}</span>
-                <div
-                  role="note"
-                  className="min-w-0 rounded-md border border-primary bg-primary/15 p-3 text-sm text-default"
-                >
-                  <strong className="mb-1 block font-semibold">
-                    Saving your project doesn’t update the job.
-                  </strong>
-                  To update a model, edit its part and click{' '}
-                  <strong>Replace model</strong>. Select a saved KCL file in{' '}
-                  <strong>Project Files</strong>, click{' '}
-                  <strong>Use this model</strong>, then{' '}
-                  <strong>Update Part</strong>.
-                </div>
                 {!order && needsLinkedProject && (
                   <ActionButton
                     Element="button"

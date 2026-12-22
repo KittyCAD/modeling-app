@@ -54,6 +54,9 @@ export function PartsStep({
   catalog: Catalog
   onNext: () => Error | undefined
   revision?: {
+    modelChange: (
+      part: DraftPart
+    ) => { keep: () => void; update: () => Promise<void> } | undefined
     renderDrawings: (
       part: DraftPart,
       update: (drawings: Drawing[] | undefined) => void
@@ -462,6 +465,8 @@ export function PartsStep({
                 const row = partSpecs(part)
                 const editing = edit?.part === part
                 const model = editing ? edit.model : part
+                const change =
+                  draft.picking === undefined && revision?.modelChange(model)
                 return (
                   <li
                     key={part.entry}
@@ -506,6 +511,52 @@ export function PartsStep({
                         </ActionButton>
                       )}
                     </div>
+                    {change && (
+                      <div className="grid min-w-0 gap-2 rounded-md border border-warn-70 bg-warn-10/30 p-2 text-sm dark:border-warn-80 dark:bg-warn-80/20">
+                        <strong
+                          role="status"
+                          className="flex items-center gap-1.5 text-warn-70 dark:text-warn-20"
+                        >
+                          <CustomIcon
+                            name="triangleExclamation"
+                            className="size-4 shrink-0"
+                            aria-hidden
+                          />
+                          Model has changed
+                        </strong>
+                        {editing && (
+                          <>
+                            <p className="m-0">
+                              The saved KCL or an imported file differs from the
+                              submitted version. To include it, choose Update
+                              model, then Update Part.
+                            </p>
+                            <div className={styles.actions}>
+                              <ActionButton
+                                Element="button"
+                                type="button"
+                                variant="primary"
+                                disabled={pending || busy}
+                                onClick={() =>
+                                  void change.update().catch(reportRejection)
+                                }
+                              >
+                                {busy ? 'Analyzing part…' : 'Update model'}
+                              </ActionButton>
+                              <ActionButton
+                                Element="button"
+                                type="button"
+                                variant="secondary"
+                                disabled={pending || busy}
+                                onClick={change.keep}
+                              >
+                                Keep submitted version
+                              </ActionButton>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                     {revision && model.project.version && (
                       <p className={styles.meta}>
                         Saved version {model.project.version}
