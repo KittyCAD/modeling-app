@@ -1,3 +1,7 @@
+import {
+  maxResultBytes,
+  resultFileLimit,
+} from '@src/lib/zookeeper/simulation/limits'
 import { readResultFile } from '@src/lib/zookeeper/simulation/assets'
 import { runJob, isPlot, isSurface } from '@src/lib/zookeeper/simulation/run'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
@@ -94,7 +98,7 @@ function decode(args: Record<string, unknown>, projectId: string) {
     typeof size !== 'number' ||
     !Number.isSafeInteger(size) ||
     size <= 0 ||
-    size > (path === 'fields.vtu' ? 64 : 100) * MiB ||
+    size > resultFileLimit(path) ||
     typeof data !== 'string' ||
     data.length === 0 ||
     data.length > Math.ceil(chunkBytes / 3) * 4 ||
@@ -281,7 +285,7 @@ export function createProjectResultReceiver({
       if (
         offset !== 0 ||
         !allowedFile(path, active.saved) ||
-        active.total + size > 100 * MiB
+        active.total + size > maxResultBytes
       ) {
         return invalid()
       }

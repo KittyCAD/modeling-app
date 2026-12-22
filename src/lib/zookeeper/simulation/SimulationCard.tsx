@@ -266,7 +266,8 @@ function Inspection({
         stored
           ? {
               ...stored,
-              read: () => stored.read().catch(() => fallback.read()),
+              read: (limit) =>
+                stored.read(limit).catch(() => fallback.read(limit)),
             }
           : fallback
       )

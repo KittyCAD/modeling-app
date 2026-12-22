@@ -1,3 +1,4 @@
+import { maxVolumeBytes } from '@src/lib/zookeeper/simulation/limits'
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js'
 import type { Field } from '@src/lib/zookeeper/simulation/run'
 export type Range = { min: number; max: number }
@@ -69,7 +70,7 @@ export function readVolume(input: Uint8Array): Volume | Error {
 }
 
 function decodeVolume(input: Uint8Array): Volume | Error {
-  if (input.length > 64 * 1024 * 1024)
+  if (input.length > maxVolumeBytes)
     return new Error('This mesh exceeds the 64 MB viewer limit.')
   const xml = new TextDecoder().decode(input)
   const root = xml.match(/<VTKFile [^>]+>/)?.[0]

@@ -13,6 +13,7 @@ import {
   readFile,
   rm,
   symlink,
+  truncate,
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -456,7 +457,39 @@ it('verifies browser storage without bounded reads and rejects changed or oversi
     join(root, run, 'summary.json'),
     Buffer.alloc(2 * 1024 * 1024 + 1)
   )
+  expect((await saved.read()).length).toBe(2 * 1024 * 1024 + 1)
+  await truncate(join(root, run, 'summary.json'), 100 * 1024 * 1024 + 1)
   await expect(saved.read()).rejects.toBeInstanceOf(Error)
+})
+
+it('opens a saved surface larger than 32 MiB while retaining the stricter volume and preview limits', async (ctx) => {
+  const { root, opening, files, projects } = await setup(ctx)
+  const folder = join(root, run)
+  await mkdir(folder, { recursive: true })
+  for (const [name, size] of [
+    ['velocity.obj', 33],
+    ['fields.vtu', 65],
+    ['report.md', 3],
+  ] as const) {
+    await writeFile(join(folder, name), '')
+    await truncate(join(folder, name), size * 1024 * 1024)
+  }
+  projects.updateProject(opening, {
+    ...opening.project.peek(),
+    contents: await getProjectContents(files, root),
+  })
+  const assets = projectAssets(opening, files, run)
+  const read = vi.spyOn(files, 'readFile')
+  const surface = assets.find((a) => a.name === 'velocity.obj')!
+  await expect(surface.read(2 * 1024 * 1024)).rejects.toBeInstanceOf(Error)
+  await expect(
+    assets.find((a) => a.name === 'fields.vtu')!.read()
+  ).rejects.toBeInstanceOf(Error)
+  expect(read).not.toHaveBeenCalled()
+  expect((await surface.read()).length).toBe(33 * 1024 * 1024)
+  expect(
+    (await assets.find((a) => a.name === 'report.md')!.read()).length
+  ).toBe(3 * 1024 * 1024)
 })
 
 it('rejects a corrupt chunk and does not commit an early report', async (ctx) => {

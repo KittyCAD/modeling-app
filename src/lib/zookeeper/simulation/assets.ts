@@ -1,6 +1,6 @@
+import { resultFileLimit } from '@src/lib/zookeeper/simulation/limits'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { FileOperationUnsupported } from '@src/lib/fileSystem/fileOperations'
-import type { MlCopilotFile } from '@kittycad/lib'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry } from '@src/lib/project'
@@ -101,30 +101,28 @@ function folderAssets(
       size: metadata?.size ?? Infinity,
       async read(limit = Infinity) {
         const path = fsZds.join(root.path, directory, name)
-        const maxBytes =
-          (name === 'fields.vtu'
-            ? 64
-            : name === 'summary.json' || name === 'report.md'
-              ? 2
-              : 32) *
-          1024 *
-          1024
         return readResultFile(
           opening,
           operations,
           path,
-          Math.min(maxBytes, limit)
+          Math.min(resultFileLimit(name), limit)
         )
       },
     }))
 }
 
-export function chatAsset(file: MlCopilotFile): Asset {
+export function chatAsset(file: {
+  name: string
+  data: ArrayLike<number>
+}): Asset {
   return {
     name: file.name,
     size: file.data.length,
-    async read() {
-      if (!file.data.length || file.data.length > 32 * 1024 * 1024)
+    async read(limit = Infinity) {
+      if (
+        !file.data.length ||
+        file.data.length > Math.min(resultFileLimit(file.name), limit)
+      )
         return Promise.reject(new Error('Attachment unavailable'))
       return Uint8Array.from(file.data)
     },

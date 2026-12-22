@@ -1,3 +1,5 @@
+import { coloredSurface } from '@src/lib/zookeeper/simulation/meshViewport'
+import { chatAsset } from '@src/lib/zookeeper/simulation/assets'
 import { signal } from '@preact/signals-core'
 import { Registry } from 'plankton'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
@@ -46,6 +48,23 @@ const answer = 'The two outlets have different flows.'
 const end = { end_of_stream: { whole_response: answer } }
 const encode = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value))
+
+it('keeps large chat exports downloadable and respects narrower preview limits', async () => {
+  const data = new Uint8Array(33 * 1024 * 1024)
+  const triangle = new TextEncoder().encode(
+    '\nv 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'
+  )
+  data.fill('#'.charCodeAt(0))
+  data.set(triangle, data.length - triangle.length)
+  const exportFile = chatAsset({ name: 'velocity.obj', data })
+  await expect(exportFile.read(2 * 1024 * 1024)).rejects.toThrow()
+  const bytes = await exportFile.read()
+  expect(bytes.length).toBe(data.length)
+  const surface = coloredSurface(bytes)
+  if (surface instanceof Error) throw surface
+  expect(surface.getAttribute('position').count).toBe(3)
+  surface.dispose()
+})
 
 it('restores one result from paged history, preserves the answer and retrieves deferred plots on demand', () => {
   const latest: Exchange[] = []
@@ -222,7 +241,6 @@ it('browses an earlier diagnostic and restores the result in this message on clo
         ...projectConversationInputs(registry),
         opening,
         files: signal(scheduler.operations),
-        composerOrigin: { current: 0 },
         controller: signal(),
         editor: signal(),
         document: signal(),

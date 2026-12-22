@@ -1,3 +1,4 @@
+import { maxResultBytes } from '@src/lib/zookeeper/simulation/limits'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -31,7 +32,7 @@ export const palette = [
 ]
 
 export function coloredSurface(data: number[] | Uint8Array) {
-  if (!data.length || data.length > 32 * 1024 * 1024)
+  if (!data.length || data.length > maxResultBytes)
     return new Error('Unsupported mesh size')
   const text = new TextDecoder().decode(
     data instanceof Uint8Array ? data : Uint8Array.from(data)
