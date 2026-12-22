@@ -14,7 +14,13 @@ const item = (
     default: (await import('@src/lib/kcl/modeling/statusItemViews'))[name],
   }))
 export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
-  { id: 'execution', side: 'end', order: 0, Component: item('ExecutionItem') },
+  {
+    id: 'execution',
+    side: 'end',
+    projectSide: 'start',
+    order: 0,
+    Component: item('ExecutionItem'),
+  },
   {
     id: 'measurement',
     side: 'end',

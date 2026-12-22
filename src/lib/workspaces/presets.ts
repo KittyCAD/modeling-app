@@ -1,3 +1,4 @@
+import { emptyStatus } from '@src/lib/workspaces/status'
 import type { ModelingConfig } from '@src/lib/kcl/modeling/preview'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
@@ -8,13 +9,7 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
-export const statusBar = {
-  start: [
-    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
-  ],
-  end: [],
-  hidden: [],
-} as const
+export const statusBar = emptyStatus
 
 export const libraryView: Workspace = {
   id: 'home.library',

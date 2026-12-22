@@ -397,7 +397,7 @@ test(
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(
       page
-        .getByTestId('app-header')
+        .getByRole('region', { name: 'Workspace status' })
         .getByRole('button', { name: 'Create an editable copy' })
     ).toBeVisible()
 

@@ -4,6 +4,7 @@ import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
+import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Themes } from '@src/lib/theme'
@@ -320,6 +321,58 @@ it('keeps displayed selection and analysis available when the model is out of da
       )
     )
     expect(view.context.render).not.toHaveBeenCalled()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('keeps view-only controls out of both sides of the project bar', () => {
+  const view = modelingTestContext()
+  try {
+    view.context.statusItems = signal<readonly ModelingStatusItem[]>([
+      {
+        id: 'standalone',
+        side: 'end',
+        projectSide: 'hidden',
+        order: 0,
+        Component: () => null,
+      },
+    ])
+    expect(modelingStatusBarItems(view.context, 'project')).toEqual({
+      start: [],
+      end: [],
+    })
+    expect(modelingStatusBarItems(view.context).end).toMatchObject([
+      { id: 'modeling:standalone' },
+    ])
+  } finally {
+    view.dispose()
+  }
+})
+
+it('shows elapsed time beside the file only in the project bar', async () => {
+  const view = modelingTestContext()
+  try {
+    const items = modelingStatusBarItems(view.context, 'project')
+    const execution = items.start.find(
+      (item) => item.id === 'modeling:execution'
+    )
+    if (!execution || !('component' in execution))
+      throw new Error('Missing project execution item')
+    const Execution = execution.component
+    render(<Execution />)
+    const indicator = await screen.findByTestId('engine-executing-status')
+    expect(indicator).toHaveTextContent('25 ms')
+    act(() => {
+      view.resource.runtime.executing.value = true
+    })
+    expect(indicator).not.toHaveTextContent('25 ms')
+    expect(within(indicator).getByLabelText('loading')).toBeVisible()
+    expect(
+      modelingStatusBarItems(view.context).end.some(
+        (item) => item.id === 'modeling:execution'
+      )
+    ).toBe(true)
   } finally {
     view.dispose()
   }

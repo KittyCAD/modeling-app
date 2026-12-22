@@ -195,6 +195,7 @@ export default createZdsPlugin({
       account,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
+        projectSide: 'hidden' as const,
         side: 'end' as const,
         order: 65,
         Component: lazy(async () => ({

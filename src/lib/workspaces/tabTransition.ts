@@ -30,18 +30,17 @@ export async function transitionTab(
 
   const items = tabs.items.peek()
   const active = tabs.activeId.peek()
-  const groups = tabs.groups.peek()
-  const from = groups.findIndex(({ tab }) => tab.id === active)
+  const from = items.findIndex((tab) => tab.id === active)
   const to =
     destination === 'new'
-      ? groups.length
+      ? items.length
       : destination === 'empty'
         ? -1
-        : groups.findIndex(({ members }) => members.includes(destination))
+        : items.findIndex((tab) => tab.id === destination.id)
   if (from === to || (typeof destination !== 'string' && to < 0))
     return navigate()
 
-  // A new project or file tab gets its ID from the route's location key.
+  // New Tabs publish their identity as the route becomes active.
   const arrived = (id: string | undefined) =>
     destination === 'new'
       ? !!id && !items.some((tab) => tab.id === id)

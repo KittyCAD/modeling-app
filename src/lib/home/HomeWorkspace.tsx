@@ -17,7 +17,13 @@ export function HomeWorkspace({
   useSignals()
   useLayoutEffect(() => controller.connect(), [controller])
   const screen = controller.screen.value
-  if (!screen) return <p role="status">No compatible Workspace is available.</p>
+  if (!screen)
+    return (
+      <>
+        {header}
+        <p role="status">No compatible Workspace is available.</p>
+      </>
+    )
   if (screen.kind === 'empty')
     return (
       <>

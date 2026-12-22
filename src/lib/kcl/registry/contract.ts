@@ -109,9 +109,15 @@ export interface ModelingViewRuntime extends ModelingViewContext {
 export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
+  projectSide?: 'start' | 'end' | 'hidden'
   order: number
 } & (
-  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      Component: ComponentType<{
+        context: ModelingViewContext
+        projectBar?: boolean
+      }>
+    }
   | {
       textItem: (
         context: ModelingViewContext

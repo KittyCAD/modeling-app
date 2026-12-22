@@ -386,7 +386,7 @@ it('moves an existing presentation across Splits without remounting it', async (
   ).toEqual(['Usage', 'Welcome'])
 })
 
-it('keeps layout changes when Arrange is clicked a second time', async () => {
+it('keeps layout changes with Done and disables workspace options while arranging', async () => {
   const user = userEvent.setup()
   const current = createArrangement(
     {
@@ -409,12 +409,21 @@ it('keeps layout changes when Arrange is clicked a second time', async () => {
     />
   )
   const toggle = screen.getByRole('button', { name: 'Arrange', pressed: false })
-  await user.click(toggle)
+  const options = screen.getByRole('button', { name: 'Workspace options' })
+  await user.tab()
+  expect(toggle).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(toggle).toHaveAccessibleName('Done')
   expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  expect(options).toBeDisabled()
   const updated = area('usage', 'global')
   act(() => current.set(updated))
-  await user.click(toggle)
+  await user.keyboard(' ')
+  expect(toggle).toHaveAccessibleName('Arrange')
   expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  expect(options).toBeEnabled()
+  await user.tab()
+  expect(options).toHaveFocus()
   expect(current.get()).toEqual(updated)
 })
 

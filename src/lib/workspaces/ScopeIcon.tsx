@@ -37,7 +37,11 @@ export function ScopeIcon({ tab }: { tab: WorkspaceTab }) {
   const name = tabIcon(tab, importExtensions)
   const [clicks, setClicks] = useState(0)
   const icon = (
-    <CustomIcon name={name} aria-hidden className="h-4 w-4 shrink-0 text-2" />
+    <CustomIcon
+      name={name}
+      aria-hidden
+      className="h-4 w-4 shrink-0 text-primary"
+    />
   )
   if (name !== 'fileBox') return icon
   if (clicks >= 10) {

@@ -1,3 +1,4 @@
+import { createFileLocks } from '@src/lib/workspaces/fileLocks'
 import type { Scope } from '@src/lib/workspaces/scope'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
@@ -408,6 +409,7 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  const fileLocks = createFileLocks()
   const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
@@ -536,6 +538,7 @@ export function createArrangement(
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
+      else fileLocks.retain(leaves(session.initial.root))
     })
   }
   const submit = () => finish(true)
@@ -547,6 +550,7 @@ export function createArrangement(
   )
   function apply(next: Snapshot) {
     if (!draft.peek()) {
+      fileLocks.retain(leaves(next.root))
       const remaining = new Set(leaves(next.root).map((item) => item.areaId))
       for (const { areaId } of leaves(current.peek().root)) {
         if (areaId !== emptyId && !remaining.has(areaId))
@@ -663,6 +667,7 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(
       root: Layout,

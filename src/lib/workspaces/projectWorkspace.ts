@@ -150,6 +150,13 @@ export function createProjectWorkspace(
         ? location.state?.preferredWorkspace
         : destination
     const requested = typeof preference === 'string' ? preference : undefined
+    // A locked placement remains usable even if the newly selected file
+    // would ordinarily switch to a different file Workspace.
+    const locked =
+      tabId &&
+      requested &&
+      binding.scope === 'file' &&
+      tabs?.hasFileLocks(tabId, requested, opening)
     const { workspace, options } = workspaceChoices(
       candidates,
       context,
@@ -158,7 +165,8 @@ export function createProjectWorkspace(
         tabId,
         requested ?? target.workspace ?? undefined,
         filePath
-      )
+      ),
+      !!locked
     )
     // Home and Interface already have file-scoped choices in the preview.
     const globals =
@@ -353,14 +361,17 @@ export function createProjectWorkspace(
       ref,
       navigate,
       publish,
-      selection: { tabs, tabId },
+      selection: { tabs, tabId, arrangement, workspace },
     } = current.peek()
     const relative = toProjectRelativePath(root, path)
     const preferred = target
       ? undefined
-      : tabs?.items
-          .peek()
-          .find((tab) => tab.id === tabId && tab.scope !== 'global')?.preferred
+      : arrangement?.fileLocks.hasLocks(opening)
+        ? workspace?.id
+        : tabs?.items
+            .peek()
+            .find((tab) => tab.id === tabId && tab.scope !== 'global')
+            ?.preferred
     const destination = publish(
       { scope: 'file', file: { project: ref, path: relative } },
       preferred

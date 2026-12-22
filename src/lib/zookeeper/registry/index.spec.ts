@@ -1,3 +1,15 @@
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import {
+  billingService,
+  type BillingRegistryService,
+} from '@src/lib/billing/registry/contract'
+import {
+  BILLING_CONTEXT_DEFAULTS,
+  BillingTransition,
+} from '@src/lib/billing/machine'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { type Signal, signal } from '@preact/signals-core'
 import { LayoutRootNode } from '@src/lib/layout/components'
@@ -18,7 +30,7 @@ import {
   layoutService,
 } from '@src/registry/contracts/layout'
 import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
-import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { HotkeysProvider } from 'react-hotkeys-hook'
@@ -38,7 +50,11 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
 }))
 
 vi.mock('@src/components/ZookeeperCreditsMenu', () => ({
-  ZookeeperCreditsMenu: () => null,
+  ZookeeperCreditsMenu: ({
+    billingContext,
+  }: {
+    billingContext: { balance?: number }
+  }) => createElement('span', null, billingContext.balance + ' min'),
 }))
 
 function zookeeperPaneLayout(activeIndices: number[] = [0]) {
@@ -124,7 +140,7 @@ describe('Zookeeper extension', () => {
     expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
   })
 
-  it('contributes the conversation pane, running indicator, and credits', async () => {
+  it('contributes the running indicator and keeps header credits visible with the pane closed', async () => {
     const { default: zookeeper } = await import('.')
     const layoutSignal = signal<Layout>(zookeeperPaneLayout())
     await using registry = new Registry()
@@ -144,7 +160,7 @@ describe('Zookeeper extension', () => {
       registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]?.icon
     ).toBeUndefined()
     expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
+      registry.get(appHeaderEndItemsFacet).map((item) => item.id)
     ).toContain('zookeeper-credits')
 
     layoutSignal.value = zookeeperPaneLayout([])
@@ -152,8 +168,8 @@ describe('Zookeeper extension', () => {
       'loading'
     )
     expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).not.toContain('zookeeper-credits')
+      registry.get(appHeaderEndItemsFacet).map((item) => item.id)
+    ).toContain('zookeeper-credits')
 
     layoutSignal.value = zookeeperPaneLayout()
     expect(
@@ -167,6 +183,37 @@ describe('Zookeeper extension', () => {
     ).toBeUndefined()
   })
 
+  it('loads the balance on a direct project visit without a chat or layout', async () => {
+    const { default: zookeeper } = await import('.')
+    const registry = new Registry()
+    const send = vi.fn()
+    const context = signal({ ...BILLING_CONTEXT_DEFAULTS, balance: 18 })
+    await registry.configure([
+      zookeeper,
+      provide(authService, {
+        token: signal('example'),
+        isLoggedIn: signal(true),
+        user: signal(undefined),
+      } as unknown as AuthRegistryService),
+      provide(billingService, {
+        context,
+        send,
+      } as unknown as BillingRegistryService),
+    ])
+    const [credits] = registry.get(appHeaderEndItemsFacet)
+    const view = render(createElement(credits.Component, { className: '' }))
+    try {
+      expect(await screen.findByText('18 min')).toBeVisible()
+      expect(send).toHaveBeenCalledWith({
+        type: BillingTransition.Update,
+        apiToken: 'example',
+      })
+    } finally {
+      view.unmount()
+      await registry.dispose()
+    }
+  })
+
   it('provides Home and project chat without a plugin toggle', async () => {
     const { default: zookeeper } = await import('.')
     await using registry = new Registry()
@@ -175,5 +222,8 @@ describe('Zookeeper extension', () => {
     expect(registry.get(workspaceAreasFacet).map(({ id }) => id)).toEqual(
       expect.arrayContaining(['home.composer', 'ttc', 'zookeeper.recent'])
     )
+    expect(
+      registry.get(appHeaderEndItemsFacet).map((item) => item.id)
+    ).toContain('zookeeper-credits')
   })
 })

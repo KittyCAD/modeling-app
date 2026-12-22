@@ -42,7 +42,10 @@ type ModelingFooterItem =
   | { id: string; component: () => ReactElement }
 
 /** Place the active Modeling view's items in the project-wide status bar. */
-export function modelingStatusBarItems(context?: ModelingViewContext) {
+export function modelingStatusBarItems(
+  context?: ModelingViewContext,
+  location: 'project' | 'view' = 'view'
+) {
   const sides: Record<'start' | 'end', ModelingFooterItem[]> = {
     start: [],
     end: [],
@@ -52,16 +55,19 @@ export function modelingStatusBarItems(context?: ModelingViewContext) {
     (a, b) => a.order - b.order
   )) {
     const id = `modeling:${item.id}`
+    const side =
+      location === 'project' ? (item.projectSide ?? item.side) : item.side
+    if (side === 'hidden') continue
     if ('textItem' in item) {
       const text = item.textItem(context)
-      if (text) sides[item.side].push({ ...text, id })
+      if (text) sides[side].push({ ...text, id })
     } else {
       const { Component } = item
-      sides[item.side].push({
+      sides[side].push({
         id,
         component: () => (
           <Suspense fallback={null}>
-            <Component context={context} />
+            <Component context={context} projectBar={location === 'project'} />
           </Suspense>
         ),
       })

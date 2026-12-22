@@ -115,7 +115,13 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
   )
 }
 
-export function ExecutionItem({ context }: { context: ModelingViewContext }) {
+export function ExecutionItem({
+  context,
+  projectBar,
+}: {
+  context: ModelingViewContext
+  projectBar?: boolean
+}) {
   useSignals()
   const state = context.session.state.value
   const scene = context.session.resource.value
@@ -144,5 +150,32 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
         Object.keys(scene.commands.pendingCommands).length,
     }
   )
-  return item && <StatusBarTextItem {...item} tooltipPosition="top-right" />
+  if (!item) return null
+  const elapsed = scene?.runtime.executionElapsedMs.value
+  if (
+    projectBar &&
+    scene &&
+    !scene.runtime.executing.value &&
+    elapsed != null
+  ) {
+    return (
+      <StatusBarTextItem
+        {...item}
+        label={
+          elapsed < 1000
+            ? Math.round(elapsed) + ' ms'
+            : (elapsed / 1000).toFixed(1) + ' s'
+        }
+        hideLabel={false}
+        className="border-l b-4 tabular-nums [&_svg]:text-succeed-60 dark:[&_svg]:text-succeed-40"
+        tooltipPosition="bottom-left"
+      />
+    )
+  }
+  return (
+    <StatusBarTextItem
+      {...item}
+      tooltipPosition={projectBar ? 'bottom-left' : 'top-right'}
+    />
+  )
 }
