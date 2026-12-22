@@ -5,7 +5,10 @@ import {
 import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { openKclScene } from '@src/lib/kcl/scene/open'
-import { createKclSession } from '@src/lib/kcl/modeling/session'
+import {
+  createKclSession,
+  type KclSession,
+} from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -84,7 +87,7 @@ export const sceneFactory = factory({
       )
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
-      const session = createKclSession(
+      const session: KclSession = createKclSession(
         async (size, signal, onDisconnect, connectionPolicy) => {
           const wasm = getWasm()
           const renderer = presentation.peek()

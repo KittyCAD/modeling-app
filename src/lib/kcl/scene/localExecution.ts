@@ -141,7 +141,16 @@ function shareModel(
     | undefined
   return {
     model,
-    reserve,
+    reserve() {
+      const restore = reserve()
+      if (!restore) return
+      return () => {
+        // The same capture may have returned a sketch-only result during the
+        // edit. Let the runtime match it against the completed model again.
+        previous = undefined
+        return restore()
+      }
+    },
     attach(invalidate: Invalidate) {
       if (!lease) {
         const borrowed = runtime.borrowModel(async () => {
