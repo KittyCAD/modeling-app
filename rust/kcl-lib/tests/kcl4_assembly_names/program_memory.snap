@@ -1,0 +1,37 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_assembly_names.kcl
+---
+{
+  "__mod_assembly": {
+    "type": "Module",
+    "value": 20
+  },
+  "aliased": {
+    "type": "AssemblyDefinition"
+  },
+  "aliasedForwarded": {
+    "type": "AssemblyDefinition"
+  },
+  "assembly": {
+    "type": "Function"
+  },
+  "create": {
+    "type": "Function"
+  },
+  "forward": {
+    "type": "Function"
+  },
+  "forwarded": {
+    "type": "AssemblyDefinition"
+  },
+  "qualified": {
+    "type": "AssemblyDefinition"
+  },
+  "save": {
+    "type": "Function"
+  },
+  "saved": {
+    "type": "Block"
+  }
+}
