@@ -35,6 +35,11 @@ import type {
   ActivityTurn,
 } from '@src/lib/zookeeper/applicationActivity'
 
+import {
+  createSimulationConsent,
+  simulationConsentCommand,
+} from '@src/lib/zookeeper/simulationConsent'
+
 type Options = Parameters<ProjectClientCommands['connect']>[0] & {
   accountId: ReadonlySignal<string | undefined>
   inputs: ApplicationInputs
@@ -47,6 +52,7 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
 }
 
 const commands: ClientCommandDefinition[] = [
+  simulationConsentCommand,
   ...applicationCommands,
   {
     id: 'application.area',
@@ -137,6 +143,7 @@ export function connectApplication(
 ): ClientCommandTransport {
   const { inputs, activity, files } = deps
   const accountId = deps.accountId.peek()
+  const consent = createSimulationConsent(deps.getApiToken)
   let origin: string | undefined
   let conversation = ''
   const turn = signal<ActivityTurn>()
@@ -226,6 +233,9 @@ export function connectApplication(
         return new ClientCommandError(
           'The originating response or tab is no longer active. Discard this action.'
         )
+      if (id === simulationConsentCommand.id) {
+        return consent.request(requestId ?? '', args, isCurrent)
+      }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
@@ -409,6 +419,7 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
+    endTurn: consent.endTurn,
     // The transport can replace its socket while this turn is still saving.
     async prepareTurn(requestId, conversationId, projectId) {
       results?.discard()
@@ -424,6 +435,7 @@ export function connectApplication(
       origin = inputs.tabId()
       conversation = conversationId
       turn.value = activity.turn(conversationId, requestId)
+      consent.beginTurn(turn.peek(), projectId)
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
