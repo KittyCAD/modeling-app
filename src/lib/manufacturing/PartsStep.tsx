@@ -377,7 +377,7 @@ export function PartsStep({
     ? []
     : entries.filter((entry) => !added.has(entry))
   const reserved = new Set(cards.map(pendingEntry))
-  const canPick = availableModels.some((entry) => !reserved.has(entry))
+  const canPick = cards.length < availableModels.length
   const part = edit?.model
   const dirty = hasPartEdits(draft)
   const rows = orderedParts(draft)

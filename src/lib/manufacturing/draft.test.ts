@@ -291,6 +291,14 @@ it('only commits valid specifications and project drawings, even without a form'
   expect(review.parts[0]).toBe(saved.parts?.[0])
 })
 
+it('ignores card order but checks each model’s specs on revision', () => {
+  const a = { ...plate, specs: fields }
+  const b = { ...a, entry: 'pin.kcl' }
+  const edited = { ...b, specs: { ...fields, quantity: '4' } }
+  expect(sameRevisionParts([a, b], [b, a])).toBe(true)
+  expect(sameRevisionParts([a, b], [edited, a])).toBe(false)
+})
+
 it('compares drawing pins independently of their order', () => {
   const a = { path: 'a.pdf', version: 'one' }
   const b = { path: 'b.pdf', version: 'two' }

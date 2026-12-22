@@ -653,6 +653,7 @@ it.each(['Cancel', 'Done'])(
     await chooseModel('pin.kcl')
     expect(await screen.findByText('Analyzing…')).toBeVisible()
     clickButton('Add a Part')
+    expect(screen.queryByRole('button', { name: 'Add a Part' })).toBeNull()
     const second = within(screen.getByRole('form', { name: 'New part' }))
     expect(second.queryByRole('option', { name: 'pin.kcl' })).toBeNull()
     await act(async () => response.resolve(assemblyResponse(files)))
@@ -690,6 +691,9 @@ it.each(['Cancel', 'Done'])(
     clickButton('Next: Shipping')
     expect(first.getByRole('button', { name: 'Done' })).toHaveFocus()
     clickButton(action, first)
+    if (action === 'Cancel') {
+      expect(screen.getByRole('button', { name: 'Add a Part' })).toBeEnabled()
+    }
     if (action === 'Done') {
       expect(rows()[0]).toHaveTextContent('pin.kclQty')
       expect(rows()[1]).toHaveTextContent('bracket.kclQty')
