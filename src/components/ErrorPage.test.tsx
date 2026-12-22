@@ -117,6 +117,10 @@ describe('ErrorPage', () => {
         name: 'An unexpected error occurred',
       })
     ).toBeVisible()
+    expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
+      'href',
+      '/home'
+    )
     expect(screen.getByRole('button', { name: /Reload$/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Clear Storage$/ })).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Update browser' })).toBeNull()
@@ -131,6 +135,10 @@ describe('ErrorPage', () => {
     renderErrorPage(new Error('unrelated failure'))
 
     await screen.findByRole('heading', { name: 'An unexpected error occurred' })
+    expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
+      'href',
+      '/'
+    )
     expect(
       screen.queryByText(
         'An update is available, which could help with this issue.'
