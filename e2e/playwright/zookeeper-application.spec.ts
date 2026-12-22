@@ -616,7 +616,8 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch' })
     ).toBeVisible({ timeout: 30000 })
-    const prompt = page.getByRole('textbox', { name: 'Message Zookeeper' })
+    await page.getByRole('button', { name: 'Expand Zookeeper' }).click()
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
     )
