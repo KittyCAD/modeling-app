@@ -75,6 +75,7 @@ const leaf = Schema.Struct({
   ),
 })
 export type LayoutLeaf = typeof leaf.Type
+export type PendingPlacement = { kind: 'move' | 'add'; item: LayoutLeaf }
 export type AreaConfig = LayoutLeaf['config']
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
@@ -562,6 +563,8 @@ export function createArrangement(
     statusBar: pruneStatus(statusBar, layout),
   })
   const reveal = signal<{ placementId: string } | undefined>()
+  // A pending placement only applies to the snapshot where it started.
+  const pendingPlacement = signal<PendingPlacement>()
   const dropPreview = signal<
     { placement: StatusPlacement; to: Destination } | undefined
   >()
@@ -578,6 +581,7 @@ export function createArrangement(
   >()
   const arranging = computed(() => !!draft.value)
   function begin() {
+    pendingPlacement.value = undefined
     if (!draft.peek())
       draft.value = {
         ...history(),
@@ -590,6 +594,7 @@ export function createArrangement(
     if (!session) return
     const next = current.peek()
     batch(() => {
+      pendingPlacement.value = undefined
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
@@ -605,6 +610,7 @@ export function createArrangement(
       : 'This saved layout could not be read. Edits will stay in this Tab.'
   )
   function apply(next: Snapshot) {
+    pendingPlacement.value = undefined
     if (!draft.peek()) {
       fileLocks.retain(leaves(next.root))
       const remaining = new Set(leaves(next.root).map((item) => item.areaId))
@@ -692,6 +698,7 @@ export function createArrangement(
       step.changed?.(direction === 'redo')
       return true
     }
+    pendingPlacement.value = undefined
     const result = step.navigate.run()
     if (typeof result === 'boolean') return finish(result)
     navigating.value = true
@@ -792,6 +799,7 @@ export function createArrangement(
     >([]),
     statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
     dropPreview,
+    pendingPlacement,
     reveal,
     revealPlacement(placementId: string) {
       const root = current.peek().root

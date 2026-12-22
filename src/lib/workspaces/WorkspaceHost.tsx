@@ -42,6 +42,7 @@ import {
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useSignal } from '@preact/signals-react'
 import {
   Fragment,
   Suspense,
@@ -539,50 +540,48 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging &&
         !host.edit.source &&
-        resizeHandles.map((handle) => (
-          <div
-            key={handle}
-            data-resize={handle}
-            className={styles.resizeHandle}
-            role={handle.includes('-') ? undefined : 'separator'}
-            tabIndex={handle.includes('-') ? undefined : 0}
-            aria-label={
-              handle.includes('-')
-                ? undefined
-                : `Resize ${label} ${handle} edge`
-            }
-            aria-orientation={
-              handle.includes('-')
-                ? undefined
-                : handle === 'left' || handle === 'right'
-                  ? 'vertical'
-                  : 'horizontal'
-            }
-            onPointerDown={
-              handle.includes('-')
-                ? (event) => host.edit.start(event, layout, handle)
-                : undefined
-            }
-            onKeyDown={(event) => {
-              const horizontal = handle === 'left' || handle === 'right'
-              const delta =
-                event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
-                  ? -grid
-                  : event.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
-                    ? grid
-                    : 0
-              if (delta && !event.ctrlKey && !event.metaKey) {
-                event.preventDefault()
-                host.edit.resize(
-                  layout,
-                  handle,
-                  horizontal ? delta : 0,
-                  horizontal ? 0 : delta
-                )
-              }
-            }}
-          />
-        ))}
+        resizeHandles.map((handle) => {
+          if (handle.includes('-'))
+            return (
+              <div
+                key={handle}
+                data-resize={handle}
+                className={styles.resizeHandle}
+                onPointerDown={(event) =>
+                  host.edit.start(event, layout, handle)
+                }
+              />
+            )
+          const horizontal = handle === 'left' || handle === 'right'
+          return (
+            <div
+              key={handle}
+              data-resize={handle}
+              className={styles.resizeHandle}
+              role="separator"
+              tabIndex={0}
+              aria-label={`Resize ${label} ${handle} edge`}
+              aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+              onKeyDown={(event) => {
+                const delta =
+                  event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
+                    ? -grid
+                    : event.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
+                      ? grid
+                      : 0
+                if (delta && !event.ctrlKey && !event.metaKey) {
+                  event.preventDefault()
+                  host.edit.resize(
+                    layout,
+                    handle,
+                    horizontal ? delta : 0,
+                    horizontal ? 0 : delta
+                  )
+                }
+              }}
+            />
+          )
+        })}
       <div
         inert={arranging || !!source}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
@@ -945,7 +944,12 @@ export function WorkspaceHost({
   const contextFor = (item: LayoutLeaf) => bound.get(item.id) ?? context
   const [placement] = useState(createAreaPlacement)
   const reduceMotion = useReducedMotion()
-  const [source, pick] = useState<Editing['source']>()
+  const localPlacement = useSignal<Editing['source']>()
+  const pending = arrangement?.pendingPlacement ?? localPlacement
+  const source = pending.value
+  const pick: Editing['pick'] = (next) => {
+    pending.value = next
+  }
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
   for (const item of leaves(layout)) {
@@ -973,19 +977,21 @@ export function WorkspaceHost({
     owners.current = nextOwners
   })
   useLayoutEffect(() => {
-    if (!arranging) pick(undefined)
-  }, [arranging])
+    return () => {
+      pending.value = undefined
+    }
+  }, [pending])
   useLayoutEffect(() => {
     if (!source) return
     const cancel = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        pick(undefined)
+        pending.value = undefined
       }
     }
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
-  }, [source])
+  }, [source, pending])
   const request = arrangement?.reveal.value
   useLayoutEffect(() => {
     if (!request || !arrangement) return

@@ -117,12 +117,7 @@ export function ArrangeBar({
             {adding ? 'Placing' : 'Moving'} {name}
           </span>
         </span>
-        {current && (
-          <LayoutHistoryButtons
-            current={current}
-            cancelMove={() => edit.pick()}
-          />
-        )}
+        {current && <LayoutHistoryButtons current={current} />}
         <ActionButton
           Element="button"
           type="button"

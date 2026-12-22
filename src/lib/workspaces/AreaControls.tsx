@@ -15,7 +15,11 @@ import {
   type MouseEventHandler,
 } from 'react'
 import styles from './AreaHeader.module.css'
-import type { LayoutLeaf, Layout } from '@src/lib/workspaces/layout'
+import type {
+  LayoutLeaf,
+  Layout,
+  PendingPlacement,
+} from '@src/lib/workspaces/layout'
 import {
   edges,
   insertArea,
@@ -40,7 +44,7 @@ export type Editing = {
   ) => void
   root: Layout
   update: (layout: Layout, duplicateOf?: string) => void
-  source?: { kind: 'move' | 'add'; item: LayoutLeaf }
+  source?: PendingPlacement
   pick: (source?: Editing['source']) => void
   drop: (target: LayoutLeaf, edge: Destination) => void
   arranging: boolean

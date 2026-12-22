@@ -5,13 +5,7 @@ import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
 import type { Arrangement } from '@src/lib/workspaces/layout'
 import styles from './ArrangeBar.module.css'
 
-export function LayoutHistoryButtons({
-  current,
-  cancelMove,
-}: {
-  current: Arrangement
-  cancelMove?: () => void
-}) {
+export function LayoutHistoryButtons({ current }: { current: Arrangement }) {
   useSignals()
   return (
     <>
@@ -31,7 +25,6 @@ export function LayoutHistoryButtons({
               action === 'undo' ? !current.canUndo() : !current.canRedo()
             }
             onClick={() => {
-              cancelMove?.()
               current[action]()
             }}
           >

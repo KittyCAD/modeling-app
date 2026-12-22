@@ -577,6 +577,35 @@ it('keeps empty-space commands in Arrange and distinguishes replacing an Area fr
   expect(leaves(current.get())).toHaveLength(1)
 })
 
+it('cancels a move when the layout command undoes the duplicate being moved', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'undo-duplicate',
+    label: 'Undo duplicate',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: area('welcome', 'global'),
+  })
+  current.begin()
+  render(<WorkspaceWithHeader current={current} />)
+  await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Duplicate below' })
+  )
+  await user.click(
+    screen.getAllByRole('button', { name: 'Arrange Welcome' })[1]
+  )
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Move or swap…' })
+  )
+  expect(screen.getByText('Moving Welcome')).toBeVisible()
+  act(() => current.undo())
+  expect(screen.queryByText('Moving Welcome')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Done' })).toBeVisible()
+  expect(leaves(current.get())).toHaveLength(1)
+  expect(current.canRedo()).toBe(true)
+})
+
 it('keeps focus between Arrange and Done while the toolbar replaces workspace options', async () => {
   const user = userEvent.setup()
   const current = createArrangement({
