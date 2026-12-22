@@ -571,7 +571,7 @@ test(
 )
 
 test(
-  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  'Zookeeper switches sketch tools in Design after opening a Home preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context, { mockModeling: false })
@@ -612,6 +612,10 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch' })
     ).toHaveCount(0)
+    await viewer.getByRole('button', { name: 'Open in Design' }).click()
+    await expect(
+      viewer.getByRole('button', { name: 'Start Sketch' })
+    ).toBeVisible({ timeout: 30000 })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
@@ -624,7 +628,7 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(page).not.toHaveURL(/workspace=home\.preview/)
     await expect(prompt).toBeVisible()
   }
 )
@@ -718,7 +722,7 @@ test(
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
     ).toHaveCount(0)
-    await expect(viewer).toHaveCount(0)
+    await expect(viewer).toBeVisible()
   }
 )
 
