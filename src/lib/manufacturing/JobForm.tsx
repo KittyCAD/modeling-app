@@ -9,12 +9,16 @@ import type {
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
 import {
+  AddressRejectedError,
   type Catalog,
   type Delivery,
   deliveryFieldError,
   type Order,
 } from '@src/lib/manufacturing/api'
-import { AddressConfirmation } from '@src/lib/manufacturing/AddressConfirmation'
+import {
+  AddressConfirmation,
+  MailingAddress,
+} from '@src/lib/manufacturing/AddressConfirmation'
 import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
 import {
   type DeliveryField,
@@ -104,6 +108,9 @@ function DeliveryFields({
   const draft = account.draft.value
   const saved = defaultRevision(catalog)
   const revision = shippingRevision(draft, catalog)
+  const selected =
+    revision &&
+    catalog.addresses.find((address) => address.revision_id === revision)
   const input = (name: DeliveryField) => ({
     name,
     value: draft.delivery?.[name] ?? '',
@@ -162,6 +169,11 @@ function DeliveryFields({
             ))}
           </select>
         </label>
+      )}
+      {selected && (
+        <div className="rounded-md bg-2 p-3 text-sm">
+          <MailingAddress postal={selected.postal} contact={selected.contact} />
+        </div>
       )}
       {!revision && (
         <div className={styles.fields}>
@@ -657,6 +669,32 @@ export function JobForm({
           <fieldset className={styles.formFields} disabled={pending}>
             <DeliveryFields catalog={catalog} account={account} />
           </fieldset>
+          {error && (
+            <div
+              role="alert"
+              tabIndex={-1}
+              className={
+                error instanceof AddressRejectedError
+                  ? `${styles.submissionWarning} grid gap-1 border border-warn-70 dark:border-warn-80`
+                  : undefined
+              }
+              ref={(element) => {
+                element?.focus()
+              }}
+            >
+              {error instanceof AddressRejectedError && (
+                <strong className="flex items-center gap-1.5 text-warn-70 dark:text-warn-20">
+                  <CustomIcon
+                    name="triangleExclamation"
+                    className="size-4 shrink-0"
+                    aria-hidden
+                  />
+                  Check your shipping address
+                </strong>
+              )}
+              {isErr(error) ? error.message : error}
+            </div>
+          )}
           <div className={styles.stepActions}>
             <ActionButton
               Element="button"
@@ -760,7 +798,12 @@ export function JobForm({
             {order.delivery && (
               <>
                 <dt>Delivery</dt>
-                <dd>{addressLabel(order.delivery)}</dd>
+                <dd>
+                  <MailingAddress
+                    postal={order.delivery.postal}
+                    contact={order.delivery.contact}
+                  />
+                </dd>
                 <dt>Shipping</dt>
                 <dd>{order.expedited ? 'Expedited' : 'Standard'}</dd>
               </>
@@ -845,20 +888,7 @@ export function JobForm({
           }
         />
       ) : (
-        error &&
-        (draft.shipping && catalog ? (
-          <div
-            role="alert"
-            tabIndex={-1}
-            ref={(element) => {
-              element?.focus()
-            }}
-          >
-            {isErr(error) ? error.message : error}
-          </div>
-        ) : (
-          <ModelError issue={error} />
-        ))
+        error && !(draft.shipping && catalog) && <ModelError issue={error} />
       )}
     </div>
   )

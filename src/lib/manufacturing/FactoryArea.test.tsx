@@ -1935,7 +1935,7 @@ it('preserves the draft and retries body validation after a rejected confirmatio
   expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
     false
   )
-  expect(screen.getByText(/Person, 100 Sample Street/)).toBeVisible()
+  expect(screen.getByText('100 Sample Street')).toBeVisible()
 
   checkBodies.mockResolvedValueOnce(
     new EngineUnavailableError(cloudPart('arm.kcl'))
@@ -2410,7 +2410,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
   expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(
     /3\s*Review/
   )
-  expect(screen.getByText(/Person, 100 Sample Street/)).toBeVisible()
+  expect(screen.getByText('100 Sample Street')).toBeVisible()
   expect(account.draft.peek()).toBe(draft)
   expect(uploadProject).not.toHaveBeenCalled()
   expect(writes()).toHaveLength(0)
@@ -2566,7 +2566,7 @@ it('explains the ownership change and lets the user cancel before moving the pro
   expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(
     /3\s*Review/
   )
-  expect(screen.getByText(/Person, 100 Sample Street/)).toBeVisible()
+  expect(screen.getByText('100 Sample Street')).toBeVisible()
   expect(account.draft.peek()).toBe(draft)
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
   expect(changeProjectLibrary).not.toHaveBeenCalled()
@@ -3818,7 +3818,7 @@ it('refreshes drawing choices after a saved PDF disappears at confirmation', asy
     { path: 'after.pdf' },
   ])
   clickButton('Return to Review')
-  expect(await screen.findByText(/Person, 100 Sample Street/)).toBeVisible()
+  expect(await screen.findByText('100 Sample Street')).toBeVisible()
   expect(verify).toHaveBeenCalledOnce()
 })
 
@@ -3881,9 +3881,14 @@ it('offers saved and one-time addresses and saves a personal address only on req
     addresses: [
       {
         revision_id: 'saved',
-        contact: { recipient: 'Person', phone: '2025550100' },
+        contact: {
+          recipient: 'Person',
+          company: 'Sample Co',
+          phone: '2025550100',
+        },
         postal: {
           street1: '100 Sample Street',
+          street2: 'Suite 2',
           city: 'Example',
           state: 'CA',
           zip: '90001',
@@ -3901,7 +3906,19 @@ it('offers saved and one-time addresses and saves a personal address only on req
   expect(
     screen.getByLabelText('Shipping address', { selector: 'select' })
   ).toHaveValue('saved')
+  for (const line of [
+    'Person',
+    'Sample Co',
+    '100 Sample Street',
+    'Suite 2',
+    'Example, CA 90001',
+    'US',
+    '2025550100',
+  ]) {
+    expect(screen.getByText(line)).toBeVisible()
+  }
   fireEvent.click(screen.getByRole('radio', { name: 'Enter a new address' }))
+  expect(screen.queryByText('Suite 2')).not.toBeInTheDocument()
   fillFactoryShipping()
   const save = screen.getByLabelText('Save this address for future jobs')
   expect(save).not.toBeChecked()
@@ -4083,10 +4100,19 @@ it('blocks unverified addresses and allows a retry without submitting a job', as
     message: 'Check the street.',
     errors: [],
   })
-  for (const message of [/temporarily unavailable/, /Check the street/]) {
+  for (const [message, rejected] of [
+    [/temporarily unavailable/, false],
+    [/Check the street/, true],
+  ] as const) {
     clickButton('Next: Review')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(message)
+    expect(alert.textContent?.includes('Check your shipping address')).toBe(
+      rejected
+    )
+    expect(screen.getByLabelText('Street address')).toHaveValue(
+      '100 Sample Street'
+    )
     expect(alert).toHaveFocus()
     expect(account.draft.peek().order).toBeUndefined()
   }

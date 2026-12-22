@@ -1,6 +1,29 @@
 import { Dialog } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
+import type { Delivery } from '@src/lib/manufacturing/api'
 import type { AddressSuggestion } from '@src/lib/manufacturing/submission'
+
+export function MailingAddress({
+  postal,
+  contact,
+}: {
+  postal: Delivery['postal']
+  contact?: Delivery['contact']
+}) {
+  return (
+    <div className="min-w-0 [overflow-wrap:anywhere]">
+      {contact && <div>{contact.recipient}</div>}
+      {contact?.company && <div>{contact.company}</div>}
+      <div>{postal.street1}</div>
+      {postal.street2 && <div>{postal.street2}</div>}
+      <div>
+        {postal.city}, {postal.state} {postal.zip}
+      </div>
+      <div>{postal.country}</div>
+      {contact?.phone && <div>{contact.phone}</div>}
+    </div>
+  )
+}
 
 export function AddressConfirmation({
   suggestion,
@@ -22,8 +45,6 @@ export function AddressConfirmation({
           </Dialog.Description>
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
             {(['entered', 'suggested'] as const).map((source) => {
-              const { street1, street2, city, state, zip } =
-                suggestion[source].postal
               const original = source === 'entered'
               return (
                 <div
@@ -34,11 +55,7 @@ export function AddressConfirmation({
                     {original ? 'Address you entered' : 'Suggested address'}
                   </dt>
                   <dd className="m-0">
-                    <div>{street1}</div>
-                    {street2 && <div>{street2}</div>}
-                    <div>
-                      {city}, {state} {zip}
-                    </div>
+                    <MailingAddress postal={suggestion[source].postal} />
                   </dd>
                   <ActionButton
                     Element="button"

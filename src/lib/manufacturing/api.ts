@@ -117,6 +117,8 @@ export function completeAddress({ contact, postal }: Delivery) {
   )
 }
 
+export class AddressRejectedError extends Error {}
+
 export async function verifyDelivery(
   client: Client,
   delivery: Delivery
@@ -134,7 +136,7 @@ export async function verifyDelivery(
         result.message,
         ...result.errors.map((error) => error.message),
       ]
-      return new Error(
+      return new AddressRejectedError(
         [...new Set(messages.filter(Boolean))].join(' ') ||
           'Check the delivery address and try again.'
       )
@@ -150,7 +152,7 @@ export async function verifyDelivery(
       saveAddress: delivery.saveAddress,
     }
     if (!completeAddress(suggested))
-      return new Error(
+      return new AddressRejectedError(
         'Select a valid US delivery address in the 50 states or Washington, DC.'
       )
     if (
@@ -164,11 +166,9 @@ export async function verifyDelivery(
     // A saved address revision identifies the original postal data only.
     return suggested
   } catch (error) {
-    return new Error(
-      error instanceof ApiError && error.status === 400 && error.message
-        ? error.message
-        : unavailable
-    )
+    return error instanceof ApiError && error.status === 400 && error.message
+      ? new AddressRejectedError(error.message)
+      : new Error(unavailable)
   }
 }
 
