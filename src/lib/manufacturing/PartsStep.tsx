@@ -1,0 +1,544 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
+import type {
+  FactoryAccount,
+  FactoryDraft,
+} from '@src/lib/manufacturing/account'
+import type { Catalog } from '@src/lib/manufacturing/api'
+import {
+  availablePDFs,
+  type DraftPart,
+  hasCandidateEdits,
+  hasStaleDrawing,
+  type PartSpecs,
+  partSpecs,
+  hasEdits,
+} from '@src/lib/manufacturing/draft'
+import { type Binding, usePartPicker } from '@src/lib/manufacturing/PartPicker'
+import {
+  FileUploadHelp,
+  ModelError,
+  StepUploadHelp,
+} from '@src/lib/manufacturing/Portal'
+import {
+  EngineUnavailableError,
+  sameProject,
+} from '@src/lib/manufacturing/part'
+import { Specifications } from '@src/lib/manufacturing/Specifications'
+import { isErr, reportRejection } from '@src/lib/trap'
+import type { FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import styles from './PartsStep.module.css'
+
+const otherProject = "Parts from other projects aren't supported at this time."
+
+export function PartsStep({
+  account,
+  binding,
+  catalog,
+  onNext,
+}: {
+  account: FactoryAccount
+  binding?: Binding
+  catalog: Catalog
+  onNext: () => Error | undefined
+}) {
+  useSignals()
+  const draft = account.draft.value
+  const parts = draft.parts ?? []
+  const { candidate, editing: edit } = draft
+  const first = parts[0] ?? candidate
+  // Only the request belongs to the initiating picker. Its result is shared.
+  const [request, setRequest] = useState<{
+    entry: string
+    draft: FactoryDraft
+  }>()
+  const [problem, setProblem] = useState('')
+  const [feedback, setFeedback] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const alert = useRef<HTMLParagraphElement>(null)
+  const modelSelect = useRef<HTMLSelectElement>(null)
+  const nextButton = useRef<HTMLButtonElement>(null)
+  const focusEdit = useRef(false)
+  const id = useId()
+  const pending =
+    account.pending.value || account.uncertain.value || !!draft.copyUncertain
+
+  const { entries, chooseProjectPart, project, busy, isStep, error } =
+    usePartPicker({
+      binding,
+      select(part) {
+        const issue = account.chooseCandidate(draft, part, binding?.opening)
+        if (issue) {
+          setProblem(issue.message)
+          return
+        }
+        setRequest(undefined)
+      },
+    })
+
+  const canEdit = () => account.canReplace(draft)
+
+  const foreignProject =
+    !!first?.project &&
+    !!project &&
+    !sameProject(first.project, {
+      root: project.contents.path,
+      id: project.storage?.projectId,
+    })
+  const sourceName = first?.source ?? project?.metadata.title
+  const cloud = first ? !!first.project.id : !!project?.storage?.projectId
+  const provenance = cloud
+    ? first?.project.transferToOrgId
+      ? 'Personal Cloud'
+      : account.org
+        ? `Zoo Cloud · ${account.owner}`
+        : 'Zoo Cloud'
+    : 'Local'
+  const requested = request?.draft === draft ? request.entry : undefined
+  const picking = error ? undefined : requested
+  const selection = picking ?? candidate?.entry
+  const added = new Set(parts.map((item) => item.entry))
+  const availableModels = entries.filter((entry) => !added.has(entry))
+  const part = edit?.part ?? (picking ? undefined : candidate)
+  const specs = edit?.specs ?? (part && partSpecs(part))
+  const dirty = !!edit && hasEdits(edit.specs, partSpecs(edit.part))
+  const pdfs = availablePDFs(part)
+  const staleDrawing = part && hasStaleDrawing(part)
+  const canPick = !!project && !foreignProject && availableModels.length > 0
+  const modelValue =
+    selection && canPick && availableModels.includes(selection) ? selection : ''
+  const unavailableEntry = !!selection && !modelValue
+  const readingError = requested && error
+  const engineUnavailable = readingError instanceof EngineUnavailableError
+  const showSpecs = !!part && !!specs && (!!edit || !unavailableEntry)
+
+  // A canceled file read must leave the picker ready to select that file again.
+  useLayoutEffect(() => {
+    setRequest(undefined)
+    setProblem('')
+  }, [
+    binding?.opening,
+    binding?.activePath,
+    project?.contents.path,
+    project?.storage?.projectId,
+  ])
+
+  useLayoutEffect(() => {
+    if (problem) alert.current?.focus()
+  }, [problem])
+
+  useLayoutEffect(() => {
+    if (focusEdit.current) heading.current?.focus()
+    focusEdit.current = false
+  }, [edit?.part])
+
+  function clearSelection(focus: 'picker' | 'next' = 'picker') {
+    if (!canEdit()) return
+    if (candidate) account.clearCandidate(draft)
+    setRequest(undefined)
+    setProblem('')
+    if (focus === 'next' && parts.length) nextButton.current?.focus()
+    else if (canPick) modelSelect.current?.focus()
+    else heading.current?.focus()
+  }
+
+  function choose(entry: string) {
+    if (!canEdit() || !canPick) return
+    if (!entry) {
+      clearSelection()
+      return
+    }
+    if (!availableModels.includes(entry)) return
+    if (candidate && hasCandidateEdits(candidate)) {
+      setProblem(
+        'Add this part or clear the selection before choosing another model.'
+      )
+      return
+    }
+    setRequest({ entry, draft })
+    setProblem('')
+    setFeedback('')
+    void chooseProjectPart(entry).catch(reportRejection)
+  }
+
+  function editPart(part: DraftPart) {
+    if (!canEdit()) return
+    if (part === edit?.part) {
+      heading.current?.focus()
+      return
+    }
+    if (dirty) {
+      setProblem('Save or cancel your changes before editing another part.')
+      return
+    }
+    focusEdit.current = true
+    account.editPart(draft, part)
+    setProblem('')
+    setFeedback('')
+  }
+
+  function removePart(part: DraftPart) {
+    if (!canEdit() || !parts.includes(part)) return
+    account.removePart(draft, part)
+    setRequest(undefined)
+    setProblem('')
+    setFeedback(`Removed ${part.entry}.`)
+  }
+
+  function changeSpecs(next: PartSpecs) {
+    if (!canEdit() || !part) return
+    account.changeSpecs(draft, next)
+    setProblem('')
+  }
+
+  function savePart(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!part || !specs || !canEdit() || !showSpecs) return
+    const opening = binding?.opening
+    const currentProject = opening?.project.peek()
+    if (
+      !edit &&
+      (!opening ||
+        opening.signal.aborted ||
+        !currentProject ||
+        unavailableEntry ||
+        !sameProject(part.project, {
+          root: currentProject.contents.path,
+          id: currentProject.storage?.projectId,
+        }))
+    ) {
+      setProblem('Open the original project and choose its KCL model again.')
+      return
+    }
+    const issue = account.savePart(draft, catalog)
+    if (isErr(issue)) {
+      setProblem(issue.message)
+      return
+    }
+    setRequest(undefined)
+    setProblem('')
+    setFeedback(
+      edit ? `Updated ${part.entry}.` : `Added ${part.entry} to this job.`
+    )
+    heading.current?.focus()
+  }
+
+  function next() {
+    if (!canEdit() || !parts.length) return
+    if (dirty) {
+      setProblem('Save or cancel your part changes before continuing.')
+      return
+    }
+    if (selection) {
+      if (edit) account.editPart(draft)
+      setProblem('Add this part or clear the selection to continue.')
+      return
+    }
+    const issue = onNext()
+    if (issue) setProblem(issue.message)
+  }
+
+  return (
+    <div className={styles.partsStep}>
+      <div className={styles.body}>
+        {sourceName && (
+          <div className={styles.project}>
+            <h3 title={sourceName}>{sourceName}</h3>
+            <small>
+              <CustomIcon name={cloud ? 'cloud' : 'folder'} aria-hidden />
+              {provenance}
+            </small>
+          </div>
+        )}
+        <section className={styles.section} aria-labelledby={id + '-heading'}>
+          <div className={styles.inline}>
+            <h3 id={id + '-heading'}>Parts in this job</h3>
+            <span
+              className={styles.count}
+              aria-label={`${parts.length} ${parts.length === 1 ? 'part' : 'parts'}`}
+            >
+              {parts.length}
+            </span>
+          </div>
+          {parts.length ? (
+            <ul className={styles.list}>
+              {parts.map((part) => {
+                const row = partSpecs(part)
+                return (
+                  <li
+                    key={part.entry}
+                    className={styles.part}
+                    data-editing={edit?.part === part}
+                  >
+                    <div className={styles.partHeader}>
+                      <button
+                        type="button"
+                        className={styles.rowToggle}
+                        aria-label={`Edit ${part.entry}`}
+                        aria-expanded={edit?.part === part}
+                        aria-controls={id + '-editor'}
+                        onClick={() => editPart(part)}
+                        disabled={pending || busy}
+                      >
+                        <CustomIcon
+                          className={styles.modelIcon}
+                          name="model"
+                          aria-hidden
+                        />
+                        <strong>{part.entry}</strong>
+                      </button>
+                      <ActionButton
+                        Element="button"
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        className={styles.remove}
+                        aria-label={`Remove ${part.entry}`}
+                        title="Remove from this job"
+                        onClick={() => removePart(part)}
+                        disabled={pending || busy}
+                      >
+                        <CustomIcon name="trash" aria-hidden />
+                      </ActionButton>
+                    </div>
+                    <p className={styles.meta}>
+                      Qty {row.fields.quantity} · {row.fields.material} ·{' '}
+                      {row.fields.finish}
+                    </p>
+                    {row.fields.notes && (
+                      <p className={styles.meta}>{row.fields.notes}</p>
+                    )}
+                    {!!part.drawings?.length && (
+                      <p className={styles.meta}>
+                        <strong>Supporting PDFs:</strong>{' '}
+                        {part.drawings.map(({ path }) => path).join(', ')}
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className={styles.empty}>No parts added yet.</p>
+          )}
+          <output className={styles.feedback}>{feedback}</output>
+        </section>
+        <form
+          id={id + '-editor'}
+          className={styles.composer}
+          onSubmit={savePart}
+        >
+          <h3 ref={heading} tabIndex={-1}>
+            {edit
+              ? 'Edit part'
+              : parts.length
+                ? 'Choose another part'
+                : 'Choose a part'}
+          </h3>
+          {edit ? (
+            <div className={styles.modelStatic}>
+              <CustomIcon
+                className={styles.modelIcon}
+                name="model"
+                aria-hidden
+              />
+              <span>{edit.part.entry}</span>
+            </div>
+          ) : (
+            <div className={styles.section}>
+              <label className={styles.picker}>
+                Project Files
+                <span className={styles.selectWrap}>
+                  <CustomIcon
+                    className={styles.modelIcon}
+                    name="model"
+                    aria-hidden
+                  />
+                  <select
+                    ref={modelSelect}
+                    value={modelValue}
+                    aria-describedby={id + (readingError ? '-error' : '-guide')}
+                    aria-invalid={!!readingError && !engineUnavailable}
+                    disabled={pending || busy || !canPick}
+                    aria-busy={busy}
+                    onChange={(event) => choose(event.currentTarget.value)}
+                  >
+                    <option value="">Select a KCL model</option>
+                    {canPick &&
+                      availableModels.map((entry) => (
+                        <option key={entry} value={entry}>
+                          {entry}
+                        </option>
+                      ))}
+                  </select>
+                </span>
+              </label>
+              <p
+                id={id + '-guide'}
+                className={styles.note}
+                hidden={!!readingError}
+              >
+                {!project
+                  ? 'Open a project from Libraries to choose a KCL model.'
+                  : !entries.length
+                    ? 'This project does not have any KCL models in Project Files.'
+                    : foreignProject
+                      ? null
+                      : !availableModels.length
+                        ? 'All KCL models are in this job. Select a part above to change its quantity.'
+                        : parts.length && !selection
+                          ? 'Select another saved KCL model, or select a part above to change its quantity.'
+                          : 'Use a saved KCL model with one solid body.'}
+              </p>
+              {foreignProject && (
+                <p role="alert" className={styles.message}>
+                  {otherProject}
+                </p>
+              )}
+              {busy && <output className={styles.note}>Analyzing part…</output>}
+              {unavailableEntry && !busy && !foreignProject && project && (
+                <p className={styles.note}>
+                  Choose a saved KCL model from Project Files.
+                </p>
+              )}
+              {readingError && (
+                <ModelError
+                  issue={readingError}
+                  onRetry={
+                    engineUnavailable &&
+                    !busy &&
+                    !pending &&
+                    canPick &&
+                    availableModels.includes(readingError.entry)
+                      ? () => choose(readingError.entry)
+                      : undefined
+                  }
+                  id={id + '-error'}
+                  className={styles.message}
+                />
+              )}
+              {isStep ? (
+                <StepUploadHelp />
+              ) : !entries.length && !foreignProject ? (
+                <FileUploadHelp />
+              ) : null}
+            </div>
+          )}
+          {showSpecs && (
+            <fieldset disabled={pending || busy} className={styles.fields}>
+              <div className={styles.specifications}>
+                <Specifications
+                  catalog={catalog}
+                  fields={specs.fields}
+                  onChange={(fields) => changeSpecs({ ...specs, fields })}
+                />
+              </div>
+              {staleDrawing && (
+                <p className={styles.note}>
+                  Some PDFs are from an earlier version. Choose from the PDFs
+                  below, or save to remove the earlier PDFs.
+                </p>
+              )}
+              {pdfs.length > 0 && (
+                <details className={styles.drawings} key={part?.entry}>
+                  <summary>
+                    Supporting PDFs (optional)
+                    {specs.pdfs.length
+                      ? ` · ${specs.pdfs.length} selected`
+                      : ''}
+                  </summary>
+                  <p className={styles.note}>
+                    Select PDFs from this project to include with this part.
+                  </p>
+                  {pdfs.map((path) => (
+                    <label className={styles.check} key={path}>
+                      <input
+                        type="checkbox"
+                        checked={specs.pdfs.includes(path)}
+                        onChange={(event) =>
+                          changeSpecs({
+                            ...specs,
+                            pdfs: event.currentTarget.checked
+                              ? [...specs.pdfs, path]
+                              : specs.pdfs.filter((pdf) => pdf !== path),
+                          })
+                        }
+                      />
+                      {path}
+                    </label>
+                  ))}
+                </details>
+              )}
+              <div className={styles.actions}>
+                <ActionButton Element="button" type="submit" variant="primary">
+                  {edit ? 'Save part' : 'Add part'}
+                </ActionButton>
+                {edit && (
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      if (!canEdit()) return
+                      account.editPart(draft)
+                      setProblem('')
+                      heading.current?.focus()
+                    }}
+                  >
+                    Cancel
+                  </ActionButton>
+                )}
+              </div>
+            </fieldset>
+          )}
+          {problem && (
+            <p
+              ref={alert}
+              tabIndex={-1}
+              role="alert"
+              className={styles.message}
+            >
+              {problem}
+            </p>
+          )}
+          {!edit &&
+            selection &&
+            !busy &&
+            (problem || unavailableEntry || readingError) && (
+              <div className={styles.actions}>
+                <ActionButton
+                  Element="button"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => clearSelection('next')}
+                >
+                  Clear selection
+                </ActionButton>
+              </div>
+            )}
+        </form>
+      </div>
+      <footer className={styles.footer}>
+        {!parts.length && (
+          <p className={styles.note}>Add at least one part to continue.</p>
+        )}
+        <ActionButton
+          Element="button"
+          ref={nextButton}
+          type="button"
+          variant={selection || dirty ? 'secondary' : 'primary'}
+          disabled={!parts.length || pending || busy}
+          aria-label="Next: Shipping"
+          onClick={next}
+        >
+          Next
+        </ActionButton>
+      </footer>
+    </div>
+  )
+}

@@ -725,12 +725,11 @@ export const OperationItem = ({
   const isNamedView = item.type === 'StdLibCall' && item.name === 'view::named'
 
   const variableName = useMemo(() => {
-    // Module-owned ModuleInstance operations have a nodePath relative to their
-    // own module's AST, not the currently open file.  Looking up the import
-    // alias in the wrong AST would return a bogus result (e.g. the parent
-    // module's alias).  Other operation types (VariableDeclaration, etc.)
-    // derive their name from the operation data directly, so they're safe.
-    if (isModuleOwned && item.type === 'ModuleInstance') return undefined
+    // Imported paths belong to a different AST. Only declarations carry
+    // their variable name directly on the operation.
+    if (isModuleOwned && item.type !== 'VariableDeclaration') {
+      return undefined
+    }
     return getOperationVariableName(item, ast, wasmInstance)
   }, [item, ast, wasmInstance, isModuleOwned])
 
@@ -1322,21 +1321,29 @@ const DefaultPlanes = ({
       id: defaultPlanes.xz,
       key: 'xz',
       customSuffix: (
-        <div className="text-blue-500/50 font-bold text-xs">XZ</div>
+        <div className="text-[color:var(--plane-label-xz)] font-bold text-xs">
+          XZ
+        </div>
       ),
     },
     {
       name: 'Top plane',
       id: defaultPlanes.xy,
       key: 'xy',
-      customSuffix: <div className="text-red-500/50 font-bold text-xs">XY</div>,
+      customSuffix: (
+        <div className="text-[color:var(--plane-label-xy)] font-bold text-xs">
+          XY
+        </div>
+      ),
     },
     {
       name: 'Side plane',
       id: defaultPlanes.yz,
       key: 'yz',
       customSuffix: (
-        <div className="text-green-500/50 font-bold text-xs">YZ</div>
+        <div className="text-[color:var(--plane-label-yz)] font-bold text-xs">
+          YZ
+        </div>
       ),
     },
   ] as const

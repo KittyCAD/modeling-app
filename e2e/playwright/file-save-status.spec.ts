@@ -22,13 +22,15 @@ test(
       await expect(
         page
           .getByRole('navigation', { name: 'Workspace tabs' })
-          .getByRole('link', { name: 'main.kcl' })
+          .getByTestId('app-header-project-name')
       ).toBeVisible()
-      // Modeling contributes controls on the opposite side of the same flex row.
+      // Design contributes controls on the opposite side of the same flex row.
       await expect(
         header.getByRole('combobox', { name: 'Workspace' })
-      ).toHaveValue('Modeling')
-      await expect(header.getByRole('button', { name: 'Share' })).toBeVisible()
+      ).toHaveValue('Design')
+      await expect(
+        header.getByRole('button', { name: 'Publish' })
+      ).toBeVisible()
       await editor.press('ControlOrMeta+End')
       await page.evaluate(async () => {
         await document.fonts.ready

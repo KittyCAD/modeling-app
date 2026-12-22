@@ -7,7 +7,7 @@ import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { CustomIconName } from '@src/components/CustomIcon'
+import { projectFileIcon } from '@src/lib/projectExplorer/fileIcon'
 import {
   FileExplorer,
   StatusDot,
@@ -34,6 +34,7 @@ import {
 import { fsFileDeletion, fsMoveFile } from '@src/editor/plugins/fs'
 import { kclErrorsByFilename } from '@src/lang/errors'
 import { newKclFile } from '@src/lang/project'
+import { importFileExtensions } from '@src/lang/wasmFileExtensions'
 import type { App } from '@src/lib/app'
 import { useApp, useSingletons } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
@@ -195,6 +196,7 @@ export interface ProjectExplorerHost {
   errors: KCLError[]
   defaultUnit: Parameters<typeof newKclFile>[1]
   isCurrent: () => boolean
+  canWrite?: () => boolean
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
@@ -266,6 +268,10 @@ export function ProjectExplorerTree({
   host,
 }: ProjectExplorerProps & { host: ProjectExplorerHost }) {
   const { commands, fileOperations, keymap, rowContextMenuItems, errors } = host
+  const importExtensions = useMemo(
+    () => importFileExtensions(wasmInstance),
+    [wasmInstance]
+  )
   const rowContextMenuContext = useMemo<
     Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
   >(
@@ -356,8 +362,10 @@ export function ProjectExplorerTree({
     isFileTreeInteractionDisabledRef.current = isPending
     setIsFileTreeMutationPending(isPending)
   }, [])
+  const canWrite = () =>
+    !readOnly && host.isCurrent() && (host.canWrite?.() ?? true)
   async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (!host.isCurrent()) return
+    if (!canWrite()) return
     setFileTreeMutationPending(true)
     try {
       await run()
@@ -942,6 +950,7 @@ export function ProjectExplorerTree({
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
         for (const { file, relativePath } of supportedFiles) {
+          if (!canWrite()) return
           try {
             const destinationDirPath = relativePath
               ? joinOSPaths(targetPath, relativePath)
@@ -958,6 +967,7 @@ export function ProjectExplorerTree({
               preserveUnknownExtension: true,
             })
             const arrayBuffer = await file.arrayBuffer()
+            if (!canWrite()) return
             await fileOperations.writeFile(
               destinationPath,
               new Uint8Array(arrayBuffer)
@@ -1096,7 +1106,6 @@ export function ProjectExplorerTree({
     const requestedRows: FileExplorerRow[] =
       flattenedData.map((child) => {
         const isFile = child.children === null
-        const isKCLFile = isFile && child.name?.endsWith(FILE_EXT)
 
         /**
          * If any parent is closed, keep the history of open children
@@ -1114,14 +1123,11 @@ export function ProjectExplorerTree({
           (openedRowsForRender[child.parentPath] ||
             project.name === child.parentPath) &&
           !isAnyParentClosed
-        let icon: CustomIconName = 'file'
-        if (isKCLFile) {
-          icon = 'kcl'
-        } else if (!isFile && !isOpen) {
-          icon = 'folder'
-        } else if (!isFile && isOpen) {
-          icon = 'folderOpen'
-        }
+        const icon = isFile
+          ? projectFileIcon(child.name, importExtensions)
+          : isOpen
+            ? 'folderOpen'
+            : 'folder'
         const errorsAsKeyValue = Array.from(runtimeErrors, ([key, value]) => ({
           key,
           value,
@@ -1136,7 +1142,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
-          icon: icon,
+          icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
           isOpen,
@@ -1191,9 +1197,6 @@ export function ProjectExplorerTree({
               )
               if (host.isCurrent()) toast.success('Deleted successfully')
             })
-          },
-          onOpenInNewWindow: () => {
-            window.electron?.openInNewWindow(row.path)
           },
           onCopy: () => {
             copyToClipBoard.current = {
@@ -1445,7 +1448,15 @@ export function ProjectExplorerTree({
     rowsToRenderRef.current = requestedRowsToRender
     previousProject.current = project
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [project, openedRows, fakeRow, activeIndex, errors, file?.path])
+  }, [
+    project,
+    openedRows,
+    fakeRow,
+    activeIndex,
+    errors,
+    file?.path,
+    importExtensions,
+  ])
   useEffect(() => {
     if (isRenaming) {
       const fileExplorerContainerElement = fileExplorerContainer.current
@@ -1528,7 +1539,7 @@ export function ProjectExplorerTree({
       ref={projectExplorerRef}
     >
       <div
-        className={`overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-sky-500' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/5' : ''}`}
+        className={`group/files overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-primary' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
         data-testid="file-pane-scroll-container"
         tabIndex={0}
         role="tree"
