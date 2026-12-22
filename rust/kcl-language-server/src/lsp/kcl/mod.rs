@@ -121,7 +121,9 @@ use crate::lsp::kcl::hover::HoverOpts;
 use crate::lsp::kcl::hover::HoverProvider;
 use crate::lsp::util::IntoDiagnostic;
 use crate::parsing::PIPE_OPERATOR;
+use crate::parsing::ast::types::BodyItem;
 use crate::parsing::ast::types::Expr;
+use crate::parsing::ast::types::ImportPath;
 use crate::parsing::ast::types::VariableKind;
 use crate::parsing::token::RESERVED_WORDS;
 use crate::parsing::token::TokenStream;
@@ -311,10 +313,7 @@ impl Backend {
         } else {
             &self.stdlib_completions
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn stdlib_signatures_for_position<'a>(
@@ -327,10 +326,7 @@ impl Backend {
         } else {
             &self.stdlib_signatures
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn stdlib_args_for_position<'a>(
@@ -343,10 +339,7 @@ impl Backend {
         } else {
             &self.stdlib_args
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn remove_from_ast_maps(&self, filename: &str) {
@@ -1518,6 +1511,7 @@ impl LanguageServer for Backend {
                 StdlibItems {
                     items: &self.stdlib_completions,
                     version: Default::default(),
+                    assembly_module: None,
                 }
                 .values()
                 .cloned(),
@@ -1532,7 +1526,17 @@ impl LanguageServer for Backend {
             return Ok(None);
         }
 
-        completions.extend(self.stdlib_completions_for_position(&ast, position).values().cloned());
+        let stdlib = self.stdlib_completions_for_position(&ast, position);
+        completions.extend(stdlib.values().cloned());
+        if let Some(module) = &stdlib.assembly_module {
+            for name in ASSEMBLY_ITEMS {
+                if let Some(mut item) = stdlib.get(name).cloned() {
+                    item.label = format!("{module}::{name}");
+                    item.insert_text = item.insert_text.map(|text| format!("{module}::{text}"));
+                    completions.push(item);
+                }
+            }
+        }
         completions.extend(self.kcl_keywords.values().cloned());
 
         // If we're inside a CallExpression or something where a function parameter label could be completed,
@@ -1608,6 +1612,7 @@ impl LanguageServer for Backend {
             .unwrap_or(StdlibItems {
                 items: &self.stdlib_signatures,
                 version: Default::default(),
+                assembly_module: None,
             });
 
         // Get the character at the position.
@@ -1639,7 +1644,7 @@ impl LanguageServer for Backend {
                 let last_word = current_code[..p2].split_whitespace().last()?;
 
                 // Get the function name.
-                return stdlib_signatures.get(last_word);
+                return stdlib_signatures.signature(last_word);
             } else if ch == ',' {
                 // If we have a comma, then get the string in front of
                 // the closest ( and try to get the signature.
@@ -1649,14 +1654,14 @@ impl LanguageServer for Backend {
                 // Get the string in front of the (.
                 let last_word = current_code[..last_paren].split_whitespace().last()?;
                 // Get the function name.
-                return stdlib_signatures.get(last_word);
+                return stdlib_signatures.signature(last_word);
             }
 
             None
         };
 
         if let Some(signature) = check_char(ch) {
-            return Ok(Some(signature.clone()));
+            return Ok(Some(signature));
         }
 
         // Check if we have context.
@@ -1668,7 +1673,7 @@ impl LanguageServer for Backend {
                 if (character == '(' || character == ',')
                     && let Some(signature) = check_char(character)
                 {
-                    return Ok(Some(signature.clone()));
+                    return Ok(Some(signature));
                 }
             }
         }
@@ -1688,25 +1693,15 @@ impl LanguageServer for Backend {
         };
 
         match hover {
-            Hover::Function { name, range: _ } => {
-                // Get the docs for this function.
-                let Some(signature) = stdlib_signatures.get(&name) else {
-                    return Ok(None);
-                };
-
-                Ok(Some(signature.clone()))
-            }
+            Hover::Function { name, .. } => Ok(stdlib_signatures.signature(&name)),
             Hover::Signature {
                 name,
                 parameter_index,
                 range: _,
             } => {
-                let Some(signature) = stdlib_signatures.get(&name) else {
+                let Some(mut signature) = stdlib_signatures.signature(&name) else {
                     return Ok(None);
                 };
-
-                let mut signature = signature.clone();
-
                 signature.active_parameter = Some(parameter_index);
 
                 Ok(Some(signature))
@@ -1945,19 +1940,54 @@ impl LanguageServer for Backend {
     }
 }
 
+const ASSEMBLY_ITEMS: [&str; 4] = ["assembly", "AssemblyDefinition", "part", "Part"];
+
 // Older sketches have their own syntax. Offering the KCL 4 function's
 // signature there would suggest passing a named Block argument.
 fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
-    version >= kcl_lib::KclVersion::V4Preview || !matches!(name, "sketch" | "Block")
+    version >= kcl_lib::KclVersion::V4Preview
+        || (!matches!(name, "sketch" | "Block") && !ASSEMBLY_ITEMS.contains(&name))
 }
 
 struct StdlibItems<'a, T> {
     items: &'a HashMap<String, T>,
     version: kcl_lib::KclVersion,
+    assembly_module: Option<String>,
 }
 
 impl<'a, T> StdlibItems<'a, T> {
+    fn for_position(items: &'a HashMap<String, T>, ast: &Program, position: usize) -> Self {
+        // The prelude imports the items. Only a whole-module import binds a qualifier.
+        let assembly_module = ast
+            .ast
+            .body
+            .iter()
+            .take_while(|item| item.end() <= position)
+            .find_map(|item| {
+                if let BodyItem::ImportStatement(import) = item
+                    && !import.selector.imports_items()
+                    && let ImportPath::Std { path } = &import.path
+                    && path == &["std", "assembly"]
+                {
+                    import.module_name()
+                } else {
+                    None
+                }
+            });
+        Self {
+            items,
+            version: ast.kcl_version,
+            assembly_module,
+        }
+    }
+
+    fn assembly_member<'n>(&self, name: &'n str) -> Option<&'n str> {
+        let (module, member) = name.split_once("::")?;
+        (self.assembly_module.as_deref() == Some(module) && ASSEMBLY_ITEMS.contains(&member)).then_some(member)
+    }
+
     fn get(&self, name: &str) -> Option<&'a T> {
+        let name = self.assembly_member(name).unwrap_or(name);
         if block_builtin_available(name, self.version) {
             self.items.get(name)
         } else {
@@ -1970,6 +2000,18 @@ impl<'a, T> StdlibItems<'a, T> {
             .iter()
             .filter(|(name, _)| block_builtin_available(name, self.version))
             .map(|(_, item)| item)
+    }
+}
+
+impl StdlibItems<'_, SignatureHelp> {
+    fn signature(&self, name: &str) -> Option<SignatureHelp> {
+        let mut help = self.get(name)?.clone();
+        if let Some(member) = self.assembly_member(name) {
+            for signature in &mut help.signatures {
+                signature.label = signature.label.replacen(member, name, 1);
+            }
+        }
+        Some(help)
     }
 }
 
@@ -2643,9 +2685,14 @@ return 42"#;
             let entries = StdlibItems {
                 items: &completions,
                 version,
+                assembly_module: None,
             };
-            for name in ["Block", "sketch"] {
-                assert_eq!(entries.get(name).is_some(), version == kcl_lib::KclVersion::V4Preview);
+            for name in ["Block", "sketch", "assembly", "AssemblyDefinition", "part", "Part"] {
+                assert_eq!(
+                    entries.get(name).is_some(),
+                    version == kcl_lib::KclVersion::V4Preview,
+                    "{name}"
+                );
             }
         }
     }
