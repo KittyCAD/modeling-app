@@ -521,6 +521,33 @@ export default {
       }
     ]
   },
+  "assembly::assembly": {
+    "name": "assembly",
+    "preferredName": "assembly::assembly",
+    "qualName": "std::assembly::assembly",
+    "moduleName": "assembly",
+    "returnType": "AssemblyDefinition",
+    "addedIn": "4.0",
+    "summary": "Execute a block once and return an `assembly::AssemblyDefinition`.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "block",
+        "ty": "Block",
+        "docs": "Supply a trailing block as in `assembly::assembly() {}` or pass a saved block with `block = saved`.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "assembly::lang::partInstance": {
     "name": "partInstance",
     "preferredName": "assembly::lang::partInstance",

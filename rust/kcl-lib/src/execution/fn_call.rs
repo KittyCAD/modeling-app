@@ -615,7 +615,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::GdtAnnotation { .. } => false,
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
-        KclValue::Sheet { .. } => false,
+        KclValue::AssemblyDefinition { .. } | KclValue::Sheet { .. } => false,
         KclValue::AnchorOrientation { .. } => false,
         KclValue::Block { .. } => false,
         KclValue::Plane { .. } => false,

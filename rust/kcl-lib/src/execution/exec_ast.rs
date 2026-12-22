@@ -63,6 +63,7 @@ use crate::execution::UnsolvedSegment;
 use crate::execution::UnsolvedSegmentKind;
 use crate::execution::annotations;
 use crate::execution::annotations::FnAttrs;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::op_from_kcl_value;
 use crate::execution::fn_call::Args;
 use crate::execution::fn_call::unexpected_kw_arg_message;
@@ -1078,6 +1079,11 @@ impl ExecutorContext {
             exec_state.mod_local.sketch_mode,
             exec_state.mod_local.freedom_analysis,
         );
+        // Lazy module initialization runs on a new machine root. It must not
+        // start another assembly or communicate with the engine on the caller's behalf.
+        if exec_state.in_assembly() {
+            local_state.active_blocks.push(BlockLanguage::Assembly);
+        }
         match preserve_mem {
             PreserveMem::Always => {
                 exec_state
@@ -1203,6 +1209,22 @@ impl ExecutorContext {
                 vec![source_range],
             )));
         }
+        // Block consumers open their language modules directly. An explicit
+        // import must still be checked even when the module is already cached.
+        let required_block = match &module_path {
+            ModulePath::Std { value } if value == "solver" && exec_state.mod_local.sketch_block.is_none() => {
+                Some("sketch")
+            }
+            ModulePath::Std { value } if value == "assembly::lang" => Some("assembly"),
+            _ => None,
+        };
+        if let Some(block) = required_block {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                format!("The `{module_path}` module is only available inside {block} blocks."),
+                vec![source_range],
+            )));
+        }
+
         let module_id = self
             .open_module(&import_stmt.path, attrs, &module_path, exec_state, source_range)
             .await?;
@@ -1745,21 +1767,6 @@ impl ExecutorContext {
                 Ok(id)
             }
             ImportPath::Std { .. } => {
-                let required_block = match resolved_path {
-                    ModulePath::Std { value } if value == "solver" && exec_state.mod_local.sketch_block.is_none() => {
-                        Some("sketch")
-                    }
-                    // Assembly blocks are not implemented yet.
-                    ModulePath::Std { value } if value == "assembly::lang" => Some("assembly"),
-                    _ => None,
-                };
-                if let Some(block) = required_block {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        format!("The `{resolved_path}` module is only available inside {block} blocks."),
-                        vec![source_range],
-                    )));
-                }
-
                 if let Some(id) = exec_state.id_for_module(resolved_path) {
                     return Ok(id);
                 }

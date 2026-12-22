@@ -7698,6 +7698,49 @@ sketch(on = XY) {
     }
 
     #[tokio::test]
+    async fn forwarded_assembly_looks_up_locals_then_captures_then_exports_then_prelude() {
+        let ctx = new_mock_executor_context(None);
+        let mut state = ExecState::new(&ctx);
+        // Give just this execution an assembly language with colliding names.
+        let path = ModulePath::Std {
+            value: "assembly::lang".into(),
+        };
+        let id = state.next_module_id();
+        let (_, lang, _) = crate::parsing::parse_module_syntax(
+            "@no_std\nexport fixtureOnly = 1\nexport abs = 2\nexport width = 3\nexport height = 4",
+            id,
+            ctx.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(KclVersion::V4Preview),
+        )
+        .unwrap();
+        state.add_path_to_source_id(path.clone(), id);
+        state.add_module(id, path, ModuleRepr::Kcl(Arc::new(lang), None));
+
+        let code = r#"@settings(kclVersion = "4.0-preview")
+fn forward(body: Block) {
+  fixtureOnly = 99
+  width = 99
+  return assembly::assembly(block = body)
+}
+width = 5
+height = 6
+forward() {
+  height = 7
+  assert(height, isEqualTo = 7)
+  assert(width, isEqualTo = 5)
+  assert(abs, isEqualTo = 2)
+  assert(fixtureOnly, isEqualTo = 1)
+}
+assert(height, isEqualTo = 6)
+assert(abs(-8), isEqualTo = 8)
+outside = fixtureOnly"#;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let error = ctx.run(&program, &mut state).await.unwrap_err().error;
+        assert_eq!(error.message(), "`fixtureOnly` is not defined");
+        assert_eq!(error.source_ranges()[0].start(), code.rfind("fixtureOnly").unwrap());
+    }
+
+    #[tokio::test]
     async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
         for lookup in ["lang", "assembly::lang"] {
             let code = format!("@settings(kclVersion = \"4.0-preview\")\nvalue = {lookup}");

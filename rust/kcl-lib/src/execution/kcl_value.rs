@@ -183,6 +183,10 @@ pub enum KclValue {
     Solid {
         value: Box<Solid>,
     },
+    AssemblyDefinition {
+        #[serde(skip)]
+        meta: Vec<Metadata>,
+    },
     Part {
         value: Box<Part>,
     },
@@ -553,11 +557,12 @@ pub enum FunctionBody {
 }
 
 /// Selects how the machine runs a builtin on the caller's continuation stack.
-/// Sketch schedules a block value. The other variants resume an iteration
+/// Sketch and assembly schedule a block value. The other variants resume an iteration
 /// after each callback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResumableKind {
     Sketch,
+    Assembly,
     Map,
     Reduce,
     PatternTransform,
@@ -821,6 +826,7 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::TagIdentifier(t) => to_vec_sr(&t.meta),
             KclValue::GdtAnnotation { value } => to_vec_sr(&value.meta),
             KclValue::Solid { value } => to_vec_sr(&value.meta),
+            KclValue::AssemblyDefinition { meta } => to_vec_sr(&meta),
             KclValue::Part { value } => to_vec_sr(&value.meta),
             KclValue::PartInstance { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
@@ -864,6 +870,7 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::TagIdentifier(t) => to_vec_sr(&t.meta),
             KclValue::GdtAnnotation { value } => to_vec_sr(&value.meta),
             KclValue::Solid { value } => to_vec_sr(&value.meta),
+            KclValue::AssemblyDefinition { meta } => to_vec_sr(meta),
             KclValue::Part { value } => to_vec_sr(&value.meta),
             KclValue::PartInstance { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
@@ -924,6 +931,7 @@ impl KclValue {
             KclValue::Segment { value } => value.meta.clone(),
             KclValue::Sketch { value } => value.meta.clone(),
             KclValue::Solid { value } => value.meta.clone(),
+            KclValue::AssemblyDefinition { meta } => meta.clone(),
             KclValue::Part { value } => value.meta.clone(),
             KclValue::PartInstance { value } => value.meta.clone(),
             KclValue::Helix { value } => value.meta.clone(),
@@ -977,6 +985,7 @@ impl KclValue {
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
+            | KclValue::AssemblyDefinition { .. }
             | KclValue::Block { .. }
             | KclValue::Sheet { .. }
             | KclValue::AnchorOrientation { .. }
@@ -1004,6 +1013,7 @@ impl KclValue {
             KclValue::Helix { .. } => "a helix".to_owned(),
             KclValue::CameraView { .. } => "a camera view".to_owned(),
             KclValue::NamedView { .. } => "a named view".to_owned(),
+            KclValue::AssemblyDefinition { .. } => "an assembly definition".to_owned(),
             KclValue::Block { .. } => "a block".to_owned(),
             KclValue::Sheet { .. } => "a drawing sheet".to_owned(),
             KclValue::AnchorOrientation { .. } => "an anchor orientation".to_owned(),
@@ -1547,6 +1557,7 @@ impl KclValue {
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
+            | KclValue::AssemblyDefinition { .. }
             | KclValue::Block { .. }
             | KclValue::Sheet { .. }
             | KclValue::AnchorOrientation { .. }

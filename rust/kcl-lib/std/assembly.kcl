@@ -4,7 +4,51 @@
 
 @no_std
 @settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
-import Solid from "std::types"
+import Block, Solid from "std::types"
+
+/// A reusable description of an assembly created by `assembly::assembly()`.
+///
+/// Use `assembly::AssemblyDefinition` as a parameter or return type. An ordinary
+/// object cannot be used in its place.
+@(impl = std_rust, added_in = "4.0")
+export type AssemblyDefinition
+
+/// Execute a block once and return an `assembly::AssemblyDefinition`.
+///
+/// Each call gives the block fresh local bindings and makes the [assembly
+/// language](/docs/kcl-std/modules/std-assembly-lang) available. A saved block
+/// keeps the names visible where it was written. The block can be empty.
+/// Its last expression runs, but its value is ignored.
+///
+/// The block cannot define `id` or `meta`, communicate with the modeling engine,
+/// or execute another assembly block. Create any geometry before the call.
+///
+/// This example uses the same spacer twice. The preview shows the source
+/// spacer because defining the assembly does not place geometry in the scene.
+///
+/// ```kcl,no3d,sketchSolve
+/// @settings(kclVersion = "4.0-preview")
+///
+/// profile = sketch(on = XY) {
+///   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
+/// }
+/// disk = extrude(region(segments = [profile.rim]), length = 3mm)
+/// spacer = assembly::part(disk)
+///
+/// fn define(body: Block): assembly::AssemblyDefinition {
+///   return assembly::assembly(block = body)
+/// }
+///
+/// pair = define() {
+///   first = partInstance(spacer)
+///   second = partInstance(spacer)
+/// }
+/// ```
+@(impl = std_rust, added_in = "4.0", feature_tree = false)
+export fn assembly(
+  /// Supply a trailing block as in `assembly::assembly() {}` or pass a saved block with `block = saved`.
+  block: Block,
+): AssemblyDefinition {}
 
 /// An abstract definition of a Part for use in one or more Assemblies.
 /// A Part cannot be modified after it is defined. This guarantees that all PartInstances of the same Part remain identical to each other.

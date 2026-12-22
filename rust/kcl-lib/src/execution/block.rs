@@ -1,9 +1,9 @@
 //! Scope and engine restrictions for a single execution of a code block.
 //!
-//! The consumer chooses a [`BlockLanguage`]. For a sketch this opens
-//! `std::solver` and forbids modeling commands that contact the engine
-//! while the body runs. The consumer can solve the sketch and send commands
-//! after [`BlockScope::finish`] restores the previous restriction.
+//! The consumer chooses a [`BlockLanguage`]. Sketches open `std::solver` and
+//! assemblies open `std::assembly::lang`. Both forbid engine communication
+//! while the body runs. [`BlockScope::finish`] restores the outer restrictions
+//! before the consumer finalizes the result.
 //!
 //! Each execution creates a fresh environment for module aliases and a
 //! child environment for body locals. In KCL 4 and later, lookup checks
@@ -20,28 +20,62 @@ use super::KclValue;
 use super::KclVersion;
 use crate::SourceRange;
 use crate::errors::KclError;
+use crate::errors::KclErrorDetails;
 use crate::modules::ModuleItems;
 use crate::modules::ModulePath;
 use crate::modules::ModulePathExt as _;
 use crate::parsing::ast::types::ImportPath;
 
 /// The module to open and the diagnostic for engine use inside the block.
-pub(super) struct BlockLanguage {
-    pub module: &'static [&'static str],
-    pub engine_restriction: &'static str,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BlockLanguage {
+    Sketch,
+    Assembly,
+}
+
+impl BlockLanguage {
+    fn module(self) -> &'static [&'static str] {
+        match self {
+            Self::Sketch => &["std", "solver"],
+            Self::Assembly => &["std", "assembly", "lang"],
+        }
+    }
+
+    pub fn validate_binding(self, name: &str, range: SourceRange) -> Result<(), KclError> {
+        let owner = match self {
+            Self::Sketch
+                if name.starts_with("__")
+                    || crate::parsing::sketch_reserved_names::SKETCH_BLOCK_RESERVED_WORDS.contains(name) =>
+            {
+                "a sketch"
+            }
+            Self::Assembly if matches!(name, "id" | "meta") => "an assembly",
+            _ => return Ok(()),
+        };
+        Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("`{name}` is a reserved name and cannot be defined in {owner}."),
+            vec![range],
+        )))
+    }
+
+    pub fn engine_restriction(self) -> &'static str {
+        match self {
+            Self::Sketch => "Modeling commands communicating with the engine cannot be used inside a sketch block",
+            Self::Assembly => "Modeling commands communicating with the engine cannot be used inside an assembly block",
+        }
+    }
 }
 
 /// Held by the machine until the body completes or unwinds. Each successful
 /// [`Self::enter`] must be paired with [`Self::finish`] or [`Self::restore`].
 #[derive(Debug)]
 pub(super) struct BlockScope {
-    previous_restriction: Option<&'static str>,
     previous_pipe_value: Option<KclValue>,
 }
 
 impl BlockScope {
     pub async fn enter(
-        language: &BlockLanguage,
+        language: BlockLanguage,
         parent: EnvironmentRef,
         source_range: SourceRange,
         exec_state: &mut ExecState,
@@ -50,15 +84,12 @@ impl BlockScope {
         // Put aliases between the captured environment and the body's locals.
         // Only the innermost environment contributes bindings to the result.
         exec_state.mut_stack().push_new_env_for_call(parent)?;
-        let previous_restriction = exec_state
-            .mod_local
-            .engine_restriction
-            .replace(language.engine_restriction);
+        exec_state.mod_local.active_blocks.push(language);
         if let Err(err) = language
             .open_module_and_push_locals(exec_state, ctx, source_range)
             .await
         {
-            exec_state.mod_local.engine_restriction = previous_restriction;
+            exec_state.mod_local.active_blocks.pop();
             let _ = exec_state.mut_stack().pop_env();
             return Err(err);
         }
@@ -68,10 +99,7 @@ impl BlockScope {
         } else {
             None
         };
-        Ok(Self {
-            previous_restriction,
-            previous_pipe_value,
-        })
+        Ok(Self { previous_pipe_value })
     }
 
     /// Collect only the body's direct bindings. Restore the scope even if
@@ -89,7 +117,7 @@ impl BlockScope {
         if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
             exec_state.mod_local.pipe_value = self.previous_pipe_value;
         }
-        exec_state.mod_local.engine_restriction = self.previous_restriction;
+        exec_state.mod_local.active_blocks.pop();
         let locals = exec_state.mut_stack().pop_env();
         let aliases = exec_state.mut_stack().pop_env();
         locals.and(aliases).map(|_| ())
@@ -103,7 +131,7 @@ impl BlockLanguage {
         ctx: &ExecutorContext,
         source_range: SourceRange,
     ) -> Result<(), KclError> {
-        let path: Vec<_> = self.module.iter().map(|part| (*part).to_owned()).collect();
+        let path: Vec<_> = self.module().iter().map(|part| (*part).to_owned()).collect();
         let resolved_path = ModulePath::from_std_import_path(&path)?;
         let module_id = ctx
             .open_module(&ImportPath::Std { path }, &[], &resolved_path, exec_state, source_range)
