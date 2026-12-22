@@ -9,7 +9,7 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { selectedShell } from '@src/lib/navigation/selection'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { openSettings, type SettingsTab } from '@src/lib/settings/navigation'
 import type { MenuLabels } from '@src/menu/channels'
@@ -63,9 +63,7 @@ export function useProjectNativeMenu(
     const settings = (tab: SettingsTab, target?: string) => {
       const router = inputs.router.peek()
       if (!router) return
-      const location = router.location.peek()
-      const base = getProjectShellBasePath(location.pathname)
-      if (!base) return
+      if (!selectedShell(router)?.project) return
       void openSettings(router, { tab, target })
     }
     const items: Partial<Record<MenuLabels, () => void>> = {

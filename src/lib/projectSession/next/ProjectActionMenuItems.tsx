@@ -12,7 +12,7 @@ import {
   openProjectMenuCommand,
   type ProjectMenuItemProps,
 } from '@src/lib/projectSession/next/projectMenu'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
 import { openSettings } from '@src/lib/settings/navigation'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
@@ -47,9 +47,7 @@ export function ProjectSettingsMenuItem({
         onClick={() => {
           if (session.signal.aborted) return
           const navigation = router()
-          const location = navigation.location.peek()
-          const base = getProjectShellBasePath(location.pathname)
-          if (!base) return
+          if (!selectedShell(navigation)?.project) return
           void openSettings(navigation, { tab: 'project' })
           close()
         }}

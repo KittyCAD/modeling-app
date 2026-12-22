@@ -1,10 +1,7 @@
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
-import {
-  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-} from '@src/lib/constants'
+import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
@@ -31,9 +28,6 @@ import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
-import { useSearchParams } from 'react-router-dom'
-
 export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
@@ -46,7 +40,7 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
-  const [searchParams, setSearchParams] = useSearchParams()
+  const launch = useLaunchRequest()
   const controller = props.controller
   const actor = controller.actor
 
@@ -160,19 +154,10 @@ export const ZookeeperConversationPane = (props: {
   }, [accessDeniedCode, checkBillingAccess, setupFailed])
 
   useEffect(() => {
-    const promptParam =
-      searchParams.get(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY) ??
-      searchParams.get(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    if (!promptParam) {
-      return
+    if (launch?.request.kind === 'prompt' && launch.consume()) {
+      setDefaultPrompt(launch.request.prompt)
     }
-
-    setDefaultPrompt(promptParam)
-    const nextSearchParams = new URLSearchParams(searchParams)
-    nextSearchParams.delete(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    nextSearchParams.delete(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    setSearchParams(nextSearchParams, { replace: true })
-  }, [searchParams, setSearchParams])
+  }, [launch])
 
   const showManualConnect = controller.showManualConnect.value
   const isClearingChat = controller.isClearingChat.value

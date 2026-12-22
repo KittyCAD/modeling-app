@@ -70,7 +70,7 @@ import {
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
@@ -137,7 +137,7 @@ export default defineFactory({
     const auth = authInputs.authService.current
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
-    const pathname = computed(() => router.value?.location.value.pathname)
+    const shell = computed(() => selectedShell(router.value))
     const organization = computed(() => auth.value?.organization.current.value)
     const remoteLibraries = signal<ProjectLibraryResponse[]>([])
     const personalCloudLibrary = {
@@ -159,8 +159,7 @@ export default defineFactory({
         unassigned?.access?.organization_id ?? organization.value?.id
       if (
         unassigned ||
-        (organizationId &&
-          pathname.value === `${PATHS.LIBRARY}/${UNASSIGNED_ORG_LIBRARY_ID}`)
+        (organizationId && shell.value?.libraryId === UNASSIGNED_ORG_LIBRARY_ID)
       ) {
         available.push({
           id: UNASSIGNED_ORG_LIBRARY_ID,
@@ -175,12 +174,11 @@ export default defineFactory({
     const refreshCatalog = signal(0)
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
-      const path = pathname.value
-      if (!path) return
-      // Recent Chats needs the full project list, even when a URL bypasses Home.
-      if (getProjectShellBasePath(path)) return PATHS.PROJECT
-      if (path === PATHS.HOME || path.startsWith(`${PATHS.LIBRARY}/`))
-        return path
+      const current = shell.value
+      // Recent Chats also needs the full list on a direct project opening.
+      if (current?.project) return 'project'
+      if (current?.kind === 'home' || current?.kind === 'library')
+        return current.base
     })
     let disposed = false
     const moveDestinations = computed(() =>
@@ -560,8 +558,9 @@ export default defineFactory({
           refreshCatalog.value += 1
           const currentRouter = router.peek()
           if (
-            currentRouter?.location.peek().pathname ===
-            `${PATHS.LIBRARY}/${encodeURIComponent(apiProjectLibraryId(id))}`
+            currentRouter &&
+            selectedShell(currentRouter)?.libraryId ===
+              encodeURIComponent(apiProjectLibraryId(id))
           )
             void currentRouter.navigate(PATHS.HOME)
         },

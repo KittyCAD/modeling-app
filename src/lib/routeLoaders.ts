@@ -21,7 +21,7 @@ import {
   navigationFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { generateSignInUrl } from '@src/routes/utils'
+import { generateSignInUrl } from '@src/lib/auth/navigation'
 import type { LoaderFunction } from 'react-router-dom'
 import { redirect } from 'react-router-dom'
 import { waitFor } from 'xstate'

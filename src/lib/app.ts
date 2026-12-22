@@ -1,4 +1,5 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { projectRoute } from '@src/lib/routePaths'
 import { routerService } from '@src/registry/contracts/router'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
@@ -535,6 +536,10 @@ export class App implements AppSubsystems {
             })
           ),
           ...createProjectCommands({
+            navigateToProject: (address) =>
+              this.registry
+                .required(routerService)
+                .navigate(projectRoute(address)),
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
