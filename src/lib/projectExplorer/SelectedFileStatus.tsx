@@ -7,17 +7,20 @@ import {
   openAndRevealArea,
   type AvailableArea,
 } from '@src/lib/workspaces/automation'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Arrangement } from '@src/lib/workspaces/layout'
 import { ScopeIcon } from '@src/lib/workspaces/ScopeIcon'
 import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 
 export function SelectedFileStatus({
   tab,
+  wasm,
   file,
   arrangement,
   filesArea,
 }: {
   tab: WorkspaceTab
+  wasm: Promise<ModuleType> | undefined
   file: string
   arrangement: Arrangement
   filesArea: AvailableArea
@@ -57,7 +60,7 @@ export function SelectedFileStatus({
       aria-label={`Reveal ${posix.basename(file)} in Project Files`}
       onClick={reveal}
     >
-      <ScopeIcon tab={tab} />
+      <ScopeIcon tab={tab} wasm={wasm} />
       <span className="max-w-[min(27vw,18rem)] truncate">
         {posix.basename(file)}
       </span>

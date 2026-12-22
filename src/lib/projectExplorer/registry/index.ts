@@ -116,6 +116,7 @@ export default factory({
           : null
       return createElement(SelectedFileStatus, {
         tab,
+        wasm: observed.wasm.value,
         file: tab.file,
         arrangement: selected.arrangement,
         filesArea,

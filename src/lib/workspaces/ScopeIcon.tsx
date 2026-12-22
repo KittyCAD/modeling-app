@@ -2,11 +2,9 @@ import kitt from '@public/kitt-8bit-winking.svg?url'
 import { posix } from '@chainner/node-path'
 import { importFileExtensions } from '@src/lang/wasmFileExtensions'
 import { projectFileIcon } from '@src/lib/projectExplorer/fileIcon'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { useEffect, useState } from 'react'
-import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 
@@ -16,10 +14,13 @@ function tabIcon(tab: WorkspaceTab, importExtensions: string[]) {
   return projectFileIcon(posix.basename(tab.file ?? ''), importExtensions)
 }
 
-export function ScopeIcon({ tab }: { tab: WorkspaceTab }) {
-  const app = useApp()
-  useSignals()
-  const wasm = app.registry.observe(wasmPromiseFacet).value
+export function ScopeIcon({
+  tab,
+  wasm,
+}: {
+  tab: WorkspaceTab
+  wasm: Promise<ModuleType> | undefined
+}) {
   const [importExtensions, setImportExtensions] = useState<string[]>([])
   // Keep the tab strip usable while the model import formats load.
   useEffect(() => {
