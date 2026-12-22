@@ -168,6 +168,12 @@ export function Composer(props: Props) {
     const anchor = pill.current
     const panel = results.current
     if (!open || !anchor || !panel) return
+    // A restored draft can render before its workspace joins the document.
+    // Wait for the user to focus the field before offering suggestions again.
+    if (!panel.isConnected) {
+      dismiss(true)
+      return
+    }
     // A top-layer popover escapes Area clipping without moving the list
     // outside the command dialog's focus boundary.
     panel.showPopover?.()

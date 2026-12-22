@@ -9,12 +9,7 @@ import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/routePaths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  selectedTab,
-  isDesignDraft,
-  isHomePreview,
-  workspaceTabHistory,
-} from '@src/lib/workspaces/tabs'
+import { isDesignDraft, workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
 import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
@@ -35,7 +30,6 @@ import {
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import {
   chatDestination,
-  matchesChatProject,
   homeTabId,
   newProjectDestination,
   type ChatProject,
@@ -100,28 +94,14 @@ export function useRecentChatNavigation() {
     const destination = prompt
       ? newProjectDestination(tabs, project)
       : chatDestination(tabs, project, home)
-    if (home)
-      prepareHomeChatTransition(
-        registry,
-        conversationId || prompt ? 'chat' : 'welcome'
-      )
+    if (home && !prompt)
+      prepareHomeChatTransition(registry, conversationId ? 'chat' : 'welcome')
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     if (prompt) {
-      const source = tabs.selection.peek()?.arrangement.get()
-      const handoff = registry.required(zookeeperQuickPromptService)
-      const sent = await handoff.openWithDraft(destination, prompt)
-      const active = selectedTab(tabs)
-      if (
-        sent &&
-        sessions.selection.peek() === request &&
-        active &&
-        active.scope !== 'global' &&
-        isHomePreview(active) &&
-        matchesChatProject(active.opening.project.peek(), project)
-      )
-        tabs.focusConversation(source)
-      return sent
+      return registry
+        .required(zookeeperQuickPromptService)
+        .openWithDraft(destination, prompt)
     }
     const state =
       action.kind !== 'picker'

@@ -37,22 +37,18 @@ export function homeTabId(tabs: Tabs) {
 
 export function newProjectDestination(tabs: Tabs, project: ChatProject) {
   const active = selectedTab(tabs)
-  if (active && isDesignDraft(active)) {
-    const href = projectWorkspaceHref({ scope: 'project', project }, 'modeling')
-    return {
-      href,
-      state: {
-        ...workspaceTabHistory(active.id),
-        revealArea: tabs.requestArea(href, recentChats.areaId, {
-          keepVisibleIn: 'modeling',
-        }),
-      },
-    }
-  }
-  const destination = chatDestination(tabs, project, true)
+  // A Design draft already has a dedicated tab. Leave an ordinary Home
+  // tab unbound so returning to it always starts a separate design.
+  const draft = active && isDesignDraft(active)
+  const href = projectWorkspaceHref({ scope: 'project', project }, 'modeling')
   return {
-    ...destination,
-    state: { ...destination.state, newHomeProject: true },
+    href,
+    state: {
+      ...(draft ? workspaceTabHistory(active.id) : newWorkspaceTabHistory),
+      revealArea: tabs.requestArea(href, draft ? recentChats.areaId : 'ttc', {
+        keepVisibleIn: 'modeling',
+      }),
+    },
   }
 }
 

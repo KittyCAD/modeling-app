@@ -9,8 +9,6 @@ import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import {
   collapseOthers,
-  leaves,
-  type Layout,
   type Arrangement,
   type Workspace,
 } from '@src/lib/workspaces/layout'
@@ -284,7 +282,6 @@ export function createWorkspaceTabs(
 
   function close(id: string, replacing = false) {
     if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
-    if (replacing) layouts.get(id)?.delete('home.starting')
     if (!replacing) {
       batch(() => {
         items.value = items.peek().filter((tab) => tab.id !== id)
@@ -349,23 +346,15 @@ export function createWorkspaceTabs(
     get selection(): WorkspaceSelection {
       return selection
     },
-    focusConversation(source?: Layout) {
+    focusConversation() {
       const active = selection.peek()
       if (!active) return
-      // A Home send can switch tabs. Carry an open Chats panel into the
-      // preview without overriding a manual fold in the destination.
-      const keepChatsOpen =
-        source &&
-        leaves(source).some(
-          (item) => item.areaId === recentChats.areaId && !item.collapsed
-        )
       collapseOthers(
         active.arrangement,
         (item) =>
           item.areaId === 'ttc' ||
           item.areaId === 'kcl.modeling' ||
-          item.areaId === recentChats.areaId,
-        keepChatsOpen ? recentChats.areaId : undefined
+          item.areaId === recentChats.areaId
       )
     },
     requestArea(

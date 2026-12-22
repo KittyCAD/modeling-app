@@ -818,12 +818,11 @@ export function revealDefaultArea(arrangement: Arrangement, areaId: string) {
 /** Collapse peers in a single undoable edit. Never leave the workspace blank. */
 export function collapseOthers(
   arrangement: Arrangement,
-  keep: (item: LayoutLeaf) => boolean,
-  reveal?: string
+  keep: (item: LayoutLeaf) => boolean
 ) {
   if (arrangement.arranging.peek()) return
   const root = arrangement.get()
-  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
+  let next = root
   const open = leaves(next).filter((item) => !item.collapsed)
   const others = open.filter((item) => !keep(item))
   if (others.length === open.length) return

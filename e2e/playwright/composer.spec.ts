@@ -472,23 +472,31 @@ test(
     } finally {
       creation.resolve(undefined)
     }
-    await expect(project).toHaveText(/^Untitled /)
-    await expect(prompt).toBeEditable()
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const design = tabs.getByRole('link', { name: /^Untitled / })
+    const transcript = page.getByTestId('zookeeper-conversation-scroll')
+    await expect(page).toHaveURL(/workspace=modeling/)
     await expect(
-      page.getByRole('button', { name: 'Expand Manufacturing' })
+      page.getByRole('region', { name: 'Modeling', exact: true })
     ).toBeVisible()
-    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
-    // This fixture leaves replies streaming. Stop the turn before switching projects.
-    await page
-      .getByRole('button', { name: 'Stop response', exact: true })
-      .click()
-    await expect(send).toBeVisible()
-    await openComposerProjectPicker(page)
-    await page.getByRole('option', { name: 'New project', exact: true }).click()
-    await expect(project).toHaveCount(0)
-    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
+    await expect(design).toHaveAttribute('aria-current', 'page')
+    await expect(transcript).toContainText(
+      'Design a 3-inch bracket with two holes'
+    )
+    // Leave the response streaming while starting a different design.
+    await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(page).toHaveURL(/\/home$/)
     await expect(logo).toBeVisible()
+    await expect(project).toHaveCount(0)
+    await expect(transcript).toHaveCount(0)
+    await expect(prompt.locator('.cm-placeholder')).toBeVisible()
+    await prompt.fill('A different design')
+    await design.click()
+    await expect(transcript).toContainText(
+      'Design a 3-inch bracket with two holes'
+    )
+    await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(prompt).toHaveText('A different design')
   }
 )
 
@@ -753,6 +761,9 @@ test(
   async ({ page }) => {
     await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await openComposerProjectPicker(page)
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await page.getByRole('button', { name: 'Collapse Modeling' }).click()
     await prompt.fill('Make a plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const stop = page.getByRole('button', { name: 'Stop response' })

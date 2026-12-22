@@ -89,6 +89,12 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.waitFor()
+    await openComposerProjectPicker(page)
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(
+      page.getByRole('button', { name: 'Collapse Modeling' })
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Collapse Modeling' }).click()
     await page.evaluate((prefix) => {
       localStorage.setItem(prefix + 'instructionMode', 'append')
       localStorage.setItem(prefix + 'zookeeper.md', 'Use blue fasteners.')
@@ -99,12 +105,10 @@ test(
     expect(prompts[0]).toBe('Show me the project files')
     expect(attachments[0]?.get('zookeeper.md')).toBe('Use blue fasteners.')
     const usage = attachments[0]?.get('APP_USAGE.md')
-    expect(usage).toContain('project.describe')
-    const named = await command('project.describe', { title: 'Design files' })
-    expect(named, String(named?.error)).toMatchObject({ status: 'succeeded' })
-    await expect(
-      page.getByRole('group', { name: 'Message destination' })
-    ).toHaveText('Design files')
+    expect(usage).not.toContain('project.describe')
+    expect(
+      await command('project.describe', { title: 'Design files' })
+    ).toMatchObject({ status: 'rejected' })
     expect(usage).toContain('workspaces.inspect')
     expect(usage).toContain('workspaces.open')
     for (const term of [/\bviewer\b/i, /\bmodeling\b/i, /\bworkspace\b/i]) {
@@ -206,7 +210,7 @@ test(
     if (!isRecord(initial)) throw new Error('No Home snapshot')
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     await expect(viewer).toHaveCount(0)
-    expect(JSON.stringify(initial.layout)).not.toContain('kcl.modeling')
+    expect(JSON.stringify(initial.layout)).toContain('kcl.modeling')
     expect(initial.areas).toContainEqual(
       expect.objectContaining({ areaId: 'kcl.modeling' })
     )
@@ -287,7 +291,9 @@ test(
         token: home.token,
         intent: 'proactive',
       })
-    ).toMatchObject({ status: 'succeeded' })
+    ).toMatchObject({ status: 'rejected' })
+    await expect(viewer).toBeHidden()
+    await page.getByRole('button', { name: 'Expand Modeling' }).click()
     await expect(viewer).toBeVisible()
     const dialog = page.getByRole('dialog', {
       name: 'Review personal instructions',
@@ -694,7 +700,7 @@ test(
 )
 
 test(
-  'a new project starts in chat even after previewing another project on Home',
+  'a new project opens in Modeling even after previewing another project on Home',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
@@ -703,7 +709,7 @@ test(
         JSON.stringify({ end_of_stream: { whole_response: 'Send the width.' } })
       )
     })
-    await setup(context, page, info, [])
+    await setup(context, page, info, [], { useDefaultWorkspace: true })
     await page.goto('/home')
     const picker = page.getByRole('group', { name: 'Message destination' })
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
@@ -722,7 +728,12 @@ test(
     await expect(
       page.getByRole('button', { name: 'Send', exact: true })
     ).toBeVisible()
-    await expect(viewer).toHaveCount(0)
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await expect(viewer).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'Workspace tabs' })
+      .getByRole('link', { name: 'Home', exact: true })
+      .click()
     await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
@@ -761,6 +772,12 @@ test(
     await page.goto('/home')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await openComposerProjectPicker(page)
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(
+      page.getByRole('group', { name: 'Message destination' })
+    ).toHaveText('Cloud memory model')
+    await page.getByRole('button', { name: 'Collapse Modeling' }).click()
     await prompt.fill('Design a mounting plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const activity = page.getByTestId('zookeeper-activity-card')
@@ -852,17 +869,12 @@ test(
   }
 )
 
-for (const { project, reduceMotion } of [
-  { project: 'new', reduceMotion: undefined },
-  { project: 'existing', reduceMotion: undefined },
-  { project: 'new', reduceMotion: 'system' },
-  { project: 'new', reduceMotion: 'app' },
-]) {
+for (const reduceMotion of [undefined, 'system', 'app']) {
   test(
     reduceMotion
       ? 'the first prompt docks immediately with reduced motion enabled by the ' +
           reduceMotion
-      : `the first prompt slides to the bottom of Home for ${project} projects`,
+      : 'the first prompt slides to the bottom of Home for existing projects',
     { tag: ['@web', '@zookeeper'] },
     async ({ page, context }, info) => {
       await page.setViewportSize({ width: 1440, height: 1320 })
@@ -890,13 +902,11 @@ for (const { project, reduceMotion } of [
       }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })
-      if (project === 'existing') {
-        await openComposerProjectPicker(page)
-        await page.getByRole('option', { name: 'Cloud memory model' }).click()
-        await expect(
-          page.getByRole('region', { name: 'Modeling', exact: true })
-        ).toBeVisible()
-      }
+      await openComposerProjectPicker(page)
+      await page.getByRole('option', { name: 'Cloud memory model' }).click()
+      await expect(
+        page.getByRole('region', { name: 'Modeling', exact: true })
+      ).toBeVisible()
       await prompt.fill('Design a key')
       await expect(send).toBeVisible()
       const samples = await page.evaluateHandle(() => {

@@ -87,8 +87,8 @@ it('keeps one draft through repeated navigation and distinguishes an ordinary De
   )
   tabs.visitHome(href, 'home:draft', 'ordinary', 'Design')
   expect(newProjectDestination(tabs, project)).toMatchObject({
-    href: '/local/%2Fmotor?workspace=home.preview',
-    state: { newHomeProject: true },
+    href: '/local/%2Fmotor?workspace=modeling',
+    state: { newWorkspaceTab: true },
   })
 })
 

@@ -10,7 +10,6 @@ import {
   globalWorkspaceOptions,
   matchesWorkspace,
 } from '@src/lib/workspaces/matching'
-import { newProjectHome, homePreview } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
   createArrangement,
@@ -121,18 +120,11 @@ export function createProjectWorkspace(
       available: view ? editors.areaState(view).value.available : undefined,
       ...view?.editor.classification.value,
     }
-    const candidates = inputs.definitions.value
-      .filter(
-        (candidate) =>
-          candidate.workspace.id !== 'home.preview' ||
-          target.workspace === 'home.preview'
-      )
-      .map((candidate) =>
-        candidate.workspace.id === newProjectHome.id &&
-        location.state?.newHomeProject === true
-          ? { ...candidate, workspace: newProjectHome }
-          : candidate
-      )
+    const candidates = inputs.definitions.value.filter(
+      (candidate) =>
+        candidate.workspace.id !== 'home.preview' ||
+        target.workspace === 'home.preview'
+    )
     const destination =
       target.workspace === 'design'
         ? binding.scope === 'project'
@@ -174,48 +166,27 @@ export function createProjectWorkspace(
               candidate.workspace.id !== 'api'
           )
         : []
-    const definition = workspace === newProjectHome ? homePreview : workspace
-    const namespace = definition?.id.startsWith('shared.')
+    const namespace = workspace?.id.startsWith('shared.')
       ? projectKey(opening)
       : undefined
-    const shared =
-      tabId && definition
-        ? tabs?.arrangement(
-            tabId,
-            arrangementKey(definition, namespace),
-            () => {
-              const configs =
-                inputs.settings.value.current.value.layout.configs.currentSignal
-                  .value
-              const saved =
-                configs['project-shell-default']?.layout ??
-                configs.default?.layout
-              return createArrangement(
-                definition,
-                definition.id === 'modeling' ? saved : undefined,
-                undefined,
-                () => inputs.areas.value,
-                namespace
-              )
-            }
-          )
-        : undefined
-    // A new project starts with just the chat. Keep that temporary view out
-    // of saved layouts until the user or Zookeeper opens Modeling.
     const arrangement =
-      workspace === newProjectHome && tabId
-        ? tabs?.arrangement(tabId, 'home.starting', () =>
-            createArrangement(
-              newProjectHome,
+      tabId && workspace
+        ? tabs?.arrangement(tabId, arrangementKey(workspace, namespace), () => {
+            const configs =
+              inputs.settings.value.current.value.layout.configs.currentSignal
+                .value
+            const saved =
+              configs['project-shell-default']?.layout ??
+              configs.default?.layout
+            return createArrangement(
+              workspace,
+              workspace.id === 'modeling' ? saved : undefined,
               undefined,
-              {
-                getItem: () => null,
-                setItem: () => {},
-              },
-              () => inputs.areas.value
+              () => inputs.areas.value,
+              namespace
             )
-          )
-        : shared
+          })
+        : undefined
     const href = publish(binding, workspace?.id)
 
     const base = new URL(publish({ scope: 'project', project: ref }), url)
@@ -312,7 +283,6 @@ export function createProjectWorkspace(
         view,
         workspace,
         arrangement,
-        shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
         settingsHref: workspaceSettingsHref(location),
         projectProblem: tabs?.projectProblem?.value,
@@ -336,7 +306,6 @@ export function createProjectWorkspace(
             replace: !onProjectRoute,
             state: {
               ...workspaceTabHistory(tabId ?? ''),
-              newHomeProject: location.state?.newHomeProject,
               ...(areaId &&
                 tabs && { revealArea: tabs.requestArea(destination, areaId) }),
             },

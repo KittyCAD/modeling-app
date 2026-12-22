@@ -33,7 +33,6 @@ import {
   modeling,
   libraryView,
   homePreview,
-  newProjectHome,
   recentChats,
 } from '@src/lib/workspaces/presets'
 
@@ -597,23 +596,21 @@ it('opens the dashboard by default', () => {
   ])
 })
 
-it('keeps the dashboard tools below both stages of a Home project', () => {
-  for (const preview of [newProjectHome, homePreview]) {
-    const layout = preview.layout
-    expect(validLayout(layout)).toBe(true)
-    if (layout.kind !== 'split') throw new Error('Missing dashboard split')
-    expect(layout.direction).toBe('vertical')
-    expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
-      preview === homePreview
-        ? ['zookeeper.recent', 'ttc', 'kcl.modeling']
-        : ['zookeeper.recent', 'ttc']
-    )
-    expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
-      'cad',
-      'manufacturing',
-      'interface',
-    ])
-  }
+it('keeps the dashboard tools below the project preview', () => {
+  const layout = homePreview.layout
+  expect(validLayout(layout)).toBe(true)
+  if (layout.kind !== 'split') throw new Error('Missing dashboard split')
+  expect(layout.direction).toBe('vertical')
+  expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual([
+    'zookeeper.recent',
+    'ttc',
+    'kcl.modeling',
+  ])
+  expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
+    'cad',
+    'manufacturing',
+    'interface',
+  ])
 })
 
 function selectPreview(workspace: Workspace, arrangement: Arrangement) {
@@ -662,25 +659,6 @@ it('focuses the conversation and preview as one saved edit with Undo and Redo', 
   expect(open().get()).toEqual(
     updateLayout(focused, 'custom', () => area('custom', 'file', 'code'))
   )
-})
-
-it('carries Chats through a Home send in the same undo step as folding the tools', () => {
-  const arrangement = createArrangement(newProjectHome, undefined, {
-    getItem: () => null,
-    setItem: vi.fn(),
-  })
-  const original = arrangement.get()
-  const { tabs, disconnect } = selectPreview(newProjectHome, arrangement)
-  tabs.focusConversation(area('moved-chats', 'global', recentChats.areaId))
-  disconnect()
-  expect(
-    leaves(arrangement.get())
-      .filter((item) => !item.collapsed)
-      .map((item) => item.areaId)
-  ).toEqual([recentChats.areaId, 'ttc'])
-  arrangement.undo()
-  expect(arrangement.get()).toEqual(original)
-  expect(arrangement.canUndo()).toBe(false)
 })
 
 it('respects manual folds and customized layouts when following an Area', () => {
