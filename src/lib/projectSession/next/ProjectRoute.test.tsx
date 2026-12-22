@@ -18,6 +18,8 @@ import {
 } from '@src/lib/zookeeper/registry/area'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import toast from 'react-hot-toast'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -389,6 +391,7 @@ describe('project screen', () => {
   afterEach(async () => {
     cleanup()
     localStorage.removeItem('zds.workspace.code')
+    localStorage.removeItem('zds.zookeeper.user.test.skipStepConversionWarning')
     autoUpdateDownloadProgressSignal.value = null
     autoUpdateReadySignal.value = null
     vi.unstubAllGlobals()
@@ -699,7 +702,8 @@ describe('project screen', () => {
       window.electron = original
     }
   })
-  it('only reads and sends the selected STEP after confirming File > Convert', async () => {
+  function setupStepConversion() {
+    signedIn.value = true
     const user = userEvent.setup()
     const menuOn = vi.fn<NonNullable<Window['electron']>['menuOn']>(
       () => () => {}
@@ -707,10 +711,16 @@ describe('project screen', () => {
     const readStep = vi.fn(async (_path: string) =>
       new TextEncoder().encode('STEP data')
     )
+    const open = vi.fn(async () => ({
+      canceled: false,
+      filePaths: ['/parts/plate.stp'],
+    }))
+    const openExternal = vi.fn(async () => {})
     vi.stubGlobal('electron', {
       menuOn,
       path: { basename },
-      open: async () => ({ canceled: false, filePaths: ['/parts/plate.stp'] }),
+      open,
+      openExternal,
       readFile: readStep,
     })
     const startConversation =
@@ -723,21 +733,37 @@ describe('project screen', () => {
     const session = openProject('Bracket')
     renderHook(() => useProjectNativeMenu(shell, session, undefined))
     render(<ModalContainer enterTimeout={0} exitTimeout={0} />)
-    const convert = async () => {
+    const convert = async (name = 'enterprise-free') => {
+      vi.stubGlobal('fetch', async (url: string) => {
+        if (new URL(url).pathname !== '/user/payment/subscriptions')
+          throw new Error(`Unexpected request to ${url}`)
+        return Response.json({ modeling_app: { name } })
+      })
       await act(async () =>
         menuOn.mock.calls[0][0]({ menuLabel: 'File.Convert' })
       )
-      return screen.findByRole('dialog')
     }
+    return { user, convert, open, openExternal, readStep, startConversation }
+  }
+  it('only reads and sends the selected STEP after confirming File > Convert', async () => {
+    const { user, convert, open, readStep, startConversation } =
+      setupStepConversion()
 
-    const dialog = await convert()
+    await convert()
+    const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('plate.stp')
     expect(dialog).toHaveTextContent(/ZooKeeper reasoning time/i)
+    await convert()
+    expect(open).toHaveBeenCalledOnce()
+    const checkbox = { name: "Don't show this message again" }
+    await user.click(within(dialog).getByRole('checkbox', checkbox))
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(readStep).not.toHaveBeenCalled()
     expect(startConversation).not.toHaveBeenCalled()
 
-    const retry = await convert()
+    await convert()
+    const retry = await screen.findByRole('dialog')
+    expect(within(retry).getByRole('checkbox', checkbox)).not.toBeChecked()
     await user.click(within(retry).getByRole('button', { name: 'Continue' }))
     expect(readStep).toHaveBeenCalledExactlyOnceWith('/parts/plate.stp')
     expect(startConversation).toHaveBeenCalledOnce()
@@ -746,11 +772,68 @@ describe('project screen', () => {
     expect(prompt?.attachments[0].name).toBe('plate.stp')
     expect(await prompt?.attachments[0].text()).toBe('STEP data')
 
-    const stale = await convert()
+    await convert()
+    const stale = await screen.findByRole('dialog')
     openProject('Other')
     await user.click(within(stale).getByRole('button', { name: 'Continue' }))
     expect(readStep).toHaveBeenCalledOnce()
     expect(startConversation).toHaveBeenCalledOnce()
+  })
+  it('dismisses File > Convert without saving consent or sending across accounts', async () => {
+    const { user, convert, readStep, startConversation } = setupStepConversion()
+    await convert('team')
+    await user.click(await screen.findByRole('checkbox'))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await convert('enterprise')
+    expect(await screen.findByRole('checkbox')).not.toBeChecked()
+    signedIn.value = false
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+  })
+  it('remembers confirmation for File > Convert but still checks the plan before opening the picker', async () => {
+    const { user, convert, open, openExternal, readStep, startConversation } =
+      setupStepConversion()
+    await convert('pro')
+    await user.click(await screen.findByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(startConversation).toHaveBeenCalledOnce()
+
+    await convert('pro')
+    await waitFor(() => expect(startConversation).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await convert('free')
+    const upgrade = await screen.findByRole('dialog', {
+      name: 'Upgrade to convert STEP files',
+    })
+    expect(within(upgrade).queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(within(upgrade).getByRole('button', { name: 'Cancel' }))
+    expect(openExternal).not.toHaveBeenCalled()
+    await convert('free')
+    await user.click(await screen.findByText('View plans'))
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith(
+      withSiteBaseURL('/zoo-pricing')
+    )
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(readStep).toHaveBeenCalledTimes(2)
+    expect(startConversation).toHaveBeenCalledTimes(2)
+  })
+  it('stops File > Convert without an upgrade prompt if the plan is unknown', async () => {
+    const { convert, open, startConversation } = setupStepConversion()
+    const error = vi.spyOn(toast, 'error').mockReturnValue('error')
+    await convert('unknown')
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('Could not verify your plan'),
+        expect.anything()
+      )
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(open).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
   })
   it('opens Project Files on repeated native menu requests and ignores a replaced opening', async () => {
     const user = userEvent.setup()
