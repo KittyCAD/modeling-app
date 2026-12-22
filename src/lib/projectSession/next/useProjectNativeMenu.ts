@@ -1,23 +1,30 @@
+import { payments } from '@kittycad/lib'
+import { useRef } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { selectCommand } from '@src/lib/commandUtils'
 import { isStepFile } from '@src/lib/fileExtensions'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { createKCClient, kcCall } from '@src/lib/kcClient'
 import toast from 'react-hot-toast'
 import {
   PROJECT_IMPORT_COMMAND,
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { confirmStepConversion } from '@src/lib/projectSession/next/ConfirmStepConversion'
+import {
+  confirmStepConversion,
+  rememberStepConversion,
+  suggestStepUpgrade,
+} from '@src/lib/projectSession/next/ConfirmStepConversion'
 import { selectedShell } from '@src/lib/navigation/selection'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import {
   openSettingsFromMenu,
   settingsMenuSections,
 } from '@src/lib/settings/menu'
-import { trap } from '@src/lib/trap'
+import { isErr, trap } from '@src/lib/trap'
 import type { MenuLabels } from '@src/menu/channels'
 
 const paneItems: Partial<Record<MenuLabels, string>> = {
@@ -29,30 +36,64 @@ const paneItems: Partial<Record<MenuLabels, string>> = {
   'View.Panes.Zookeeper': 'ttc',
 }
 
+// Match ZooKeeper's execution_plan_enabled, including Enterprise Free.
+const stepPlans = new Set(['pro', 'team', 'enterprise', 'enterprise-free'])
+
 /** Electron dispatches to the chosen window. Resolve the action against that window's opening. */
 export function useProjectNativeMenu(
   inputs: Omit<WorkspaceShellInputs, 'session'>,
   session: OpenProjectSession,
   active: EditorAreaGroup | undefined
 ) {
+  const converting = useRef(false)
   const isCurrent = () =>
     !session.signal.aborted &&
     inputs.projects.peek().currentSession.peek() === session
   const convert = async () => {
     const electron = window.electron
     if (!electron) return
+    const auth = inputs.auth.peek()
+    const accountId = auth?.user.peek()?.id
+    const token = auth?.token.peek()
+    if (!accountId || !token)
+      return Promise.reject(new Error('Sign in to convert STEP files.'))
+    const isCurrentConversion = () =>
+      isCurrent() &&
+      inputs.auth.peek()?.user.peek()?.id === accountId &&
+      inputs.auth.peek()?.token.peek() === token
+    const client = createKCClient(token, undefined, {
+      signal: session.signal,
+      cache: 'no-store',
+    })
+    const subscription = await kcCall(() =>
+      payments.get_user_subscription({ client })
+    )
+    if (!isCurrentConversion()) return
+    const plan = isErr(subscription)
+      ? undefined
+      : subscription?.modeling_app?.name
+    if (plan === 'free') return suggestStepUpgrade()
+    if (!plan || !stepPlans.has(plan))
+      return Promise.reject(
+        new Error('Could not verify your plan. Try File > Convert again.')
+      )
     const { canceled, filePaths } = await electron.open({
       properties: ['openFile'],
       filters: [{ name: 'STEP', extensions: ['step', 'stp'] }],
     })
-    if (canceled || !filePaths[0] || !isCurrent()) return
+    if (canceled || !filePaths[0] || !isCurrentConversion()) return
     const path = filePaths[0]
     const name = electron.path.basename(path)
     if (!isStepFile(name))
       return Promise.reject(new Error('Choose a STEP or STP file.'))
-    if (!(await confirmStepConversion(name)) || !isCurrent()) return
+    const choice = await confirmStepConversion(name, accountId)
+    if (
+      !isCurrentConversion() ||
+      (choice !== 'confirm' && choice !== 'remember')
+    )
+      return
     const bytes = await electron.readFile(path)
-    if (!isCurrent()) return
+    if (!isCurrentConversion()) return
     const controller = inputs.conversation.connections
       .peek()
       ?.forPath(session.project.peek().contents.path)
@@ -72,6 +113,7 @@ export function useProjectNativeMenu(
         new File([new Uint8Array(bytes)], name, { type: 'model/step' }),
       ],
     })
+    if (choice === 'remember') rememberStepConversion(accountId)
   }
 
   useMenuListener(({ menuLabel }) => {
@@ -138,7 +180,15 @@ export function useProjectNativeMenu(
         selectCommand(commands.actor, IMPORT_PROJECT_COMMAND),
       'File.Add file to project': () =>
         selectCommand(commands.actor, PROJECT_IMPORT_COMMAND),
-      'File.Convert': () => void convert().catch(trap),
+      'File.Convert': () => {
+        if (converting.current) return
+        converting.current = true
+        void convert()
+          .finally(() => {
+            converting.current = false
+          })
+          .catch(trap)
+      },
       'File.Export project archive': () =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
       'Help.Command Palette...': () => commands.send({ type: 'Open' }),
