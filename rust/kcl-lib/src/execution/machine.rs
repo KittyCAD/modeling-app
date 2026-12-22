@@ -27,10 +27,13 @@
 //! and returns early under it; if-arm scoping starts in KCL 3.0; member access
 //! evaluates the object first in KCL 3.0 and the property first before it.
 //!
-//! Module execution runs each module body in a fresh machine root. Native
-//! stdlib callbacks through `call_kw` also create fresh roots; their nesting
-//! remains bounded by the native call-stack guard. Resumable builtins keep
-//! their callbacks on this machine's continuation stack.
+//! Module execution runs each module body in a fresh machine root. KCL
+//! callbacks invoked through `call_kw` also run in fresh roots. The native
+//! call-stack guard bounds their nesting. Resumable builtins keep their
+//! callbacks and captured blocks on this machine's continuation stack.
+//! `call_kw` can invoke the native implementation of `map`, but it rejects
+//! [`FunctionBody::MachineOnly`] builtins such as `sketch` because they require
+//! the caller's continuation stack.
 //!
 //! # State transitions under KCL 3.0
 //!
@@ -140,6 +143,41 @@
 //! Pipes thread `%` through ambient state rather than κ: PipeFirstDone and
 //! PipeSeq save and restore `pipe_value` around each element, which is why
 //! the unwind rules must run cleanup on them.
+//!
+//! # Generalized blocks in KCL 4
+//!
+//! A trailing block creates a block value that retains its lexical environment
+//! and source context when forwarded. The machine rejects a `return` belonging
+//! to the block at capture time. Nested functions can still return.
+//!
+//! The `sketch` builtin runs a direct or forwarded block on the caller's
+//! continuation stack. Its `CallBoundary` counts toward the call depth limit.
+//! KCL 1 through 3 and sketch-mode edits bypass that boundary.
+//!
+//! Read each stack from left to right. `A :: B` means frame `A` sits on top
+//! of `B`, so the machine handles `A` first. `caller` stands for the frames
+//! already on the stack when the sketch began.
+//!
+//! ```text
+//! KCL 4 builtin
+//!   BlockSeq :: BlockScope :: SketchBody :: RestoreBlockContext :: CallBoundary :: caller
+//!
+//! KCL 1-3 or a sketch-mode execution edit
+//!   BlockSeq :: BlockScope :: SketchBody :: caller
+//! ```
+//!
+//! `BlockSeq` runs the statements in order. `BlockScope` ignores the last
+//! expression's value and collects only the names and values defined in the
+//! body ([`Applied::Bindings`]). It restores the previous engine restriction
+//! and, in KCL 4, the caller's pipeline value (`%`). `SketchBody` then solves
+//! the constraints and builds the sketch result.
+//!
+//! For the KCL 4 builtin, `RestoreBlockContext` switches back to the builtin's
+//! source location. `CallBoundary` finishes the call and passes the result
+//! to the caller.
+//!
+//! If `return`, `exit()` or an error interrupts the body, the machine restores
+//! the saved state and skips solving the sketch.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -169,6 +207,7 @@ use crate::execution::fn_call::CallState;
 use crate::execution::kcl_value::FunctionBody;
 use crate::execution::kcl_value::FunctionSource;
 use crate::execution::kcl_value::KclObjectFields;
+use crate::execution::kcl_value::ResumableKind;
 use crate::execution::state::SketchBlockState;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -486,12 +525,16 @@ enum Kont {
 
     // ---- calls ----
     CallArgs(Box<CallArgsState>),
-    /// A KCL function call boundary. `call_finish` runs on normal completion,
-    /// on `Exit` (exit flavor: restores and op-finalize, no tags/coercion),
-    /// and on error unwind.
+    /// A call boundary for a KCL function or resumable builtin. `call_finish`
+    /// runs on normal completion, on `Exit` (exit flavor: restores and
+    /// op-finalize, no tags/coercion), and on error unwind.
     CallBoundary(Box<BoundaryState>),
 
     // ---- scoped blocks ----
+    RestoreBlockContext {
+        inside_stdlib: bool,
+        stdlib_entry: Option<SourceRange>,
+    },
     BlockScope(BlockScope),
     SketchArgs(Box<SketchArgsState>),
     SketchBody(Box<SketchBodyState>),
@@ -589,7 +632,7 @@ enum BoundaryExpects {
     /// A KCL function body ran: the block result arrives and the function's
     /// value is the recorded __return.
     KclBlock,
-    /// A resumable builtin's iteration produced the value directly.
+    /// A resumable builtin produced the value directly.
     StdValue,
 }
 
@@ -738,6 +781,10 @@ fn run_loop<'a>(
     exec_state: &'a mut ExecState,
 ) -> impl Future<Output = Result<RootResult, KclError>> + 'a {
     debug_boxed_future!(async move {
+        #[cfg(test)]
+        {
+            exec_state.mod_local.machine_roots_started += 1;
+        }
         loop {
             control = match control {
                 Control::Eval(req) => match step_eval(*req, &mut konts, exec_state, ctx).await {
@@ -948,6 +995,13 @@ fn cleanup(kont: Kont, exec_state: &mut ExecState) -> Result<(), KclError> {
         }
         Kont::PipeSeq { saved_pipe_value, .. } => {
             exec_state.mod_local.pipe_value = saved_pipe_value;
+        }
+        Kont::RestoreBlockContext {
+            inside_stdlib,
+            stdlib_entry,
+        } => {
+            exec_state.mod_local.inside_stdlib = inside_stdlib;
+            exec_state.mod_local.stdlib_entry_source_range = stdlib_entry;
         }
         Kont::BlockScope(scope) => scope.restore(exec_state)?,
         Kont::IfArmDone { env_pushed, .. } => {
@@ -1499,6 +1553,10 @@ async fn step_apply(
             })
             .await
         }
+        kont @ Kont::RestoreBlockContext { .. } => apply_sync(|| {
+            cleanup(kont, exec_state)?;
+            Ok(Control::Apply(applied))
+        }),
         Kont::BlockScope(scope) => apply_sync(|| {
             if let Err(err) = applied.expect_block() {
                 let _ = scope.restore(exec_state);
@@ -1864,10 +1922,7 @@ async fn start_call(
     };
     if exec_state.sketch_mode()
         && node.sketch_block().is_some()
-        && fn_src
-            .std_props
-            .as_ref()
-            .is_some_and(|p| p.name == "std::sketch::sketch")
+        && matches!(fn_src.body, FunctionBody::MachineOnly(ResumableKind::Sketch))
     {
         validate_block_returns(&node)?;
         validate_sketch_bindings(&node, exec_state)?;
@@ -2039,7 +2094,7 @@ enum MachineCallOutcome {
 }
 
 /// Run a call on the machine: setup, then a flat leaf await (plain Rust
-/// builtins), a resumable-builtin entry (map/reduce/patternTransform), or a
+/// builtins), a resumable-builtin entry (callbacks or blocks), or a
 /// call boundary plus the KCL function body (no native recursion). Shared by
 /// call expressions and resumable-builtin callbacks.
 #[allow(clippy::too_many_arguments)]
@@ -2070,44 +2125,32 @@ async fn machine_call(
         BoundaryCompletion::Callback => e,
     };
 
-    let resumable = match &fn_src.body {
-        FunctionBody::Rust(_) => fn_src.std_props.as_ref().and_then(|p| p.resumable),
-        FunctionBody::Kcl(_) => None,
-    };
-    if let Some(kind) = resumable {
-        let (call_state, args) = match fn_src.call_setup(&fn_name, exec_state, args, callsite) {
-            Ok(x) => x,
-            Err(e) => return Err(decorate(e, &completion)),
-        };
-        exec_state.mod_local.machine_call_depth += 1;
-        exec_state.global.machine_depth_high_water = exec_state
-            .global
-            .machine_depth_high_water
-            .max(exec_state.mod_local.machine_call_depth);
-        konts.push(Kont::CallBoundary(Box::new(BoundaryState {
-            state: call_state,
-            fn_src: fn_src.clone(),
-            fn_name,
-            callsite,
-            expects: BoundaryExpects::StdValue,
-            completion,
-        })));
-        // Parse errors after this point unwind through the boundary just
-        // pushed, finalizing the operation with is_error = true -- exactly
-        // like an error inside the recursive builtin's body.
-        return resumable_entry(kind, args, konts, exec_state, ctx)
-            .await
-            .map(MachineCallOutcome::Control);
-    }
-
-    match &fn_src.body {
-        FunctionBody::Rust(f) => {
-            // A flat leaf: setup, await the builtin, finish.
-            let f = *f;
-            let (call_state, args) = match fn_src.call_setup(&fn_name, exec_state, args, callsite) {
-                Ok(x) => x,
-                Err(e) => return Err(decorate(e, &completion)),
-            };
+    let (call_state, args) = fn_src
+        .call_setup(&fn_name, exec_state, args, callsite)
+        .map_err(|e| decorate(e, &completion))?;
+    let resumable = fn_src.std_props.as_ref().and_then(|p| p.resumable.as_ref());
+    match (&fn_src.body, resumable) {
+        (FunctionBody::MachineOnly(kind), _) | (FunctionBody::Rust(_), Some(kind)) => {
+            let kind = *kind;
+            exec_state.mod_local.machine_call_depth += 1;
+            exec_state.global.machine_depth_high_water = exec_state
+                .global
+                .machine_depth_high_water
+                .max(exec_state.mod_local.machine_call_depth);
+            konts.push(Kont::CallBoundary(Box::new(BoundaryState {
+                state: call_state,
+                fn_src,
+                fn_name,
+                callsite,
+                expects: BoundaryExpects::StdValue,
+                completion,
+            })));
+            // Argument errors unwind through the boundary just pushed.
+            resumable_entry(kind, args, konts, exec_state, ctx)
+                .await
+                .map(MachineCallOutcome::Control)
+        }
+        (FunctionBody::Rust(f), None) => {
             let result = f(exec_state, args).await.map(Some);
             let finished = match fn_src.call_finish(call_state, result, exec_state) {
                 Ok(x) => x,
@@ -2124,11 +2167,7 @@ async fn machine_call(
                 },
             }
         }
-        FunctionBody::Kcl(_) => {
-            let (call_state, args) = match fn_src.call_setup(&fn_name, exec_state, args, callsite) {
-                Ok(x) => x,
-                Err(e) => return Err(decorate(e, &completion)),
-            };
+        (FunctionBody::Kcl(_), _) => {
             if let Err(e) = crate::execution::fn_call::assign_args_to_params_kw(&fn_src, args, exec_state) {
                 let e = FunctionSource::call_abort_on_arg_binding_failure(call_state, e, exec_state);
                 return Err(decorate(e, &completion));
@@ -2155,42 +2194,41 @@ async fn machine_call(
     }
 }
 
-/// Start a resumable builtin: parse its arguments (the boundary is already
-/// pushed, so failures finalize the operation like a builtin-body error) and
-/// run the first callback -- or produce the empty result immediately.
+/// Start a resumable builtin on the caller's machine. The call boundary
+/// already handles completion and unwinding, including argument errors.
 async fn resumable_entry(
-    kind: crate::std::ResumableKind,
+    kind: ResumableKind,
     args: Args,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
     let source_range = args.source_range;
-    let node_path = args.node_path.clone();
     let resume = match kind {
-        crate::std::ResumableKind::Map => {
+        ResumableKind::Sketch => return start_captured_sketch(args, konts, exec_state, ctx).await,
+        ResumableKind::Map => {
             let (array, f) = crate::std::array::map_parse_args(&args, exec_state)?;
             ResumeState::Map(MapResume {
                 f,
                 rest: array.into_iter(),
                 done: Vec::new(),
                 source_range,
-                node_path,
+                node_path: args.node_path,
             })
         }
-        crate::std::ResumableKind::Reduce => {
+        ResumableKind::Reduce => {
             let (array, f, initial) = crate::std::array::reduce_parse_args(&args, exec_state)?;
             konts.push(Kont::Resume(Box::new(ResumeState::Reduce(ReduceResume {
                 f,
                 rest: array.into_iter(),
                 source_range,
-                node_path,
+                node_path: args.node_path,
             }))));
             // The accumulator rides the callback results: seed it as if a
             // callback had just produced the initial value.
             return resume_drive(Feed::Callback(Some(initial)), konts, exec_state, ctx).await;
         }
-        crate::std::ResumableKind::PatternTransform => {
+        ResumableKind::PatternTransform => {
             let (geometry, instances, transform, use_original) =
                 crate::std::patterns::pattern_transform_parse_args(&args, exec_state)?;
             crate::std::patterns::pattern_check_instances(instances, source_range)?;
@@ -2208,11 +2246,11 @@ async fn resumable_entry(
                 geometry,
                 use_original: use_original.unwrap_or_default(),
                 source_range,
-                node_path,
+                node_path: args.node_path.clone(),
                 args,
             })
         }
-        crate::std::ResumableKind::PatternTransform2d => {
+        ResumableKind::PatternTransform2d => {
             let (sketches, instances, transform, use_original) =
                 crate::std::patterns::pattern_transform_2d_parse_args(&args, exec_state)?;
             crate::std::patterns::pattern_check_instances(instances, source_range)?;
@@ -2224,7 +2262,7 @@ async fn resumable_entry(
                 geometry: PatternGeometry::Sketches(sketches),
                 use_original: use_original.unwrap_or_default(),
                 source_range,
-                node_path,
+                node_path: args.node_path.clone(),
                 args,
             })
         }
@@ -2594,10 +2632,12 @@ fn validate_sketch_binding(name: &str, range: SourceRange) -> Result<(), KclErro
     Ok(())
 }
 
-pub(crate) async fn execute_sketch(
-    exec_state: &mut ExecState,
+async fn start_captured_sketch(
     mut args: Args,
-) -> Result<KclValueControlFlow, KclError> {
+    konts: &mut Vec<Kont>,
+    exec_state: &mut ExecState,
+    ctx: &ExecutorContext,
+) -> Result<Control, KclError> {
     let Some(Arg {
         value: KclValue::Block { value },
         ..
@@ -2613,40 +2653,32 @@ pub(crate) async fn execute_sketch(
     validate_sketch_bindings(origin, exec_state)?;
     let sketch = match origin.prepare_sketch_surface(&args, exec_state).await {
         Ok(sketch) => sketch,
-        Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(cf),
+        Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
         Err(crate::execution::EarlyReturn::Error(e)) => return Err(e),
     };
 
     let direct = origin.sketch_block().is_some() && origin.as_source_range() == args.source_range;
     let finish = prepare_sketch_body(origin.clone(), sketch, direct, exec_state)?;
-    run_captured_block(*value, &SKETCH_LANGUAGE, finish, exec_state, &args.ctx).await
+    start_captured_block(*value, &SKETCH_LANGUAGE, finish, konts, exec_state, ctx).await
 }
 
-/// Run a Rust consumer's block on a fresh machine root. Its continuation
-/// receives the local bindings after the scope and restrictions are restored.
-async fn run_captured_block(
+/// Schedule a captured block on the caller's machine. The consumer receives
+/// the local bindings after the scope and restrictions are restored.
+async fn start_captured_block(
     block: CapturedBlock,
     language: &BlockLanguage,
     finish: Kont,
+    konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
-) -> Result<KclValueControlFlow, KclError> {
+) -> Result<Control, KclError> {
     // Attribute operations in the body to its defining source across stdlib calls.
-    let caller_inside_stdlib = std::mem::replace(&mut exec_state.mod_local.inside_stdlib, block.inside_stdlib);
-    let caller_stdlib_entry =
-        std::mem::replace(&mut exec_state.mod_local.stdlib_entry_source_range, block.stdlib_entry);
-    let mut konts = vec![finish];
-    let result = match start_scoped_block(&block.origin, block.environment, language, &mut konts, exec_state, ctx).await
-    {
-        Ok(control) => run_loop(ctx, control, konts, exec_state).await,
-        Err(err) => Err(unwind_error(err, &mut konts, exec_state)),
-    };
-    exec_state.mod_local.inside_stdlib = caller_inside_stdlib;
-    exec_state.mod_local.stdlib_entry_source_range = caller_stdlib_entry;
-    match result? {
-        RootResult::Done(applied) => Ok(applied.expect_value()?.normal()),
-        RootResult::Exited(cf) => Ok(cf),
-    }
+    konts.push(Kont::RestoreBlockContext {
+        inside_stdlib: std::mem::replace(&mut exec_state.mod_local.inside_stdlib, block.inside_stdlib),
+        stdlib_entry: std::mem::replace(&mut exec_state.mod_local.stdlib_entry_source_range, block.stdlib_entry),
+    });
+    konts.push(finish);
+    start_scoped_block(&block.origin, block.environment, language, konts, exec_state, ctx).await
 }
 
 async fn start_scoped_block(
@@ -2993,6 +3025,51 @@ mod tests {
         assert!(result.is_err(), "expected an error");
         assert!(!queue_empty, "an error must leave queued commands unflushed");
         assert_eq!(n_errored, n_completed - 1, "an error must skip exactly the final flush");
+    }
+
+    #[tokio::test]
+    async fn direct_and_forwarded_sketch_blocks_share_the_callers_machine() {
+        let code = r#"@settings(kclVersion = "4.0-preview")
+fn forward(body: Block) {
+  return sketch(on = XY, block = body)
+}
+first = sketch(on = XY) { n = 7 }
+second = forward() { n = first.n + 1 }
+assert(second.n, isEqualTo = 8)
+"#;
+        let ctx = crate::execution::new_mock_executor_context(None);
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let (state, _) = ctx
+            .run_mock_returning_state(&program, &Default::default())
+            .await
+            .unwrap();
+
+        assert_eq!(state.mod_local.machine_roots_started, 1);
+        assert_eq!(state.machine_depth_high_water(), 2);
+        assert_eq!(state.mod_local.machine_call_depth, 0);
+    }
+
+    #[tokio::test]
+    async fn sketch_counts_toward_the_call_depth_limit_starting_in_kcl_4() {
+        let mut ctx = crate::execution::new_mock_executor_context(None);
+        ctx.machine_call_depth_limit = 1;
+        for version in ["1.0", "2.0", "3.0", "4.0-preview"] {
+            let code = format!(
+                r#"@settings(kclVersion = "{version}")
+sketch(on = XY) {{ n = abs(-1) }}
+"#
+            );
+            let program = crate::Program::parse_no_errs(&code).unwrap();
+            let result = ctx.run_mock_returning_state(&program, &Default::default()).await;
+            if version == "4.0-preview" {
+                let error = result.unwrap_err().error;
+                assert!(matches!(error, KclError::MaxCallStack { .. }), "{error:?}");
+                let range = error.source_ranges()[0];
+                assert_eq!(&code[range.start()..range.end()], "abs(-1)");
+            } else {
+                result.unwrap();
+            }
+        }
     }
 
     /// Deep KCL recursion runs on the heap without overflowing the native stack.
