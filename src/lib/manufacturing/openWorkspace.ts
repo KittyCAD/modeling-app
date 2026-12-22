@@ -5,6 +5,7 @@ import { partsOf } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { routerService } from '@src/registry/contracts/router'
@@ -48,7 +49,9 @@ export function useOpenManufacture() {
       }
       const activeTab = tabs.items.peek().find((item) => item.id === tab?.tabId)
       if (tab && activeTab && activeTab.scope !== 'global') {
-        await tab.select('manufacture', 'factory.part')
+        await switchWorkspace(tabs.selection, 'manufacture', {
+          areaId: 'factory.part',
+        })
         return
       }
     }

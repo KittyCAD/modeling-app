@@ -2,11 +2,13 @@ import { Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ArrangeBarSlot } from '@src/lib/workspaces/ArrangeBarTarget'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { LayoutHistoryButtons } from '@src/lib/workspaces/LayoutHistoryButtons'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import { createContext } from 'react'
 import { Link } from 'react-router-dom'
 import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import styles from './ArrangeBar.module.css'
 
 type Selection = WorkspaceManagement & {
   workspace?: Workspace
@@ -39,7 +41,7 @@ export function WorkspaceOptions({
   if (!current) return null
   if (current.arranging.value) return <ArrangeBarSlot />
   return (
-    <div className="flex shrink-0 items-center gap-0.5 border-l b-4 pl-1 [-webkit-app-region:no-drag]">
+    <div className={styles.options}>
       <button
         type="button"
         className="m-0 inline-flex h-7 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-default hover:bg-3 focus-visible:outline focus-visible:outline-primary"
@@ -49,6 +51,7 @@ export function WorkspaceOptions({
         <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
         Arrange
       </button>
+      <LayoutHistoryButtons current={current} />
       <Menu as="div" className="relative">
         <Menu.Button
           className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-default hover:bg-3/60 focus-visible:outline focus-visible:outline-primary disabled:opacity-50"

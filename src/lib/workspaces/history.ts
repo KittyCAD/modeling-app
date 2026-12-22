@@ -5,7 +5,10 @@ export type WorkspaceSnapshot = { root: Layout; statusBar: StatusLayout }
 export type HistoryStep = {
   snapshot: WorkspaceSnapshot
   changed?: (applied: boolean) => void
-  navigate?: (direction: 'undo' | 'redo') => boolean
+  navigate?: {
+    available: () => boolean
+    run: () => boolean | Promise<boolean>
+  }
 }
 
 // Snapshots are immutable layout trees and plain status data. A reload never

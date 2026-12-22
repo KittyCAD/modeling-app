@@ -72,6 +72,8 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
 
+**Undo layout** and **Redo layout** stay beside **Arrange** in the app header. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
+
 Choose **Arrange** in the app header to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. To choose a destination without dragging, open the Area menu and select **Move or swap**. Use **Add Area**, **Undo** and **Redo** in the header. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
 
 ## Where changes live

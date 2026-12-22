@@ -559,6 +559,7 @@ export function createArrangement(
     redo: [] as HistoryStep[],
   })
   const navigationRevision = signal(0)
+  const navigating = signal(false)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
   const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
@@ -648,17 +649,40 @@ export function createArrangement(
     apply(next)
     return step
   }
+  function available(direction: 'undo' | 'redo') {
+    void navigationRevision.value
+    void current.value
+    const step = (draft.value ?? committed)[direction].at(-1)
+    return (
+      !!step &&
+      !navigating.value &&
+      (!step.navigate || step.navigate.available())
+    )
+  }
+  function follow(step: HistoryStep, direction: 'undo' | 'redo') {
+    const stack = committed[direction]
+    if (!step.navigate || stack.at(-1) !== step || !available(direction))
+      return false
+    const finish = (switched: boolean) => {
+      if (!switched) return false
+      const index = stack.indexOf(step)
+      if (index >= 0) stack.splice(index, 1)
+      navigationRevision.value++
+      step.changed?.(direction === 'redo')
+      return true
+    }
+    const result = step.navigate.run()
+    if (typeof result === 'boolean') return finish(result)
+    navigating.value = true
+    return result.then(finish).finally(() => {
+      navigating.value = false
+    })
+  }
   function undoStep(step: HistoryStep) {
     const { undo, redo } = draft.peek() ?? committed
     const index = undo.indexOf(step)
-    if (index < 0) return false
-    if (step.navigate) {
-      if (index !== undo.length - 1 || !step.navigate('undo')) return false
-      undo.pop()
-      navigationRevision.value++
-      step.changed?.(false)
-      return true
-    }
+    if (index < 0 || navigating.peek()) return false
+    if (step.navigate) return follow(step, 'undo')
     const latest = current.peek()
     const later = undo.slice(index + 1)
     const after = later[0]?.snapshot ?? latest
@@ -687,7 +711,10 @@ export function createArrangement(
         return (
           !arranging.value &&
           current.value !== undefined &&
-          committed.undo.includes(step)
+          !navigating.value &&
+          (step.navigate
+            ? committed.undo.at(-1) === step && step.navigate.available()
+            : committed.undo.includes(step))
         )
       },
       undo: () => !draft.peek() && undoStep(step),
@@ -719,7 +746,7 @@ export function createArrangement(
     navigationStep(
       direction: 'new' | 'undo' | 'redo',
       navigate: NonNullable<HistoryStep['navigate']>,
-      changed: NonNullable<HistoryStep['changed']>
+      changed?: HistoryStep['changed']
     ) {
       const entry = { snapshot: current.peek(), changed, navigate }
       const stack = direction === 'redo' ? committed.redo : committed.undo
@@ -763,31 +790,18 @@ export function createArrangement(
     submit,
     cancel,
     problem,
-    canUndo: () => {
-      void navigationRevision.value
-      return (
-        current.value !== undefined && !!(draft.value ?? committed).undo.length
-      )
-    },
-    canRedo: () => {
-      void navigationRevision.value
-      return (
-        current.value !== undefined && !!(draft.value ?? committed).redo.length
-      )
-    },
+    canUndo: () => available('undo'),
+    canRedo: () => available('redo'),
     undo() {
       const step = (draft.peek() ?? committed).undo.at(-1)
-      if (step) undoStep(step)
+      if (step) void undoStep(step)
     },
     redo() {
       const { undo, redo } = draft.peek() ?? committed
       const next = redo.at(-1)
-      if (!next) return
+      if (!next || navigating.peek()) return
       if (next.navigate) {
-        if (!next.navigate('redo')) return
-        redo.pop()
-        navigationRevision.value++
-        next.changed?.(true)
+        void follow(next, 'redo')
         return
       }
       redo.pop()

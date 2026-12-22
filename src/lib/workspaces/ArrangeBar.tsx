@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { LayoutHistoryButtons } from '@src/lib/workspaces/LayoutHistoryButtons'
 import { AddAreaMenu } from '@src/lib/workspaces/AddAreaMenu'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import type { Point } from '@src/lib/dragging/gesture'
@@ -117,6 +118,12 @@ export function ArrangeBar({
         aria-label="Arrange layout"
       >
         {current && mode}
+        {current && (
+          <LayoutHistoryButtons
+            current={current}
+            cancelMove={() => edit.pick()}
+          />
+        )}
         <ActionButton
           Element="button"
           type="button"
@@ -147,31 +154,7 @@ export function ArrangeBar({
       }}
     >
       {mode}
-      {(['undo', 'redo'] as const).map((action) => {
-        const label = action === 'undo' ? 'Undo layout' : 'Redo layout'
-        return (
-          <span key={action} className={styles.history} data-tip={label}>
-            <ActionButton
-              Element="button"
-              type="button"
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label={label}
-              disabled={
-                action === 'undo' ? !current.canUndo() : !current.canRedo()
-              }
-              onClick={() => current[action]()}
-            >
-              <CustomIcon
-                aria-hidden
-                className="h-4 w-4"
-                name={action === 'undo' ? 'arrowTurnLeft' : 'arrowTurnRight'}
-              />
-            </ActionButton>
-          </span>
-        )
-      })}
+      <LayoutHistoryButtons current={current} />
       <span className={styles.history} data-tip="Reset layout">
         <ActionButton
           Element="button"

@@ -428,6 +428,10 @@ it('edits the layout from the header while keeping Area content mounted and iner
   const header = within(screen.getByRole('banner', { name: 'Workspace' }))
   const content = screen.getByText('Getting started')
   const action = screen.getByRole('button', { name: 'Start tour' })
+  const undo = () => header.getByRole('button', { name: 'Undo layout' })
+  const redo = () => header.getByRole('button', { name: 'Redo layout' })
+  expect(undo()).toBeDisabled()
+  expect(redo()).toBeDisabled()
   await user.click(header.getByRole('button', { name: 'Arrange' }))
   const tools = within(header.getByRole('toolbar', { name: 'Arrange layout' }))
   expect(content.closest('[inert]')).not.toBeNull()
@@ -455,6 +459,27 @@ it('edits the layout from the header while keeping Area content mounted and iner
   expect(content.closest('[inert]')).toBeNull()
   expect(action.closest('[inert]')).toBeNull()
   expect(action).toBeVisible()
+  await user.click(undo())
+  expect(screen.queryByText('API calls')).toBeNull()
+  expect(undo()).toBeDisabled()
+  await user.click(redo())
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(redo()).toBeDisabled()
+
+  const changed = vi.fn()
+  await act(async () => {
+    current.automate(
+      current.definition.layout,
+      current.statusBar.peek(),
+      changed
+    )
+  })
+  await user.click(undo())
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(changed).toHaveBeenLastCalledWith(false)
+  await user.click(redo())
+  expect(screen.queryByText('API calls')).toBeNull()
+  expect(changed).toHaveBeenLastCalledWith(true)
 })
 
 it('resets to the selected Workspace defaults as one reversible Arrange edit', async () => {
