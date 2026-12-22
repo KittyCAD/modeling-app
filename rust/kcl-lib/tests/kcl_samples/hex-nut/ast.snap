@@ -4008,7 +4008,7 @@ description: Result of parsing hex-nut.kcl
                           "commentStart": 0,
                           "end": 0,
                           "moduleId": 0,
-                          "name": "horizontalDistance",
+                          "name": "verticalDistance",
                           "start": 0,
                           "type": "Identifier"
                         },
@@ -4039,7 +4039,7 @@ description: Result of parsing hex-nut.kcl
                                 "commentStart": 0,
                                 "end": 0,
                                 "moduleId": 0,
-                                "name": "line7",
+                                "name": "line5",
                                 "start": 0,
                                 "type": "Identifier"
                               },
@@ -4084,7 +4084,7 @@ description: Result of parsing hex-nut.kcl
                                 "commentStart": 0,
                                 "end": 0,
                                 "moduleId": 0,
-                                "name": "line7",
+                                "name": "line2",
                                 "start": 0,
                                 "type": "Identifier"
                               },
@@ -4134,7 +4134,7 @@ description: Result of parsing hex-nut.kcl
                         "commentStart": 0,
                         "end": 0,
                         "moduleId": 0,
-                        "name": "holeDiameter",
+                        "name": "wallToWallLength",
                         "start": 0,
                         "type": "Identifier"
                       },

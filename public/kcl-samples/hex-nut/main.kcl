@@ -55,7 +55,7 @@ nutSketch = sketch(on = XZ) {
   circle2 = circle(start = [var 0.14in, var 0.07in], center = [var 0in, var 0in])
   coincident([circle2.center, circle1.center])
   radius(circle2) == holeDiameter / 2
-  horizontalDistance([line7.start, line7.end]) == holeDiameter
+  verticalDistance([line5.start, line2.end]) == wallToWallLength
 }
 
 sketchRegion = region(segments = [nutSketch.line1, nutSketch.line2], direction = CW)

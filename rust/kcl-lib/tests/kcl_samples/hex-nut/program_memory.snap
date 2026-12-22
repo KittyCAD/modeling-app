@@ -158,8 +158,8 @@ description: Variables in memory after executing hex-nut.kcl
               "sourceRange": []
             },
             "from": [
-              -0.312500000000221,
-              0.000000000006627845368373535
+              -0.28867513459213845,
+              0.0000000000061225509925228105
             ],
             "tag": {
               "commentStart": 689,
@@ -170,8 +170,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "line1"
             },
             "to": [
-              -0.15624999999633302,
-              0.2706329386849498
+              -0.14433756729257977,
+              0.2499999999996435
             ],
             "type": "ToPoint",
             "units": "in"
@@ -182,8 +182,8 @@ description: Variables in memory after executing hex-nut.kcl
               "sourceRange": []
             },
             "from": [
-              -0.15624999999633302,
-              0.2706329386849498
+              -0.14433756729257977,
+              0.2499999999996435
             ],
             "tag": {
               "commentStart": 769,
@@ -194,8 +194,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "line2"
             },
             "to": [
-              0.15625000000185538,
-              0.270632938681624
+              0.14433756729768105,
+              0.2499999999965713
             ],
             "type": "ToPoint",
             "units": "in"
@@ -206,8 +206,8 @@ description: Variables in memory after executing hex-nut.kcl
               "sourceRange": []
             },
             "from": [
-              0.15625000000185538,
-              0.270632938681624
+              0.14433756729768105,
+              0.2499999999965713
             ],
             "tag": {
               "commentStart": 891,
@@ -218,8 +218,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "line3"
             },
             "to": [
-              0.31250000000000044,
-              0.00000000000000006449785215614436
+              0.2886751345919348,
+              0.00000000000000007123539759761403
             ],
             "type": "ToPoint",
             "units": "in"
@@ -230,8 +230,8 @@ description: Variables in memory after executing hex-nut.kcl
               "sourceRange": []
             },
             "from": [
-              0.31250000000000044,
-              0.00000000000000006449785215614436
+              0.2886751345919348,
+              0.00000000000000007123539759761403
             ],
             "tag": {
               "commentStart": 1054,
@@ -242,8 +242,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "line4"
             },
             "to": [
-              0.1562499999902725,
-              -0.27063293868904736
+              0.14433756728698113,
+              -0.25000000000342865
             ],
             "type": "ToPoint",
             "units": "in"
@@ -254,8 +254,8 @@ description: Variables in memory after executing hex-nut.kcl
               "sourceRange": []
             },
             "from": [
-              0.1562499999902725,
-              -0.27063293868904736
+              0.14433756728698113,
+              -0.25000000000342865
             ],
             "tag": {
               "commentStart": 1177,
@@ -266,8 +266,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "line5"
             },
             "to": [
-              -0.15625000000814387,
-              -0.27063293867857413
+              -0.1443375673034902,
+              -0.24999999999375386
             ],
             "type": "ToPoint",
             "units": "in"
@@ -278,8 +278,8 @@ description: Variables in memory after executing hex-nut.kcl
               "sourceRange": []
             },
             "from": [
-              -0.15625000000814387,
-              -0.27063293867857413
+              -0.1443375673034902,
+              -0.24999999999375386
             ],
             "tag": {
               "commentStart": 1301,
@@ -290,8 +290,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "line6"
             },
             "to": [
-              -0.312500000000221,
-              0.0000000000066278420217993
+              -0.2886751345921385,
+              0.000000000006122553720180659
             ],
             "type": "ToPoint",
             "units": "in"
@@ -303,14 +303,14 @@ description: Variables in memory after executing hex-nut.kcl
             },
             "ccw": true,
             "center": [
-              0.000000000000000004050957860574083,
-              -0.00000000000000007951300273396849
+              -0.00000000000000001992009739268979,
+              -0.00000000000000007345010466370822
             ],
             "from": [
-              0.13975424859335503,
-              0.06987712429763199
+              0.139754248593355,
+              0.06987712429763197
             ],
-            "radius": 0.15625,
+            "radius": 0.15624999999999997,
             "tag": {
               "commentStart": 1935,
               "end": 1942,
@@ -320,8 +320,8 @@ description: Variables in memory after executing hex-nut.kcl
               "value": "circle2"
             },
             "to": [
-              0.13975424859335503,
-              0.06987712429763199
+              0.139754248593355,
+              0.06987712429763197
             ],
             "type": "Circle",
             "units": "in"
@@ -360,12 +360,12 @@ description: Variables in memory after executing hex-nut.kcl
         },
         "start": {
           "from": [
-            -0.312500000000221,
-            0.000000000006627845368373535
+            -0.28867513459213845,
+            0.0000000000061225509925228105
           ],
           "to": [
-            -0.312500000000221,
-            0.000000000006627845368373535
+            -0.28867513459213845,
+            0.0000000000061225509925228105
           ],
           "units": "in",
           "tag": null,
@@ -465,7 +465,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.31250000000000056,
+                        "n": 0.2886751345919348,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -475,7 +475,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000006449792739807615,
+                        "n": 0.00000000000000007123546791725573,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -487,7 +487,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.000000000000000004050962802301716,
+                        "n": -0.00000000000000001992009162262034,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -497,7 +497,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.00000000000000007951300338785214,
+                        "n": -0.00000000000000007345010499803379,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -594,7 +594,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.13975424859335503,
+                        "n": 0.139754248593355,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -604,7 +604,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.06987712429763199,
+                        "n": 0.06987712429763197,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -616,7 +616,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.000000000000000004050957860574083,
+                        "n": -0.00000000000000001992009739268979,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -626,7 +626,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.00000000000000007951300273396849,
+                        "n": -0.00000000000000007345010466370822,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -722,7 +722,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.312500000000221,
+                        "n": -0.28867513459213845,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -732,7 +732,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.000000000006627845368373535,
+                        "n": 0.0000000000061225509925228105,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -744,7 +744,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.15624999999633302,
+                        "n": -0.14433756729257977,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -754,7 +754,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.2706329386849498,
+                        "n": 0.2499999999996435,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -850,7 +850,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.156249999996333,
+                        "n": -0.14433756729257977,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -860,7 +860,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.2706329386849498,
+                        "n": 0.2499999999996435,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -872,7 +872,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.15625000000185538,
+                        "n": 0.14433756729768105,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -882,7 +882,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.270632938681624,
+                        "n": 0.2499999999965713,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -978,7 +978,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.1562500000018554,
+                        "n": 0.14433756729768105,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -988,7 +988,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.270632938681624,
+                        "n": 0.24999999999657127,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1000,7 +1000,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.31250000000000044,
+                        "n": 0.2886751345919348,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1010,7 +1010,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000006449785215614436,
+                        "n": 0.00000000000000007123539759761403,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1106,7 +1106,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.31250000000000033,
+                        "n": 0.2886751345919347,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1116,7 +1116,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000004740938833344439,
+                        "n": 0.00000000000000004380927704164652,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1128,7 +1128,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.1562499999902725,
+                        "n": 0.14433756728698113,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1138,7 +1138,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.27063293868904736,
+                        "n": -0.25000000000342865,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1234,7 +1234,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.15624999999027248,
+                        "n": 0.14433756728698113,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1244,7 +1244,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.2706329386890473,
+                        "n": -0.25000000000342865,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1256,7 +1256,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.15625000000814387,
+                        "n": -0.1443375673034902,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1266,7 +1266,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.27063293867857413,
+                        "n": -0.24999999999375386,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1362,7 +1362,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.15625000000814387,
+                        "n": -0.14433756730349018,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1372,7 +1372,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.2706329386785741,
+                        "n": -0.24999999999375386,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1384,7 +1384,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.312500000000221,
+                        "n": -0.2886751345921385,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1394,7 +1394,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000066278420217993,
+                        "n": 0.000000000006122553720180659,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1490,7 +1490,7 @@ description: Variables in memory after executing hex-nut.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.0000000000000001179201370349331,
+                        "n": -0.00000000000000001992009515176946,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1500,7 +1500,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": -0.00000000000000003720554766274287,
+                        "n": -0.000000000000000034363651863992495,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1512,7 +1512,7 @@ description: Variables in memory after executing hex-nut.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.3125000000000002,
+                        "n": 0.2886751345919347,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1522,7 +1522,7 @@ description: Variables in memory after executing hex-nut.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000000000051019138046426936,
+                        "n": 0.000000000000000004722806565716229,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1622,8 +1622,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.312500000000221,
-                    0.000000000006627845368373535
+                    -0.28867513459213845,
+                    0.0000000000061225509925228105
                   ],
                   "tag": {
                     "commentStart": 689,
@@ -1634,8 +1634,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.15624999999633302,
-                    0.2706329386849498
+                    -0.14433756729257977,
+                    0.2499999999996435
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1646,8 +1646,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.15624999999633302,
-                    0.2706329386849498
+                    -0.14433756729257977,
+                    0.2499999999996435
                   ],
                   "tag": {
                     "commentStart": 769,
@@ -1658,8 +1658,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "line2"
                   },
                   "to": [
-                    0.15625000000185538,
-                    0.270632938681624
+                    0.14433756729768105,
+                    0.2499999999965713
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1670,8 +1670,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.15625000000185538,
-                    0.270632938681624
+                    0.14433756729768105,
+                    0.2499999999965713
                   ],
                   "tag": {
                     "commentStart": 891,
@@ -1682,8 +1682,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "line3"
                   },
                   "to": [
-                    0.31250000000000044,
-                    0.00000000000000006449785215614436
+                    0.2886751345919348,
+                    0.00000000000000007123539759761403
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1694,8 +1694,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.31250000000000044,
-                    0.00000000000000006449785215614436
+                    0.2886751345919348,
+                    0.00000000000000007123539759761403
                   ],
                   "tag": {
                     "commentStart": 1054,
@@ -1706,8 +1706,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "line4"
                   },
                   "to": [
-                    0.1562499999902725,
-                    -0.27063293868904736
+                    0.14433756728698113,
+                    -0.25000000000342865
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1718,8 +1718,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.1562499999902725,
-                    -0.27063293868904736
+                    0.14433756728698113,
+                    -0.25000000000342865
                   ],
                   "tag": {
                     "commentStart": 1177,
@@ -1730,8 +1730,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "line5"
                   },
                   "to": [
-                    -0.15625000000814387,
-                    -0.27063293867857413
+                    -0.1443375673034902,
+                    -0.24999999999375386
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1742,8 +1742,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.15625000000814387,
-                    -0.27063293867857413
+                    -0.1443375673034902,
+                    -0.24999999999375386
                   ],
                   "tag": {
                     "commentStart": 1301,
@@ -1754,8 +1754,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "line6"
                   },
                   "to": [
-                    -0.312500000000221,
-                    0.0000000000066278420217993
+                    -0.2886751345921385,
+                    0.000000000006122553720180659
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1766,13 +1766,13 @@ description: Variables in memory after executing hex-nut.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.312500000000221,
-                    0.0000000000066278420217993
+                    -0.2886751345921385,
+                    0.000000000006122553720180659
                   ],
                   "tag": null,
                   "to": [
-                    0.13975424859335503,
-                    0.06987712429763199
+                    0.139754248593355,
+                    0.06987712429763197
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1784,14 +1784,14 @@ description: Variables in memory after executing hex-nut.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.000000000000000004050957860574083,
-                    -0.00000000000000007951300273396849
+                    -0.00000000000000001992009739268979,
+                    -0.00000000000000007345010466370822
                   ],
                   "from": [
-                    0.13975424859335503,
-                    0.06987712429763199
+                    0.139754248593355,
+                    0.06987712429763197
                   ],
-                  "radius": 0.15625,
+                  "radius": 0.15624999999999997,
                   "tag": {
                     "commentStart": 1935,
                     "end": 1942,
@@ -1801,8 +1801,8 @@ description: Variables in memory after executing hex-nut.kcl
                     "value": "circle2"
                   },
                   "to": [
-                    0.13975424859335503,
-                    0.06987712429763199
+                    0.139754248593355,
+                    0.06987712429763197
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -1841,12 +1841,12 @@ description: Variables in memory after executing hex-nut.kcl
               },
               "start": {
                 "from": [
-                  -0.312500000000221,
-                  0.000000000006627845368373535
+                  -0.28867513459213845,
+                  0.0000000000061225509925228105
                 ],
                 "to": [
-                  -0.312500000000221,
-                  0.000000000006627845368373535
+                  -0.28867513459213845,
+                  0.0000000000061225509925228105
                 ],
                 "units": "in",
                 "tag": null,
@@ -1909,8 +1909,8 @@ description: Variables in memory after executing hex-nut.kcl
             "sourceRange": []
           },
           "from": [
-            -0.312500000000221,
-            0.000000000006627845368373535
+            -0.28867513459213845,
+            0.0000000000061225509925228105
           ],
           "tag": {
             "commentStart": 689,
@@ -1921,8 +1921,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "line1"
           },
           "to": [
-            -0.15624999999633302,
-            0.2706329386849498
+            -0.14433756729257977,
+            0.2499999999996435
           ],
           "type": "ToPoint",
           "units": "in"
@@ -1933,8 +1933,8 @@ description: Variables in memory after executing hex-nut.kcl
             "sourceRange": []
           },
           "from": [
-            -0.15624999999633302,
-            0.2706329386849498
+            -0.14433756729257977,
+            0.2499999999996435
           ],
           "tag": {
             "commentStart": 769,
@@ -1945,8 +1945,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "line2"
           },
           "to": [
-            0.15625000000185538,
-            0.270632938681624
+            0.14433756729768105,
+            0.2499999999965713
           ],
           "type": "ToPoint",
           "units": "in"
@@ -1957,8 +1957,8 @@ description: Variables in memory after executing hex-nut.kcl
             "sourceRange": []
           },
           "from": [
-            0.15625000000185538,
-            0.270632938681624
+            0.14433756729768105,
+            0.2499999999965713
           ],
           "tag": {
             "commentStart": 891,
@@ -1969,8 +1969,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "line3"
           },
           "to": [
-            0.31250000000000044,
-            0.00000000000000006449785215614436
+            0.2886751345919348,
+            0.00000000000000007123539759761403
           ],
           "type": "ToPoint",
           "units": "in"
@@ -1981,8 +1981,8 @@ description: Variables in memory after executing hex-nut.kcl
             "sourceRange": []
           },
           "from": [
-            0.31250000000000044,
-            0.00000000000000006449785215614436
+            0.2886751345919348,
+            0.00000000000000007123539759761403
           ],
           "tag": {
             "commentStart": 1054,
@@ -1993,8 +1993,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "line4"
           },
           "to": [
-            0.1562499999902725,
-            -0.27063293868904736
+            0.14433756728698113,
+            -0.25000000000342865
           ],
           "type": "ToPoint",
           "units": "in"
@@ -2005,8 +2005,8 @@ description: Variables in memory after executing hex-nut.kcl
             "sourceRange": []
           },
           "from": [
-            0.1562499999902725,
-            -0.27063293868904736
+            0.14433756728698113,
+            -0.25000000000342865
           ],
           "tag": {
             "commentStart": 1177,
@@ -2017,8 +2017,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "line5"
           },
           "to": [
-            -0.15625000000814387,
-            -0.27063293867857413
+            -0.1443375673034902,
+            -0.24999999999375386
           ],
           "type": "ToPoint",
           "units": "in"
@@ -2029,8 +2029,8 @@ description: Variables in memory after executing hex-nut.kcl
             "sourceRange": []
           },
           "from": [
-            -0.15625000000814387,
-            -0.27063293867857413
+            -0.1443375673034902,
+            -0.24999999999375386
           ],
           "tag": {
             "commentStart": 1301,
@@ -2041,8 +2041,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "line6"
           },
           "to": [
-            -0.312500000000221,
-            0.0000000000066278420217993
+            -0.2886751345921385,
+            0.000000000006122553720180659
           ],
           "type": "ToPoint",
           "units": "in"
@@ -2054,14 +2054,14 @@ description: Variables in memory after executing hex-nut.kcl
           },
           "ccw": true,
           "center": [
-            0.000000000000000004050957860574083,
-            -0.00000000000000007951300273396849
+            -0.00000000000000001992009739268979,
+            -0.00000000000000007345010466370822
           ],
           "from": [
-            0.13975424859335503,
-            0.06987712429763199
+            0.139754248593355,
+            0.06987712429763197
           ],
-          "radius": 0.15625,
+          "radius": 0.15624999999999997,
           "tag": {
             "commentStart": 1935,
             "end": 1942,
@@ -2071,8 +2071,8 @@ description: Variables in memory after executing hex-nut.kcl
             "value": "circle2"
           },
           "to": [
-            0.13975424859335503,
-            0.06987712429763199
+            0.139754248593355,
+            0.06987712429763197
           ],
           "type": "Circle",
           "units": "in"
@@ -2111,12 +2111,12 @@ description: Variables in memory after executing hex-nut.kcl
       },
       "start": {
         "from": [
-          -0.312500000000221,
-          0.000000000006627845368373535
+          -0.28867513459213845,
+          0.0000000000061225509925228105
         ],
         "to": [
-          -0.312500000000221,
-          0.000000000006627845368373535
+          -0.28867513459213845,
+          0.0000000000061225509925228105
         ],
         "units": "in",
         "tag": null,

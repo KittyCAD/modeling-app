@@ -83,17 +83,6 @@ description: Variables in memory after executing bike-hub-washer.kcl
       }
     }
   },
-  "bottomOuterRimWidth": {
-    "type": "Number",
-    "value": 3.0,
-    "ty": {
-      "type": "Default",
-      "value": {
-        "len": "mm",
-        "angle": "degrees"
-      }
-    }
-  },
   "hubRegion": {
     "type": "Sketch",
     "value": {
@@ -110,10 +99,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 527,
-            "end": 532,
+            "commentStart": 466,
+            "end": 471,
             "moduleId": 0,
-            "start": 527,
+            "start": 466,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -134,10 +123,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 600,
-            "end": 605,
+            "commentStart": 539,
+            "end": 544,
             "moduleId": 0,
-            "start": 600,
+            "start": 539,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -158,10 +147,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             -2.0
           ],
           "tag": {
-            "commentStart": 713,
-            "end": 718,
+            "commentStart": 652,
+            "end": 657,
             "moduleId": 0,
-            "start": 713,
+            "start": 652,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -182,10 +171,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             -2.0
           ],
           "tag": {
-            "commentStart": 828,
-            "end": 833,
+            "commentStart": 767,
+            "end": 772,
             "moduleId": 0,
-            "start": 828,
+            "start": 767,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -206,10 +195,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 943,
-            "end": 948,
+            "commentStart": 882,
+            "end": 887,
             "moduleId": 0,
-            "start": 943,
+            "start": 882,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -230,10 +219,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 1057,
-            "end": 1062,
+            "commentStart": 996,
+            "end": 1001,
             "moduleId": 0,
-            "start": 1057,
+            "start": 996,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -260,10 +249,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           ],
           "radius": 20.271408436514715,
           "tag": {
-            "commentStart": 1171,
-            "end": 1175,
+            "commentStart": 1110,
+            "end": 1114,
             "moduleId": 0,
-            "start": 1171,
+            "start": 1110,
             "type": "TagDeclarator",
             "value": "arc7"
           },
@@ -284,10 +273,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             7.4999999999999964
           ],
           "tag": {
-            "commentStart": 1315,
-            "end": 1320,
+            "commentStart": 1254,
+            "end": 1259,
             "moduleId": 0,
-            "start": 1315,
+            "start": 1254,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -308,10 +297,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             7.5
           ],
           "tag": {
-            "commentStart": 1431,
-            "end": 1436,
+            "commentStart": 1370,
+            "end": 1375,
             "moduleId": 0,
-            "start": 1431,
+            "start": 1370,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -332,10 +321,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             4.5
           ],
           "tag": {
-            "commentStart": 1547,
-            "end": 1553,
+            "commentStart": 1486,
+            "end": 1492,
             "moduleId": 0,
-            "start": 1547,
+            "start": 1486,
             "type": "TagDeclarator",
             "value": "line10"
           },
@@ -356,10 +345,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             4.5
           ],
           "tag": {
-            "commentStart": 1665,
-            "end": 1671,
+            "commentStart": 1604,
+            "end": 1610,
             "moduleId": 0,
-            "start": 1665,
+            "start": 1604,
             "type": "TagDeclarator",
             "value": "line11"
           },
@@ -484,10 +473,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 527,
-            "end": 532,
+            "commentStart": 466,
+            "end": 471,
             "moduleId": 0,
-            "start": 527,
+            "start": 466,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -498,10 +487,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 600,
-            "end": 605,
+            "commentStart": 539,
+            "end": 544,
             "moduleId": 0,
-            "start": 600,
+            "start": 539,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -512,10 +501,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 713,
-            "end": 718,
+            "commentStart": 652,
+            "end": 657,
             "moduleId": 0,
-            "start": 713,
+            "start": 652,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -526,10 +515,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 828,
-            "end": 833,
+            "commentStart": 767,
+            "end": 772,
             "moduleId": 0,
-            "start": 828,
+            "start": 767,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -540,10 +529,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 943,
-            "end": 948,
+            "commentStart": 882,
+            "end": 887,
             "moduleId": 0,
-            "start": 943,
+            "start": 882,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -554,10 +543,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1057,
-            "end": 1062,
+            "commentStart": 996,
+            "end": 1001,
             "moduleId": 0,
-            "start": 1057,
+            "start": 996,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -568,10 +557,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1171,
-            "end": 1175,
+            "commentStart": 1110,
+            "end": 1114,
             "moduleId": 0,
-            "start": 1171,
+            "start": 1110,
             "type": "TagDeclarator",
             "value": "arc7"
           },
@@ -582,10 +571,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1315,
-            "end": 1320,
+            "commentStart": 1254,
+            "end": 1259,
             "moduleId": 0,
-            "start": 1315,
+            "start": 1254,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -596,10 +585,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1431,
-            "end": 1436,
+            "commentStart": 1370,
+            "end": 1375,
             "moduleId": 0,
-            "start": 1431,
+            "start": 1370,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -610,10 +599,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1547,
-            "end": 1553,
+            "commentStart": 1486,
+            "end": 1492,
             "moduleId": 0,
-            "start": 1547,
+            "start": 1486,
             "type": "TagDeclarator",
             "value": "line10"
           },
@@ -624,10 +613,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1665,
-            "end": 1671,
+            "commentStart": 1604,
+            "end": 1610,
             "moduleId": 0,
-            "start": 1665,
+            "start": 1604,
             "type": "TagDeclarator",
             "value": "line11"
           },
@@ -649,10 +638,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 527,
-              "end": 532,
+              "commentStart": 466,
+              "end": 471,
               "moduleId": 0,
-              "start": 527,
+              "start": 466,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -673,10 +662,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 600,
-              "end": 605,
+              "commentStart": 539,
+              "end": 544,
               "moduleId": 0,
-              "start": 600,
+              "start": 539,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -697,10 +686,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               -2.0
             ],
             "tag": {
-              "commentStart": 713,
-              "end": 718,
+              "commentStart": 652,
+              "end": 657,
               "moduleId": 0,
-              "start": 713,
+              "start": 652,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -721,10 +710,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               -2.0
             ],
             "tag": {
-              "commentStart": 828,
-              "end": 833,
+              "commentStart": 767,
+              "end": 772,
               "moduleId": 0,
-              "start": 828,
+              "start": 767,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -745,10 +734,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 943,
-              "end": 948,
+              "commentStart": 882,
+              "end": 887,
               "moduleId": 0,
-              "start": 943,
+              "start": 882,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -769,10 +758,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 1057,
-              "end": 1062,
+              "commentStart": 996,
+              "end": 1001,
               "moduleId": 0,
-              "start": 1057,
+              "start": 996,
               "type": "TagDeclarator",
               "value": "line6"
             },
@@ -799,10 +788,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
             ],
             "radius": 20.271408436514715,
             "tag": {
-              "commentStart": 1171,
-              "end": 1175,
+              "commentStart": 1110,
+              "end": 1114,
               "moduleId": 0,
-              "start": 1171,
+              "start": 1110,
               "type": "TagDeclarator",
               "value": "arc7"
             },
@@ -823,10 +812,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               7.4999999999999964
             ],
             "tag": {
-              "commentStart": 1315,
-              "end": 1320,
+              "commentStart": 1254,
+              "end": 1259,
               "moduleId": 0,
-              "start": 1315,
+              "start": 1254,
               "type": "TagDeclarator",
               "value": "line8"
             },
@@ -847,10 +836,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               7.5
             ],
             "tag": {
-              "commentStart": 1431,
-              "end": 1436,
+              "commentStart": 1370,
+              "end": 1375,
               "moduleId": 0,
-              "start": 1431,
+              "start": 1370,
               "type": "TagDeclarator",
               "value": "line9"
             },
@@ -871,10 +860,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               4.5
             ],
             "tag": {
-              "commentStart": 1547,
-              "end": 1553,
+              "commentStart": 1486,
+              "end": 1492,
               "moduleId": 0,
-              "start": 1547,
+              "start": 1486,
               "type": "TagDeclarator",
               "value": "line10"
             },
@@ -895,10 +884,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
               4.5
             ],
             "tag": {
-              "commentStart": 1665,
-              "end": 1671,
+              "commentStart": 1604,
+              "end": 1610,
               "moduleId": 0,
-              "start": 1665,
+              "start": 1604,
               "type": "TagDeclarator",
               "value": "line11"
             },
@@ -1134,9 +1123,9 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     "start_object_id": 25,
                     "end_object_id": 26,
                     "center_object_id": 27,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
-                    "center_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "center_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -1263,8 +1252,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 2,
                     "end_object_id": 3,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -1391,8 +1380,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 38,
                     "end_object_id": 39,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -1519,8 +1508,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 42,
                     "end_object_id": 43,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -1647,8 +1636,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 5,
                     "end_object_id": 6,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -1775,8 +1764,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 9,
                     "end_object_id": 10,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -1903,8 +1892,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 13,
                     "end_object_id": 14,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -2031,8 +2020,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 17,
                     "end_object_id": 18,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -2159,8 +2148,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 21,
                     "end_object_id": 22,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -2287,8 +2276,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 30,
                     "end_object_id": 31,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -2415,8 +2404,8 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     },
                     "start_object_id": 34,
                     "end_object_id": 35,
-                    "start_freedom": "Free",
-                    "end_freedom": "Free",
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -2480,10 +2469,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 527,
-                    "end": 532,
+                    "commentStart": 466,
+                    "end": 471,
                     "moduleId": 0,
-                    "start": 527,
+                    "start": 466,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -2504,10 +2493,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 600,
-                    "end": 605,
+                    "commentStart": 539,
+                    "end": 544,
                     "moduleId": 0,
-                    "start": 600,
+                    "start": 539,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -2528,10 +2517,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     -2.0
                   ],
                   "tag": {
-                    "commentStart": 713,
-                    "end": 718,
+                    "commentStart": 652,
+                    "end": 657,
                     "moduleId": 0,
-                    "start": 713,
+                    "start": 652,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -2552,10 +2541,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     -2.0
                   ],
                   "tag": {
-                    "commentStart": 828,
-                    "end": 833,
+                    "commentStart": 767,
+                    "end": 772,
                     "moduleId": 0,
-                    "start": 828,
+                    "start": 767,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -2576,10 +2565,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 943,
-                    "end": 948,
+                    "commentStart": 882,
+                    "end": 887,
                     "moduleId": 0,
-                    "start": 943,
+                    "start": 882,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -2600,10 +2589,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 1057,
-                    "end": 1062,
+                    "commentStart": 996,
+                    "end": 1001,
                     "moduleId": 0,
-                    "start": 1057,
+                    "start": 996,
                     "type": "TagDeclarator",
                     "value": "line6"
                   },
@@ -2630,10 +2619,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                   ],
                   "radius": 20.271408436514715,
                   "tag": {
-                    "commentStart": 1171,
-                    "end": 1175,
+                    "commentStart": 1110,
+                    "end": 1114,
                     "moduleId": 0,
-                    "start": 1171,
+                    "start": 1110,
                     "type": "TagDeclarator",
                     "value": "arc7"
                   },
@@ -2654,10 +2643,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     7.4999999999999964
                   ],
                   "tag": {
-                    "commentStart": 1315,
-                    "end": 1320,
+                    "commentStart": 1254,
+                    "end": 1259,
                     "moduleId": 0,
-                    "start": 1315,
+                    "start": 1254,
                     "type": "TagDeclarator",
                     "value": "line8"
                   },
@@ -2678,10 +2667,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     7.5
                   ],
                   "tag": {
-                    "commentStart": 1431,
-                    "end": 1436,
+                    "commentStart": 1370,
+                    "end": 1375,
                     "moduleId": 0,
-                    "start": 1431,
+                    "start": 1370,
                     "type": "TagDeclarator",
                     "value": "line9"
                   },
@@ -2702,10 +2691,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     4.5
                   ],
                   "tag": {
-                    "commentStart": 1547,
-                    "end": 1553,
+                    "commentStart": 1486,
+                    "end": 1492,
                     "moduleId": 0,
-                    "start": 1547,
+                    "start": 1486,
                     "type": "TagDeclarator",
                     "value": "line10"
                   },
@@ -2726,10 +2715,10 @@ description: Variables in memory after executing bike-hub-washer.kcl
                     4.5
                   ],
                   "tag": {
-                    "commentStart": 1665,
-                    "end": 1671,
+                    "commentStart": 1604,
+                    "end": 1610,
                     "moduleId": 0,
-                    "start": 1665,
+                    "start": 1604,
                     "type": "TagDeclarator",
                     "value": "line11"
                   },
@@ -2846,17 +2835,6 @@ description: Variables in memory after executing bike-hub-washer.kcl
     },
     "constrainable": false
   },
-  "insideRingWidth": {
-    "type": "Number",
-    "value": 3.0,
-    "ty": {
-      "type": "Default",
-      "value": {
-        "len": "mm",
-        "angle": "degrees"
-      }
-    }
-  },
   "line1": {
     "type": "TagIdentifier",
     "value": "line1"
@@ -2897,20 +2875,9 @@ description: Variables in memory after executing bike-hub-washer.kcl
     "type": "TagIdentifier",
     "value": "line9"
   },
-  "radius": {
+  "outerDiameter": {
     "type": "Number",
     "value": 29.0,
-    "ty": {
-      "type": "Default",
-      "value": {
-        "len": "mm",
-        "angle": "degrees"
-      }
-    }
-  },
-  "radiusInner": {
-    "type": "Number",
-    "value": 22.0,
     "ty": {
       "type": "Default",
       "value": {
@@ -2930,31 +2897,20 @@ description: Variables in memory after executing bike-hub-washer.kcl
       }
     }
   },
-  "ringWidth": {
-    "type": "Number",
-    "value": 7.0,
-    "ty": {
-      "type": "Default",
-      "value": {
-        "len": "mm",
-        "angle": "degrees"
-      }
-    }
-  },
-  "topHeight": {
-    "type": "Number",
-    "value": 7.0,
-    "ty": {
-      "type": "Default",
-      "value": {
-        "len": "mm",
-        "angle": "degrees"
-      }
-    }
-  },
   "topInset": {
     "type": "Number",
     "value": 3.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "topOuterDiameter": {
+    "type": "Number",
+    "value": 22.0,
     "ty": {
       "type": "Default",
       "value": {
