@@ -1,5 +1,5 @@
 ---
-title: "assembly::part"
+title: "part"
 subtitle: "Function in std::assembly"
 excerpt: "Create a Part by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward. Parts can be instanced in Assembly blocks."
 layout: manual
@@ -10,7 +10,7 @@ Create a Part by consuming a solid. Finish modeling the solid before calling `pa
 **Added in KCL 4.0.**
 
 ```kcl
-assembly::part(@body: Solid): Part
+part(@body: Solid): Part
 ```
 
 
@@ -47,7 +47,7 @@ blockProfile = sketch(on = XY) {
 }
 
 block = extrude(region(segments = [blockProfile.edge1, blockProfile.edge2]), length = 3, tagEnd = $top)
-myPart = assembly::part(block)
+myPart = part(block)
 
 ```
 
