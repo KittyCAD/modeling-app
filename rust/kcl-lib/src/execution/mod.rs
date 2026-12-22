@@ -7698,6 +7698,36 @@ sketch(on = XY) {
     }
 
     #[tokio::test]
+    async fn open_module_rejects_block_languages_even_when_cached() {
+        let ctx = new_mock_executor_context(None);
+        let range = SourceRange::synthetic();
+        for (version, module, block) in [
+            (KclVersion::V3, "std::solver", "sketch"),
+            (KclVersion::V4Preview, "std::assembly::lang", "assembly"),
+        ] {
+            let mut state = ExecState::new(&ctx);
+            state.global.entry_point_kcl_version = Some(version);
+            let path = module.split("::").map(str::to_owned).collect::<Vec<_>>();
+            let resolved = ModulePath::from_std_import_path(&path).unwrap();
+            let import = ImportPath::Std { path };
+
+            for cached in [false, true] {
+                if cached {
+                    ctx.open_std_module(&resolved, &mut state, range).await.unwrap();
+                }
+                let error = ctx
+                    .open_module(&import, &[], &resolved, &mut state, range)
+                    .await
+                    .unwrap_err();
+                assert_eq!(
+                    error.message(),
+                    format!("The `{module}` module is only available inside {block} blocks.")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn block_languages_reserve_double_underscore_prefix() {
         for (call, expected) in [
             (

@@ -1182,12 +1182,11 @@ impl ExecutorContext {
             &self.settings.project_directory,
             &exec_state.mod_local.path,
         )?;
-        let block_language = BlockLanguage::for_module(&module_path);
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
             ModulePath::Std { value }
                 if matches!(value.as_str(), "drawing" | "assembly" | "anchors")
-                    || block_language == Some(BlockLanguage::Assembly) =>
+                    || BlockLanguage::for_module(&module_path) == Some(BlockLanguage::Assembly) =>
             {
                 Some((value, KclVersion::V4Preview, 4))
             }
@@ -1211,12 +1210,6 @@ impl ExecutorContext {
                 vec![source_range],
             )));
         }
-        // Block consumers open their language modules directly. An explicit
-        // import must still be checked even when the module is already cached.
-        if let Some(language) = block_language {
-            language.validate_explicit_import(exec_state, source_range)?;
-        }
-
         let module_id = self
             .open_module(&import_stmt.path, attrs, &module_path, exec_state, source_range)
             .await?;
@@ -1758,7 +1751,13 @@ impl ExecutorContext {
                 exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Foreign(geom, None));
                 Ok(id)
             }
-            ImportPath::Std { .. } => self.open_std_module(resolved_path, exec_state, source_range).await,
+            ImportPath::Std { .. } => {
+                // A block may already have cached its language module.
+                if let Some(language) = BlockLanguage::for_module(resolved_path) {
+                    language.validate_explicit_import(exec_state, source_range)?;
+                }
+                self.open_std_module(resolved_path, exec_state, source_range).await
+            }
         }
     }
 
