@@ -184,3 +184,38 @@
     max-height: calc(2lh + 0.56rem);
   }
 }
+.card {
+  transform-origin: top left;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  z-index: 60;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: inherit;
+  background: oklch(var(--_surface-default));
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 12px 36px #0002,
+    0 2px 6px #0001;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card > form {
+    animation: reveal 75ms ease-out 45ms backwards;
+    transition: opacity 50ms ease-out;
+  }
+  .card[inert] > form {
+    animation: none;
+    opacity: 0;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
