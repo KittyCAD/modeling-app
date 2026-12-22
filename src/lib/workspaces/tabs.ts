@@ -3,10 +3,17 @@ import {
   supportsScope,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
+import { recentChats } from '@src/lib/workspaces/presets'
 import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import {
+  collapseOthers,
+  leaves,
+  type Layout,
+  type Arrangement,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
 import {
   batch,
   computed,
@@ -341,6 +348,25 @@ export function createWorkspaceTabs(
     },
     get selection(): WorkspaceSelection {
       return selection
+    },
+    focusConversation(source?: Layout) {
+      const active = selection.peek()
+      if (!active) return
+      // A Home send can switch tabs. Carry an open Chats panel into the
+      // preview without overriding a manual fold in the destination.
+      const keepChatsOpen =
+        source &&
+        leaves(source).some(
+          (item) => item.areaId === recentChats.areaId && !item.collapsed
+        )
+      collapseOthers(
+        active.arrangement,
+        (item) =>
+          item.areaId === 'ttc' ||
+          item.areaId === 'kcl.modeling' ||
+          item.areaId === recentChats.areaId,
+        keepChatsOpen ? recentChats.areaId : undefined
+      )
     },
     requestArea(
       href: string,

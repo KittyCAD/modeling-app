@@ -1,3 +1,4 @@
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { Registry, slot } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { expect, it, vi } from 'vitest'
@@ -17,6 +18,8 @@ import {
 } from '@src/lib/workspaces/matching'
 import {
   type Layout,
+  type Arrangement,
+  type Workspace,
   collapseOthers,
   createArrangement,
   leaves,
@@ -613,7 +616,20 @@ it('keeps the dashboard tools below both stages of a Home project', () => {
   }
 })
 
-it('collapses the other placements as one saved edit with Undo and Redo', () => {
+function selectPreview(workspace: Workspace, arrangement: Arrangement) {
+  const tabs = createWorkspaceTabs()
+  tabs.activeId.value = 'preview'
+  const disconnect = tabs.connectSelection(() => ({
+    tabId: 'preview',
+    workspace,
+    arrangement,
+    options: [workspace],
+    select: vi.fn(),
+  }))
+  return { tabs, disconnect }
+}
+
+it('focuses the conversation and preview as one saved edit with Undo and Redo', () => {
   let value: string | null = null
   const storage = {
     getItem: () => value,
@@ -624,15 +640,11 @@ it('collapses the other placements as one saved edit with Undo and Redo', () => 
   const open = () => createArrangement(homePreview, undefined, storage)
   const arrangement = open()
   const custom = updateLayout(arrangement.get(), 'cad', () =>
-    area('custom', 'global', 'docs')
+    area('custom', 'file', 'code')
   )
   arrangement.set(custom)
-  const focus = () =>
-    collapseOthers(
-      arrangement,
-      (item) => item.id === 'ttc' || item.scope === 'file'
-    )
-  focus()
+  const { tabs, disconnect } = selectPreview(homePreview, arrangement)
+  tabs.focusConversation()
   const focused = arrangement.get()
   expect(
     leaves(focused)
@@ -640,14 +652,15 @@ it('collapses the other placements as one saved edit with Undo and Redo', () => 
       .map((a) => a.id)
   ).toEqual(['ttc', 'modeling-scene'])
   expect(open().get()).toEqual(focused)
-  focus()
+  tabs.focusConversation()
+  disconnect()
   arrangement.undo()
   expect(open().get()).toEqual(custom)
   arrangement.redo()
   expect(open().get()).toEqual(focused)
   arrangement.revealPlacement('custom')
   expect(open().get()).toEqual(
-    updateLayout(focused, 'custom', () => area('custom', 'global', 'docs'))
+    updateLayout(focused, 'custom', () => area('custom', 'file', 'code'))
   )
 })
 
@@ -657,11 +670,9 @@ it('carries Chats through a Home send in the same undo step as folding the tools
     setItem: vi.fn(),
   })
   const original = arrangement.get()
-  collapseOthers(
-    arrangement,
-    (item) => item.areaId === 'ttc' || item.areaId === recentChats.areaId,
-    recentChats.areaId
-  )
+  const { tabs, disconnect } = selectPreview(newProjectHome, arrangement)
+  tabs.focusConversation(area('moved-chats', 'global', recentChats.areaId))
+  disconnect()
   expect(
     leaves(arrangement.get())
       .filter((item) => !item.collapsed)

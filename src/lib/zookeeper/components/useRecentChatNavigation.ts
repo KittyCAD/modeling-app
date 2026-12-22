@@ -18,7 +18,7 @@ import {
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
 import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { collapseOthers, leaves, revealArea } from '@src/lib/workspaces/layout'
+import { revealArea } from '@src/lib/workspaces/layout'
 import { recentChats } from '@src/lib/workspaces/presets'
 import {
   conversationKey,
@@ -73,19 +73,6 @@ export function useRecentChatNavigation() {
   const home = (!chat && !inDesignDraft) || preview
   const pending = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => pending.current?.(), [])
-  function focusConversation(keepChatsOpen = false) {
-    const arrangement = tabs?.selection.peek()?.arrangement
-    if (!arrangement) return
-    // Keep the conversation and its preview side by side, wherever they moved.
-    collapseOthers(
-      arrangement,
-      (item) =>
-        item.areaId === 'ttc' ||
-        item.areaId === 'kcl.modeling' ||
-        item.areaId === recentChats.areaId,
-      keepChatsOpen ? recentChats.areaId : undefined
-    )
-  }
   function reveal(areaId: string) {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
@@ -121,12 +108,7 @@ export function useRecentChatNavigation() {
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     if (prompt) {
-      const source = tabs.selection.peek()?.arrangement
-      const keepChatsOpen =
-        source &&
-        leaves(source.get()).some(
-          (item) => item.areaId === recentChats.areaId && !item.collapsed
-        )
+      const source = tabs.selection.peek()?.arrangement.get()
       const handoff = registry.required(zookeeperQuickPromptService)
       const sent = await handoff.openWithDraft(destination, prompt)
       const active = selectedTab(tabs)
@@ -138,7 +120,7 @@ export function useRecentChatNavigation() {
         isHomePreview(active) &&
         matchesChatProject(active.opening.project.peek(), project)
       )
-        focusConversation(keepChatsOpen)
+        tabs.focusConversation(source)
       return sent
     }
     const state =
@@ -313,7 +295,7 @@ export function useRecentChatNavigation() {
           ? { kind: 'conversation', conversationId }
           : { kind: 'draft' }
       ),
-    focusConversation,
+    focusConversation: () => tabs?.focusConversation(),
     newChat,
     newProjectDraft,
     hasDesignDraft: !!draftTab,
