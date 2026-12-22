@@ -481,7 +481,8 @@ describe('keymap extension', () => {
           when: ['base'],
         },
       ])
-      const navigate = vi.spyOn(registry.required(routerService), 'navigate')
+      const navigate = vi.fn()
+      const reset = registry.required(routerService).setNavigate(navigate)
       try {
         registry.required(keymapService).handleKeyDown(
           new KeyboardEvent('keydown', {
@@ -498,7 +499,7 @@ describe('keymap extension', () => {
             registry.required(routerService).getLocation().search
         ).toBe(url)
       } finally {
-        navigate.mockRestore()
+        reset()
         await registry.dispose()
       }
     }
