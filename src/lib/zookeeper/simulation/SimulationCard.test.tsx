@@ -11,7 +11,7 @@ import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZo
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { SimulationCard } from '@src/lib/zookeeper/simulation/SimulationCard'
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ResponsesCard } from '@src/components/ExchangeCard'
 import {
@@ -261,7 +261,9 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   expect(screen.getByText('right 40.0%')).toBeInTheDocument()
   fireEvent.click(details)
   expect(screen.queryByText('Outlet flow')).toBeNull()
-  fireEvent.click(await screen.findByText('View project runs'))
+  const opener = await screen.findByText('View project runs')
+  opener.focus()
+  fireEvent.click(opener)
   const older = await screen.findByRole('button', {
     name: /Analysis incomplete/,
   })
@@ -271,8 +273,13 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   fireEvent.click(older)
   expect(older).toHaveAttribute('aria-pressed', 'true')
   expect(await screen.findByText('No mesh produced')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Close expanded view' }))
+  const close = screen.getByRole('button', { name: 'Close expanded view' })
+  close.focus()
+  fireEvent.click(close)
   expect(screen.queryByText('No mesh produced')).toBeNull()
+  await waitFor(() =>
+    expect(screen.getByText('View project runs')).toHaveFocus()
+  )
   fireEvent.click(screen.getByText('View project runs'))
   expect(
     await screen.findByRole('button', { name: /Pressure test/ })
