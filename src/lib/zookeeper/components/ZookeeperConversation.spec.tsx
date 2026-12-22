@@ -3,6 +3,7 @@ import { chatBehavior } from '@src/lib/zookeeper/registry/chatBehavior'
 import { EditorView } from '@codemirror/view'
 import Inline from '@src/lib/composer/Inline'
 import { inlineComposerService } from '@src/lib/composer/registry/contract'
+import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -17,7 +18,6 @@ import { createActor, waitFor as waitForActor } from 'xstate'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
-  mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
 import {
   composerDrafts,
