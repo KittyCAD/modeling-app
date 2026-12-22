@@ -118,10 +118,10 @@ it('lets the first presentation switch files and close while a linked viewport k
   project.abort()
   expect(next.connection.dispose).toHaveBeenCalledOnce()
   expect(shared.connection.dispose).not.toHaveBeenCalled()
-  const cleanup = Promise.withResolvers<void>()
+  const cleanup = Promise.withResolvers<undefined>()
   const released = shared.release(cleanup.promise, 'handoff')
   expect(shared.connection.dispose).not.toHaveBeenCalled()
-  cleanup.resolve()
+  cleanup.resolve(undefined)
   await released
   expect(shared.connection.send).not.toHaveBeenCalled()
   expect(shared.connection.dispose).toHaveBeenCalledOnce()
