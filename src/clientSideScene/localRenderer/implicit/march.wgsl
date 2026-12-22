@@ -114,17 +114,15 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             result=min(result,gap);
             continue;
         }
-        if z.w==10.0 {
+        if z.w==10.0 || z.w==13.0 {
             // Invert the monotone axial quadratic, then intersect the
             // interpolated polygon in that plane using a half-open ray.
             let axial=dot(v,z.xyz);
             // Each row ends at an absolute station. Only the first and
             // last stations are caps, even at a change in rail slope.
-            let last=i32(textureDimensions(rows).y)-1;
-            if axial>base.w && i<last { continue; }
-            var start=0.0;
-            if i>0 { start=textureLoad(rows,vec2i(0,i-1),0).w; }
-            let height=textureLoad(rows,vec2i(0,last),0).w;
+            let start=textureLoad(rows,vec2i(5,i),0).w;
+            let height=textureLoad(rows,vec2i(7,i),0).w;
+            if (axial>base.w && base.w<height) || (start>0.0 && axial<=start) { continue; }
             let h=clamp(axial,start,base.w)-start;
             let t=h/(y.w+sqrt(max(0.0,y.w*y.w+(base.w-start-2.0*y.w)*h)));
             let q=vec2f(dot(v,x.xyz),dot(v,y.xyz));
@@ -145,7 +143,10 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
                 a=b;
             }
             let scale=textureLoad(rows,vec2i(5,i),0).z;
-            return max(select(nearest,-nearest,inside)*scale,max(-axial,axial-height));
+            let gap=max(select(nearest,-nearest,inside)*scale,max(-axial,axial-height));
+            if z.w==13.0 { return max(result,-gap); }
+            result=gap;
+            continue;
         }
         if z.w==8.0 {
             return rollingTrace(rows,i,v,base.w,x,y,result,any(ray!=vec3f(0.0)));

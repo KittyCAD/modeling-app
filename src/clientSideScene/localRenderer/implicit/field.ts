@@ -101,8 +101,7 @@ type RollingTrace = {
   offset: number
   samples: XYZ[]
 }
-type Loft = {
-  op: 'loft'
+type Loft = ({ op: 'loft' } | { op: 'subtractLoft' }) & {
   origin: XYZ
   x: XYZ
   y: XYZ
@@ -247,11 +246,16 @@ function validateBody(s: FieldBody) {
         throw Error('Invalid ruled disk span')
       continue
     }
-    if ((n.op === 'loft') !== (s.nodes[0]?.op === 'loft'))
+    const isLoft = n.op === 'loft' || n.op === 'subtractLoft'
+    if (isLoft !== (s.nodes[0]?.op === 'loft')) {
       throw Error('Mixed loft operations')
-    if (n.op === 'loft') {
+    }
+    if (isLoft) {
       const prior = s.nodes[index - 1]
-      const start = prior?.op === 'loft' ? prior.height : 0
+      if (prior?.op === 'subtractLoft' && n.op === 'loft') {
+        throw Error('Invalid loft subtraction order')
+      }
+      const start = prior?.op === n.op ? prior.height : 0
       if (
         !vector(n.origin) ||
         ![n.x, n.y, n.normal].every((a) => vector(a)) ||
@@ -273,7 +277,7 @@ function validateBody(s: FieldBody) {
         throw Error('Invalid loft rails')
       }
       if (
-        prior?.op === 'loft' &&
+        prior?.op === n.op &&
         (prior.stepScale !== n.stepScale ||
           prior.rails.length !== n.rails.length ||
           (['origin', 'x', 'y', 'normal'] as const).some((key) =>
@@ -542,7 +546,7 @@ function fieldRowWidth(nodes: FieldNode[]) {
     ...nodes.map((node) =>
       node.op === 'ruledDisk'
         ? 6
-        : node.op === 'loft'
+        : node.op === 'loft' || node.op === 'subtractLoft'
           ? 6 + 2 * node.rails.length
           : node.op === 'rollingUnion' || node.op === 'rollingTrace'
             ? 8 + node.samples.length
@@ -564,6 +568,14 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
   } = input
   const stride = width * 4
   const data = new Float32Array(stride * nodes.length)
+  const caps = { loft: 0, subtractLoft: 0 }
+  if (nodes[0]?.op === 'loft') {
+    for (const span of nodes) {
+      if (span.op === 'loft' || span.op === 'subtractLoft') {
+        caps[span.op] = span.height
+      }
+    }
+  }
   nodes.forEach((node, i) => {
     const row = i * stride
     if (node.op === 'ruledDisk') {
@@ -575,7 +587,7 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
       )
       return
     }
-    if (node.op === 'loft') {
+    if (node.op === 'loft' || node.op === 'subtractLoft') {
       data.set(
         [
           ...node.origin,
@@ -585,13 +597,17 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
           ...node.y,
           node.control,
           ...node.normal,
-          10,
+          node.op === 'loft' ? 10 : 13,
         ],
         row
       )
       node.rails.forEach(([a, b, c], j) => {
         data.set([...a, ...b, ...c, node.stepScale], row + 16 + 8 * j)
       })
+      // Unused rail lanes carry the span start and the cap of this operand.
+      const previous = nodes[i - 1]
+      data[row + 23] = previous?.op === node.op ? previous.height : 0
+      data[row + 31] = caps[node.op]
       return
     }
     if (node.op === 'rollingBore') {

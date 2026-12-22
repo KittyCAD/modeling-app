@@ -129,6 +129,19 @@ describe('ZDS field snapshot', () => {
     const { data } = pack()
     expect([data[3], data[7], data[11], data[15]]).toEqual([4, 3, 1, 10])
     expect([...data.slice(16, 23)]).toEqual([0, 0, 1, 0, 0, 0, 0.5])
+    const cutter = { ...loft, op: 'subtractLoft', height: 3 }
+    const shell = packField({
+      ...scene,
+      nodes: [loft, { ...loft, height: 7 }, cutter],
+    })
+    const stride = shell.width * 4
+    expect(shell.data[31]).toBe(7)
+    expect(shell.data[stride + 23]).toBe(4)
+    expect(shell.data[2 * stride + 15]).toBe(13)
+    expect(shell.data[2 * stride + 23]).toBe(0)
+    expect(shell.data[2 * stride + 31]).toBe(3)
+    expect(() => packField({ ...scene, nodes: [cutter] })).toThrow()
+    expect(() => packField({ ...scene, nodes: [loft, cutter, loft] })).toThrow()
     const spans = (changes = {}) =>
       packField({ ...scene, nodes: [loft, { ...loft, height: 7, ...changes }] })
     const packed = spans()
