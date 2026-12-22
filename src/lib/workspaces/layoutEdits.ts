@@ -36,7 +36,7 @@ export function removeArea(root: Layout, id: string): Layout {
 export function insertArea(
   root: Layout,
   target: string,
-  item: LayoutLeaf,
+  item: Layout,
   edge: Edge
 ): Layout {
   const direction =
