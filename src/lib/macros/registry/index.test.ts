@@ -12,7 +12,6 @@ import {
 } from '@src/lib/auth/registry/contract'
 import { composerBehaviorsFacet } from '@src/lib/composer/registry/contract'
 import { personalCollectionsFacet } from '@src/lib/resources/registry/contract'
-import { personalResources } from '@src/lib/zookeeper/registry/resources'
 import macros from '@src/lib/macros/registry'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -35,7 +34,6 @@ it('isolates the macro collection across account changes and rejects a stale sav
   const user = signal({ id: 'one' })
   await registry.configure([
     macros,
-    personalResources,
     provide(authService, {
       isLoggedIn: signal(true),
       user,
