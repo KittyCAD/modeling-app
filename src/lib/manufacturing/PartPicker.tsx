@@ -77,31 +77,40 @@ function projectFiles(root: string, files: readonly FileEntry[]) {
   return { paths, pdfs }
 }
 
-const changed = 'The model or quote changed. Try again.'
-
-export function usePartPicker({
-  binding,
-  revision = false,
-  select,
-  cardId,
-}: Partial<PickerProps> & { cardId?: string }) {
-  useSignals()
-  const app = useApp()
-  const opening = binding?.opening
-  const project = opening?.project.value
+function pickerFiles(binding?: Binding) {
+  const project = binding?.opening.project.value
   const root = project?.contents.path
-  const id = project?.storage?.projectId
-  const current = binding?.activePath
-  const factory = app.registry.optional(factoryService)
-  const state = factory?.value
-  const account = state && 'account' in state ? state.account : undefined
   const { paths, pdfs } = projectFiles(
     root ?? '',
     root && project && !project.version
       ? listProjectFiles(project.contents.children)
       : []
   )
-  const entries = Array.from(paths.keys())
+  return { binding, project, paths, pdfs, entries: Array.from(paths.keys()) }
+}
+
+export type PickerFiles = ReturnType<typeof pickerFiles>
+
+const changed = 'The model or quote changed. Try again.'
+
+export function usePartPicker({
+  binding: source,
+  files: sharedFiles,
+  revision = false,
+  select,
+  cardId,
+}: Partial<PickerProps> & { cardId?: string; files?: PickerFiles }) {
+  useSignals()
+  const app = useApp()
+  const files = sharedFiles ?? pickerFiles(source)
+  const { binding, project, paths, pdfs, entries } = files
+  const opening = binding?.opening
+  const root = project?.contents.path
+  const id = project?.storage?.projectId
+  const current = binding?.activePath
+  const factory = app.registry.optional(factoryService)
+  const state = factory?.value
+  const account = state && 'account' in state ? state.account : undefined
   const selected = current && paths.has(current) ? current : undefined
   const isStep = !!current && stepExtension.test(current)
   const scope = useMemo(
@@ -309,6 +318,7 @@ export function usePartPicker({
   return {
     selected,
     clearError: () => setStatus(undefined),
+    files,
     entries,
     chooseProjectPart,
     isStep,
@@ -343,13 +353,13 @@ export function ProjectFilesSelect({
 }
 
 export function RevisionModelPicker({
-  binding,
+  files,
   model,
   otherParts,
   select,
   onBack,
 }: {
-  binding?: Binding
+  files: PickerFiles
   model: Part
   otherParts: readonly Part[]
   select: (part: Part) => void
@@ -363,7 +373,7 @@ export function RevisionModelPicker({
     error,
     clearError,
     project,
-  } = usePartPicker({ binding, select, revision: true })
+  } = usePartPicker({ files, select, revision: true })
   const linked =
     project?.storage?.projectId &&
     project.storage.projectId === model.project.id
