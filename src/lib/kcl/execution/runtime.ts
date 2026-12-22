@@ -56,6 +56,13 @@ type NativeEngine = Pick<
   | 'waitForAllModelingCommands'
 >
 
+function missingImport(path: string, entrypoint: string | undefined) {
+  const name = entrypoint
+    ? fsZds.relative(fsZds.dirname(entrypoint), path)
+    : path
+  return new Error(`KCL import not found: ${name}`)
+}
+
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
 const fromPromise = <A>(work: () => Promise<A>) =>
@@ -99,8 +106,7 @@ export async function createKclRuntime(
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
-      if (!contents)
-        return Promise.reject(new Error(`KCL import not found: ${path}`))
+      if (!contents) return Promise.reject(missingImport(path, entrypoint))
       return contents.slice()
     },
     async exists(path: string) {
@@ -543,8 +549,7 @@ export async function evaluateVariables(
     {
       async readFile(path: string) {
         const contents = files.get(fsZds.join(path))
-        if (!contents)
-          return Promise.reject(new Error(`KCL import not found: ${path}`))
+        if (!contents) return Promise.reject(missingImport(path, src))
         return contents.slice()
       },
       async exists(path: string) {

@@ -126,6 +126,25 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reports a missing import without the project root or JavaScript stack', async () => {
+  const model = await runtime()
+  const source = snapshot(
+    '@settings(kclVersion = 3.0)\nimport "bolt-12.kcl" as bolt'
+  )
+  const msg = 'KCL import not found: bolt-12.kcl'
+  await expect(model.execute(source)).rejects.toMatchObject({ msg })
+  expect(model.logs.peek()).toEqual([msg])
+
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const result = await evaluateVariables(
+    source,
+    Promise.resolve(wasm),
+    settings.configuration.peek(),
+    new AbortController().signal
+  )
+  expect(result).toMatchObject({ msg })
+})
+
 it('reports modeling replies during native execution', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests)
