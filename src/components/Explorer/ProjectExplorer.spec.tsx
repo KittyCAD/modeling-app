@@ -396,10 +396,10 @@ describe('ProjectExplorer', () => {
       )
     })
   })
-  it('should enable paste after copying the active row with the keymap shortcut', async () => {
+  it('enables paste after copying until the source path disappears', async () => {
     project.children = [oneFile]
 
-    render(
+    const explorer = (project: Project) => (
       <ProjectExplorer
         wasmInstance={wasmInstance}
         project={project}
@@ -415,6 +415,7 @@ describe('ProjectExplorer', () => {
       />
     )
 
+    const { rerender } = render(explorer(project))
     await waitFor(() => {
       expect(screen.getByTestId('file-tree-item')).toHaveAttribute(
         'aria-selected',
@@ -431,6 +432,15 @@ describe('ProjectExplorer', () => {
         'disabled'
       )
     })
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    const renamed = createFile('renamed.kcl')
+    rerender(explorer({ ...project, children: [renamed] }))
+    rerender(
+      explorer({ ...project, children: [renamed, createFile('main.kcl')] })
+    )
+    fireEvent.contextMenu(screen.getByText('renamed.kcl'))
+    expect(screen.getByTestId('context-menu-paste')).toHaveAttribute('disabled')
   })
   it.each(deleteShortcutKeys)('confirms deletion with Mod+%s', async (key) => {
     project.children = [oneFile]
