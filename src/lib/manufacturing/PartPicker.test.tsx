@@ -345,20 +345,56 @@ it.each(['tab file', 'project listing', 'active project', 'account'])(
   }
 )
 
+it('analyzes each pending selection independently and ignores canceled results', async () => {
+  const { account, opening } = await openPickerProject()
+  const first = account.addPendingPart(account.draft.peek(), opening)
+  const second = account.addPendingPart(account.draft.peek(), opening)
+  if (!first || !second) throw new Error('Expected pending parts')
+  const response =
+    Promise.withResolvers<Awaited<ReturnType<typeof checkBodies>>>()
+  vi.mocked(checkBodies).mockReturnValueOnce(response.promise)
+  const { result, unmount } = renderHook(() =>
+    usePartPicker({ binding: { opening }, cardId: first })
+  )
+  const other = renderHook(() =>
+    usePartPicker({ binding: { opening }, cardId: second })
+  )
+  let read: Promise<void> | undefined
+  await act(async () => {
+    read = result.current.chooseProjectPart('main.kcl')
+    await vi.waitFor(() => expect(checkBodies).toHaveBeenCalledOnce())
+  })
+  expect(result.current.busy).toBe(true)
+  expect(other.result.current.busy).toBe(false)
+  await act(() => other.result.current.chooseProjectPart('flange.kcl'))
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+  const selected = () =>
+    account.draft.peek().pendingParts?.map((card) => card.part?.entry)
+  expect(selected()).toEqual([undefined, 'flange.kcl'])
+  unmount()
+  expect(vi.mocked(checkBodies).mock.calls[0][3].aborted).toBe(true)
+  response.resolve(new Map())
+  await read
+  expect(selected()).toEqual([undefined, 'flange.kcl'])
+  expect(account.draft.peek().pendingParts?.[0].reading).toBeUndefined()
+  other.unmount()
+  account.dispose()
+})
+
 it('captures from a retained draft opening while another project is selected', async () => {
   const { account, opening, projects } = await openPickerProject()
   const select = vi.fn()
   act(() => {
-    account.chooseCandidate(
-      account.draft.peek(),
-      {
-        project: { root: '/Bracket', pdfs: [] },
-        entry: 'main.kcl',
-        source: 'Bracket',
-        files: [],
-      },
-      opening
-    )
+    const id = account.addPendingPart(account.draft.peek(), opening)
+    if (!id) throw new Error('Expected a pending part')
+    const signal = new AbortController().signal
+    account.startPartRead(account.draft.peek(), id, 'main.kcl', signal, opening)
+    account.finishPartRead(id, signal, {
+      project: { root: '/Bracket', pdfs: [] },
+      entry: 'main.kcl',
+      source: 'Bracket',
+      files: [],
+    })
     openBracket(projects, ['plate.kcl'], 'plate')
   })
   const { result } = renderHook(() =>

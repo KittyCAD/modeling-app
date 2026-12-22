@@ -49,7 +49,6 @@ interface PickerProps {
   binding?: Binding
   revision?: boolean
   select: (part: Part) => void
-  onReadError?: (entry: string) => void
 }
 
 function projectFiles(root: string, files: readonly FileEntry[]) {
@@ -83,8 +82,8 @@ export function usePartPicker({
   binding,
   revision = false,
   select,
-  onReadError,
-}: PickerProps) {
+  cardId,
+}: Partial<PickerProps> & { cardId?: string }) {
   useSignals()
   const app = useApp()
   const opening = binding?.opening
@@ -105,19 +104,23 @@ export function usePartPicker({
   const selected = current && paths.has(current) ? current : undefined
   const isStep = !!current && stepExtension.test(current)
   const scope = useMemo(
-    () => ({ opening, current, account, revision, root, id }),
-    [opening, current, account, revision, root, id]
+    () => ({ opening, current, account, revision, root, id, cardId }),
+    [opening, current, account, revision, root, id, cardId]
   )
   const [localRead] = useState(() => signal<AbortSignal>())
   const readingPart = account?.readingPart ?? localRead
-  const busy = !!readingPart.value
+  const cards = account?.draft.value.pendingParts
+  const card = cards?.find((item) => item.id === cardId)
+  const busy = cardId ? !!card?.reading : !!readingPart.value
   const [status, setStatus] = useState<{
     scope: typeof scope
     error: string | Error
   }>()
-  const task = useRef<{ scope: typeof scope; controller: AbortController }>(
-    undefined
-  )
+  const task = useRef<{
+    scope: typeof scope
+    controller: AbortController
+    signal: AbortSignal
+  }>(undefined)
   useLayoutEffect(
     () => () => {
       if (task.current?.scope === scope) task.current.controller.abort()
@@ -125,9 +128,16 @@ export function usePartPicker({
     [scope]
   )
 
+  useLayoutEffect(() => {
+    const active = task.current
+    if (cardId && active && active.signal !== card?.reading)
+      active.controller.abort()
+  }, [cardId, card?.reading])
+
   async function chooseProjectPart(requestedEntry?: string) {
-    const entry = requestedEntry ?? selected
+    const entry = requestedEntry ?? (cardId ? undefined : selected)
     if (!opening || !entry || !root || !project || readingPart.peek()) return
+    if (cardId && (!account || !card || card.reading)) return
     if (!paths.has(entry)) {
       setStatus({
         scope,
@@ -148,15 +158,33 @@ export function usePartPicker({
       ...(account ? [account.lifetime] : []),
     ])
     if (signal.aborted) return
+    if (cardId && account) {
+      const draft = account.draft.peek()
+      if (draft.pendingParts?.find((item) => item.id === cardId) !== card)
+        return
+      const issue = account.startPartRead(draft, cardId, entry, signal, opening)
+      if (issue) {
+        setStatus({ scope, error: issue })
+        return
+      }
+    }
     const release = () => {
       if (task.current?.controller === controller) task.current = undefined
-      if (readingPart.peek() === signal) readingPart.value = undefined
+      if (cardId) {
+        if (signal.aborted) account?.finishPartRead(cardId, signal)
+      } else if (readingPart.peek() === signal) readingPart.value = undefined
     }
     signal.addEventListener('abort', release, { once: true })
-    task.current = { scope, controller }
+    task.current = { scope, controller, signal }
     setStatus(undefined)
-    readingPart.value = signal
+    if (!cardId) readingPart.value = signal
     const stillOwnsSelection = () => {
+      if (
+        cardId &&
+        account?.draft.peek().pendingParts?.find((item) => item.id === cardId)
+          ?.reading !== signal
+      )
+        return false
       if (
         opening.signal.aborted ||
         opening.project.peek().version ||
@@ -174,6 +202,10 @@ export function usePartPicker({
       return !signal.aborted && task.current?.controller === controller
     }
 
+    function accept(part: Part) {
+      if (cardId) account?.finishPartRead(cardId, signal, part)
+      else select?.(part)
+    }
     let error: string | Error | undefined
     try {
       signal.throwIfAborted()
@@ -232,7 +264,7 @@ export function usePartPicker({
         return
       }
       if (requestedEntry === undefined) {
-        select(part)
+        accept(part)
         return
       }
       if (!account) {
@@ -249,10 +281,10 @@ export function usePartPicker({
       if (signal.aborted) return
       if (!validChoice()) error = changed
       else if (isErr(checked)) error = checked
-      else if (revision) select(part)
+      else if (revision) accept(part)
       else {
         const { pdfs, transferToOrgId } = part.project
-        select({
+        accept({
           source: part.source,
           entry,
           files: [],
@@ -266,8 +298,8 @@ export function usePartPicker({
       signal.removeEventListener('abort', release)
       release()
       if (!signal.aborted && error) {
-        setStatus({ scope, error })
-        onReadError?.(entry)
+        if (cardId) account?.finishPartRead(cardId, signal, error)
+        else setStatus({ scope, error })
       }
     }
   }
@@ -279,7 +311,8 @@ export function usePartPicker({
     chooseProjectPart,
     isStep,
     busy,
-    error: status?.scope === scope ? status.error : undefined,
+    cards,
+    error: status?.scope === scope ? status.error : card?.issue,
     project,
     hasParts: paths.size > 0,
   }
@@ -320,14 +353,23 @@ export function RevisionModelPicker({
   select: (part: Part) => void
   onBack: () => void
 }) {
-  const { entries, chooseProjectPart, busy, error, clearError, project } =
-    usePartPicker({ binding, select, revision: true })
+  const {
+    cards,
+    entries,
+    chooseProjectPart,
+    busy,
+    error,
+    clearError,
+    project,
+  } = usePartPicker({ binding, select, revision: true })
   const linked =
     project?.storage?.projectId &&
     project.storage.projectId === parts[index]?.project.id
   const available = linked
     ? entries.filter(
-        (entry) => !parts.some((part, i) => i !== index && part.entry === entry)
+        (entry) =>
+          !cards?.some((card) => card.entry === entry) &&
+          !parts.some((part, i) => i !== index && part.entry === entry)
       )
     : []
   const [choice, choose] = useState(parts[index]?.entry ?? '')
