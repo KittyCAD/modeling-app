@@ -46,11 +46,11 @@ const confirm = create<Props, Choice>(function ConfirmStepConversion({
               <>
                 This will send{' '}
                 <strong className="text-default">{fileName}</strong> and a
-                reconstruction prompt to ZooKeeper. The conversion uses
-                ZooKeeper reasoning time under your plan.
+                reconstruction prompt to Zookeeper. The conversion uses
+                Zookeeper reasoning time under your plan.
               </>
             ) : (
-              'ZooKeeper can turn STEP files into editable KCL. This feature is not included in the Free plan.'
+              'Zookeeper can turn STEP files into editable KCL. This feature is not included in the Free plan.'
             )}
           </Dialog.Description>
           {fileName && (

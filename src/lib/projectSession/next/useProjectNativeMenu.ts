@@ -36,7 +36,7 @@ const paneItems: Partial<Record<MenuLabels, string>> = {
   'View.Panes.Zookeeper': 'ttc',
 }
 
-// Match ZooKeeper's execution_plan_enabled, including Enterprise Free.
+// Match Zookeeper's execution_plan_enabled, including Enterprise Free.
 const stepPlans = new Set(['pro', 'team', 'enterprise', 'enterprise-free'])
 
 /** Electron dispatches to the chosen window. Resolve the action against that window's opening. */
