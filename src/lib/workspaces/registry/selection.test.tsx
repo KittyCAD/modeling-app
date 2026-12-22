@@ -19,11 +19,36 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { area, homePreview } from '@src/lib/workspaces/presets'
+import userFeatures from '@src/registry/extensions/userFeatures'
+import { area, homePreview, libraryView } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 
 afterEach(cleanup)
+
+it('keeps Libraries available when Home becomes the startup workspace', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  router.setLocation({ ...router.getLocation(), pathname: '/home' })
+  const features = slot(userFeatures)
+  await registry.configure([
+    workspaces,
+    features,
+    contribute(workspaceAreasFacet, () => homeComposerArea),
+    provide(routerService, router),
+  ])
+  const disconnect = homeWorkspaceFor(registry).connect()
+  const { selection } = registry.required(workspaceTabsService)
+  const libraries = () =>
+    selection.value?.options.filter((option) => option.id === libraryView.id)
+  expect(selection.value?.workspace).toEqual(libraryView)
+  expect(libraries()).toEqual([libraryView])
+
+  await registry.replace(features, [])
+  expect(selection.value?.workspace.id).toBe('home.dashboard')
+  expect(libraries()).toEqual([libraryView])
+  disconnect()
+})
 
 it('falls back to Libraries when the Home composer is unavailable', async () => {
   await using registry = new Registry()

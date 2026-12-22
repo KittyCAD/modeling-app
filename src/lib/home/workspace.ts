@@ -1,10 +1,10 @@
-import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
+import { designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import { PATHS } from '@src/lib/routePaths'
-import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import {
   workspaceChoices,
   type WorkspaceCandidate,
@@ -15,30 +15,6 @@ import {
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
-
-/** Without homebase, Libraries keeps the classic Welcome + Libraries split. */
-function librariesLayout(
-  workspace: Workspace,
-  homebaseEnabled: boolean
-): Workspace {
-  if (homebaseEnabled || workspace.id !== libraryView.id) {
-    return workspace
-  }
-  return {
-    ...workspace,
-    defaultVersion: 2,
-    layout: {
-      kind: 'split',
-      id: 'home',
-      direction: 'horizontal',
-      sizes: [26, 74],
-      children: [
-        area('home.welcome', 'global'),
-        area('home.libraries', 'global'),
-      ],
-    },
-  }
-}
 
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
 export function createHomeWorkspace({
@@ -69,17 +45,16 @@ export function createHomeWorkspace({
     const requested =
       new URLSearchParams(location.search).get('workspace') ?? undefined
     const store = tabs.value
-    const defaultToLibraries =
-      location.pathname.startsWith(PATHS.LIBRARY + '/') ||
-      (!requested && defaultWorkspace.value === libraryView.id)
-    const candidates =
-      defaultToLibraries || requested === libraryView.id
-        ? [{ workspace: libraryView }, ...definitions.value]
-        : definitions.value
+    // Older library links used the retired "home" workspace.
+    const preferred =
+      location.pathname.startsWith(PATHS.LIBRARY + '/') &&
+      (!requested || requested === 'home')
+        ? libraryView.id
+        : (requested ?? defaultWorkspace.value)
     const choices = workspaceChoices(
-      candidates,
+      definitions.value,
       { tab: { scope: 'global' } },
-      requested ?? (defaultToLibraries ? libraryView.id : 'home.dashboard'),
+      preferred,
       store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
@@ -149,7 +124,7 @@ export function createHomeWorkspace({
                 () => areas.value
               )
             return createArrangement(
-              librariesLayout(workspace, homebase.value),
+              workspace,
               undefined,
               undefined,
               () => areas.value

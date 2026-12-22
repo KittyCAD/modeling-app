@@ -36,6 +36,7 @@ import {
   designLayout,
   home,
   homePreview,
+  libraryView,
   statusBar,
   area,
 } from '@src/lib/workspaces/presets'
@@ -138,6 +139,7 @@ export const presets: WorkspaceCandidate[] = [
       layout: home,
     },
   },
+  { workspace: libraryView },
   design('global'),
   design('project'),
   modelDesign,
