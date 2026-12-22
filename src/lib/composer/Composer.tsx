@@ -23,7 +23,6 @@ import type {
   ComposerAction,
   ComposerControl,
   ComposerDestination,
-  ComposerInput,
   ComposerAttachmentSource,
   ComposerBehavior,
   Surface,
