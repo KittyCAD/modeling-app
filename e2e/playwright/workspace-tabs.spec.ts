@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
@@ -145,6 +146,7 @@ test(
       .click({ timeout: 5000 })
     await expect(scope).toContainText('base.kcl')
 
+    await openPane(page, 'libraries')
     await page
       .getByRole('link', { name: /^Desk Lamp/ })
       .click({ modifiers: ['ControlOrMeta'], timeout: 9000 })
