@@ -1,7 +1,11 @@
+import {
+  readEditorText,
+  rememberLineEndings,
+} from '@src/lib/editors/textSource'
 import { EditorView } from '@codemirror/view'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
-import { matchesEditor } from '@src/lib/editors/matching'
+import { acceptsBinary, matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
 import {
   computed,
@@ -206,7 +210,7 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, contents, owner) => {
+      openEditor: (src, input, owner) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
@@ -216,6 +220,21 @@ const extension: Factory = defineFactory({
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
         if (opening?.signal.aborted)
           return new Error('The project opening is closed')
+        // Decide once at open. Renaming a binary file or removing its Area
+        // must never turn its empty text document into a writable source.
+        const binary =
+          typeof input !== 'string' &&
+          src &&
+          fileAreas.peek().some((area) => acceptsBinary(area, src))
+            ? signal(input.bytes)
+            : undefined
+        const contents =
+          typeof input === 'string'
+            ? input
+            : binary
+              ? ''
+              : readEditorText(input.bytes, input.approvedBytes)
+        if (isErr(contents)) return contents
         const projectHistory =
           opening &&
           historyInputs.projectHistoryObservation.current.value?.forSession(
@@ -241,22 +260,25 @@ const extension: Factory = defineFactory({
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
         const language = createEditorClassification(source, text, languages)
-        const readOnly: ReadonlySignal<boolean> = computed(() =>
-          editorsInputs.editorReadOnlyPoliciesFacet.value.some(
-            (policy) =>
-              (typeof policy.readOnly === 'function'
-                ? policy.readOnly(opening, source.value ?? '')
-                : policy.readOnly.value) &&
-              matchesEditor(policy.matches, {
-                src: source.value ?? '',
-                contents: text.value,
-                ...language.classification.value,
-              })
-          )
+        const readOnly: ReadonlySignal<boolean> = computed(
+          () =>
+            !!binary ||
+            editorsInputs.editorReadOnlyPoliciesFacet.value.some(
+              (policy) =>
+                (typeof policy.readOnly === 'function'
+                  ? policy.readOnly(opening, source.value ?? '')
+                  : policy.readOnly.value) &&
+                matchesEditor(policy.matches, {
+                  src: source.value ?? '',
+                  contents: text.value,
+                  ...language.classification.value,
+                })
+            )
         )
         const editor: Editor = {
           readOnly,
           ...backing.document,
+          binary,
           get state() {
             return backing.document.state
           },
@@ -266,6 +288,8 @@ const extension: Factory = defineFactory({
           classification: language.classification,
         }
         try {
+          if (typeof input !== 'string' && !binary)
+            rememberLineEndings(editor, contents)
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
             historyCommand: projectHistory?.run,

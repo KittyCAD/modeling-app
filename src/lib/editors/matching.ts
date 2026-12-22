@@ -1,5 +1,8 @@
 import fsZds from '@src/lib/fs-zds'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorAreaMetadata,
+} from '@src/lib/editors/registry/contract'
 
 /** Classification only inspects source data, so it cannot depend on the capabilities it enables. */
 export interface EditorSourceContext {
@@ -36,5 +39,12 @@ export function matchesEditor(
   return (
     matcher === '*' ||
     matcher.toLowerCase() === fsZds.extname(context.src).toLowerCase()
+  )
+}
+
+/** Only an Area that opted into the file's bytes can present a binary document. */
+export function acceptsBinary(area: EditorAreaMetadata, src: string) {
+  return (
+    area.binaryExtensions?.includes(fsZds.extname(src).toLowerCase()) ?? false
   )
 }

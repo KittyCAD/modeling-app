@@ -13,7 +13,7 @@ import type {
   TransactionSpec,
 } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type {
   EditorMatcher,
   EditorSourceContext,
@@ -45,6 +45,8 @@ export interface EditorUpdate {
 
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
+  /** Original storage bytes for a read-only file. Its empty text document is never a save source. */
+  readonly binary?: Signal<Uint8Array>
   readonly readOnly: ReadonlySignal<boolean>
   readonly id: symbol
   /** Undefined for a new buffer; otherwise a local path or cloud ID plus relative path. */
@@ -129,6 +131,8 @@ export interface EditorAreaMetadata {
   zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number
+  /** Opt into byte-backed project files before the loader attempts text decoding. */
+  binaryExtensions?: readonly string[]
   independentSurface?: boolean
   icon?: CustomIconName
   id: string
@@ -250,7 +254,7 @@ export interface EditorsService {
   /** Synchronously create an independent document from contents already loaded by the caller. */
   openEditor: (
     src: string | undefined,
-    contents: string,
+    contents: string | { bytes: Uint8Array; approvedBytes?: number },
     opening?: OpenProjectSession
   ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
