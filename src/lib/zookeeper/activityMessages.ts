@@ -13,6 +13,7 @@ export type ZookeeperActivity =
       status: 'started' | 'completed'
       label?: string
       ok?: boolean
+      analysis_report_path?: string
     }
 
 export type ActivityItem =
@@ -67,6 +68,14 @@ export const parseZookeeperActivity = (
     status: value.status,
     ...('label' in value && typeof value.label === 'string'
       ? { label: value.label }
+      : {}),
+    ...(value.name === 'save_analysis' &&
+    value.status === 'completed' &&
+    'ok' in value &&
+    value.ok === true &&
+    'analysis_report_path' in value &&
+    typeof value.analysis_report_path === 'string'
+      ? { analysis_report_path: value.analysis_report_path }
       : {}),
     ...('ok' in value && typeof value.ok === 'boolean' ? { ok: value.ok } : {}),
   }
