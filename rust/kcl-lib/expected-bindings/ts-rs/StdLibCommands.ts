@@ -9521,6 +9521,108 @@ export default {
       }
     ]
   },
+  "solver::pattern": {
+    "name": "pattern",
+    "preferredName": "solver::pattern",
+    "qualName": "std::solver::pattern",
+    "moduleName": "solver",
+    "returnType": "[[Segment; 1+]; 2+]",
+    "addedIn": null,
+    "summary": "Repeat sketch elements along a line, arc, or circle in the same sketch.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "input",
+        "ty": "[Segment; 1+]",
+        "docs": "Source elements to repeat.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "guide",
+        "ty": "Segment",
+        "docs": "A separate nonzero line, arc, or circle in this sketch.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "count",
+        "ty": "number(_)",
+        "docs": "Total number of instances, including the originals.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "solver::patternMate": {
+    "name": "patternMate",
+    "preferredName": "solver::patternMate",
+    "qualName": "std::solver::patternMate",
+    "moduleName": "solver",
+    "returnType": null,
+    "addedIn": null,
+    "summary": "Retain one source/copy relationship after breaking a sketch pattern.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "input",
+        "ty": "[Segment; 2]",
+        "docs": "An original element and its copy of the same kind.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "guide",
+        "ty": "Segment",
+        "docs": "The original pattern's line, arc, or circle guide.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "fraction",
+        "ty": "[number(_); 2]",
+        "docs": "The instance index and number of divisions, as positive integers.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "solver::perpendicular": {
     "name": "perpendicular",
     "preferredName": "solver::perpendicular",

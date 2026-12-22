@@ -280,6 +280,8 @@ pub const TEST_NAMES: &[&str] = &[
     "std-solver-fixed-0",
     "std-solver-midpoint-0",
     "std-solver-mirror-0",
+    "std-solver-pattern-0",
+    "std-solver-patternMate-0",
     "std-solver-distance-0",
     "std-solver-radius-0",
     "std-solver-diameter-0",

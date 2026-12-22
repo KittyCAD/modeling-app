@@ -63,6 +63,8 @@ functions, because those are what actually constrain the solved result.
 * [`solver::midpoint`](/docs/kcl-std/functions/std-solver-midpoint)
 * [`solver::mirror`](/docs/kcl-std/functions/std-solver-mirror)
 * [`solver::parallel`](/docs/kcl-std/functions/std-solver-parallel)
+* [`solver::pattern`](/docs/kcl-std/functions/std-solver-pattern)
+* [`solver::patternMate`](/docs/kcl-std/functions/std-solver-patternMate)
 * [`solver::perpendicular`](/docs/kcl-std/functions/std-solver-perpendicular)
 * [`solver::point`](/docs/kcl-std/functions/std-solver-point)
 * [`solver::radius`](/docs/kcl-std/functions/std-solver-radius)
