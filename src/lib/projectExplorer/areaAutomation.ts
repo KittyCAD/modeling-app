@@ -10,10 +10,17 @@ export function attachFileTree(
     trees.delete(tree)
   }
 }
-function visibleTree() {
-  for (const [element, reveal] of trees)
-    if (element.isConnected && element.closest('[data-workspace-placement]'))
+export function visibleTree(placement?: string) {
+  for (const [element, reveal] of trees) {
+    if (!element.isConnected) continue
+    const slot = element.closest('[data-workspace-placement]')
+    if (
+      slot &&
+      (placement === undefined ||
+        slot.getAttribute('data-workspace-placement') === placement)
+    )
       return { element, reveal }
+  }
 }
 
 export const fileTreeAutomation: AreaAutomation = {

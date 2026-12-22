@@ -23,7 +23,6 @@ region001 = region(segments = [retainerPlateProfile.circle1])
 retainerPlateExtrude = extrude(region001, length = retainerPlateLength, tagStart = $capStart001)
   |> chamfer(
        length = retainerPlateChamfer,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.circle1, capStart001]
@@ -67,7 +66,6 @@ region003 = region(segments = [lowerMountProfile.circle1])
 lowerMountExtrude = extrude(region003, length = lowerMountLength, tagEnd = $capEnd001)
   |> chamfer(
        length = lowerMountChamfer,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region003.tags.circle1, capEnd001]
@@ -99,7 +97,6 @@ eyeEndExtrude = extrude(
 )
   |> fillet(
        radius = eyeEndTipFillet,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region004.tags.circle1, capEnd002]

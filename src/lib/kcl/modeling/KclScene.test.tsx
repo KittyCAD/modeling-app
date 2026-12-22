@@ -13,6 +13,7 @@ import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
+import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Themes } from '@src/lib/theme'
@@ -29,7 +30,7 @@ beforeAll(async () => {
   await import('@src/lib/kcl/modeling/statusItemViews')
 })
 
-it('only offers palette commands from the primary Workspace scene and leaves standalone footers alone', () => {
+it('gives each view a footer while only the primary Workspace scene offers palette commands', async () => {
   const paletteOpen = signal(false)
   const commands = createContextualCommands(paletteOpen)
   const scene = () => {
@@ -70,9 +71,29 @@ it('only offers palette commands from the primary Workspace scene and leaves sta
     expect(commands.commandSource.peek()).toBeUndefined()
     paletteOpen.value = true
     expect(commands.commandSource.peek()?.view).toBe(first.view)
+    const bars = screen.getAllByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
+    expect(bars).toHaveLength(3)
+    for (const bar of bars.slice(0, 2)) {
+      expect(
+        await within(bar).findByRole('button', { name: 'Measure' })
+      ).toBeVisible()
+      expect(
+        within(bar).getByRole('button', { name: 'File units' })
+      ).toBeVisible()
+      expect(
+        within(bar).getByRole('button', { name: 'Capture screenshot' })
+      ).toBeVisible()
+      expect(within(bar).getByTestId('selection-status')).toHaveTextContent(
+        'No selection'
+      )
+      expect(within(bar).getByTestId('selection-filter-status')).toBeVisible()
+      expect(within(bar).queryByTestId('engine-executing-status')).toBeNull()
+    }
     expect(
-      screen.getAllByRole('contentinfo', { name: 'Modeling view status' })
-    ).toHaveLength(1)
+      await within(bars[2]).findByTestId('engine-executing-status')
+    ).toBeVisible()
     mounted.rerender(tree(second.view))
     expect(commands.commandSource.peek()?.view).toBe(second.view)
     mounted.unmount()
@@ -86,7 +107,7 @@ it('only offers palette commands from the primary Workspace scene and leaves sta
 })
 
 it.each(['local', 'streamed'] as const)(
-  'matches the Modeling header to the %s viewer and restores it on unmount',
+  'matches the Modeling header and footer to the %s viewer and restores it on unmount',
   async (presentation) => {
     const view = modelingTestContext(presentation)
     const settings = view.context.settings.current.peek()
@@ -97,17 +118,22 @@ it.each(['local', 'streamed'] as const)(
     header.append(menu)
     const mounted = render(
       <AreaMenuTarget.Provider value={menu}>
-        <KclScene context={view.context} />
+        <KclScene context={view.context} workspaceRole="primary" />
       </AreaMenuTarget.Provider>
     )
+    const footer = screen.getByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
     const streamed = presentation === 'streamed'
     try {
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(249, 249, 249)' : 'rgb(250, 250, 250)'
       )
       await act(async () => {
         settings.app.theme.user = Themes.Dark
       })
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(28, 28, 28)' : 'rgb(30, 30, 30)'
       )
@@ -115,11 +141,13 @@ it.each(['local', 'streamed'] as const)(
         settings.app.theme.user = Themes.Light
         settings.modeling.viewportRendering.user = 'retrocad'
       })
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
       )
       expect(header.style.backgroundImage).toBe('')
       expect(header.classList.contains('dark')).toBe(streamed)
+      expect(footer.classList.contains('dark')).toBe(streamed)
     } finally {
       mounted.unmount()
       view.dispose()
@@ -367,6 +395,76 @@ it('keeps displayed selection and analysis available when the model is out of da
   }
 })
 
+it('keeps view-only controls out of both sides of the project bar', () => {
+  const view = modelingTestContext()
+  try {
+    view.context.statusItems = signal<readonly ModelingStatusItem[]>([
+      {
+        id: 'standalone',
+        side: 'end',
+        workspace: 'hidden',
+        order: 0,
+        Component: () => null,
+      },
+    ])
+    expect(modelingStatusBarItems(view.context, 'project')).toEqual({
+      start: [],
+      end: [],
+    })
+    expect(modelingStatusBarItems(view.context, 'area')).toEqual({
+      start: [],
+      end: [],
+    })
+    expect(modelingStatusBarItems(view.context).end).toMatchObject([
+      { id: 'modeling:standalone' },
+    ])
+  } finally {
+    view.dispose()
+  }
+})
+
+it('shows elapsed time beside the file only in the project bar', async () => {
+  const view = modelingTestContext()
+  try {
+    const items = modelingStatusBarItems(view.context, 'project')
+    expect(items.end).toEqual([])
+    expect(items.start.map((item) => item.id)).toEqual(['modeling:execution'])
+    const area = modelingStatusBarItems(view.context, 'area')
+    expect(area.start.map((item) => item.id)).toEqual([
+      'modeling:screenshot',
+      'modeling:measurement',
+      'modeling:physical-analysis',
+      'modeling:file-units',
+      'modeling:experimental-features',
+    ])
+    expect(area.end.map((item) => item.id)).toEqual([
+      'modeling:selection-filter',
+      'modeling:selection',
+    ])
+    const execution = items.start.find(
+      (item) => item.id === 'modeling:execution'
+    )
+    if (!execution || !('component' in execution))
+      throw new Error('Missing project execution item')
+    const Execution = execution.component
+    render(<Execution />)
+    const indicator = await screen.findByTestId('engine-executing-status')
+    expect(indicator).toHaveTextContent('25 ms')
+    act(() => {
+      view.resource.runtime.executing.value = true
+    })
+    expect(indicator).not.toHaveTextContent('25 ms')
+    expect(within(indicator).getByLabelText('loading')).toBeVisible()
+    expect(
+      modelingStatusBarItems(view.context).end.some(
+        (item) => item.id === 'modeling:execution'
+      )
+    ).toBe(true)
+  } finally {
+    view.dispose()
+  }
+})
+
 it('shows the engine spinner only during native execution', async () => {
   const view = modelingTestContext()
   try {
@@ -407,25 +505,25 @@ it.each(['Measure', 'Physical analysis'])(
     try {
       const mounted = render(
         <>
-          <KclScene context={first.context} />
-          <KclScene context={second.context} />
+          <KclScene workspaceRole="primary" context={first.context} />
+          <KclScene workspaceRole="additional" context={second.context} />
         </>
       )
       const buttons = await screen.findAllByRole('button', {
         name,
       })
-      fireEvent.click(buttons[0])
+      fireEvent.click(buttons[1])
       const service = name === 'Measure' ? 'measurement' : 'physicalAnalysis'
-      expect(first.context[service].isOpen.peek()).toBe(true)
-      expect(second.context[service].isOpen.peek()).toBe(false)
+      expect(second.context[service].isOpen.peek()).toBe(true)
+      expect(first.context[service].isOpen.peek()).toBe(false)
       const panel =
         name === 'Measure'
           ? 'measurement-draggable-panel'
           : 'physical-analysis-draggable-panel'
       expect(
-        await within(first.resource.element).findByTestId(panel)
+        await within(second.resource.element).findByTestId(panel)
       ).toBeVisible()
-      expect(within(second.resource.element).queryByTestId(panel)).toBeNull()
+      expect(within(first.resource.element).queryByTestId(panel)).toBeNull()
       mounted.unmount()
     } finally {
       first.dispose()

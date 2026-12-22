@@ -188,6 +188,7 @@ export default [
   }),
   contribute(appHeaderEndItemsFacet, () => ({
     id: 'workspace.picker',
+    workspacePlacement: 'options' as const,
     order: 900,
     Component: function WorkspaceHeaderOptions() {
       const selection = useContext(WorkspaceSelectionContext)

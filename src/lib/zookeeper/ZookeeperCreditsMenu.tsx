@@ -1,17 +1,13 @@
 import { Popover } from '@headlessui/react'
 
-import {
-  BillingDialog,
-  BillingRemaining,
-  BillingRemainingMode,
-} from '@kittycad/ui-components'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
+import { BillingDialog } from '@kittycad/ui-components'
+import { UsageMeter } from '@src/lib/zookeeper/components/UsageMeter'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import {
   type BillingContext,
   getEstimatedBillingBalance,
 } from '@src/lib/billing'
-import { useApp } from '@src/lib/boot'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { useEffect, useState } from 'react'
@@ -40,35 +36,42 @@ function useEstimatedBillingBalance(billingContext: BillingContext) {
   return getEstimatedBillingBalance(billingContext, now)
 }
 
-function BillingStatusBarItem(props: { billingContext: BillingContext }) {
+export function ZookeeperCreditsMenu(props: {
+  billingContext: BillingContext
+}) {
   const openBillingLinkExternally = openExternalBrowserIfDesktop()
   const displayedBalance = useEstimatedBillingBalance(props.billingContext)
 
   return (
     <Popover className="relative flex items-stretch">
       <Popover.Button
-        className={`${defaultStatusBarItemClassNames} m-0 !p-0 flex items-stretch`}
+        className={
+          defaultStatusBarItemClassNames + ' whitespace-nowrap ui-open:bg-3'
+        }
         data-testid="billing-remaining-bar"
       >
-        <BillingRemaining
-          mode={BillingRemainingMode.ProgressBarFixed}
-          error={props.billingContext.error}
+        <span className="sr-only">ZooKeeper usage and billing </span>
+        <UsageMeter
           balance={displayedBalance}
           allowance={props.billingContext.allowance}
-          userPaymentBalance={props.billingContext.userPaymentBalance}
+          active={props.billingContext.usageStartedAt !== undefined}
+          error={props.billingContext.error !== undefined}
+          overrun={Number(
+            props.billingContext.userPaymentBalance?.amount_due_after_credits ??
+              0
+          )}
         />
-        {!props.billingContext.error && (
-          <Tooltip
-            position="top"
-            contentClassName="text-xs"
-            hoverOnly
-            wrapperClassName="ui-open:!hidden"
-          >
-            Zoo balance
-          </Tooltip>
-        )}
+        <Tooltip
+          position="bottom-right"
+          contentClassName="text-xs"
+          wrapperClassName="ui-open:!hidden"
+        >
+          {props.billingContext.error
+            ? 'Unable to load ZooKeeper balance'
+            : 'ZooKeeper usage and billing'}
+        </Tooltip>
       </Popover.Button>
-      <Popover.Panel className="absolute right-0 bottom-full mb-1 w-64 flex flex-col gap-1 align-stretch rounded-lg shadow-lg text-sm">
+      <Popover.Panel className="absolute right-0 top-full mt-1 w-64 flex flex-col gap-1 align-stretch rounded-lg shadow-lg text-sm">
         <BillingDialog
           upgradeHref={withSiteBaseURL('/design-studio-pricing')}
           accountHref={withSiteBaseURL('/account/billing')}
@@ -81,10 +84,4 @@ function BillingStatusBarItem(props: { billingContext: BillingContext }) {
       </Popover.Panel>
     </Popover>
   )
-}
-
-export function ZookeeperCreditsMenu() {
-  const { billing } = useApp()
-  const billingContext = billing.useContext()
-  return <BillingStatusBarItem billingContext={billingContext} />
 }
