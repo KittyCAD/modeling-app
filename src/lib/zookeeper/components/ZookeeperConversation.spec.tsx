@@ -210,6 +210,22 @@ describe('ZookeeperConversation', () => {
     }
   }
 
+  test('keeps the prompt and attachments when the controller cannot accept a send', async () => {
+    const { prompt, onProcess } = renderComposer([])
+    onProcess.mockReturnValue(false)
+    fireEvent.change(prompt, { target: { value: 'Trace this bracket' } })
+    const image = new File(['image'], 'bracket.png', { type: 'image/png' })
+    fireEvent.paste(prompt, { clipboardData: { files: [image] } })
+    const preview = await screen.findByRole('img', {
+      name: 'Attachment preview',
+    })
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(onProcess).toHaveBeenCalledOnce()
+    expect(onProcess.mock.calls[0][2]).toHaveLength(1)
+    expect(prompt).toHaveValue('Trace this bracket')
+    expect(preview).toBeVisible()
+  })
+
   test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
     const audio = mockMicrophone()
     try {
@@ -927,7 +943,7 @@ describe('ZookeeperConversation', () => {
         "Zookeeper couldn't load this conversation after 3 attempts.",
       connectionFailed: true,
       onNewChat,
-      onProcess: () => {},
+      onProcess: () => true,
       onReconnect,
       onCancel: () => {},
       needsReconnect: true,
@@ -1002,7 +1018,7 @@ describe('ZookeeperConversation', () => {
       conversation: interruptedConversation,
       interruptedTurnAwaitingResume: true,
       onResumeInterruptedTurn,
-      onProcess: () => {},
+      onProcess: () => true,
       onReconnect: () => {},
       onCancel: () => {},
       needsReconnect: false,
@@ -1058,7 +1074,7 @@ describe('ZookeeperConversation', () => {
         accessDeniedCode="payment_method_failed"
         connectionFailed={true}
         onNewChat={vi.fn()}
-        onProcess={() => {}}
+        onProcess={() => true}
         onReconnect={() => {}}
         onCheckBilling={onCheckBilling}
         onOpenBilling={onOpenBilling}
@@ -1133,7 +1149,7 @@ describe('ZookeeperConversation', () => {
         connectionError="Account access denied."
         accessDeniedCode={code}
         connectionFailed={true}
-        onProcess={() => {}}
+        onProcess={() => true}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={true}
@@ -1215,7 +1231,7 @@ describe('ZookeeperConversation', () => {
         isLoading={true}
         conversation={undefined}
         loadingMessage="Connecting to Zookeeper (attempt 2 of 3)..."
-        onProcess={() => {}}
+        onProcess={() => true}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={false}
@@ -1254,6 +1270,7 @@ describe('ZookeeperConversation', () => {
             },
           ],
         }
+        return true
       }
     )
 
@@ -1781,6 +1798,7 @@ describe('ZookeeperConversation', () => {
   test('keeps the bottom visible as the prompt grows or the thread rewraps unless the reader scrolled up', ({
     onTestFinished,
   }) => {
+    vi.useFakeTimers()
     let resize = () => {}
     vi.stubGlobal(
       'ResizeObserver',
@@ -1798,6 +1816,7 @@ describe('ZookeeperConversation', () => {
       }
     )
     onTestFinished(() => {
+      vi.useRealTimers()
       vi.unstubAllGlobals()
     })
 
@@ -1842,25 +1861,31 @@ describe('ZookeeperConversation', () => {
       },
     })
     resize()
+    vi.advanceTimersToNextFrame()
     height = 280
     resize()
+    expect(scroll.scrollTop).toBe(700)
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(720)
 
     scroll.scrollTop = 710
     fireEvent.scroll(scroll)
     height = 260
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(710)
 
     scroll.scrollTop = 740
     fireEvent.scroll(scroll)
     height = 240
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(760)
 
     width = 278
     contentHeight = 1120
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(880)
 
     scroll.scrollTop = 850
@@ -1868,6 +1893,7 @@ describe('ZookeeperConversation', () => {
     width = 196
     contentHeight = 1300
     resize()
+    vi.advanceTimersToNextFrame()
     expect(scroll.scrollTop).toBe(850)
   })
 

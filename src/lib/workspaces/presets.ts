@@ -111,13 +111,13 @@ export function withFiles(main: Layout): Layout {
     children: [files, main],
   }
 }
-const projectChat: Layout = {
+const projectChat = {
   kind: 'split',
   id: 'right-toolbar',
   direction: 'vertical',
   sizes: [32, 68],
   children: [recentChats, area('ttc', 'project')],
-}
+} satisfies Layout
 export const modeling = {
   kind: 'split',
   id: 'default',
@@ -246,9 +246,9 @@ export function stackDesignFiles(content: Layout): Layout {
 // Keep the same columns before and after the first model opens. A starter
 // occupies the placement only until its project or editor can supply the tool.
 export function designLayout(
-  scope: Workspace['defaultScope'] | 'code'
+  scope: Workspace['defaultScope'] | 'code' | 'draft'
 ): Layout {
-  const hasProject = scope !== 'global'
+  const hasProject = scope !== 'global' && scope !== 'draft'
   const kcl = scope === 'file'
   const toolbar = [
     area('feature-tree', 'file', 'kcl.feature-tree'),
@@ -284,16 +284,24 @@ export function designLayout(
           : area('viewer', 'file', 'viewer'),
       hasProject
         ? projectChat
-        : {
-            kind: 'split',
-            id: 'design-start',
-            direction: 'vertical',
-            sizes: [40, 60],
-            children: [
-              area('ttc', 'global', 'home.composer'),
-              area('home.welcome', 'global'),
-            ],
-          },
+        : scope === 'draft'
+          ? {
+              ...projectChat,
+              children: [
+                { ...recentChats, collapsed: false },
+                area('ttc', 'global', 'home.composer'),
+              ],
+            }
+          : {
+              kind: 'split',
+              id: 'design-start',
+              direction: 'vertical',
+              sizes: [40, 60],
+              children: [
+                area('ttc', 'global', 'home.composer'),
+                area('home.welcome', 'global'),
+              ],
+            },
     ],
   }
 }

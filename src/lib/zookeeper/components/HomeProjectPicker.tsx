@@ -15,6 +15,8 @@ import {
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 
 export function HomeProjectPicker({
   project,
@@ -86,9 +88,18 @@ export function HomeProjectPicker({
         const next = projects.find((entry) => entry.id === id)
         const destination = next && conversationProjectPath(next)
         if (destination === path) return
-        const drafts = registry.required(composerDraftService).current.peek()
+        const current = registry.required(composerDraftService).current
+        const drafts = current.peek()
+        const sessions = registry.optional(homeComposerPrompts)
+        const drafting =
+          sessions?.draftRequest.peek()?.key === firstPromptKey(path)
         void navigation.open(next).then((opened) => {
-          if (opened && !existingChat) drafts.moveFirstPrompt(path, destination)
+          if (!opened || existingChat || current.peek() !== drafts) return
+          const resume = drafts.firstPrompts
+            .peek()
+            .some((draft) => draft.projectPath === destination)
+          if (!resume) drafts.moveFirstPrompt(path, destination)
+          if (drafting) sessions?.startDraft(destination)
         })
       }}
     />

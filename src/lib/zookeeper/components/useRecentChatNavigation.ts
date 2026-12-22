@@ -1,5 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext } from 'react'
+import { useContext, useEffect, useRef } from 'react'
+import toast from 'react-hot-toast'
 import {
   prepareHomeChatTransition,
   returnToHomeChat,
@@ -8,44 +9,70 @@ import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/routePaths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { isHomePreview, workspaceTabHistory } from '@src/lib/workspaces/tabs'
+import {
+  selectedTab,
+  isDesignDraft,
+  isHomePreview,
+  workspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
+import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
+import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { collapseOthers, leaves, revealArea } from '@src/lib/workspaces/layout'
+import { revealArea } from '@src/lib/workspaces/layout'
+import { recentChats } from '@src/lib/workspaces/presets'
 import {
   conversationKey,
   type HomePrompt,
+  projectConnectionsService,
   zookeeperQuickPromptService,
 } from '@src/lib/zookeeper/registry/contract'
+import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import {
+  useChatProject,
+  type ChatActivity,
+} from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import {
   chatDestination,
   matchesChatProject,
   homeTabId,
+  newProjectDestination,
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { routerService } from '@src/registry/contracts/router'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
+type ChatRequest =
+  | { kind: 'picker' }
+  | { kind: 'draft' }
+  | { kind: 'conversation'; conversationId: string }
+
+function blocker(controller?: ChatActivity) {
+  if (controller?.queue.peek().length)
+    return 'Finish or remove queued messages before starting a new chat.'
+  if (controller?.hasPendingWork.peek())
+    return 'Wait for Zookeeper to finish or stop the current response first.'
+}
+
+function explain(reason: string) {
+  toast(reason, { id: 'zookeeper-new-chat' })
+  return false
+}
+
 export function useRecentChatNavigation() {
   useSignals()
-  const { registry } = useApp()
-  const chat = useContext(ProjectZookeeperContext)
+  const { registry, auth } = useApp()
+  const chat = useChatProject()
   const preview = useContext(HomePreviewContext)
-  const home = !chat || preview
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
-  function focusConversation() {
-    const arrangement = tabs?.selection.peek()?.arrangement
-    if (!arrangement) return
-    // Keep the conversation and its preview side by side, wherever they moved.
-    collapseOthers(
-      arrangement,
-      (item) => item.areaId === 'ttc' || item.areaId === 'kcl.modeling'
-    )
-  }
+  const draftTab = tabs?.items.value.find(isDesignDraft)
+  const inDesignDraft = !!draftTab && draftTab.id === tabs?.activeId.value
+  const home = (!chat && !inDesignDraft) || preview
+  const pending = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => pending.current?.(), [])
   function reveal(areaId: string) {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
@@ -64,10 +91,15 @@ export function useRecentChatNavigation() {
   }
   async function openProject(
     project: ChatProject,
-    { conversationId, prompt }: { conversationId?: string; prompt?: HomePrompt }
+    action: ChatRequest | { kind: 'send'; prompt: HomePrompt }
   ) {
     if (!tabs || !router || !sessions) return false
-    const destination = chatDestination(tabs, project, home)
+    const conversationId =
+      action.kind === 'conversation' ? action.conversationId : undefined
+    const prompt = action.kind === 'send' ? action.prompt : undefined
+    const destination = prompt
+      ? newProjectDestination(tabs, project)
+      : chatDestination(tabs, project, home)
     if (home)
       prepareHomeChatTransition(
         registry,
@@ -76,11 +108,10 @@ export function useRecentChatNavigation() {
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
     if (prompt) {
+      const source = tabs.selection.peek()?.arrangement.get()
       const handoff = registry.required(zookeeperQuickPromptService)
-      const sent = await handoff.openOnHome(destination, prompt)
-      const active = tabs.items
-        .peek()
-        .find((tab) => tab.id === tabs.activeId.peek())
+      const sent = await handoff.openWithDraft(destination, prompt)
+      const active = selectedTab(tabs)
       if (
         sent &&
         sessions.selection.peek() === request &&
@@ -89,17 +120,51 @@ export function useRecentChatNavigation() {
         isHomePreview(active) &&
         matchesChatProject(active.opening.project.peek(), project)
       )
-        focusConversation()
+        tabs.focusConversation(source)
       return sent
     }
-    await router.navigate(destination.href, { state: destination.state })
+    const state =
+      action.kind !== 'picker'
+        ? {
+            ...destination.state,
+            revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
+              keepVisibleIn: home ? 'home.preview' : 'modeling',
+            }),
+          }
+        : destination.state
+    await router.navigate(destination.href, { state })
     if (sessions.selection.peek() !== request) return false
     reveal('ttc')
     return true
   }
-  async function navigate(project?: HomeProjectEntry, conversationId?: string) {
+  async function openDesignDraft() {
+    if (!tabs || !router || !sessions || !auth.isLoggedIn.peek()) return false
+    await openHomeTab(
+      tabs,
+      router.navigate,
+      { kind: 'designDraft' },
+      draftTab ? 'home.composer' : undefined
+    )
+    return tabs.items
+      .peek()
+      .some((tab) => isDesignDraft(tab) && tab.id === tabs.activeId.peek())
+  }
+  async function navigate(
+    project: HomeProjectEntry | undefined,
+    action: ChatRequest
+  ) {
     if (!tabs || !router || !sessions) return false
+    const source = chat?.controller.peek()
+    const path = project && conversationProjectPath(project)
+    const sameChat = (controller: ChatActivity) =>
+      action.kind === 'conversation' &&
+      controller.projectPath === path &&
+      controller.currentConversationId.peek() === action.conversationId
+    const reason = source && !sameChat(source) && blocker(source)
+    if (reason) return explain(reason)
     if (!project) {
+      if (action.kind === 'draft' && (draftTab || !home))
+        return openDesignDraft()
       if (
         !home ||
         preview ||
@@ -107,7 +172,15 @@ export function useRecentChatNavigation() {
       ) {
         const openHome = () =>
           router.navigate(PATHS.HOME, {
-            state: workspaceTabHistory(homeTabId(tabs)),
+            state: {
+              ...workspaceTabHistory(homeTabId(tabs)),
+              revealArea:
+                action.kind !== 'picker'
+                  ? tabs.requestArea(PATHS.HOME, recentChats.areaId, {
+                      keepVisibleIn: 'home.dashboard',
+                    })
+                  : undefined,
+            },
           })
         if (preview) await returnToHomeChat(registry, openHome)
         else await openHome()
@@ -126,61 +199,109 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
-    return openProject(ref, { conversationId })
+    const target =
+      path && registry.optional(projectConnectionsService)?.forPath(path)
+    const blocked =
+      target && target !== source && !sameChat(target) && blocker(target)
+    if (blocked) return explain(blocked)
+    return openProject(ref, action)
   }
-  function open(project?: HomeProjectEntry, conversationId?: string) {
-    return navigate(project, conversationId).catch((error) => {
+  function open(
+    project?: HomeProjectEntry,
+    action: ChatRequest = { kind: 'picker' }
+  ) {
+    return navigate(project, action).catch((error) => {
       reportRejection(error)
       return false
     })
   }
-  function startProjectChat() {
-    if (!chat) return
-    const project = chat.opening.project.peek()
-    sessions?.select(
-      project.storage
-        ? { kind: 'cloud', id: project.storage.projectId }
-        : { kind: 'local', path: project.contents.path }
+  function startBlocker(destination: 'current' | 'new') {
+    const controller = chat?.controller.peek()
+    if (
+      chat &&
+      (!controller ||
+        controller.projectPath !== chat.project.peek().contents.path)
     )
+      return destination === 'current'
+        ? 'This project is not available for a new chat.'
+        : undefined
+    return blocker(controller)
   }
-  function newChat() {
-    if (!chat || preview) {
-      void open()
-      return
-    }
-    startProjectChat()
-    reveal('ttc')
-  }
-  function workspacePrompt() {
+  function newProjectDraft() {
+    pending.current?.()
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
-    const composers = leaves(active.get()).filter(
-      (item) => item.areaId === 'home.composer' || item.areaId === 'ttc'
-    )
-    const existing = composers.find((item) => !item.collapsed) ?? composers[0]
-    const id = existing?.areaId ?? (chat ? 'ttc' : 'home.composer')
-    const target = openAndRevealArea(active, {
-      id,
-      scope: id === 'ttc' ? 'project' : 'global',
-      label: 'Zookeeper',
-    })
+    const reason = startBlocker('new')
+    if (reason) {
+      explain(reason)
+      return
+    }
+    void openDesignDraft().catch(reportRejection)
+  }
+  function newChat(event?: { currentTarget: HTMLButtonElement }) {
+    pending.current?.()
+    const active = tabs?.selection.peek()?.arrangement
+    if (!active || active.arranging.peek()) return
+    const source = event?.currentTarget
+    const reason = startBlocker('current')
+    if (reason) {
+      explain(reason)
+      return
+    }
+    const target =
+      source &&
+      placeArea(
+        active,
+        source,
+        chat
+          ? [{ id: 'ttc', scope: 'project', label: 'Zookeeper' }]
+          : [
+              { id: 'home.composer', scope: 'global', label: 'Zookeeper' },
+              { id: 'ttc', scope: 'global', label: 'Zookeeper' },
+            ]
+      )
     if (isErr(target)) {
       reportRejection(target)
       return
     }
-    if (id === 'ttc' && chat) {
-      const draft = conversationKey(chat.opening.project.peek().contents.path)
-      if (sessions?.activeKey.peek() !== draft) startProjectChat()
+    if (!chat && !auth.isLoggedIn.peek()) return
+    if (chat) {
+      const project = chat.project.peek()
+      if (
+        sessions?.activeKey.peek() !== conversationKey(project.contents.path)
+      ) {
+        if (preview) prepareHomeChatTransition(registry, 'welcome')
+        sessions?.select(
+          project.storage
+            ? { kind: 'cloud', id: project.storage.projectId }
+            : { kind: 'local', path: project.contents.path }
+        )
+      }
     }
-    return target
+    sessions?.startDraft(chat?.project.peek().contents.path)
+    if (source && target)
+      pending.current = focusAreaControl(
+        target,
+        source,
+        'textarea[data-zookeeper-composer]:not([data-follow-up])'
+      )
   }
   return {
     open,
-    workspacePrompt,
-    focusConversation,
+    openChat: (project?: HomeProjectEntry, conversationId?: string) =>
+      open(
+        project,
+        conversationId
+          ? { kind: 'conversation', conversationId }
+          : { kind: 'draft' }
+      ),
+    focusConversation: () => tabs?.focusConversation(),
     newChat,
+    newProjectDraft,
+    hasDesignDraft: !!draftTab,
+    inDesignDraft,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
-      openProject(project, { prompt }),
+      openProject(project, { kind: 'send', prompt }),
     activeKey: sessions?.activeKey.value,
   }
 }

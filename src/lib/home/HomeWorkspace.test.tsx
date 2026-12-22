@@ -17,7 +17,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
 import { area } from '@src/lib/workspaces/presets'
-import { createArrangement } from '@src/lib/workspaces/layout'
+import { createArrangement, leaves } from '@src/lib/workspaces/layout'
+import { isDesignDraft, historyForTab } from '@src/lib/workspaces/tabs'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   type AreaContribution,
@@ -113,6 +114,37 @@ it('falls back to Home for the former Libraries link and keeps the composer avai
   expect(
     await screen.findByText('Select a supported 3D file to preview it.')
   ).toBeVisible()
+})
+
+it('isolates the draft tab and releases it when switching to another workspace', async () => {
+  const { router } = await setup()
+  const tabs = registry.required(workspaceTabsService)
+  const href = '/home?workspace=design'
+  const state = { workspaceTabId: 'home:draft', designDraft: true }
+  await act(() => router.navigate(href, { state }))
+  const tab = tabs.items.peek().find(isDesignDraft)
+  if (!tab) throw new Error('Expected a Design draft')
+  expect(historyForTab(tab)).toMatchObject(state)
+  const workspace = tabs.selection.peek()
+  if (!workspace) throw new Error('Expected a workspace')
+  expect(leaves(workspace.arrangement.get())).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ areaId: 'zookeeper.recent', collapsed: false }),
+      expect.objectContaining({ areaId: 'home.composer', collapsed: false }),
+    ])
+  )
+  await act(async () => {
+    await workspace.select('home.dashboard')
+  })
+  expect(tabs.items.peek().some(isDesignDraft)).toBe(false)
+  await act(() => router.navigate(href, { state: { workspaceTabId: tab.id } }))
+  const regular = tabs.selection.peek()?.arrangement
+  expect(regular).not.toBe(workspace.arrangement)
+  expect(
+    regular &&
+      leaves(regular.get()).some((item) => item.areaId === 'home.welcome')
+  ).toBe(true)
+  expect(localStorage.getItem('zds.workspace.design')).toBeNull()
 })
 
 it('keeps Recent Chats reachable without replacing the Home prompt', async () => {

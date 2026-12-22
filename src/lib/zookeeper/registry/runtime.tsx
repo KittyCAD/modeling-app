@@ -1686,7 +1686,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 presentation.value = undefined
             }
           },
-          async openOnHome(destination, prompt) {
+          async openWithDraft(destination, prompt) {
             const selected = composer.current.peek()?.selection.peek()
             if (!accountId.peek() || selected?.conversationId !== null)
               return false
@@ -1695,7 +1695,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               destination.href,
               prompt.projectPath,
               { type: 'compose', prompt, resolve, selection: selected },
-              { ...destination.state, newHomeProject: true }
+              destination.state
             ).catch(reportRejection)
             return promise
           },

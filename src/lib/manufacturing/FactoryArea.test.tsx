@@ -1395,7 +1395,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
       forProject,
       attach: vi.fn(),
       openWithPrompt: vi.fn(),
-      openOnHome: vi.fn(),
+      openWithDraft: vi.fn(),
     }),
   ])
   const navigate = vi.fn()
