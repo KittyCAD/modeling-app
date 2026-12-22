@@ -85,6 +85,30 @@ The outgoing preview fades over the native view when reduced motion is off.
 The **B-rep (handoff)** indicator means that subsequent edits use the same
 live native session. Choose **Implicit** to start a fresh preview.
 
+## Wheel outline timing
+
+Use the same gallery server and two local geometry-only Engine processes.
+The baseline Engine is the full-revolution outline commit 041f59764. The
+candidate is the axial trim outline commit cd9efcd00. Build and freeze each
+binary in its usual SDK environment. Start both with the same settings and
+different modeling and metrics ports. Leave native handoff off for this test.
+
+From modeling-app, run against the same Vite origin for both engines. Pass
+the baseline and candidate modeling ports in that order:
+
+~~~sh
+ZDS_URL=http://127.0.0.1:15494 CHROME_BIN=/path/to/chrome \
+  node tools/implicit-preview/outline-timing.mjs target/wheel-outlines 18499 18503 3
+~~~
+
+Each pair alternates launch order and opens the same stock project in fresh
+browser contexts. The report records the rendered-frame and picker milestones,
+GLB build time and bytes, and a fixed orbit sequence after refinement. Frame
+verification uses dark outline witnesses and a wheel silhouette from Chrome
+screencast images. A missing pixel observation is null. The lighter
+`PIXELS=0` control skips screencasting. Use `UNPACED=1` for the Linux/NVIDIA
+pacing diagnostic as a separate cohort.
+
 ## Live single-file KCL experiment (6B.1a)
 
 Use the same Vite server and KCL sources as above. Start a fresh output directory for each run. On Unix, point IMPLICIT_ENGINE at the release example (or a local wrapper that sets up its required library environment). The runner starts the example with `--preview-worker`. Set CHROME_BIN and ZDS_URL as above if required.
