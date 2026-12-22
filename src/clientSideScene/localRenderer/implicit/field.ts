@@ -118,7 +118,19 @@ type RuledDisk = {
   end: DiskFrame
   stepScale: number
 }
+type HelicalSweep = {
+  op: 'helicalSweep'
+  origin: XYZ
+  x: XYZ
+  y: XYZ
+  normal: XYZ
+  radius: number
+  wire: number
+  angle: number
+  rise: number
+}
 type FieldNode =
+  | HelicalSweep
   | RuledDisk
   | Loft
   | Corner
@@ -228,6 +240,23 @@ function validateBody(s: FieldBody) {
   for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
+    }
+    if (n.op === 'helicalSweep') {
+      if (
+        s.nodes.length !== 1 ||
+        !vector(n.origin) ||
+        ![n.x, n.y, n.normal].every((a) => vector(a)) ||
+        !orthonormal([n.x, n.y, n.normal].map((a) => new Vector3(...a))) ||
+        ![n.radius, n.wire, n.angle, n.rise].every(
+          (a) => finite(a) && Number.isFinite(Math.fround(a))
+        ) ||
+        Math.fround(n.wire) <= 0 ||
+        Math.fround(n.radius) <= Math.fround(n.wire) ||
+        Math.abs(n.angle) < 2 * Math.PI - 1e-8 ||
+        Math.abs(n.rise) * Math.PI <= n.wire + 0.05
+      )
+        throw Error('Invalid helical sweep')
+      continue
     }
     if ((n.op === 'ruledDisk') !== (s.nodes[0]?.op === 'ruledDisk'))
       throw Error('Mixed ruled disk operations')
@@ -560,8 +589,8 @@ function fieldRowWidth(nodes: FieldNode[]) {
   return Math.max(
     28,
     ...nodes.map((node) =>
-      node.op === 'ruledDisk'
-        ? 6
+      node.op === 'ruledDisk' || node.op === 'helicalSweep'
+        ? 7
         : node.op === 'loft' || node.op === 'subtractLoft'
           ? 6 + 2 * node.rails.length
           : node.op === 'rollingUnion' || node.op === 'rollingTrace'
@@ -594,6 +623,23 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
   }
   nodes.forEach((node, i) => {
     const row = i * stride
+    if (node.op === 'helicalSweep') {
+      data.set(
+        [
+          ...node.origin,
+          node.radius,
+          ...node.x,
+          node.wire,
+          ...node.y,
+          node.angle,
+          ...node.normal,
+          14,
+          node.rise,
+        ],
+        row
+      )
+      return
+    }
     if (node.op === 'ruledDisk') {
       const [a, x, y] = node.start
       const [b, u, v] = node.end

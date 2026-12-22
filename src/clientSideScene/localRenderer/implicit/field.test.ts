@@ -31,6 +31,41 @@ function fixture() {
   }
 }
 describe('ZDS field snapshot', () => {
+  it('packs a finite helical sweep and rejects ambiguous sections', () => {
+    const scene = fixture()
+    const coil = {
+      op: 'helicalSweep',
+      origin: [0, 0, 0],
+      x: [1, 0, 0],
+      y: [0, 1, 0],
+      normal: [0, 0, 1],
+      radius: 20,
+      wire: 2,
+      angle: -5 * Math.PI,
+      rise: -3,
+    }
+    const { data } = packField({ ...scene, nodes: [coil] })
+    expect([data[3], data[7], data[11], data[15], data[16]]).toEqual([
+      20,
+      2,
+      Math.fround(coil.angle),
+      14,
+      -3,
+    ])
+    for (const change of [
+      { wire: 20 },
+      { rise: 0.1 },
+      { angle: 0 },
+      { normal: coil.x },
+      { wire: NaN },
+    ]) {
+      expect(() =>
+        packField({ ...scene, nodes: [{ ...coil, ...change }] })
+      ).toThrow()
+    }
+    expect(() => packField({ ...scene, nodes: [coil, coil] })).toThrow()
+  })
+
   it('marks only axis-aligned rectangular sweeps for the low fit-view LOD', () => {
     const scene = fixture()
     const rectangle = [

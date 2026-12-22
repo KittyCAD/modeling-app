@@ -81,6 +81,27 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
+        if z.w==14.0 {
+            // Radial section of a finite screw. See helicalSweepDistance in Engine.
+            let q=vec3f(dot(v,x.xyz),dot(v,y.xyz),dot(v,z.xyz));
+            let radius=base.w;
+            let wire=x.w;
+            let angle=y.w;
+            let rise=textureLoad(rows,vec2i(4,i),0).x;
+            let c=cos(angle);
+            let s=sin(angle);
+            let start=length(vec2f(q.y,max(0.,length(vec2f(q.x-radius,q.z))-wire)));
+            let end=length(vec2f(c*q.y-s*q.x,max(0.,length(vec2f(c*q.x+s*q.y-radius,q.z-rise*angle))-wire)));
+            let caps=min(start,end);
+            let tau=6.28318530718;
+            let phase=atan2(q.y,select(q.x,1.,all(q.xy==vec2f(0.))));
+            let lo=ceil((min(0.,angle)-phase)/tau);
+            let hi=floor((max(0.,angle)-phase)/tau);
+            if lo>hi { return caps; }
+            let turn=clamp(round((q.z/rise-phase)/tau),lo,hi);
+            let side=length(vec2f(length(q.xy)-radius,q.z-rise*(phase+turn*tau)))-wire;
+            return sign(side)*min(caps,abs(side)/length(vec2f(1.,rise/(radius-wire))));
+        }
         if z.w==12.0 {
             let u=textureLoad(rows,vec2i(4,i),0).xyz;
             let w=textureLoad(rows,vec2i(5,i),0).xyz;
