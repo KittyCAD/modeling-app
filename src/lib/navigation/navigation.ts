@@ -91,12 +91,14 @@ export function createNavigation(
     const { signal } = controller
     pending = controller
     const previous = presentation.peek()
-    let next: Presentation
+    let dialog: string | undefined
+    let failure: Presentation['failure']
     let screen: Screen | undefined
     try {
       const matchResult = match(screens, entry.pathname)
       screen = matchResult.screen
-      const { dialog, params } = matchResult
+      dialog = matchResult.dialog
+      const { params } = matchResult
       const keep =
         previous &&
         !previous.failure &&
@@ -119,38 +121,39 @@ export function createNavigation(
           const target = result.headers.get('Location')
           if (target) {
             const url = new URL(target, request.url)
-            if (redirects >= 20)
-              throw new Error('Too many navigation redirects')
-            if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-              throw new Error('Unsupported redirect protocol')
-            }
-            if (url.origin !== history.origin) {
+            if (redirects >= 20) {
+              failure = { error: new Error('Too many navigation redirects') }
+            } else if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+              failure = { error: new Error('Unsupported redirect protocol') }
+            } else if (url.origin !== history.origin) {
               pending = undefined
               history.external(url.href)
               return
+            } else {
+              // Redirects finish the original action without adding intermediate visits.
+              return select(
+                entryFor(pathOf(url), entry),
+                change === 'POP' ? 'REPLACE' : change,
+                redirects + 1
+              )
             }
-            // Redirects finish the original action without adding intermediate visits.
-            return select(
-              entryFor(pathOf(url), entry),
-              change === 'POP' ? 'REPLACE' : change,
-              redirects + 1
-            )
           }
         }
       }
-      next = {
-        entry,
-        view: screen?.element,
-        dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
-      }
     } catch (error) {
-      next = { entry, view: null, failure: { error } }
+      failure = { error }
     }
     if (signal.aborted) return
     pending = undefined
     committed = screen
     history.publish(entry, change)
-    presentation.value = next
+    presentation.value = failure
+      ? { entry, view: null, failure }
+      : {
+          entry,
+          view: screen?.element,
+          dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
+        }
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {
     if (typeof to === 'number') return history.go(to)
