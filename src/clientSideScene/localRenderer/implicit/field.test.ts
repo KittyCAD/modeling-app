@@ -68,6 +68,41 @@ describe('ZDS field snapshot', () => {
     ).toBe(false)
   })
 
+  it('packs ruled disk spans and requires a continuous section frame', () => {
+    const a = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+    ]
+    const b = [
+      [0, 0, 3],
+      [0.8, 0, -0.6],
+      [0, 1, 0],
+    ]
+    const c = [
+      [2, 0, 5],
+      [0.6, 0, -0.8],
+      [0, 1, 0],
+    ]
+    const span = { op: 'ruledDisk', start: a, end: b, stepScale: 0.2 }
+    const pack = (changes = {}) =>
+      packField({
+        ...fixture(),
+        nodes: [span, { ...span, start: b, end: c, ...changes }],
+      })
+    const { data, width } = pack()
+    expect(data[15]).toBe(12)
+    expect(data[width * 4 + 2]).toBe(3)
+    expect(data[width * 4 + 12]).toBe(2)
+    for (const changes of [
+      { start: a },
+      { end: [c[0], c[1], c[1]] },
+      { stepScale: 0 },
+      { op: 'loft' },
+    ])
+      expect(() => pack(changes)).toThrow()
+  })
+
   it('packs a monotone quadratic loft and rejects folded or incomplete rails', () => {
     const scene = fixture()
     const loft = {

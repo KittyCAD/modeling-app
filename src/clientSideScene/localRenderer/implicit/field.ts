@@ -112,7 +112,15 @@ type Loft = {
   stepScale: number
   rails: [XY, XY, XY][]
 }
+type DiskFrame = [XYZ, XYZ, XYZ]
+type RuledDisk = {
+  op: 'ruledDisk'
+  start: DiskFrame
+  end: DiskFrame
+  stepScale: number
+}
 type FieldNode =
+  | RuledDisk
   | Loft
   | Corner
   | RollingTrace
@@ -181,6 +189,19 @@ function rigidTransform(transform: FieldInstance['transform']) {
     .makeBasis(x, z, y.negate())
     .setPosition(tx * 0.001, tz * 0.001, -ty * 0.001)
 }
+function validDisk(frame: DiskFrame) {
+  if (!isArray(frame) || frame.length !== 3 || !frame.every((v) => vector(v)))
+    return false
+  const x = new Vector3(...frame[1])
+  const y = new Vector3(...frame[2])
+  const r2 = x.lengthSq()
+  return (
+    r2 > 1e-12 &&
+    Math.abs(r2 - y.lengthSq()) < 1e-6 * r2 &&
+    Math.abs(x.dot(y)) < 1e-6 * r2
+  )
+}
+
 function validateBody(s: FieldBody) {
   if (
     typeof s !== 'object' ||
@@ -208,6 +229,23 @@ function validateBody(s: FieldBody) {
   for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
       throw Error('Invalid field node')
+    }
+    if ((n.op === 'ruledDisk') !== (s.nodes[0]?.op === 'ruledDisk'))
+      throw Error('Mixed ruled disk operations')
+    if (n.op === 'ruledDisk') {
+      const prev = s.nodes[index - 1]
+      if (
+        !validDisk(n.start) ||
+        !validDisk(n.end) ||
+        !finite(n.stepScale) ||
+        Math.fround(n.stepScale) <= 0 ||
+        n.stepScale > 1 ||
+        (prev?.op === 'ruledDisk' &&
+          (prev.stepScale !== n.stepScale ||
+            prev.end.some((v, j) => v.some((x, k) => x !== n.start[j][k]))))
+      )
+        throw Error('Invalid ruled disk span')
+      continue
     }
     if ((n.op === 'loft') !== (s.nodes[0]?.op === 'loft'))
       throw Error('Mixed loft operations')
@@ -502,16 +540,18 @@ function fieldRowWidth(nodes: FieldNode[]) {
   return Math.max(
     28,
     ...nodes.map((node) =>
-      node.op === 'loft'
-        ? 6 + 2 * node.rails.length
-        : node.op === 'rollingUnion' || node.op === 'rollingTrace'
-          ? 8 + node.samples.length
-          : node.op === 'rollingCorner' ||
-              node.op === 'csgCorner' ||
-              node.op === 'rim' ||
-              node.op === 'rollingBore'
-            ? 6
-            : (node.op === 'tube' ? 8 : 6) + 2 * node.curves.length
+      node.op === 'ruledDisk'
+        ? 6
+        : node.op === 'loft'
+          ? 6 + 2 * node.rails.length
+          : node.op === 'rollingUnion' || node.op === 'rollingTrace'
+            ? 8 + node.samples.length
+            : node.op === 'rollingCorner' ||
+                node.op === 'csgCorner' ||
+                node.op === 'rim' ||
+                node.op === 'rollingBore'
+              ? 6
+              : (node.op === 'tube' ? 8 : 6) + 2 * node.curves.length
     )
   )
 }
@@ -526,6 +566,15 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
   const data = new Float32Array(stride * nodes.length)
   nodes.forEach((node, i) => {
     const row = i * stride
+    if (node.op === 'ruledDisk') {
+      const [a, x, y] = node.start
+      const [b, u, v] = node.end
+      data.set(
+        [...a, node.stepScale, ...x, 0, ...y, 0, ...b, 12, ...u, 0, ...v, 0],
+        row
+      )
+      return
+    }
     if (node.op === 'loft') {
       data.set(
         [
@@ -774,7 +823,9 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
           },
         }
       : {}),
-    ...(nodes[0].op === 'loft' ? { loft: true } : {}),
+    ...(nodes[0].op === 'loft' || nodes[0].op === 'ruledDisk'
+      ? { loft: true }
+      : {}),
     ...(nodes.length === 1 && nodes[0].op === 'revolve'
       ? { turn: nodes[0] }
       : {}),

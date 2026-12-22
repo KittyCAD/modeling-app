@@ -81,6 +81,39 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
         let y=textureLoad(rows,vec2i(2,i),0);
         let z=textureLoad(rows,vec2i(3,i),0);
         let v=p-base.xyz;
+        if z.w==12.0 {
+            let u=textureLoad(rows,vec2i(4,i),0).xyz;
+            let w=textureLoad(rows,vec2i(5,i),0).xyz;
+            let d=z.xyz-base.xyz;
+            let n0=normalize(cross(x.xyz,y.xyz));
+            let sense=select(-1.0,1.0,dot(n0,d)>0.0);
+            let before=-sense*dot(v,n0);
+            let after=sense*dot(p-z.xyz,normalize(cross(u,w)));
+            if max(before,after)>max(result,0.0) { continue; }
+            // Native planning bounds normal advance, so points in the
+            // solid cross exactly one interpolated section plane.
+            var t=select(1.0,0.0,before>0.0);
+            if before<=0.0 && after<=0.0 {
+                var lo=0.0;
+                var hi=1.0;
+                for(var k=0;k<24;k++){
+                    t=(lo+hi)*0.5;
+                    let n=cross(mix(x.xyz,u,t),mix(y.xyz,w,t));
+                    if sense*dot(n,v-t*d)>0.0 { lo=t; }
+                    else { hi=t; }
+                }
+            }
+            let a=mix(x.xyz,u,t);
+            let b=mix(y.xyz,w,t);
+            let n=cross(a,b);
+            let q=v-t*d;
+            let uv=vec2f(dot(q,cross(b,n)),dot(q,cross(n,a)))/dot(n,n);
+            var gap=(length(uv)-1.0)*length(n)*base.w/sqrt(dot(a,a)+dot(b,b));
+            if i==0 || before>0.0 { gap=max(gap,before); }
+            if i+1==i32(textureDimensions(rows).y) || after>0.0 { gap=max(gap,after); }
+            result=min(result,gap);
+            continue;
+        }
         if z.w==10.0 {
             // Invert the monotone axial quadratic, then intersect the
             // interpolated polygon in that plane using a half-open ray.
