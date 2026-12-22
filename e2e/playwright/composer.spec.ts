@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { expandChats } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
@@ -363,7 +364,7 @@ test(
     const cancel = page.getByTestId('ml-ephant-conversation-cancel-button')
     await expect(queue).toBeEnabled()
     await prompt.fill('Round the edges.')
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await expandChats(page)
     for (const height of [495, 400]) {
       await page.setViewportSize({ width: 840, height })
       await expect(queue).toBeInViewport({ ratio: 1 })
@@ -523,8 +524,7 @@ test(
     await project.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveValue('Cloud memory model')
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
-    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const chats = await expandChats(page)
     const url = page.url()
     await expect(
       chats.getByRole('heading', { name: 'No recent chats' })
@@ -624,7 +624,7 @@ test(
 
     await original.click()
     await expect(prompt).toHaveValue('Keep this draft')
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await expandChats(page)
     await chats.getByRole('button', { name: 'New chat', exact: true }).click()
     await page
       .getByRole('menuitem', {
@@ -695,8 +695,7 @@ test(
     await project.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveValue('Cloud memory model')
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
-    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const chats = await expandChats(page)
     await prompt.fill('Design a base plate')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(prompt).toHaveValue('')
@@ -758,7 +757,7 @@ test(
     await expect(queued).toBeVisible()
     await prompt.fill('Unsent reply')
     const url = page.url()
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await expandChats(page)
     await chats.getByRole('button', { name: 'New chat', exact: true }).click()
     await current.click()
     await expect(
@@ -873,8 +872,7 @@ test(
     await openHome(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const header = page.locator('[data-area-type="home.composer"] > header')
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
-    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const chats = await expandChats(page)
     await header.getByRole('button', { name: 'New chat', exact: true }).click()
     await expect(
       chats.getByRole('button', { name: /New chat.*New project.*Draft/ })
@@ -1059,7 +1057,7 @@ test(
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
-    await page.getByRole('button', { name: 'Expand Chats' }).click()
+    await expandChats(page)
     await expect(chats.getByRole('searchbox')).toBeVisible()
     await expect(chats.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
     await chats.getByText('ne', { exact: true }).click()
