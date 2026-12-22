@@ -45,7 +45,7 @@ const gltf = {
   userData: { gltfExtensions: { KITTYCAD_boundary_representation: brep } },
 } as KITTYCAD_GLTF
 
-it('measures loaded geometry and uses prefetched body metrics after disconnect', async () => {
+it('measures locally without prefetching and retries a failed body request', async () => {
   const key = {}
   const state = getLocalSceneMeasurementState(key)
   const send = vi.fn(async (command: ModelingCmd) => {
@@ -71,7 +71,7 @@ it('measures loaded geometry and uses prefetched body metrics after disconnect',
   })
   const dispose = publishLocalSceneMeasurements(key, 7, gltf, send, () => true)
   const local = state.value!
-  expect(local).toMatchObject({ generation: 7, status: 'pending' })
+  expect(local).toMatchObject({ generation: 7, status: 'ready' })
   expect(
     getModelingData(
       await local.sendModelingCommand({
@@ -82,8 +82,22 @@ it('measures loaded geometry and uses prefetched body metrics after disconnect',
       'Measurement failed'
     )
   ).toMatchObject({ type: 'data', data: { length: 50, approximate: true } })
-  await vi.waitFor(() => expect(state.value?.status).toBe('ready'))
-  expect(send).toHaveBeenCalledExactlyOnceWith(
+  expect(send).not.toHaveBeenCalled()
+  const volume = {
+    type: 'volume',
+    entity_ids: ['body'],
+    output_unit: 'm3',
+  } satisfies ModelingCmd
+  send.mockRejectedValueOnce(new Error('Temporary connection error'))
+  expect(await local.sendModelingCommand(volume)).toBeInstanceOf(Error)
+  expect(
+    getModelingData(
+      await local.sendModelingCommand(volume),
+      'volume',
+      'Physical analysis failed'
+    )
+  ).toMatchObject({ type: 'data', data: { volume: 0.02 } })
+  expect(send).toHaveBeenLastCalledWith(
     expect.objectContaining({
       type: 'physical_properties',
       entity_ids: ['body'],
@@ -106,7 +120,7 @@ it('measures loaded geometry and uses prefetched body metrics after disconnect',
       'Physical analysis failed'
     )
   ).toEqual({ type: 'data', data: { mass: 20 } })
-  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledTimes(2)
   dispose()
   expect(state.value).toBeUndefined()
   expect(
@@ -354,9 +368,14 @@ it('returns cached body details while another body is still loading', async () =
     true
   )
   try {
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
     const measure =
       getLocalSceneMeasurementState(key).value!.sendModelingCommand
+    expect(send).not.toHaveBeenCalled()
+    const other = measure({
+      type: 'volume',
+      entity_ids: ['other'],
+      output_unit: 'l',
+    })
     const volume = measure({
       type: 'volume',
       entity_ids: ['body'],
@@ -371,6 +390,8 @@ it('returns cached body details while another body is still loading', async () =
       data: { volume: 1 },
     })
     expect(send).toHaveBeenCalledTimes(2)
+    held.resolve(undefined)
+    await other
   } finally {
     held.resolve(undefined)
     dispose()
@@ -529,6 +550,36 @@ it('keeps exact distance, missing edges and untracked visibility on the live pat
   for (const cmd of commands)
     expect(await measure(cmd)).toEqual(new Error('disconnected'))
   expect(send.mock.calls).toEqual(commands.map((cmd) => [cmd]))
+})
+
+it('discards a live measurement if the displayed scene is replaced before Engine replies', async () => {
+  const key = {}
+  const state = getLocalSceneMeasurementState(key)
+  const result = Promise.withResolvers<unknown>()
+  const send = vi.fn(() => result.promise)
+  publishLocalSceneMeasurements(key, 1, gltf, send, () => true, undefined, true)
+
+  const pending = state.value!.sendModelingCommand({
+    type: 'entity_get_distance',
+    entity_id1: 'first',
+    entity_id2: 'second',
+    distance_type: { type: 'euclidean' },
+  })
+  expect(send).toHaveBeenCalledTimes(1)
+  publishLocalSceneMeasurements(key, 2, gltf, send, () => true, undefined, true)
+  result.resolve({
+    success: true,
+    resp: {
+      type: 'modeling',
+      data: {
+        modeling_response: {
+          type: 'entity_get_distance',
+          data: { min_distance: 5, max_distance: 5 },
+        },
+      },
+    },
+  })
+  expect(await pending).toBeInstanceOf(Error)
 })
 
 // Native reference from engine 3f13b96f curve.cpp::calcCurveLengthGaussianAdaptiveSpans

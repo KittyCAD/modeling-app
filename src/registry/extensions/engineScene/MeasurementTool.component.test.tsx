@@ -13,8 +13,22 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 const useModelingContext = vi.hoisted(() => vi.fn())
 vi.mock('@src/hooks/useModelingContext', () => ({ useModelingContext }))
 vi.mock('@kittycad/ui-components', () => ({
-  CopyTextButton: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+  CopyTextButton: ({
+    children,
+    textToCopy,
+    title,
+  }: {
+    children: React.ReactNode
+    textToCopy: string
+    title: string
+  }) => (
+    <button
+      type="button"
+      title={title}
+      onClick={() => void navigator.clipboard.writeText(textToCopy)}
+    >
+      {children}
+    </button>
   ),
   Draggable: ({
     children,
@@ -36,7 +50,10 @@ import {
 } from '@src/registry/extensions/engineScene/MeasurementTool'
 import { measurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 
-import { MeasurementStatusBarItemView } from './MeasurementToolView'
+import {
+  MeasurementStatusBarItemView,
+  MeasurementToolView,
+} from './MeasurementToolView'
 import {
   PhysicalAnalysisStatusBarItemView,
   PhysicalAnalysisToolView,
@@ -291,8 +308,8 @@ it('refreshes open physical analysis when the visible bodies change', async () =
 })
 
 it.each([true, false])(
-  'marks only locally computed edge results as approximate (local result %s)',
-  async (localResult) => {
+  'marks approximate edge length in the status bar and clipboard (approximate %s)',
+  async (approximate) => {
     const host: SceneToolsHost = {
       selections: {
         graphSelections: [
@@ -308,16 +325,32 @@ it.each([true, false])(
       localMeasurements: true,
       liveExactMeasurement: true,
       sendModelingCommand: async () =>
-        response(
-          'edge_get_length',
-          localResult ? { length: 42, approximate: true } : { length: 42 }
-        ),
+        response('edge_get_length', { length: 42, approximate }),
       container: null,
       measurement: createMeasurementToolService(),
       physicalAnalysis: createPhysicalAnalysisService(),
     }
     render(<MeasurementStatusBarItemView host={host} />)
     const button = await screen.findByRole('button', { name: /Measure:.*42/ })
-    expect(button.textContent?.includes('≈')).toBe(localResult)
+    expect(button.textContent?.includes('≈')).toBe(approximate)
+
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    onTestFinished(() => {
+      if (clipboard) {
+        Object.defineProperty(navigator, 'clipboard', clipboard)
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard')
+      }
+    })
+    render(<MeasurementToolView host={host} />)
+    fireEvent.click(await screen.findByTitle('Copy measurement'))
+    expect(writeText).toHaveBeenCalledWith(
+      approximate ? 'Length: ≈ 42 mm' : 'Length: 42 mm'
+    )
   }
 )

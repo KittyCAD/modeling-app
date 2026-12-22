@@ -324,22 +324,35 @@ export function publishLocalSceneMeasurements(
   const getGeometry = (id: string) => (geometry ??= buildGeometry(gltf))(id)
   const knownBodies = new Set(bodyIds)
   const bodyProperties = new Map<string, Promise<BodyProperties | Error>>()
-  // Share in-flight work across the status bar, the panel and background prefetch.
+  // Share in-flight requests and successful results across the status bar and panel.
   function propertiesFor(id: string) {
     let pending = bodyProperties.get(id)
     if (!pending) {
-      pending = readBodyProperties(id, send).catch((error: unknown) =>
-        error instanceof Error
-          ? error
-          : new Error('Physical properties are unavailable.')
-      )
-      bodyProperties.set(id, pending)
+      const request = readBodyProperties(id, send)
+        .catch((error: unknown) =>
+          error instanceof Error
+            ? error
+            : new Error('Physical properties are unavailable.')
+        )
+        .then((properties) => {
+          if (isErr(properties) && bodyProperties.get(id) === request)
+            bodyProperties.delete(id)
+          return properties
+        })
+      bodyProperties.set(id, request)
+      pending = request
     }
     return pending
   }
-  let failure: Error | undefined
   const current = () =>
     state.peek()?.sendModelingCommand === sendLocal && isCurrent()
+
+  const sendLive: SendCommand = async (command) => {
+    const response = await send(command)
+    return current()
+      ? response
+      : new Error('The model changed before the request completed.')
+  }
 
   const sendLocal: SendCommand = async (command) => {
     if (!current())
@@ -364,7 +377,7 @@ export function publishLocalSceneMeasurements(
         const edge_id = topology?.edges[command.edge_index]?.[0]
         if (edge_id) return response(command.type, { edge_id })
         return liveFallback
-          ? send(command)
+          ? sendLive(command)
           : new Error('Edge topology is unavailable.')
       }
       case 'edge_get_length': {
@@ -374,14 +387,14 @@ export function publishLocalSceneMeasurements(
         const length = getGeometry(command.edge_id)?.length
         return length === undefined
           ? liveFallback
-            ? send(command)
+            ? sendLive(command)
             : new Error('Edge geometry is unavailable.')
           : response(command.type, { length, approximate: true })
       }
       case 'entity_get_distance': {
         if (command.distance_type?.type !== 'on_axis') {
           return liveFallback
-            ? send(command)
+            ? sendLive(command)
             : new Error(
                 'Select X, Y, or Z distance to measure the loaded geometry.'
               )
@@ -395,7 +408,7 @@ export function publishLocalSceneMeasurements(
           getGeometry(command.entity_id2)?.bounds
         if (!first || !second)
           return liveFallback
-            ? send(command)
+            ? sendLive(command)
             : new Error('The selected geometry is unavailable.')
         return response(command.type, {
           ...localDistance(first, second, command.distance_type.axis),
@@ -409,17 +422,12 @@ export function publishLocalSceneMeasurements(
       case 'mass': {
         // Legacy GLBs do not track later Studio visibility changes.
         if (liveFallback && !hiddenOverrides && command.entity_ids.length === 0)
-          return send(command)
+          return sendLive(command)
         if (command.entity_ids.some((id) => !knownBodies.has(id))) {
           return liveFallback
-            ? send(command)
+            ? sendLive(command)
             : new Error('The selected body is unavailable.')
         }
-        if (!command.entity_ids.length) await ready
-        if (!current())
-          return new Error(
-            'The model changed before physical analysis finished.'
-          )
         const ids = command.entity_ids.length
           ? command.entity_ids
           : visibleBodyIds
@@ -432,7 +440,7 @@ export function publishLocalSceneMeasurements(
           !bodies.every((body): body is BodyProperties => !isErr(body)) ||
           bodies.length === 0
         ) {
-          if (liveFallback) return send(command)
+          if (liveFallback) return sendLive(command)
           return (
             bodies.find(isErr) ??
             new Error(
@@ -475,32 +483,9 @@ export function publishLocalSceneMeasurements(
     }
   }
 
-  const ready = Promise.resolve().then(async () => {
-    // Yield until after the browser has had a chance to draw the model.
-    if (bodyIds.length && typeof requestAnimationFrame === 'function') {
-      await new Promise<void>((resolve) => {
-        // A background tab may suspend animation frames.
-        const timeout = setTimeout(resolve, 100)
-        requestAnimationFrame(() => {
-          clearTimeout(timeout)
-          setTimeout(resolve, 0)
-        })
-      })
-    }
-    for (const id of bodyIds) {
-      if (!current()) return
-      const properties = await propertiesFor(id)
-      if (isErr(properties)) failure = properties
-    }
-    if (current())
-      state.value = {
-        ...state.peek()!,
-        status: failure ? 'failed' : 'ready',
-      }
-  })
   state.value = {
     generation,
-    status: 'pending',
+    status: 'ready',
     sendModelingCommand: sendLocal,
     setObjectsHidden,
   }

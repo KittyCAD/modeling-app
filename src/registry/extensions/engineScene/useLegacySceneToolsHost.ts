@@ -46,7 +46,8 @@ export function useLegacySceneToolsHost(): SceneToolsHost {
       DEFAULT_DEFAULT_LENGTH_UNIT,
     executionKey: String(generation ?? 'legacy'),
     localMeasurements: !!local,
-    liveExactMeasurement: !local || engineCommandManager.isReady,
+    liveExactMeasurement:
+      !local || engineCommandManager.exactMeasurementAvailable.value,
     visibilityRevision: local?.visibilityRevision,
     sendModelingCommand: local?.sendModelingCommand ?? sendModelingCommand,
     // Resolve when a panel opens; the stream can mount or be replaced after the adapter renders.

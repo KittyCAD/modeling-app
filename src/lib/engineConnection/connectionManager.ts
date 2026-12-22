@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import {
   isExecutionInterruption,
   staleExecutionError,
@@ -211,6 +212,8 @@ export class ConnectionManager extends EventTarget {
   get geometryOnly(): boolean {
     return this.connection?.geometryOnly ?? false
   }
+
+  readonly exactMeasurementAvailable = signal(false)
 
   /** True when a scene command sent now reaches the engine. */
   get isReady(): boolean {
@@ -659,6 +662,7 @@ export class ConnectionManager extends EventTarget {
       return Promise.reject(
         new Error('The engine connection closed while starting')
       )
+    this.exactMeasurementAvailable.value = this.isReady
     this.setViewportRendering(this.settings.viewportRendering)
   }
 
@@ -1758,6 +1762,7 @@ export class ConnectionManager extends EventTarget {
     this.removeAllEventListeners()
     this.connection?.disconnectAll()
     this.connection = undefined
+    this.exactMeasurementAvailable.value = false
     this.resetReconnectState()
 
     // It is possible all connections never even started, but we still want

@@ -393,18 +393,20 @@ function getMeasurementResultText(result: MeasurementResult): string {
   if (result.type === 'distance') {
     const label = getDistanceMeasurementLabel(result.mode)
     const hasDistanceRange = Math.abs(result.max - result.min) > 1e-9
+    const prefix = result.approximate ? '≈ ' : ''
     if (!hasDistanceRange) {
-      return `${label}: ${formatDistance(result.min)} ${result.unit}`
+      return `${label}: ${prefix}${formatDistance(result.min)} ${result.unit}`
     }
 
     return [
-      `${label} min: ${formatDistance(result.min)} ${result.unit}`,
-      `${label} max: ${formatDistance(result.max)} ${result.unit}`,
+      `${label} min: ${prefix}${formatDistance(result.min)} ${result.unit}`,
+      `${label} max: ${prefix}${formatDistance(result.max)} ${result.unit}`,
     ].join('\n')
   }
 
   if (result.type === 'edgeLength') {
-    return `Length: ${formatDistance(result.length)} ${result.unit}`
+    const prefix = result.approximate ? '≈ ' : ''
+    return `Length: ${prefix}${formatDistance(result.length)} ${result.unit}`
   }
 
   return [

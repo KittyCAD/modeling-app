@@ -57,7 +57,8 @@ export function viewSceneToolsHost(
     unit,
     executionKey: String(scene?.runtime.executionRevision.value ?? 0),
     localMeasurements: !!local,
-    liveExactMeasurement: !local || scene?.isConnected(),
+    liveExactMeasurement:
+      !local || (scene?.exactMeasurementAvailable?.() ?? scene?.isConnected()),
     visibilityRevision: local?.visibilityRevision,
     sendModelingCommand,
     container: scene?.element ?? null,

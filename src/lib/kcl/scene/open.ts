@@ -83,6 +83,7 @@ export interface KclSceneResource {
   frameModel: () => Promise<void>
   /** Compare the manager's live connection with the one this resource opened. */
   isConnected: () => boolean
+  exactMeasurementAvailable?: () => boolean
   /** Retry video playback when `KclScene` reattaches this resource's DOM. */
   resume: () => void
   /** Apply changed camera/appearance values; execution declarations and local React props have separate consumers. */
@@ -328,6 +329,9 @@ export async function openKclScene({
       applySettings: view.applySettings,
       frameModel: view.frameModel,
       isConnected: connectionWatch.isConnected,
+      exactMeasurementAvailable: () =>
+        manager.exactMeasurementAvailable.value &&
+        connectionWatch?.isConnected() === true,
       resume: view.resume,
       dispose,
     }

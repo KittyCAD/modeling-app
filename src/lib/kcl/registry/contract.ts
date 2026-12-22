@@ -51,6 +51,7 @@ export type ModelingSceneAccess = Pick<
   | 'captureScreenshot'
   | 'commands'
   | 'isConnected'
+  | 'exactMeasurementAvailable'
   | 'localMeasurement'
 > & {
   runtime: ModelingRuntimeState
