@@ -1,5 +1,6 @@
 import { operationCommand, defineOperation } from '@src/lib/commands/operation'
 import { Schema, Effect } from 'effect'
+import { projectCommandsFacet } from '@src/lib/zookeeper/registry/contract'
 import {
   settingsService,
   settingsFacet,
@@ -37,7 +38,6 @@ import type { Workspace } from '@src/lib/workspaces/layout'
 import {
   designLayout,
   home,
-  homePreview,
   statusBar,
   area,
 } from '@src/lib/workspaces/presets'
@@ -129,7 +129,6 @@ const modelDesign: WorkspaceCandidate = {
     available.some((area) => area.id === 'kcl.modeling'),
 }
 export const presets: WorkspaceCandidate[] = [
-  { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,
@@ -208,6 +207,7 @@ export default [
   })),
   factory({
     dependencies: {
+      groups: observe(projectCommandsFacet),
       areas: observe(workspaceAreasFacet),
       definitions: observe(workspaceDefinitionsFacet),
       projects: observeService(projectSessionService),
@@ -217,6 +217,7 @@ export default [
       settings: observeService(settingsService),
     },
     create: ({
+      groups,
       router,
       editors,
       save,
@@ -290,6 +291,7 @@ export default [
         items: [
           provide(workspaceTabsService, tabs),
           workspaceCommandProvider(
+            groups,
             tabs,
             () => editors.current.value,
             areas,

@@ -1,6 +1,5 @@
 import { useApp } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { isHomePreview } from '@src/lib/workspaces/tabs'
 import { ScopeIcon } from '@src/lib/workspaces/ScopeIcon'
 import { posix } from '@chainner/node-path'
 import type { Editor } from '@src/lib/editors/registry/contract'
@@ -38,8 +37,7 @@ export function ProjectSessionMenu({
     ({ tab }) =>
       tab.id === store.activeId.value &&
       tab.scope !== 'global' &&
-      tab.opening === session &&
-      !isHomePreview(tab)
+      tab.opening === session
   )
   const active = group?.tab
   const file = active?.scope === 'file' ? active.file : undefined

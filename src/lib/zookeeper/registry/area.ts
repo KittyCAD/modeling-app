@@ -13,7 +13,6 @@ export const zookeeperArea: AreaContribution = {
   label: 'Zookeeper',
   icon: 'sparkles',
   Component: ProjectChatArea,
-  Unbound: HomeComposer,
 }
 
 export const homeComposerArea: AreaContribution = {

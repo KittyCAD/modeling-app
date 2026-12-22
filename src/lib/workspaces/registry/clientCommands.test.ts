@@ -33,7 +33,7 @@ import {
 } from '@src/lib/workspaces/layout'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import { matchesWorkspace } from '@src/lib/workspaces/matching'
-import { area, homePreview, withFiles } from '@src/lib/workspaces/presets'
+import { area, withFiles } from '@src/lib/workspaces/presets'
 
 const code = area('editor', 'file', 'editors.code')
 const split = withFiles(code)
@@ -257,7 +257,7 @@ it('refuses personal saves while Settings is absent and resumes when the provide
   expect(field.current.map((w) => w.label)).toEqual(['Review', 'Restored'])
 })
 
-it('keeps global picker destinations out of Home preview project commands', async () => {
+it('keeps global picker destinations out of project commands', async () => {
   const libraries: Workspace = {
     id: 'home',
     label: 'Libraries',
@@ -265,8 +265,7 @@ it('keeps global picker destinations out of Home preview project commands', asyn
     defaultVersion: 1,
     layout: area('home.libraries', 'global'),
   }
-  const { request, select, commands } = await projectCommands(homePreview, [
-    homePreview,
+  const { request, select, commands } = await projectCommands(definition, [
     definition,
     libraries,
   ])
@@ -277,10 +276,7 @@ it('keeps global picker destinations out of Home preview project commands', asyn
   })
   expect(select).not.toHaveBeenCalled()
   expect(result.status).toBe('rejected')
-  const compatible = [
-    expect.objectContaining({ id: homePreview.id }),
-    expect.objectContaining({ id: definition.id }),
-  ]
+  const compatible = [expect.objectContaining({ id: definition.id })]
   expect(inspection.result?.compatible).toEqual(compatible)
   expect(commands.snapshot?.()?.compatible).toEqual(compatible)
 })

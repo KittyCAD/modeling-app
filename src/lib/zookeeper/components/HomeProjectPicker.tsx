@@ -6,7 +6,6 @@ import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import type { Project } from '@src/lib/projectSession/next/types'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import {
   homeProjectEntriesFacet,
@@ -19,35 +18,17 @@ import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 
-export function homeDestination(
-  project?: Project,
-  existingChat = false
-): ComposerDestination {
+export function homeDestination(): ComposerDestination {
   return {
     kind: 'selectable',
-    label: project?.metadata.title,
     menuLabel: 'Choose project…',
-    renderPicker: (close) => (
-      <HomeProjectPicker
-        project={project}
-        existingChat={existingChat}
-        close={close}
-      />
-    ),
+    renderPicker: (close) => <HomeProjectPicker close={close} />,
   }
 }
 
 const pageSize = 50
 
-function HomeProjectPicker({
-  project,
-  existingChat,
-  close,
-}: {
-  project?: Project
-  existingChat: boolean
-  close: () => void
-}) {
+function HomeProjectPicker({ close }: { close: () => void }) {
   useSignals()
   const { registry } = useApp()
   const navigation = useRecentChatNavigation()
@@ -73,31 +54,27 @@ function HomeProjectPicker({
       (entry.localProjectPath || entry.remoteProjectId) &&
       (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
   )
-  const path = project?.contents.path
-  const options = [
-    ...(project ? [{ label: 'New project', entry: undefined }] : []),
-    ...projects
-      .filter((entry) => conversationProjectPath(entry) !== path)
-      .map((entry) => ({ label: getHomeProjectDisplayName(entry), entry })),
-  ].filter((option) => option.label.toLowerCase().includes(search))
+  const options = projects
+    .map((entry) => ({ label: getHomeProjectDisplayName(entry), entry }))
+    .filter((option) => option.label.toLowerCase().includes(search))
 
   async function choose({ entry }: (typeof options)[number]) {
     if (opening) return
-    const destination = entry && conversationProjectPath(entry)
+    const destination = conversationProjectPath(entry)
     const current = registry.required(composerDraftService).current
     const drafts = current.peek()
     const sessions = registry.optional(homeComposerPrompts)
-    const drafting = sessions?.draftRequest.peek()?.key === firstPromptKey(path)
+    const drafting = sessions?.draftRequest.peek()?.key === firstPromptKey()
     setStatus('opening')
     if (!(await navigation.open(entry))) {
       setStatus('failed')
       return
     }
-    if (!existingChat && current.peek() === drafts) {
+    if (current.peek() === drafts) {
       const resume = drafts.firstPrompts
         .peek()
         .some((draft) => draft.projectPath === destination)
-      if (!resume) drafts.moveFirstPrompt(path, destination)
+      if (!resume) drafts.moveFirstPrompt(undefined, destination)
       if (drafting) sessions?.startDraft(destination)
     }
     close()
@@ -117,12 +94,6 @@ function HomeProjectPicker({
           <Dialog.Title className="px-1 text-sm font-medium">
             Choose project
           </Dialog.Title>
-          {existingChat && (
-            <p className="m-0 px-1 text-xs text-2">
-              Switching projects starts a separate chat. This conversation stays
-              in {project?.metadata.title}.
-            </p>
-          )}
           <Combobox
             disabled={opening}
             onChange={(option: (typeof options)[number]) => {

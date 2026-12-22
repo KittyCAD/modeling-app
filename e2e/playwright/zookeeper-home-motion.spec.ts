@@ -9,7 +9,7 @@ import { decode } from '@msgpack/msgpack'
 import { isRecord } from '@src/lib/utils'
 
 test(
-  'Home unfolds the transcript above the moving prompt and returns to New chat',
+  'Choosing a project opens an animated conversation and Recent Chats can reopen it',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await page.setViewportSize({ width: 1500, height: 1240 })
@@ -58,7 +58,7 @@ test(
         }
       })
     })
-    await setup(context, page, info, [])
+    await setup(context, page, info, [], { useDefaultWorkspace: true })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/home')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -66,27 +66,15 @@ test(
     const chats = page.getByRole('region', { name: 'Chats', exact: true })
     const picker = page.getByRole('group', { name: 'Message destination' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
-    const tools = page
-      .getByRole('toolbar', { name: 'Collapsed areas' })
-      .filter({
-        has: page.getByRole('button', { name: 'Expand Manufacturing' }),
-      })
-    const projects = page.getByRole('button', {
-      name: 'Collapse Projects',
-      exact: true,
-    })
     await openComposerProjectPicker(page)
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(
       page.getByRole('region', { name: 'Modeling', exact: true })
     ).toBeVisible()
+    await expect(picker).toHaveText(project.title)
+    await expect(welcome).toBeVisible()
+    await expect(prompt).toHaveAttribute('contenteditable', 'true')
     await prompt.fill('Check the bracket')
-    await expect(projects).toBeVisible()
-    const chatHeight = () =>
-      page
-        .locator('[data-zookeeper-home]')
-        .evaluate((area) => area.clientHeight)
-    const initialHeight = await chatHeight()
 
     async function observeMove() {
       return page.evaluateHandle(() => {
@@ -146,8 +134,8 @@ test(
     }
 
     const unfolding = {
-      intermediate: true,
-      down: true,
+      intermediate: false,
+      down: false,
       threadRises: true,
       welcomeFades: true,
     }
@@ -155,37 +143,17 @@ test(
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(transcript).toContainText('Checks complete.')
     expect(await send.evaluate((finish) => finish())).toEqual(unfolding)
-    await expect(tools).toHaveAttribute('aria-orientation', 'horizontal')
-    await expect(tools.getByRole('button')).toHaveCount(3)
-    await expect(chats).toBeHidden()
-    await expect(projects).toBeHidden()
-    expect(await chatHeight()).toBeGreaterThan(initialHeight)
-    await tools.getByRole('button', { name: 'Expand Projects' }).click()
-    await expect(projects).toBeVisible()
-    await expect(transcript).toContainText('Checks complete.')
-    await openComposerProjectPicker(page)
-    const back = await observeMove()
-    await page.getByRole('option', { name: 'New project', exact: true }).click()
-    await expect(welcome).toBeVisible()
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await page.getByRole('button', { name: 'New Home tab' }).click()
+    await expect(page.locator('[data-zookeeper-home="welcome"]')).toBeVisible()
     await expect(picker).toHaveCount(0)
-    await expect(projects).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
-    ).toBeVisible()
-    await expect(prompt).toBeFocused()
-    expect(await back.evaluate((finish) => finish())).toMatchObject({
-      intermediate: true,
-      down: false,
-      welcomeFades: true,
-    })
+    await expect(transcript).toHaveCount(0)
     await openPane(page, 'recent-chats')
     const grouped = chats.getByRole('button', { name: 'By project' })
     await grouped.click()
     const chat = chats.getByRole('button', { name: /Check the bracket/ })
-    const reopen = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')
-    expect(await reopen.evaluate((finish) => finish())).toEqual(unfolding)
     await expect(grouped).toHaveAttribute('aria-pressed', 'true')
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -210,7 +178,7 @@ test(
     await expect(blank).toHaveCount(0)
     expect(await instant.evaluate((finish) => finish())).toEqual({
       intermediate: false,
-      down: true,
+      down: false,
       threadRises: false,
       welcomeFades: false,
     })

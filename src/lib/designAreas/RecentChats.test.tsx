@@ -8,7 +8,6 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
@@ -332,8 +331,8 @@ it.each(['visible', 'collapsed', 'missing'])(
   }
 )
 
-it('resumes an attachment-only draft in an existing unbound Zookeeper Area', () => {
-  const root = area('starter', 'project', 'ttc')
+it('resumes an attachment-only draft in an existing global Zookeeper Area', () => {
+  const root = area('starter', 'global', 'home.composer')
   active.value = arrangement(root)
   const draft = drafts.value.get(firstPromptKey())
   const file = new File(['bracket'], 'bracket.kcl')
@@ -508,14 +507,13 @@ it('offers a separate Design draft and reuses its tab when one is open', async (
 })
 
 it.each([
-  { kind: 'local', preview: false, header: false },
-  { kind: 'cloud', preview: false, header: false },
-  { kind: 'local', preview: false, header: true },
-  { kind: 'cloud', preview: true, header: true },
-  { kind: 'cloud', preview: true, header: false },
+  { kind: 'local', header: false },
+  { kind: 'cloud', header: false },
+  { kind: 'local', header: true },
+  { kind: 'cloud', header: true },
 ])(
-  'keeps the $kind project and focuses its first draft (Home preview $preview, header $header)',
-  async ({ kind, preview, header }) => {
+  'keeps the $kind project and focuses its first draft (header $header)',
+  async ({ kind, header }) => {
     if (kind === 'local') {
       rows.value = []
       history.hasMore.value = false
@@ -531,34 +529,32 @@ it.each([
         area('chat', 'project', 'ttc'),
       ],
     }
-    active.value = arrangement(root, preview ? 'home.preview' : 'modeling')
+    active.value = arrangement(root, 'modeling')
     sessions.setActiveKey(conversationKey(path, 'previous'))
     const draft = drafts.value.get(firstPromptKey(path))
     draft.setText('Keep the pitch')
     const workspace = (followUp: boolean) => (
-      <HomePreviewContext.Provider value={preview}>
-        <div data-layout-surface="">
-          {!header && <RecentChats />}
-          <section data-area-id="chat" data-area-type="ttc">
-            {header && <ProjectHeader />}
+      <div data-layout-surface="">
+        {!header && <RecentChats />}
+        <section data-area-id="chat" data-area-type="ttc">
+          {header && <ProjectHeader />}
+          <div
+            key={String(followUp)}
+            data-zookeeper-composer=""
+            data-follow-up={followUp || undefined}
+          >
             <div
-              key={String(followUp)}
-              data-zookeeper-composer=""
-              data-follow-up={followUp || undefined}
+              role="textbox"
+              contentEditable
+              suppressContentEditableWarning
+              tabIndex={0}
+              aria-label="Ask Zookeeper"
             >
-              <div
-                role="textbox"
-                contentEditable
-                suppressContentEditableWarning
-                tabIndex={0}
-                aria-label="Ask Zookeeper"
-              >
-                {followUp ? 'Unsent reply' : draft.text()}
-              </div>
+              {followUp ? 'Unsent reply' : draft.text()}
             </div>
-          </section>
-        </div>
-      </HomePreviewContext.Provider>
+          </div>
+        </section>
+      </div>
     )
     const view = render(workspace(true))
     const button = screen.getByRole('button', { name: 'New chat' })

@@ -3,17 +3,10 @@ import {
   supportsScope,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
-import { recentChats } from '@src/lib/workspaces/presets'
 import type { Location } from 'react-router-dom'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import {
-  collapseOthers,
-  leaves,
-  type Layout,
-  type Arrangement,
-  type Workspace,
-} from '@src/lib/workspaces/layout'
+import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import {
   batch,
   computed,
@@ -50,14 +43,6 @@ export type WorkspaceTab =
       readonly file?: string
       readonly preferred?: string
     }
-
-export function isHomePreview(tab: WorkspaceTab) {
-  return (
-    tab.scope !== 'global' &&
-    new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-      'home.preview'
-  )
-}
 
 export function isDesignDraft(tab: WorkspaceTab) {
   return tab.scope === 'global' && tab.designDraft === true
@@ -164,9 +149,7 @@ export function isIndependentFileTab(id: string) {
 }
 
 function groupKey(tab: WorkspaceTab) {
-  return tab.scope === 'global' ||
-    isHomePreview(tab) ||
-    isIndependentFileTab(tab.id)
+  return tab.scope === 'global' || isIndependentFileTab(tab.id)
     ? tab.id
     : tab.opening
 }
@@ -260,7 +243,8 @@ export function createWorkspaceTabs(
         href: string
         areaId: string
         requestId: string
-        keepVisibleIn?: string
+        workspace?: string
+        policy?: 'reveal' | 'preserve'
       }
     | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
@@ -284,7 +268,6 @@ export function createWorkspaceTabs(
 
   function close(id: string, replacing = false) {
     if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
-    if (replacing) layouts.get(id)?.delete('home.starting')
     if (!replacing) {
       batch(() => {
         items.value = items.peek().filter((tab) => tab.id !== id)
@@ -349,29 +332,10 @@ export function createWorkspaceTabs(
     get selection(): WorkspaceSelection {
       return selection
     },
-    focusConversation(source?: Layout) {
-      const active = selection.peek()
-      if (!active) return
-      // A Home send can switch tabs. Carry an open Chats panel into the
-      // preview without overriding a manual fold in the destination.
-      const keepChatsOpen =
-        source &&
-        leaves(source).some(
-          (item) => item.areaId === recentChats.areaId && !item.collapsed
-        )
-      collapseOthers(
-        active.arrangement,
-        (item) =>
-          item.areaId === 'ttc' ||
-          item.areaId === 'kcl.modeling' ||
-          item.areaId === recentChats.areaId,
-        keepChatsOpen ? recentChats.areaId : undefined
-      )
-    },
     requestArea(
       href: string,
       areaId: string,
-      options?: { keepVisibleIn: string }
+      options?: { workspace: string; policy: 'reveal' | 'preserve' }
     ) {
       pendingReveal = {
         href,
@@ -394,10 +358,10 @@ export function createWorkspaceTabs(
         route.state?.revealArea?.requestId !== pendingReveal.requestId
       )
         return
-      if (pendingReveal.keepVisibleIn) {
+      if (pendingReveal.workspace) {
         // Project entrypoint resolution can add the file to the original URL.
         if (
-          active.workspace.id !== pendingReveal.keepVisibleIn ||
+          active.workspace.id !== pendingReveal.workspace ||
           route.pathname !== pendingReveal.href.split('?')[0]
         )
           return
@@ -405,7 +369,7 @@ export function createWorkspaceTabs(
       const request = pendingReveal
       return {
         areaId: request.areaId,
-        keepVisible: !!request.keepVisibleIn,
+        keepVisible: request.policy === 'preserve',
         consume() {
           if (
             pendingReveal !== request ||
@@ -518,11 +482,10 @@ export function createWorkspaceTabs(
         current.find((tab) => tab.scope === 'global')?.id ??
         'home'
       const previous = current.find((tab) => tab.id === candidate)
-      if (previous && isHomePreview(previous)) close(previous.id, true)
       // Back may point at a Home now occupied by a project. Keep its claim
       // and leave any other Home tabs at their own library destinations.
       const id =
-        previous && previous.scope !== 'global' && !isHomePreview(previous)
+        previous && previous.scope !== 'global'
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
@@ -558,43 +521,33 @@ export function createWorkspaceTabs(
     ) {
       lastHomeEntry = undefined
       const href = publish(binding, requestedWorkspace)
-      const preview = requestedWorkspace === 'home.preview'
-      const previousTab = items
-        .peek()
-        .find(
-          (tab) => tab.id === (previousTabId ?? (preview ? 'home' : undefined))
-        )
+      const previousTab = items.peek().find((tab) => tab.id === previousTabId)
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
         (replaceProject ||
           previousTab.scope === 'global' ||
-          previousTab.opening === opening ||
-          (preview && isHomePreview(previousTab)))
+          previousTab.opening === opening)
           ? previousTab.id
-          : preview
-            ? previousTabId && !previousTab
-              ? previousTabId
-              : 'home:' + crypto.randomUUID()
-            : previousTabId &&
-                (previousTabId.startsWith('file-tab:') ||
-                  isIndependentFileTab(previousTabId))
-              ? previousTabId
-              : (items
-                  .peek()
-                  .find(
-                    (tab) =>
-                      tab.scope !== 'global' &&
-                      groupKey(tab) === opening &&
-                      tab.file === file
-                  )?.id ?? 'tab:' + crypto.randomUUID())
+          : previousTabId &&
+              (previousTabId.startsWith('file-tab:') ||
+                isIndependentFileTab(previousTabId))
+            ? previousTabId
+            : (items
+                .peek()
+                .find(
+                  (tab) =>
+                    tab.scope !== 'global' &&
+                    groupKey(tab) === opening &&
+                    tab.file === file
+                )?.id ?? 'tab:' + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)
       if (
         existing &&
         existing.scope !== 'global' &&
         existing.opening !== opening
       )
-        close(id, preview || replaceProject)
+        close(id, replaceProject)
       if (!releases.has(id)) {
         const release = retain(opening)
         if (release instanceof Error) return

@@ -305,14 +305,13 @@ describe('ZookeeperConversation', () => {
     expect(screen.queryByText(/Simulations on Pro/)).toBeNull()
   })
 
-  test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
+  test('lets you remove a queued first message', async () => {
     const onRemoveFromQueue = vi.fn()
     renderComposer([], {
-      composer: { autoFocus: false, home: true },
+      composer: { autoFocus: false },
       queue: [{ id: 'first', text: 'A bracket', attachments: [] }],
       onRemoveFromQueue,
     })
-    expect(screen.queryByText('Queued')).not.toBeInTheDocument()
     const remove = await screen.findByRole('button', {
       name: 'Remove queued message 1',
     })

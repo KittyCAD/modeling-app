@@ -46,7 +46,7 @@ an `Unbound` component to show until the Tab has its required project or file.
 
 ## Configure an Area placement
 
-A Workspace can supply settings when it adds an Area. For example, Home uses the same Modeling contribution as the Modeling Workspace.
+A Workspace can supply settings when it adds an Area. For example, a custom layout can request a compact Modeling preview.
 
 ```ts
 { ...area('modeling-scene', 'file', 'kcl.modeling'), config: { preview: true } satisfies ModelingConfig }
@@ -109,46 +109,15 @@ Interface. The first time the empty composer opens, the Zoo logo draws in
 before the Zookeeper welcome appears. Focus the prompt to skip the intro.
 **Reduce motion** skips it automatically.
 
-Choose **New project** or search for a writable project in the prompt.
-Selecting an existing project previews its entrypoint beside the conversation
-in the top row, leaving the three Areas below in place. Switching chats on the same Home tab preserves Area sizes, positions
-and collapsed states across projects. Rotate, pan,
-zoom, or select a face or edge to include in your prompt. Zookeeper can change
-the model from the chat.
+Send a prompt to create a project and open it in Design. To work in an
+existing project, choose **+ → Choose project…** and search for a writable
+project. If a Modeling tab is already open for that project, Studio focuses
+it and keeps its current file. Otherwise the current Home tab becomes the
+project tab and opens the entrypoint. The project chip identifies which
+project the conversation can change.
 
-In a writable project, choose **Start Sketch** at the top of the Modeling
-Area and pick a plane or face to open the sketch toolbar. Select an existing
-sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
-return you to the preview. The Modeling Workspace has the full modeling toolbar.
-
-On Home, choose **More** to expand the regular modeling toolbar in place. Choose
-**Less** to collapse it. In the compact toolbar, selecting geometry brings
-matching tools into the row between **Start Sketch** and **More**.
-
-Ask Zookeeper, “Let me draw rectangles alongside the circles in sketch001.”
-Zookeeper opens the sketch on Home with **Corner Rectangle** selected.
-Click two opposite corners. You can ask to switch tools, apply a constraint
-to a selection, dimension geometry or exit the sketch from the same chat.
-
-You can change **Reasoning effort** inside the prompt as you type. The
-prompt starts at two lines. It grows to four on the Home welcome screen
-and six in a conversation before scrolling.
-
-When the conversation starts on Home, Design, Manufacturing and Interface
-collapse into a horizontal strip to give the chat and preview more room.
-Select a tab to expand that Area. Use the project picker to choose
-**New project** and return to the Home dashboard.
-
-The composer slides to the bottom when the conversation starts.
-Messages and reasoning stay within the same column above it. With **Reduce
-motion** enabled, the composer moves into place immediately.
-
-With **New project** selected, **Send** opens the **Create project** form
-below the prompt. Enter a title and check the units. If you have several
-writable libraries, you can also change the destination. Confirm to create
-the project and send the prompt. The conversation stays on Home. Zookeeper
-can open Modeling when there is geometry to show or you ask for the viewer.
-Cancel to keep the draft on Home without creating a project.
+Choose **New Home tab** to start a separate design. Home always opens with
+its own global layout.
 Home clears the draft once the new project's chat accepts the prompt.
 If Zookeeper can't connect within 15 seconds, choose **Retry connection** in
 the project you just created. Your prompt and attachments stay in that project.
@@ -159,8 +128,7 @@ and try again.
 With a project selected, **New chat** in Chats and Zookeeper offers two choices.
 Choose the current project to start or resume a draft in the same tab.
 Choose **In a new project** to open a separate Design tab with a draft selected
-in Chats. Choosing it again returns to that draft. **Send** opens the same
-**Create project** form. Cancel keeps the draft. Confirming creates the project
+in Chats. Choosing it again returns to that draft. **Send** creates the project
 in that Design tab and sends the first prompt.
 
 Without a selected project, **New chat** opens the draft directly. Each project
@@ -194,14 +162,13 @@ reverses either layout change.
 
 Move **Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
-On Home, opening a chat switches the preview in place. In Modeling it focuses
+Opening a chat from Home or Modeling focuses
 an existing tab for the project or opens a new one, leaving the previous tab
 open. Background agents keep working.
 
 Following a conversation from Chats keeps the list open in the destination’s
 default layout. Studio respects custom layouts and manual collapses.
-Sending the first prompt on Home keeps Chats open if it was open, or folded
-if it was folded. After a manual collapse, a badge
+After a manual collapse, a badge
 counts chats with unread responses, questions, or errors. A chat stays unread
 while Zookeeper is hidden. Showing the chat clears its dot and bold title.
 Progress updates change only the status indicator.
@@ -245,7 +212,7 @@ A preview opens Arrange. Choose **Submit** to keep it or **Cancel** to restore t
 
 The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.
 
-`workspaces.select` offers only Workspaces compatible with the current project or file. Use the header picker to leave a project preview for a global Workspace. Personal Workspace edits require Settings to be available.
+`workspaces.select` offers only Workspaces compatible with the current project or file. Personal Workspace edits require Settings to be available.
 
 ## Give Zookeeper personal instructions
 

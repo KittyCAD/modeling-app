@@ -1,4 +1,3 @@
-import { homePreview } from '@src/lib/projectSession/registry/homePreview'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   createProjectHistory,
@@ -67,7 +66,6 @@ export const createProjectSessionExtension = (
 ) =>
   defineFactory({
     dependencies: {
-      homePreview,
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
@@ -77,16 +75,7 @@ export const createProjectSessionExtension = (
       menuItems: observe(projectMenuItemsFacet),
     },
     key: id,
-    create: ({
-      homePreview,
-      editors,
-      save,
-      keymap,
-      scopes,
-      files,
-      menuItems,
-      settings,
-    }) => {
+    create: ({ editors, save, keymap, scopes, files, menuItems, settings }) => {
       const reloadSettings = () => {
         settings.current.value?.send({ type: 'reload.settings' })
       }
@@ -95,7 +84,7 @@ export const createProjectSessionExtension = (
       const forSession = (opening: OpenProjectSession) => {
         const existing = histories.get(opening)
         if (existing) return existing
-        const history = createProjectHistory(opening.signal, homePreview)
+        const history = createProjectHistory(opening.signal)
         histories.set(opening, history)
         return history
       }

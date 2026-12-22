@@ -1,5 +1,4 @@
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
@@ -64,7 +63,6 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
-  const homePreview = selected.workspace?.id === 'home.preview'
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -108,42 +106,36 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={
-          homePreview
-            ? undefined
-            : { session, activeEditor: active?.editor, hasValidModel }
-        }
+        value={{ session, activeEditor: active?.editor, hasValidModel }}
       >
         <WorkspaceSelectionContext.Provider value={selected}>
           <AppHeader items={inputs.header} appearance="project-shell" />
         </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
-      <HomePreviewContext.Provider value={homePreview}>
-        <ProjectConversationProvider
-          tabId={selected.tabId}
-          opening={session}
-          inputs={inputs.conversation}
-          active={activeChatView}
+      <ProjectConversationProvider
+        tabId={selected.tabId}
+        opening={session}
+        inputs={inputs.conversation}
+        active={activeChatView}
+      >
+        <main
+          aria-label="Editor views"
+          className="isolate flex min-h-0 flex-1 flex-col"
         >
-          <main
-            aria-label="Editor views"
-            className="isolate flex min-h-0 flex-1 flex-col"
-          >
-            <ProjectLayout
-              key={selected.tabId}
-              selected={selected}
-              active={active}
-              editors={editors}
-              settings={settings}
-              opening={session}
-              visibility={inputs.visibility.value}
-              areas={inputs.areas.value}
-              companions={inputs.companions.value}
-              definitions={inputs.definitions.value}
-            />
-          </main>
-        </ProjectConversationProvider>
-      </HomePreviewContext.Provider>
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
+        </main>
+      </ProjectConversationProvider>
       <WorkspaceSelectionContext.Provider value={selected}>
         <ProjectStatusBar
           editor={active?.editor}

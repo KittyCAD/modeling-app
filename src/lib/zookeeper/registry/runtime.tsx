@@ -1384,20 +1384,27 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     function deliver(
       controller: ZookeeperSessionController,
       prompt: HomePrompt | string,
-      attachments: File[] = []
+      attachments: File[] = [],
+      initialTitle?: string
     ) {
       const mode = settingsInputs.settingsService.current.peek()?.current.peek()
         .app.zookeeperMode
       const message =
         typeof prompt === 'string'
-          ? { text: prompt, mode: mode?.project ?? mode?.user, attachments }
+          ? {
+              text: prompt,
+              mode: mode?.project ?? mode?.user,
+              attachments,
+              initialTitle,
+            }
           : prompt
       try {
-        return controller.sendOrQueue(
-          message.text,
-          message.mode,
-          message.attachments
-        )
+        const args = [message.text, message.mode, message.attachments] as const
+        return message.initialTitle
+          ? controller.sendOrQueue(...args, undefined, {
+              initialTitle: message.initialTitle,
+            })
+          : controller.sendOrQueue(...args)
       } catch (error) {
         reportRejection(error)
         return false
@@ -1406,7 +1413,12 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
     type Intent =
       | { type: 'select'; conversationId?: string }
-      | { type: 'prompt'; prompt: string; attachments?: File[] }
+      | {
+          type: 'prompt'
+          prompt: string
+          attachments?: File[]
+          initialTitle?: string
+        }
       | {
           type: 'compose'
           prompt: HomePrompt
@@ -1560,7 +1572,12 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           home.setPaneOpen(true)
-          deliver(controller, intent.prompt, intent.attachments)
+          deliver(
+            controller,
+            intent.prompt,
+            intent.attachments,
+            intent.initialTitle
+          )
         })
         return () => {
           stopDestination?.()
@@ -1696,11 +1713,18 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             ).catch(reportRejection)
             return promise
           },
-          openWithPrompt(projectPath, prompt, address, attachments) {
+          openWithPrompt(
+            projectPath,
+            prompt,
+            address,
+            attachments,
+            initialTitle
+          ) {
             return navigateToConversation(projectRoute(address), projectPath, {
               type: 'prompt',
               prompt,
               attachments,
+              initialTitle,
             })
           },
         }),

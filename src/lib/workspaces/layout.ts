@@ -807,7 +807,7 @@ export function revealArea(root: Layout, areaId: string): Layout {
   }))
 }
 
-// Other Areas may have folded on the first Home prompt without changing the layout.
+// Folding a neighboring Area leaves the layout structure intact.
 function withoutCollapses(node: Layout): Layout {
   return node.kind === 'area'
     ? { ...node, collapsed: false }
@@ -829,21 +829,4 @@ export function revealDefaultArea(arrangement: Arrangement, areaId: string) {
   )
     return root
   return revealArea(root, areaId)
-}
-
-/** Collapse peers in a single undoable edit. Never leave the workspace blank. */
-export function collapseOthers(
-  arrangement: Arrangement,
-  keep: (item: LayoutLeaf) => boolean,
-  reveal?: string
-) {
-  if (arrangement.arranging.peek()) return
-  const root = arrangement.get()
-  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
-  const open = leaves(next).filter((item) => !item.collapsed)
-  const others = open.filter((item) => !keep(item))
-  if (others.length === open.length) return
-  for (const item of others)
-    next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
-  if (next !== root) arrangement.set(next)
 }
