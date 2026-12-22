@@ -265,7 +265,7 @@ fn field(rows:texture_2d<f32>, p:vec3f, ray:vec3f)->f32 {
             if base.w == 1.0 {
                 return max(profile, max(dot(v,x.xyz), dot(v,z.xyz)));
             }
-            result=select(profile,max(result,-profile),subtractTurn);
+            result=select(min(result,profile),max(result,-profile),subtractTurn);
             continue;
         }
         let h=abs(dot(v,z.xyz)-0.5*base.w)-0.5*abs(base.w);

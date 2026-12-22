@@ -348,6 +348,52 @@ it('packs a full turn with differences, ordered unions or one intersecting sweep
   ).toThrow('Invalid revolution')
 })
 
+it('packs an appended full turn with its own frame and additive Boolean flag', () => {
+  const body = fixture()
+  const curves = [
+    ['line', [0, 0], [2, 0]],
+    ['line', [2, 0], [2, 3]],
+    ['line', [2, 3], [0, 3]],
+  ]
+  const root = {
+    op: 'revolve',
+    axis: [0, 0, 1],
+    origin: [0, 0, 0],
+    curves,
+  }
+  const sweep = { ...body.nodes[0], op: 'union' }
+  const turn = {
+    ...root,
+    op: 'unionRevolve',
+    origin: [0, 0, -6],
+  }
+  const pack = (nodes: unknown[]) => packField({ ...body, nodes })
+  const { data, width, turn: analyticTurn } = pack([root, sweep, turn])
+  const stride = width * 4
+  expect(data.length).toBe(3 * stride)
+  expect(data.slice(2 * stride, 2 * stride + 16)).toEqual(
+    new Float32Array([0, 0, -6, 0, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 2])
+  )
+  expect(data.slice(2 * stride + 24, 2 * stride + 28)).toEqual(
+    new Float32Array([2, 0, 2, 3])
+  )
+  expect(analyticTurn).toBeUndefined()
+  expect(() => pack([root, turn, { op: 'rollingTrace' }])).toThrow(
+    'Invalid additive revolution order'
+  )
+  for (const nodes of [
+    [turn],
+    [body.nodes[0], turn],
+    [root, { ...sweep, op: 'subtract' }, turn],
+    [root, turn, { ...sweep, op: 'intersect' }],
+    [root, sweep, { ...turn, curves: [['circle', [4, 2], 1]] }],
+    [root, sweep, { ...turn, curves: [['line', [-1, 0], [0, 1]]] }],
+    [root, sweep, { ...turn, curves: [['line', [0, 0], [0, 1]]] }],
+  ]) {
+    expect(() => pack(nodes)).toThrow()
+  }
+})
+
 it('packs a posed rim trim after its target and keeps circle cuts on either side separate', () => {
   const base = fixture()
   const cut = { ...base.nodes[0], op: 'subtract' }

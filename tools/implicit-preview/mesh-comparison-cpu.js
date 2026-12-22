@@ -72,7 +72,10 @@ function evaluate(data, stride, px, py, pz) {
     )
     if (turn) {
       if (length === 1) return Math.max(profile, ax, az)
-      result = data[row + 11] < 0 ? Math.max(result, -profile) : profile
+      result =
+        data[row + 11] < 0
+          ? Math.max(result, -profile)
+          : Math.min(result, profile)
     } else {
       const h = Math.abs(az - length / 2) - Math.abs(length) / 2
       const distance =

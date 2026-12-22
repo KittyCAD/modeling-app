@@ -58,6 +58,7 @@ type Tube = {
 }
 type Turn =
   | { op: 'revolve'; axis: XYZ }
+  | { op: 'unionRevolve'; axis: XYZ }
   | { op: 'subtractRevolve'; axis: XYZ }
   | { op: 'sector'; axis: XYZ; caps: [XYZ, XYZ] }
 type Rim = {
@@ -236,6 +237,16 @@ function validateBody(s: FieldBody) {
         ))
   ) {
     throw Error('Invalid subtractive revolution order')
+  }
+  if (
+    s.nodes.some((node) => node?.op === 'unionRevolve') &&
+    (s.nodes[0]?.op !== 'revolve' ||
+      s.nodes
+        .slice(1)
+        .some((node) => node?.op !== 'union' && node?.op !== 'unionRevolve'))
+  ) {
+    // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Snapshot validation rejects invalid packets.
+    throw Error('Invalid additive revolution order')
   }
   for (const [index, n] of s.nodes.entries()) {
     if (typeof n !== 'object' || !n) {
@@ -479,17 +490,26 @@ function validateBody(s: FieldBody) {
       throw Error('Invalid circular sweep')
     }
     const turn =
-      n.op === 'revolve' || n.op === 'sector' || n.op === 'subtractRevolve'
+      n.op === 'revolve' ||
+      n.op === 'sector' ||
+      n.op === 'unionRevolve' ||
+      n.op === 'subtractRevolve'
     if (
       turn &&
-      ((n.op === 'subtractRevolve' ? index === 0 : index !== 0) ||
+      ((n.op === 'subtractRevolve' || n.op === 'unionRevolve'
+        ? index === 0
+        : index !== 0) ||
         (n.op === 'sector'
           ? s.nodes.length !== 1
           : n.op === 'revolve' &&
             s.nodes[2]?.op !== 'rollingTrace' &&
             !(s.nodes.length === 2 && s.nodes[1]?.op === 'intersect') &&
             !s.nodes.slice(1).every((node) => node?.op === 'subtract') &&
-            !s.nodes.slice(1).every((node) => node?.op === 'union')) ||
+            !s.nodes
+              .slice(1)
+              .every(
+                (node) => node?.op === 'union' || node?.op === 'unionRevolve'
+              )) ||
         !vector(n.axis) ||
         Math.abs(Math.hypot(...n.axis) - 1) > 1e-5)
     ) {
@@ -515,8 +535,8 @@ function validateBody(s: FieldBody) {
       throw Error('Invalid field node')
     }
     if (
-      n.op === 'subtractRevolve' &&
-      (n.curves.length !== 3 ||
+      (n.op === 'subtractRevolve' || n.op === 'unionRevolve') &&
+      ((n.op === 'subtractRevolve' && n.curves.length !== 3) ||
         !n.curves.every(
           (c) =>
             isArray(c) &&
@@ -527,7 +547,11 @@ function validateBody(s: FieldBody) {
             Math.max(c[1][0], c[2][0]) > 0
         ))
     ) {
-      throw Error('Invalid countersink meridian')
+      throw Error(
+        n.op === 'subtractRevolve'
+          ? 'Invalid countersink meridian'
+          : 'Invalid union meridian'
+      )
     }
     if (
       n.op === 'sector' &&
@@ -776,12 +800,14 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
     } else if (
       op === 'revolve' ||
       op === 'sector' ||
+      op === 'unionRevolve' ||
       op === 'subtractRevolve'
     ) {
       data.set(origin, row)
       data[row + 7] = curves.length
       data.set(node.axis, row + 8)
-      data[row + 11] = op === 'subtractRevolve' ? -1 : 0
+      data[row + 11] =
+        op === 'subtractRevolve' ? -1 : op === 'unionRevolve' ? 1 : 0
       data[row + 15] = 2
       if (op === 'sector') {
         data[row + 3] = 1
