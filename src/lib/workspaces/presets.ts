@@ -250,6 +250,7 @@ export function designLayout(
     area('named-views', 'file', 'kcl.named-views', true),
   ]
   if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
+  toolbar.push(files)
   if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
 
   return {
@@ -258,13 +259,7 @@ export function designLayout(
     direction: 'horizontal',
     sizes: [21, 19, 36, 24],
     children: [
-      {
-        kind: 'split',
-        id: 'design-browser',
-        direction: 'vertical',
-        sizes: [50, 50],
-        children: [area('home.libraries', 'global'), files],
-      },
+      area('home.libraries', 'global', 'home.libraries', true),
       {
         kind: 'split',
         id: 'left-toolbar',
@@ -279,24 +274,13 @@ export function designLayout(
           : area('viewer', 'file', 'viewer'),
       hasProject
         ? projectChat
-        : scope === 'draft'
-          ? {
-              ...projectChat,
-              children: [
-                { ...recentChats, collapsed: false },
-                area('ttc', 'global', 'home.composer'),
-              ],
-            }
-          : {
-              kind: 'split',
-              id: 'design-start',
-              direction: 'vertical',
-              sizes: [40, 60],
-              children: [
-                area('ttc', 'global', 'home.composer'),
-                area('home.welcome', 'global'),
-              ],
-            },
+        : {
+            ...projectChat,
+            children: [
+              { ...recentChats, collapsed: scope !== 'draft' },
+              area('ttc', 'global', 'home.composer'),
+            ],
+          },
     ],
   }
 }

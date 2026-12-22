@@ -131,6 +131,7 @@ test.describe(
       )
       await openPane(page, 'recent-chats')
       await expect(savedChat(page)).toBeVisible({ timeout: 15_000 })
+      await openPane(page, 'libraries')
       const cards = page
         .getByRole('region', { name: 'Libraries', exact: true })
         .getByRole('listitem')
@@ -380,6 +381,7 @@ test(
       reload: false,
     })
     await page.goto('/home?workspace=design')
+    await openPane(page, 'libraries')
     const library = page.getByRole('region', { name: 'Libraries', exact: true })
     const link = library.getByTestId('project-link')
     const badge = link

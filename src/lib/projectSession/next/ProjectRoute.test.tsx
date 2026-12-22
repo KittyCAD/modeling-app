@@ -2696,15 +2696,15 @@ describe('project screen', () => {
       await screen.findByRole('menuitem', { name: 'Reset layout' })
     )
     for (const name of [
-      'Libraries',
       'Project Files',
       'Feature Tree',
       '3D Viewer',
       'Zookeeper',
-      'Welcome',
     ]) {
       expect(screen.getByRole('region', { name })).toBeVisible()
     }
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Expand Analysis' })).toBeNull()
     expect(
       screen.queryByRole('button', { name: 'Expand Manufacture' })
@@ -2993,7 +2993,7 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('switches between Design and Interface in the same KCL tab and keeps the project browser in Design', async () => {
+  it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -3027,6 +3027,7 @@ describe('project screen', () => {
       'page'
     )
     expect(header.queryByRole('combobox', { name: 'Workspace' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
     const toolbar = within(
       screen.getByRole('region', { name: 'Workspace status' })
     )
@@ -3038,12 +3039,13 @@ describe('project screen', () => {
     expect(arrange).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(arrange)
     expect(arrange).toHaveAttribute('aria-pressed', 'false')
-    expect(
-      await within(
-        screen.getByRole('region', { name: 'Libraries' })
-      ).findByText('Project browser')
-    ).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Libraries' }))
+    const libraries = await screen.findByRole('region', { name: 'Libraries' })
+    expect(await within(libraries).findByText('Project browser')).toBeVisible()
+    fireEvent.click(
+      within(libraries).getByRole('button', { name: 'Collapse Libraries' })
+    )
     for (const name of [
       'Add file to project',
       'Export 3D model',
@@ -3506,7 +3508,7 @@ describe('project screen', () => {
       </MemoryRouter>
     )
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'First',
       })

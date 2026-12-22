@@ -1,3 +1,4 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import {
   areaFileName,
   expectActiveFile,
@@ -167,6 +168,7 @@ test(
       tabs.getByRole('link', { name: paper, exact: true })
     ).toHaveCount(1)
 
+    await openPane(page, 'libraries')
     await page
       .getByRole('link', { name: /^Desk Lamp/ })
       .click({ modifiers: ['ControlOrMeta'], timeout: 9000 })
