@@ -14,6 +14,7 @@ import {
   FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
   FILE_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
+  PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
   SETTINGS_COMMAND_SCOPE,
   SKETCH_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
@@ -171,18 +172,22 @@ export function createAppCommands(
     toast.success('Your work is auto-saved in real-time.')
   }
 
+  const historyScopes = [
+    ...FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+    PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+  ] as const
   return [
     createAppCommand({
       id: APP_COMMAND_IDS.editor.undo,
       displayName: 'Undo',
-      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+      scopes: historyScopes,
       onSubmit: () =>
         getProjectHistory()?.run('undo') ?? getExecutingEditor()?.undo(),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.redo,
       displayName: 'Redo',
-      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+      scopes: historyScopes,
       onSubmit: () =>
         getProjectHistory()?.run('redo') ?? getExecutingEditor()?.redo(),
     }),

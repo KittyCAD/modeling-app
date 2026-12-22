@@ -17,11 +17,17 @@ import {
   HOME_COMMAND_SCOPE,
   MODE_MODELING_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
+  PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+  PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE,
   provideCommand,
   SETTINGS_COMMAND_SCOPE,
   SKETCH_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
-import { getKeymapItemWhen } from '@src/registry/contracts/keymap'
+import {
+  createKeymapTreeFromContributions,
+  getKeymapItemWhen,
+  matchKeymapKeystrokes,
+} from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
@@ -322,8 +328,20 @@ describe('commands extension', () => {
   })
 
   it.each([
-    [APP_COMMAND_IDS.editor.undo, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
-    [APP_COMMAND_IDS.editor.redo, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
+    [
+      APP_COMMAND_IDS.editor.undo,
+      [
+        ...FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+        PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+      ],
+    ],
+    [
+      APP_COMMAND_IDS.editor.redo,
+      [
+        ...FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+        PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+      ],
+    ],
     [APP_COMMAND_IDS.editor.format, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
     [
       APP_COMMAND_IDS.editor.convertToVariable,
@@ -340,6 +358,23 @@ describe('commands extension', () => {
       appCommands.find((command) => command.id === commandId)?.scopes
     ).toEqual(scopes)
   })
+
+  it.each([
+    ['mod+z', APP_COMMAND_IDS.editor.undo],
+    ['mod+shift+z', APP_COMMAND_IDS.editor.redo],
+  ])(
+    'routes %s in Project Files but leaves inline renaming alone',
+    (key, command) => {
+      const tree = createKeymapTreeFromContributions([defaultKeymap])
+      const match = (scope: string) =>
+        matchKeymapKeystrokes(tree, [scope], [key])
+      expect(match(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)).toMatchObject({
+        type: 'full',
+        item: { command },
+      })
+      expect(match(PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE).type).toBe('none')
+    }
+  )
 
   it('scopes toolbar command families to their owning mode', () => {
     expect(
