@@ -599,6 +599,11 @@ async fn assembly_completions_and_signatures_follow_version_and_imports() {
             "import \"std::assembly\"\nassembly::assembly() {}",
             &["assembly", "assembly::assembly"][..],
         ),
+        (
+            "\"4.0-preview\"",
+            "import \"std::assembly\" as parts\nimport \"std::assembly\"\nassembly::assembly() {}",
+            &["assembly", "parts::assembly", "assembly::assembly"][..],
+        ),
     ] {
         let server = kcl_lsp_server(false).await.unwrap();
         let code = format!("@settings(kclVersion = {version}, experimentalFeatures = allow)\n{source}");
@@ -621,7 +626,7 @@ async fn assembly_completions_and_signatures_follow_version_and_imports() {
         let CompletionResponse::Array(items) = completions else {
             panic!("Expected assembly completions in an array");
         };
-        for name in ["assembly", "assembly::assembly"] {
+        for name in ["assembly", "assembly::assembly", "parts::assembly"] {
             let item = items
                 .iter()
                 .find(|item| item.label == name && item.kind == Some(CompletionItemKind::FUNCTION));

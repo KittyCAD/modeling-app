@@ -1511,7 +1511,7 @@ impl LanguageServer for Backend {
                 StdlibItems {
                     items: &self.stdlib_completions,
                     version: Default::default(),
-                    assembly_module: None,
+                    assembly_modules: Vec::new(),
                 }
                 .values()
                 .cloned(),
@@ -1528,7 +1528,7 @@ impl LanguageServer for Backend {
 
         let stdlib = self.stdlib_completions_for_position(&ast, position);
         completions.extend(stdlib.values().cloned());
-        if let Some(module) = &stdlib.assembly_module {
+        for module in &stdlib.assembly_modules {
             for name in ASSEMBLY_ITEMS {
                 if let Some(mut item) = stdlib.get(name).cloned() {
                     item.label = format!("{module}::{name}");
@@ -1612,7 +1612,7 @@ impl LanguageServer for Backend {
             .unwrap_or(StdlibItems {
                 items: &self.stdlib_signatures,
                 version: Default::default(),
-                assembly_module: None,
+                assembly_modules: Vec::new(),
             });
 
         // Get the character at the position.
@@ -1952,18 +1952,18 @@ fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
 struct StdlibItems<'a, T> {
     items: &'a HashMap<String, T>,
     version: kcl_lib::KclVersion,
-    assembly_module: Option<String>,
+    assembly_modules: Vec<String>,
 }
 
 impl<'a, T> StdlibItems<'a, T> {
     fn for_position(items: &'a HashMap<String, T>, ast: &Program, position: usize) -> Self {
         // The prelude imports the items. Only a whole-module import binds a qualifier.
-        let assembly_module = ast
+        let assembly_modules = ast
             .ast
             .body
             .iter()
             .take_while(|item| item.end() <= position)
-            .find_map(|item| {
+            .filter_map(|item| {
                 if let BodyItem::ImportStatement(import) = item
                     && !import.selector.imports_items()
                     && let ImportPath::Std { path } = &import.path
@@ -1973,17 +1973,18 @@ impl<'a, T> StdlibItems<'a, T> {
                 } else {
                     None
                 }
-            });
+            })
+            .collect();
         Self {
             items,
             version: ast.kcl_version,
-            assembly_module,
+            assembly_modules,
         }
     }
 
     fn assembly_member<'n>(&self, name: &'n str) -> Option<&'n str> {
         let (module, member) = name.split_once("::")?;
-        (self.assembly_module.as_deref() == Some(module) && ASSEMBLY_ITEMS.contains(&member)).then_some(member)
+        (self.assembly_modules.iter().any(|name| name == module) && ASSEMBLY_ITEMS.contains(&member)).then_some(member)
     }
 
     fn get(&self, name: &str) -> Option<&'a T> {
@@ -2685,7 +2686,7 @@ return 42"#;
             let entries = StdlibItems {
                 items: &completions,
                 version,
-                assembly_module: None,
+                assembly_modules: Vec::new(),
             };
             for name in ["Block", "sketch", "assembly", "AssemblyDefinition", "part", "Part"] {
                 assert_eq!(
