@@ -93,7 +93,7 @@ allFourLegs = patternLinear3d(
 earHeight = 20
 earRadius = legRadius * 0.9
 earFilletRadius = earRadius * 0.9
-earTiltAngle = 13
+earTiltAngle = 13deg
 earDistance = benchWidth * 0.4 // defined for completeness, currently unused
 earElevation = seatHeight * 0.9
 

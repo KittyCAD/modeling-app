@@ -3,7 +3,7 @@
 // Categories: Electronics & Computing; 3D Printable
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 // Define parameters
 length = 175
@@ -37,7 +37,6 @@ baseRegion = region(segments = [baseProfile.line1, baseProfile.line2])
 baseBody = extrude(baseRegion, length = height)
   |> fillet(
        radius = wallThickness * 4,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [
@@ -255,7 +254,6 @@ lidRegion = region(segments = [lidSketch.line1, lidSketch.line2])
 lidPlate = extrude(lidRegion, length = wallThickness)
   |> fillet(
        radius = wallThickness * 4,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [
@@ -425,7 +423,6 @@ lidLipRegion = region(segments = [lidLipSketch.line1, lidLipSketch.line2])
 lidLip = extrude(lidLipRegion, length = wallThickness)
   |> fillet(
        radius = wallThickness * 3,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [

@@ -270,7 +270,7 @@ chamfer001 = chamfer(
 chamfer002 = chamfer(
   chamfer001,
   length = lugSpacing / 20,
-  tangentChain = false,
+  tangentChain = true,
   edges = [
     {
       sideFaces = [

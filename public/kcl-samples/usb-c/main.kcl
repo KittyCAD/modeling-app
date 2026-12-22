@@ -2,7 +2,7 @@
 // Parametric model of a USB-C style connector shell, rear housing, and swept cable.
 // Categories: Electronics & Computing; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
 // Outer shell dimensions and wall settings
 shellLength = 6.8
@@ -53,7 +53,6 @@ shellBody = extrude(
 )
   |> fillet(
        radius = shellCornerRadius,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [
