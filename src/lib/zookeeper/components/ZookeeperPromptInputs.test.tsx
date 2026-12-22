@@ -53,7 +53,13 @@ it('shows Snapshot and Zoodle in the Home composer only while capture is availab
   rerender(
     <ZookeeperExtraInputs
       {...props}
-      composer={{ ...composer, captureViewport: () => 'preview screenshot' }}
+      composer={{
+        ...composer,
+        previewCapture: {
+          target: document.createElement('div'),
+          capture: () => 'preview screenshot',
+        },
+      }}
     />
   )
   fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))

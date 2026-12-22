@@ -1,6 +1,8 @@
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import {
   HomePreviewContext,
+  HomePreviewCaptureContext,
+  type PreviewCapture,
   HomePreviewDesignActionContext,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
@@ -8,7 +10,7 @@ import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpe
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
-import { computed } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -68,6 +70,15 @@ export function ProjectView({
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const homePreview = selected.workspace?.id === 'home.preview'
+  const previewEditor = homePreview ? active?.editor.id : undefined
+  const previewCapture = useMemo(
+    () =>
+      previewEditor && {
+        editorId: previewEditor,
+        source: signal<PreviewCapture>(),
+      },
+    [previewEditor]
+  )
   const openDesign =
     homePreview && selected.options.some((option) => option.id === 'modeling')
       ? () =>
@@ -129,32 +140,34 @@ export function ProjectView({
         </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <HomePreviewContext.Provider value={homePreview}>
-        <ProjectConversationProvider
-          tabId={selected.tabId}
-          opening={session}
-          inputs={inputs.conversation}
-          active={activeChatView}
-        >
-          <main
-            aria-label="Editor views"
-            className="isolate flex min-h-0 flex-1 flex-col"
+        <HomePreviewCaptureContext.Provider value={previewCapture}>
+          <ProjectConversationProvider
+            tabId={selected.tabId}
+            opening={session}
+            inputs={inputs.conversation}
+            active={activeChatView}
           >
-            <HomePreviewDesignActionContext.Provider value={openDesign}>
-              <ProjectLayout
-                key={selected.tabId}
-                selected={selected}
-                active={active}
-                editors={editors}
-                settings={settings}
-                opening={session}
-                visibility={inputs.visibility.value}
-                areas={inputs.areas.value}
-                companions={inputs.companions.value}
-                definitions={inputs.definitions.value}
-              />
-            </HomePreviewDesignActionContext.Provider>
-          </main>
-        </ProjectConversationProvider>
+            <main
+              aria-label="Editor views"
+              className="isolate flex min-h-0 flex-1 flex-col"
+            >
+              <HomePreviewDesignActionContext.Provider value={openDesign}>
+                <ProjectLayout
+                  key={selected.tabId}
+                  selected={selected}
+                  active={active}
+                  editors={editors}
+                  settings={settings}
+                  opening={session}
+                  visibility={inputs.visibility.value}
+                  areas={inputs.areas.value}
+                  companions={inputs.companions.value}
+                  definitions={inputs.definitions.value}
+                />
+              </HomePreviewDesignActionContext.Provider>
+            </main>
+          </ProjectConversationProvider>
+        </HomePreviewCaptureContext.Provider>
       </HomePreviewContext.Provider>
       <WorkspaceSelectionContext.Provider value={selected}>
         <ProjectStatusBar

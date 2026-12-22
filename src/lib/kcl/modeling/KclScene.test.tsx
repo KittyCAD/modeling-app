@@ -1,3 +1,11 @@
+import {
+  HomePreviewCaptureContext,
+  type PreviewCapture,
+} from '@src/lib/projectSession/next/HomePreviewContext'
+import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
 import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
@@ -469,5 +477,38 @@ it('enables file-unit changes only in a ready Modeling context and follows Sketc
     expect(screen.getByRole('button', { name: 'File units' })).toBeDisabled()
   } finally {
     view.dispose()
+  }
+})
+
+it('offers only the visible primary Home viewer and releases it on collapse or replacement', () => {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const placement = createAreaPlacement()
+  const current = signal<PreviewCapture>()
+  const source = (view: typeof first, visible = true) => (
+    <HomePreviewCaptureContext.Provider
+      value={{ editorId: view.editor.id, source: current }}
+    >
+      <AreaPortal id="preview" placement={placement} visible={visible}>
+        <KclScene context={first.context} workspaceRole="primary" />
+        <KclScene context={second.context} workspaceRole="primary" />
+      </AreaPortal>
+    </HomePreviewCaptureContext.Provider>
+  )
+  vi.spyOn(first.resource, 'captureScreenshot').mockReturnValue('first')
+  vi.spyOn(second.resource, 'captureScreenshot').mockReturnValue('second')
+  const mounted = render(source(first))
+  try {
+    expect(current.value?.capture()).toBe('first')
+    const target = current.value?.target
+    mounted.rerender(source(second))
+    expect(current.value?.target).not.toBe(target)
+    expect(current.value?.capture()).toBe('second')
+    mounted.rerender(source(second, false))
+    expect(current.value).toBeUndefined()
+  } finally {
+    mounted.unmount()
+    first.dispose()
+    second.dispose()
   }
 })
