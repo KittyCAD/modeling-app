@@ -59,7 +59,7 @@ export function openNewTab(
   tabs: Tabs | undefined,
   navigate: NavigateFunction,
   href: string,
-  state: { newWorkspaceTab: true | 'file' } = newWorkspaceTabHistory
+  state: { newWorkspaceTab: true | 'independent' } = newWorkspaceTabHistory
 ) {
   return transitionTab(tabs, 'new', () => navigate(href, { state }))
 }

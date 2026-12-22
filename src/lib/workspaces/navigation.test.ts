@@ -4,7 +4,7 @@ import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
-const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+const tab = { scope: 'project' as const, project, file: 'part.kcl' }
 it('opens the only KCL file for a bare project link without a configured entrypoint', () => {
   const { target } = resolveNavigation(
     new URL('https://app.zoo.dev/project/cloud-id')
@@ -86,7 +86,7 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     metadata: { title: 'Gear', readWriteAccess: true },
   }
   const url = new URL(
-    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    projectWorkspaceHref({ ...tab, file: path }, 'modeling'),
     'https://app.zoo.dev'
   )
   expect(url.pathname).toBe('/project/cloud-id')

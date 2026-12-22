@@ -68,7 +68,7 @@ function draftDestination(
   )
     return
   const path =
-    linked?.scope === 'file' && linked.file
+    linked?.scope === 'project' && linked.file
       ? linked.file
       : draft.jobId
         ? part?.entry
@@ -76,7 +76,7 @@ function draftDestination(
   return {
     href: projectWorkspaceHref(
       path
-        ? { scope: 'file', file: { project, path } }
+        ? { scope: 'project', project, file: path }
         : { scope: 'project', project },
       'manufacture'
     ),

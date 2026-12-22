@@ -210,7 +210,7 @@ it('marks only the active project across project, file and global tabs', async (
     selection: signal(undefined),
     items: signal([
       { id: 'local', scope: 'project', opening: local },
-      { id: 'file', scope: 'file', file: 'parts/bolt.kcl', opening: cloud },
+      { id: 'file', scope: 'project', file: 'parts/bolt.kcl', opening: cloud },
       { id: 'home', scope: 'global' },
     ]),
   })

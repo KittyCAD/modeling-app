@@ -328,19 +328,19 @@ it('checks a retained project when returning from Home or another Tab, once per 
       session,
       () => () => {},
       undefined,
-      'file-tab:' + id
+      'independent-tab:' + id
     )
   visit('first')
   navigate('/project/one')
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledOnce()
-  tabs.reorder('file-tab:first', 0)
+  tabs.reorder('independent-tab:first', 0)
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledOnce()
   visit('second')
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledTimes(2)
-  tabs.close('file-tab:second')
+  tabs.close('independent-tab:second')
   visit('first')
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledTimes(3)

@@ -72,11 +72,11 @@ async function setup(registry: Registry) {
 
 it('defaults to three open Design columns and a collapsed Libraries column', () => {
   const project = { kind: 'cloud' as const, id: 'example' }
-  const file = { project, path: 'main.kcl' }
+  const file = 'main.kcl'
   for (const tab of [
     { scope: 'global' },
     { scope: 'project', project },
-    { scope: 'file', file },
+    { scope: 'project', project, file },
   ] as const) {
     const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
     const labels = choices.map(({ workspace }) => workspace.label)
@@ -103,7 +103,7 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
       kind: 'split',
       direction: 'vertical',
       children:
-        tab.scope === 'file'
+        'file' in tab
           ? [
               area('feature-tree', 'file', 'kcl.feature-tree'),
               area('named-views', 'file', 'kcl.named-views', true),
@@ -119,7 +119,7 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
             ],
     })
     expect(scene).toEqual(
-      tab.scope === 'file'
+      'file' in tab
         ? area('modeling-scene', 'file', 'kcl.modeling')
         : area('viewer', 'file', 'viewer')
     )
@@ -254,8 +254,8 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
   for (const tab of [
     { scope: 'global' },
     { scope: 'project', project },
-    { scope: 'file', file: { project, path: 'main.kcl' } },
-    { scope: 'file', file: { project, path: 'notes.md' } },
+    { scope: 'project', project, file: 'main.kcl' },
+    { scope: 'project', project, file: 'notes.md' },
   ] as const) {
     const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
     const interfaces = choices.filter(
@@ -275,7 +275,7 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
   }
 })
 
-it.each(['api', 'interface-project', 'interface-file'])(
+it.each(['api', 'interface-project'])(
   'upgrades the old %s sidebar and keeps saved split weights and status',
   (id) => {
     const workspace = presets.find((p) => p.workspace.id === id)!.workspace
@@ -501,8 +501,9 @@ it('lets Zookeeper reopen Manufacturing in a Home preview', async ({
   await registry.replace(features, [manufacture])
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/example' }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: '/example' },
+      file: 'main.kcl',
     },
     opening,
     projects.retain,

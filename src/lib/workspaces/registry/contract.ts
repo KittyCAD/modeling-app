@@ -34,7 +34,7 @@ export interface GlobalAreaProps {
 }
 export type AreaContext =
   | { scope: 'global' }
-  | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
+  | ({ scope: 'project'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution

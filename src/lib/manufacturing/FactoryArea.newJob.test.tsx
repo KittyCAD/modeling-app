@@ -80,8 +80,9 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
   const select = vi.fn()
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: root }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: root },
+      file: 'main.kcl',
     },
     opening,
     projects.retain,

@@ -170,8 +170,9 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   const tabs = registry.required(workspaceTabsService)
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'cloud', id: cloudProjectId }, path: 'pin.kcl' },
+      scope: 'project',
+      project: { kind: 'cloud', id: cloudProjectId },
+      file: 'pin.kcl',
     },
     view.props.binding.opening,
     projects.retain,

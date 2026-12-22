@@ -687,8 +687,9 @@ describe('cloud project loader', () => {
     ) => {
       const project = { kind: 'cloud' as const, id: 'api-id', versionId }
       const binding = {
-        scope: 'file' as const,
-        file: { project, path },
+        scope: 'project' as const,
+        project,
+        file: path,
       }
       const href = projectWorkspaceHref(binding, 'code')
       await projectLoader({ app })({
