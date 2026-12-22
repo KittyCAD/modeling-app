@@ -220,7 +220,7 @@ export function Targets({
       {over && (
         <div
           className={
-            'pointer-events-none absolute border border-primary bg-primary/20 ' +
+            'pointer-events-none absolute border border-primary/60 bg-primary/[0.07] ' +
             preview[over]
           }
         />
@@ -230,7 +230,7 @@ export function Targets({
           key={edge}
           type="button"
           className={
-            'absolute m-0 grid place-items-center overflow-hidden rounded border-0 bg-transparent p-0 hover:bg-primary/10 focus-visible:outline focus-visible:outline-primary ' +
+            'absolute m-0 grid place-items-center overflow-hidden rounded border-0 bg-transparent p-0 hover:bg-primary/5 focus-visible:outline focus-visible:outline-primary ' +
             positions[edge]
           }
           aria-label={edge + ' ' + label}

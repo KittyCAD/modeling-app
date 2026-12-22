@@ -797,6 +797,12 @@ export function createArrangement(
       next.changed?.(true)
       apply(snapshot)
     },
+    canReset: (definition: Workspace) =>
+      !isEqual(
+        current.value.root,
+        compactEmpty(migrateAreas(definition.layout))
+      ) ||
+      !isEqual(current.value.statusBar, definition.statusBar ?? emptyStatus),
     reset: (definition: Workspace) =>
       record({
         root: migrateAreas(structuredClone(definition.layout)),

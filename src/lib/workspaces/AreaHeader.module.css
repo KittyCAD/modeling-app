@@ -270,7 +270,7 @@
   opacity: 0.5;
 }
 .destination {
-  @apply absolute border-2 border-primary bg-primary/[0.16];
+  @apply absolute border-2 border-primary/60 bg-primary/[0.07];
   border-radius: var(--area-radius);
 }
 .frame {
@@ -350,9 +350,12 @@
   border-bottom-right-radius: var(--area-radius);
 }
 .area:hover .resizeHandle[data-resize*="-"]::before {
-  opacity: 0.55;
+  opacity: 0.3;
 }
-.area .resizeHandle:is(:hover, :focus-visible, :active)::before {
+.area .resizeHandle:is(:hover, :active)::before {
+  opacity: 0.7;
+}
+.area .resizeHandle:focus-visible::before {
   opacity: 1;
 }
 @media (pointer: coarse) {
@@ -361,7 +364,7 @@
     --corner: 20px;
   }
   .resizeHandle[data-resize*="-"]::before {
-    opacity: 0.55;
+    opacity: 0.3;
   }
 }
 .canvas[data-arranging] .divider {
@@ -404,20 +407,20 @@
   z-index: 31;
   pointer-events: none;
   border-radius: inherit;
-  border: 1px solid oklch(var(--_primary) / 35%);
+  border: 1px solid oklch(var(--_primary) / 15%);
 }
 .canvas[data-arranging]
   :is(.area, header.tile, .tile[role="toolbar"]):is(
     :hover,
     :focus-within
   )::after {
-  border-color: var(--primary);
+  border-color: oklch(var(--_primary) / 40%);
 }
 .canvas[data-arranging]
   :is(.area > header, header.tile, .tile[role="toolbar"]) {
   background-color: color-mix(
     in srgb,
-    var(--primary) 8%,
+    var(--primary) 3%,
     oklch(var(--_surface-default))
   );
 }
@@ -455,13 +458,13 @@
   }
 }
 .identity {
-  @apply absolute inset-x-0 bottom-0 top-9 flex items-center justify-center overflow-hidden bg-primary/[0.04] px-2;
+  @apply absolute inset-x-0 bottom-0 top-9 flex items-center justify-center overflow-hidden bg-primary/[0.015] px-2;
 }
 .identity > span {
-  @apply flex max-w-full items-center gap-2 rounded-lg border border-primary/40 px-3 py-2 text-sm font-medium text-default shadow-sm;
+  @apply flex max-w-full items-center gap-2 rounded-lg border border-primary/20 px-3 py-2 text-sm font-medium text-default shadow-sm;
   background: color-mix(
     in srgb,
-    var(--primary) 9%,
+    var(--primary) 4%,
     oklch(var(--_surface-default))
   );
 }

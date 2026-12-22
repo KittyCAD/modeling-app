@@ -457,6 +457,64 @@ it('edits the layout from the header while keeping Area content mounted and iner
   expect(action).toBeVisible()
 })
 
+it('resets to the selected Workspace defaults as one reversible Arrange edit', async () => {
+  const user = userEvent.setup()
+  const storage = { getItem: () => null, setItem: vi.fn() }
+  const current = createArrangement(
+    {
+      id: 'user.reviews',
+      label: 'Reviews',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('usage', 'global'),
+    },
+    undefined,
+    storage
+  )
+  const workspace = { ...current.definition, layout: area('welcome', 'global') }
+  const selection = signal({
+    tabId: 'one',
+    workspace,
+    arrangement: current,
+    options: [workspace],
+    select: vi.fn(),
+  })
+  function Draft() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        arrangement={current}
+        selection={selection}
+        layout={current.get()}
+        update={current.set}
+        areas={areas}
+        context={{ scope: 'global' }}
+      />
+    )
+  }
+  current.begin()
+  render(<Draft />)
+  const tools = () =>
+    within(screen.getByRole('toolbar', { name: 'Arrange layout' }))
+  const click = (name: string) =>
+    user.click(tools().getByRole('button', { name }))
+  await click('Reset layout')
+  expect(screen.getByText('Getting started')).toBeVisible()
+  expect(tools().getByRole('button', { name: 'Reset layout' })).toBeDisabled()
+  await click('Undo layout')
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(tools().getByRole('button', { name: 'Undo layout' })).toBeDisabled()
+  await click('Redo layout')
+  await click('Cancel')
+  expect(screen.getByText('API calls')).toBeVisible()
+  expect(storage.setItem).not.toHaveBeenCalled()
+  await act(async () => current.begin())
+  await click('Reset layout')
+  await click('Done')
+  expect(current.get()).toEqual(workspace.layout)
+  expect(storage.setItem).toHaveBeenCalledOnce()
+})
+
 it('resizes an Area through a nested empty column, cancels a preview, and undoes in one step', async () => {
   const current = createArrangement({
     id: 'resize',

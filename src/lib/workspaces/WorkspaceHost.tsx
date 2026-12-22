@@ -400,7 +400,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
         {host.edit.source ? (
           <button
             type="button"
-            className="absolute inset-0 border border-dashed border-primary bg-primary/10"
+            className="absolute inset-0 border border-dashed border-primary/40 bg-primary/[0.04]"
             onClick={() => host.edit.drop(layout.id, 'swap')}
           >
             Place here
@@ -959,6 +959,7 @@ export function WorkspaceHost({
             <ArrangeBarPortal>
               <ArrangeBar
                 current={arranging ? arrangement : undefined}
+                selection={selection}
                 edit={edit}
                 areas={host.areas}
                 pointer={drag.pointer}

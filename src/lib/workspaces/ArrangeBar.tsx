@@ -10,6 +10,7 @@ import {
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { AddAreaMenu } from '@src/lib/workspaces/AddAreaMenu'
+import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import type { Point } from '@src/lib/dragging/gesture'
 import type { Editing } from '@src/lib/workspaces/AreaControls'
 import {
@@ -30,12 +31,14 @@ function placement(type: AreaContribution) {
 
 export function ArrangeBar({
   current,
+  selection,
   edit,
   areas,
   pointer,
   startNew,
 }: {
   current?: Arrangement
+  selection?: WorkspaceSelection
   edit: Editing
   areas: readonly AreaContribution[]
   pointer: ReadonlySignal<Point | undefined>
@@ -124,6 +127,9 @@ export function ArrangeBar({
         </ActionButton>
       </div>
     )
+  const selected = selection?.value
+  const workspace =
+    selected?.arrangement === current ? selected.workspace : current.definition
   return (
     <div
       className={styles.bar}
@@ -165,6 +171,21 @@ export function ArrangeBar({
           </span>
         )
       })}
+      <span className={styles.history} data-tip="Reset layout">
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={styles.reset}
+          aria-label="Reset layout"
+          disabled={!current.canReset(workspace)}
+          onClick={() => current.reset(workspace)}
+        >
+          <CustomIcon name="arrowRotateLeft" className="h-4 w-4" aria-hidden />
+          <span>Reset layout</span>
+        </ActionButton>
+      </span>
       <div
         className={styles.middle}
         onBlur={(e) => {

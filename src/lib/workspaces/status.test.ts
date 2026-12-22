@@ -136,6 +136,19 @@ it('defaults Activity to the start and remembers when a user moves it to the end
   expect(open().statusBar.value).toEqual(moved)
 })
 
+it('allows a status bar change alone to be reset and undone in Arrange', () => {
+  const workspace = { ...definition, statusBar }
+  const current = createArrangement(workspace)
+  current.begin()
+  current.setStatus(emptyStatus)
+  expect(current.canReset(workspace)).toBe(true)
+  current.reset(workspace)
+  expect(current.statusBar.value).toEqual(statusBar)
+  expect(current.canReset(workspace)).toBe(false)
+  current.undo()
+  expect(current.statusBar.value).toEqual(emptyStatus)
+})
+
 it('reveals a collapsed placement in the saved layout', () => {
   const current = createArrangement(
     {

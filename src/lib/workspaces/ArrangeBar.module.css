@@ -5,10 +5,10 @@
   @apply relative flex w-max items-center justify-end gap-0.5 whitespace-nowrap rounded-lg py-0.5 pl-2.5 pr-0.5 text-xs text-default;
   background-color: color-mix(
     in srgb,
-    var(--primary) 13%,
+    var(--primary) 7%,
     oklch(var(--_surface-2))
   );
-  box-shadow: inset 0 0 0 1px oklch(var(--_primary) / 22%);
+  box-shadow: inset 0 0 0 1px oklch(var(--_primary) / 15%);
 }
 .bar > * {
   flex: none;
@@ -32,7 +32,7 @@
 .middle::before,
 .middle::after {
   content: "";
-  @apply h-4 w-px bg-primary/25;
+  @apply h-4 w-px bg-primary/15;
 }
 .bridge {
   position: absolute;
@@ -58,6 +58,15 @@
 .standalone {
   @apply absolute bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg border b-4 bg-default p-1 shadow-lg;
 }
+@media (47rem <= width < 60rem) or (width < 32rem) {
+  .history .reset {
+    width: var(--button-height);
+    padding: 0;
+  }
+  .reset > span {
+    display: none;
+  }
+}
 @media (width < 56rem) {
   .bar {
     padding-left: 6px;
@@ -67,13 +76,13 @@
     margin-inline: 0;
   }
 }
-@media (40rem <= width < 50rem) or (width < 26rem) {
+@media (47rem <= width < 52rem) or (width < 26rem) {
   .middle > button > span,
   .middle > button > svg:last-child {
     display: none;
   }
 }
-@media (width < 40rem) {
+@media (width < 47rem) {
   :global(#app-header):has(.bar) {
     margin-bottom: 2.25rem;
   }
@@ -104,7 +113,7 @@
     overflow: clip;
   }
   to {
-    max-width: 25rem;
+    max-width: 33rem;
     overflow: clip;
   }
 }
