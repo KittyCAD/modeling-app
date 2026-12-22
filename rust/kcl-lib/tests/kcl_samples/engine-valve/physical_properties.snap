@@ -11,19 +11,19 @@ description: Physical properties engine-valve.kcl
     },
     "dimensions": {
       "x": 30.000000008537157,
-      "y": 95.00000000426856,
+      "y": 95.00000000426857,
       "z": 80.0
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 2976.615354560508
+    "value": 2976.60173981118
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 4.6177207448722415
+    "value": 4.61790535197962
   }
 }

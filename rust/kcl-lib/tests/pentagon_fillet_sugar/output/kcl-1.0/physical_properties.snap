@@ -5,7 +5,7 @@ description: Physical properties pentagon_fillet_sugar.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.00000000000011368683772161605,
+      "x": 0.00000000000005684341886080802,
       "y": 216.5063509461097,
       "z": 100.0
     },
@@ -18,12 +18,12 @@ description: Physical properties pentagon_fillet_sugar.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 612667.4529228922
+    "value": 612672.3993976384
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 25665.848620874953
+    "value": 25665.859576091538
   }
 }
