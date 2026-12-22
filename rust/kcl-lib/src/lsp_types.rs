@@ -77,11 +77,11 @@ impl ToLspRange for crate::SourceRange {
         // Calculate the line and column of the error from the source range.
         // Lines are zero indexed in vscode so we need to subtract 1.
         let code_slice = code.get(..self.start()).unwrap_or_default();
-        let mut line = code_slice.lines().count();
+        let mut line = code_slice.split('\n').count();
         if line > 0 {
             line = line.saturating_sub(1);
         }
-        let column = code_slice.lines().last().map(|l| l.len()).unwrap_or_default();
+        let column = code_slice.split('\n').next_back().map(|l| l.len()).unwrap_or_default();
 
         Position {
             line: line as u32,
@@ -90,7 +90,7 @@ impl ToLspRange for crate::SourceRange {
     }
 
     fn end_to_lsp_position(&self, code: &str) -> Position {
-        let lines = code.get(..self.end()).unwrap_or_default().lines();
+        let mut lines = code.get(..self.end()).unwrap_or_default().split('\n');
         if lines.clone().count() == 0 {
             return Position { line: 0, character: 0 };
         }
@@ -98,11 +98,29 @@ impl ToLspRange for crate::SourceRange {
         // Calculate the line and column of the error from the source range.
         // Lines are zero indexed in vscode so we need to subtract 1.
         let line = lines.clone().count() - 1;
-        let column = lines.last().map(|l| l.len()).unwrap_or_default();
+        let column = lines.next_back().map(|l| l.len()).unwrap_or_default();
 
         Position {
             line: line as u32,
             character: column as u32,
         }
+    }
+}
+
+#[test]
+fn lsp_ranges_at_line_starts() {
+    for code in ["a = 1\nb = 2\n", "a = 1\r\nb = 2\r\n"] {
+        let start = code.find('b').unwrap();
+        let identifier = crate::SourceRange::from([start, start + 1, 0]);
+        assert_eq!(
+            identifier.to_lsp_range(code),
+            Range::new(Position::new(1, 0), Position::new(1, 1))
+        );
+
+        let eof = crate::SourceRange::from([code.len(), code.len(), 0]);
+        assert_eq!(
+            eof.to_lsp_range(code),
+            Range::new(Position::new(2, 0), Position::new(2, 0))
+        );
     }
 }
