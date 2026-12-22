@@ -655,6 +655,47 @@ async fn assembly_completions_and_signatures_follow_version_and_imports() {
     }
 }
 
+#[tokio::test]
+async fn assembly_completion_after_a_qualifier_inserts_only_the_member() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    // With four Greek letters, treating the UTF-16 cursor column as a byte
+    // offset splits the two colons.
+    let code = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly"
+import "std::assembly" as parts
+import "std::assembly" as αβγδ
+parts::ass
+assembly::ass
+αβγδ::ass"#;
+    let open = did_open_params(code);
+    let text_document = TextDocumentIdentifier::new(open.text_document.uri.clone());
+    server.did_open(open).await;
+    for (line, prefix) in code.lines().enumerate().skip(4) {
+        let cursor = Position::new(line as u32, prefix.encode_utf16().count() as u32);
+        let response = server
+            .completion(CompletionParams {
+                text_document_position: TextDocumentPositionParams::new(text_document.clone(), cursor),
+                context: None,
+                partial_result_params: Default::default(),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let CompletionResponse::Array(items) = response else {
+            panic!("Expected assembly completions in an array");
+        };
+        let snippets: Vec<_> = items
+            .iter()
+            .filter(|item| item.detail.as_deref() == Some("std::assembly::assembly"))
+            .filter_map(|item| item.insert_text.as_deref())
+            .collect();
+        assert_eq!(snippets, ["assembly() {\n  ${1}\n}${0}"], "{prefix}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_completions_kw_import() {
     let server = kcl_lsp_server(false).await.unwrap();

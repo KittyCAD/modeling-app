@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 use clap::Parser;
 use dashmap::DashMap;
+use ropey::RopeSlice;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tower_lsp::Client;
@@ -1481,25 +1482,22 @@ impl LanguageServer for Backend {
             return Ok(Some(CompletionResponse::Array(completions)));
         };
 
-        // Get the current line up to cursor, with bounds checking
-        if let Some(line) = current_code
+        let cursor = params.text_document_position.position;
+        let line_prefix = current_code
             .lines()
-            .nth(params.text_document_position.position.line as usize)
-        {
-            let char_pos = params.text_document_position.position.character as usize;
-            if char_pos <= line.len() {
-                let line_prefix = &line[..char_pos];
-                // Get last word
-                let last_word = line_prefix
-                    .split(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
-                    .next_back()
-                    .unwrap_or("");
-
-                // If the last word starts with a digit, return no completions
-                if !last_word.is_empty() && last_word.chars().next().unwrap().is_ascii_digit() {
-                    return Ok(None);
-                }
-            }
+            .nth(cursor.line as usize)
+            .and_then(|line| {
+                let line = RopeSlice::from(line);
+                let end = line.try_utf16_cu_to_char(cursor.character as usize).ok()?;
+                line.get_slice(..end)?.as_str()
+            })
+            .unwrap_or_default();
+        let last_word = line_prefix
+            .rsplit(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
+            .next()
+            .unwrap_or_default();
+        if last_word.starts_with(|c: char| c.is_ascii_digit()) {
+            return Ok(None);
         }
 
         // Add more to the completions if we have more.
@@ -1520,13 +1518,25 @@ impl LanguageServer for Backend {
             return Ok(Some(CompletionResponse::Array(completions)));
         };
 
-        let position = position_to_char_index(params.text_document_position.position, current_code);
+        let position = position_to_char_index(cursor, current_code);
         if ast.ast.in_comment(position) {
             // If we are in a code comment we don't want to show completions.
             return Ok(None);
         }
 
         let stdlib = self.stdlib_completions_for_position(&ast, position);
+        // Editors replace only the word after `::`, leaving the qualifier in
+        // place.
+        if let Some(prefix) = line_prefix.strip_suffix(last_word).and_then(|s| s.strip_suffix("::"))
+            && let Some(module) = prefix.rsplit(|c: char| !c.is_alphanumeric() && c != '_').next()
+            && stdlib.assembly_modules.iter().any(|name| name == module)
+        {
+            let members = ASSEMBLY_ITEMS
+                .into_iter()
+                .filter_map(|name| stdlib.get(name).cloned())
+                .collect();
+            return Ok(Some(CompletionResponse::Array(members)));
+        }
         completions.extend(stdlib.values().cloned());
         for module in &stdlib.assembly_modules {
             for name in ASSEMBLY_ITEMS {
