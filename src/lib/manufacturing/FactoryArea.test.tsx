@@ -70,7 +70,7 @@ import {
 } from '@src/lib/manufacturing/FactoryArea'
 import { useLayoutEffect } from 'react'
 import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 import { selectedTab } from '@src/lib/workspaces/tabs'
 import manufacture, {
   manufacturingNavigation,

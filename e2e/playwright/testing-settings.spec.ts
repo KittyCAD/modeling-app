@@ -521,11 +521,7 @@ test.describe(
         })
 
         await test.step('Navigate Home without closing settings', async () => {
-          // No UI path does this today, but the e2e fixture's reset does the same
-          // hash change. Settings used to cancel it and bounce back to ?tab=user.
-          await page.evaluate(() => {
-            window.location.hash = '#/home'
-          })
+          await page.evaluate(() => history.go(-2))
           await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')

@@ -12,7 +12,7 @@ import {
 } from '@src/registry/contracts/projectSession'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'

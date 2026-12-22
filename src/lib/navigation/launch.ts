@@ -15,6 +15,48 @@ import {
 } from '@src/lib/constants'
 import { base64ToString } from '@src/lib/base64'
 
+const reserved = new Set([
+  POOL_QUERY_PARAM,
+  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
+  ASK_TO_OPEN_QUERY_PARAM,
+  VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
+  ALLOW_MOBILE_QUERY_PARAM,
+  IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
+  'workspace',
+  'job',
+  'file',
+  'version',
+  'scope',
+  'tab',
+  'sort_by',
+  'guide',
+  'action',
+  'callbackUrl',
+])
+
+/** Drop instructions without decoding their payloads again during publication. */
+export function persistentQuery(search: string) {
+  const params = new URLSearchParams(search)
+  params.delete(ASK_TO_OPEN_QUERY_PARAM)
+  params.delete(IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM)
+  params.delete(VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM)
+  if (params.get('action') === 'new-token') params.delete('action')
+  if (params.has(CREATE_FILE_URL_PARAM)) {
+    params.delete(CREATE_FILE_URL_PARAM)
+    params.delete(FILE_NAME_QUERY_PARAM)
+    params.delete(CODE_QUERY_PARAM)
+  }
+  if (params.get(PROJECT_ID_QUERY_PARAM)) params.delete(PROJECT_ID_QUERY_PARAM)
+  if (params.get(CMD_NAME_QUERY_PARAM) && params.get(CMD_GROUP_QUERY_PARAM)) {
+    for (const key of [...params.keys()])
+      if (!reserved.has(key)) params.delete(key)
+  }
+  params.delete(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
+  params.delete(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
+  return params
+}
+
 // Older command links encode arguments before passing them to URLSearchParams.
 function argument(value: string) {
   try {
@@ -59,25 +101,6 @@ export function readLaunch(search: string, desktop: boolean) {
   const name = params.get(CMD_NAME_QUERY_PARAM)
   const groupId = params.get(CMD_GROUP_QUERY_PARAM)
   if (name && groupId) {
-    const reserved = new Set([
-      POOL_QUERY_PARAM,
-      SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-      LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-      ASK_TO_OPEN_QUERY_PARAM,
-      VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
-      ALLOW_MOBILE_QUERY_PARAM,
-      IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
-      'workspace',
-      'job',
-      'file',
-      'version',
-      'scope',
-      'tab',
-      'sort_by',
-      'guide',
-      'action',
-      'callbackUrl',
-    ])
     params.delete(CMD_NAME_QUERY_PARAM)
     params.delete(CMD_GROUP_QUERY_PARAM)
     const args = [...params].filter(([key]) => !reserved.has(key))

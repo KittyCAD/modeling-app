@@ -27,6 +27,8 @@ export function GlobalWorkspace({
         </Link>
       </main>
     )
+  if (screen.unavailable)
+    return <p role="status">This resource is unavailable.</p>
   const { arrangement, tabId, selection } = screen
   const { workspace } = selection
   const layout = arrangement?.get() ?? workspace.layout

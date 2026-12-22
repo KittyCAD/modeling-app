@@ -30,7 +30,7 @@ import {
 import { WorkspaceTabs } from '@src/lib/workspaces/WorkspaceTabs'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { RouterServiceSync } from '@src/test-setup/RouterServiceSync'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))

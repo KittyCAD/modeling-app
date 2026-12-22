@@ -60,7 +60,7 @@ export function useCloseTelemetry() {
   return () => {
     void navigate(
       buildDialogReturnUrl(entry.pathname, PATHS.TELEMETRY, entry.search),
-      { state: entry.state }
+      { replace: true, state: entry.state }
     )
   }
 }

@@ -55,7 +55,7 @@ const rule = {
     // Startup, platform detection, and the temporary router adapter own browser access.
     const filename = context.filename.replaceAll('\\', '/')
     const boundary =
-      /(?:^|\/)src\/(?:index\.tsx|env\.ts|lib\/navigation\/browser\.ts|registry\/extensions\/router\/index\.ts)$/.test(
+      /(?:^|\/)src\/(?:index\.tsx|env\.ts|lib\/navigation\/(?:browser|boundary)\.ts)$/.test(
         filename
       )
     const checkBrowser =

@@ -122,7 +122,7 @@ export function workspaceTabHistory(tabId: string) {
   return { workspaceTabId: tabId }
 }
 
-/** A shared URL names the visible Workspace. Only this window remembers
+/** The local visit names the visible Workspace. Only this window remembers
  * a different preference while a file cannot use it. */
 export function workspaceHistory(
   id: string,
@@ -171,6 +171,7 @@ export function isIndependentProjectTab(id: string) {
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
+  entryKey?: string
   tabId: string
   projectHref?: (workspace?: string) => string
   openFile?: OpenWorkspaceFile
