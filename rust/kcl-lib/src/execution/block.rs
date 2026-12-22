@@ -25,6 +25,7 @@ use crate::modules::ModuleItems;
 use crate::modules::ModulePath;
 use crate::modules::ModulePathExt as _;
 use crate::parsing::ast::types::ImportPath;
+use crate::parsing::sketch_reserved_names::SKETCH_BLOCK_RESERVED_WORDS;
 
 /// The module to open and the diagnostic for engine use inside the block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,20 +43,17 @@ impl BlockLanguage {
     }
 
     pub fn validate_binding(self, name: &str, range: SourceRange) -> Result<(), KclError> {
-        let owner = match self {
-            Self::Sketch
-                if name.starts_with("__")
-                    || crate::parsing::sketch_reserved_names::SKETCH_BLOCK_RESERVED_WORDS.contains(name) =>
-            {
-                "a sketch"
-            }
-            Self::Assembly if matches!(name, "id" | "meta") => "an assembly",
-            _ => return Ok(()),
+        let (owner, reserved_by_language) = match self {
+            Self::Sketch => ("a sketch", SKETCH_BLOCK_RESERVED_WORDS.contains(name)),
+            Self::Assembly => ("an assembly", matches!(name, "id" | "meta")),
         };
-        Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("`{name}` is a reserved name and cannot be defined in {owner}."),
-            vec![range],
-        )))
+        if name.starts_with("__") || reserved_by_language {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                format!("`{name}` is a reserved name and cannot be defined in {owner}."),
+                vec![range],
+            )));
+        }
+        Ok(())
     }
 
     pub fn engine_restriction(self) -> &'static str {

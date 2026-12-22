@@ -7698,6 +7698,25 @@ sketch(on = XY) {
     }
 
     #[tokio::test]
+    async fn block_languages_reserve_double_underscore_prefix() {
+        for (call, owner) in [("sketch(on = XY)", "a sketch"), ("assembly::assembly()", "an assembly")] {
+            let code = format!(
+                r#"@settings(kclVersion = "4.0-preview")
+{call} {{
+  _local = 1
+  __reserved = 2
+}}"#
+            );
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(
+                error.message(),
+                format!("`__reserved` is a reserved name and cannot be defined in {owner}.")
+            );
+            assert_eq!(error.source_ranges()[0].start(), code.find("__reserved").unwrap());
+        }
+    }
+
+    #[tokio::test]
     async fn forwarded_assembly_looks_up_locals_then_captures_then_exports_then_prelude() {
         let ctx = new_mock_executor_context(None);
         let mut state = ExecState::new(&ctx);
