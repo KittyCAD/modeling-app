@@ -98,7 +98,7 @@ it('gives each view a footer while only the primary Workspace scene offers palet
 })
 
 it.each(['local', 'streamed'] as const)(
-  'matches the Modeling header to the %s viewer and restores it on unmount',
+  'matches the Modeling header and footer to the %s viewer and restores it on unmount',
   async (presentation) => {
     const view = modelingTestContext(presentation)
     const settings = view.context.settings.current.peek()
@@ -109,17 +109,22 @@ it.each(['local', 'streamed'] as const)(
     header.append(menu)
     const mounted = render(
       <AreaMenuTarget.Provider value={menu}>
-        <KclScene context={view.context} />
+        <KclScene context={view.context} workspaceRole="primary" />
       </AreaMenuTarget.Provider>
     )
+    const footer = screen.getByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
     const streamed = presentation === 'streamed'
     try {
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(249, 249, 249)' : 'rgb(250, 250, 250)'
       )
       await act(async () => {
         settings.app.theme.user = Themes.Dark
       })
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(28, 28, 28)' : 'rgb(30, 30, 30)'
       )
@@ -127,11 +132,13 @@ it.each(['local', 'streamed'] as const)(
         settings.app.theme.user = Themes.Light
         settings.modeling.viewportRendering.user = 'retrocad'
       })
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
       expect(header.style.backgroundColor).toBe(
         streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
       )
       expect(header.style.backgroundImage).toBe('')
       expect(header.classList.contains('dark')).toBe(streamed)
+      expect(footer.classList.contains('dark')).toBe(streamed)
     } finally {
       mounted.unmount()
       view.dispose()
@@ -382,11 +389,11 @@ it('shows elapsed time beside the file only in the project bar', async () => {
     expect(items.start.map((item) => item.id)).toEqual(['modeling:execution'])
     const area = modelingStatusBarItems(view.context, 'area')
     expect(area.start.map((item) => item.id)).toEqual([
+      'modeling:screenshot',
       'modeling:measurement',
       'modeling:physical-analysis',
       'modeling:file-units',
       'modeling:experimental-features',
-      'modeling:screenshot',
     ])
     expect(area.end.map((item) => item.id)).toEqual([
       'modeling:selection-filter',

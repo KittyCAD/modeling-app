@@ -1,5 +1,5 @@
 .footer {
-  @apply absolute bottom-0 left-0 z-40 flex w-fit flex-wrap items-center gap-1 bg-2 px-1 py-0.5 text-2;
+  @apply absolute bottom-0 left-0 z-40 flex w-fit flex-wrap items-center gap-1 bg-default px-1 py-0.5 text-2;
   /* Leave the 82px view cube and its inset clear in narrow Areas. */
   max-width: calc(100% - 6rem);
   border-top-right-radius: var(--area-radius, 10px);

@@ -26,10 +26,10 @@ function reserveFooterSpace(footer: HTMLElement) {
 /** A status contribution always receives the view whose footer contains it. */
 export function ModelingStatusBar({
   context,
-  workspace = false,
+  workspace,
 }: {
   context: ModelingViewContext
-  workspace?: boolean
+  workspace?: { backgroundColor?: string; forceDark: boolean }
 }) {
   useSignals()
   const items = modelingStatusBarItems(context, workspace ? 'area' : 'view')
@@ -62,7 +62,8 @@ export function ModelingStatusBar({
       <footer
         aria-label="Modeling view status"
         ref={reserveFooterSpace}
-        className={styles.footer}
+        className={`${styles.footer}${workspace.forceDark ? ' dark' : ''}`}
+        style={{ backgroundColor: workspace.backgroundColor }}
       >
         {controls}
       </footer>
