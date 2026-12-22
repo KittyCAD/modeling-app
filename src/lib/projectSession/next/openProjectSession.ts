@@ -5,28 +5,24 @@ import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import type {
   CloudProjectAddress,
   LocalProjectAddress,
+  ProjectTarget,
 } from '@src/lib/projectSession/address'
 import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
-import {
-  cloudProjectId,
-  type Project,
-} from '@src/lib/projectSession/next/types'
+import type { Project } from '@src/lib/projectSession/next/types'
 import { readProject } from '@src/lib/projectSession/next/utils'
 import type {
   PreparedProjectSettings,
   ProjectSettingsTarget,
 } from '@src/lib/settings/project'
 import { isErr } from '@src/lib/trap'
-import type { ProjectDestination } from '@src/lib/workspaces/registry/contract'
 
 type OpeningInputs = {
   projects: ProjectSessionService
   files: Parameters<typeof readProject>[0]
-  retained: readonly OpenProjectSession[]
   ownsServices: () => boolean
   libraries: () => readonly ProjectLibrarySetting[]
   prepare: (
@@ -51,7 +47,7 @@ export async function openProjectSession(
         cloud: CloudStorageService
         versionId?: string
       }),
-  target: ProjectDestination,
+  target: ProjectTarget,
   signal: AbortSignal,
   inputs: OpeningInputs
 ): Promise<OpeningResult> {
@@ -69,20 +65,7 @@ export async function openProjectSession(
       signal
     )
   }
-  const opening = inputs.retained.find((session) => {
-    if (session.signal.aborted) return false
-    const current = session.project.peek()
-    if (source.type === 'local')
-      return (
-        !current.storage &&
-        !current.version &&
-        current.contents.path === source.path
-      )
-    return (
-      cloudProjectId(current) === source.projectId &&
-      current.version?.versionId === source.versionId
-    )
-  })
+  const opening = projects.findRetained(source)
   if (opening) {
     const project = opening.project.peek()
     const file = projectRouteFile(target, project)
@@ -93,7 +76,7 @@ export async function openProjectSession(
       if (!ownsServices() || opening.signal.aborted) return 'superseded'
       const error = settings.applyToSession(opening.signal)
       if (isErr(error)) return Promise.reject(error)
-      projects.openProject(project, { reuse: true })
+      if (!projects.resume(opening)) return 'superseded'
     }
     const error = file && (await inputs.openEditor(opening, file))
     if (isErr(error)) return Promise.reject(error)
