@@ -22,9 +22,13 @@ import {
 import type {
   ComposerAction,
   ComposerControl,
+  ComposerDestination,
+  ComposerInput,
+  ComposerAttachmentSource,
   ComposerBehavior,
   Surface,
 } from '@src/lib/composer/registry/contract'
+import { useAttachments, useFileDraft } from '@src/lib/composer/attachments'
 import styles from './Composer.module.css'
 
 export interface Props {
@@ -48,6 +52,10 @@ export interface Props {
   editorRef?: React.RefObject<HTMLElement | null>
   draftText?: string
   onSubmit?: ComposerAction['run']
+  destination?: ComposerDestination
+  attachmentSources?: readonly ComposerAttachmentSource[]
+  fileDraft?: ReturnType<typeof useFileDraft>
+  preview?: (file: File, pasted: boolean) => ReactNode
   controls?: readonly ComposerControl[]
   sendId?: string
   stop?: { run: () => void; testId?: string }
@@ -94,18 +102,37 @@ export function Composer(props: Props) {
     })
     editor.focus()
   }
-  const stop = !text.trim() ? props.stop : undefined
+  const localDraft = useFileDraft()
+  const attachments = useAttachments(
+    Array.from(
+      new Map(props.attachmentSources?.map((s) => [s.id, s])).values()
+    ),
+    surface,
+    behaviors.find((b) => b.attachmentContext)?.attachmentContext?.(),
+    props.fileDraft ?? localDraft,
+    !!disabled || pending,
+    setError,
+    () => view.current?.focus(),
+    props.preview ?? behaviors.find((b) => b.preview)?.preview,
+    props.destination
+  )
+  const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
+  const stop = !text.trim() && !hasFiles ? props.stop : undefined
   const input = {
+    attach: (props.fileDraft ?? localDraft).append,
     text,
     surface,
     insert,
+    hasFiles,
   }
   const menu = behaviors
     .map((b) => b.menu?.(input))
     .find((result) => result !== undefined)
   const actions = menu
     ? [...menu]
-    : behaviors.flatMap((b) => b.actions?.(input) ?? [])
+    : hasFiles
+      ? []
+      : behaviors.flatMap((b) => b.actions?.(input) ?? [])
   if (!menu && !props.onSubmit)
     actions.push(...behaviors.flatMap((b) => b.fallback?.(input) ?? []))
   if (!menu && props.onSubmit && text.trim() && actions.length)
@@ -130,6 +157,8 @@ export function Composer(props: Props) {
     !dictating &&
     !pending &&
     (actions.length > 0 || surface === 'palette')
+  // The attachment menu dismisses suggestions, but the draft still has
+  // a send destination. Never execute a hidden command.
   const active = dismissed
     ? actions.find((action) => action.message && !action.disabled)
     : actions[index]
@@ -211,6 +240,7 @@ export function Composer(props: Props) {
   }
   async function execute(action?: ComposerAction) {
     if (
+      attachments.loading ||
       dictating ||
       disabled ||
       busy.current ||
@@ -220,7 +250,10 @@ export function Composer(props: Props) {
       return
     const editor = view.current
     if (!editor) return
-    if (!action && (!props.onSubmit || (!text.trim() && !props.allowEmpty)))
+    if (
+      !action &&
+      (!props.onSubmit || (!text.trim() && !props.allowEmpty && !hasFiles))
+    )
       return
     busy.current = true
     setPending(true)
@@ -232,9 +265,17 @@ export function Composer(props: Props) {
           if (behavior.prepare) message = await behavior.prepare(message)
       if (view.current !== editor || initial.current.disabled) return
       const send = action?.run ?? props.onSubmit
-      const result = send?.(message)
+      const withAttachments =
+        (!action || action.message) && (hasFiles || attachments.hasPins)
+      const result = withAttachments
+        ? send?.([message, ...attachments.text].filter(Boolean).join('\n\n'), {
+            files: attachments.files,
+            references: attachments.references,
+          })
+        : send?.(message)
       const submitted = result instanceof Promise ? await result : result
       if (submitted === false || view.current !== editor) return
+      if (withAttachments) attachments.clear()
       if (editor.state.doc.toString() === text) {
         clearDraft()
       }
@@ -413,13 +454,18 @@ export function Composer(props: Props) {
   }, [measurePrompt])
   useLayoutEffect(measurePrompt, [measurePrompt, text])
   return (
-    <div className={styles.composer} data-surface={surface} aria-busy={pending}>
+    <div
+      className={styles.composer}
+      data-surface={surface}
+      aria-busy={pending || attachments.loading}
+    >
       <div
         ref={pill}
         inert={inMode}
         style={inMode ? { visibility: 'hidden' } : undefined}
         className={styles.pill}
         onPasteCapture={props.onPasteCapture}
+        {...attachments.events}
       >
         <div className={styles.row}>
           <div
@@ -430,6 +476,7 @@ export function Composer(props: Props) {
             }}
             onPointerDown={() => dismiss(false)}
           />
+          {attachments.menu}
           <span ref={inlineSpace} className={styles.inlineSpace} aria-hidden />
           <div className={styles.actions}>
             {props.controls?.map(({ id, Component }) => (
@@ -482,6 +529,7 @@ export function Composer(props: Props) {
                   ref={sendButton}
                   className={styles.send}
                   disabled={
+                    attachments.loading ||
                     dictating ||
                     disabled ||
                     pending ||
@@ -507,6 +555,7 @@ export function Composer(props: Props) {
               ))}
           </div>
         </div>
+        {attachments.chips}
       </div>
       {props.mode && (
         <div

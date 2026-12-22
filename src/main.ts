@@ -926,6 +926,16 @@ ipcMain.handle('find_machine_api', () => {
   })
 })
 
+ipcMain.handle('capture-app-window', async (event) => {
+  const contents = event.sender
+  if (
+    !BrowserWindow.fromWebContents(contents) ||
+    event.senderFrame !== contents.mainFrame
+  )
+    return ''
+  return (await contents.capturePage()).toDataURL()
+})
+
 // Given the route create the new context menu
 // internal menu state will be reset since it creates a new one from
 // the initial state

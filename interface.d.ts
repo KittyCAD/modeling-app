@@ -26,6 +26,7 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  captureAppWindow: () => Promise<string>
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
   onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>

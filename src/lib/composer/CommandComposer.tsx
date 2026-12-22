@@ -10,6 +10,7 @@ import type { Command } from '@src/lib/commandTypes'
 import { Composer, type Props } from '@src/lib/composer/Composer'
 import { commandBehavior, disabled } from '@src/lib/composer/registry/commands'
 import {
+  composerAttachmentsFacet,
   inlineComposerService,
   composerInputsFacet,
   composerControlsFacet,
@@ -106,9 +107,23 @@ export function CommandComposer({
     },
     [commands, inline, supported, options]
   )
+  const registered = registry?.observe(composerAttachmentsFacet).value
+  const acceptsFiles = !props.onSubmit || !!props.fileDraft
+  const sources = useMemo(
+    () =>
+      acceptsFiles
+        ? [...(registered ?? []), ...(props.attachmentSources ?? [])]
+        : [],
+    [acceptsFiles, registered, props.attachmentSources]
+  )
   const behavior = useMemo(
-    () => commandBehavior(options, choose),
-    [choose, options]
+    () =>
+      commandBehavior(
+        options,
+        choose,
+        sources.flatMap((s) => (s.command ? [s.command] : []))
+      ),
+    [choose, options, sources]
   )
   const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
   return (
@@ -150,6 +165,7 @@ export function CommandComposer({
         ...(registry?.observe(composerControlsFacet).value ?? []),
         ...(props.controls ?? []),
       ]}
+      attachmentSources={sources}
     />
   )
 }

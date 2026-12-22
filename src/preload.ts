@@ -424,6 +424,7 @@ contextBridge.exposeInMainWorld('electron', {
   getArgvParsed,
   resizeWindow,
   getMachineApiRunning,
+  captureAppWindow: () => ipcRenderer.invoke('capture-app-window'),
   setMachineApiState,
   createHomePageMenu,
   createEditorPageMenu,
