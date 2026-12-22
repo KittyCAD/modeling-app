@@ -17,6 +17,12 @@ Identify the task a user should be able to finish, the data it needs, and what s
 | One project | Project, like [Project Files](../../../src/lib/projectExplorer/registry/index.ts) | Uses the supplied opening. Works without an active Editor and follows file changes within that project. |
 | One document | File, like [Markdown preview](../../../src/lib/markdown/registry/index.ts) | Use [defineEditorArea](../../../src/lib/editors/areas.ts) and an Editor matcher. Check a matching file and a nonmatching file. |
 
+## Adapt to the bound context
+
+The same Area type can look and behave differently depending on the resources bound to its Workspace. Use the bound context to decide which controls and actions make sense. For example, Modeling in a globally bound Workspace such as Home can show a slim preview with **Open in Design**, while the same Area in Design offers the full modeling toolbar.
+
+Keep the same Area type when the underlying task is shared. Verify each supported context, including that adding the Area from the picker gives the same behavior as opening it automatically in that context.
+
 ## Contribute through the owning feature
 
 - Keep the body, styles, and tests under `src/lib/<concern>/`. Extend the default export of its `registry/index.ts` with a binding to [workspaceAreasFacet](../../../src/lib/workspaces/registry/contract.ts).

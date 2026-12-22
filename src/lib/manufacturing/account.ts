@@ -1,4 +1,5 @@
 import type { App } from '@src/lib/app'
+import { createKeptModels } from '@src/lib/manufacturing/keptModels'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
   createSubmission,
@@ -12,11 +13,16 @@ import {
   type Order,
   type Outcome,
   submitJob,
-  type submittedModels,
 } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
 
-import { type FactoryDraft, draftActions } from '@src/lib/manufacturing/draft'
+import {
+  isPending,
+  type FactoryDraft,
+  draftActions,
+  revisionFor,
+  sameRevisionParts,
+} from '@src/lib/manufacturing/draft'
 
 export {
   type FactoryDraft,
@@ -33,7 +39,7 @@ export interface RecentJob {
   projectId?: string
   partCount?: number
   jobVersionId?: string
-  submitted?: ReturnType<typeof submittedModels>
+  submittedFile?: string
 }
 
 export function summary(
@@ -108,7 +114,11 @@ export function createFactoryAccount(
     loading.value = true
     failed.value = false
     try {
-      const params = { client, limit: 30, page_token: pageToken }
+      // Refresh the loaded rows in one request without walking the whole history.
+      const limit = pageToken
+        ? 30
+        : Math.min(100, Math.max(30, history.peek().length))
+      const params = { client, limit, page_token: pageToken }
       const page = await (org
         ? factory.list_org_factory_jobs(params)
         : factory.list_user_factory_jobs(params))
@@ -118,7 +128,8 @@ export function createFactoryAccount(
       for (const job of page.items) {
         const row = summary(job)
         const cached = known.get(job.id)
-        if (sameSubmission(row, cached)) row.submitted = cached?.submitted
+        if (sameSubmission(row, cached))
+          row.submittedFile = cached?.submittedFile
         rows.set(job.id, row)
       }
       history.value = [...rows.values()]
@@ -138,6 +149,26 @@ export function createFactoryAccount(
       ? factory.get_org_factory_job(params)
       : factory.get_user_factory_job(params)
   }
+  // A successful POST identifies the revision but omits its timestamps.
+  async function loadSubmissionDates(row: RecentJob) {
+    const result = await detail(row.id, lifetime.signal).catch(() => undefined)
+    const job = result?.job
+    if (
+      lifetime.signal.aborted ||
+      job?.id !== row.id ||
+      job.current_version_id !== row.jobVersionId
+    )
+      return
+    history.value = history
+      .peek()
+      .map((item) =>
+        item.id === row.id &&
+        item.jobVersionId === row.jobVersionId &&
+        !item.updatedAt
+          ? { ...item, createdAt: job.created_at, updatedAt: job.updated_at }
+          : item
+      )
+  }
   const account = {
     submission(
       app: App,
@@ -155,6 +186,7 @@ export function createFactoryAccount(
     lifetime: lifetime.signal,
     verified,
     draft: draft as ReadonlySignal<FactoryDraft>,
+    keptModels: createKeptModels(),
     ...draftActions(draft, available),
     canReplace(submission: FactoryDraft) {
       return (
@@ -166,11 +198,13 @@ export function createFactoryAccount(
     },
     history,
     rememberSubmission(row: RecentJob) {
-      if (lifetime.signal.aborted || !row.submitted) return
+      if (lifetime.signal.aborted || !row.submittedFile) return
       history.value = history
         .peek()
         .map((job) =>
-          sameSubmission(row, job) ? { ...job, submitted: row.submitted } : job
+          sameSubmission(row, job)
+            ? { ...job, submittedFile: row.submittedFile }
+            : job
         )
     },
     nextPage,
@@ -195,6 +229,11 @@ export function createFactoryAccount(
     // and may finish after the initiating Area closes.
     async submit(order: Order): Promise<Outcome> {
       const { signal } = lifetime
+      if (draft.peek().parts?.some(isPending))
+        return {
+          kind: 'rejected',
+          message: 'Finish or cancel each part before continuing.',
+        }
       if (!available())
         return {
           kind: 'rejected',
@@ -209,12 +248,8 @@ export function createFactoryAccount(
           const latest = await detail(order.jobId, signal).catch(
             () => undefined
           )
-          if (
-            !latest?.job?.id ||
-            !latest.job.current_version_id ||
-            !latest.current_version?.id ||
-            signal.aborted
-          )
+          const submitted = latest?.job?.id && revisionFor(latest)
+          if (!submitted || signal.aborted)
             return {
               kind: 'rejected',
               message:
@@ -224,15 +259,20 @@ export function createFactoryAccount(
             draft.peek() !== base ||
             base.order !== order ||
             base.jobId !== order.jobId ||
-            latest.job.id !== order.jobId ||
-            latest.project_id !== order.parts[0]?.project?.id ||
-            latest.job.current_version_id !== base.jobVersionId ||
-            latest.current_version.id !== base.jobVersionId
+            submitted.jobId !== order.jobId ||
+            submitted.parts[0].project.id !== order.parts[0]?.project?.id ||
+            submitted.jobVersionId !== base.jobVersionId
           )
             return {
               kind: 'rejected',
               message:
                 'This job has changed. Cancel this revision and reopen the job in Manufacturing to start from its latest version.',
+            }
+          if (sameRevisionParts(submitted.parts, order.parts))
+            return {
+              kind: 'rejected',
+              message:
+                'Nothing changed. Edit a part or its drawings before submitting a revision.',
             }
         }
         const outcome = await submitJob(
@@ -252,11 +292,15 @@ export function createFactoryAccount(
             project_id: order.parts[0].project.id,
             part_count: order.parts.length,
           })
-          row.submitted = outcome.submitted
+          row.submittedFile = outcome.submittedFile
+          row.createdAt = history
+            .peek()
+            .find((job) => job.id === row.id)?.createdAt
           history.value = [
             row,
             ...history.peek().filter((job) => job.id !== outcome.id),
           ]
+          if (row.jobVersionId) void loadSubmissionDates(row)
         }
         if (outcome.kind === 'uncertain') uncertain.value = true
         return outcome

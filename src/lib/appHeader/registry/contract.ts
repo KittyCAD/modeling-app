@@ -9,6 +9,8 @@ export interface AppHeaderItemProps {
 export interface AppHeaderItem {
   id: string
   order?: number
+  /** Placement in the second row when the shell has a workspace toolbar. */
+  workspacePlacement?: 'start' | 'end' | 'options'
   Component: ComponentType<AppHeaderItemProps>
 }
 

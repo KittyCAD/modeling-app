@@ -1,4 +1,4 @@
-import type { ModelingConfig } from '@src/lib/kcl/modeling/preview'
+import { emptyStatus } from '@src/lib/workspaces/status'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -8,13 +8,7 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
-export const statusBar = {
-  start: [
-    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
-  ],
-  end: [],
-  hidden: [],
-} as const
+export const statusBar = emptyStatus
 
 export const libraryView: Workspace = {
   id: 'home.library',
@@ -77,11 +71,7 @@ export const homeComposer: Workspace = {
 }
 function projectHome(preview: boolean): Workspace {
   const children = [recentChats, area('ttc', 'project')]
-  if (preview)
-    children.push({
-      ...area('modeling-scene', 'file', 'kcl.modeling'),
-      config: { preview: true } satisfies ModelingConfig,
-    })
+  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
   return {
     id: 'home.preview',
     globalId: 'home.dashboard',
@@ -255,6 +245,7 @@ export function designLayout(
     area('named-views', 'file', 'kcl.named-views', true),
   ]
   if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
+  toolbar.push(files)
   if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
 
   return {
@@ -263,13 +254,7 @@ export function designLayout(
     direction: 'horizontal',
     sizes: [21, 19, 36, 24],
     children: [
-      {
-        kind: 'split',
-        id: 'design-browser',
-        direction: 'vertical',
-        sizes: [50, 50],
-        children: [area('home.libraries', 'global'), files],
-      },
+      area('home.libraries', 'global', 'home.libraries', true),
       {
         kind: 'split',
         id: 'left-toolbar',
@@ -284,24 +269,13 @@ export function designLayout(
           : area('viewer', 'file', 'viewer'),
       hasProject
         ? projectChat
-        : scope === 'draft'
-          ? {
-              ...projectChat,
-              children: [
-                { ...recentChats, collapsed: false },
-                area('ttc', 'global', 'home.composer'),
-              ],
-            }
-          : {
-              kind: 'split',
-              id: 'design-start',
-              direction: 'vertical',
-              sizes: [40, 60],
-              children: [
-                area('ttc', 'global', 'home.composer'),
-                area('home.welcome', 'global'),
-              ],
-            },
+        : {
+            ...projectChat,
+            children: [
+              { ...recentChats, collapsed: scope !== 'draft' },
+              area('ttc', 'global', 'home.composer'),
+            ],
+          },
     ],
   }
 }

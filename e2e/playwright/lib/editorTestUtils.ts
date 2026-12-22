@@ -12,12 +12,28 @@ declare global {
 }
 import { expect, type Page } from '@playwright/test'
 
+export function areaFileName(page: Page) {
+  return page
+    .locator('[data-area-instance] > header')
+    .filter({ visible: true })
+    .getByTestId('area-file-name')
+    .first()
+}
+
 export async function expectActiveFile(page: Page, relativePath: string) {
-  const file = page.getByTestId('app-header-file-name')
-  await expect(file).toBeVisible()
+  const project = page.getByTestId('native-file-menu')
   await expect
-    .poll(async () => (await file.getAttribute('title'))?.replaceAll('\\', '/'))
-    .toBe(relativePath)
+    .poll(() =>
+      project.evaluate((element) => {
+        const active = element.playwrightProject
+        const source = active?.editor?.src.peek()
+        if (!source || !active) return
+        return window.fsZds
+          .relative(active.session.project.peek().contents.path, source)
+          .replaceAll('\\', '/')
+      })
+    )
+    .toBe(relativePath.replaceAll('\\', '/'))
 }
 
 export function projectHistoryButtons(page: Page) {

@@ -102,6 +102,7 @@ export interface EditorResourceHost {
 export interface EditorAreaHost extends EditorResourceHost {
   /** Follows the placement while this view retains its editor and resources. */
   readonly config?: ReadonlySignal<AreaConfig>
+  readonly workspaceId?: ReadonlySignal<string | undefined>
   instance: EditorAreaGroup
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */
@@ -263,7 +264,8 @@ export interface EditorsService {
   bindArea?: (
     instance: EditorAreaGroup,
     areaId: string,
-    config?: AreaConfig
+    config?: AreaConfig,
+    workspaceId?: string
   ) => undefined | (() => void)
   observeBinding?: (
     instance: EditorAreaGroup,

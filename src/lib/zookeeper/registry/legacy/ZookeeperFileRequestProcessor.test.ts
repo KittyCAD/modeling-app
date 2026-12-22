@@ -76,6 +76,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     openFile: vi.fn(async (_path: string) => {}),
   }
   const onApplied = vi.fn()
+  const reveal = vi.fn()
   const processor = new ZookeeperFileRequestProcessor({
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
@@ -88,6 +89,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     projectOperations: { applyEdits },
     session: withModel ? session : { refreshProject: session.refreshProject },
     onEditApplied: onApplied,
+    prepareModelReveal: () => reveal,
   })
   processors.push(processor)
   const requestFor = (
@@ -150,7 +152,12 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
         lastMessageType: 'tool_output',
         projectNameCurrentlyOpened: 'demo',
         conversation: {
-          exchanges: [{ responses: [{ tool_output: { result: toolOutput } }] }],
+          exchanges: [
+            {
+              request: { type: 'user', correlation_id: 'prompt' },
+              responses: [{ tool_output: { result: toolOutput } }],
+            },
+          ],
         },
       },
     } as unknown as ReturnType<ZookeeperManagerActor['getSnapshot']>
@@ -167,6 +174,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     history,
     session,
     onApplied,
+    reveal,
     enqueue,
     requestFor,
     receive,
@@ -186,6 +194,34 @@ it('leaves a cloud project alone when an edit arrives after a newer save', async
   expect(s.history.reserve).not.toHaveBeenCalled()
   expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
   expect(s.onApplied).not.toHaveBeenCalled()
+})
+
+it('reveals only committed writes to the current cloud project without applying them locally', () => {
+  const s = setupProcessor('cloud')
+  const result = {
+    type: 'project_write_file',
+    project_id: 'cloud:remote',
+    ok: true,
+    output: {
+      id: 'remote',
+      path: 'main.kcl',
+      contents: 'width = 1',
+      encoding: 'utf-8',
+    },
+  }
+  s.receive(1, { ...result, ok: false })
+  s.receive(2, { ...result, project_id: 'cloud:other' })
+  s.receive(3, {
+    ...result,
+    output: { ...result.output, path: '../other.kcl' },
+  })
+  expect(s.reveal).not.toHaveBeenCalled()
+  const snapshot = s.receive(4, result)
+  s.processor.handleActorSnapshot(snapshot)
+  expect(s.reveal).toHaveBeenCalledExactlyOnceWith([
+    { path: '/workspace/demo/main.kcl', contents: 'width = 1' },
+  ])
+  expect(s.applyEdits).not.toHaveBeenCalled()
 })
 
 describe('local project edits', () => {
@@ -208,6 +244,29 @@ describe('local project edits', () => {
     expect(codeAtHistoryCommit).toBe('edit-1')
     expect(s.editor.code).toBe('edit-1')
     expect(s.onApplied).toHaveBeenCalledOnce()
+  })
+
+  it('publishes the model only after the edit and project refresh succeed', async () => {
+    const s = setup()
+    const refreshed = gate()
+    const reveal = vi.fn()
+    s.session.refreshProject.mockImplementationOnce(() => refreshed.promise)
+    s.processor.enqueue({ ...s.requestFor(1), reveal }, s.onApplied)
+    await vi.waitFor(() =>
+      expect(s.session.refreshProject).toHaveBeenCalledOnce()
+    )
+    expect(reveal).not.toHaveBeenCalled()
+    refreshed.resolve(undefined)
+    await s.idle()
+    expect(reveal).toHaveBeenCalledExactlyOnceWith([
+      { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
+    ])
+
+    s.applyEdits.mockRejectedValueOnce(new Error('Write failed'))
+    const failed = vi.fn()
+    s.processor.enqueue({ ...s.requestFor(2), reveal: failed }, s.onApplied)
+    await s.idle()
+    expect(failed).not.toHaveBeenCalled()
   })
 
   it('leaves the selection and files alone for text_to_cad', async () => {

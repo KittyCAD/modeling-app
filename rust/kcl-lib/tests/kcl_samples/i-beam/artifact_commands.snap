@@ -68,7 +68,7 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -33.82009999999999,
+          "x": -33.820100000000004,
           "y": 50.8,
           "z": 0.0
         }
@@ -90,7 +90,7 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 33.820100000000004,
+            "x": 33.8201,
             "y": 50.8,
             "z": 0.0
           },
@@ -107,7 +107,7 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 33.820100000000004,
+            "x": 33.8201,
             "y": 43.357800000000005,
             "z": 0.0
           },
@@ -124,7 +124,7 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 14.05751094435017,
+            "x": 14.058552735377063,
             "y": 43.35780000000001,
             "z": 0.0
           },
@@ -154,8 +154,8 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 2.4511000000000003,
-            "y": -31.75000000082552,
+            "x": 2.4511,
+            "y": -31.750000000810136,
             "z": 0.0
           },
           "relative": false
@@ -169,7 +169,7 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 14.057510944258622,
+          "x": 14.058552735487236,
           "y": -43.35780000000001,
           "z": 0.0
         }
@@ -184,8 +184,8 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 33.82010000000003,
-            "y": -43.3578,
+            "x": 33.820100000000004,
+            "y": -43.35780000000001,
             "z": 0.0
           },
           "relative": false
@@ -201,7 +201,7 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 33.82010000000003,
+            "x": 33.820100000000004,
             "y": -50.80000000000001,
             "z": 0.0
           },
@@ -218,7 +218,7 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -33.82010000000002,
+            "x": -33.82009999999998,
             "y": -50.80000000000001,
             "z": 0.0
           },
@@ -235,8 +235,8 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -33.82010000000002,
-            "y": -43.35779999999998,
+            "x": -33.82009999999998,
+            "y": -43.35780000000002,
             "z": 0.0
           },
           "relative": false
@@ -252,8 +252,8 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -14.057510944251359,
-            "y": -43.3578,
+            "x": -14.058552735395914,
+            "y": -43.35780000000002,
             "z": 0.0
           },
           "relative": false
@@ -267,7 +267,7 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -33.82009999999999,
+          "x": -33.820100000000004,
           "y": 50.8,
           "z": 0.0
         }
@@ -282,8 +282,8 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -33.82009999999999,
-            "y": 43.3578,
+            "x": -33.820100000000004,
+            "y": 43.357800000000005,
             "z": 0.0
           },
           "relative": false
@@ -299,7 +299,7 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -14.057510944227408,
+            "x": -14.05855273542498,
             "y": 43.357800000000005,
             "z": 0.0
           },
@@ -314,8 +314,8 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -2.4511,
-          "y": 31.750000000397822,
+          "x": -2.4510999999999994,
+          "y": 31.750000000388052,
           "z": 0.0
         }
       }
@@ -329,8 +329,8 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -2.4511,
-            "y": -31.75000000042773,
+            "x": -2.4510999999999994,
+            "y": -31.75000000042211,
             "z": 0.0
           },
           "relative": false
@@ -344,8 +344,8 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 14.05751094435017,
-          "y": 43.35779999999999,
+          "x": 14.058552735377063,
+          "y": 43.3578,
           "z": 0.0
         }
       }
@@ -359,13 +359,13 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 14.0589,
+            "x": 14.058900000000001,
             "y": 31.750000000000032
           },
-          "radius": 11.607800083111128,
+          "radius": 11.607800005194436,
           "start": {
             "unit": "degrees",
-            "value": 90.0068563402078
+            "value": 90.00171408856654
           },
           "end": {
             "unit": "degrees",
@@ -382,8 +382,8 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 2.4511,
-          "y": -31.75000000082552,
+          "x": 2.4511000000000003,
+          "y": -31.750000000810136,
           "z": 0.0
         }
       }
@@ -398,16 +398,16 @@ description: Artifact commands i-beam.kcl
           "type": "arc",
           "center": {
             "x": 14.0589,
-            "y": -31.750000000000025
+            "y": -31.750000000000032
           },
           "radius": 11.6078,
           "start": {
             "unit": "degrees",
-            "value": -179.99999999592538
+            "value": -179.99999999600135
           },
           "end": {
             "unit": "degrees",
-            "value": -90.00685634065968
+            "value": -90.00171408802274
           },
           "relative": false
         }
@@ -421,7 +421,7 @@ description: Artifact commands i-beam.kcl
         "path": "[uuid]",
         "to": {
           "x": -2.4511000000000003,
-          "y": 31.750000000397822,
+          "y": 31.750000000388052,
           "z": 0.0
         }
       }
@@ -436,16 +436,16 @@ description: Artifact commands i-beam.kcl
           "type": "arc",
           "center": {
             "x": -14.0589,
-            "y": 31.750000000000025
+            "y": 31.75000000000002
           },
           "radius": 11.6078,
           "start": {
             "unit": "degrees",
-            "value": 0.0000000019635088209451623
+            "value": 0.0000000019153202856837763
           },
           "end": {
             "unit": "degrees",
-            "value": 89.99314365918625
+            "value": 89.99828591167
           },
           "relative": false
         }
@@ -458,8 +458,8 @@ description: Artifact commands i-beam.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -14.057510944251359,
-          "y": -43.35779999999999,
+          "x": -14.058552735395914,
+          "y": -43.357800000000005,
           "z": 0.0
         }
       }
@@ -473,17 +473,17 @@ description: Artifact commands i-beam.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -14.058899999999996,
-            "y": -31.750000000000014
+            "x": -14.0589,
+            "y": -31.75000000000004
           },
-          "radius": 11.607800083111151,
+          "radius": 11.607800005194436,
           "start": {
             "unit": "degrees",
-            "value": -89.99314365930448
+            "value": -89.99828591152652
           },
           "end": {
             "unit": "degrees",
-            "value": -0.0000000021111923446665098
+            "value": -0.0000000020833259531028773
           },
           "relative": false
         }

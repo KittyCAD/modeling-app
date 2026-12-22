@@ -39,24 +39,35 @@ export function needsCloudLibrary(part: Part | undefined) {
   return !!source && (!source.id || !!source.transferToOrgId)
 }
 
-export class EngineUnavailableError extends Error {
-  constructor(readonly entry: string) {
+export class BodyCheckError extends Error {
+  readonly entry: string
+  readonly project: Pick<Part['project'], 'root' | 'id' | 'version'>
+
+  constructor({ entry, project }: Part, message: string) {
+    super(message)
+    this.entry = entry
+    this.project = {
+      root: project.root,
+      id: project.id,
+      version: project.version,
+    }
+  }
+}
+
+export class EngineUnavailableError extends BodyCheckError {
+  constructor(part: Part) {
     super(
+      part,
       'The modeling engine is temporarily unavailable. We couldn’t analyze ' +
-        entry +
+        part.entry +
         '.'
     )
   }
 }
 
-export class MultipleSolidsError extends Error {
-  readonly entry: string
-  readonly project: Pick<Part['project'], 'root' | 'id'>
-
-  constructor({ entry, project }: Part) {
-    super(entry + ' contains multiple solid bodies.')
-    this.entry = entry
-    this.project = { root: project.root, id: project.id }
+export class MultipleSolidsError extends BodyCheckError {
+  constructor(part: Part) {
+    super(part, part.entry + ' contains multiple solid bodies.')
   }
 }
 

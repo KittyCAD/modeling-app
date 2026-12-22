@@ -1,3 +1,4 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { join } from 'node:path'
 import fsSync from 'node:fs'
@@ -129,7 +130,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
         page.getByTestId('file-tree-item').getByText(sampleOne.folderName)
       ).toBeVisible()
       // The folder can appear before navigation closes the command bar.
-      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+      await expect(areaFileName(page)).toHaveAttribute(
         'title',
         /^ball-bearing[\\/]main\.kcl$/
       )
@@ -145,7 +146,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
       await expect(
         page.getByTestId('file-tree-item').getByText(sampleOne.folderName1)
       ).toBeVisible()
-      await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
+      await expect(areaFileName(page)).toHaveAttribute(
         'title',
         /^ball-bearing-1[\\/]main\.kcl$/
       )
@@ -199,13 +200,9 @@ test.describe('Query parameter command', { tag: '@web' }, () => {
           sampleTitle,
           { timeout: sampleLoadTimeout }
         )
-        await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
-          'title',
-          'main.kcl',
-          {
-            timeout: sampleLoadTimeout,
-          }
-        )
+        await expect(areaFileName(page)).toHaveAttribute('title', 'main.kcl', {
+          timeout: sampleLoadTimeout,
+        })
         await toolbar.openPane(DefaultLayoutPaneID.Code)
         await editor.expectEditor.toContain(sampleTitle, {
           timeout: sampleLoadTimeout,
