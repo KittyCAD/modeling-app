@@ -1,4 +1,4 @@
-import { libraryView } from '@src/lib/workspaces/presets'
+import { designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
@@ -84,7 +84,13 @@ export function createHomeWorkspace({
         return
       const id = workspaceTabId(state, key)
       const href = pathname + search
-      store.visitHome(href, id, key, workspace?.label)
+      store.visitHome(
+        href,
+        id,
+        key,
+        workspace?.label,
+        workspace?.id === 'design' && state?.designDraft === true
+      )
     })
     return () => {
       stop()
@@ -97,9 +103,29 @@ export function createHomeWorkspace({
     if (!workspace) return
     if (empty) return { kind: 'empty' as const }
     const tabId = store.activeId.value
+    const designDraft =
+      workspace.id === 'design' && location.state?.designDraft === true
     const arrangement = tabId
-      ? store.arrangement(tabId, workspace.id, () =>
-          createArrangement(workspace, undefined, undefined, () => areas.value)
+      ? store.arrangement(
+          tabId,
+          designDraft ? 'design.draft' : workspace.id,
+          () => {
+            // The chat starter belongs only to this Tab. It must never overwrite
+            // the user's regular unbound Design layout.
+            if (designDraft)
+              return createArrangement(
+                { ...workspace, layout: designLayout('draft') },
+                undefined,
+                { getItem: () => null, setItem: () => {} },
+                () => areas.value
+              )
+            return createArrangement(
+              workspace,
+              undefined,
+              undefined,
+              () => areas.value
+            )
+          }
         )
       : undefined
     const select = (next: string, areaId?: string) => {
@@ -124,6 +150,7 @@ export function createHomeWorkspace({
           replace: inSettings,
           state: {
             ...location.state,
+            designDraft: designDraft && next === 'design',
             workspaceTabId: tabId,
             revealArea: areaId ? store.requestArea(href, areaId) : undefined,
           },

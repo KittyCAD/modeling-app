@@ -7,10 +7,21 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ContextType } from 'react'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { conversationKey } from '@src/lib/zookeeper/registry/contract'
+import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import {
+  createComposerDrafts,
+  firstPromptKey,
+} from '@src/lib/zookeeper/composerDrafts'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
+import {
+  conversationKey,
+  projectConnectionsService,
+} from '@src/lib/zookeeper/registry/contract'
 import { RecentChats } from '@src/lib/designAreas/RecentChats'
+import { createChatViewPreference } from '@src/lib/zookeeper/recentChats'
 import { computed, signal } from '@preact/signals-core'
 import { area, home } from '@src/lib/workspaces/presets'
 import {
@@ -22,13 +33,19 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 import {
   homeComposerPrompts,
   createComposerSessions,
 } from '@src/lib/zookeeper/registry/composer'
 import { routerService } from '@src/registry/contracts/router'
 
+vi.mock('@src/lib/zookeeper/components/ProjectZookeeperContext', () => ({
+  useChatProject: vi.fn(),
+}))
 const sessions = createComposerSessions()
+const isLoggedIn = signal(true)
+const drafts = signal(createComposerDrafts().drafts)
 function arrangement(layout: Layout, id = 'home.dashboard') {
   return createArrangement(
     { id, label: 'Home', defaultScope: 'global', defaultVersion: 1, layout },
@@ -39,8 +56,10 @@ function arrangement(layout: Layout, id = 'home.dashboard') {
 const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
+const viewPreference = signal(createChatViewPreference())
 const history = { hasMore: signal(true), loading: signal(false) }
 const active = signal(arrangement(home))
+const tabs = signal<WorkspaceTab[]>([])
 const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
@@ -49,19 +68,25 @@ const navigate = vi.fn()
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    auth: { isLoggedIn },
     registry: {
       required: () => ({
         rows,
         unread,
+        viewPreference,
       }),
       optional: (service: unknown) => {
         if (service === workspaceTabsService)
           return {
             selection,
-            items: signal([]),
+            items: tabs,
             activeId: signal(undefined),
+            requestArea: vi.fn(),
           }
+        if (service === projectConnectionsService)
+          return { forPath: () => undefined }
         if (service === homeComposerPrompts) return sessions
+        if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return { navigate }
         return { history }
       },
@@ -69,20 +94,19 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
-vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
-  useComposerDraft: () => ({ text: '', attachments: [] }),
-}))
-
 beforeEach(() => {
+  vi.mocked(useChatProject).mockReset()
+  isLoggedIn.value = true
+  drafts.value = createComposerDrafts().drafts
+  viewPreference.value = createChatViewPreference()
   unread.value = new Set()
   rows.value = chats
   history.hasMore.value = true
   history.loading.value = false
-  sessions.clearHomeFocus()
-  sessions.setActiveKey(undefined)
-  sessions.selection.value = undefined
+  sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
+  tabs.value = []
 })
 afterEach(cleanup)
 
@@ -113,6 +137,87 @@ it('keeps questions accented and tones down finished chats once read', () => {
   )
 })
 
+it('keeps unread chats discoverable in collapsed projects and in search', () => {
+  const project = { localProjectPath: '/Gear' }
+  const entries = ['Adjust teeth', 'Check clearance'].map((label) => ({
+    key: label,
+    id: label,
+    label,
+    project,
+    projectName: 'Gear',
+    status: 'complete',
+  }))
+  rows.value = entries
+  unread.value = new Set(['Check clearance'])
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  const group = screen.getByRole('button', { name: 'Gear 2 loaded' })
+  fireEvent.click(group)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  expect(group).toHaveAccessibleName('Gear 2 loaded Unread')
+  expect(screen.queryByText('Check clearance')).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'clearance' },
+  })
+  expect(screen.getByRole('button', { name: 'Gear 1 match' })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
+  expect(
+    screen.getByRole('button', { name: /Check clearance Gear .*Unread/ })
+  ).toBeVisible()
+  expect(screen.queryByText('Adjust teeth')).toBeNull()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('reveals a requested draft in a folded group without losing the search', () => {
+  const existing = { ...chats[0], id: 'existing', projectName: 'New project' }
+  rows.value = [existing]
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'teeth' } })
+  const group = screen.getByRole('button', { name: 'New project 1 match' })
+  fireEvent.click(group)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  act(() => {
+    sessions.startDraft()
+    const draft = {
+      key: firstPromptKey(),
+      label: 'New chat',
+      projectName: 'New project',
+    }
+    rows.value = [draft, existing]
+  })
+  expect(group).toHaveAttribute('aria-expanded', 'true')
+  expect(search).toHaveValue('teeth')
+  expect(screen.getByRole('button', { current: true })).toHaveAccessibleName(
+    /New chat New project Draft/
+  )
+  fireEvent.change(search, { target: { value: 'adjust' } })
+  expect(screen.queryByText('Draft')).toBeNull()
+  expect(screen.getByText('Adjust teeth')).toBeVisible()
+})
+
+it('keeps the view and search local to each Chats Area', () => {
+  render(
+    <>
+      <RecentChats />
+      <RecentChats />
+    </>
+  )
+  fireEvent.click(screen.getAllByRole('button', { name: 'By project' })[0])
+  expect(
+    screen.getAllByRole('button', { name: 'Recent', pressed: true })
+  ).toHaveLength(1)
+  fireEvent.change(screen.getAllByRole('searchbox')[0], {
+    target: { value: 'missing' },
+  })
+  expect(screen.getByText('No matching chats')).toBeVisible()
+  expect(screen.getByText('Adjust teeth')).toBeVisible()
+  expect(screen.getByText('Load older chats')).toBeVisible()
+})
+
 it('keeps older history accessible when there are no local chats', () => {
   rows.value = []
   render(<RecentChats />)
@@ -127,6 +232,13 @@ it('waits for history before showing an empty inbox', () => {
   render(<RecentChats />)
   expect(screen.getByRole('status')).toHaveTextContent('Loading')
   expect(screen.queryByText('No recent chats')).toBeNull()
+})
+
+it('does not start a draft in the signed-out Home composer', () => {
+  isLoggedIn.value = false
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+  expect(sessions.draftRequest.value).toBeUndefined()
 })
 
 it.each(['visible', 'collapsed', 'missing'])(
@@ -161,7 +273,7 @@ it.each(['visible', 'collapsed', 'missing'])(
           {
             scope: 'global',
             id: 'zookeeper.recent',
-            label: 'Recent Chats',
+            label: 'Chats',
             icon: 'chat',
             Component: RecentChats,
           },
@@ -187,12 +299,11 @@ it.each(['visible', 'collapsed', 'missing'])(
       return cloneElement(host, { layout: tab.get() })
     }
     render(<Host />)
-    const button = screen.getByRole('button', {
-      name: 'New chat in this workspace',
-    })
+    const button = screen.getByRole('button', { name: 'New chat' })
     fireEvent.click(button)
     const prompt = await screen.findByLabelText('Ask Zookeeper')
     await waitFor(() => expect(prompt).toHaveFocus())
+    expect(sessions.draftRequest.value?.key).toBe(firstPromptKey())
     expect(prompt).toHaveValue('draft')
     button.focus()
     fireEvent.click(button)
@@ -215,21 +326,181 @@ it.each(['visible', 'collapsed', 'missing'])(
   }
 )
 
-it.each(['local', 'cloud'])(
-  'starts a fresh %s project chat and focuses the replacement prompt',
-  async (kind) => {
+it('resumes an attachment-only draft in an existing unbound Zookeeper Area', () => {
+  const root = area('starter', 'project', 'ttc')
+  active.value = arrangement(root)
+  const draft = drafts.value.get(firstPromptKey())
+  const file = new File(['bracket'], 'bracket.kcl')
+  draft.setAttachments([{ file, isPastedText: false }])
+  render(
+    <div data-layout-surface="">
+      <RecentChats />
+      <section data-area-id="starter">
+        <textarea data-zookeeper-composer="" aria-label="Ask Zookeeper" />
+      </section>
+    </div>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Resume draft' }))
+  expect(screen.getByLabelText('Ask Zookeeper')).toHaveFocus()
+  expect(draft.attachments()[0].file).toBe(file)
+  expect(active.value.get()).toEqual(root)
+  expect(active.value.canUndo()).toBe(false)
+})
+
+it.each(['trigger', 'search'])(
+  'respects focus on the %s while Zookeeper loads',
+  async (destination) => {
+    active.value = arrangement(area('starter', 'global', 'home.composer'))
+    const workspace = (ready: boolean) => (
+      <div data-layout-surface="">
+        <RecentChats />
+        <section data-area-id="starter">
+          {ready && (
+            <textarea data-zookeeper-composer="" aria-label="Ask Zookeeper" />
+          )}
+        </section>
+      </div>
+    )
+    const view = render(workspace(false))
+    const button = screen.getByRole('button', { name: 'New chat' })
+    fireEvent.click(button)
+    const search = screen.getByRole('searchbox')
+    button.focus()
+    if (destination === 'search') search.focus()
+    await act(async () => view.rerender(workspace(true)))
+    expect(
+      destination === 'search' ? search : screen.getByLabelText('Ask Zookeeper')
+    ).toHaveFocus()
+  }
+)
+
+function ProjectHeader() {
+  const { newChat } = useRecentChatNavigation()
+  return <NewChatButton onClick={newChat} />
+}
+
+function gearChat(cloud = false, readWriteAccess = true) {
+  const path = '/Gear'
+  const project = {
+    metadata: { title: 'Gear', readWriteAccess },
+    contents: { path },
+    storage: cloud ? { projectId: 'gear-id' } : undefined,
+  }
+  const queue = signal([{ preparationFailed: true }])
+  const hasPendingWork = signal(false)
+  const chat = {
+    project: signal(project),
+    controller: signal(
+      readWriteAccess
+        ? {
+            projectPath: path,
+            queue,
+            hasPendingWork,
+            currentConversationId: signal('previous'),
+          }
+        : undefined
+    ),
+  }
+  vi.mocked(useChatProject).mockReturnValue(chat)
+  return { path, queue, hasPendingWork }
+}
+
+it('offers a saved new-project prompt from a view-only project without a controller', () => {
+  gearChat(true, false)
+  drafts.value.get(firstPromptKey()).setText('A separate Home idea')
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+  expect(
+    screen.getByRole('menuitem', { name: 'In Gear View-only project' })
+  ).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Resumes draft in Design',
+    })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    '/home?workspace=design',
+    expect.anything()
+  )
+})
+
+it('offers a separate Design draft and reuses its tab when one is open', async () => {
+  const { path, queue } = gearChat()
+  const draft = drafts.value.get(firstPromptKey(path))
+  draft.setText('Keep the pitch')
+  render(<RecentChats />)
+  const button = screen.getByRole('button', { name: 'New chat' })
+  fireEvent.click(button)
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  expect(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Opens a new Design tab',
+    })
+  ).toBeVisible()
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  await waitFor(() => expect(button).toHaveFocus())
+  expect(navigate).not.toHaveBeenCalled()
+  expect(sessions.draftRequest.peek()).toBeUndefined()
+
+  const href = '/home?workspace=design'
+  queue.value = []
+  fireEvent.click(button)
+  fireEvent.click(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Opens a new Design tab',
+    })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    href,
+    expect.objectContaining({
+      state: expect.objectContaining({ designDraft: true }),
+    })
+  )
+  act(() => {
+    tabs.value = [
+      {
+        id: 'draft',
+        scope: 'global',
+        label: 'Design',
+        href,
+        query: signal(''),
+        designDraft: true,
+      },
+    ]
+  })
+  fireEvent.click(button)
+  fireEvent.click(
+    screen.getByRole('menuitem', {
+      name: 'In a new project Resumes draft in Design',
+    })
+  )
+  expect(navigate).toHaveBeenCalledWith(
+    href,
+    expect.objectContaining({
+      state: expect.objectContaining({
+        workspaceTabId: 'draft',
+        designDraft: true,
+      }),
+    })
+  )
+  expect(draft.text()).toBe('Keep the pitch')
+})
+
+it.each([
+  { kind: 'local', preview: false, header: false },
+  { kind: 'cloud', preview: false, header: false },
+  { kind: 'local', preview: false, header: true },
+  { kind: 'cloud', preview: true, header: true },
+  { kind: 'cloud', preview: true, header: false },
+])(
+  'keeps the $kind project and focuses its first draft (Home preview $preview, header $header)',
+  async ({ kind, preview, header }) => {
     if (kind === 'local') {
       rows.value = []
       history.hasMore.value = false
     }
-    const path = '/Gear'
-    const project = {
-      contents: { path },
-      storage: kind === 'cloud' ? { projectId: 'gear-id' } : undefined,
-    }
-    const chat = {
-      opening: { project: signal(project) },
-    } as unknown as ContextType<typeof ProjectZookeeperContext>
+    const { path, queue, hasPendingWork } = gearChat(kind === 'cloud')
     const root: Layout = {
       kind: 'split',
       id: 'project',
@@ -240,29 +511,45 @@ it.each(['local', 'cloud'])(
         area('chat', 'project', 'ttc'),
       ],
     }
-    active.value = arrangement(root, 'modeling')
+    active.value = arrangement(root, preview ? 'home.preview' : 'modeling')
     sessions.setActiveKey(conversationKey(path, 'previous'))
+    const draft = drafts.value.get(firstPromptKey(path))
+    draft.setText('Keep the pitch')
     const workspace = (followUp: boolean) => (
-      <ProjectZookeeperContext.Provider value={chat}>
+      <HomePreviewContext.Provider value={preview}>
         <div data-layout-surface="">
-          <RecentChats />
-          <section data-area-id="chat">
+          {!header && <RecentChats />}
+          <section data-area-id="chat" data-area-type="ttc">
+            {header && <ProjectHeader />}
             <textarea
               key={String(followUp)}
               data-zookeeper-composer=""
               data-follow-up={followUp || undefined}
               aria-label="Ask Zookeeper"
-              defaultValue={followUp ? 'Unsent reply' : ''}
+              defaultValue={followUp ? 'Unsent reply' : draft.text()}
             />
           </section>
         </div>
-      </ProjectZookeeperContext.Provider>
+      </HomePreviewContext.Provider>
     )
     const view = render(workspace(true))
-    const button = screen.getByRole('button', {
-      name: 'New chat in this workspace',
-    })
-    fireEvent.click(button)
+    const button = screen.getByRole('button', { name: 'New chat' })
+    const resumeDraft = () => {
+      fireEvent.click(button)
+      fireEvent.click(
+        screen.getByRole('menuitem', {
+          name: 'Resume draft in Gear Current project',
+        })
+      )
+    }
+    resumeDraft()
+    expect(sessions.selection.peek()).toBeUndefined()
+    hasPendingWork.value = true
+    queue.value = []
+    resumeDraft()
+    expect(sessions.selection.peek()).toBeUndefined()
+    hasPendingWork.value = false
+    resumeDraft()
     const request = sessions.selection.peek()
     expect(request).toEqual({
       project: kind === 'cloud' ? { kind, id: 'gear-id' } : { kind, path },
@@ -274,10 +561,65 @@ it.each(['local', 'cloud'])(
     view.rerender(workspace(false))
     const fresh = screen.getByLabelText('Ask Zookeeper')
     await waitFor(() => expect(fresh).toHaveFocus())
-    expect(fresh).toHaveValue('')
-    fireEvent.click(button)
+    expect(fresh).toHaveValue('Keep the pitch')
+    resumeDraft()
     expect(sessions.selection.peek()).toBe(request)
+    act(() => draft.setText(''))
+    fireEvent.click(button)
+    expect(
+      screen.getByRole('menuitem', { name: 'In Gear Current project' })
+    ).toBeVisible()
     expect(navigate).not.toHaveBeenCalled()
     expect(active.value.get()).toEqual(root)
+  }
+)
+
+it('does not count a typed first prompt as a loaded conversation', () => {
+  const project = { localProjectPath: '/Gear' }
+  const row = { ...chats[0], project, id: 'saved' }
+  const draft = {
+    key: firstPromptKey('/Gear'),
+    projectName: 'Gear',
+    project,
+    label: 'Design a gear',
+  }
+  rows.value = [draft, row]
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  expect(screen.getByRole('button', { name: 'Gear 1 loaded' })).toBeVisible()
+  expect(screen.getByText(draft.label)).toBeVisible()
+})
+
+it.each(['draft', 'other project'])(
+  'checks the current chat before following a %s row',
+  async (destination) => {
+    const { queue, hasPendingWork } = gearChat()
+    const row =
+      destination === 'draft'
+        ? {
+            key: firstPromptKey(),
+            projectName: 'New project',
+            label: 'Start fresh',
+          }
+        : {
+            key: 'other',
+            projectName: 'Other',
+            label: 'Start fresh',
+            id: 'other',
+            project: { localProjectPath: '/Other' },
+          }
+    rows.value = [row]
+    render(<RecentChats />)
+    const select = () => fireEvent.click(screen.getByText('Start fresh'))
+    select()
+    expect(navigate).not.toHaveBeenCalled()
+    queue.value = []
+    hasPendingWork.value = true
+    select()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(sessions.selection.peek()).toBeUndefined()
+    hasPendingWork.value = false
+    select()
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce())
   }
 )
