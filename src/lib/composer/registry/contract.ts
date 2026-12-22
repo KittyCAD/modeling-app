@@ -1,5 +1,6 @@
 import type { Props } from '@src/lib/composer/Composer'
 import type { commandForm } from '@src/lib/composer/resolveForm'
+import type { Command } from '@src/lib/commandTypes'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { ComponentType, ReactNode } from 'react'
 import { contract, Facet, service } from 'plankton'
