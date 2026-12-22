@@ -23,44 +23,164 @@ use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::modules::ModuleItems;
 use crate::modules::ModulePath;
-use crate::modules::ModulePathExt as _;
-use crate::parsing::ast::types::ImportPath;
+use crate::parsing::ast::types::CallExpressionKw;
+use crate::parsing::ast::types::Node;
 use crate::parsing::sketch_reserved_names::SKETCH_BLOCK_RESERVED_WORDS;
 
-/// The module to open and the diagnostic for engine use inside the block.
+/// The scope, binding rules, and execution restrictions of a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BlockLanguage {
     Sketch,
     Assembly,
 }
 
-impl BlockLanguage {
-    fn module(self) -> &'static [&'static str] {
+impl std::fmt::Display for BlockLanguage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Sketch => &["std", "solver"],
-            Self::Assembly => &["std", "assembly", "lang"],
+            Self::Sketch => f.write_str("sketch"),
+            Self::Assembly => f.write_str("assembly"),
+        }
+    }
+}
+
+impl BlockLanguage {
+    fn indefinite_article(self) -> &'static str {
+        match self {
+            Self::Sketch => "a",
+            Self::Assembly => "an",
         }
     }
 
-    pub fn validate_binding(self, name: &str, range: SourceRange) -> Result<(), KclError> {
-        let (owner, reserved_by_language) = match self {
-            Self::Sketch => ("a sketch", SKETCH_BLOCK_RESERVED_WORDS.contains(name)),
-            Self::Assembly => ("an assembly", matches!(name, "id" | "meta")),
+    fn module_name(self) -> &'static str {
+        match self {
+            Self::Sketch => "solver",
+            Self::Assembly => "assembly::lang",
+        }
+    }
+
+    pub fn module_path(self) -> ModulePath {
+        ModulePath::Std {
+            value: self.module_name().to_owned(),
+        }
+    }
+
+    pub fn for_module(path: &ModulePath) -> Option<Self> {
+        let ModulePath::Std { value } = path else { return None };
+        [Self::Sketch, Self::Assembly]
+            .into_iter()
+            .find(|language| language.module_name() == value)
+    }
+
+    pub fn validate_explicit_import(self, exec_state: &ExecState, range: SourceRange) -> Result<(), KclError> {
+        if self == Self::Sketch && exec_state.mod_local.sketch_block.is_some() {
+            return Ok(());
+        }
+        Err(KclError::new_semantic(KclErrorDetails::new(
+            format!(
+                "The `{}` module is only available inside {self} blocks.",
+                self.module_path()
+            ),
+            vec![range],
+        )))
+    }
+
+    pub fn validate_nesting(self, exec_state: &ExecState, range: SourceRange) -> Result<(), KclError> {
+        let nested = match self {
+            Self::Sketch => exec_state.mod_local.sketch_block.is_some(),
+            Self::Assembly => exec_state.in_assembly(),
         };
-        if name.starts_with("__") || reserved_by_language {
+        if nested {
             return Err(KclError::new_semantic(KclErrorDetails::new(
-                format!("`{name}` is a reserved name and cannot be defined in {owner}."),
+                format!(
+                    "Cannot execute {} {self} block from within another {self} block",
+                    self.indefinite_article()
+                ),
                 vec![range],
             )));
         }
         Ok(())
     }
 
-    pub fn engine_restriction(self) -> &'static str {
-        match self {
-            Self::Sketch => "Modeling commands communicating with the engine cannot be used inside a sketch block",
-            Self::Assembly => "Modeling commands communicating with the engine cannot be used inside an assembly block",
+    pub fn validate_bindings(self, call: &Node<CallExpressionKw>, exec_state: &mut ExecState) -> Result<(), KclError> {
+        use crate::walk::Node as AstNode;
+        use crate::walk::Visitable;
+        let Some(block) = &call.block else { return Ok(()) };
+        let mut pending: Vec<_> = block
+            .items
+            .iter()
+            .rev()
+            .map(|item| (AstNode::from(item), true))
+            .collect();
+        while let Some((node, check_bindings)) = pending.pop() {
+            let binding = match node {
+                AstNode::Block(_) => continue,
+                AstNode::SketchVar(n) if self == Self::Sketch && n.initial.is_none() => {
+                    exec_state.warn_experimental("sketch var without initial value", n.as_source_range())?;
+                    None
+                }
+                _ if !check_bindings => None,
+                AstNode::ImportStatement(import) => {
+                    use crate::parsing::ast::types::ImportSelector;
+                    match &import.selector {
+                        ImportSelector::None { alias: Some(alias) } => {
+                            self.validate_binding(&alias.name, alias.as_source_range())?
+                        }
+                        ImportSelector::List { items } => {
+                            for item in items {
+                                let id = item.alias.as_ref().unwrap_or(&item.name);
+                                self.validate_binding(&id.name, id.as_source_range())?;
+                            }
+                        }
+                        _ => {}
+                    }
+                    None
+                }
+                AstNode::VariableDeclarator(n) => Some((&n.id.name, n.id.as_source_range())),
+                AstNode::FunctionExpression(n) => n.name.as_ref().map(|id| (&id.name, id.as_source_range())),
+                AstNode::TypeDeclaration(n) => Some((&n.name.name, n.name.as_source_range())),
+                AstNode::TagDeclarator(n) => Some((&n.name, n.as_source_range())),
+                AstNode::LabelledExpression(n) => Some((&n.label.name, n.label.as_source_range())),
+                _ => None,
+            };
+            if let Some((name, range)) = binding {
+                self.validate_binding(name, range)?;
+            }
+            let check_child_bindings = check_bindings && !matches!(node, AstNode::FunctionExpression(_));
+            pending.extend(
+                node.children()
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, check_child_bindings)),
+            );
         }
+        Ok(())
+    }
+
+    fn validate_binding(self, name: &str, range: SourceRange) -> Result<(), KclError> {
+        let reserved_by_language = match self {
+            Self::Sketch => SKETCH_BLOCK_RESERVED_WORDS.contains(name),
+            Self::Assembly => matches!(name, "id" | "meta"),
+        };
+        if name.starts_with("__") || reserved_by_language {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                format!(
+                    "`{name}` is a reserved name and cannot be defined in {} {self}.",
+                    self.indefinite_article()
+                ),
+                vec![range],
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn engine_error(self, range: SourceRange) -> KclError {
+        KclError::new_invalid_expression(KclErrorDetails::new(
+            format!(
+                "Modeling commands communicating with the engine cannot be used inside {} {self} block",
+                self.indefinite_article()
+            ),
+            vec![range],
+        ))
     }
 }
 
@@ -129,10 +249,8 @@ impl BlockLanguage {
         ctx: &ExecutorContext,
         source_range: SourceRange,
     ) -> Result<(), KclError> {
-        let path: Vec<_> = self.module().iter().map(|part| (*part).to_owned()).collect();
-        let resolved_path = ModulePath::from_std_import_path(&path)?;
         let module_id = ctx
-            .open_module(&ImportPath::Std { path }, &[], &resolved_path, exec_state, source_range)
+            .open_std_module(&self.module_path(), exec_state, source_range)
             .await?;
         let ModuleItems {
             environment: env_ref,

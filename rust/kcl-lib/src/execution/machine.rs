@@ -407,6 +407,20 @@ impl Applied {
             ))),
         }
     }
+
+    fn expect_bindings(
+        self,
+        language: BlockLanguage,
+        range: SourceRange,
+    ) -> Result<IndexMap<String, KclValue>, KclError> {
+        let Applied::Bindings(bindings) = self else {
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                format!("Expected {language} block bindings"),
+                vec![range],
+            )));
+        };
+        Ok(bindings)
+    }
 }
 
 /// Which statement of a block is in flight, with any ambient state to restore
@@ -1570,12 +1584,7 @@ async fn step_apply(
             Ok(Control::Apply(Applied::Bindings(scope.finish(exec_state)?)))
         }),
         Kont::AssemblyBody(range) => apply_sync(|| {
-            let Applied::Bindings(_) = applied else {
-                return Err(KclError::new_internal(KclErrorDetails::new(
-                    "Expected assembly block bindings".to_owned(),
-                    vec![range],
-                )));
-            };
+            applied.expect_bindings(BlockLanguage::Assembly, range)?;
             Ok(Control::Apply(Applied::Value(KclValue::AssemblyDefinition {
                 meta: vec![range.into()],
             })))
@@ -1941,7 +1950,7 @@ async fn start_call(
         && matches!(fn_src.body, FunctionBody::MachineOnly(ResumableKind::Sketch))
     {
         validate_block_returns(&node)?;
-        validate_block_bindings(&node, BlockLanguage::Sketch, exec_state)?;
+        BlockLanguage::Sketch.validate_bindings(&node, exec_state)?;
         return start_sketch_block(node, konts, exec_state, ctx).await;
     }
     let fn_src = fn_src.clone();
@@ -2224,16 +2233,12 @@ async fn resumable_entry(
         ResumableKind::Sketch => return start_captured_sketch(args, konts, exec_state, ctx).await,
         ResumableKind::Assembly => {
             let block = take_block_arg(&mut args)?;
-            if exec_state.in_assembly() {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    "Cannot execute an assembly block from within another assembly block".to_owned(),
-                    vec![source_range],
-                )));
-            }
-            validate_block_bindings(&block.origin, BlockLanguage::Assembly, exec_state)?;
+            let language = BlockLanguage::Assembly;
+            language.validate_nesting(exec_state, source_range)?;
+            language.validate_bindings(&block.origin, exec_state)?;
             return start_captured_block(
                 block,
-                BlockLanguage::Assembly,
+                language,
                 Kont::AssemblyBody(source_range),
                 konts,
                 exec_state,
@@ -2602,65 +2607,6 @@ fn validate_block_returns(call: &Node<CallExpressionKw>) -> Result<(), KclError>
     Ok(())
 }
 
-fn validate_block_bindings(
-    call: &Node<CallExpressionKw>,
-    language: BlockLanguage,
-    exec_state: &mut ExecState,
-) -> Result<(), KclError> {
-    use crate::walk::Node as AstNode;
-    use crate::walk::Visitable;
-    let Some(block) = &call.block else { return Ok(()) };
-    let mut pending: Vec<_> = block
-        .items
-        .iter()
-        .rev()
-        .map(|item| (AstNode::from(item), true))
-        .collect();
-    while let Some((node, check_bindings)) = pending.pop() {
-        let binding = match node {
-            AstNode::Block(_) => continue,
-            AstNode::SketchVar(n) if language == BlockLanguage::Sketch && n.initial.is_none() => {
-                exec_state.warn_experimental("sketch var without initial value", n.as_source_range())?;
-                None
-            }
-            _ if !check_bindings => None,
-            AstNode::ImportStatement(import) => {
-                use crate::parsing::ast::types::ImportSelector;
-                match &import.selector {
-                    ImportSelector::None { alias: Some(alias) } => {
-                        language.validate_binding(&alias.name, alias.as_source_range())?
-                    }
-                    ImportSelector::List { items } => {
-                        for item in items {
-                            let id = item.alias.as_ref().unwrap_or(&item.name);
-                            language.validate_binding(&id.name, id.as_source_range())?;
-                        }
-                    }
-                    _ => {}
-                }
-                None
-            }
-            AstNode::VariableDeclarator(n) => Some((&n.id.name, n.id.as_source_range())),
-            AstNode::FunctionExpression(n) => n.name.as_ref().map(|id| (&id.name, id.as_source_range())),
-            AstNode::TypeDeclaration(n) => Some((&n.name.name, n.name.as_source_range())),
-            AstNode::TagDeclarator(n) => Some((&n.name, n.as_source_range())),
-            AstNode::LabelledExpression(n) => Some((&n.label.name, n.label.as_source_range())),
-            _ => None,
-        };
-        if let Some((name, range)) = binding {
-            language.validate_binding(name, range)?;
-        }
-        let check_child_bindings = check_bindings && !matches!(node, AstNode::FunctionExpression(_));
-        pending.extend(
-            node.children()
-                .into_iter()
-                .rev()
-                .map(|child| (child, check_child_bindings)),
-        );
-    }
-    Ok(())
-}
-
 fn take_block_arg(args: &mut Args) -> Result<CapturedBlock, KclError> {
     let Some(Arg {
         value: KclValue::Block { value },
@@ -2683,8 +2629,9 @@ async fn start_captured_sketch(
 ) -> Result<Control, KclError> {
     let value = take_block_arg(&mut args)?;
     let origin = &value.origin;
-    check_sketch_nesting(exec_state, args.source_range)?;
-    validate_block_bindings(origin, BlockLanguage::Sketch, exec_state)?;
+    let language = BlockLanguage::Sketch;
+    language.validate_nesting(exec_state, args.source_range)?;
+    language.validate_bindings(origin, exec_state)?;
     let sketch = match origin.prepare_sketch_surface(&args, exec_state).await {
         Ok(sketch) => sketch,
         Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
@@ -2693,7 +2640,7 @@ async fn start_captured_sketch(
 
     let direct = origin.sketch_block().is_some() && origin.as_source_range() == args.source_range;
     let finish = prepare_sketch_body(origin.clone(), sketch, direct, exec_state)?;
-    start_captured_block(value, BlockLanguage::Sketch, finish, konts, exec_state, ctx).await
+    start_captured_block(value, language, finish, konts, exec_state, ctx).await
 }
 
 /// Schedule a captured block on the caller's machine. The consumer receives
@@ -2734,16 +2681,6 @@ async fn start_scoped_block(
     step_block_kick(konts, exec_state, ctx).await
 }
 
-fn check_sketch_nesting(exec_state: &ExecState, range: SourceRange) -> Result<(), KclError> {
-    if exec_state.mod_local.sketch_block.is_some() {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Cannot execute a sketch block from within another sketch block".to_owned(),
-            vec![range],
-        )));
-    }
-    Ok(())
-}
-
 /// Check for nested sketches before evaluating arguments or using the sketch-mode cache.
 async fn start_sketch_block(
     node: Arc<Node<CallExpressionKw>>,
@@ -2751,7 +2688,7 @@ async fn start_sketch_block(
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
-    check_sketch_nesting(exec_state, node.as_source_range())?;
+    BlockLanguage::Sketch.validate_nesting(exec_state, node.as_source_range())?;
 
     if exec_state.sketch_mode() {
         let sketch = match node.arguments_from_cache(exec_state) {
@@ -2888,12 +2825,7 @@ async fn sketch_body_finish(
 ) -> Result<Control, KclError> {
     let sketch_block_state = state.restore(exec_state);
     let node = state.node;
-    let Applied::Bindings(variables) = applied else {
-        return Err(KclError::new_internal(KclErrorDetails::new(
-            "Expected sketch block bindings".to_owned(),
-            vec![node.as_source_range()],
-        )));
-    };
+    let variables = applied.expect_bindings(BlockLanguage::Sketch, node.as_source_range())?;
     let Some(sketch_block_state) = sketch_block_state else {
         return Err(KclError::new_internal(KclErrorDetails::new(
             "Missing sketch state during finalization".to_owned(),

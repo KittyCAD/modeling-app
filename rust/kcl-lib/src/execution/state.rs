@@ -354,7 +354,7 @@ pub(super) enum EngineRestriction {
     #[default]
     None,
     Stdlib,
-    Block(&'static str),
+    Block(BlockLanguage),
 }
 
 #[derive(Debug, Clone)]
@@ -1079,8 +1079,8 @@ impl ExecState {
         // when it invokes a standard library function.
         if matches!(self.mod_local.path, ModulePath::Std { .. }) {
             EngineRestriction::Stdlib
-        } else if let Some(language) = self.mod_local.active_blocks.last() {
-            EngineRestriction::Block(language.engine_restriction())
+        } else if let Some(&language) = self.mod_local.active_blocks.last() {
+            EngineRestriction::Block(language)
         } else {
             EngineRestriction::None
         }

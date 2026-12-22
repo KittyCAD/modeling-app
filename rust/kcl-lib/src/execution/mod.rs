@@ -7699,7 +7699,16 @@ sketch(on = XY) {
 
     #[tokio::test]
     async fn block_languages_reserve_double_underscore_prefix() {
-        for (call, owner) in [("sketch(on = XY)", "a sketch"), ("assembly::assembly()", "an assembly")] {
+        for (call, expected) in [
+            (
+                "sketch(on = XY)",
+                "`__reserved` is a reserved name and cannot be defined in a sketch.",
+            ),
+            (
+                "assembly::assembly()",
+                "`__reserved` is a reserved name and cannot be defined in an assembly.",
+            ),
+        ] {
             let code = format!(
                 r#"@settings(kclVersion = "4.0-preview")
 {call} {{
@@ -7708,10 +7717,7 @@ sketch(on = XY) {
 }}"#
             );
             let error = run_versioned_modules(&code, &[]).await.unwrap_err();
-            assert_eq!(
-                error.message(),
-                format!("`__reserved` is a reserved name and cannot be defined in {owner}.")
-            );
+            assert_eq!(error.message(), expected);
             assert_eq!(error.source_ranges()[0].start(), code.find("__reserved").unwrap());
         }
     }
@@ -7721,9 +7727,7 @@ sketch(on = XY) {
         let ctx = new_mock_executor_context(None);
         let mut state = ExecState::new(&ctx);
         // Give just this execution an assembly language with colliding names.
-        let path = ModulePath::Std {
-            value: "assembly::lang".into(),
-        };
+        let path = block::BlockLanguage::Assembly.module_path();
         let id = state.next_module_id();
         let (_, lang, _) = crate::parsing::parse_module_syntax(
             "@no_std\nexport fixtureOnly = 1\nexport abs = 2\nexport width = 3\nexport height = 4",
