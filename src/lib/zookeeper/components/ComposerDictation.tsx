@@ -151,6 +151,13 @@ function start(
       return
     }
     stream = captured
+    const input = stream.getAudioTracks()[0]
+    const disconnected = () => {
+      end('Microphone disconnected. Check your draft and try again.')
+      recognizer?.abort()
+    }
+    if (!input || input.readyState === 'ended') return disconnected()
+    input.addEventListener('ended', disconnected, { signal: abort.signal })
     const analyser = audio.createAnalyser()
     const source = audio.createMediaStreamSource(stream)
     source.connect(analyser)

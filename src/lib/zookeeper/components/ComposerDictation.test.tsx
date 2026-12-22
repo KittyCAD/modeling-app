@@ -61,6 +61,41 @@ it('shows live and finalized speech and releases the microphone after finishing'
   }
 })
 
+it('cancels a pending send when the input ends before recognition finishes', async () => {
+  const audio = mockMicrophone()
+  const owner = {}
+  const input = audio.stream.getAudioTracks()[0]
+  try {
+    render(
+      <ComposerDictation
+        owner={owner}
+        disabled={false}
+        onActiveChange={() => {}}
+        onTranscript={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    let send: Promise<boolean> | undefined
+    act(() => {
+      send = finishDictation(owner)
+      input.dispatchEvent(new Event('ended'))
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /microphone disconnected/i
+    )
+    await expect(send).resolves.toBe(false)
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+    expect(audio.close).toHaveBeenCalledOnce()
+    expect(
+      screen.getByRole('button', { name: 'Start dictation' })
+    ).toBeEnabled()
+  } finally {
+    discardDictation()
+    audio.restore()
+  }
+})
+
 it('releases a microphone grant that arrives after the Composer has closed', async () => {
   const audio = mockMicrophone()
   try {
