@@ -1,4 +1,7 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { selectProjectLibraries } from '@e2e/playwright/lib/appTestUtils'
+import { playwrightProjectLibraries } from '@e2e/playwright/storageStates'
+import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -31,6 +34,93 @@ import { PNG } from 'pngjs'
 import { NIL as uuidNIL } from 'uuid'
 
 type ProjectCardContextMenuAction = 'rename' | 'delete'
+
+test.describe('Design project creation', () => {
+  test.use({
+    userFeatures: [],
+    context: async ({ context }, provide) => {
+      await mockCloudStorage(context, { startEmpty: true })
+      await provide(context)
+    },
+  })
+
+  test(
+    'Libraries creates projects from Design and in the selected library of an open project',
+    { tag: ['@web', '@zookeeper'] },
+    async ({ page, homePage, fs }) => {
+      await page.setBodyDimensions({ width: 1400, height: 900 })
+      const other = {
+        title: 'Client Projects',
+        path: '/documents/client-projects',
+        type: 'directory',
+      }
+      await fs.mkdir(other.path, { recursive: true })
+      await selectProjectLibraries(page, [
+        ...playwrightProjectLibraries(),
+        other,
+      ])
+      await page
+        .getByRole('combobox', { name: 'Workspace', exact: true })
+        .press('ArrowDown')
+      await page.getByRole('option', { name: 'Design', exact: true }).click()
+      const libraries = page.getByRole('region', {
+        name: 'Libraries',
+        exact: true,
+      })
+      const create = libraries.getByRole('button', {
+        name: 'Create project',
+        exact: true,
+      })
+      await create.click()
+      await homePage.projectTextName.fill('Library bracket')
+      await homePage.projectButtonContinue.click()
+
+      await expect(page).toHaveURL(/\/local\/.*library-bracket.*file=main\.kcl/)
+      await paneRegion(page, 'code')
+        .getByRole('combobox', { name: 'Area type' })
+        .fill('Libraries')
+      await page.getByRole('option', { name: 'Libraries', exact: true }).click()
+      await libraries
+        .getByRole('link', { name: 'Open Client Projects library' })
+        .click()
+      await expect(
+        libraries.getByRole('heading', { name: other.title })
+      ).toBeVisible()
+      await create.click()
+      await homePage.projectTextName.fill('Client hinge')
+      await homePage.projectButtonContinue.click()
+      await expect(page).toHaveURL(
+        /\/local\/.*client-projects.*client-hinge.*file=main\.kcl/
+      )
+    }
+  )
+
+  test(
+    'Create Project opens a local project in a new workspace tab',
+    { tag: ['@web', '@zookeeper', '@default-workspace'] },
+    async ({ page, homePage }) => {
+      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+      const design = page.locator('[data-area-type="cad"]')
+      await design
+        .getByRole('button', { name: 'Create CAD Project', exact: true })
+        .click()
+      await homePage.projectTextName.fill('Test bracket')
+      await homePage.projectButtonContinue.click()
+
+      await expect(page).toHaveURL(/\/local\/.*test-bracket.*file=main\.kcl/)
+      const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+      await expect(tabs.getByRole('link')).toHaveCount(2)
+      await expect(
+        page.locator('[data-area-type="kcl.modeling"]')
+      ).toBeVisible()
+      await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
+      await tabs.getByRole('link', { name: 'Home' }).click()
+      await expect(
+        design.getByText('Test bracket', { exact: true })
+      ).toBeVisible()
+    }
+  )
+})
 
 test(
   'Create project units default to user settings and can be overridden',
@@ -134,7 +224,7 @@ async function clickProjectCardContextMenuItem(
 test(
   'refreshes external project changes when requested',
   { tag: ['@desktop', '@macos', '@windows'] },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, fs, folderSetupFn, homePage }) => {
     const appLogo = page.getByTestId('app-logo')
     await expect(appLogo).toBeVisible()
 
@@ -154,7 +244,7 @@ test(
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     const projectLinks = page.getByTestId('project-link')
-    await projectLinks.first().waitFor()
+    await homePage.projectsLoaded()
     await expect(projectLinks).toContainText(externalCreatedProjectName)
     const refresh = page.getByRole('button', { name: 'Refresh projects' })
     await expect(refresh).toHaveAttribute('aria-busy', 'false')
@@ -778,10 +868,11 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
 
     await test.step('Rename from the project menu', async () => {
       const renameProject = page.getByRole('button', { name: 'Rename project' })
-      await projectSidebarToggle.focus()
-      await page.keyboard.press('Enter')
+      await page
+        .getByRole('navigation', { name: 'Workspace tabs' })
+        .getByRole('link', { name: projectTitle })
+        .press('Shift+F10')
       await expect(renameProject).toBeVisible()
-      await page.keyboard.press('Tab')
       await expect(renameProject).toBeFocused()
       await page.keyboard.press('Enter')
 
@@ -806,12 +897,16 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
 
     await test.step(`Check the project was renamed (check breadcrumb)`, async () => {
       await expect(projectSidebarToggle).toBeVisible()
-      await expect(projectSidebarToggle).toContainText(projectRenamedName)
+      await expect(page.getByTestId('app-header-project-name')).toContainText(
+        projectRenamedName
+      )
       const directories = await fs.readdir(dir)
       expect(directories).toContain(projectName)
       expect(directories).not.toContain(projectRenamedName)
       await page.reload()
-      await expect(projectSidebarToggle).toContainText(projectRenamedName)
+      await expect(page.getByTestId('app-header-project-name')).toContainText(
+        projectRenamedName
+      )
     })
   })
 
@@ -1001,7 +1096,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
           data: { level: 'user', value: libraries },
         })
       }, libraries)
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
       await expect(
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
@@ -1611,7 +1706,7 @@ test(
     await homePage.projectsLoaded()
 
     await test.step('We can change the root project directory', async () => {
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
       await page
         .getByRole('region', { name: 'Local Libraries' })
         .getByRole('link', { name: 'Manage in Settings' })
@@ -1667,12 +1762,12 @@ test(
       await page.getByTestId('project-directory-button').click()
       await handleFile
 
-      await homePage.projectsLoaded()
       await expect(page.getByTestId('project-directory-input')).toHaveValue(
         originalProjectDirName
       )
 
       await page.getByTestId('settings-close-button').click()
+      await homePage.projectsLoaded()
 
       await expect(page.getByText('bracket')).toBeVisible()
       await expect(page.getByText('router-template-slate')).toBeVisible()
@@ -1875,10 +1970,7 @@ test(
   {
     tag: '@desktop',
   },
-  async (
-    { context, page, fs, folderSetupFn, cmdBar, scene, editor: editorFixture },
-    testInfo
-  ) => {
+  async ({ page, fs, folderSetupFn, editor: editorFixture, homePage }) => {
     await folderSetupFn(async (dir) => {
       // rust/kcl-lib/e2e/executor/inputs/mike_stress_test.kcl
       const name = 'mike_stress_test'
@@ -1895,14 +1987,12 @@ test(
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
-    page.on('console', console.log)
-
-    await page.getByText('mike_stress_test').click()
+    await homePage.openProject('mike_stress_test')
 
     await test.step('select all in code editor, check its length', async () => {
-      await editorFixture.codeContent.click()
-      // expect u.codeLocator to have some text
+      await editorFixture.openPane()
       await expect(editorFixture.codeContent).toContainText('line(')
+      await editorFixture.codeContent.focus()
       await page.keyboard.down('ControlOrMeta')
       await page.keyboard.press('KeyA')
       await page.keyboard.up('ControlOrMeta')
@@ -1951,8 +2041,13 @@ test(
 
       await page.getByTestId('user-settings').click()
 
-      await page.getByTestId('app-theme').selectOption('light')
-      await expect(page.getByTestId('app-theme')).toHaveValue('light')
+      await page
+        .getByTestId('app-theme')
+        .getByRole('radio', { name: 'Light' })
+        .check()
+      await expect(
+        page.getByTestId('app-theme').getByRole('radio', { name: 'Light' })
+      ).toBeChecked()
 
       await page.waitForFunction(
         () =>
@@ -1966,7 +2061,9 @@ test(
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       page.on('console', console.log)
-      await expect(page.getByTestId('app-theme')).toHaveValue('light')
+      await expect(
+        page.getByTestId('app-theme').getByRole('radio', { name: 'Light' })
+      ).toBeChecked()
     })
   }
 )
@@ -2048,7 +2145,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
   // Should work on both web and desktop.
   test('is created on new project', async ({
     page,
-    toolbar,
     context,
     homePage,
     folderSetupFn,
@@ -2059,7 +2155,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await homePage.goToModelingScene()
 
     await test.step('Open the project settings modal', async () => {
-      await toolbar.projectSidebarToggle.click()
+      await page
+        .getByTestId('app-header-project-name')
+        .click({ button: 'right' })
       await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
@@ -2080,7 +2178,6 @@ test.describe('Project id', { tag: '@desktop' }, () => {
   })
   test('is created on existing project without one', async ({
     page,
-    toolbar,
     context,
     homePage,
     fs,
@@ -2093,7 +2190,9 @@ test.describe('Project id', { tag: '@desktop' }, () => {
     await homePage.goToModelingScene()
 
     await test.step('Open the project settings modal', async () => {
-      await toolbar.projectSidebarToggle.click()
+      await page
+        .getByTestId('app-header-project-name')
+        .click({ button: 'right' })
       await page.getByRole('button', { name: 'Project settings' }).click()
       await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
       await expect(page.getByTestId('project-id')).toHaveCount(0)

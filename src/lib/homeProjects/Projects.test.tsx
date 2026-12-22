@@ -120,14 +120,16 @@ beforeEach(async () => {
       watchConfiguredLibraries: vi.fn(() => () => {}),
       invalidate,
     }),
-    provide(workspaceTabsService, {
-      ...createWorkspaceTabs(),
-      openProject,
-      selectProject,
-      newTab: vi.fn(),
-      closeTab: vi.fn(),
-      closeAll: vi.fn(),
-    }),
+    provide(
+      workspaceTabsService,
+      Object.assign(createWorkspaceTabs(), {
+        openProject,
+        selectProject,
+        newTab: vi.fn(),
+        closeTab: vi.fn(),
+        closeAll: vi.fn(),
+      })
+    ),
     provide(
       homeProjectActionsService,
       withHomeProjectActionStatus({
@@ -188,7 +190,7 @@ it('opens cloud and local projects through the active workspace tab action', asy
   const cloudRow = screen.getByRole('button', { name: /Vent case/ })
   fireEvent.click(cloudRow)
   expect(cloudRow).toHaveAttribute('aria-expanded', 'true')
-  const open = screen.getByRole('button', { name: 'Open Project' })
+  const open = screen.getByRole('button', { name: 'Open in new tab' })
   await act(async () => {
     fireEvent.click(open)
   })

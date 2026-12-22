@@ -9,6 +9,162 @@
   min-inline-size: 0;
   min-block-size: 0;
 }
+
+:global(.dark) :is(.area, .tile[data-rail-id], .tile[role="toolbar"]) {
+  --_surface-2: 26% 0 var(--primary-hue);
+  --_surface-3: 32.5% 0 var(--primary-hue);
+  --_foreground-2: var(--_chalkboard-50);
+  --_foreground-3: var(--_chalkboard-60);
+  --_border-4: 33% 0 var(--primary-hue);
+  --_border-5: 26% 0 var(--primary-hue);
+}
+
+.area > header {
+  position: relative;
+  isolation: isolate;
+  background-image: linear-gradient(
+    to bottom,
+    rgb(128 138 156 / 3%),
+    transparent
+  );
+}
+
+.area[data-area-type="kcl.modeling"] > header,
+:global(:root[data-shininess="flat"]) .area > header {
+  background-image: none;
+}
+
+@media (forced-colors: none) {
+  :global(:root[data-shininess="polished"] body) {
+    --rim-light: white;
+    --rim-shadow: rgb(76 76 76 / 60%);
+    --edge-fade: linear-gradient(
+      to bottom,
+      rgb(135 135 135 / 17%),
+      transparent
+    );
+    --reflection-mask: linear-gradient(
+      115deg,
+      black 12%,
+      rgb(0 0 0 / 10%) 36%,
+      black 57%
+    );
+    --header-sheen:
+      linear-gradient(
+        115deg,
+        transparent 12%,
+        rgb(255 255 255 / 90%) 36%,
+        transparent 57%
+      ), var(--edge-fade);
+  }
+
+  :global(:root[data-shininess="polished"] .dark),
+  :global(:root[data-shininess="polished"]) .area:has(> header:global(.dark)) {
+    --reflection-mask: none;
+    --header-sheen: var(--edge-fade);
+    --edge-fade: linear-gradient(to bottom, rgb(128 138 156 / 7%), transparent);
+    --rim-light: rgb(255 255 255 / 14%);
+    --rim-shadow: rgb(0 0 0 / 42%);
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(.area > header, header.tile, .tile[role="toolbar"]) {
+    background-image: var(--header-sheen);
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(header.tile, .tile[role="toolbar"]) {
+    position: relative;
+    outline: none;
+    background-size: 100% min(50%, 2.25rem);
+    background-repeat: no-repeat;
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(.area, header.tile, .tile[role="toolbar"])::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: min(50%, 2.25rem);
+    z-index: 1;
+    pointer-events: none;
+    border-radius: var(--area-radius) var(--area-radius) 0 0;
+    background-image: var(--edge-fade);
+    mask-image: var(--reflection-mask);
+    transform: scaleY(-1);
+  }
+
+  :global(:root[data-shininess="polished"])
+    :is(.area, header.tile, .tile[role="toolbar"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 31;
+    pointer-events: none;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      to bottom,
+      var(--rim-light),
+      var(--rim-shadow) 35% 65%,
+      var(--rim-light)
+    );
+    mask:
+      linear-gradient(white 0 0) content-box,
+      linear-gradient(white 0 0);
+    mask-composite: exclude;
+  }
+}
+
+.area > header::before {
+  @apply text-primary;
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 24rem 100% at 10% 0%,
+    currentColor,
+    transparent
+  );
+  opacity: 0;
+}
+
+.area:is(
+    [data-area-type="home.composer"],
+    [data-area-type="ttc"],
+    [data-area-type="zookeeper.recent"]
+  )
+  > header::before {
+  @apply text-chat;
+}
+
+.area:focus-within > header::before {
+  opacity: 0.12;
+}
+
+.area[data-area-type="editors.code"]
+  > header
+  [data-header-menu][aria-expanded="false"]:hover {
+  @apply rounded-md !bg-3 !border-transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .area > header::before,
+  :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
+    transition:
+      opacity 140ms ease-out,
+      background-color 140ms ease-out;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .area:not(:hover, :focus-within) > header [data-collapse],
+  header.tile:not(:hover, :focus-within) [data-collapse] > svg {
+    opacity: 0;
+  }
+}
 @container workspaceArea (inline-size < 14rem) {
   .area > header {
     gap: 0;
@@ -26,9 +182,15 @@
   }
 }
 
+.canvas,
+.activeTab {
+  --canvas: #e4e5e6;
+}
+:global(.dark) :is(.canvas, .activeTab) {
+  --canvas: #222325;
+}
 .canvas {
   overflow: clip;
-  --canvas: #e4e5e6;
   --cell: #edeef0;
   --edge: #d6d7d9;
   display: flex;
@@ -39,14 +201,54 @@
   padding: var(--gutter);
 }
 :global(.dark) .canvas {
-  --canvas: #18191a;
-  --cell: #232426;
+  --_surface-default: 21.8% 0 var(--primary-hue);
+  --cell: oklch(var(--_surface-default));
   --edge: #303133;
 }
 .canvas,
+.activeTab,
 .canvasColor {
   background: var(--canvas);
 }
+.activeTab {
+  position: relative;
+  background-image: linear-gradient(
+    to bottom,
+    oklch(var(--_primary) / 5%),
+    transparent 95%
+  );
+}
+
+.activeTab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid oklch(var(--_primary) / 30%);
+  border-bottom: 0;
+  border-radius: inherit;
+  mask-image: linear-gradient(
+    to bottom,
+    black,
+    rgb(0 0 0 / 65%) 55%,
+    transparent
+  );
+}
+
+.activeTab::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: 0;
+  inset-inline: -8px;
+  height: 8px;
+  background:
+    radial-gradient(circle at top left, transparent 7.5px, var(--canvas) 8px)
+    left bottom / 8px 8px no-repeat,
+    radial-gradient(circle at top right, transparent 7.5px, var(--canvas) 8px)
+    right bottom / 8px 8px no-repeat;
+}
+
 .pattern {
   width: round(down, calc(100% + var(--gutter)), var(--step));
   height: round(down, calc(100% + var(--gutter)), var(--step));
@@ -57,11 +259,13 @@
 }
 .tile {
   border-radius: var(--area-radius);
-  outline: 1px solid rgb(0 0 0 / 8%);
+}
+.tile:not(header, .area) {
+  outline: 1px solid rgb(0 0 0 / 4%);
   outline-offset: -1px;
 }
-:global(.dark) .tile {
-  outline-color: rgb(255 255 255 / 9%);
+:global(.dark) .tile:not(header, .area) {
+  outline-color: rgb(255 255 255 / 5%);
 }
 .destination {
   border-color: #658aff;
@@ -87,7 +291,7 @@
 .divider::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: calc((var(--gutter) - 10px) / 2);
   z-index: 10;
 }
 .divider:is(:hover, :focus-visible, :active)::before {

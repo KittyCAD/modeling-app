@@ -1,9 +1,6 @@
 import { ListSortControls } from '@src/lib/designAreas/ListSort'
 import { libraryListStyles } from '@src/lib/designAreas/libraryListStyles'
-import {
-  LibraryListContext,
-  useLibraryLink,
-} from '@src/lib/home/LibraryNavigation'
+import { libraryLink } from '@src/lib/home/libraryLink'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -18,7 +15,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import { type HTMLProps, type ReactNode, useContext } from 'react'
+import { type HTMLProps, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 type ReadWriteProjectState = {
@@ -27,6 +24,8 @@ type ReadWriteProjectState = {
 }
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
+  selectLibrary?: (id?: string) => void
+  compact?: boolean
   title: string
   onCreateProject?: () => void
   onRefresh?: () => void | Promise<void>
@@ -46,6 +45,8 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
 }
 
 export function HomeHeader({
+  compact: list = false,
+  selectLibrary,
   title,
   onCreateProject,
   onRefresh,
@@ -53,7 +54,7 @@ export function HomeHeader({
   library,
   isOverview = false,
   showLibraryBackLink = false,
-  allLibrariesHref = PATHS.HOME + '?workspace=home',
+  allLibrariesHref = PATHS.HOME,
   query,
   setQuery,
   sort,
@@ -64,8 +65,8 @@ export function HomeHeader({
   libraryMenu,
   ...rest
 }: HomeHeaderProps) {
-  const showAll = useLibraryLink()
-  const list = useContext(LibraryListContext)
+  const showAll = libraryLink(selectLibrary)
+
   const isSortByModified = sort?.includes('modified') || !sort || sort === null
   const canManageLocalLibraries = isDesktop()
   const libraryDetailsDescription = library
@@ -112,7 +113,7 @@ export function HomeHeader({
       >
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
-            {showLibraryBackLink && (
+            {library && showLibraryBackLink && (
               <Link
                 to={allLibrariesHref}
                 onClick={showAll}

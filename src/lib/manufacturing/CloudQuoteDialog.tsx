@@ -50,7 +50,7 @@ export function CloudQuoteDialog({
           <Dialog.Panel
             ref={panel}
             tabIndex={-1}
-            className="w-full max-w-[550px] rounded-lg border b-3 bg-default p-5 text-base leading-snug text-default shadow-xl outline-none sm:p-6 sm:text-lg sm:leading-snug [overflow-wrap:anywhere]"
+            className="studio-dialog w-full max-w-[550px] p-5 text-base leading-snug text-default outline-none sm:p-6 sm:text-lg sm:leading-snug [overflow-wrap:anywhere]"
           >
             <header className="mb-4 flex items-start gap-3">
               <CustomIcon

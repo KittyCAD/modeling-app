@@ -19,7 +19,8 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { area } from '@src/lib/workspaces/presets'
+import { area, homePreview } from '@src/lib/workspaces/presets'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 
 afterEach(cleanup)
@@ -37,12 +38,12 @@ it('falls back to Libraries when the Home composer is unavailable', async () => 
   const disconnect = homeWorkspaceFor(registry).connect()
   const { selection } = registry.required(workspaceTabsService)
   const libraries = selection.value
-  expect(libraries?.workspace.id).toBe('home')
+  expect(libraries?.workspace.id).toBe('home.library')
 
   await registry.replace(composer, [
     contribute(workspaceAreasFacet, () => homeComposerArea),
   ])
-  expect(selection.value?.workspace.id).toBe('home.composer')
+  expect(selection.value?.workspace.id).toBe('home.dashboard')
   await registry.replace(composer, [])
   expect(selection.value?.arrangement).toBe(libraries?.arrangement)
   disconnect()
@@ -107,10 +108,28 @@ it('edits the active Home layout through Settings without mounting a header or a
   const input = screen.getByLabelText('Edit Workspace')
   await user.clear(input)
   await user.type(input, 'Browsing')
+  const follow = screen.getByRole('checkbox', {
+    name: 'Keep this Workspace when selecting projects and files',
+  })
+  expect(follow).not.toBeChecked()
+  await user.click(follow)
   await user.click(screen.getByRole('button', { name: 'Update default' }))
   await user.click(screen.getByRole('button', { name: 'Save changes' }))
-  expect(field.user).toMatchObject([{ id, label: 'Browsing', layout: revised }])
+  expect(field.user).toMatchObject([
+    {
+      id,
+      label: 'Browsing',
+      layout: revised,
+      scopes: ['global', 'project', 'file'],
+    },
+  ])
   expect(tabs.selection.value?.arrangement).toBe(current.arrangement)
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(
+    screen.getByRole('checkbox', {
+      name: 'Keep this Workspace when selecting projects and files',
+    })
+  ).toBeChecked()
   cleanup()
   disconnect()
   expect(tabs.selection.value).toBeUndefined()
@@ -145,6 +164,46 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
   expect(arrange()).toBeUndefined()
 })
 
+it('only carries an Area to the selected destination once, even if the URL gains a file', async () => {
+  await using registry = new Registry()
+  const router = createRouterRegistryService()
+  await registry.configure([workspaces, provide(routerService, router)])
+  const tabs = registry.required(workspaceTabsService)
+  const target = tabs.requestArea(
+    '/project/one?workspace=home.preview',
+    'zookeeper.recent',
+    { keepVisibleIn: 'home.preview' }
+  )
+  const route = {
+    ...router.getLocation(),
+    pathname: '/project/one',
+    search: '?workspace=home.preview&file=main.kcl',
+    state: { workspaceTabId: 'home', revealArea: target },
+  }
+  const arrangement = createArrangement(homePreview)
+  tabs.visitHome('/home')
+  tabs.connectSelection(() => ({
+    tabId: 'home',
+    workspace: homePreview,
+    arrangement,
+    select: () => {},
+    options: [homePreview],
+  }))
+  router.setLocation({ ...route, pathname: '/project/two' })
+  expect(tabs.areaRequest(arrangement)).toBeUndefined()
+  router.setLocation(route)
+  const stale = tabs.areaRequest(arrangement)
+  router.setLocation({
+    ...route,
+    state: { ...route.state, workspaceTabId: 'other' },
+  })
+  expect(stale?.consume()).toBe(false)
+  expect(tabs.areaRequest(arrangement)).toBeUndefined()
+  router.setLocation(route)
+  expect(tabs.areaRequest(arrangement)?.consume()).toBe(true)
+  expect(tabs.areaRequest(arrangement)).toBeUndefined()
+})
+
 it('waits for a compatible contribution on the destination tab and consumes its request once', async () => {
   await using registry = new Registry()
   const router = createRouterRegistryService()
@@ -174,11 +233,7 @@ it('waits for a compatible contribution on the destination tab and consumes its 
     state,
   })
   const controller = homeWorkspaceFor(registry)
-  const view = render(
-    <HomeWorkspace controller={controller} header={null} welcome={null}>
-      {null}
-    </HomeWorkspace>
-  )
+  const view = render(<HomeWorkspace controller={controller} header={null} />)
   const late = contribute(workspaceAreasFacet, () => ({
     scope: 'project' as const,
     id: 'late',

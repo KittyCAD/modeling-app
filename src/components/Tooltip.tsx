@@ -32,6 +32,7 @@ export interface TooltipProps extends React.HTMLProps<HTMLDivElement> {
   contentClassName?: string
   wrapperStyle?: React.CSSProperties
   hoverOnly?: boolean
+  hoverDelayMs?: number
   keepInViewport?: boolean
   inert?: boolean
 }
@@ -110,6 +111,7 @@ export default function Tooltip({
   contentClassName,
   wrapperStyle = {},
   hoverOnly = false,
+  hoverDelayMs = 0,
   keepInViewport = false,
   inert = true,
   ...rest
@@ -140,7 +142,9 @@ export default function Tooltip({
       element.style.left = `${Math.max(0, Math.min(box.left, window.innerWidth - box.width))}px`
     }
 
+    let hoverTimer: number | undefined
     const show = () => {
+      window.clearTimeout(hoverTimer)
       const currentTooltip = tooltip.current
       if (!currentTooltip) return
 
@@ -152,7 +156,12 @@ export default function Tooltip({
         window.addEventListener('scroll', updateFallbackPosition, true)
       }
     }
+    const onMouseEnter = () => {
+      if (hoverDelayMs <= 0) return show()
+      hoverTimer = window.setTimeout(show, hoverDelayMs)
+    }
     const hide = () => {
+      window.clearTimeout(hoverTimer)
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
       tooltip.current?.hidePopover()
@@ -168,14 +177,15 @@ export default function Tooltip({
       hide()
     }
 
-    parent.addEventListener('mouseenter', show)
+    parent.addEventListener('mouseenter', onMouseEnter)
     parent.addEventListener('mouseleave', hide)
     parent.addEventListener('focus', show)
     parent.addEventListener('blur', hide)
     parent.addEventListener('click', hideOnActivation)
 
     return () => {
-      parent.removeEventListener('mouseenter', show)
+      window.clearTimeout(hoverTimer)
+      parent.removeEventListener('mouseenter', onMouseEnter)
       parent.removeEventListener('mouseleave', hide)
       parent.removeEventListener('focus', show)
       parent.removeEventListener('blur', hide)
@@ -183,7 +193,7 @@ export default function Tooltip({
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
     }
-  }, [position, keepInViewport])
+  }, [position, keepInViewport, hoverDelayMs])
   return (
     <div
       popover="hint"

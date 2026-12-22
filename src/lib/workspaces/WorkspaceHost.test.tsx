@@ -3,6 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -13,6 +14,7 @@ import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
+import { WorkspaceOptions } from '@src/lib/workspaces/WorkspacePicker'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
@@ -185,6 +187,77 @@ it('renders the contributed empty view under the same picker identity', async ()
   )
 })
 
+it('groups available Area types and moves the highlight across groups before confirming', async () => {
+  const user = userEvent.setup()
+  const update = vi.fn()
+  const options = [
+    ['account.billing', 'Billing'],
+    ['api.tokens', 'API tokens'],
+    ['interface', 'Interface'],
+    ['analysis', 'Analysis'],
+    ['manufacturing', 'Manufacturing'],
+    ['editors.code', 'Code'],
+    ['cad', 'Projects'],
+  ] as const
+  render(
+    <WorkspaceHost
+      layout={area('cad', 'global')}
+      update={update}
+      areas={options.map(([id, label]) => ({
+        id,
+        label,
+        scope: 'global',
+        icon: 'layout',
+        Component: () => null,
+      }))}
+      context={{ scope: 'global' }}
+    />
+  )
+  const picker = screen.getByRole('combobox', { name: 'Area type' })
+  await user.click(picker)
+  const list = screen.getByRole('listbox')
+  expect(screen.queryByRole('button', { name: 'Area options' })).toBeNull()
+  expect(within(list).getByRole('group', { name: 'Other' })).toHaveTextContent(
+    'Analysis'
+  )
+  expect(
+    within(list)
+      .getAllByRole('group')
+      .map((group) => group.getAttribute('aria-label'))
+  ).toEqual([
+    'Universal',
+    'Design',
+    'Manufacture',
+    'Interface',
+    'Account',
+    'Other',
+  ])
+  const universal = within(list).getByRole('group', { name: 'Universal' })
+  expect(
+    within(universal).getByRole('option', { name: 'Interface' })
+  ).toBeVisible()
+  const projects = within(list).getByRole('option', { name: 'Projects' })
+  const code = within(list).getByRole('option', { name: 'Code' })
+  fireEvent.wheel(projects, { deltaY: 100 })
+  await waitFor(() =>
+    expect(picker).toHaveAttribute('aria-activedescendant', code.id)
+  )
+  fireEvent.wheel(projects, { deltaY: -100 })
+  await waitFor(() =>
+    expect(picker).toHaveAttribute('aria-activedescendant', projects.id)
+  )
+  expect(update).not.toHaveBeenCalled()
+  await user.keyboard('cod')
+  expect(within(list).getAllByRole('group')).toHaveLength(1)
+  expect(within(list).getByRole('group', { name: 'Design' })).toHaveTextContent(
+    'Code'
+  )
+  await user.keyboard('{Enter}')
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining({ areaId: 'editors.code' })
+  )
+})
+
 it('offers only types in the current scope and replaces the content and menu together', async () => {
   const user = userEvent.setup()
   render(<Example />)
@@ -194,8 +267,8 @@ it('offers only types in the current scope and replaces the content and menu tog
   })
   await user.click(first.getByRole('button', { name: 'Show area types' }))
   expect(picker).toHaveFocus()
-  expect(picker.selectionStart).toBe(0)
-  expect(picker.selectionEnd).toBe('Welcome'.length)
+  expect(picker).toHaveValue('')
+  expect(picker).toHaveAttribute('placeholder', 'Search area type')
   expect(screen.queryByRole('option', { name: 'Files' })).toBeNull()
   await user.click(screen.getByRole('option', { name: 'Usage' }))
   expect(first.queryByText('Getting started')).toBeNull()
@@ -301,8 +374,8 @@ it('moves an existing presentation across Splits without remounting it', async (
   expect(screen.queryByRole('button', { name: 'Arrange Welcome' })).toBeNull()
   await user.click(screen.getByDisplayValue('Welcome'))
   await user.keyboard('Usage{ArrowDown}')
-  await user.click(screen.getByRole('button', { name: 'Area options' }))
-  expect(screen.queryByRole('listbox')).toBeNull()
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
   await user.click(
     await screen.findByRole('menuitem', { name: 'Move or swap' })
   )
@@ -311,6 +384,38 @@ it('moves an existing presentation across Splits without remounting it', async (
   expect(
     screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))
   ).toEqual(['Usage', 'Welcome'])
+})
+
+it('keeps layout changes when Arrange is clicked a second time', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement(
+    {
+      id: 'test',
+      label: 'Test',
+      defaultVersion: 1,
+      defaultScope: 'global',
+      layout: area('welcome', 'global'),
+    },
+    undefined,
+    { getItem: () => null, setItem: vi.fn() }
+  )
+  render(
+    <WorkspaceOptions
+      arrangement={current}
+      workspace={current.definition}
+      options={[current.definition]}
+      select={vi.fn()}
+      settingsHref="/settings"
+    />
+  )
+  const toggle = screen.getByRole('button', { name: 'Arrange', pressed: false })
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  const updated = area('usage', 'global')
+  act(() => current.set(updated))
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  expect(current.get()).toEqual(updated)
 })
 
 it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
@@ -394,7 +499,6 @@ it('opens options from the Area picker by keyboard without changing the type', a
 it.each(['vertical', 'horizontal'] as const)(
   'keeps manual collapse and shows unread activity in a %s split',
   async (direction) => {
-    const empty = signal(true)
     const badge = signal(0)
     const chats: AreaContribution = {
       scope: 'global',
@@ -402,7 +506,6 @@ it.each(['vertical', 'horizontal'] as const)(
       label: 'Recent Chats',
       icon: 'chat',
       Component: () => <div>History</div>,
-      empty,
       badge,
     }
     function ExampleChats() {
@@ -412,7 +515,7 @@ it.each(['vertical', 'horizontal'] as const)(
         kind: 'split',
         sizes: [40, 60],
         children: [
-          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          area('recent', 'global', 'recent', true),
           area('usage', 'global'),
         ],
       })
@@ -427,12 +530,10 @@ it.each(['vertical', 'horizontal'] as const)(
     }
     const user = userEvent.setup()
     render(<ExampleChats />)
-    expect(
-      screen.getByRole('button', { name: 'Expand Recent Chats' })
-    ).toBeVisible()
-    act(() => {
-      empty.value = false
+    const control = screen.getByRole('button', {
+      name: 'Expand Recent Chats',
     })
+    await user.click(control)
     await user.click(
       await screen.findByRole('button', { name: 'Collapse Recent Chats' })
     )
@@ -448,3 +549,28 @@ it.each(['vertical', 'horizontal'] as const)(
     expect(screen.getByText('History')).toBeVisible()
   }
 )
+
+it('hides unavailable panes until their contribution returns', () => {
+  const layout: Layout = {
+    kind: 'split',
+    id: 'root',
+    direction: 'horizontal',
+    sizes: [40, 60],
+    children: [area('welcome', 'global'), area('usage', 'global')],
+  }
+  const host = (installed: AreaContribution[]) => (
+    <WorkspaceHost
+      layout={layout}
+      update={vi.fn()}
+      context={{ scope: 'global' }}
+      areas={installed}
+    />
+  )
+  const view = render(host(areas.slice(0, 1)))
+  expect(screen.getByText('Getting started')).toBeVisible()
+  expect(screen.queryByTestId('area-usage')).toBeNull()
+  view.rerender(host(areas))
+  expect(screen.getByText('API calls')).toBeVisible()
+  view.rerender(host([]))
+  expect(screen.getAllByText(/is unavailable/)).toHaveLength(2)
+})

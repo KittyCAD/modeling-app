@@ -41,6 +41,49 @@
   margin-inline: auto;
 }
 
+.workingChase {
+  width: 14px;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  padding: 1px;
+  background:
+    conic-gradient(
+      from calc(var(--zk-activity-border-angle) - 105deg),
+      transparent,
+      var(--chat-accent) 90deg 105deg,
+      transparent 130deg
+    ), color-mix(in srgb, currentColor 24%, transparent);
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .workingChase {
+    animation: workingChase 1.6s linear infinite;
+  }
+}
+
+/* Start at the top left. Each horizontal edge gets 32% of the lap. */
+@keyframes workingChase {
+  from {
+    --zk-activity-border-angle: -45deg;
+  }
+  32% {
+    --zk-activity-border-angle: 45deg;
+  }
+  50% {
+    --zk-activity-border-angle: 135deg;
+  }
+  82% {
+    --zk-activity-border-angle: 225deg;
+  }
+  to {
+    --zk-activity-border-angle: 315deg;
+  }
+}
+
 .heading {
   display: flex;
   align-items: center;
@@ -73,35 +116,18 @@
   white-space: nowrap;
 }
 
-@container designArea (30rem <= width < 34.5rem) {
-  .jobActions button {
-    padding-inline: 0.25rem;
-  }
-
-  .jobActions svg {
-    display: none;
-  }
+.jobActions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-@container designArea (33rem <= width < 39rem) {
-  .projectActions button {
-    padding-inline: 0.25rem;
-  }
-
-  .projectActions button:not([aria-haspopup]) svg {
-    display: none;
-  }
+.toolbar:has(.jobActions) .listSearch {
+  flex-basis: min(6.75rem, 100%);
 }
 
 @container designArea (width < 30rem) {
   .jobActions button {
-    --secondary-button-bg: transparent;
-    width: var(--button-height);
-    padding: 0;
-  }
-
-  .jobActions span {
-    display: none;
+    --button-padding: 0.375rem;
   }
 }
 
@@ -137,22 +163,66 @@
 }
 
 .row {
+  --thumbnail-width: 5rem;
   position: relative;
   display: grid;
   align-items: center;
-  grid-template-areas: "image name edited count location";
-  --thumbnail-width: 5rem;
-  --date-width: max(10rem, 25% - 2rem);
-  --count-width: max(5rem, 25% - 7rem);
-  grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) var(--date-width) var(
-      --count-width
-    ) 6rem;
+  min-height: 4.25rem;
+  border-radius: 0.625rem;
+  color: inherit;
+  text-decoration: none;
   gap: 0 0.625rem;
   padding: 0.25rem 1.25rem 0.25rem 0.25rem;
 }
 
-.name {
-  grid-area: name;
+.projectEntry .row,
+.row.libraryRow {
+  --thumbnail-width: 4.625rem;
+  grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) auto;
+  grid-template-areas: "image summary end";
+  column-gap: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+.projectSummary {
+  grid-area: summary;
+  min-width: 0;
+}
+
+.projectMetadata {
+  @apply text-xs text-2 tabular-nums;
+}
+
+.projectMetadata > span + span::before {
+  content: " · ";
+}
+
+.projectEnd {
+  grid-area: end;
+  @apply flex items-center text-xs text-2;
+}
+
+.row.libraryRow {
+  --thumbnail-width: 4.375rem;
+  min-height: 4.125rem;
+  padding: 0.3125rem 0.625rem 0.3125rem 0.375rem;
+}
+
+.libraryRow:not([aria-current]) .projectEnd {
+  display: none;
+}
+
+.libraryRow[aria-current] {
+  @apply bg-2;
+}
+
+.libraryRow[aria-current] .thumbnail {
+  @apply bg-3/40;
+}
+
+.projectEntry .thumbnail img,
+.libraryRow .thumbnail img {
+  object-fit: contain;
 }
 
 .rowToggle {
@@ -180,27 +250,6 @@
   border-radius: 0.375rem;
 }
 
-.location {
-  grid-area: location;
-}
-
-.edited {
-  grid-area: edited;
-}
-
-.count {
-  grid-area: count;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.row {
-  min-height: 4.25rem;
-  border-radius: 0.625rem;
-  color: inherit;
-  text-decoration: none;
-}
-
 .thumbnail {
   grid-area: image;
   display: grid;
@@ -218,6 +267,51 @@
   object-fit: cover;
 }
 
+.shortcutScroll {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.shortcuts {
+  max-width: calc(min(100cqi, 52rem) - 2 * var(--content-inset));
+  padding-inline: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+}
+
+.shortcuts button {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+@container designArea (width < 42rem) {
+  .shortcuts {
+    --content-inset: 0.625rem;
+    gap: 0.375rem;
+  }
+
+  .shortcuts button {
+    --button-padding: 0.5rem;
+    --button-gap: 0.375rem;
+    --button-icon: 1rem;
+    font-size: 0.75rem;
+    padding-block: 0.25rem;
+    text-wrap: balance;
+  }
+}
+
+@container designArea (width < 21rem) {
+  .shortcuts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+}
+
+.listSearch input:focus {
+  @apply outline outline-1 -outline-offset-1 outline-primary;
+}
+
 .toolbar select:focus-visible,
 .body input:focus-visible,
 .row:focus-visible,
@@ -226,84 +320,34 @@
   outline-offset: -2px;
 }
 
-@container designArea (width < 41rem) {
-  .row {
-    --thumbnail-width: 4.5rem;
-    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) 4.5rem 5.25rem;
+@container designArea (width < 23rem) {
+  .projectEntry .row {
+    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr);
+    grid-template-areas: "image summary" "image end";
+    align-content: center;
     column-gap: 0.5rem;
   }
 
-  .row {
-    grid-template-areas:
-      "image name count location"
-      "image edited count location";
-  }
-
-  .row .edited {
-    align-self: start;
-  }
-
-  .row .name {
-    align-self: end;
-  }
-
-  .location {
-    text-align: right;
-  }
-}
-
-@container designArea (width < 30rem) {
-  .row {
-    min-height: 5rem;
-    --thumbnail-width: 6rem;
-    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) 5.25rem;
-    grid-template-areas:
-      "image name count"
-      "image edited location";
-  }
-
-  .count {
-    text-align: right;
-    align-self: end;
-  }
-
-  .location {
-    align-self: start;
-  }
-}
-
-@container designArea (width < 23rem) {
-  .row {
-    min-height: 5.75rem;
-    grid-template-columns: min(7rem, 35cqi) minmax(0, 1fr);
-    grid-template-areas:
-      "image name"
-      "image edited"
-      "image count"
-      "image location";
-    grid-template-rows: 1fr auto auto 1fr;
-  }
-
-  .count,
-  .location {
-    text-align: left;
-  }
-
-  .location span {
-    display: inline;
-    margin-inline-start: 0.375rem;
+  .projectEntry .projectEnd {
+    justify-content: space-between;
   }
 }
 
 @container designArea (width < 17rem) {
-  .row {
+  .projectEntry .row {
     grid-template-columns: minmax(0, 1fr);
     padding: 0.25rem 0.25rem 0.625rem;
-    grid-template-areas: "image" "name" "edited" "count" "location";
-    grid-template-rows: auto;
+    grid-template-areas: "image" "summary" "end";
   }
 
-  .thumbnail {
+  .row.libraryRow {
+    --thumbnail-width: 3.5rem;
+    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr);
+    grid-template-areas: "image summary" "image end";
+    column-gap: 0.5rem;
+  }
+
+  .row:not(.libraryRow) .thumbnail {
     width: 100%;
     aspect-ratio: 4 / 3;
     margin-bottom: 0.375rem;
@@ -314,44 +358,55 @@
   }
 }
 
-.row.libraryRow {
-  grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) var(--date-width) max(
-      6rem,
-      var(--count-width)
-    );
-  grid-template-areas: "image name edited count";
-}
-
-@container designArea (width < 41rem) {
-  .row.libraryRow {
-    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) 6rem;
-    grid-template-areas: "image name count" "image edited count";
-  }
-
-  .libraryRow .count {
-    align-self: center;
-    text-align: right;
-  }
-}
-
-@container designArea (width < 23rem) {
-  .row.libraryRow {
-    grid-template-columns: min(7rem, 35cqi) minmax(0, 1fr);
-    grid-template-areas: "image name" "image edited" "image count";
-    grid-template-rows: 1fr auto 1fr;
-  }
-
-  .libraryRow .count {
-    text-align: left;
-    align-self: start;
-  }
-}
-
-@container designArea (width < 17rem) {
+@container designArea (width < 13rem) {
   .row.libraryRow {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "image" "name" "edited" "count";
-    grid-template-rows: auto;
+    grid-template-areas: "image" "summary" "end";
+    row-gap: 0.25rem;
+  }
+
+  .libraryRow .thumbnail {
+    height: 3.5rem;
+  }
+}
+
+.projectEntry {
+  overflow: clip;
+}
+
+@container designArea (width >= 17rem) {
+  .projectEntry {
+    position: relative;
+    --preview-width: min(8.333rem, 35cqi);
+  }
+
+  .projectEntry .row {
+    position: static;
+  }
+
+  .projectEntry[data-expanded="true"] .row {
+    --thumbnail-width: var(--preview-width);
+  }
+
+  .projectEntry .thumbnail {
+    position: absolute;
+    inset: 0.25rem auto 0.25rem 0.25rem;
+    width: var(--thumbnail-width);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-reduce-motion])) .projectEntry .row {
+      transition: grid-template-columns 140ms ease-out;
+    }
+
+    :global(:root:not([data-reduce-motion])) .projectEntry .thumbnail {
+      transition: width 140ms ease-out;
+    }
+  }
+
+  .projectActionBar {
+    position: relative;
+    margin-inline-start: calc(var(--preview-width) + 0.25rem);
   }
 }
 
@@ -365,62 +420,66 @@
   grid-area: details;
 }
 
-.jobDates {
-  grid-area: dates;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.375rem 0.5rem;
-}
-
 .jobStatus {
   grid-area: status;
   justify-self: end;
 }
 
 .row.jobRow {
-  grid-template-areas: "image details dates status";
-  grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) max(13rem, 40%) 7.5rem;
+  --thumbnail-width: 2.5rem;
+  grid-template-areas: "image details status caret" "image dates status caret";
+  grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) fit-content(45%) 1rem;
+  align-content: center;
+  min-height: 3.875rem;
+  gap: 0.125rem 0.5rem;
+  padding: 0.4375rem 0.5rem 0.4375rem 0.25rem;
 }
 
-@container designArea (width < 40rem) {
-  .row.jobRow {
-    grid-template-areas:
-      "image details status"
-      "image dates status";
-    grid-template-columns: 5rem minmax(0, 1fr) 7.5rem;
-    gap: 0.375rem 0.5rem;
-    padding-right: 0.75rem;
-    padding-block: 0.5rem;
-  }
-
-  .jobRow .thumbnail img {
-    object-fit: contain;
-  }
+.row.jobRow .thumbnail {
+  align-self: center;
+  aspect-ratio: 1;
+  margin-bottom: 0;
 }
 
-@container designArea (width < 27.5rem) {
-  .row.jobRow {
-    grid-template-areas: "image details" "image dates" "image status";
-    grid-template-columns: min(7rem, 32cqi) minmax(0, 1fr);
-    grid-template-rows: auto;
-  }
+.jobRow .thumbnail img {
+  object-fit: contain;
+}
 
-  .jobStatus {
-    justify-self: start;
+.jobDates {
+  grid-area: dates;
+  @apply text-2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.5rem;
+}
+
+.jobDates > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+}
+
+@container designArea (width < 32rem) {
+  .row.jobRow {
+    grid-template-areas: "image details status caret" "image dates dates dates";
+    column-gap: 0.375rem;
   }
 }
 
 @container designArea (width < 22rem) {
-  .jobDates {
-    grid-template-columns: minmax(0, 1fr);
+  .row.jobRow {
+    --thumbnail-width: 2rem;
   }
 }
 
-@container designArea (width < 17rem) {
+@container designArea (width < 19.5rem) {
   .row.jobRow {
-    grid-template-areas: "image" "details" "dates" "status";
-    grid-template-columns: minmax(0, 1fr);
-    padding: 0.25rem 0.25rem 0.625rem;
+    grid-template-areas: "image details caret" "image status caret" "dates dates dates";
+    grid-template-columns: var(--thumbnail-width) minmax(0, 1fr) 1rem;
+  }
+
+  .jobRow .jobStatus {
+    justify-self: start;
   }
 }
 
@@ -445,8 +504,14 @@
   }
 }
 
+.history button {
+  display: flex;
+  padding: 7px 8px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  :global(:root:not([data-reduce-motion])) .entry {
+  :global(:root:not([data-reduce-motion])) .entry,
+  :global(:root:not([data-reduce-motion])) .history button {
     transition: background-color 140ms ease-out;
   }
 }

@@ -1,7 +1,15 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useApp } from '@src/lib/boot'
+import { announcementDismissals } from '@src/lib/announcements/registry/contract'
+import {
+  dismissalMarker,
+  type DismissalMarker,
+  type Dismissals,
+} from '@src/lib/announcements/dismissals'
 import { Dialog } from '@headlessui/react'
 import type { Announcement } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 // The SDK pager preserves the API's optional media fields even on SDK versions
 // whose generated Announcement type doesn't include them yet.
@@ -15,15 +23,6 @@ function mediaUrl(value?: string) {
   if (url.protocol === 'https:' && !url.username && !url.password) return url
 }
 
-function wasDismissed(key: string) {
-  try {
-    return window.localStorage.getItem(key) === 'true'
-  } catch {
-    // Don't repeatedly interrupt someone if dismissal storage is inaccessible.
-    return true
-  }
-}
-
 export function AnnouncementPopup({
   announcement,
   userId,
@@ -33,45 +32,70 @@ export function AnnouncementPopup({
   userId: string
   suspendShortcuts?: () => () => void
 }) {
-  const { id, title, body, video } = announcement
-  const storageKey = 'zoo.popup.dismissed.' + userId + '.' + id
-  const [open, setOpen] = useState(false)
+  useSignals()
+  const marker = useMemo(
+    () => dismissalMarker(announcement.id),
+    [announcement.id]
+  )
+  const dismissals = useApp().registry.optional(announcementDismissals)?.value
+  if (
+    marker instanceof Error ||
+    !dismissals ||
+    dismissals.accountId !== userId ||
+    dismissals.dismissed(marker.id)
+  )
+    return null
+  return (
+    <Popup
+      key={dismissals.key}
+      announcement={announcement}
+      marker={marker}
+      dismissals={dismissals}
+      suspendShortcuts={suspendShortcuts}
+    />
+  )
+}
+
+function Popup({
+  announcement,
+  dismissals,
+  marker,
+  suspendShortcuts,
+}: {
+  announcement: PopupAnnouncement
+  marker: DismissalMarker
+  dismissals: Dismissals
+  suspendShortcuts?: () => () => void
+}) {
+  const { title, body, video } = announcement
+  const [ready, setReady] = useState<Dismissals>()
+  const open = ready === dismissals
   const videoRef = useRef<HTMLVideoElement>(null)
   const [soundOn, setSoundOn] = useState(false)
   const [videoFailed, setVideoFailed] = useState(false)
   const [imageFailed, setImageFailed] = useState(false)
 
   useEffect(() => {
-    if (
-      wasDismissed(storageKey) ||
-      document.querySelector('[aria-modal="true"], dialog[open]')
-    )
-      return
-    setOpen(true)
-  }, [storageKey])
+    let active = true
+    void dismissals.shouldShow(marker).then((show) => {
+      if (
+        active &&
+        show &&
+        !document.querySelector('[aria-modal="true"], dialog[open]')
+      )
+        setReady(dismissals)
+    })
+    return () => {
+      active = false
+    }
+  }, [dismissals, marker])
 
   useEffect(() => {
-    if (!open) return
-    const resumeShortcuts = suspendShortcuts?.()
-    function onStorage(event: StorageEvent) {
-      if (event.key === storageKey && event.newValue === 'true') {
-        setOpen(false)
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => {
-      window.removeEventListener('storage', onStorage)
-      resumeShortcuts?.()
-    }
-  }, [open, storageKey, suspendShortcuts])
+    if (open) return suspendShortcuts?.()
+  }, [open, suspendShortcuts])
 
   function dismiss() {
-    setOpen(false)
-    try {
-      window.localStorage.setItem(storageKey, 'true')
-    } catch (error) {
-      console.warn('Could not save announcement dismissal', error)
-    }
+    void dismissals.dismiss(marker)
   }
 
   function toggleSound() {
