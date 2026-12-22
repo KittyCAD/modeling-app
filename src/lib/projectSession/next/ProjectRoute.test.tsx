@@ -752,7 +752,7 @@ describe('project screen', () => {
     await convert()
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('plate.stp')
-    expect(dialog).toHaveTextContent(/ZooKeeper reasoning time/i)
+    expect(dialog).toHaveTextContent('Zookeeper reasoning time')
     await convert()
     expect(open).toHaveBeenCalledOnce()
     const checkbox = { name: "Don't show this message again" }
@@ -809,6 +809,7 @@ describe('project screen', () => {
     const upgrade = await screen.findByRole('dialog', {
       name: 'Upgrade to convert STEP files',
     })
+    expect(upgrade).toHaveTextContent('Zookeeper can turn STEP files')
     expect(within(upgrade).queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(within(upgrade).getByRole('button', { name: 'Cancel' }))
     expect(openExternal).not.toHaveBeenCalled()
