@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from '@playwright/test'
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
 import type { ComparisonContext } from '@e2e/performance/comparison'
@@ -21,8 +22,9 @@ export async function prepareHome({
   await page.waitForFunction(() =>
     window.app.settings.actor.getSnapshot().matches('idle')
   )
-  await homePage.expectIsCurrentPage()
-  await homePage.projectsLoaded()
+  // The dashboard and library both host the palette. Opening the directory
+  // library here would change the surface whose first interaction is timed.
+  await expect(homeWorkspace(page)).toBeVisible()
   expect(
     await page.evaluate(() => ({
       desktop: Boolean(window.electron),

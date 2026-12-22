@@ -8,7 +8,10 @@ No retries, discarded warm-up inputs, or Test Analysis Bot overrides are allowed
 
 ## What is measured
 
-Home measures command-palette open and close. A loaded small modeling project
+Home measures command-palette open and close on the initial Home workspace,
+whether it opens on the dashboard or a library. Setup waits for the workspace
+and palette launcher without navigating to a different library.
+A loaded small modeling project
 measures those actions plus:
 
 - Code Editor and Project Files open and close.
