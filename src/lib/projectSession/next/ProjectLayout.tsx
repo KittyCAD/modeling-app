@@ -1,23 +1,27 @@
-import { workspaceAreas } from '@src/lib/workspaces/matching'
-import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-
+import { signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import type {
+  EditorAreaGroup,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import fsZds from '@src/lib/fs-zds'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import {
+  type AreaCapture,
+  AreaCaptureContext,
+} from '@src/lib/workspaces/AreaCaptureContext'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import {
   resolveWorkspace,
   type WorkspaceCandidate,
+  workspaceAreas,
 } from '@src/lib/workspaces/matching'
-import fsZds from '@src/lib/fs-zds'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import type {
-  EditorsService,
-  EditorAreaGroup,
-} from '@src/lib/editors/registry/contract'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 
 export function ProjectLayout({
   selected,
@@ -32,8 +36,8 @@ export function ProjectLayout({
 }: {
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
-  visibility?: ProjectShellInputs['visibility']['value']
-  companions?: ProjectShellInputs['companions']['value']
+  visibility?: WorkspaceShellInputs['visibility']['value']
+  companions?: WorkspaceShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -86,27 +90,34 @@ export function ProjectLayout({
     () => arrangement && visibility?.attach(arrangement),
     [arrangement, visibility]
   )
+  const editorId = active?.editor.id
+  const capture = useMemo(
+    () => editorId && { editorId, source: signal<AreaCapture>() },
+    [editorId]
+  )
   const layout = arrangement?.get()
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (
-    <WorkspaceHost
-      key={workspace?.id}
-      layout={layout}
-      companions={companions}
-      arrangement={arrangement}
-      areas={workspaceAreas(areas, workspace)}
-      tabs={selected?.tabs}
-      selection={selected?.tabs?.selection}
-      context={{
-        scope: active ? 'file' : 'project',
-        openFile: selected?.tabs ? selected.openFile : undefined,
-        sceneLifetime: selected?.tabs?.sceneLifetime,
-        opening,
-        active,
-        editors,
-      }}
-      update={arrangement.set}
-    />
+    <AreaCaptureContext.Provider value={capture}>
+      <WorkspaceHost
+        key={workspace?.id}
+        layout={layout}
+        companions={companions}
+        arrangement={arrangement}
+        areas={workspaceAreas(areas, workspace)}
+        tabs={selected?.tabs}
+        selection={selected?.tabs?.selection}
+        context={{
+          scope: active ? 'file' : 'project',
+          openFile: selected?.tabs ? selected.openFile : undefined,
+          sceneLifetime: selected?.tabs?.sceneLifetime,
+          opening,
+          active,
+          editors,
+        }}
+        update={arrangement.set}
+      />
+    </AreaCaptureContext.Provider>
   )
 }

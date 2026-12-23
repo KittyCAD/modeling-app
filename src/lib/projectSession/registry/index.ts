@@ -178,6 +178,7 @@ export const createProjectSessionExtension = (
           provide(projectSessionService, service),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.local-save',
+            requiresProject: true,
             workspacePlacement: 'start' as const,
             order: 20,
             Component: LocalSaveStatus,
@@ -193,12 +194,14 @@ export const createProjectSessionExtension = (
           })),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'project-session.menu',
+            requiresProject: true,
             order: 0,
             Component: ProjectMenuHeaderItem,
           })),
           provide(projectHistoryService, { forSession }),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.history',
+            requiresProject: true,
             workspacePlacement: 'start' as const,
             order: 9,
             Component: HistoryHeader,

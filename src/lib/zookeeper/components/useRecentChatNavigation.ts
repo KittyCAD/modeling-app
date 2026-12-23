@@ -16,7 +16,6 @@ import {
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
-import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import { revealArea } from '@src/lib/workspaces/layout'
 import { recentChats } from '@src/lib/workspaces/presets'
@@ -139,10 +138,9 @@ export function useRecentChatNavigation() {
     return true
   }
   async function openDesignDraft() {
-    if (!tabs || !router || !sessions || !auth.isLoggedIn.peek()) return false
-    await openHomeTab(
-      tabs,
-      router.navigate,
+    if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())
+      return false
+    await tabs.openGlobal(
       { kind: 'designDraft' },
       draftTab ? 'home.composer' : undefined
     )

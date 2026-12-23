@@ -33,7 +33,9 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
 import {
   homeComposerPrompts,
   createComposerSessions,
@@ -59,12 +61,21 @@ const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
 const history = { hasMore: signal(true), loading: signal(false) }
 const active = signal(arrangement(home))
-const tabs = signal<WorkspaceTab[]>([])
+const store = createWorkspaceTabs()
+const tabs = store.items
 const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
 const navigate = vi.fn()
+const router = createRouterRegistryService()
+router.setNavigate(navigate)
+const actions = createTabActions(
+  store,
+  () => router,
+  () => undefined,
+  () => undefined
+)
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -78,16 +89,17 @@ vi.mock('@src/lib/boot', () => ({
       optional: (service: unknown) => {
         if (service === workspaceTabsService)
           return {
+            ...actions,
             selection,
             items: tabs,
-            activeId: signal(undefined),
+            activeId: store.activeId,
             requestArea: vi.fn(),
           }
         if (service === projectConnectionsService)
           return { forPath: () => undefined }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
-        if (service === routerService) return { navigate }
+        if (service === routerService) return router
         return { history }
       },
     },

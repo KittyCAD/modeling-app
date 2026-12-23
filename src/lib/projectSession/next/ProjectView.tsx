@@ -1,37 +1,30 @@
-import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
-import type { Editor } from '@src/lib/editors/registry/contract'
-import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
+import { useSignal } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { isPlaywright } from '@src/lib/isPlaywright'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
+import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
-import { computed } from '@preact/signals-core'
-import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
-import { useSignal } from '@preact/signals-react'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
-import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
-import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
-import { filterStatusBarItemsForScopes } from '@src/lib/statusBar/registry/contract'
-import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import { WorkspaceStatusBar } from '@src/lib/statusBar/WorkspaceStatusBar'
-import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
-import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-
 import { reportRejection } from '@src/lib/trap'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
   session,
   inputs,
+  selected,
+  active,
 }: {
+  selected: ProjectWorkspaceSelection
+  active?: EditorAreaGroup
   session: OpenProjectSession
-  inputs: Omit<ProjectShellInputs, 'session'>
+  inputs: Omit<WorkspaceShellInputs, 'session'>
 }) {
   useSignals()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
@@ -42,38 +35,16 @@ export function ProjectView({
       .catch(reportRejection)
   }, [])
   const editors = inputs.editors.value
-  const selection = useEditorSelection(editors, session)
-  const controller = useMemo(
-    () => createProjectWorkspace(inputs, session),
-    [inputs, session]
-  )
-  useLayoutEffect(() => controller.connect(), [controller])
-  const selected = controller.selection.value
-  const active = selected.tabs ? selected.view : selection.active.value
   const activeChatView = useSignal<EditorAreaGroup>()
   useEffect(() => {
     activeChatView.value = active
   }, [active, activeChatView])
-  const model = active && inputs.modelingContexts.value?.value.get(active)
-  const hasValidModel = useMemo(
-    () =>
-      computed(() => {
-        const runtime = model?.session.resource.value?.runtime
-        return (
-          !!runtime?.ast.value?.body.length &&
-          !runtime.failed.value &&
-          !runtime.executing.value
-        )
-      }),
-    [model]
-  )
-  const modelingStatus = modelingStatusBarItems(model, 'project')
   const settings = inputs.settings.value
   useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
   return (
     <div
-      className="flex h-screen flex-col bg-default text-default"
+      className="flex min-h-0 flex-1 flex-col"
       ref={
         isPlaywright()
           ? (element) => {
@@ -97,24 +68,6 @@ export function ProjectView({
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <ProjectHeaderSessionContext.Provider
-        value={
-          selected.workspace?.projectCommands === 'hidden'
-            ? undefined
-            : { session, activeEditor: active?.editor, hasValidModel }
-        }
-      >
-        <WorkspaceSelectionContext.Provider value={selected}>
-          <AppHeader items={inputs.header} appearance="project-shell" />
-          <ProjectStatusBar
-            editor={active?.editor}
-            session={session}
-            inputs={inputs}
-            modelingStatus={modelingStatus}
-          />
-        </WorkspaceSelectionContext.Provider>
-      </ProjectHeaderSessionContext.Provider>
-
       <ProjectConversationProvider
         tabId={selected.tabId}
         opening={session}
@@ -140,56 +93,5 @@ export function ProjectView({
         </main>
       </ProjectConversationProvider>
     </div>
-  )
-}
-
-function ProjectStatusBar({
-  editor,
-  session,
-  inputs,
-  modelingStatus,
-}: {
-  session: OpenProjectSession
-  inputs: Omit<ProjectShellInputs, 'session'>
-  editor?: Editor
-  modelingStatus: ReturnType<typeof modelingStatusBarItems>
-}) {
-  useSignals()
-  const { metadata } = session.project.value
-  const workspaceSelection = inputs.tabs.value?.selection.value
-  return (
-    <WorkspaceStatusBar
-      headerItems={inputs.header.end.value}
-      workspace={
-        workspaceSelection?.arrangement
-          ? {
-              tabId: workspaceSelection.tabId,
-              arrangement: workspaceSelection.arrangement,
-              areas: inputs.areas.value,
-              companions: inputs.companions.value,
-              opening: session,
-              editor,
-            }
-          : undefined
-      }
-      globalItems={[
-        ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
-          'project',
-        ]),
-        ...modelingStatus.start,
-      ]}
-      localItems={[
-        ...(!metadata.readWriteAccess
-          ? [
-              {
-                id: 'read-only',
-                element: 'text',
-                label: 'View-only',
-              } satisfies StatusBarItemType,
-            ]
-          : []),
-        ...modelingStatus.end,
-      ]}
-    />
   )
 }

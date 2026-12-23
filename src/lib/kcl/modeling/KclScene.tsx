@@ -1,3 +1,5 @@
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import {
   ModelingToolbarContext,
   type ToolbarMode,
@@ -106,6 +108,25 @@ export function KclScene({
     showTools && toolbar.value === 'hidden' ? (
       <ShowToolbarButton disabledReason="Wait for the model to finish loading." />
     ) : null
+  const capture = useContext(AreaCaptureContext)
+  const visible = useAreaVisibility()
+  useLayoutEffect(() => {
+    const target = viewport.current
+    if (
+      !capture ||
+      !visible ||
+      !target ||
+      !resource ||
+      workspaceRole === 'additional' ||
+      capture.editorId !== context.executor.editor.id
+    )
+      return
+    const source = { target, capture: () => resource.captureScreenshot() }
+    capture.source.value = source
+    return () => {
+      if (capture.source.peek() === source) capture.source.value = undefined
+    }
+  }, [capture, visible, resource, context, workspaceRole])
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)

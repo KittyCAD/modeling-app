@@ -27,6 +27,7 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useLayoutEffect } from 'react'
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -307,9 +308,14 @@ export function ProjectZookeeperPane({
   const preview = navigation.homeConversation
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
-  const modeling =
-    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ===
-    'modeling'
+  const tabs = registry.optional(workspaceTabsService)
+  const workspace = tabs?.selection.value
+  const modeling = workspace?.workspace.id === 'modeling'
+  const capture = useContext(AreaCaptureContext)
+  const previewCapture =
+    preview && capture && capture.editorId === chat?.editor.value?.id
+      ? capture.source.value
+      : undefined
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const document = chat?.document.value
   const selections = document?.selectionRanges.value ?? emptySelection
@@ -349,6 +355,7 @@ export function ProjectZookeeperPane({
           onNewChat: navigation.newChat,
           onFirstPrompt: preview ? navigation.focusConversation : undefined,
           home: preview,
+          previewCapture,
           existingChat,
           homeMode: preview ? sessions?.reasoning.value : undefined,
           projectPicker:
