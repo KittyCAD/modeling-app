@@ -1224,12 +1224,12 @@ impl Sketch {
         sketch_copy.tags.clear();
         tag_identifier.info.push((
             exec_state.stack().current_epoch(),
-            TagEngineInfo {
+            Arc::new(TagEngineInfo {
                 id: base.geo_meta.id,
                 geometry: Geometry::Sketch(sketch_copy),
                 path: Some(current_path.clone()),
                 surface: surface.cloned(),
-            },
+            }),
         ));
 
         self.tags.insert(tag.name.to_string(), tag_identifier);

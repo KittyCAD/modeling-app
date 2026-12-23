@@ -1,5 +1,7 @@
 //! Functions for handling and converting IDs.
 
+use std::sync::Arc;
+
 use anyhow::Result;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
@@ -99,12 +101,12 @@ async fn inner_face_id(
         value: new_tag_name,
         info: vec![(
             exec_state.stack().current_epoch(),
-            TagEngineInfo {
+            Arc::new(TagEngineInfo {
                 id: tagged_surface.get_id(),
                 geometry: Geometry::Solid(body),
                 path: None,
                 surface: Some(tagged_surface),
-            },
+            }),
         )],
         meta: vec![Metadata {
             source_range: args.source_range,

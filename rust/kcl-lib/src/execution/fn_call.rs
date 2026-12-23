@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 use kcl_api::Group;
 use kcl_api::OpArg;
@@ -705,12 +707,12 @@ fn attach_face_tags_to_solid(solid: &mut Solid, exec_state: &ExecState, tag_name
                     value: tag.name.clone(),
                     info: vec![(
                         exec_state.stack().current_epoch(),
-                        TagEngineInfo {
+                        Arc::new(TagEngineInfo {
                             id: surface.get_id(),
                             surface: Some(surface.clone()),
                             path: None,
                             geometry: Geometry::Solid(solid_copy),
-                        },
+                        }),
                     )],
                     meta: vec![Metadata {
                         source_range: tag.clone().into(),
@@ -800,11 +802,13 @@ fn update_memory_for_tags_of_geometry(result: &mut KclValue, exec_state: &mut Ex
                             )));
                         };
 
-                        let mut info = info.clone();
-                        info.id = v.get_id();
-                        info.surface = Some(v.clone());
-                        info.geometry = Geometry::Solid(*solid_copy);
-                        t.info.push((exec_state.stack().current_epoch(), info));
+                        let info = TagEngineInfo {
+                            id: v.get_id(),
+                            surface: Some(v.clone()),
+                            path: info.path.clone(),
+                            geometry: Geometry::Solid(*solid_copy),
+                        };
+                        t.info.push((exec_state.stack().current_epoch(), Arc::new(info)));
                         t
                     } else {
                         // It's probably a fillet or a chamfer.
@@ -813,12 +817,12 @@ fn update_memory_for_tags_of_geometry(result: &mut KclValue, exec_state: &mut Ex
                             value: tag.name.clone(),
                             info: vec![(
                                 exec_state.stack().current_epoch(),
-                                TagEngineInfo {
+                                Arc::new(TagEngineInfo {
                                     id: v.get_id(),
                                     surface: Some(v.clone()),
                                     path: None,
                                     geometry: Geometry::Solid(*solid_copy),
-                                },
+                                }),
                             )],
                             meta: vec![Metadata {
                                 source_range: tag.clone().into(),

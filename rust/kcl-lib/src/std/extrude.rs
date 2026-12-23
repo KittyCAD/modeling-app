@@ -1,6 +1,7 @@
 //! Functions related to extruding.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use anyhow::Result;
 use indexmap::IndexMap;
@@ -1452,12 +1453,12 @@ pub(crate) async fn do_post_extrude<'a>(
                     value: tag.name.clone(),
                     info: vec![(
                         exec_state.stack().current_epoch(),
-                        TagEngineInfo {
+                        Arc::new(TagEngineInfo {
                             id: surface.get_id(),
                             surface: Some(surface.clone()),
                             path: None,
                             geometry: geometry.clone(),
-                        },
+                        }),
                     )],
                     meta: vec![Metadata {
                         source_range: tag.clone().into(),

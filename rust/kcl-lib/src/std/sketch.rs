@@ -3208,24 +3208,11 @@ async fn inner_region(
 
         sketch.paths = new_paths;
 
-        for (_tag_name, tag) in &mut sketch.tags {
-            let Some(info) = tag.get_cur_info().cloned() else {
-                continue;
-            };
-            let original_id = info.id;
-            if let Some(region_ids) = original_seg_to_region.get(&original_id) {
-                let epoch = tag.info.last().map(|(e, _)| *e).unwrap_or(0);
-                for (i, region_id) in region_ids.iter().enumerate() {
-                    if i == 0 {
-                        if let Some((_, existing)) = tag.info.last_mut() {
-                            existing.id = *region_id;
-                        }
-                    } else {
-                        let mut new_info = info.clone();
-                        new_info.id = *region_id;
-                        tag.info.push((epoch, new_info));
-                    }
-                }
+        for tag in sketch.tags.values_mut() {
+            if let Some(info) = tag.get_cur_info()
+                && let Some(region_ids) = original_seg_to_region.get(&info.id)
+            {
+                tag.remap_region_segments(region_ids);
             }
         }
     }

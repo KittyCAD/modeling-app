@@ -2016,8 +2016,9 @@ describe('KclManager resolved views', () => {
     vi.spyOn(nativeContext, 'cloneWithExecuteCallbacks').mockImplementation(
       (...args) => {
         const context = clone(...args)
-        vi.spyOn(context, 'execute').mockImplementation((...executeArgs) =>
-          nativeContext.execute.call(context, ...executeArgs)
+        vi.spyOn(context, 'executeForEditor').mockImplementation(
+          (...executeArgs) =>
+            nativeContext.executeForEditor.call(context, ...executeArgs)
         )
         vi.spyOn(context, 'executeMock').mockImplementation((...executeArgs) =>
           nativeContext.executeMock.call(context, ...executeArgs)
@@ -2042,7 +2043,9 @@ describe('KclManager resolved views', () => {
     delta = createSceneGraphDelta([])
   ) {
     delta.exec_outcome.namedViews = namedViews
-    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'executeForEditor').mockResolvedValueOnce(
+      delta.exec_outcome
+    )
     await kclManager.executeAst({ ast: createEmptyAst() })
   }
 
@@ -2069,8 +2072,8 @@ describe('KclManager resolved views', () => {
     const done = vi.fn()
     kclManager.addEventListener(KclManagerEvents.ExecutionDone, done)
     setEditorBuffer(kclManager, 'answer = 42')
-    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(
-      createSceneGraphDelta([])
+    vi.spyOn(nativeContext, 'executeForEditor').mockResolvedValueOnce(
+      createSceneGraphDelta([]).exec_outcome
     )
     vi.spyOn(
       kclManager.rustContext,
@@ -2144,7 +2147,9 @@ describe('KclManager resolved views', () => {
         tag: 'None',
       },
     ]
-    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'executeForEditor').mockResolvedValueOnce(
+      delta.exec_outcome
+    )
 
     await kclManager.executeAst({ ast: createEmptyAst() })
 
@@ -2201,7 +2206,7 @@ describe('KclManager resolved views', () => {
     const partialView = viewArtifact('partial-view')
     const failure = engineExecutionError()
     failure.artifactGraph.map[partialView.id] = partialView
-    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(failure)
+    vi.spyOn(nativeContext, 'executeForEditor').mockRejectedValueOnce(failure)
     await kclManager.executeAst({ ast: createEmptyAst() })
     expect(kclManager.execState.namedViews).toBeNull()
     expect(kclManager.execState.artifactGraph.get(partialView.id)).toEqual(
@@ -2238,7 +2243,7 @@ describe('KclManager resolved views', () => {
       '@settings(kclVersion = 3.0)\nanswer = 42'
     )
     if (!ast) return expect.fail('Expected valid KCL to parse')
-    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(
+    vi.spyOn(nativeContext, 'executeForEditor').mockRejectedValueOnce(
       engineExecutionError()
     )
     await kclManager.executeAst({ ast })
@@ -2266,7 +2271,9 @@ describe('KclManager resolved views', () => {
         tag: 'None',
       },
     ]
-    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
+    vi.spyOn(nativeContext, 'executeForEditor').mockResolvedValueOnce(
+      delta.exec_outcome
+    )
 
     await kclManager.executeAst({ ast: createEmptyAst() })
     expect(kclManager.logsSignal.peek()).toEqual([
@@ -2297,9 +2304,9 @@ describe('KclManager resolved views', () => {
   it('does not accept a cancelled actual execution', async () => {
     const previous = resolvedViews('previous-object')
     await executeActualViews(previous)
-    const pending = createDeferred<SceneGraphDelta>()
+    const pending = createDeferred<SceneGraphDelta['exec_outcome']>()
     const execute = vi
-      .spyOn(nativeContext, 'execute')
+      .spyOn(nativeContext, 'executeForEditor')
       .mockClear()
       .mockReturnValueOnce(pending.promise)
     const execution = kclManager.executeAst({
@@ -2310,7 +2317,7 @@ describe('KclManager resolved views', () => {
     kclManager.cancelAllExecutions()
     const delta = createSceneGraphDelta([])
     delta.exec_outcome.namedViews = resolvedViews('cancelled-object')
-    pending.resolve(delta)
+    pending.resolve(delta.exec_outcome)
     await execution
 
     expect(kclManager.execState.namedViews?.batch).toBe(previous)

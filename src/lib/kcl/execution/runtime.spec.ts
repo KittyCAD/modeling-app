@@ -1,3 +1,4 @@
+import { execStateFromRust } from '@src/lang/wasm'
 import { readFile } from 'node:fs/promises'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
@@ -135,6 +136,30 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reassembles large editor batches without draining the cached scene', async () => {
+  const model = await runtime()
+  const context = await model.nativeContextHost.create()
+  const execute = vi.spyOn(context, 'executeForEditor')
+  const code = [
+    '@settings(kclVersion = 3.0)',
+    'values = [0..99]',
+    ...Array.from({ length: 520 }, (_, i) => `value${i} = ${i}`),
+    'profile = sketch(on = XY) {',
+    ...Array.from(
+      { length: 520 },
+      (_, i) => `  line(start = [${i}mm, 0mm], end = [${i + 1}mm, 1mm])`
+    ),
+    '}',
+  ].join('\n')
+  const result = await model.execute(snapshot(code))
+  expect(result.artifactGraph.size).toBeGreaterThan(512)
+  expect(result.operations.map[0].length).toBeGreaterThan(512)
+  expect(result.variables.values).toMatchObject({ value: { length: 100 } })
+  const [program, path, settings] = execute.mock.calls[0]
+  const delta = await context.execute(program, path, settings)
+  expect(result).toEqual(execStateFromRust(delta.exec_outcome))
+})
+
 it('reports modeling replies during native execution', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests)
@@ -224,13 +249,15 @@ it('serializes native exports with execution and waits for borrowed memory befor
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
     (...args) => {
       const context = create(...args)
-      const execute = context.execute.bind(context)
+      const execute = context.executeForEditor.bind(context)
       const free = context.free.bind(context)
-      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
-        events.push('execute')
-        await execution.promise
-        return execute(...args)
-      })
+      vi.spyOn(context, 'executeForEditor').mockImplementation(
+        async (...args) => {
+          events.push('execute')
+          await execution.promise
+          return execute(...args)
+        }
+      )
       vi.spyOn(context, 'export').mockImplementation(async () => {
         events.push('export')
         await exporting.promise
@@ -351,14 +378,16 @@ it.each(['execute', 'drain'] as const)(
     vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
       (...args) => {
         const context = create(...args)
-        const execute = context.execute.bind(context)
-        vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
-          if (stage === 'execute' && failNext) {
-            failNext = false
-            throw failure
+        const execute = context.executeForEditor.bind(context)
+        vi.spyOn(context, 'executeForEditor').mockImplementation(
+          async (...args) => {
+            if (stage === 'execute' && failNext) {
+              failNext = false
+              throw failure
+            }
+            return execute(...args)
           }
-          return execute(...args)
-        })
+        )
         return context
       }
     )
@@ -469,13 +498,15 @@ it('waits for native execution and command draining before closing, without publ
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
     (...args) => {
       const context = create(...args)
-      const execute = context.execute.bind(context)
+      const execute = context.executeForEditor.bind(context)
       const free = context.free.bind(context)
-      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
-        calls.push('execute')
-        await execution.promise
-        return execute(...args)
-      })
+      vi.spyOn(context, 'executeForEditor').mockImplementation(
+        async (...args) => {
+          calls.push('execute')
+          await execution.promise
+          return execute(...args)
+        }
+      )
       vi.spyOn(context, 'export').mockImplementation(async () => {
         calls.push('export')
         return []
@@ -535,12 +566,14 @@ it('captures native settings before waiting behind an earlier execution', async 
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
     (...args) => {
       const context = create(...args)
-      const execute = context.execute.bind(context)
-      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
-        configurations.push(JSON.parse(args[2]))
-        if (configurations.length === 1) await pending.promise
-        return execute(...args)
-      })
+      const execute = context.executeForEditor.bind(context)
+      vi.spyOn(context, 'executeForEditor').mockImplementation(
+        async (...args) => {
+          configurations.push(JSON.parse(args[2]))
+          if (configurations.length === 1) await pending.promise
+          return execute(...args)
+        }
+      )
       return context
     }
   )
@@ -702,8 +735,8 @@ it('skips acknowledged machine edits but waits for their owner before executing 
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
     (...args) => {
       const context = create(...args)
-      const run = context.execute.bind(context)
-      vi.spyOn(context, 'execute').mockImplementation((...args) => {
+      const run = context.executeForEditor.bind(context)
+      vi.spyOn(context, 'executeForEditor').mockImplementation((...args) => {
         execute()
         return run(...args)
       })
@@ -770,8 +803,8 @@ it('uses a retained configuration when deciding whether an editing owner can reu
   vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
     (...args) => {
       const context = create(...args)
-      const run = context.execute.bind(context)
-      vi.spyOn(context, 'execute').mockImplementation((...args) => {
+      const run = context.executeForEditor.bind(context)
+      vi.spyOn(context, 'executeForEditor').mockImplementation((...args) => {
         configurations.push(JSON.parse(args[2]))
         return run(...args)
       })

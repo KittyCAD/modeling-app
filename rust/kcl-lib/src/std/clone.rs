@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
@@ -332,7 +333,7 @@ fn restore_sketch_tag_surfaces(solid: &mut Solid) {
             continue;
         };
         if info.surface.is_none() {
-            info.surface = Some(surface.clone());
+            Arc::make_mut(info).surface = Some(surface.clone());
         }
     }
 }
@@ -364,12 +365,12 @@ fn restore_face_tags(solid: &mut Solid, face_tag_names: &[String], exec_state: &
             value: tag.name.clone(),
             info: vec![(
                 exec_state.stack().current_epoch(),
-                TagEngineInfo {
+                Arc::new(TagEngineInfo {
                     id: surface.get_id(),
                     surface: Some(surface),
                     path: None,
                     geometry: Geometry::Solid(solid_copy),
-                },
+                }),
             )],
             meta: vec![Metadata {
                 source_range: tag.clone().into(),
