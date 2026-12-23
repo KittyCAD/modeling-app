@@ -11,10 +11,8 @@ import {
 } from '@src/lib/paths'
 import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import {
-  openProject,
-  type ProjectSource,
-} from '@src/lib/projectSession/registry/openProject'
+import type { ProjectSource } from '@src/lib/projectSession/address'
+import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
 import { projectRoute } from '@src/lib/routePaths'
 import type { HomeLoaderData } from '@src/lib/types'

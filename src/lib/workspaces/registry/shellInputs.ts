@@ -3,12 +3,17 @@ import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { routerService } from '@src/registry/contracts/router'
 import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
   workspaceTabsService,
   navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
-import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
+import {
+  statusBarGlobalItemsFacet,
+  statusBarLocalItemsFacet,
+} from '@src/lib/statusBar/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -17,10 +22,7 @@ import { settingsService } from '@src/registry/contracts/settings'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'
-import {
-  appHeaderStartItemsFacet,
-  appHeaderEndItemsFacet,
-} from '@src/lib/appHeader/registry/contract'
+import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
 import {
   editorsService,
   editorNamingService,
@@ -28,11 +30,8 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
-import {
-  workspaceAreasFacet,
-  workspaceDefinitionsFacet,
-} from '@src/lib/workspaces/registry/contract'
-export function projectShellInputs(registry: Registry) {
+/** Read current providers and contributions for the lifetime of the shared shell. */
+export function workspaceShellInputs(registry: Registry) {
   return {
     router: computed(() => registry.required(routerService)),
     tabs: computed(() => registry.optional(workspaceTabsService)),
@@ -56,14 +55,12 @@ export function projectShellInputs(registry: Registry) {
     save: computed(() => registry.optional(editorSaveService)),
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
-    header: {
-      start: registry.observe(appHeaderStartItemsFacet),
-      end: registry.observe(appHeaderEndItemsFacet),
-    },
+    header: workspaceHeaderItems(registry),
     editors: computed(() => registry.required(editorsService)),
     naming: computed(() => registry.optional(editorNamingService)),
+    localStatusItems: registry.observe(statusBarLocalItemsFacet),
     globalStatusItems: registry.observe(statusBarGlobalItemsFacet),
     indicators: registry.observe(editorTabIndicatorsFacet),
   }
 }
-export type ProjectShellInputs = ReturnType<typeof projectShellInputs>
+export type WorkspaceShellInputs = ReturnType<typeof workspaceShellInputs>

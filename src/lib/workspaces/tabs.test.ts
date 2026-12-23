@@ -282,6 +282,39 @@ it.each([false, true])(
   }
 )
 
+it('ignores a stale tab and uses the current navigation provider for global actions', async () => {
+  const tabs = createWorkspaceTabs()
+  onTestFinished(() => tabs.dispose())
+  tabs.visitHome('/home?workspace=interface&guide=cli&action=new-token', 'home')
+  const original = tabs.items.peek()[0]
+  tabs.visitHome('/home?workspace=interface&guide=mcp&action=new-token', 'home')
+  tabs.visitHome('/home', 'home:other')
+  const first = createRouterRegistryService()
+  const second = createRouterRegistryService()
+  const previous = vi.fn()
+  const navigate = vi.fn()
+  first.setNavigate(previous)
+  second.setNavigate(navigate)
+  const provider = signal<typeof first | undefined>(first)
+  const actions = createTabActions(
+    tabs,
+    () => provider.value,
+    () => undefined,
+    () => undefined
+  )
+  await actions.selectTab(original)
+  provider.value = undefined
+  expect(actions.canNavigate.value).toBe(false)
+  await actions.openGlobal('interface')
+  expect(previous).not.toHaveBeenCalled()
+  provider.value = second
+  expect(actions.canNavigate.value).toBe(true)
+  await actions.openGlobal('interface')
+  expect(navigate).toHaveBeenCalledWith('/home?workspace=interface&guide=mcp', {
+    state: { workspaceTabId: 'home' },
+  })
+})
+
 it('opens a fresh Libraries tab and scopes project focus to that visit', async () => {
   const tabs = createWorkspaceTabs()
   onTestFinished(() => tabs.dispose())
@@ -313,10 +346,10 @@ it('opens a fresh Libraries tab and scopes project focus to that visit', async (
 
 it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
   const tabs = createWorkspaceTabs()
-  tabs.visitHome('/home?workspace=browse', 'home')
+  tabs.visitHome('/home?workspace=manufacture', 'home')
   const workspace: Workspace = {
     ...homeComposer,
-    id: 'browse',
+    id: 'manufacture',
     scopes: ['global', 'project', 'file'],
   }
   const arrangement = tabs.arrangement('home', workspace.id, () =>
@@ -350,6 +383,7 @@ it('selects a project in the same Tab independently of the layout and opens a se
     writeFile: vi.fn(),
   })
   const opening = projects.openProject({
+    storage: { type: 'cloud', projectId: 'bracket' },
     contents: { name: 'Bracket', path: '/Bracket', children: [] },
     metadata: { title: 'Bracket', readWriteAccess: true },
   })
@@ -365,17 +399,23 @@ it('selects a project in the same Tab independently of the layout and opens a se
     undefined,
     { source }
   )
-  tabs.visitHome('/home?workspace=browse', 'home')
+  tabs.visitHome('/home?workspace=manufacture', 'home')
+  await actions.openProject(entry)
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/project/bracket?file=plate.kcl&workspace=modeling',
+    { state: expect.objectContaining({ workspaceTabId: 'original' }) }
+  )
+  navigate.mockClear()
   await actions.selectProject(entry)
   expect(navigate).toHaveBeenCalledWith(
-    '/project/bracket?workspace=browse&scope=project',
+    '/project/bracket?workspace=manufacture&scope=project',
     { state: { workspaceTabId: 'home', replaceProject: true } }
   )
   tabs.visitProject(
     { scope: 'project', project, projectOnly: true },
     opening,
     projects.retain,
-    'browse',
+    'manufacture',
     'home',
     undefined,
     undefined,
@@ -439,6 +479,8 @@ it('keeps files together when reordering and closing projects with matching file
   expect(lamp).toMatchObject({ file: 'main.kcl' })
   tabs.reorder(paper.id, 2)
   expect(tabs.items.peek()).toEqual([home, lamp, paper])
+  await actions.openProject({ localProjectPath: '/lamp' })
+  expect(navigate).not.toHaveBeenCalled()
   await actions.openProject({ localProjectPath: '/paperweight' })
   expect(navigate).toHaveBeenCalledWith(paper.href, {
     state: expect.objectContaining({ workspaceTabId: paper.id }),

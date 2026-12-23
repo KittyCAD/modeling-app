@@ -1,4 +1,7 @@
-import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type {
+  EditorsService,
+  EditorAreaGroup,
+} from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { computed, effect, signal } from '@preact/signals-core'
 import { useEffect, useMemo } from 'react'
@@ -6,12 +9,12 @@ import { useEffect, useMemo } from 'react'
 /** Standalone tabs own their selection. A project shares one selection across
  * its tabs and the tools that act on the visible document. */
 export function useEditorSelection(
-  editors: EditorsService,
+  editors: EditorsService | undefined,
   opening?: OpenProjectSession
 ) {
   const views = useMemo(
     () =>
-      opening
+      opening && editors
         ? computed(() => {
             // Duplicating an Area adds a presentation of the same document.
             // Only its first group participates in project document selection.
@@ -23,7 +26,7 @@ export function useEditorSelection(
                 ) === index
             )
           })
-        : editors.areaGroups,
+        : (editors?.areaGroups ?? signal<readonly EditorAreaGroup[]>([])),
     [editors, opening]
   )
   const active = useMemo(() => signal(views.peek().at(-1)), [views])
@@ -56,7 +59,7 @@ export function useEditorSelection(
   useEffect(
     () =>
       effect(() => {
-        const reveal = editors.areaToReveal.value
+        const reveal = editors?.areaToReveal.value
         if (reveal) selection.select(reveal.id)
       }),
     [editors, selection]
