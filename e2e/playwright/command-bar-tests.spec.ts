@@ -107,7 +107,7 @@ test(
 )
 
 test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Mod+K from the code editor can change a setting through the composer', async ({
+  test('Mod+K from the code editor can change a setting through the command palette', async ({
     page,
     editor,
   }) => {
@@ -118,12 +118,12 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(editor.codeContent).toBeFocused()
     await page.keyboard.press('ControlOrMeta+k')
 
-    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await expect(prompt).toBeFocused()
-    await prompt.fill('theme')
-    const themeOption = page
-      .getByRole('listbox', { name: 'Command completions' })
-      .getByRole('option', { name: /theme/i })
+    const search = page.getByPlaceholder('Search commands')
+    await expect(search).toBeFocused()
+    await search.fill('theme')
+    const themeOption = page.getByRole('option', {
+      name: 'Settings · app · theme',
+    })
     await expect(themeOption).toBeVisible()
     await themeOption.click()
     const themeInput = page.getByPlaceholder('dark')

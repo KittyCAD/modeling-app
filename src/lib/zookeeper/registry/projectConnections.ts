@@ -17,7 +17,7 @@ type Dependencies = Extract<
   ZookeeperSessionControllerDependencies,
   { projectHost: unknown }
 >
-type Binding = Pick<Dependencies, 'projectHost'> & {
+type Binding = Pick<Dependencies, 'projectHost' | 'prepareModelReveal'> & {
   activeGroup?: () => EditorAreaGroup | undefined
 }
 type Inputs = Dependencies &
@@ -34,6 +34,8 @@ function followPresentation(
 ): Binding {
   const host = () => binding.value?.projectHost
   return {
+    prepareModelReveal: (id, busy) =>
+      binding.peek()?.prepareModelReveal?.(id, busy),
     projectHost: {
       isDetached: () => !host() || !host()?.identity(),
       documents: () => host()?.documents?.(),
@@ -82,9 +84,19 @@ export function createProjectConnections(
     create: typeof createZookeeperSessionController,
     retain: () => (() => void) | Error
   ) {
-    const { projectHost, activeGroup, connectCommands, ...persistent } = deps
+    const {
+      projectHost,
+      activeGroup,
+      prepareModelReveal,
+      connectCommands,
+      ...persistent
+    } = deps
     const { path, cloudProjectId } = persistent.projectReference
-    const binding = signal<Binding | undefined>({ projectHost, activeGroup })
+    const binding = signal<Binding | undefined>({
+      projectHost,
+      activeGroup,
+      prepareModelReveal,
+    })
     const opening = projectHost.identity()
     if (!opening) return new Error('The project opening has closed')
     const lease = locks.acquire(path)
@@ -192,6 +204,7 @@ export function createProjectConnections(
       const binding = {
         projectHost: deps.projectHost,
         activeGroup: deps.activeGroup,
+        prepareModelReveal: deps.prepareModelReveal,
       }
       entry.binding.value = binding
       lifetime.addEventListener(

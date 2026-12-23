@@ -1263,3 +1263,27 @@ it('drops a late fork without releasing the other viewport', async () => {
   expect(await b.runtime.execute(initial)).toBe(result)
   await b.dispose()
 })
+
+it('recognizes geometry displayed by an imported module without treating settings as a model', async () => {
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const hasGeometry = (part: string) =>
+    snapshotHasModelGeometry(
+      snapshot(
+        '@settings(kclVersion = 3.0)\nimport "part.kcl" as component\ncomponent',
+        {
+          '/model/part.kcl': '@settings(kclVersion = 3.0)\n' + part,
+        }
+      ),
+      Promise.resolve(wasm),
+      settings.configuration.peek(),
+      new AbortController().signal
+    )
+  await expect(hasGeometry('diameter = 20mm')).resolves.toBe(false)
+  await expect(
+    hasGeometry(`profile = sketch(on = XY) {
+  perimeter = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}
+body = extrude(region(segments = [profile.perimeter]), length = 5mm)
+`)
+  ).resolves.toBe(true)
+})

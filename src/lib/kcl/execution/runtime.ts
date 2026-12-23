@@ -563,7 +563,8 @@ export async function evaluateVariables(
       JSON.stringify(settings),
       false
     )
-    return { variables: execStateFromRust(result).variables, wasm }
+    const { variables, artifactGraph } = execStateFromRust(result)
+    return { variables, wasm, artifactGraph }
   } catch (cause) {
     return cause instanceof Error ? cause : errFromErrWithOutputs(cause)
   } finally {
@@ -577,7 +578,11 @@ export async function snapshotHasModelGeometry(
   const values = await evaluateVariables(...input)
   return (
     !(values instanceof Error) &&
-    Object.values(values.variables).some(containsModelGeometry)
+    // An assembly can display a module whose solids are scoped to the imported file.
+    (Object.values(values.variables).some(containsModelGeometry) ||
+      Array.from(values.artifactGraph.values()).some(
+        (artifact) => artifact.type === 'path'
+      ))
   )
 }
 
