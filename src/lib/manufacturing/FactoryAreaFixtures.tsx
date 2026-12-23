@@ -36,7 +36,7 @@ import editors from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import {
   factoryService,
   createJobView,
@@ -320,6 +320,8 @@ export function mockCloudQuote(project: () => Response) {
         { id: 'card', revision_id: 'saved-address' },
         { status: 201 }
       )
+    if (path === '/user/factory/jobs/job-5')
+      return Response.json({ job: { ...job, id: 'job-5', status: 'new' } })
     if (path === '/user/factory/jobs' && init?.method === 'POST')
       return Response.json({ id: 'job-5', status: 'new' }, { status: 201 })
     return new Response(null, { status: 404 })

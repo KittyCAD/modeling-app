@@ -8,12 +8,14 @@ import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
-import { PublishControl } from '@src/lib/publishing/PublishControl'
+import {
+  PublishControl,
+  type PublishControlProps,
+} from '@src/lib/publishing/PublishControl'
 import { createProjectSessionPublicationWorkflow } from '@src/lib/publishing/projectSessionWorkflow'
 import { createPublicationArchiveValidator } from '@src/lib/publishing/validateProjectArchive'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import {
@@ -39,7 +41,9 @@ export function ProjectSessionPublishButton({
   isCurrent,
   keymap,
   markdownEditor,
-}: {
+  onOpenAccount,
+  drafts,
+}: Pick<PublishControlProps, 'onOpenAccount' | 'drafts'> & {
   hasValidModel: boolean
   session: OpenProjectSession
   cloud: CloudStorageService
@@ -129,7 +133,8 @@ export function ProjectSessionPublishButton({
       username={username}
       isCheckingUser={isCheckingUser}
       willCloneProjectToCloud={!project.storage}
-      accountUrl={withSiteBaseURL('/account')}
+      onOpenAccount={onOpenAccount}
+      drafts={drafts}
       projectStatus={status}
       markdownEditorKeymap={markdownEditorKeymap}
     />

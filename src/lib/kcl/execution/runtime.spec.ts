@@ -889,10 +889,10 @@ it('interrupts an active run once and clears its executing state after native cl
   expect(model.logs.peek()).toEqual([])
 })
 
-it('executes the STEP preview through native import with a nonempty artifact graph', async ({
+it('uses the requested STEP representation when switching from preview to inspection', async ({
   onTestFinished,
 }) => {
-  const requests: EngineCommand[] = []
+  const imports: unknown[] = []
   // Native imports wait for a response with a browser timer. Vitest runs in Node.
   const schedule = globalThis.setTimeout
   const timers = new Set<number>()
@@ -908,11 +908,11 @@ it('executes the STEP preview through native import with a nonempty artifact gra
   vi.stubGlobal('WorkerGlobalScope', {
     [Symbol.hasInstance]: (value: unknown) => value === globalThis,
   })
-  const model = await runtime(wasm, createSettings(), requests, {
+  const model = await runtime(wasm, createSettings(), [], {
     fireModelingCommandFromWasm(id, _range, json, _ranges, respond) {
       const request = JSON.parse(json)
-      requests.push(request)
       if (request.cmd?.type === 'import_files') {
+        imports.push(request.cmd.format)
         const reply = encode({
           success: true,
           request_id: id,
@@ -932,13 +932,16 @@ it('executes the STEP preview through native import with a nonempty artifact gra
     },
   })
   const bytes = await readFile('rust/kcl-lib/tests/inputs/cube.step')
-  const result = await model.execute(stepSnapshot(new Uint8Array(bytes)))
-  expect(requests).toContainEqual(
-    expect.objectContaining({
-      cmd: expect.objectContaining({ type: 'import_files' }),
-    })
-  )
-  expect(result.artifactGraph.size).toBeGreaterThan(0)
+  for (const representation of ['mesh', 'brep'] as const) {
+    const result = await model.execute(
+      stepSnapshot(new Uint8Array(bytes), representation)
+    )
+    expect(result.artifactGraph.size).toBeGreaterThan(0)
+  }
+  expect(imports).toMatchObject([
+    { type: 'step', target_representation: 'mesh' },
+    { type: 'step', target_representation: 'brep' },
+  ])
 })
 
 function linkedAreas() {
