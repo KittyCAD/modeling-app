@@ -8,16 +8,14 @@ import {
   defineExecutorCapability,
   executorCapabilityFacet,
 } from '@src/lib/executors/registry/contract'
-import fsZds from '@src/lib/fs-zds'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
-import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
-import { area, withFiles } from '@src/lib/workspaces/presets'
+import fsZds from '@src/lib/fs-zds'
+import { isStepFileExtension } from '@src/lib/fileExtensions'
 
-const extensions = ['.step', '.stp']
 const matches = ({ src }: { src: string }) =>
-  extensions.includes(fsZds.extname(src).toLowerCase())
+  isStepFileExtension(fsZds.extname(src).slice(1))
 
 export default factory({
   key: 'step.preview',
@@ -65,29 +63,6 @@ export default factory({
           id: 'step.preview',
           matches,
           readOnly: () => true,
-        })),
-        contribute(workspaceDefinitionsFacet, () => ({
-          workspace: {
-            id: 'step.preview',
-            label: '3D Viewer',
-            defaultScope: 'file' as const,
-            defaultVersion: 1,
-            layout: withFiles({
-              kind: 'split',
-              id: 'step-content',
-              direction: 'vertical',
-              sizes: [70, 30],
-              // Code also hosts the action to import this preview into the last KCL file.
-              children: [
-                area('viewer', 'file'),
-                area('codeEditor', 'file', 'editors.code'),
-              ],
-            }),
-            fileRules: extensions.map((extension) => ({
-              kind: 'extension' as const,
-              extension,
-            })),
-          },
         })),
       ],
     }
