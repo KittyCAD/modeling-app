@@ -1,10 +1,11 @@
 import { observeResize } from '@src/lib/observeResize'
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useId } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
-import { Popover } from '@headlessui/react'
+import { Menu, Popover, Portal } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { ConnectionRecovery } from '@src/components/ConnectionRecovery'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ExchangeCard } from '@src/components/ExchangeCard'
@@ -92,6 +93,8 @@ const MAX_INLINE_PASTE_LENGTH = 5_000
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
+export type ZoodleViewport = PreviewCapture & { id: string; label: string }
+
 export interface ZookeeperConversationProps {
   draftKey?: string
   composer?: {
@@ -100,6 +103,7 @@ export interface ZookeeperConversationProps {
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
     previewCapture?: PreviewCapture
+    zoodleViewports?: readonly ZoodleViewport[]
     onIntroSweepEnd?: () => void
     existingChat?: boolean
     onFirstPrompt?: () => void
@@ -288,7 +292,7 @@ export interface ZookeeperExtraInputsProps {
   onSetMode: (mode: MlCopilotModeId) => void
   onAttachFiles: () => void
   onCaptureScreenshot: () => void
-  onAnnotateScreenshot: () => void
+  onAnnotateScreenshot: (viewport?: ZoodleViewport) => void
   attachmentsDisabled?: boolean
   isZoodleActive?: boolean
   modeOptions?: MlCopilotModeOption[]
@@ -299,6 +303,9 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
   const modeOptions = props.modeOptions ?? []
 
   const home = props.composer?.home
+  const viewportMenuAnchor = `--zoodle-pane-menu-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const viewports = props.composer?.zoodleViewports ?? []
+  const chooseViewport = viewports.length > 1 && !props.isZoodleActive
   const captureActions = (
     <>
       <ActionButton
@@ -318,25 +325,72 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
         </Tooltip>
       </ActionButton>
 
-      <ActionButton
-        Element="button"
-        size="sm"
-        type="button"
-        data-testid="ml-ephant-annotate-screenshot-button"
-        iconOnly={home}
-        className={home ? undefined : styles.zoodleButton}
-        onClick={props.onAnnotateScreenshot}
-        disabled={props.attachmentsDisabled && !props.isZoodleActive}
-        aria-pressed={props.isZoodleActive ?? false}
-        variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
-        aria-label="Zoodle"
-      >
-        <CustomIcon name="sketch" className="w-5 h-5" />
-        {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
-        <Tooltip position="top" keepInViewport>
-          <span>Annotate a screenshot with Zoodle</span>
-        </Tooltip>
-      </ActionButton>
+      {chooseViewport ? (
+        <Menu as="div" className="relative">
+          <Menu.Button
+            type="button"
+            className={getActionButtonClasses({
+              variant: 'secondary',
+              size: 'sm',
+            })}
+            style={{ anchorName: viewportMenuAnchor }}
+            disabled={props.attachmentsDisabled}
+            aria-label="Zoodle"
+            data-testid="ml-ephant-annotate-screenshot-button"
+          >
+            <CustomIcon name="sketch" aria-hidden />
+            {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
+            <CustomIcon name="caretDown" aria-hidden />
+          </Menu.Button>
+          <Portal>
+            <Menu.Items
+              className="studio-menu fixed z-50 flex w-max max-w-[calc(100vw-1rem)] flex-col p-1 text-sm"
+              style={{
+                positionAnchor: viewportMenuAnchor,
+                left: 'anchor(left)',
+                bottom: 'anchor(top)',
+                marginBottom: 4,
+                positionTryFallbacks:
+                  'flip-block, flip-inline, flip-block flip-inline',
+              }}
+            >
+              <div className="px-2 py-1 text-xs text-2">Annotate a pane</div>
+              {viewports.map((viewport) => (
+                <Menu.Item key={viewport.id}>
+                  <button
+                    type="button"
+                    className="menuButton ui-active:bg-primary/15"
+                    onClick={() => props.onAnnotateScreenshot(viewport)}
+                  >
+                    <CustomIcon name="model" aria-hidden className="size-4" />
+                    {viewport.label}
+                  </button>
+                </Menu.Item>
+              ))}
+            </Menu.Items>
+          </Portal>
+        </Menu>
+      ) : (
+        <ActionButton
+          Element="button"
+          size="sm"
+          type="button"
+          data-testid="ml-ephant-annotate-screenshot-button"
+          iconOnly={home}
+          className={home ? undefined : styles.zoodleButton}
+          onClick={() => props.onAnnotateScreenshot()}
+          disabled={props.attachmentsDisabled && !props.isZoodleActive}
+          aria-pressed={props.isZoodleActive ?? false}
+          variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
+          aria-label="Zoodle"
+        >
+          <CustomIcon name="sketch" className="w-5 h-5" />
+          {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
+          <Tooltip position="top" keepInViewport>
+            <span>Annotate a screenshot with Zoodle</span>
+          </Tooltip>
+        </ActionButton>
+      )}
     </>
   )
 
@@ -547,6 +601,17 @@ export const ZookeeperConversationInput = (
   // A retained input can switch drafts or lose its viewer without unmounting.
   useLayoutEffect(() => stopAnnotation, [draft, previewCapture, stopAnnotation])
 
+  const zoodleViewports = props.composer?.zoodleViewports
+  useLayoutEffect(() => {
+    const source = viewerAnnotation?.source
+    if (
+      source &&
+      source !== previewCapture &&
+      !zoodleViewports?.some(({ target }) => target === source.target)
+    )
+      stopAnnotation()
+  }, [previewCapture, stopAnnotation, viewerAnnotation, zoodleViewports])
+
   // Without this the cursor ends up at the start of the text
   const initializedPrompt = useRef<string>(undefined)
   useEffect(() => {
@@ -738,7 +803,7 @@ export const ZookeeperConversationInput = (
     stopAnnotation()
   }
 
-  const onAnnotateScreenshot = () => {
+  const onAnnotateScreenshot = (viewport?: ZoodleViewport) => {
     if (isZoodleActive) {
       stopAnnotation()
       return
@@ -746,11 +811,13 @@ export const ZookeeperConversationInput = (
 
     if (props.disabled) return
     try {
-      const dataUrl = captureViewport()
+      const source = viewport ?? previewCapture
+      if (viewport && !viewport.target.isConnected) return
+      const dataUrl = source ? source.capture() : captureViewport()
       if (!dataUrl) return
-      if (previewCapture) {
+      if (source) {
         setViewerAnnotation({
-          source: previewCapture,
+          source,
           image: dataUrl,
           tools: createZoodleService(),
         })
