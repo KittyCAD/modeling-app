@@ -33,15 +33,14 @@ import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperation
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
 import type { ComponentType, ForwardedRef } from 'react'
 import { forwardRef, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import {
   categoryLabel,
   SettingsSectionsList,
 } from '@src/lib/settings/components/SettingsSectionsList'
 
 interface AllSettingsFieldsProps {
-  searchParamTab: SettingsLevel | undefined
+  level: SettingsLevel | undefined
   projectPath: string | undefined
   projectReadOnly?: boolean
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
@@ -50,45 +49,38 @@ interface AllSettingsFieldsProps {
 export const AllSettingsFields = forwardRef(
   (
     {
-      searchParamTab: activeLevel,
+      level: activeLevel,
       projectPath,
       projectReadOnly,
       RestartButton,
     }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
-    const searchParamTab = activeLevel ?? 'user'
+    const level = activeLevel ?? 'user'
     const app = useApp()
     const accountId = useZookeeperAccountId()
     const { settings, layout } = app
-    const location = useLocation()
-    const navigate = useNavigate()
+    const { section, select } = useSettingsNavigation()
     const { context, hasFeature } = usePreferenceInputs()
     const canRevealSettingsFolder =
-      searchParamTab === 'project'
+      level === 'project'
         ? canRevealPathInFileExplorer(
             projectPath,
             app.registry.get(fileOperationsMountsFacet)
           )
         : canRevealInFileExplorer()
 
-    const visibleCategories = availableCategories(
-      context,
-      searchParamTab,
-      hasFeature
-    )
+    const visibleCategories = availableCategories(context, level, hasFeature)
     const categories = [
       ...visibleCategories.map(({ name }) => name),
-      ...(searchParamTab === 'user' ? ['zookeeper'] : []),
+      ...(level === 'user' ? ['zookeeper'] : []),
       'resets',
       'about',
     ]
     const target =
-      location.hash === '#workspaces'
-        ? 'category-layout'
-        : decodeURIComponent(location.hash.slice(1))
+      section.target === 'workspaces' ? 'category-layout' : section.target
     const selected =
-      (searchParamTab === 'user' &&
+      (level === 'user' &&
       zookeeperPreferences.some((item) => item.name === target)
         ? 'zookeeper'
         : undefined) ??
@@ -114,19 +106,19 @@ export const AllSettingsFields = forwardRef(
           title={setting.title ?? formatSettingsLabel(settingName)}
           id={settingName}
           className={
-            location.hash === `#${settingName}`
+            section.target === settingName
               ? 'bg-primary/5 dark:bg-chalkboard-90'
               : ''
           }
-          key={`${selected}-${settingName}-${searchParamTab}`}
+          key={`${selected}-${settingName}-${level}`}
           description={setting.description}
-          settingHasChanged={setting[searchParamTab] !== undefined}
-          parentLevel={setting.getParentLevel(searchParamTab)}
+          settingHasChanged={setting[level] !== undefined}
+          parentLevel={setting.getParentLevel(level)}
           onFallback={() =>
             settings.send({
               type: `set.${selected}.${settingName}`,
               data: {
-                level: searchParamTab,
+                level,
                 value: undefined,
               },
             } as SetEventTypes)
@@ -135,7 +127,7 @@ export const AllSettingsFields = forwardRef(
           <SettingsFieldInput
             category={selected}
             settingName={settingName}
-            settingsLevel={searchParamTab}
+            settingsLevel={level}
             setting={setting}
           />
           {RestartButton && <RestartButton setting={setting} />}
@@ -149,16 +141,13 @@ export const AllSettingsFields = forwardRef(
           categories={categories}
           selected={selected}
           onSelect={(category) => {
-            void navigate(
-              { search: location.search, hash: sectionId(category) },
-              { replace: true }
-            )
+            select({ tab: level, target: sectionId(category) })
           }}
         />
         <div className="relative overflow-y-auto text-sm text-left">
           <div ref={scrollRef}>
             <fieldset
-              disabled={searchParamTab === 'project' && projectReadOnly}
+              disabled={level === 'project' && projectReadOnly}
               className="flex min-w-0 flex-col px-6 py-5"
             >
               <h2 id={sectionId(selected)} className="text-lg font-bold">
@@ -215,7 +204,7 @@ export const AllSettingsFields = forwardRef(
                               onClick={toSync(async () => {
                                 const paths =
                                   await getSettingsFolderPaths(projectPath)
-                                const finalPath = paths[searchParamTab]
+                                const finalPath = paths[level]
                                 if (!finalPath) {
                                   return new Error('finalPath undefined')
                                 }
@@ -233,12 +222,12 @@ export const AllSettingsFields = forwardRef(
                             onClick={() => {
                               settings.send({
                                 type: 'Reset settings',
-                                level: searchParamTab,
+                                level,
                               })
                             }}
                             iconStart={{ icon: 'refresh' }}
                           >
-                            Reset {capitaliseFC(searchParamTab)}-Level Settings
+                            Reset {capitaliseFC(level)}-Level Settings
                           </ActionButton>
                         </div>
                       </SettingsSection>

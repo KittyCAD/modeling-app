@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
 import type { EventFrom } from 'xstate'
 
 import { Toggle } from '@src/components/Toggle/Toggle'
@@ -160,7 +160,7 @@ export function SettingsFieldInput({
     }
     case 'string': {
       return (
-        <input
+        <CommitInput
           {...noAutofillInputProps}
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
@@ -172,13 +172,13 @@ export function SettingsFieldInput({
           type="text"
           className="studio-field h-7 px-2 text-xs border w-full max-w-sm"
           defaultValue={String(effectiveValue)}
-          onBlur={(e) => {
-            if (effectiveValue !== e.target.value) {
+          onCommit={(input) => {
+            if (effectiveValue !== input.value) {
               send({
                 type: `set.${category}.${settingName}`,
                 data: {
                   level: settingsLevel,
-                  value: e.target.value,
+                  value: input.value,
                 },
               } as unknown as EventFrom<WildcardSetEvent>)
             }
@@ -192,7 +192,7 @@ export function SettingsFieldInput({
           ? setting.commandConfig.min
           : undefined
       return (
-        <input
+        <CommitInput
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
           key={`${category}-${settingName}-${settingsLevel}-${String(
@@ -206,8 +206,8 @@ export function SettingsFieldInput({
           defaultValue={Number(effectiveValue)}
           min={min}
           disabled={!setting.isEnabled(context)}
-          onBlur={(e) => {
-            const numValue = Number.parseFloat(e.target.value)
+          onCommit={(input) => {
+            const numValue = Number.parseFloat(input.value)
             let updatedValue = numValue
             // "integer" option
             if (setting.commandConfig && 'integer' in setting.commandConfig) {
@@ -222,7 +222,7 @@ export function SettingsFieldInput({
 
             // Update input if the value is changed (might not get updated otherwise if effectiveValue is the same)
             if (updatedValue !== numValue) {
-              e.target.value = String(updatedValue)
+              input.value = String(updatedValue)
             }
             if (!Number.isNaN(updatedValue)) {
               if (effectiveValue !== updatedValue) {
@@ -245,5 +245,29 @@ export function SettingsFieldInput({
       No component or input type found for setting {settingName} in category{' '}
       {category}
     </p>
+  )
+}
+
+/** Back can remove a focused field without dispatching blur. Flush an outstanding edit once. */
+function CommitInput({
+  onCommit,
+  ...props
+}: ComponentProps<'input'> & { onCommit: (input: HTMLInputElement) => void }) {
+  const pending = useRef<(() => void) | undefined>(undefined)
+  function flush() {
+    const commit = pending.current
+    pending.current = undefined
+    commit?.()
+  }
+  useLayoutEffect(() => flush, [])
+  return (
+    <input
+      {...props}
+      onChange={(event) => {
+        const input = event.currentTarget
+        pending.current = () => onCommit(input)
+      }}
+      onBlur={flush}
+    />
   )
 }
