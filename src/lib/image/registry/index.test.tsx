@@ -1,3 +1,4 @@
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry, slot } from 'plankton'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -130,7 +131,23 @@ it('retains binary protection when the Area is withdrawn or a file is renamed', 
 
 it('releases the previous image on storage refresh and the last image on unmount', async () => {
   await using registry = new Registry()
-  const { editor, instance, save, readFile } = await open(registry, 'part.png')
+  const png = new Uint8Array(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+      'base64'
+    )
+  )
+  const { editor, instance, save, readFile } = await open(
+    registry,
+    'part.png',
+    png
+  )
+  const reports = () =>
+    registry
+      .get(diagnosticSources)
+      .flatMap((source) =>
+        source.kind === 'binary' ? source.read(instance) : []
+      )
   const create = vi
     .fn()
     .mockReturnValueOnce('blob:first')
@@ -147,23 +164,71 @@ it('releases the previous image on storage refresh and the last image on unmount
   const img = await screen.findByAltText('part.png')
   expect(img).toHaveAttribute('src', 'blob:first')
   expect(readFile).toHaveBeenCalledTimes(1)
+  expect(reports()).toEqual([])
   fireEvent.error(img)
+  expect(reports()).toMatchObject([
+    {
+      path: '/parts/part.png',
+      severity: 'error',
+      message: expect.stringContaining('decode'),
+    },
+  ])
   expect(screen.getByRole('alert')).toHaveTextContent('part.png')
   await act(async () =>
-    refreshEditorSource(
-      editor,
-      editor.signal,
-      save,
-      async () => new Uint8Array([1, 2])
-    )
+    refreshEditorSource(editor, editor.signal, save, async () => png.slice())
   )
   expect(await screen.findByAltText('part.png')).toHaveAttribute(
     'src',
     'blob:next'
   )
+  expect(reports()).toEqual([])
   expect(revoke).toHaveBeenCalledWith('blob:first')
   view.unmount()
   expect(revoke).toHaveBeenCalledWith('blob:next')
+})
+
+it('reports SVG source errors without a mounted image and isolates decoder failures by revision', async () => {
+  await using registry = new Registry()
+  const { editor, instance } = await open(
+    registry,
+    'drawing.svg',
+    new TextEncoder().encode('<html/>')
+  )
+  const reports = () =>
+    registry
+      .get(diagnosticSources)
+      .flatMap((source) =>
+        source.kind === 'execution' ? source.read(instance) : []
+      )
+  const edit = (insert: string) =>
+    act(() =>
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert },
+      })
+    )
+  expect(reports()).toMatchObject([
+    { from: 1, to: 5, message: expect.stringContaining('root element') },
+  ])
+  edit('<svg/>')
+  expect(reports()).toMatchObject([
+    { from: 1, to: 4, message: expect.stringContaining('namespace') },
+  ])
+  edit('')
+  expect(reports()).toMatchObject([{ from: 0, to: 0, severity: 'error' }])
+  const valid = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  edit(valid)
+  expect(reports()).toEqual([])
+  render(<ImageView editor={editor} instance={instance} active />)
+  fireEvent.error(screen.getByAltText('drawing.svg'))
+  expect(reports()).toMatchObject([
+    { from: 1, to: 4, message: expect.stringContaining('decode') },
+  ])
+  edit(valid + '\n')
+  expect(reports()).toEqual([])
+  edit('<svg>')
+  fireEvent.error(screen.getByAltText('drawing.svg'))
+  expect(reports()).toHaveLength(1)
+  expect(reports()[0].message).toContain('unclosed')
 })
 
 it('renders SVG source edits as an image without inserting SVG markup into the page', async () => {
