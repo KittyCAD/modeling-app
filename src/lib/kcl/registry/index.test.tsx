@@ -1177,7 +1177,7 @@ it.each([false, true])(
         )
         const { src, files } = vi.mocked(scene.runtime.execute).mock.calls[0][0]
         expect(new TextDecoder().decode(files.get(src))).toContain(
-          'import "part.step" as previewModel'
+          '@(targetRepresentation = mesh)\nimport "part.step" as previewModel'
         )
         expect(files.get('/preview/part.step')).toEqual(bytes)
         expect(files.size).toBe(2)

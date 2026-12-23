@@ -32,7 +32,6 @@ import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSett
 import * as geometry from '@src/lib/kcl/scene/open'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
-import { stepSnapshot } from '@src/lib/step/snapshot'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   BodyCheckError,
@@ -602,8 +601,12 @@ it('inspects exact STEP bytes alongside KCL and warns even for one imported soli
   expect(download).toHaveBeenCalledOnce()
   expect(download.mock.calls[0].slice(1, 3)).toEqual(['project', 'saved'])
   expect(inspect).toHaveBeenCalledTimes(2)
-  expect(inspect.mock.calls[1][0]).toEqual(
-    stepSnapshot(new TextEncoder().encode(cube))
+  const { src, files } = inspect.mock.calls[1][0]
+  expect(new TextDecoder().decode(files.get(src))).toContain(
+    '@(targetRepresentation = brep)\nimport "part.step" as previewModel'
+  )
+  expect(files.get('/preview/part.step')).toEqual(
+    new TextEncoder().encode(cube)
   )
   const step = checked.get(entry)
   expect(step).toEqual({

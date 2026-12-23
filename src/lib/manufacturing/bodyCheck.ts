@@ -130,7 +130,7 @@ async function modelSource(
     const fingerprint = Array.from(new Uint8Array(hash), (b) =>
       b.toString(16).padStart(2, '0')
     ).join('')
-    return { snapshot: stepSnapshot(bytes), imports: [], fingerprint }
+    return { snapshot: stepSnapshot(bytes, 'brep'), imports: [], fingerprint }
   }
   const selected = await capturePart(
     part.source,

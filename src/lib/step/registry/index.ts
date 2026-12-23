@@ -47,7 +47,7 @@ export default factory({
         try {
           const bytes = await opening.files.readBytes(path)
           if (cancelled()) return new Error('STEP preview was cancelled.')
-          return { sources: stepSnapshot(bytes) }
+          return { sources: stepSnapshot(bytes, 'mesh') }
         } catch (cause) {
           return new Error('Unable to read the STEP file.', { cause })
         }
