@@ -50,6 +50,7 @@ export interface ModelingBehaviorPresentation {
   modelExportActions?: ModelExportTarget
   offerCommandsInPalette?: () => () => void
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  activateCommands?: () => void
   FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void
 }

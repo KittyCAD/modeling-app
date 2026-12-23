@@ -356,6 +356,9 @@ export const kclEditorsExtension = factory({
           execution: featureExecution.state,
           fileOperations: context.fileOperations,
           revealSource,
+          activateCommands: computed(
+            () => behavior.presentation.value?.activateCommands
+          ),
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )

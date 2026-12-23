@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
@@ -24,6 +25,7 @@ export interface ModelingFeatureTreeSurface {
   fileOperations: FileOperationsRegistryService
   execution: ModelingFeatureTreeExecution
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  activateCommands?: ReadonlySignal<(() => void) | undefined>
   tree: ReadonlySignal<ComponentType<ModelingFeatureTreeProps> | undefined>
 }
 
@@ -67,13 +69,19 @@ export function createFeatureTreeArea(
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,
       Component: function FeatureTreeArea({ context }) {
+        useSignals()
         const home = useContext(HomePreviewContext)
+        const surface = home ? context.surface.value : undefined
+        const activate =
+          surface && !surface.execution.value.readOnly
+            ? surface.activateCommands?.value
+            : undefined
         return (
           <>
-            {!home && (
+            {(!home || activate) && (
               <AreaMenu>
                 <Suspense fallback={null}>
-                  <FeatureTreeMenu />
+                  <FeatureTreeMenu activate={activate} />
                 </Suspense>
               </AreaMenu>
             )}
