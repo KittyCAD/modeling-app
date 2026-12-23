@@ -156,10 +156,9 @@ it('uses traversal state even if the address differs and aborts superseded loads
   const { service, push, replace } = mount('/', [
     {
       path: '/project/slow',
-      loader: async ({ request }) => {
-        signal = request.signal
+      loader: async ({ signal: pendingSignal }) => {
+        signal = pendingSignal
         await pending
-        return null
       },
     },
   ])
@@ -276,10 +275,9 @@ it('retains the Settings section when the loader redirects through sign-in', asy
     {
       path: '/project/:id',
       dialogs: { settings: 'settings' },
-      loader: ({ request }) =>
+      loader: ({ url }) =>
         redirect(
-          '/signin?' +
-            new URLSearchParams({ callbackUrl: request.url }).toString()
+          '/signin?' + new URLSearchParams({ callbackUrl: url.href }).toString()
         ),
     },
   ])

@@ -206,6 +206,17 @@ scope. Its [local address](../../src/lib/projectSession/registry/localAddress.ts
 and [Cloud Projects’ address](../../src/lib/cloudProjects/registry/cloudAddress.ts)
 both use the same Project scope token.
 
+Use [`registerScope(scope, load)`](../../src/lib/workspaces/registry/tabScopes.ts)
+to tell Navigation how to prepare a Tab. The loader receives the decoded
+context, the selected URL and an abort signal. [Global](../../src/lib/workspaces/registry/loadGlobal.ts)
+suspends the active project and refreshes Home. [Project](../../src/lib/projectSession/registry/loadProject.ts)
+opens or resumes a session and selects a file, regardless of the address format.
+
+Pass the signal through asynchronous work and check it before changing
+selection. A newer visit or removal of the scope or address cancels the load.
+Return `redirect(destination)` to send the visit elsewhere. Opening a dialog
+over the current selection keeps the loaded scope.
+
 To accept another bookmark for a project, register a unique path prefix
 with that token. For example, this extension accepts `/example/demo` and
 leaves the existing cloud address writer in charge of shared links.

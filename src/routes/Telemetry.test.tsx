@@ -26,7 +26,7 @@ it.each(
 )(
   'closes Telemetry with $method under $route without replacing the project',
   async ({ route, base, method }) => {
-    const loader = vi.fn(() => null)
+    const loader = vi.fn()
     router = testNavigation(
       [
         {

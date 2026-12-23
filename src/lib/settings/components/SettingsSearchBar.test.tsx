@@ -53,7 +53,7 @@ it.each([
   'keeps project options and editor state when searching settings under %s',
   async (route, base) => {
     registry = new Registry()
-    const load = vi.fn(() => null)
+    const load = vi.fn()
     router = testNavigation(
       [
         {

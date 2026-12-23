@@ -1,9 +1,5 @@
 import { launchFacet } from '@src/lib/navigation/registry/launch'
-import {
-  scopeAddresses,
-  scopeAddressFacet,
-} from '@src/lib/workspaces/registry/scopeAddresses'
-import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { workspaceAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
@@ -15,13 +11,7 @@ import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import { PATHS } from '@src/lib/navigation/paths'
-import {
-  baseLoader,
-  redirectFileBookmark,
-  homeLoader,
-  projectLoader,
-  localLoader,
-} from '@src/lib/routeLoaders'
+import { redirectFileBookmark } from '@src/lib/navigation/fileBookmark'
 import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { GlobalWorkspaceEffects } from '@src/lib/workspaces/GlobalWorkspaceEffects'
 import { Settings } from '@src/routes/Settings'
@@ -41,24 +31,19 @@ export const Router = () => {
     () =>
       createBrowserBoundary(
         [
-          {
-            path: PATHS.INDEX,
-            loader: baseLoader({ app }),
-          },
           ...createWorkspaceRoutes({
             inputs: workspaceShellInputs(app.registry),
             global: {
               controller: globalWorkspaceFor(app.registry),
-              loader: homeLoader({ app }),
               settings: <Settings />,
               effects: <GlobalWorkspaceEffects />,
             },
-            project: projectLoader({ app }),
-            local: localLoader({ app }),
           }),
           {
-            path: '/file/:id/*',
-            loader: redirectFileBookmark({ app }),
+            path: '/file/*',
+            loader: redirectFileBookmark(
+              () => app.settings.get().app.libraries.current
+            ),
           },
           {
             path: PATHS.SIGN_IN,
@@ -95,10 +80,7 @@ export const Router = () => {
         window,
         isDesktop(),
         app.registry.observe(urlPersistenceFacet),
-        scopeAddresses(
-          app.registry.observe(tabScopeFacet),
-          app.registry.observe(scopeAddressFacet)
-        ),
+        workspaceAddresses(app),
         app.registry.observe(launchFacet)
       ),
     [app]

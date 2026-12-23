@@ -6,7 +6,6 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
-import type { LoadInput } from '@src/lib/navigation/navigation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function EditorRoute() {
@@ -34,9 +33,7 @@ afterEach(() => {
 })
 
 async function openEditor(initialEntry = '/local/main.kcl') {
-  const loader = vi.fn(({ params }: LoadInput) => ({
-    fileId: params.id ?? '',
-  }))
+  const loader = vi.fn()
   const router = testNavigation(
     [
       {

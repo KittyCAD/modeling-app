@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { signal } from '@preact/signals-core'
 import { cloudAddress } from '@src/lib/cloudProjects/registry/cloudAddress'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
@@ -8,14 +9,24 @@ import {
   scopeAddresses,
   type ScopeAddresses,
 } from '@src/lib/workspaces/registry/scopeAddresses'
-import type { ScopeToken } from '@src/lib/workspaces/registry/tabScopes'
 
-export const testAddresses: ScopeAddresses = scopeAddresses(
-  signal(
-    new Map<string, ScopeToken>([
-      ['global', globalScope],
-      ['project', projectScope],
-    ])
-  ),
-  signal([globalAddress, localAddress, cloudAddress])
-)
+export function testScopeAddresses(
+  loadProject?: (address: ProjectAddress) => void
+): ScopeAddresses {
+  return scopeAddresses(
+    signal(
+      new Map([
+        ['global', { scope: globalScope }],
+        ['project', { scope: projectScope }],
+      ] as const)
+    ),
+    signal([globalAddress, localAddress, cloudAddress]),
+    ({ scope }) =>
+      ({ url }) => {
+        if (scope !== projectScope) return
+        const address = projectScope.context(url.pathname)
+        if (address) loadProject?.(address)
+      }
+  )
+}
+export const testAddresses = testScopeAddresses()

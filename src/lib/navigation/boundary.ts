@@ -63,7 +63,7 @@ export function createBrowserBoundary(
         instructions(entry),
         contributions.peek()
       ),
-    selectPath: (path) => addresses.peek().select(path),
+    addresses,
     origin: desktop ? 'https://app.zoo.dev' : url.origin,
     go: (delta) => win.history.go(delta),
     external: (target) => win.location.replace(target),

@@ -9,10 +9,12 @@ import { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import {
   scopeAddress,
-  scopeAddresses,
+  workspaceAddresses,
   scopeAddressFacet,
 } from '@src/lib/workspaces/registry/scopeAddresses'
-import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import type { App } from '@src/lib/app'
+import { redirect } from '@src/lib/navigation/navigation'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 
 let registry: Registry
 let stop: (() => void) | undefined
@@ -25,6 +27,7 @@ afterEach(async () => {
 
 it('lets another extension resolve a bookmark to the existing Project scope and loader', async () => {
   registry = new Registry()
+  const loader = vi.fn()
   const bookmarks = slot([
     contribute(scopeAddressFacet, () =>
       scopeAddress(projectScope, '/atproto', {
@@ -36,20 +39,16 @@ it('lets another extension resolve a bookmark to the existing Project scope and 
     ),
   ])
   await registry.configure([
-    contribute(tabScopeFacet, () => projectScope),
+    registerScope(projectScope, loader),
     contribute(scopeAddressFacet, () => cloudAddress),
     contribute(scopeAddressFacet, () => localAddress),
     bookmarks,
   ])
-  const addresses = scopeAddresses(
-    registry.observe(tabScopeFacet),
-    registry.observe(scopeAddressFacet)
-  )
+  const addresses = workspaceAddresses({ registry } as App)
   const path = '/atproto/did%3Aexample%3Afixture'
   history.replaceState(null, '', path + '?file=main.kcl')
-  const loader = vi.fn(() => null)
   const boundary = createBrowserBoundary(
-    [{ path: '/project/:id', loader }],
+    [{ scope: projectScope }],
     window,
     false,
     signal([]),
@@ -60,72 +59,69 @@ it('lets another extension resolve a bookmark to the existing Project scope and 
   stop = boundary.start(service, () => undefined)
   await vi.waitFor(() => expect(location.pathname).toBe('/project/fixture'))
   expect(loader).toHaveBeenCalledWith(
-    expect.objectContaining({ params: { id: 'fixture' } })
+    expect.anything(),
+    { type: 'cloud', projectId: 'fixture' },
+    expect.objectContaining({ signal: expect.any(AbortSignal) })
   )
   expect(location.search).toBe('?file=main.kcl')
   const visit = history.state
   await service.navigate('/local/%2Ftmp%2Fa%252Fb')
   expect(location.pathname).toBe('/local/%2Ftmp%2Fa%252Fb')
+  expect(loader.mock.calls[1][1]).toEqual({ type: 'local', path: '/tmp/a%2Fb' })
   await registry.replace(bookmarks, [])
   expect(addresses.value.select(path).pathname).toBe(path)
   window.dispatchEvent(new PopStateEvent('popstate', { state: visit }))
   await vi.waitFor(() =>
     expect(service.selection.value.shell.cloudId).toBe('fixture')
   )
-  expect(loader).toHaveBeenCalledTimes(2)
+  expect(loader).toHaveBeenCalledTimes(3)
 })
 
 it('disables addresses when the scope is replaced even if its name stays the same', async () => {
   registry = new Registry()
-  const owner = slot([contribute(tabScopeFacet, () => projectScope)])
+  const owner = slot([registerScope(projectScope, () => {})])
   await registry.configure([
     owner,
     contribute(scopeAddressFacet, () => cloudAddress),
   ])
-  const addresses = scopeAddresses(
-    registry.observe(tabScopeFacet),
-    registry.observe(scopeAddressFacet)
-  )
+  const addresses = workspaceAddresses({ registry } as App)
   expect(addresses.value.select('/project/a').owner).toBe(cloudAddress)
-  await registry.replace(owner, [
-    contribute(tabScopeFacet, () => ({ ...projectScope })),
-  ])
+  await registry.replace(owner, [registerScope({ ...projectScope }, () => {})])
   expect(addresses.value.select('/project/a').owner).toBeUndefined()
   expect(addresses.value.publish('/project/a')).toBe('/project/a')
 })
 
-it('keeps a removed address provider from committing a late redirect', async () => {
-  registry = new Registry()
-  const formats = slot([contribute(scopeAddressFacet, () => cloudAddress)])
-  await registry.configure([
-    contribute(tabScopeFacet, () => projectScope),
-    formats,
-  ])
-  const addresses = scopeAddresses(
-    registry.observe(tabScopeFacet),
-    registry.observe(scopeAddressFacet)
-  )
-  let finish: () => void = () => {}
-  const pending = new Promise<Response>((resolve) => {
-    finish = () =>
-      resolve(
-        new Response(null, { status: 302, headers: { Location: '/signin' } })
-      )
-  })
-  const boundary = createBrowserBoundary(
-    [{ path: '/project/:id', loader: () => pending }],
-    window,
-    false,
-    signal([]),
-    addresses,
-    registry.observe(launchFacet)
-  )
-  const service = createNavigationService()
-  stop = boundary.start(service, () => undefined)
-  const visit = service.navigate('/project/slow')
-  await registry.replace(formats, [])
-  finish()
-  await visit
-  expect(boundary.navigation.presentation.peek()?.failure).toBeDefined()
-  expect(location.pathname).toBe('/project/slow')
-})
+it.each(['address', 'scope'])(
+  'keeps a removed %s provider from committing a late redirect',
+  async (removed) => {
+    registry = new Registry()
+    const formats = slot([contribute(scopeAddressFacet, () => cloudAddress)])
+    const pending = Promise.withResolvers<ReturnType<typeof redirect>>()
+    let loading: AbortSignal | undefined
+    const scope = slot([
+      registerScope(projectScope, (_app, _context, { signal }) => {
+        loading = signal
+        return pending.promise
+      }),
+    ])
+    await registry.configure([scope, formats])
+    const addresses = workspaceAddresses({ registry } as App)
+    const boundary = createBrowserBoundary(
+      [{ scope: projectScope }],
+      window,
+      false,
+      signal([]),
+      addresses,
+      registry.observe(launchFacet)
+    )
+    const service = createNavigationService()
+    stop = boundary.start(service, () => undefined)
+    const visit = service.navigate('/project/slow')
+    await registry.replace(removed === 'scope' ? scope : formats, [])
+    expect(loading?.aborted).toBe(true)
+    pending.resolve(redirect('/signin'))
+    await visit
+    expect(boundary.navigation.presentation.peek()?.failure).toBeDefined()
+    expect(location.pathname).toBe('/project/slow')
+  }
+)

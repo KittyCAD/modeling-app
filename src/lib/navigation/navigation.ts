@@ -1,6 +1,8 @@
+import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
+import type { ScopeToken } from '@src/lib/workspaces/registry/tabScopes'
 import type { PendingLaunch } from '@src/lib/navigation/launch'
 import { reportRejection } from '@src/lib/trap'
-import { signal } from '@preact/signals-core'
+import { effect, signal } from '@preact/signals-core'
 import type { ReactNode } from 'react'
 import {
   entryFor,
@@ -12,25 +14,27 @@ import {
 import { activeDialog, dialogs, readBookmark } from '@src/lib/navigation/paths'
 
 export type LoadInput = {
-  request: Request
-  params: Record<string, string | undefined>
+  url: URL
+  signal: AbortSignal
 }
-export type Load = (input: LoadInput) => unknown
+export type LoadResult = undefined | { redirect: string }
+export type Load = (input: LoadInput) => LoadResult | Promise<LoadResult>
 export function redirect(destination: string) {
-  return new Response(null, { status: 302, headers: { Location: destination } })
+  return { redirect: destination }
 }
 
 /** A workspace keeps its mounted view across changes to its dialog. */
 export type Screen = {
-  path: string
-  loader?: Load
   element?: ReactNode
   dialogs?: Record<string, ReactNode>
-}
+} & (
+  | { path: string; loader?: Load; scope?: never }
+  | { scope: ScopeToken; path?: never; loader?: never }
+)
 export type Change = 'PUSH' | 'REPLACE' | 'POP'
 type HistoryPort = {
   launch: (entry: Entry) => PendingLaunch | undefined
-  selectPath?: (path: string) => { pathname: string; owner?: object }
+  addresses?: ScopeAddresses
   origin: string
   go: (delta: number) => void | Promise<void>
   publish: (entry: Entry, change: Change) => void
@@ -40,27 +44,21 @@ type HistoryPort = {
 
 function match(screens: Screen[], pathname: string) {
   const exact = screens.find((screen) => screen.path === pathname)
-  if (exact) return { screen: exact, params: {} }
+  if (exact) return exact
   const path = pathname.replace(/\/$/, '')
-  const legacy = /^\/file\/([^/]+)(?:\/(.*))?$/.exec(pathname)
-  const params: LoadInput['params'] = {}
   for (const screen of screens) {
-    if (screen.path === '*') continue
-    if (legacy && screen.path === '/file/:id/*') {
-      params.id = decodeURIComponent(legacy[1])
-      params['*'] = legacy[2]
-      return { screen, params }
-    }
+    if (!screen.path || screen.path === '*') continue
+    if (screen.path.endsWith('/*') && path.startsWith(screen.path.slice(0, -1)))
+      return screen
     const [prefix, name] = screen.path.split('/:')
     if (name) {
       if (!path.startsWith(prefix + '/')) continue
       const value = path.slice(prefix.length + 1)
       if (!value || value.includes('/')) continue
-      params[name] = decodeURIComponent(value)
     } else if (path !== prefix) continue
-    return { screen, params }
+    return screen
   }
-  return { screen: screens.find((screen) => screen.path === '*'), params }
+  return screens.find((screen) => screen.path === '*')
 }
 
 function intent(entry: Entry) {
@@ -87,6 +85,7 @@ export function createNavigation(
   let pending: AbortController | undefined
   let cancellable: AbortController | undefined
   let committed: Screen | undefined
+  let committedScope: object | undefined
   let disposed = false
   async function select(
     entry: Entry,
@@ -108,64 +107,84 @@ export function createNavigation(
     let screen: Screen | undefined
     try {
       const requested = entry
-      const selection = history.selectPath?.(requested.pathname)
+      const selection = history.addresses?.peek().select(requested.pathname)
       const pathname = selection?.pathname
       if (pathname && pathname !== entry.pathname)
         entry = { ...entry, pathname }
-      const matchResult = match(screens, entry.pathname)
-      screen = matchResult.screen
+      const scoped =
+        selection?.registration &&
+        screens.find((item) => item.scope === selection.registration?.scope)
+      screen = scoped ?? match(screens, entry.pathname)
+      const load = scoped ? selection?.load : screen?.loader
       dialog = activeDialog(entry.search)
-      const { params } = matchResult
       const keep =
         previous &&
         !previous.failure &&
         screen === committed &&
+        committedScope === selection?.registration &&
         pathOf(entry) !== pathOf(previous.entry) &&
         (dialog || activeDialog(previous.entry.search)) &&
         intent(previous.entry) === intent(entry)
-      if (screen?.loader && !keep) {
-        const request = new Request(new URL(pathOf(entry), history.origin), {
-          signal,
-        })
-        const result = await screen.loader({ request, params })
+      if (load && !keep) {
+        const url = new URL(pathOf(entry), history.origin)
+        // A scope can write to a session before its load resolves. Cancel it
+        // as soon as the registration or the selected address disappears.
+        const lifetime = new AbortController()
+        const addresses = history.addresses
+        const stop =
+          addresses &&
+          scoped &&
+          effect(() => {
+            const current = addresses.value.select(requested.pathname)
+            if (
+              current.registration !== selection?.registration ||
+              current.owner !== selection?.owner ||
+              current.pathname !== pathname
+            )
+              lifetime.abort()
+          })
+        if (stop) signal.addEventListener('abort', stop, { once: true })
+        let result: LoadResult
+        try {
+          result = await load({
+            url,
+            signal: AbortSignal.any([signal, lifetime.signal]),
+          })
+        } finally {
+          if (stop) {
+            signal.removeEventListener('abort', stop)
+            stop()
+          }
+        }
         if (signal.aborted) return
-        // A removed format cannot commit a late load or redirect the next visit.
-        const current = history.selectPath?.(requested.pathname)
-        if (
-          current?.owner !== selection?.owner ||
-          current?.pathname !== pathname
-        ) {
+        if (lifetime.signal.aborted) {
           entry = requested
           failure = {
             error: new Error('The address provider changed while loading'),
           }
-        } else if (
-          result instanceof Response &&
-          result.status >= 300 &&
-          result.status < 400
-        ) {
-          const target = result.headers.get('Location')
-          if (target) {
-            const url = new URL(target, request.url)
-            if (redirects >= 20) {
-              failure = { error: new Error('Too many navigation redirects') }
-            } else if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-              failure = { error: new Error('Unsupported redirect protocol') }
-            } else if (url.origin !== history.origin) {
-              pending = undefined
-              history.external(url.href)
-              return
-            } else {
-              // Redirects finish the original action without adding intermediate visits.
-              return select(
-                entryFor(pathOf(url), entry),
-                change === 'POP' ? 'REPLACE' : change,
-                redirects + 1
-              )
-            }
+        } else if (result) {
+          const target = new URL(result.redirect, url)
+          if (redirects >= 20) {
+            failure = { error: new Error('Too many navigation redirects') }
+          } else if (
+            target.protocol !== 'https:' &&
+            target.protocol !== 'http:'
+          ) {
+            failure = { error: new Error('Unsupported redirect protocol') }
+          } else if (target.origin !== history.origin) {
+            pending = undefined
+            history.external(target.href)
+            return
+          } else {
+            return select(
+              entryFor(pathOf(target), entry),
+              change === 'POP' ? 'REPLACE' : change,
+              redirects + 1
+            )
           }
         }
       }
+      committedScope = selection?.registration
     } catch (error) {
       failure = { error }
     }

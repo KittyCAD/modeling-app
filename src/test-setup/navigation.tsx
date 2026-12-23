@@ -13,15 +13,23 @@ import {
 } from '@src/lib/navigation/navigation'
 import { entryFor, type Entry } from '@src/lib/navigation/entry'
 import { settingsPersistence } from '@src/lib/settings/navigation'
-import { testAddresses } from '@src/test-setup/scopeAddresses'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import { testScopeAddresses } from '@src/test-setup/scopeAddresses'
 import { visitFor, publicPath } from '@src/lib/navigation/visit'
 
 type Seed = string | Partial<Entry>
 /** Run the app's loader and presentation code with an isolated history per test. */
 export function testNavigation(
   screens: Screen[],
-  { initialEntries = ['/'] }: { initialEntries?: Seed[] } = {}
+  {
+    initialEntries = ['/'],
+    loadProject,
+  }: {
+    initialEntries?: Seed[]
+    loadProject?: (address: ProjectAddress) => void
+  } = {}
 ) {
+  const testAddresses = testScopeAddresses(loadProject)
   const entries = initialEntries.map((seed) =>
     entryFor(
       seed,
@@ -34,6 +42,7 @@ export function testNavigation(
   const navigation = createNavigation(screens, entries[index], {
     launch: (entry) =>
       readLaunch(entry.search, false, testLaunches, [settingsPersistence]),
+    addresses: screens.some((s) => s.scope) ? testAddresses : undefined,
     origin: 'https://app.zoo.dev',
     go(delta) {
       if (!entries[index + delta]) return

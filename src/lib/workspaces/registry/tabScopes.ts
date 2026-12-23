@@ -1,4 +1,10 @@
-import { contract, Facet } from 'plankton'
+import type { App } from '@src/lib/app'
+import type {
+  Load,
+  LoadInput,
+  LoadResult,
+} from '@src/lib/navigation/navigation'
+import { contract, contribute, Facet } from 'plankton'
 
 export interface ScopeToken {
   readonly id: string
@@ -13,21 +19,48 @@ export interface TabScope<Context> extends ScopeToken {
   readonly context: (selection: string) => Context | undefined
 }
 
+export type ScopeRegistration = {
+  scope: ScopeToken
+  bind: (app: App) => Load
+}
+
+/** Bind a typed context to the operation that prepares it for display. */
+export function registerScope<Context>(
+  scope: TabScope<Context>,
+  load: (
+    app: App,
+    context: NoInfer<Context>,
+    input: LoadInput
+  ) => LoadResult | Promise<LoadResult>
+) {
+  const registration: ScopeRegistration = {
+    scope,
+    bind: (app) => (input) => {
+      const context = scope.context(input.url.pathname)
+      if (context === undefined)
+        return Promise.reject(new Error('Invalid ' + scope.id + ' selection'))
+      return load(app, context, input)
+    },
+  }
+  return contribute(tabScopeFacet, () => registration)
+}
+
 // Address contributions refer to the actual token. Replacing an extension
 // cannot silently hand an old address to another scope with the same name.
 export const { tabScopeFacet } = contract({
-  tabScopeFacet: new Facet<ScopeToken, ReadonlyMap<string, ScopeToken>>(
-    'workspaces.tabScopes',
-    (items) => {
-      const scopes = new Map<string, ScopeToken>()
-      for (const scope of items) {
-        if (scopes.has(scope.id)) {
-          // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Ambiguous Plankton configuration.
-          throw new Error('Duplicate Tab scope ' + scope.id)
-        }
-        scopes.set(scope.id, scope)
+  tabScopeFacet: new Facet<
+    ScopeRegistration,
+    ReadonlyMap<string, ScopeRegistration>
+  >('workspaces.tabScopes', (items) => {
+    const scopes = new Map<string, ScopeRegistration>()
+    for (const item of items) {
+      const { scope } = item
+      if (scopes.has(scope.id)) {
+        // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Ambiguous Plankton configuration.
+        throw new Error('Duplicate Tab scope ' + scope.id)
       }
-      return scopes
+      scopes.set(scope.id, item)
     }
-  ),
+    return scopes
+  }),
 })

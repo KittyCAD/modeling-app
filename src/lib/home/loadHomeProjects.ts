@@ -1,6 +1,6 @@
 import { reportRejection } from '@src/lib/trap'
 
-type HomeLoaderApp = {
+type HomeProjectsHost = {
   projectLibraries: { refreshProjects: () => Promise<unknown> }
   closeProject: () => void
   settings: {
@@ -11,7 +11,7 @@ type HomeLoaderApp = {
 }
 
 export function loadHomeProjects(
-  app: HomeLoaderApp,
+  app: HomeProjectsHost,
   close = () => app.closeProject()
 ) {
   close()
@@ -19,5 +19,4 @@ export function loadHomeProjects(
   app.settings.actor.send({
     type: 'clear.project',
   })
-  return {}
 }
