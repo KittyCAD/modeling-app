@@ -234,6 +234,8 @@ it('keeps older history accessible when there are no local chats', () => {
   rows.value = []
   render(<RecentChats />)
   expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'New chat' })).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('No chats loaded yet')
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 

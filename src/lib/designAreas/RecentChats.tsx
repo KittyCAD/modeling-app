@@ -292,6 +292,12 @@ export function RecentChats() {
           className={`${styles.content} ${styles.compact} ${styles.listArea} ${chatStyles.list}`}
         >
           <div>
+            {!chats.length && hasMore && (
+              <div className="grid justify-items-center gap-2 p-2 text-sm">
+                <p role="status">No chats loaded yet</p>
+                <NewChatButton location="empty" onClick={newChat} />
+              </div>
+            )}
             {chats.length > 0 && (
               <>
                 <div className={`${styles.heading} ${styles.toolbar}`}>
