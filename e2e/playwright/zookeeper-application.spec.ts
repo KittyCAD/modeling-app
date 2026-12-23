@@ -630,6 +630,37 @@ extrude001 = extrude(region001, length = 5)`
 )
 
 test(
+  'Open in Design follows the locked Home model while reading notes',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context)
+    project.files['notes.txt'] = 'Assembly notes'
+    await mockChat(page)
+    await setup(context, page, info, [], { reload: false })
+    await page.goto(
+      `/project/${project.id}?workspace=home.preview&file=main.kcl`
+    )
+    const model = page.getByRole('region', { name: 'Modeling', exact: true })
+    const tool = (name: string) =>
+      model.getByRole('button', { name, exact: true })
+    await tool('Project Files').click()
+    await tool('Lock to this file').click()
+    const notes = page.getByRole('treeitem', { name: 'notes.txt' })
+    await notes.click()
+    await expect(notes).toHaveAttribute('aria-selected', 'true')
+    await expect(tool('Open in Design')).toBeVisible()
+    await tool('Open in Design').click()
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('workspace') === 'modeling' &&
+        url.searchParams.get('file') === 'main.kcl'
+    )
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(notes).toHaveAttribute('aria-selected', 'true')
+  }
+)
+
+test(
   'Open in Design keeps Home and restores the toolbar for each file',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page, context }, info) => {

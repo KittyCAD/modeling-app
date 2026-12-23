@@ -370,8 +370,9 @@ export function createProjectWorkspace(
         settingsHref: workspaceSettingsHref(location),
         projectProblem: tabs?.projectProblem?.value,
         openDesign:
+          // The scene can be locked to a model while the selected file is text.
           workspace?.id === 'home.preview' &&
-          options.some((option) => option.id === 'modeling')
+          candidates.some(({ workspace }) => workspace.id === 'modeling')
             ? openDesign
             : undefined,
         share: project.metadata.readWriteAccess
