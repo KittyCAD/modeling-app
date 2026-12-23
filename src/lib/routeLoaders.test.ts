@@ -8,6 +8,8 @@ import * as environmentModule from '@src/env'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { testNavigation } from '@src/test-setup/navigation'
+import { readSettingsSection } from '@src/lib/settings/navigation'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -25,6 +27,7 @@ import projectSessionExtension, {
 } from '@src/lib/projectSession/registry'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
 import {
+  baseLoader,
   redirectFileBookmark,
   localLoader,
   projectLoader,
@@ -94,6 +97,33 @@ const prepareSettings = vi.fn(
     applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
   })
 )
+it.each([
+  '/?settings=user#workspaces',
+  '/file/cloud%3Aapi-id/settings?tab=user#workspaces',
+])('keeps the requested Settings field when normalizing %s', async (link) => {
+  const app = new App(App.getDefaultSystems())
+  const router = testNavigation(
+    [
+      { path: '/', loader: baseLoader({ app }) },
+      { path: '/file/:id/*', loader: redirectFileBookmark({ app }) },
+      { path: '/home' },
+      { path: '/project/:id' },
+      { path: '*' },
+    ],
+    { initialEntries: [link] }
+  )
+  onTestFinished(() => router.dispose())
+  await vi.waitFor(() =>
+    expect(router.navigation.presentation.peek()?.entry.search).toBe(
+      '?settings=user'
+    )
+  )
+  expect(readSettingsSection(router.entry)).toEqual({
+    tab: 'user',
+    target: 'workspaces',
+  })
+})
+
 describe('redirectFileBookmark legacy web bookmarks', () => {
   beforeEach(() => {
     vi.clearAllMocks()

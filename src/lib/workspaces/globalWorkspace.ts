@@ -59,7 +59,9 @@ export function createGlobalWorkspace({
   companions,
   homebase,
   navigation,
+  retainedQuery,
 }: {
+  retainedQuery: (search: string) => URLSearchParams
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
   router: ReadonlySignal<Pick<RouterRegistryService, 'selection' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
@@ -143,7 +145,10 @@ export function createGlobalWorkspace({
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
       const id = workspaceTabId(state, key)
-      const href = pathname + search
+      // A launch may open a project before its Home entry is ever updated.
+      // Only the live entry should carry instructions into the launch handler.
+      const query = retainedQuery(search)
+      const href = pathname + (query.size ? '?' + query.toString() : '')
       store.visitHome(
         href,
         id,

@@ -24,7 +24,73 @@ import { area, homePreview } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 
+import { testNavigation } from '@src/test-setup/navigation'
+import { redirect } from '@src/lib/navigation/navigation'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { commandLaunch } from '@src/lib/commandBar/registry/launch'
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
+
 afterEach(cleanup)
+
+it('returns to Home after a sample import without replaying the command or prompt', async () => {
+  await using registry = new Registry()
+  const service = createNavigationService()
+  await registry.configure([
+    workspaces,
+    provide(routerService, service),
+    contribute(launchFacet, () => commandLaunch),
+    contribute(launchFacet, () => promptLaunch),
+  ])
+  const search =
+    '?cmd=add-kcl-file-to-project&groupId=application&source=kcl-samples&sample=cube&projectName=browser&ttc-prompt=hello&sort_by=name'
+  service.commit({
+    ...selectionEntry(service.selection.peek()),
+    pathname: '/home',
+    search,
+  })
+  const stop = globalWorkspaceFor(registry).connect()
+  try {
+    const tabs = registry.required(workspaceTabsService)
+    const home = tabs.items.peek()[0]
+    expect(selectionEntry(service.selection.peek()).search).toBe(search)
+    tabs.visitHome('/home', 'home:other')
+    await tabs.selectTab(home)
+    expect(selectionEntry(service.selection.peek()).search).toBe(
+      '?sort_by=name'
+    )
+  } finally {
+    stop()
+  }
+})
+
+it.each([true, false])(
+  'closes the outgoing tab only if its neighbor commits (redirect: %s)',
+  async (redirected) => {
+    await using registry = new Registry()
+    const service = createNavigationService()
+    await registry.configure([workspaces, provide(routerService, service)])
+    const router = testNavigation(
+      [
+        {
+          path: '/neighbor',
+          loader: () => (redirected ? redirect('/home') : null),
+        },
+        { path: '/home' },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    onTestFinished(() => router.dispose())
+    onTestFinished(service.connect(router.navigate))
+    const tabs = registry.required(workspaceTabsService)
+    tabs.visitHome('/neighbor', 'home:neighbor')
+    tabs.visitHome('/home', 'home:outgoing')
+    await tabs.closeTab('home:outgoing')
+    expect(router.entry.pathname).toBe(redirected ? '/home' : '/neighbor')
+    expect(tabs.items.peek().some((tab) => tab.id === 'home:outgoing')).toBe(
+      redirected
+    )
+  }
+)
 
 it('falls back to Libraries when the Home composer is unavailable', async () => {
   await using registry = new Registry()

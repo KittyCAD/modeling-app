@@ -22,6 +22,7 @@ import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
 import { visitFor, publicPath } from '@src/lib/navigation/visit'
+import { entryAddress, type Address } from '@src/lib/navigation/desktop'
 import { reportRejection } from '@src/lib/trap'
 
 function resource(url: URL) {
@@ -40,11 +41,22 @@ export function createReactRouterNavigation(
   entries?: Entry[],
   win?: Window
 ) {
+  // React Router strips fragments from loader requests. Keep the original
+  // Settings target when a bookmark redirects to its canonical address.
+  let loadingLocation: () => Address | undefined = () =>
+    entries?.at(-1) ?? (win && entryAddress(win.location, desktop))
   const routes: RouteObject[] = screens.map(({ path, loader }, index) => ({
     id: String(index),
     path,
     loader: loader
-      ? ({ request, params }) => loader({ request, params })
+      ? ({ request, params }) => {
+          const hash = loadingLocation()?.hash
+          if (hash)
+            request = new Request(request.url + hash, {
+              signal: request.signal,
+            })
+          return loader({ request, params })
+        }
       : undefined,
     shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
       currentUrl.href !== nextUrl.href &&
@@ -58,6 +70,8 @@ export function createReactRouterNavigation(
     : (desktop ? createHashRouter : createBrowserRouter)(routes, {
         window: win,
       })
+  loadingLocation = () =>
+    router.state.navigation.location ?? router.state.location
   const presentation = signal<Presentation>()
   let revision = 0
   function commit() {
@@ -107,7 +121,17 @@ export function createReactRouterNavigation(
       replace: options?.replace,
       state: entry.state,
     })
-    if (current === revision && !router.state.errors) options?.onCommit?.()
+    // Redirects and browser traversal can resolve the same promise without
+    // committing this request. A different Tab can even have the same URL.
+    const { location, errors, historyAction } = router.state
+    if (
+      current === revision &&
+      !errors &&
+      historyAction !== 'POP' &&
+      pathOf(location) === pathOf(entry) &&
+      location.state === entry.state
+    )
+      options?.onCommit?.()
   }
   return {
     presentation,
@@ -137,7 +161,7 @@ export function createReactRouterNavigation(
       void navigate(pathOf(router.state.location), {
         replace: true,
         state: router.state.location.state,
-      })
+      }).catch(reportRejection)
     },
     dispose: () => {
       unsubscribe()
