@@ -42,7 +42,7 @@ function librariesLayout(
 }
 
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
-export function createHomeWorkspace({
+export function createGlobalWorkspace({
   tabs,
   router,
   definitions,

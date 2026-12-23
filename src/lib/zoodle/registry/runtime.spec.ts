@@ -12,11 +12,11 @@ import {
 } from '@src/registry/contracts/zoodle'
 import { factory as defineFactory, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
-import engineSceneExtension from '.'
-import { activateZoodleRuntimeExtension } from './zoodleRuntimeExtension'
+import engineSceneExtension from '@src/registry/extensions/engineScene'
+import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 
 describe('zoodle runtime extension', () => {
-  it('insets the engine stream while Zoodle is active', async () => {
+  it('keeps the active Zoodle overlay flush with the viewport', async () => {
     const registry = new Registry()
     await registry.configure([
       engineSceneExtension,
@@ -37,9 +37,33 @@ describe('zoodle runtime extension', () => {
     expect(registry.get(engineSceneStreamLayersFacet)).toHaveLength(1)
     expect(
       mergeEngineSceneClassNames(registry.get(engineSceneStreamClassNamesFacet))
-    ).toBe(
-      'absolute inset-4 z-20 rounded-lg before:content-[""] before:absolute before:-inset-4 before:bg-ml-green'
-    )
+    ).toBe('absolute inset-0 z-20')
+  })
+  it('only releases the layer installed by that session', async () => {
+    const registry = new Registry()
+    await registry.configure([
+      engineSceneExtension,
+      defineFactory({
+        ...engineSceneRuntimeExtensionsSlot,
+        create: () => ({ items: [] }),
+      }),
+    ])
+    try {
+      const session = {
+        imageDataUrl: 'data:image/png;base64,aGVsbG8=',
+        onCancel: vi.fn(),
+        onAttach: vi.fn(),
+        captureImageRef: null,
+      }
+      const releaseA = await activateZoodleRuntimeExtension(registry, session)
+      const releaseB = await activateZoodleRuntimeExtension(registry, session)
+      await releaseA()
+      expect(registry.get(engineSceneStreamLayersFacet)).toHaveLength(1)
+      await releaseB()
+      expect(registry.get(engineSceneStreamLayersFacet)).toHaveLength(0)
+    } finally {
+      await registry.dispose()
+    }
   })
   it('provides a session-scoped Zoodle tool service', async () => {
     const registry = new Registry()
