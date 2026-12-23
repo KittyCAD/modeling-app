@@ -287,6 +287,7 @@ export function Composer(props: Props) {
     }
     initial.current = props
     const dom = editor.contentDOM
+    dom.dataset.composerEditor = ''
     dom.setAttribute('aria-label', label)
     dom.setAttribute('role', 'textbox')
     dom.setAttribute('aria-multiline', 'true')
