@@ -185,6 +185,7 @@ const createFakeController = ({
     projectPath: '/projects/cube',
     queue: queueSignal,
     showManualConnect: manualConnectSignal,
+    conversationLookupFailed: signal(false),
     ...methods,
   } as unknown as ZookeeperSessionController
 
@@ -278,6 +279,28 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.actor.send).toHaveBeenCalledWith({
       type: ZookeeperManagerTransitions.ReplayPageFetch,
     })
+  })
+
+  test('offers Reconnect when the saved conversation cannot be verified', () => {
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps({
+            ...fake.controller,
+            conversationLookupFailed: signal(true),
+          })}
+        />
+      </TestNavigation>
+    )
+    const props = latestConversationProps()
+    expect(props.connectionError).toContain("couldn't check access")
+    expect(props.connectionFailed).toBe(true)
+    expect(props.needsReconnect).toBe(true)
+    expect(props.disabled).toBe(true)
+    act(() => props.onReconnect())
+    expect(fake.reconnect).toHaveBeenCalledOnce()
+    expect(fake.startConversation).not.toHaveBeenCalled()
   })
 
   test('reconnects a terminal history error without clearing the conversation', () => {

@@ -48,19 +48,12 @@ function savedConversationIds({
 
 function conversationRows(
   inputs: ProjectConversationInputs,
-  discoveryLimit = 0,
   pendingReplays?: ReadonlyMap<string, number>
 ) {
   const { path, controller, catalog, replays, preparingPrompts } = inputs
   const ids = savedConversationIds(inputs).toReversed()
   const currentId = controller?.currentConversationId.value
   if (currentId && !ids.includes(currentId)) ids.unshift(currentId)
-  // Keep the discovery candidates stable when a replay reveals an empty chat.
-  const discoveryIds = ids
-    .slice(0, discoveryLimit + 1)
-    .filter((id) => id !== currentId)
-    .slice(0, discoveryLimit)
-
   const details = controller?.conversationDetails.value
   const quickPrompt = controller?.quickPromptPreview.value
   const queuedPromptCounts = controller?.queuedPromptCounts.value
@@ -94,11 +87,7 @@ function conversationRows(
       ) {
         status = 'working'
       }
-      const canDiscover = discoveryIds.includes(id)
-      const needsDiscovery =
-        canDiscover && !remote && !live?.status && !replay && !isCurrent
       if (
-        !needsDiscovery &&
         !shouldListConversation({
           summary,
           firstPrompt: remote?.summary,
@@ -127,10 +116,7 @@ function conversationRows(
             updatedAt: Math.max(live?.updatedAt ?? 0, remoteAt),
           } satisfies ProjectConversationSummary,
           replayAt:
-            needsReplay &&
-            !isCurrent &&
-            !quickPromptPending &&
-            (remote || canDiscover)
+            needsReplay && !isCurrent && !quickPromptPending && remote
               ? remoteAt
               : undefined,
         },
@@ -143,21 +129,18 @@ export function listProjectConversations(
   inputs: ProjectConversationInputs,
   pendingReplays: ReadonlyMap<string, number>
 ) {
-  return conversationRows(inputs, 0, pendingReplays).map(
-    ({ summary }) => summary
-  )
+  return conversationRows(inputs, pendingReplays).map(({ summary }) => summary)
 }
 
 export function addConversationReplayCandidates(
   candidates: Map<string, number>,
   inputs: ProjectConversationInputs,
-  limit: number,
-  discoverMissing: boolean
+  limit: number
 ) {
-  for (const { summary, replayAt } of conversationRows(
-    inputs,
-    discoverMissing ? limit : 0
-  ).slice(0, limit)) {
+  for (const { summary, replayAt } of conversationRows(inputs).slice(
+    0,
+    limit
+  )) {
     if (replayAt !== undefined) candidates.set(summary.id, replayAt)
   }
 }

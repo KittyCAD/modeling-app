@@ -107,8 +107,7 @@ it('prioritizes an older chat with a newer update once its page is loaded', asyn
         catalog: catalog.entries.peek(),
         preparingPrompts: new Map(),
       },
-      1,
-      false
+      1
     )
     return [...candidates.keys()]
   }
@@ -121,3 +120,65 @@ it('prioritizes an older chat with a newer update once its page is loaded', asyn
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(catalog.hasMore.value).toBe(true)
 })
+
+it('checks older pages before skipping a saved conversation and isolates accounts', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(page('owner-chat', null))
+    .mockResolvedValueOnce(page('recent', 'older'))
+    .mockResolvedValueOnce(page('recipient-chat', null))
+    .mockResolvedValueOnce(page('recent', 'older'))
+    .mockResolvedValueOnce(page('recipient-chat', null))
+  vi.stubGlobal('fetch', fetch)
+  const catalog = createConversationCatalog()
+  const { signal } = new AbortController()
+  await catalog.load('owner')
+  expect(await catalog.canResume('owner-chat', 'owner', signal)).toBe(true)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(await catalog.canResume('owner-chat', 'recipient', signal)).toBe(false)
+  expect(await catalog.canResume('recipient-chat', 'recipient', signal)).toBe(
+    true
+  )
+  expect(fetch).toHaveBeenCalledTimes(5)
+})
+
+it('uses the in-flight catalog request when opening an extracted project', async () => {
+  const response = Promise.withResolvers<Response>()
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockReturnValueOnce(response.promise)
+  vi.stubGlobal('fetch', fetch)
+  const catalog = createConversationCatalog()
+  const loading = catalog.load('token')
+  const checking = catalog.canResume(
+    'mine',
+    'token',
+    new AbortController().signal
+  )
+  response.resolve(page('mine', null))
+  await loading
+  expect(await checking).toBe(true)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it.each(['network', 'API'])(
+  'rejects a %s failure instead of reporting a missing chat',
+  async (kind) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    if (kind === 'network') {
+      fetch.mockRejectedValueOnce(new TypeError('Network unavailable'))
+    } else {
+      fetch.mockResolvedValueOnce(
+        Response.json({ message: 'Unavailable' }, { status: 503 })
+      )
+    }
+    fetch.mockResolvedValueOnce(page('saved', null))
+    vi.stubGlobal('fetch', fetch)
+    const catalog = createConversationCatalog()
+    const { signal } = new AbortController()
+    await expect(catalog.canResume('saved', 'token', signal)).rejects.toThrow()
+    await expect(catalog.canResume('saved', 'token', signal)).resolves.toBe(
+      true
+    )
+  }
+)
