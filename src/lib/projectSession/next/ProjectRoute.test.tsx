@@ -3423,6 +3423,7 @@ describe('project screen', () => {
               label: 'Modeling',
               scope: 'file',
               matches: '.kcl',
+              Unbound: () => <p>Choose a model</p>,
               bind: () => () => <p>Modeling scene</p>,
             },
             sources
@@ -3882,58 +3883,74 @@ describe('project screen', () => {
       }
     )
   })
-  it('opens the replacement entrypoint in the same tab after the displayed file disappears', async ({
-    onTestFinished,
-  }) => {
-    await services.replace(menuEntries, [modelingArea])
-    const session = openProject(
-      'Bracket',
-      ['part.kcl', 'main.kcl'].map((name) => ({
-        name,
-        path: '/projects/Bracket/' + name,
-        children: null,
-      }))
-    )
-    const router = createFileRouter(
-      session,
-      '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling'
-    )
-    onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
-    const tabs = services.required(workspaceTabsService)
-    const pane = await screen.findByRole('region', { name: 'Modeling' })
-    expect(within(pane).getByText('part.kcl')).toBeVisible()
-    const tab = tabs.activeId.peek()
-    const arrangement = tabs.selection.peek()?.arrangement
-    const pending = Promise.withResolvers<Uint8Array>()
-    readFile.mockReturnValueOnce(pending.promise)
-    await act(async () => {
+  it.for([
+    ['main.kcl', 'modeling', 'Modeling'],
+    ['notes.txt', 'code', 'Code'],
+  ] as const)(
+    'keeps the layout while the replacement entrypoint %s loads',
+    async ([name, workspace, area], { onTestFinished }) => {
+      await services.replace(menuEntries, [modelingArea])
+      const session = openProject(
+        'Bracket',
+        ['part.kcl', name].map((file) => ({
+          name: file,
+          path: '/projects/Bracket/' + file,
+          children: null,
+        }))
+      )
+      const projects = services.required(projectSessionService)
       requireSuccess(
-        services.required(projectSessionService).applyFileMutation(session, {
-          type: 'deleted',
-          path: '/projects/Bracket/part.kcl',
+        projects.updateMetadata(session, {
+          title: 'Bracket',
+          defaultFile: name,
         })
       )
-    })
-    await waitFor(() =>
-      expect(readFile).toHaveBeenCalledWith('/projects/Bracket/main.kcl')
-    )
-    expect(tabs.activeId.peek()).toBe(tab)
-    expect(tabs.selection.peek()?.workspace.id).toBe('code')
-    await act(async () =>
-      pending.resolve(new TextEncoder().encode('replacement'))
-    )
-    await waitFor(() =>
-      expect(router.state.location.search).toBe(
-        '?file=main.kcl&workspace=modeling'
+      const router = createFileRouter(
+        session,
+        '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling'
       )
-    )
-    expect(tabs.activeId.peek()).toBe(tab)
-    expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
-    expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
-    const replacement = await screen.findByRole('region', { name: 'Modeling' })
-    expect(within(replacement).getByText('main.kcl')).toBeVisible()
-  })
+      onTestFinished(() => router.dispose())
+      render(<RouterProvider router={router} />)
+      const tabs = services.required(workspaceTabsService)
+      const pane = await screen.findByRole('region', { name: 'Modeling' })
+      expect(within(pane).getByText('part.kcl')).toBeVisible()
+      const tab = tabs.activeId.peek()
+      const arrangement = tabs.selection.peek()?.arrangement
+      const pending = Promise.withResolvers<Uint8Array>()
+      readFile.mockReturnValueOnce(pending.promise)
+      await act(async () => {
+        requireSuccess(
+          projects.applyFileMutation(session, {
+            type: 'deleted',
+            path: '/projects/Bracket/part.kcl',
+          })
+        )
+      })
+      await waitFor(() =>
+        expect(readFile).toHaveBeenCalledWith('/projects/Bracket/' + name)
+      )
+      expect(tabs.activeId.peek()).toBe(tab)
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+      expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+      expect(screen.getByRole('region', { name: 'Modeling' })).toBe(pane)
+      expect(within(pane).queryByText('part.kcl')).toBeNull()
+      expect(within(pane).queryByText('Modeling scene')).toBeNull()
+      await act(async () =>
+        pending.resolve(new TextEncoder().encode('replacement'))
+      )
+      await waitFor(() =>
+        expect(router.state.location.search).toBe(
+          '?file=' + name + '&workspace=' + workspace
+        )
+      )
+      expect(tabs.activeId.peek()).toBe(tab)
+      expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      if (workspace === 'modeling')
+        expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+      const replacement = await screen.findByRole('region', { name: area })
+      expect(within(replacement).getByText(name)).toBeVisible()
+    }
+  )
   it('opens Design from Home and reuses the same tab across different projects', async () => {
     await services.replace(menuEntries, [workspaces, modelingArea])
     const tabs = services.required(workspaceTabsService)
