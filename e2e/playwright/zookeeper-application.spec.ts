@@ -761,7 +761,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .locator('[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])')
+      .locator('[data-panel-id="ttc"] + [data-layout-divider]')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
