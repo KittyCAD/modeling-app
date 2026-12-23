@@ -16,7 +16,7 @@ import type {
   EditorsService,
   EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
@@ -33,8 +33,8 @@ export function ProjectLayout({
 }: {
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
-  visibility?: ProjectShellInputs['visibility']['value']
-  companions?: ProjectShellInputs['companions']['value']
+  visibility?: WorkspaceShellInputs['visibility']['value']
+  companions?: WorkspaceShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup

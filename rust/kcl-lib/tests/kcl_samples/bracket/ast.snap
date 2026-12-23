@@ -4923,27 +4923,6 @@ description: Result of parsing bracket.kcl
                   "commentStart": 0,
                   "end": 0,
                   "moduleId": 0,
-                  "name": "tangentChain",
-                  "start": 0,
-                  "type": "Identifier"
-                },
-                "arg": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "raw": "false",
-                  "start": 0,
-                  "type": "Literal",
-                  "type": "Literal",
-                  "value": false
-                }
-              },
-              {
-                "type": "LabeledArg",
-                "label": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
                   "name": "edges",
                   "start": 0,
                   "type": "Identifier"
@@ -5245,27 +5224,6 @@ description: Result of parsing bracket.kcl
                   "commentStart": 0,
                   "end": 0,
                   "moduleId": 0,
-                  "name": "tangentChain",
-                  "start": 0,
-                  "type": "Identifier"
-                },
-                "arg": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "raw": "false",
-                  "start": 0,
-                  "type": "Literal",
-                  "type": "Literal",
-                  "value": false
-                }
-              },
-              {
-                "type": "LabeledArg",
-                "label": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
                   "name": "edges",
                   "start": 0,
                   "type": "Identifier"
@@ -5559,27 +5517,6 @@ description: Result of parsing bracket.kcl
                   "start": 0,
                   "type": "Name",
                   "type": "Name"
-                }
-              },
-              {
-                "type": "LabeledArg",
-                "label": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "tangentChain",
-                  "start": 0,
-                  "type": "Identifier"
-                },
-                "arg": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "raw": "false",
-                  "start": 0,
-                  "type": "Literal",
-                  "type": "Literal",
-                  "value": false
                 }
               },
               {

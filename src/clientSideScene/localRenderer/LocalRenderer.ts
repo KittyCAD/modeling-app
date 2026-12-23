@@ -162,6 +162,19 @@ function addToGroup<K>(groups: Map<K, Mesh[]>, key: K, mesh: Mesh) {
   }
 }
 
+// Snap both edges to device pixels. Rounding the width alone can leave the
+// browser stretching the canvas by a pixel when a pane starts between pixels.
+function viewportSize(canvas: HTMLCanvasElement, pixelRatio: number) {
+  const { left, right, top, bottom } = canvas.getBoundingClientRect()
+  function span(start: number, end: number) {
+    const pixels = Math.round(end * pixelRatio) - Math.round(start * pixelRatio)
+    const css = pixels / pixelRatio
+    // Three.js floors css * pixelRatio, which can round down to e.g. 633.999…
+    return css * pixelRatio < pixels ? css + css * Number.EPSILON : css
+  }
+  return { width: span(left, right), height: span(top, bottom) }
+}
+
 // A frame size in device pixels.
 export type FrameSize = { width: number; height: number }
 
@@ -1274,12 +1287,12 @@ export class LocalRenderer {
       return
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
-    const width = size?.width ?? this.container.clientWidth
-    const height = size?.height ?? this.container.clientHeight
+    const pixelRatio = size ? 1 : window.devicePixelRatio
+    const { width, height } =
+      size ?? viewportSize(renderer.domElement, pixelRatio)
     if (width === 0 || height === 0) {
       return
     }
-    const pixelRatio = size ? 1 : window.devicePixelRatio
     if (
       renderer.domElement.width !== Math.floor(width * pixelRatio) ||
       renderer.domElement.height !== Math.floor(height * pixelRatio) ||

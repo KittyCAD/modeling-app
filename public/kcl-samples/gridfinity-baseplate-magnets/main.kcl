@@ -3,7 +3,7 @@
 // Categories: Home & Lifestyle; 3D Printable; Parametric
 
 // Set units in millimeters (mm)
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 binLength = 42.0
 cornerRadius = 4.0
@@ -171,6 +171,7 @@ magnetLayerCut = extrude(magnetBaseRegion, length = -magDepth)
 magnetLayer = fillet(
   magnetLayerCut,
   radius = cornerRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -257,6 +258,7 @@ lowerMagnetBaseCut = extrude(lowerMagnetBaseRegion, length = -magDepth)
 lowerMagnetBase = fillet(
   lowerMagnetBaseCut,
   radius = cornerRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

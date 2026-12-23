@@ -1061,6 +1061,8 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
     'Rename a project from another library',
     { tag: '@web' },
     async ({ page, homePage, cmdBar, fs, folderSetupFn }) => {
+      const projectTitle = 'Cross-library rename fixture'
+      const updatedTitle = 'Renamed client project fixture'
       const libraries: ProjectLibrarySetting[] = []
       await folderSetupFn(async (dir) => {
         libraries.push(
@@ -1080,7 +1082,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
           )
           await fs.writeFile(
             await fs.join(projectPath, 'project.toml'),
-            new TextEncoder().encode('title = "Bracket"\n')
+            new TextEncoder().encode(`title = "${projectTitle}"\n`)
           )
         }
       })
@@ -1096,41 +1098,41 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
       await expect(
-        homePage.projectCardTitle.filter({ hasText: 'Bracket' })
+        homePage.projectCardTitle.filter({ hasText: projectTitle })
       ).toHaveCount(2)
 
       await page.getByRole('button', { name: 'Commands' }).click()
       await page.getByRole('option', { name: 'rename project' }).click()
       await expect(
-        page.getByRole('option', { name: 'Bracket Local Projects' })
+        page.getByRole('option', { name: `${projectTitle} Local Projects` })
       ).toBeVisible()
       const clientOption = page.getByRole('option', {
-        name: 'Bracket Client Projects',
+        name: `${projectTitle} Client Projects`,
       })
       await expect(clientOption).toBeVisible()
       await cmdBar.currentArgumentInput.fill('Client Projects')
       await expect(cmdBar.cmdBarElement.getByRole('option')).toHaveCount(1)
       await clientOption.click()
-      await expect(cmdBar.currentArgumentInput).toHaveValue('Bracket')
-      await cmdBar.currentArgumentInput.fill('Updated Client Bracket')
+      await expect(cmdBar.currentArgumentInput).toHaveValue(projectTitle)
+      await cmdBar.currentArgumentInput.fill(updatedTitle)
       await page.getByRole('button', { name: 'Continue' }).click()
       await cmdBar.submit()
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(
         page.getByRole('heading', {
-          name: 'Updated Client Bracket',
+          name: updatedTitle,
           exact: true,
         })
       ).toBeVisible()
       await expect(
-        page.getByRole('heading', { name: 'Bracket', exact: true })
+        page.getByRole('heading', { name: projectTitle, exact: true })
       ).toBeVisible()
       const originalProjectToml = await fs.readFile(
         await fs.join(libraries[0].path, 'bracket', 'project.toml')
       )
       expect(new TextDecoder().decode(originalProjectToml)).toContain(
-        'title = "Bracket"'
+        `title = "${projectTitle}"`
       )
     }
   )
@@ -1384,6 +1386,7 @@ test(
   async (
     {
       scene,
+      homePage,
       cmdBar,
       context,
       page,
@@ -1428,7 +1431,7 @@ test(
     page.on('console', console.log)
 
     await test.step('Open the project', async () => {
-      await page.getByText('router-template-slate').click()
+      await homePage.openProject('router-template-slate')
       await scene.settled()
     })
 

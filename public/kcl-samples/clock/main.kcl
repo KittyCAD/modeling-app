@@ -2,7 +2,7 @@
 // A clock with roman numerals
 // Categories: Home & Lifestyle
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Define parameters
 clockDiameter = 500
@@ -45,6 +45,7 @@ region001 = region(segments = [profile001.circle1])
 clockBody = extrude(region001, length = clockThickness, tagStart = $capStart001)
   |> fillet(
        radius = filletRadius,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.circle1, capStart001]
@@ -66,6 +67,7 @@ region002 = region(segments = [profile002.outerCircle])
 clockRidge = extrude(region002, length = ridgeThickness, tagEnd = $capEnd001)
   |> fillet(
        radius = filletRadius,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [region002.tags.outerCircle, capEnd001]

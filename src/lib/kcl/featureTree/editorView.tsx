@@ -36,7 +36,8 @@ const FeatureTreeEditorView = lazy(() =>
 
 /** A tab's modes share the Modeling instance retained by that tab. */
 export function createFeatureTreeArea(
-  openModeling: (instance: EditorAreaGroup) => void
+  openModeling: (instance: EditorAreaGroup) => void,
+  modelingOpen: ReadonlySignal<boolean>
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
   function newSlot() {
@@ -52,6 +53,7 @@ export function createFeatureTreeArea(
   return {
     view: defineEditorArea(({ instance }) => ({
       surface: slot(instance),
+      modelingOpen,
       openModeling: () => openModeling(instance),
     }))({
       id: 'kcl.feature-tree',
