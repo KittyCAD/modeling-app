@@ -119,10 +119,24 @@ export function createReactRouterNavigation(
       ),
     }
   }
-  const unsubscribe = router.subscribe(commit)
+  let committing = false
+  const unsubscribe = router.subscribe(() => {
+    committing = true
+    try {
+      commit()
+    } finally {
+      committing = false
+    }
+  })
   commit()
   const navigate: Navigate = async (to, options) => {
     const current = ++revision
+    // Resolving the selected file can request a replacement from inside the
+    // subscriber. React Router resets the history action when it returns.
+    if (committing) {
+      await Promise.resolve()
+      if (current !== revision) return
+    }
     if (typeof to === 'number') return router.navigate(to)
     const entry = readBookmark(
       entryFor(to, router.state.location, options?.state)
@@ -176,6 +190,7 @@ export function createReactRouterNavigation(
       ).catch(reportRejection)
     },
     dispose: () => {
+      revision++
       unsubscribe()
       router.dispose()
     },

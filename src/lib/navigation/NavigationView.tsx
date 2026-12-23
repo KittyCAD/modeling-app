@@ -1,10 +1,7 @@
 import {
   Component,
   createContext,
-  startTransition,
   useContext,
-  useLayoutEffect,
-  useState,
   type ReactNode,
   type ComponentProps,
 } from 'react'
@@ -103,14 +100,10 @@ export function NavigationView({
   layout?: (view: ReactNode) => ReactNode
   renderError?: FailureView
 }) {
-  const [screen, setScreen] = useState(() => navigation.presentation.peek())
-  useLayoutEffect(
-    () =>
-      navigation.presentation.subscribe((next) =>
-        startTransition(() => setScreen(next))
-      ),
-    [navigation]
-  )
+  // Workspace selection reads the committed visit synchronously. Deferring
+  // only the view can leave the outgoing Home empty for a frame.
+  useSignals()
+  const screen = navigation.presentation.value
   if (!screen) return null
   const { entry, view, failure } = screen
   const content = renderError ? (
