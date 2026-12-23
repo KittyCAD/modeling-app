@@ -35,9 +35,7 @@ export interface ZookeeperHomeService {
   readonly reasoningModes?: ReadonlySignal<ReasoningModes | undefined>
   readonly history?: {
     hasMore: ReadonlySignal<boolean>
-    projectHistory: ReadonlySignal<'pending' | 'unloaded' | 'complete'>
     loading: ReadonlySignal<boolean>
-    failed: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
   }
   conversationsFor(

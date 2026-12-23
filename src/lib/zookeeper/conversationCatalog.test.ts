@@ -44,22 +44,6 @@ it('loads one page at a time and keeps the conversations already loaded', async 
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-it('keeps the initial page retryable when opening history fails', async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockRejectedValueOnce(new Error('Request failed'))
-    .mockResolvedValueOnce(page('recent', null))
-  vi.stubGlobal('fetch', fetch)
-  const catalog = createConversationCatalog()
-
-  expect(await catalog.load('token')).toBeInstanceOf(Error)
-  expect(catalog.failed.value).toBe(true)
-  expect(catalog.hasMore.value).toBe(true)
-  await catalog.loadMore()
-  expect(catalog.failed.value).toBe(false)
-  expect([...catalog.entries.value.keys()]).toEqual(['recent'])
-})
-
 it('keeps a failed page available to retry and ignores duplicate requests while loading', async () => {
   const response = Promise.withResolvers<Response>()
   const fetch = vi

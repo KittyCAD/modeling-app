@@ -14,7 +14,6 @@ export function createConversationCatalog() {
   const initialPageSettled = signal(false)
   const hasMore = signal(false)
   const loading = signal(false)
-  const failed = signal(false)
   let request:
     | {
         abort: AbortController
@@ -29,7 +28,6 @@ export function createConversationCatalog() {
       initialPageSettled.value = false
       hasMore.value = false
       loading.value = false
-      failed.value = false
       entries.value = new Map()
     })
   }
@@ -39,7 +37,6 @@ export function createConversationCatalog() {
     if (!current || loading.peek() || !current.pager.hasNext()) return
 
     loading.value = true
-    failed.value = false
     const page = await kcCall(() => current.pager.next())
     if (request !== current) return
 
@@ -54,9 +51,8 @@ export function createConversationCatalog() {
           })
         }
         entries.value = next
+        hasMore.value = current.pager.hasNext()
       }
-      hasMore.value = current.pager.hasNext()
-      failed.value = isErr(page)
       initialPageSettled.value = true
       loading.value = false
     })
@@ -71,7 +67,6 @@ export function createConversationCatalog() {
     initialPageSettled,
     hasMore,
     loading,
-    failed,
     clear,
     loadMore,
     load(token: string) {

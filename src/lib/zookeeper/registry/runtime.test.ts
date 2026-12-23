@@ -27,7 +27,6 @@ import {
 } from '@src/lib/projectSession/next/contract'
 
 import { signal } from '@preact/signals-core'
-import env, { getEnvironmentNameFromEnv } from '@src/env'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
@@ -1040,52 +1039,6 @@ it('reads saved chat metadata for other projects when the shell opens directly',
       ]),
     ])
     expect(readProjectSettings).toHaveBeenCalledOnce()
-  } finally {
-    await registry.dispose()
-    fetch.mockRestore()
-  }
-})
-
-it('waits for project IDs and stops looking once all saved chats are accounted for', async () => {
-  const { services } = createServices()
-  const settings = Promise.withResolvers<string>()
-  const id = 'cae87994-be79-4f48-84fe-8435e191ca95'
-  const registry = new Registry()
-  const fetch = vi
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(Response.json({ items: [], next_page: 'older' }))
-    .mockResolvedValueOnce(
-      Response.json({
-        items: [{ id, first_prompt: '', updated_at: '2026-01-01T00:00:00Z' }],
-        next_page: 'more',
-      })
-    )
-  try {
-    await registry.configure([
-      zookeeperRuntimeRegistryItem,
-      homeComposerHandoff,
-      provide(authService, {
-        ...services.auth.value,
-        user: signal({ id: 'account' }),
-      } as AuthRegistryService),
-      provide(fileOperationsService, services.fileOperations.value),
-      contribute(homeProjectEntriesFacet, () => ({
-        ...second,
-        readProjectSettings: () => settings.promise,
-      })),
-    ])
-    const history = registry.required(zookeeperHomeService).history
-    expect(history?.projectHistory.value).toBe('pending')
-    settings.resolve(
-      `[zookeeper."${getEnvironmentNameFromEnv(env())}"]\nconversation_ids = ["${id}"]`
-    )
-    await vi.waitFor(() =>
-      expect(history?.projectHistory.value).toBe('unloaded')
-    )
-    expect(fetch).toHaveBeenCalledOnce()
-    await history?.loadMore()
-    expect(history?.hasMore.value).toBe(true)
-    expect(history?.projectHistory.value).toBe('complete')
   } finally {
     await registry.dispose()
     fetch.mockRestore()

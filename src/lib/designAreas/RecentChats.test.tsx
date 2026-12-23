@@ -60,13 +60,7 @@ const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
-const history = {
-  hasMore: signal(true),
-  projectHistory: signal('complete'),
-  loading: signal(false),
-  failed: signal(false),
-  loadMore: vi.fn(async (): Promise<void> => undefined),
-}
+const history = { hasMore: signal(true), loading: signal(false) }
 const active = signal(arrangement(home))
 const store = createWorkspaceTabs()
 const tabs = store.items
@@ -121,10 +115,7 @@ beforeEach(() => {
   unread.value = new Set()
   rows.value = chats
   history.hasMore.value = true
-  history.projectHistory.value = 'complete'
   history.loading.value = false
-  history.failed.value = false
-  history.loadMore.mockReset()
   sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
@@ -288,99 +279,6 @@ it('keeps the view and search local to each Chats Area', () => {
   expect(screen.getByText('No matching chats')).toBeVisible()
   expect(screen.getByText('Adjust teeth')).toBeVisible()
   expect(screen.getByText('Load older chats')).toBeVisible()
-})
-
-function savedChats(count: number) {
-  return Array.from({ length: count }, (_, i) => ({
-    key: String(i),
-    id: String(i),
-    projectName: 'Gear',
-    label: `Saved chat ${i + 1}`,
-  }))
-}
-
-it('loads ten saved chats across sparse pages, then leaves older chats on demand', async () => {
-  rows.value = []
-  const saved = savedChats(11)
-  const pages = [
-    [],
-    saved.slice(0, 1),
-    saved.slice(1, 9),
-    saved.slice(9, 10),
-    saved.slice(10),
-  ]
-  history.projectHistory.value = 'pending'
-  history.loadMore.mockImplementation(async () => {
-    history.loading.value = true
-    await Promise.resolve()
-    const page = pages.shift()
-    if (page) rows.value = [...rows.value, ...page]
-    history.hasMore.value = pages.length > 0
-    history.loading.value = false
-  })
-  const view = render(<RecentChats />)
-  expect(screen.getByRole('status')).toHaveTextContent('Loading')
-  expect(screen.queryByText('Load older chats')).toBeNull()
-  expect(history.loadMore).not.toHaveBeenCalled()
-  act(() => {
-    history.projectHistory.value = 'unloaded'
-  })
-  expect(await screen.findByText('Saved chat 10')).toBeVisible()
-  expect(screen.queryByText('Saved chat 11')).toBeNull()
-  expect(history.loadMore).toHaveBeenCalledTimes(4)
-  view.unmount()
-  render(<RecentChats />)
-  fireEvent.change(screen.getByRole('searchbox'), {
-    target: { value: 'missing' },
-  })
-  expect(screen.getByText('No matching chats')).toBeVisible()
-  expect(history.loadMore).toHaveBeenCalledTimes(4)
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
-  fireEvent.click(screen.getByText('Load older chats'))
-  expect(await screen.findByText('Saved chat 11')).toBeVisible()
-  expect(history.loadMore).toHaveBeenCalledTimes(5)
-})
-
-it('does not count a draft toward the ten saved chats', () => {
-  rows.value = [...chats, ...savedChats(9)]
-  history.projectHistory.value = 'unloaded'
-  render(<RecentChats />)
-  expect(history.loadMore).toHaveBeenCalledOnce()
-})
-
-it('stops short of ten when there are no more saved project chats', () => {
-  rows.value = savedChats(3)
-  history.projectHistory.value = 'complete'
-  render(<RecentChats />)
-  expect(screen.getByText('Saved chat 3')).toBeVisible()
-  expect(history.loadMore).not.toHaveBeenCalled()
-})
-
-it('stops on a failed page and lets the user retry', () => {
-  rows.value = []
-  history.projectHistory.value = 'unloaded'
-  history.loadMore.mockImplementationOnce(async () => {
-    history.failed.value = true
-  })
-  render(<RecentChats />)
-  expect(history.loadMore).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole('button', { name: 'Retry loading chats' }))
-  expect(history.loadMore).toHaveBeenCalledTimes(2)
-})
-
-it('keeps a draft visible while looking for saved chats and stops when closed', () => {
-  history.projectHistory.value = 'unloaded'
-  history.loading.value = true
-  const view = render(<RecentChats />)
-  expect(screen.getByText('Adjust teeth')).toBeVisible()
-  expect(history.loadMore).not.toHaveBeenCalled()
-  act(() => {
-    history.loading.value = false
-  })
-  expect(history.loadMore).toHaveBeenCalledOnce()
-  view.unmount()
-  rows.value = []
-  expect(history.loadMore).toHaveBeenCalledOnce()
 })
 
 it('keeps older history accessible when there are no local chats', () => {

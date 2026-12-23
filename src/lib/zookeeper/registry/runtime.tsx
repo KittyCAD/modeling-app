@@ -4,7 +4,7 @@ import {
   type ChatSelection,
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
-import { observe, observeService } from '@src/registry/inputs'
+import { observeService } from '@src/registry/inputs'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -58,7 +58,6 @@ import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { getProjectIdFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import {
   observations as homeProjectObservations,
-  homeProjectLoadingLibraryIdsFacet,
   type HomeProjectActionsService,
   type HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
@@ -894,7 +893,6 @@ const conversationDirectory = defineFactory({
 
     billing: billingObservations,
     homeProjects: homeProjectObservations,
-    loadingLibraries: observe(homeProjectLoadingLibraryIdsFacet),
     fileOperations: fileOperationsObservations,
     projectSession: projectSessionObservations,
     settings: settingsObservations,
@@ -910,7 +908,6 @@ const conversationDirectory = defineFactory({
     visibility,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
-    loadingLibraries,
     fileOperations: fileOperationsInputs,
     projectSession: projectSessionInputs,
     settings: settingsInputs,
@@ -1013,11 +1010,6 @@ const conversationDirectory = defineFactory({
         .catch(reportRejection)
     }
     const overviews = createProjectConversationOverviews()
-    const historyProjects = computed(() =>
-      composer.current.value || currentProject.value
-        ? homeProjectInputs.homeProjectEntriesFacet.value
-        : []
-    )
     const replays = createConversationReplays()
     const environment = signal(getEnvironmentNameFromEnv(env()) ?? '')
     const projectConversationInputs = (path: string) => ({
@@ -1033,31 +1025,7 @@ const conversationDirectory = defineFactory({
     })
     const home: ZookeeperHomeService = {
       reasoningModes: runtime.reasoningModes,
-      history: {
-        loading: catalog.loading,
-        failed: catalog.failed,
-        hasMore: catalog.hasMore,
-        loadMore: catalog.loadMore,
-        projectHistory: computed(() => {
-          if (
-            !accountId.value ||
-            !fileOperationsInputs.fileOperationsService.current.value
-          )
-            return 'complete'
-          const loaded = catalog.entries.value
-          const saved = overviews.entries.value
-          let pending = loadingLibraries.value.length > 0
-          for (const project of historyProjects.value) {
-            const path = conversationProjectPath(project)
-            if (!path) continue
-            const ids = saved.get(path)
-            if (!ids) pending = true
-            else if (catalog.hasMore.value && ids.some((id) => !loaded.has(id)))
-              return 'unloaded'
-          }
-          return pending ? 'pending' : 'complete'
-        }),
-      },
+      history: catalog,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
         if (!path) return []
@@ -1142,8 +1110,12 @@ const conversationDirectory = defineFactory({
         stopSelection = selection.start()
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
+          const showHistory =
+            !!composer.current.value || currentProject.value !== undefined
           overviews.refresh({
-            projects: historyProjects.value,
+            projects: showHistory
+              ? homeProjectInputs.homeProjectEntriesFacet.value
+              : [],
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
