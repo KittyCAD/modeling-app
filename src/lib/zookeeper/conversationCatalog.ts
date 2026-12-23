@@ -9,15 +9,24 @@ export interface ConversationSummary {
   updatedAt: number
 }
 
+function conversationPager(token: string, signal: AbortSignal) {
+  return ml.list_conversations_for_user_pager({
+    client: createKCClient(token, undefined, { signal }),
+    limit: 100,
+    sort_by: 'created_at_descending',
+  })
+}
+
 export function createConversationCatalog() {
   const entries = signal<ReadonlyMap<string, ConversationSummary>>(new Map())
-  const initialPageSettled = signal(false)
   const hasMore = signal(false)
   const loading = signal(false)
   let request:
     | {
+        token: string
         abort: AbortController
-        pager: ReturnType<typeof ml.list_conversations_for_user_pager>
+        pager: ReturnType<typeof conversationPager>
+        firstPage?: Promise<Error | undefined>
       }
     | undefined
 
@@ -25,7 +34,6 @@ export function createConversationCatalog() {
     request?.abort.abort()
     request = undefined
     batch(() => {
-      initialPageSettled.value = false
       hasMore.value = false
       loading.value = false
       entries.value = new Map()
@@ -53,7 +61,6 @@ export function createConversationCatalog() {
         entries.value = next
         hasMore.value = current.pager.hasNext()
       }
-      initialPageSettled.value = true
       loading.value = false
     })
     if (isErr(page)) return page
@@ -64,7 +71,46 @@ export function createConversationCatalog() {
   > = entries
   return {
     entries: readonlyEntries,
-    initialPageSettled,
+    canResume: async (id: string, token: string, signal: AbortSignal) => {
+      const current = request
+      const interrupted = () => signal.aborted || !token || current !== request
+      const unavailable = () =>
+        Promise.reject(
+          new Error('Conversation catalog session unavailable or changed')
+        )
+      if (interrupted()) return unavailable()
+      if (current?.token === token) {
+        const awaitingFirstPage = loading.peek() && !entries.peek().size
+        if (awaitingFirstPage) {
+          const error = await current.firstPage
+          if (error) {
+            return Promise.reject(error)
+          }
+        }
+        if (interrupted()) return unavailable()
+        if (entries.peek().has(id)) {
+          return true
+        }
+        if (awaitingFirstPage && !hasMore.peek()) {
+          return false
+        }
+      }
+
+      // Project files can come from another account. A missing summary may
+      // also mean the chat is older than the pages loaded by Recent Chats.
+      const pager = conversationPager(token, signal)
+      while (pager.hasNext()) {
+        const page = await kcCall(() => pager.next())
+        if (interrupted()) return unavailable()
+        if (isErr(page)) {
+          return Promise.reject(page)
+        }
+        if (page.some((chat) => chat.id === id)) {
+          return true
+        }
+      }
+      return false
+    },
     hasMore,
     loading,
     clear,
@@ -73,14 +119,12 @@ export function createConversationCatalog() {
       clear()
       const abort = new AbortController()
       request = {
+        token,
         abort,
-        pager: ml.list_conversations_for_user_pager({
-          client: createKCClient(token, undefined, { signal: abort.signal }),
-          limit: 100,
-          sort_by: 'created_at_descending',
-        }),
+        pager: conversationPager(token, abort.signal),
       }
-      return loadMore()
+      request.firstPage = loadMore()
+      return request.firstPage
     },
   }
 }

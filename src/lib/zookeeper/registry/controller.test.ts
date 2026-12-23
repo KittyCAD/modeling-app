@@ -7,7 +7,12 @@ import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { posix } from 'node:path'
 import { waitFor } from '@testing-library/react'
 import { signal, type Signal } from '@preact/signals-core'
-import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
+import {
+  makeProjectZookeeperConversationStore,
+  type ZookeeperConversationStore,
+} from '@src/lib/zookeeper/zookeeperConversationStore'
 import type * as ZookeeperManagerMachineModule from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
@@ -229,6 +234,8 @@ function createHarness({
   initialProjectId = projectId,
   initialConversationId,
   storeGet = Promise.resolve(undefined),
+  projectStore,
+  canResumeConversation,
   cloudProjectId,
   scoped = false,
   source,
@@ -239,6 +246,8 @@ function createHarness({
   initialProjectId?: string | undefined
   initialConversationId?: string | null
   storeGet?: Promise<string | undefined>
+  projectStore?: ZookeeperConversationStore
+  canResumeConversation?: LegacyZookeeperSessionControllerDependencies['canResumeConversation']
   cloudProjectId?: string
   scoped?: boolean
   source?: {
@@ -320,7 +329,8 @@ function createHarness({
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
-    conversationStore,
+    conversationStore: projectStore ?? conversationStore,
+    canResumeConversation,
     fileOperations: {
       readFile,
       exists: vi.fn(async () => true),
@@ -1270,6 +1280,132 @@ describe('Zookeeper session controller', () => {
       sentEvents(actor, ZookeeperManagerTransitions.MessageSend)[0]
         ?.fileSelectedDuringPrompting.content
     ).toBe('updated code')
+  })
+
+  it.each([true, false])(
+    'opens the same extracted ZIP with a saved chat (owner: %s)',
+    async (owner) => {
+      const id = '22222222-2222-4222-8222-222222222222'
+      const toml = `[settings.meta]
+id = "${projectId}"
+[zookeeper."dev.zoo.dev"]
+conversation_ids = ["${id}"]
+`
+      const files = {
+        readFile: vi.fn(async () => new TextEncoder().encode(toml)),
+        writeFile: vi.fn(),
+      }
+      const projectStore = makeProjectZookeeperConversationStore(
+        files as unknown as FileOperationsRegistryService,
+        projectPath,
+        'dev.zoo.dev'
+      )
+      const catalog = createConversationCatalog()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json({
+            items: [
+              {
+                id: owner ? id : 'someone-elses-chat',
+                first_prompt: 'Bracket',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+            next_page: null,
+          })
+        )
+      )
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+      })
+      const { actor, controller } = createHarness({
+        scoped: true,
+        actorState: 'await',
+        projectStore,
+        canResumeConversation: catalog.canResume,
+      })
+      await waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+        ).toEqual([
+          expect.objectContaining({ conversationId: owner ? id : undefined }),
+        ])
+      )
+      controller.reconnect()
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect).at(
+          -1
+        )
+      ).toMatchObject({ conversationId: owner ? id : undefined })
+      expect(files.writeFile).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([true, false])(
+    'keeps the saved conversation until a retry confirms access (owned: %s)',
+    async (owned) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const retry = Promise.withResolvers<boolean>()
+      const check = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Catalog unavailable'))
+        .mockReturnValueOnce(retry.promise)
+      const { actor, controller, conversationStore } = createHarness({
+        actorState: 'await',
+        scoped: true,
+        storeGet: Promise.resolve('saved'),
+        canResumeConversation: check,
+      })
+      const connects = () =>
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      await waitFor(() =>
+        expect(controller.conversationLookupFailed.value).toBe(true)
+      )
+      expect(controller.currentConversationId.value).toBe('saved')
+      expect(controller.conversationIds.value).toEqual(['saved'])
+      expect(connects()).toHaveLength(0)
+      controller.reconnect()
+      controller.reconnect()
+      expect(check).toHaveBeenCalledTimes(2)
+      expect(check.mock.calls.map(([id]) => id)).toEqual(['saved', 'saved'])
+      expect(connects()).toHaveLength(0)
+      retry.resolve(owned)
+      await waitFor(() =>
+        expect(connects()).toEqual([
+          expect.objectContaining({
+            conversationId: owned ? 'saved' : undefined,
+          }),
+        ])
+      )
+      expect(controller.conversationLookupFailed.value).toBe(false)
+      expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
+    }
+  )
+
+  it('ignores a late verification retry after choosing New chat', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const retry = Promise.withResolvers<boolean>()
+    const { actor, controller } = createHarness({
+      actorState: 'await',
+      scoped: true,
+      storeGet: Promise.resolve('saved'),
+      canResumeConversation: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Offline'))
+        .mockReturnValueOnce(retry.promise),
+    })
+    await waitFor(() =>
+      expect(controller.conversationLookupFailed.value).toBe(true)
+    )
+    controller.reconnect()
+    await controller.startConversation()
+    retry.resolve(true)
+    await flushPromises()
+    expect(controller.currentConversationId.value).toBeUndefined()
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([expect.objectContaining({ conversationId: undefined })])
   })
 
   it('waits for the saved conversation lookup and for the browser to be online', async () => {

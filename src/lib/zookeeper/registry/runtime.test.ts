@@ -1988,6 +1988,7 @@ it('reveals project chat, protects an unsent first draft and reports declined se
     {
       ...controller,
       showManualConnect: signal(false),
+      conversationLookupFailed: signal(false),
       isClearingChat: clearing,
       queue: signal([]),
       actor: {
