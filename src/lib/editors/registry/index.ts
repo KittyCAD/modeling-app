@@ -445,7 +445,10 @@ const extension: Factory = defineFactory({
                   return
                 view.dispatch({
                   selection: { anchor: first.from, head: first.to },
-                  scrollIntoView: true,
+                  // The gutter marker sits on the first line of a multiline error.
+                  effects: EditorView.scrollIntoView(first.from, {
+                    y: 'center',
+                  }),
                 })
                 view.focus()
               })

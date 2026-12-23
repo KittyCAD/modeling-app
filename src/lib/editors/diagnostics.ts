@@ -1,4 +1,4 @@
-import { diagnosticCount, setDiagnostics } from '@codemirror/lint'
+import { setDiagnostics } from '@codemirror/lint'
 import { effect, type ReadonlySignal } from '@preact/signals-core'
 import type { DiagnosticReader } from '@src/lib/editorProblems/registry/contract'
 import type { CodeEditorHost } from '@src/lib/editors/registry/contract'
@@ -9,6 +9,9 @@ export function showDiagnostics(
   { instance, editor, view, onDispose }: CodeEditorHost,
   reports: ReadonlySignal<DiagnosticReader>
 ) {
+  // Deleting a range can remove its underline while leaving the line's gutter
+  // marker. Always publish the transition from diagnostics to an empty list.
+  let hasMarkers = false
   onDispose(
     effect(() => {
       const report = reports.value(instance)
@@ -20,8 +23,9 @@ export function showDiagnostics(
           const markers = report.diagnostics.filter(
             (item) => !item.origin || item.to > item.from
           )
-          if (markers.length || diagnosticCount(view.state))
-            view.dispatch(setDiagnostics(view.state, markers))
+          if (!markers.length && !hasMarkers) return
+          hasMarkers = markers.length > 0
+          view.dispatch(setDiagnostics(view.state, markers))
         }
       })
       return () => {
