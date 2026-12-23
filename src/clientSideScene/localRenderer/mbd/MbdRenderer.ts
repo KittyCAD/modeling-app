@@ -268,7 +268,7 @@ export class MbdRenderer {
       // TODO: Partial cylinders, other curved faces and other curves. The
       // engine places these from geometry the GLB doesn't describe.
       console.warn(
-        `[MbdRenderer] Not drawing annotation ${id}: the local renderer only attaches annotations to planar faces, full cylinders, and line or circular edges.`
+        `[MbdRenderer] Could not resolve the attachment point for annotation ${id}.`
       )
     }
     if (!placed || !anchor) {
@@ -580,7 +580,7 @@ function layoutDistance(
     // specifiers that pick among several edges. The engine measures these
     // from geometry or ordering the GLB doesn't describe.
     console.warn(
-      `[MbdRenderer] Not drawing distance ${id}: the local renderer only measures between planar faces, full cylinders, and line or circular edges.`
+      `[MbdRenderer] Could not resolve both measurement points for distance ${id}.`
     )
     return undefined
   }

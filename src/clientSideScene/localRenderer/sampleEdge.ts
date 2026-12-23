@@ -3,6 +3,7 @@ import type {
   KITTYCAD_GLTF_CURVE3D,
   KITTYCAD_GLTF_EDGE,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import { isErr } from '@src/lib/trap'
 import { Vector3, Vector4 } from 'three'
 import { calcBSplinePoint } from 'three/examples/jsm/curves/NURBSUtils.js'
 
@@ -15,6 +16,81 @@ const MAX_DEPTH = 10
 
 function lerp(a: number, b: number, t: number): number {
   return (1 - t) * a + t * b
+}
+
+type Nurbs = Extract<KITTYCAD_GLTF_CURVE3D, { type: 'nurbs' }>['nurbs']
+
+function nurbsEvaluator(
+  nurbs: Nurbs,
+  t0: number,
+  t1: number
+): Evaluate | Error {
+  const { order, controlPoints, knotVector: knots, weights } = nurbs
+  const count = controlPoints.length
+
+  if (
+    !Number.isInteger(order) ||
+    order < 2 ||
+    order > count ||
+    knots.length !== count + order
+  ) {
+    return new Error('Invalid NURBS order or knot count')
+  }
+
+  if (
+    knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))
+  ) {
+    return new Error('NURBS knots must be finite and nondecreasing')
+  }
+
+  if (
+    weights?.length &&
+    (weights.length !== count || weights.some((w) => !Number.isFinite(w)))
+  ) {
+    return new Error('Invalid NURBS weights')
+  }
+
+  const degree = order - 1
+  const minimum = knots[degree]
+  const maximum = knots[count]
+
+  if (
+    minimum >= maximum ||
+    Math.min(t0, t1) < minimum ||
+    Math.max(t0, t1) > maximum
+  ) {
+    return new Error('Edge interval is outside the NURBS knot domain')
+  }
+
+  // Supply Cartesian coordinates plus weight; Three applies the weights.
+  const controls = controlPoints.map(
+    ([x, y, z], i) => new Vector4(x, y, z, weights?.[i] ?? 1)
+  )
+
+  const evaluate: Evaluate = (t) => {
+    // Original knot parameter, not normalized [0, 1].
+    const p = calcBSplinePoint(degree, knots, controls, t)
+    return new Vector3(p.x / p.w, p.y / p.w, p.z / p.w)
+  }
+  return evaluate
+}
+
+export function pointOnNurbsEdge(
+  edge: KITTYCAD_GLTF_EDGE,
+  nurbs: Nurbs,
+  fraction: number
+): Vector3 | undefined {
+  const [t0, t1] = edge.t
+  if (!Number.isFinite(t0) || !Number.isFinite(t1)) {
+    return undefined
+  }
+  const evaluate = nurbsEvaluator(nurbs, t0, t1)
+  if (isErr(evaluate)) {
+    return undefined
+  }
+  const orientedFraction = edge.curve[1] === -1 ? 1 - fraction : fraction
+  const point = evaluate(lerp(t0, t1, orientedFraction))
+  return point.toArray().every(Number.isFinite) ? point : undefined
 }
 
 export function sampleEdge(
@@ -80,53 +156,11 @@ export function sampleEdge(
     }
 
     case 'nurbs': {
-      const { order, controlPoints, knotVector: knots, weights } = curve.nurbs
-      const count = controlPoints.length
-
-      if (
-        !Number.isInteger(order) ||
-        order < 2 ||
-        order > count ||
-        knots.length !== count + order
-      ) {
-        return new Error('Invalid NURBS order or knot count')
+      const evaluate = nurbsEvaluator(curve.nurbs, t0, t1)
+      if (isErr(evaluate)) {
+        return evaluate
       }
-
-      if (
-        knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))
-      ) {
-        return new Error('NURBS knots must be finite and nondecreasing')
-      }
-
-      if (
-        weights?.length &&
-        (weights.length !== count || weights.some((w) => !Number.isFinite(w)))
-      ) {
-        return new Error('Invalid NURBS weights')
-      }
-
-      const degree = order - 1
-      const minimum = knots[degree]
-      const maximum = knots[count]
-
-      if (
-        minimum >= maximum ||
-        Math.min(t0, t1) < minimum ||
-        Math.max(t0, t1) > maximum
-      ) {
-        return new Error('Edge interval is outside the NURBS knot domain')
-      }
-
-      // Supply Cartesian coordinates plus weight; Three applies the weights.
-      const controls = controlPoints.map(
-        ([x, y, z], i) => new Vector4(x, y, z, weights?.[i] ?? 1)
-      )
-
-      const evaluate: Evaluate = (t) => {
-        // Original knot parameter, not normalized [0, 1].
-        const p = calcBSplinePoint(degree, knots, controls, t)
-        return new Vector3(p.x / p.w, p.y / p.w, p.z / p.w)
-      }
+      const knots = curve.nurbs.knotVector
 
       // Sampling across the whole curve can miss complete turns between probes.
       const interiorKnots = knots.filter(
