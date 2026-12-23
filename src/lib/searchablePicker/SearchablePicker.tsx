@@ -48,6 +48,8 @@ export function SearchablePicker({
   value,
   options,
   groupOptions,
+  panelClassName,
+  blurOnSelect,
   onChange,
   onLabelPointerDown,
   placement = 'header',
@@ -58,6 +60,8 @@ export function SearchablePicker({
   value: string
   options: readonly PickerOption[]
   groupOptions?: GroupOptions
+  panelClassName?: string
+  blurOnSelect?: boolean
   placement?: PickerPlacement
   fallbackLabel?: string
   onChange: (id: string) => void
@@ -88,6 +92,15 @@ export function SearchablePicker({
         // Mouse selection keeps the input focused, so blur won't clear its text.
         if (input.current) input.current.value = ''
         onChange(id)
+        if (blurOnSelect) {
+          // Headless UI refocuses the input and closes the list on the next frame.
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (input.current?.getAttribute('aria-expanded') === 'false')
+                input.current.blur()
+            })
+          })
+        }
       }}
     >
       {({ open }) => (
@@ -157,6 +170,7 @@ export function SearchablePicker({
               trigger={trigger}
               input={input}
               placement={placement}
+              className={panelClassName}
               options={options}
               filtered={filtered}
               groups={groupOptions?.(filtered)}

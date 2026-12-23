@@ -3188,15 +3188,16 @@ describe('project screen', () => {
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
-    expect(strip.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
-      'Home'
-    )
+    const picker = strip.getByRole('combobox', { name: 'Workspace' })
+    expect(picker).toHaveValue('Home')
     expect(strip.queryByText('Home')).toBeNull()
     fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
+    expect(picker).toHaveFocus()
     fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
     expect(
       await screen.findByRole('link', { name: 'Interface' })
     ).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(picker).not.toHaveFocus())
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(
