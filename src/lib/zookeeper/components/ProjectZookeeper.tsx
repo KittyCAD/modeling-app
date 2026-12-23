@@ -27,7 +27,6 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useLayoutEffect } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -304,8 +303,8 @@ export function ProjectZookeeperPane({
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
-  const preview = useContext(HomePreviewContext)
   const navigation = useRecentChatNavigation()
+  const preview = navigation.homeConversation
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
   const modeling =

@@ -1,6 +1,4 @@
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
-import { HomePreviewActionsContext } from '@src/lib/projectSession/next/HomePreviewContext'
-import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
@@ -3351,10 +3349,6 @@ describe('project screen', () => {
   it('records Open in Design and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
-    function Scene() {
-      const { openDesign: open } = useContext(HomePreviewActionsContext)
-      return open ? <button onClick={open}>Open in Design</button> : null
-    }
     await services.replace(menuEntries, [
       workspaces,
       contribute(workspaceAreasFacet, () => ({
@@ -3362,7 +3356,7 @@ describe('project screen', () => {
         label: 'Modeling',
         scope: 'file' as const,
         matches: '.kcl' as const,
-        bind: () => Scene,
+        bind: () => () => <div>Modeling scene</div>,
       })),
     ])
     const files = ['main.kcl', 'part.kcl'].map((name) => ({

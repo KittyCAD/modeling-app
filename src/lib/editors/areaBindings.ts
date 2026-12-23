@@ -49,17 +49,11 @@ export function createAreaBindings(
   const bindingRevision = signal(0)
   const additional = new Set<string>()
   // Settings belong to a placement, even if a plugin replaces the provider for its Area.
-  const settingsByArea = new Map<
-    string,
-    { config: Signal<AreaConfig>; workspaceId: Signal<string | undefined> }
-  >()
+  const settingsByArea = new Map<string, Signal<AreaConfig>>()
   function settingsFor(id: string) {
     let settings = settingsByArea.get(id)
     if (!settings) {
-      settings = {
-        config: signal<AreaConfig>(),
-        workspaceId: signal<string>(),
-      }
+      settings = signal<AreaConfig>()
       settingsByArea.set(id, settings)
     }
     return settings
@@ -72,7 +66,7 @@ export function createAreaBindings(
       try {
         component = contextBoundary.run(() =>
           area.bind({
-            ...settingsFor(area.id),
+            config: settingsFor(area.id),
             editor,
             instance: presentation,
             onDispose: (callback) =>
@@ -158,18 +152,15 @@ export function createAreaBindings(
         const area = options.value.available.find((item) => item.id === id)
         return area ? instances.get(area)?.binding : undefined
       }),
-    bindArea: (id: string, settings?: AreaConfig, workspace?: string) => {
-      const { config, workspaceId } = settingsFor(id)
+    bindArea: (id: string, settings?: AreaConfig) => {
+      const config = settingsFor(id)
       if (settings) config.value = settings
-      if (workspace) workspaceId.value = workspace
       if (!additional.has(id)) {
         additional.add(id)
         refresh()
       }
       return () => {
         if (settings && config.peek() === settings) config.value = undefined
-        if (workspace && workspaceId.peek() === workspace)
-          workspaceId.value = undefined
       }
     },
     select: (id: string) => {

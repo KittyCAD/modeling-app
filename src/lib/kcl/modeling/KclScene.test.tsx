@@ -1,7 +1,3 @@
-import {
-  HomePreviewActionsContext,
-  HomePreviewContext,
-} from '@src/lib/projectSession/next/HomePreviewContext'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -10,7 +6,8 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { AreaChoices, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Themes } from '@src/lib/theme'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
@@ -152,7 +149,9 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
-it('only mounts Home tools for an editable preview without exposing Design shortcuts', async () => {
+const interactivePreview = { preview: true, toolbar: 'collapsible' }
+
+it('only mounts collapsible tools for an editable preview without exposing Design shortcuts', async () => {
   const view = modelingTestContext()
   const attachCommands = vi.fn(() => () => {})
   const offerCommandsInPalette = vi.fn(() => () => {})
@@ -165,9 +164,9 @@ it('only mounts Home tools for an editable preview without exposing Design short
   try {
     const scene = <KclScene context={view.context} workspaceRole="primary" />
     const { rerender } = render(
-      <HomePreviewContext.Provider value={true}>
+      <AreaPresentationContext.Provider value={{ config: interactivePreview }}>
         {scene}
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
     await act(async () => {
@@ -187,9 +186,9 @@ it('only mounts Home tools for an editable preview without exposing Design short
       view.editor.readOnly.value = false
     })
     rerender(
-      <HomePreviewContext.Provider value={false}>
+      <AreaPresentationContext.Provider value={{}}>
         {scene}
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     expect(
       screen.getByRole('toolbar', { name: 'Modeling tools' })
@@ -199,16 +198,19 @@ it('only mounts Home tools for an editable preview without exposing Design short
   }
 })
 
-it('keeps the collapsed pencil disabled during setup only on editable Home previews', async () => {
+it('keeps the collapsed pencil disabled during setup only on editable interactive previews', async () => {
   const view = modelingTestContext()
   view.preview.value = true
   const pencil = () => screen.queryByRole('button', { name: 'Show toolbar' })
-  const scene = (home: boolean, projectReadOnly = false) => (
-    <HomePreviewActionsContext.Provider value={{ projectReadOnly }}>
-      <HomePreviewContext.Provider value={home}>
-        <KclScene context={view.context} />
-      </HomePreviewContext.Provider>
-    </HomePreviewActionsContext.Provider>
+  const scene = (interactive: boolean, projectReadOnly = false) => (
+    <AreaPresentationContext.Provider
+      value={{
+        config: interactive ? interactivePreview : undefined,
+        projectReadOnly,
+      }}
+    >
+      <KclScene context={view.context} />
+    </AreaPresentationContext.Provider>
   )
   try {
     const { rerender } = render(scene(true))
@@ -227,54 +229,6 @@ it('keeps the collapsed pencil disabled during setup only on editable Home previ
     expect(pencil()).toBeNull()
   } finally {
     view.dispose()
-  }
-})
-
-it('requests the native workspace Areas from Home and leaves the Design header alone', () => {
-  const view = modelingTestContext()
-  const menu = document.createElement('div')
-  document.body.append(menu)
-  const openArea = vi.fn()
-  const choices = [
-    { id: 'kcl.feature-tree' },
-    { id: 'files' },
-    { id: 'editors.code' },
-  ]
-  const scene = (home: boolean, available = choices) => (
-    <AreaChoices.Provider value={available}>
-      <AreaMenuTarget.Provider value={menu}>
-        <HomePreviewActionsContext.Provider value={{ openArea }}>
-          <HomePreviewContext.Provider value={home}>
-            <KclScene context={view.context} />
-          </HomePreviewContext.Provider>
-        </HomePreviewActionsContext.Provider>
-      </AreaMenuTarget.Provider>
-    </AreaChoices.Provider>
-  )
-  try {
-    const { rerender } = render(scene(true, choices.slice(1)))
-    expect(
-      within(menu).queryByRole('button', { name: 'Feature Tree' })
-    ).toBeNull()
-    expect(
-      within(menu).getByRole('button', { name: 'Project Files' })
-    ).toBeVisible()
-    rerender(scene(true))
-    for (const name of ['Feature Tree', 'Project Files', 'KCL']) {
-      fireEvent.click(within(menu).getByRole('button', { name }))
-    }
-    expect(openArea.mock.calls).toEqual([
-      ['kcl.feature-tree'],
-      ['files'],
-      ['editors.code'],
-    ])
-    rerender(scene(false))
-    expect(
-      within(menu).queryByRole('group', { name: 'Modeling shortcuts' })
-    ).toBeNull()
-  } finally {
-    view.dispose()
-    menu.remove()
   }
 })
 

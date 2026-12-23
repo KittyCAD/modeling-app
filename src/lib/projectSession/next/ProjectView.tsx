@@ -1,8 +1,4 @@
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
-import {
-  HomePreviewContext,
-  HomePreviewActionsContext,
-} from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
@@ -10,7 +6,6 @@ import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNat
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
-import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -60,21 +55,6 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
-  const homePreview = selected.workspace?.id === 'home.preview'
-  const openArea =
-    homePreview && active
-      ? (id: string) => editors.revealArea(active.id, id)
-      : undefined
-  const workspaceSelection = selected.tabs?.selection
-  const openDesign =
-    homePreview &&
-    workspaceSelection &&
-    selected.options.some((option) => option.id === 'modeling')
-      ? () =>
-          void switchWorkspace(workspaceSelection, 'modeling').catch(
-            reportRejection
-          )
-      : undefined
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -119,7 +99,7 @@ export function ProjectView({
     >
       <ProjectHeaderSessionContext.Provider
         value={
-          homePreview
+          selected.workspace?.projectCommands === 'hidden'
             ? undefined
             : { session, activeEditor: active?.editor, hasValidModel }
         }
@@ -134,41 +114,31 @@ export function ProjectView({
           />
         </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
-      <HomePreviewContext.Provider value={homePreview}>
-        <ProjectConversationProvider
-          tabId={selected.tabId}
-          opening={session}
-          inputs={inputs.conversation}
-          active={activeChatView}
+
+      <ProjectConversationProvider
+        tabId={selected.tabId}
+        opening={session}
+        inputs={inputs.conversation}
+        active={activeChatView}
+      >
+        <main
+          aria-label="Editor views"
+          className="isolate flex min-h-0 flex-1 flex-col"
         >
-          <main
-            aria-label="Editor views"
-            className="isolate flex min-h-0 flex-1 flex-col"
-          >
-            <HomePreviewActionsContext.Provider
-              value={{
-                openDesign,
-                openArea,
-                projectReadOnly:
-                  !session.project.value.metadata.readWriteAccess,
-              }}
-            >
-              <ProjectLayout
-                key={selected.tabId}
-                selected={selected}
-                active={active}
-                editors={editors}
-                settings={settings}
-                opening={session}
-                visibility={inputs.visibility.value}
-                areas={inputs.areas.value}
-                companions={inputs.companions.value}
-                definitions={inputs.definitions.value}
-              />
-            </HomePreviewActionsContext.Provider>
-          </main>
-        </ProjectConversationProvider>
-      </HomePreviewContext.Provider>
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
+        </main>
+      </ProjectConversationProvider>
     </div>
   )
 }

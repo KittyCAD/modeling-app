@@ -13,7 +13,7 @@ import { useSignal } from '@preact/signals-react'
 import { useSelector } from '@xstate/react'
 import { useCallback, useContext, useRef } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
-import { HomeToolbarButton } from '@src/lib/kcl/modeling/HomeModelingShortcuts'
+import { ShowToolbarButton } from '@src/lib/kcl/modeling/ShowToolbarButton'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
@@ -40,9 +40,9 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
-  const home = useContext(ModelingToolbarContext)
+  const placementToolbar = useContext(ModelingToolbarContext)
   useMenuListener(({ menuLabel }) => {
-    if (!home && menuLabel === 'Design.Start sketch') {
+    if (!placementToolbar && menuLabel === 'Design.Start sketch') {
       owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
     }
   })
@@ -52,7 +52,7 @@ export function MachineModelingView({
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
   const localToolbar = useSignal<ToolbarMode>('compact')
-  const toolbar = home ?? localToolbar
+  const toolbar = placementToolbar ?? localToolbar
   const platform = usePlatform()
   const current = commands.context.selectedCommand
   const ownsCommand = current?.machineActor === owner.actor
@@ -83,8 +83,9 @@ export function MachineModelingView({
   )
   const preview = owner.preview.value
   // Always leave Cancel Sketch available while the user is choosing a plane.
-  const homeToolbar = home && !modelingSnapshot.matches('Sketch no face')
-  const hidden = homeToolbar && toolbar.value === 'hidden'
+  const collapsible =
+    placementToolbar && !modelingSnapshot.matches('Sketch no face')
+  const hidden = collapsible && toolbar.value === 'hidden'
   const disabledReason = preview ? owner.sketchDisabledReason() : undefined
   return (
     <ModelingMachineContext.Provider
@@ -108,7 +109,7 @@ export function MachineModelingView({
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
       {hidden && (
-        <HomeToolbarButton
+        <ShowToolbarButton
           show={() => {
             toolbar.value = 'compact'
           }}
@@ -144,14 +145,14 @@ export function MachineModelingView({
             isStreamAcceptingInput={owner.scene.isConnected()}
             host={{
               previewToolbar:
-                preview || homeToolbar
+                preview || collapsible
                   ? {
                       expanded: toolbar.value === 'expanded',
                       toggle: () => {
                         toolbar.value =
                           toolbar.value === 'expanded' ? 'compact' : 'expanded'
                       },
-                      hide: homeToolbar
+                      hide: collapsible
                         ? () => {
                             toolbar.value = 'hidden'
                           }

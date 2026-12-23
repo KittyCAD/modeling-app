@@ -3,7 +3,7 @@ import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { lazy, Suspense, useContext, type ComponentType } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -70,15 +70,16 @@ export function createFeatureTreeArea(
       priority: -130,
       Component: function FeatureTreeArea({ context }) {
         useSignals()
-        const home = useContext(HomePreviewContext)
-        const surface = home ? context.surface.value : undefined
+        const boundCommands =
+          useContext(AreaPresentationContext).config?.commands === 'bound'
+        const surface = boundCommands ? context.surface.value : undefined
         const activate =
           surface && !surface.execution.value.readOnly
             ? surface.activateCommands?.value
             : undefined
         return (
           <>
-            {(!home || activate) && (
+            {(!boundCommands || activate) && (
               <AreaMenu>
                 <Suspense fallback={null}>
                   <FeatureTreeMenu activate={activate} />
