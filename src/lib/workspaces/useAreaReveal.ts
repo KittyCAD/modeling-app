@@ -25,7 +25,7 @@ export function useAreaReveal(
   const editor = editors?.areaToReveal.value
   const file =
     editor?.areaId &&
-    context.scope === 'file' &&
+    context.scope === 'project' &&
     context.active?.id === editor.id
       ? {
           areaId: editor.areaId,

@@ -56,9 +56,7 @@ export function workspaceCommandAreas({
   const tab = tabs.items.peek().find((item) => item.id === selection.tabId)
   if (!tab || tab.scope === 'global' || tab.opening !== opening) return
   const available =
-    tab.scope === 'file' && group
-      ? editors?.areaState(group).peek().available
-      : []
+    tab.file && group ? editors?.areaState(group).peek().available : []
   if (!available) return
   const contributions = workspaceAreas(areas, selection.workspace)
   const { choices } = areaChoices(contributions, tab.scope, available)

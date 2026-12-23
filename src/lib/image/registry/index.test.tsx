@@ -60,8 +60,9 @@ async function open(registry: Registry, name: string, bytes = raster) {
   const instance = presentation(editors, editor)
   const workspace = workspaceChoices(registry.get(workspaceDefinitionsFacet), {
     tab: {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/parts' }, path: name },
+      scope: 'project',
+      project: { kind: 'local', path: '/parts' },
+      file: name,
     },
   }).workspace
   expect(workspace?.id).toBe('image.preview')

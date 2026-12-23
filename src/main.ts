@@ -1,3 +1,4 @@
+import { desktopLaunchPath } from '@src/lib/navigation/desktop'
 import os from 'node:os'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
@@ -372,70 +373,31 @@ const createWindow = (
     rendererUnresponsiveReported = false
   })
 
-  const pathIsCustomProtocolLink =
-    pathToOpen?.startsWith(ZOO_STUDIO_PROTOCOL) ?? false
-
-  // Workspace links already identify the project, version and relative file.
-  // Keep their encoded hash intact instead of treating them as OS launch paths.
-  if (typeof target === 'object') {
-    const hash = target.projectHref
-    const loaded = MAIN_WINDOW_VITE_DEV_SERVER_URL
-      ? newWindow.loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#${hash}`)
-      : newWindow.loadFile(
-          path.join(
-            __dirname,
-            `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-          ),
-          { hash }
-        )
-    loaded.catch(reportRejection)
-  } else if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    const filteredPath = pathToOpen
-      ? decodeURI(pathToOpen.replace(ZOO_STUDIO_PROTOCOL + '://', ''))
-      : ''
-    const fullHashBasedUrl = `${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#/${filteredPath}`
-    newWindow.loadURL(fullHashBasedUrl).catch(reportRejection)
+  const hash =
+    typeof target === 'object'
+      ? target.projectHref
+      : desktopLaunchPath(pathToOpen)
+  const startIndex = path.join(
+    __dirname,
+    `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+  )
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    newWindow
+      .loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#${hash ?? '/'}`)
+      .catch(reportRejection)
+  } else if (hash) {
+    newWindow.loadFile(startIndex, { hash }).catch(reportRejection)
   } else {
-    if (pathIsCustomProtocolLink && pathToOpen) {
-      // We're trying to open a custom protocol link
-      // TODO: fix the replace %3 thing
-      const urlNoProtocol = pathToOpen
-        .replace(ZOO_STUDIO_PROTOCOL + '://', '')
-        .replaceAll('%3D', '')
-        .replaceAll('%3', '')
-      const filteredPath = decodeURI(urlNoProtocol)
-      const startIndex = path.join(
-        __dirname,
-        `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-      )
-      newWindow
-        .loadFile(startIndex, {
-          hash: filteredPath,
+    resolveProjectPathForWindow(initPromise, pathToOpen)
+      .then(async (projectPath) => {
+        if (projectPath === null) return newWindow.loadFile(startIndex)
+        const directory = encodeURIComponent(path.dirname(projectPath))
+        const search = new URLSearchParams({ file: path.basename(projectPath) })
+        return newWindow.loadFile(startIndex, {
+          hash: `/local/${directory}?${search}`,
         })
-        .catch(reportRejection)
-    } else {
-      // otherwise we're trying to resolve a local file/project path
-      resolveProjectPathForWindow(initPromise, pathToOpen)
-        .then(async (projectPath) => {
-          const startIndex = path.join(
-            __dirname,
-            `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-          )
-
-          if (projectPath === null) {
-            await newWindow.loadFile(startIndex)
-            return
-          }
-
-          const fullUrl = `/local/${encodeURIComponent(path.dirname(projectPath))}?${new URLSearchParams({ file: path.basename(projectPath) })}`
-          console.log('Full URL', fullUrl)
-
-          await newWindow.loadFile(startIndex, {
-            hash: fullUrl,
-          })
-        })
-        .catch(reportRejection)
-    }
+      })
+      .catch(reportRejection)
   }
 
   // Open the DevTools.

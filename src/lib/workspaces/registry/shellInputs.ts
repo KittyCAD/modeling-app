@@ -2,7 +2,7 @@ import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import {
   workspaceAreasFacet,
   workspaceDefinitionsFacet,

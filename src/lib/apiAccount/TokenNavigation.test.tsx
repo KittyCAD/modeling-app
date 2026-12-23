@@ -1,3 +1,5 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -8,7 +10,6 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { interfaceArea } from '@src/lib/apiAccount/registry/interface'
 import { commandsFacet } from '@src/registry/contracts/commands'
@@ -28,9 +29,8 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { WorkspaceTabs } from '@src/lib/workspaces/WorkspaceTabs'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
@@ -59,7 +59,7 @@ const click = (name: string) =>
 
 async function setup() {
   registry = new Registry()
-  const routes = createRouterRegistryService()
+  const routes = createNavigationService()
   const user = signal<{ id: string } | undefined>({ id: 'example' })
   const pending = Promise.withResolvers<Response>()
   let active = false
@@ -91,13 +91,12 @@ async function setup() {
   ])
   const tabs = registry.required(workspaceTabsService)
   const controller = globalWorkspaceFor(registry)
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={routes} />
             <WorkspaceTabs />
             <GlobalWorkspace controller={controller} />
           </>
@@ -106,7 +105,7 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home.dashboard'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView service={routes} router={router} />)
   const create = async () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Create an API Token' })
@@ -147,13 +146,13 @@ async function setup() {
 
 it('consumes Create once, keeps the tab and other parameters, and accepts a fresh shortcut', async () => {
   const flow = await setup()
-  expect(flow.router.state.location.search).toBe('?workspace=api')
-  expect(flow.router.state.location.state).toEqual({ workspaceTabId: flow.id })
+  expect(flow.router.entry.search).toBe('?workspace=api')
+  expect(flow.router.entry.state).toEqual({ workspaceTabId: flow.id })
   click('Cancel')
   await flow.home()
   await flow.back()
   expect(screen.queryByLabelText('Token label')).toBeNull()
-  expect(flow.router.state.location.search).toBe('?workspace=api')
+  expect(flow.router.entry.search).toBe('?workspace=api')
   expect(flow.tabs.activeId.peek()).toBe(flow.id)
   expect(flow.posts()).toBe(0)
   await act(() =>
@@ -163,7 +162,7 @@ it('consumes Create once, keeps the tab and other parameters, and accepts a fres
   )
   await flow.home()
   await flow.create()
-  expect(flow.router.state.location.search).toBe('?workspace=api&guide=cli')
+  expect(flow.router.entry.search).toBe('?workspace=api&guide=cli')
   expect(screen.getByLabelText('Token label')).toHaveFocus()
   expect(flow.tabs.items.peek()).toHaveLength(2)
 })
@@ -180,9 +179,7 @@ it.each(['before', 'after'])(
     await flow.back()
     expect(await screen.findByText(example.token)).toBeVisible()
     expect(screen.getByText('Copy token')).toHaveFocus()
-    expect(JSON.stringify(flow.router.state.location)).not.toContain(
-      example.token
-    )
+    expect(JSON.stringify(flow.router.entry)).not.toContain(example.token)
     expect(JSON.stringify(localStorage)).not.toContain(example.token)
     expect(JSON.stringify(sessionStorage)).not.toContain(example.token)
     click('Done')
@@ -380,8 +377,11 @@ it('expands a saved guide pane without overwriting its siblings or targeting ano
 it('removes unavailable destinations and restores them when their area returns', async () => {
   registry = new Registry()
   const areas = slot([])
-  const routes = createRouterRegistryService()
-  routes.setLocation({ ...routes.getLocation(), pathname: '/home' })
+  const routes = createNavigationService()
+  routes.commit({
+    ...selectionEntry(routes.selection.peek()),
+    pathname: '/home',
+  })
   await registry.configure([
     workspaces,
     interfaceArea,

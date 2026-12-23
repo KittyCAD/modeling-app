@@ -34,18 +34,31 @@ Adding a card, changing or canceling a plan, and reviewing account deletion open
 
 ## Browse projects in one Tab
 
-A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
-`defaultScope`. Its layout stays with the Tab. Select a project in Projects
-to populate Project Files, then select a file to show it in compatible Areas.
-Selecting a project in Manufacture reuses a Manufacture Tab for that project
-when one exists. Otherwise it binds the current Tab to the project, keeping
-any Modeling Tab and its selected file intact. Opening a project without a
-Workspace preference can resume its existing Tab. A bare project link opens
-its entrypoint. In Project Files, **Open in new Tab** explicitly opens another
-visible Tab for the same project. These Tabs share document buffers and keep
-separate file selections and arrangements.
+A Project Tab selects a file within its project. A Workspace can use
+`fileRules` to match that file by path, extension or language. An Area can still
+require a file even though the Tab has Project scope.
 
-To save a personal layout that works this way, enable **Keep this Workspace
+For an older file-scoped layout, set `defaultScope` to `project` and replace
+`file` in the Workspace’s `scopes` list if present. Keep the file rules and
+Area scopes. [Personal definitions](library.ts) also need an ID that starts
+with `user.project.` instead of `user.file.`. One invalid definition can
+prevent the entire personal library from loading.
+See the [shared layout example](../../../docs/app/examples/bracket/.zoo/workspaces/manufacturing-review.json).
+
+A Workspace that supports `scopes: ['global', 'project']` can keep its layout
+as the Tab moves from browsing to editing. Select a project in Projects to
+populate Project Files, then select a file to show it in compatible Areas.
+
+Selecting a project in Manufacture reuses a Manufacture Tab for that project
+when one exists. Otherwise the current Tab opens the project. A Modeling Tab
+for the same project keeps its file selection. A bare project link opens the
+entrypoint. Use **Open in new Tab** in Project Files to share the document
+buffers while keeping separate file selections and layouts.
+
+See [Navigation](../../../docs/app/architecture.md#navigation) for how links
+select a project, file or global resource.
+
+To extend a global layout to projects, enable **Keep this Workspace
 when selecting projects and files** in Workspace settings. An Area can supply
 an `Unbound` component to show until the Tab has its required project or file.
 

@@ -10,7 +10,6 @@ import {
   arrowShortRightIcon,
   linkIcon,
 } from '@src/components/commonIcons'
-import { getDesktopHandoffUrl } from '@src/lib/browserHandoff'
 import { platform } from '@src/lib/utils'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -21,7 +20,9 @@ import toast from 'react-hot-toast'
 /** Shared by the cold browser entry and subsequent in-app link navigation. */
 export function OpenInDesktopApp({
   onContinue,
+  desktopUrl,
 }: {
+  desktopUrl: string
   onContinue: () => void | Promise<void>
 }) {
   const buttonClasses =
@@ -34,7 +35,7 @@ export function OpenInDesktopApp({
    * desktop app to open.
    */
   function onOpenInDesktopApp() {
-    const newURL = getDesktopHandoffUrl(new URL(globalThis.location.href))
+    const newURL = desktopUrl
 
     // TODO: find a way to workaround this limitation, modeling-app#6200
     // Electron issue: https://github.com/electron/electron/issues/40776

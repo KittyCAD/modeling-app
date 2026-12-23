@@ -1,3 +1,5 @@
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { zookeeperDocking } from '@src/lib/zookeeper/registry/docking'
 import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
@@ -56,6 +58,7 @@ const zookeeperCredits = defineFactory({
 
 // Home and project workspaces depend on these areas throughout the app lifetime.
 const zookeeper = [
+  contribute(launchFacet, () => promptLaunch),
   zookeeperRuntimeRegistryItem,
   zookeeperCredits,
   contribute(workspaceAreasFacet, () => homeComposerArea),

@@ -1,6 +1,5 @@
 import { forEachDiagnostic } from '@codemirror/lint'
 import { recoveryChoices } from '@src/lib/editorProblems/recovery'
-import { MemoryRouter } from 'react-router-dom'
 import { Text } from '@codemirror/state'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { EditorProblems } from '@src/lib/editorProblems/EditorProblems'
@@ -117,7 +116,7 @@ it('reveals missing Code, selects the error and offers searchable recovery while
       localItems={[]}
     />
   )
-  const mounted = render(bar(false), { wrapper: MemoryRouter })
+  const mounted = render(bar(false))
   try {
     expect(screen.queryByRole('button', { name: /error/ })).toBeNull()
     mounted.rerender(bar())
@@ -365,8 +364,7 @@ it('keeps the importer open while selecting the failing range in a reusable lock
       workspace={workspace}
       globalItems={registry.get(statusBarGlobalItemsFacet)}
       localItems={[]}
-    />,
-    { wrapper: MemoryRouter }
+    />
   )
   try {
     const button = screen.getByRole('button', { name: /Fix in Text Editor/ })

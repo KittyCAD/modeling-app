@@ -6,7 +6,7 @@ import {
 import { ProjectLibrariesSettingInput } from '@src/lib/projectLibraries/settings/ProjectLibrariesSettingInput'
 import type { SettingComponentProps } from '@src/lib/settings/settingsTypes'
 import { useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 export function ProjectLibrariesSetting({
   value,

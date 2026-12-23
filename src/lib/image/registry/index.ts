@@ -44,7 +44,7 @@ export default [
     workspace: {
       id: 'image.preview',
       label: image.label,
-      defaultScope: 'file' as const,
+      defaultScope: 'project' as const,
       defaultVersion: 1,
       layout: withFiles(area(image.id, 'file')),
       fileRules: imageFormats.map(({ extension }) => ({

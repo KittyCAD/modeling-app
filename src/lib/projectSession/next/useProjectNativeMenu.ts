@@ -9,9 +9,12 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import { selectedShell } from '@src/lib/navigation/selection'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import {
+  openSettingsFromMenu,
+  settingsMenuSections,
+} from '@src/lib/settings/menu'
 import type { MenuLabels } from '@src/menu/channels'
 
 const paneItems: Partial<Record<MenuLabels, string>> = {
@@ -60,15 +63,12 @@ export function useProjectNativeMenu(
       return inputs.visibility.peek()?.setOpen(area, true)
     }
     const commands = inputs.commands.peek()
-    const settings = (tab: 'user' | 'project' | 'keybindings', hash = '') => {
+    const section = settingsMenuSections[menuLabel]
+    if (section && menuLabel !== 'Edit.Change project directory') {
       const router = inputs.router.peek()
       if (!router) return
-      const location = router.location.peek()
-      const base = getProjectShellBasePath(location.pathname)
-      if (!base) return
-      void router.navigate(
-        buildDialogUrl(base, PATHS.SETTINGS, location.search, tab) + hash
-      )
+      if (!selectedShell(router)?.project) return
+      return openSettingsFromMenu(router, section)
     }
     const items: Partial<Record<MenuLabels, () => void>> = {
       'File.Duplicate project': () => {
@@ -109,11 +109,6 @@ export function useProjectNativeMenu(
           groupId: 'settings',
           name: 'app.theme',
         }),
-      'File.Preferences.Keybindings': () => settings('keybindings'),
-      'File.Preferences.Project settings': () => settings('project'),
-      'File.Preferences.User settings': () => settings('user'),
-      'File.Preferences.User default units': () =>
-        settings('user', '#defaultUnit'),
       'File.Sign out': () => inputs.auth.peek()?.send({ type: 'Log out' }),
     }
     items[menuLabel]?.()
