@@ -45,6 +45,26 @@ export default [contribute(workspaceAreasFacet, () => activity)]
 - For File Areas, use [defineEditorArea](../../src/lib/editors/README.md) and declare which Editors match. The [Markdown contribution](../../src/lib/markdown/registry/index.ts) shows how to bind a typed context.
 - Keep contribution sources pure. Use a Plankton Factory for shared resources that need setup or cleanup. Inject fixed dependencies and observe changing providers. Read observations in `start`, an event handler, or a reactive component after publication.
 
+## Offer an Area capability
+
+Use an [Area capability](architecture.md#area-capabilities) when another feature needs to find an Area that can perform a task. Identify the resource in the request and check whether the current binding and permissions allow the action. A File Area can display a read-only document even when it cannot edit it.
+
+### Handle file problems
+
+Choose the parts your feature owns. A feature can report a problem, help resolve it, or do both.
+
+- To report problems, contribute to [`diagnosticSources`](../../src/lib/editorProblems/registry/contract.ts). Read the supplied Editor Area group. Report ranges against the current text or a file path for a binary problem. Clear obsolete reports when the input changes. [Image](../../src/lib/image/registry/index.ts) reports both kinds and leaves repairs to other Areas.
+- To appear in **Fix in**, implement [`ProblemFixer`](../../src/lib/editorProblems/registry/contract.ts) in the optional `fixer` field of a File or Project Area contribution. [Text Editor](../../src/lib/editors/registry/index.ts) uses `available` to check editability. Its `fix` handler uses the supplied group, ordered problems and cancellation signal. Check the captured document again if the view takes time to mount.
+- For binary recovery, a Project Area can also supply `fixer.binary`. [Zookeeper](../../src/lib/zookeeper/registry/runtime.tsx) checks availability for the opening and appends a draft. A binary request carries one file problem. It has no cursor position.
+
+Set `fixer.priority` for this task independently of the Area's display priority. Clicking the status bar counts chooses the highest available priority. Right-clicking opens the searchable **Fix in** menu. A header badge prefers its own Area when eligible and otherwise uses the same ranking. The [Workspace](../../src/lib/workspaces/useAreaReveal.ts) handles placement and file locks. Leave the shared badge and menu to the host.
+
+Test the handoff with the target absent from the layout and with a copy locked to another file. Withdraw the preferred fixer while the file stays open. Check that a fallback can take over and that users can still read the problem after all fixers disappear.
+
+### Offer a different task
+
+Define the request with the feature that owns the operation. For example, [comparing saved revisions](architecture.md#how-project-revision-comparison-could-work) would need a project opening and two identified revisions. A Project Area could advertise support for that pair through a separate, optional handler. Keep revision selection and comparison rules in version control. Reuse Workspace placement and focus. Check the case where the project has history but no active Editor, and the case where a different history source supplies the same revision ID.
+
 ## Configure the same Area in different Workspaces
 
 A Workspace preset can supply an `areas` map keyed by contribution ID. When present, its keys limit the picker to those contributions. Each entry can supply default `config` values. A saved placement overrides individual defaults. Read the resolved settings from `AreaPresentationContext` in React or the live `host.config` signal in a file binding. Keep the meaning of each setting in the Area that consumes it.
