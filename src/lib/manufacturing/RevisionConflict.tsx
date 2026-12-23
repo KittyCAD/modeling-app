@@ -8,6 +8,7 @@ import type {
 } from '@src/lib/manufacturing/account'
 import {
   type DraftPart,
+  type JobRevision,
   revisionFor,
   revisionInputs,
   sameRevisionParts,
@@ -15,12 +16,10 @@ import {
 } from '@src/lib/manufacturing/draft'
 import { reapplyParts } from '@src/lib/manufacturing/reapply'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import type { ReappliedRevision } from '@src/lib/manufacturing/submission'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
 
 const columns = ['Original', 'Latest submission', 'Your draft']
-type Latest = NonNullable<ReturnType<typeof revisionFor>>
 
 function differences(entry: string, parts: (DraftPart | undefined)[]) {
   const fields = parts.map((part) => part && revisionInputs(part))
@@ -32,7 +31,12 @@ function differences(entry: string, parts: (DraftPart | undefined)[]) {
     ...Array.from(pdfs, (path) => ({
       label: 'PDF: ' + path,
       values: parts.map(
-        (part) => part?.drawings?.find((pdf) => pdf.path === path)?.version
+        (part) =>
+          part?.drawings
+            ?.filter((pdf) => pdf.path === path)
+            .map((pdf) => pdf.version)
+            .sort()
+            .join(',') || undefined
       ),
       file: true,
     })),
@@ -96,9 +100,10 @@ function fileLabel(
   [base, saved]: (string | number | undefined)[]
 ) {
   if (!value) return 'Not included'
-  if (value === base) return 'Original version'
-  if (value === saved) return 'Latest version'
-  return 'Draft version'
+  const label =
+    value === base ? 'Original' : value === saved ? 'Latest' : 'Draft'
+  const count = String(value).split(',').length
+  return count > 1 ? `${label}: ${count} versions` : `${label} version`
 }
 
 export function RevisionConflict({
@@ -107,6 +112,7 @@ export function RevisionConflict({
   pending,
   onDiscard,
   onReapply,
+  options,
   error,
 }: {
   account: FactoryAccount
@@ -114,11 +120,12 @@ export function RevisionConflict({
   pending: boolean
   error: string | Error | undefined
   onDiscard: () => void
-  onReapply?: (revision: ReappliedRevision) => void
+  options: ReactNode
+  onReapply?: (revision: JobRevision) => void
 }) {
   const { registry } = useApp()
   const alert = useRef<HTMLDivElement>(null)
-  const [latest, setLatest] = useState<Latest | null>()
+  const [latest, setLatest] = useState<JobRevision | null>()
   const [attempt, retry] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const original = draft.submittedParts ?? []
@@ -197,7 +204,8 @@ export function RevisionConflict({
             )
           )
         )}
-      {error && (
+      {parts && !submitted && options}
+      {parts && !submitted && error && (
         <div role="alert" tabIndex={-1} ref={(node) => node?.focus()}>
           {typeof error === 'string' ? error : error.message}
         </div>

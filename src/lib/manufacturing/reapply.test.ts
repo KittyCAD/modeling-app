@@ -77,3 +77,9 @@ it.each([
   expect(reapplyParts(original, latest, mine)).toBeUndefined()
   expect(reapplyParts(original, mine, latest)).toBeUndefined()
 })
+
+it('stops when both revisions replace different parts with the same model', () => {
+  expect(
+    reapplyParts([plate, right], [pin, right], [plate, pin])
+  ).toBeUndefined()
+})

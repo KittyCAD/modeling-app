@@ -11,7 +11,7 @@ import {
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
-  type DraftPart,
+  type JobRevision,
   type NewOrder,
   type ReviewedOrder,
   reviewedDraft,
@@ -56,17 +56,11 @@ export interface AddressSuggestion {
 }
 
 type SubmissionResult = CloudReview | Error | { openCopy: string } | undefined
-export type ReappliedRevision = {
-  jobId: string
-  jobVersionId: string
-  submittedParts: readonly DraftPart[]
-  parts: DraftPart[]
-}
 
 export interface Submission {
   review(
     catalog: Catalog,
-    revision?: ReappliedRevision
+    revision?: JobRevision
   ): Promise<AddressSuggestion | Error | undefined>
   confirm(): Promise<SubmissionResult>
   approve(quote: CloudReview, libraryId?: string): Promise<SubmissionResult>
@@ -121,7 +115,7 @@ export function createSubmission(
       return 'Save your local changes and wait for saving to finish before continuing.'
   }
 
-  async function review(catalog: Catalog, revision?: ReappliedRevision) {
+  async function review(catalog: Catalog, revision?: JobRevision) {
     if (!ready()) return
     if (
       revision &&
@@ -130,9 +124,13 @@ export function createSubmission(
         revision.jobId !== draft.jobId)
     )
       return
-    // Keep the rejected draft until the proposed revision passes the usual checks.
     const result = reviewOrder(revision ?? draft, catalog)
-    if (isErr(result)) return result
+    if (isErr(result)) {
+      // Two valid drafts can combine into invalid specs. Let the user fix
+      // the proposed values in Parts without losing either set of edits.
+      if (revision) state.value = revision
+      return result
+    }
     account.pending.value = true
     try {
       if (result.jobId === undefined) {

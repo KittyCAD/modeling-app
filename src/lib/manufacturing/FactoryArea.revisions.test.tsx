@@ -237,6 +237,14 @@ it.each([
       if (path.endsWith('/factory/jobs/' + jobId)) {
         const coworker = summary.current_version_id === 'coworker-revision'
         const coworkerQuantity = base === 'already submitted' ? 3 : 8
+        const drawings = [
+          { path: 'drawing.pdf', project_version_id: 'drawing-1' },
+        ]
+        if (coworker)
+          drawings.push({
+            path: 'drawing.pdf',
+            project_version_id: 'drawing-2',
+          })
         return Response.json({
           job: checking && base === 'incomplete' ? undefined : summary,
           project_id: cloudProjectId,
@@ -256,12 +264,7 @@ it.each([
                         project_version_id: coworker
                           ? 'coworker-model'
                           : 'model-2',
-                        supporting_files: [
-                          {
-                            path: 'drawing.pdf',
-                            project_version_id: 'drawing-1',
-                          },
-                        ],
+                        supporting_files: drawings,
                       },
                       {
                         ...model,
@@ -451,6 +454,9 @@ it.each([
       }
 
       await screen.findByRole('button', { name: reapply })
+      expect(screen.getByRole('region', { name: entry })).toHaveTextContent(
+        /PDF: drawing\.pdf.*Original.*Latest submission.*2 versions.*Your draft/i
+      )
       const pin = screen.getByRole('region', { name: 'pin.kcl' })
       expect(pin).toHaveTextContent(
         /Quantity.*Original.*1.*Latest submission.*8.*Your draft.*3/i
@@ -467,6 +473,20 @@ it.each([
         )
       )
       expect(account.draft.peek().order).toBe(reviewed)
+      if (base === 'superseded') {
+        // Reopening the stale draft needs a fresh catalog before reapplying.
+        view.unmount()
+        vi.mocked(account.catalog).mockRejectedValueOnce(new Error('Offline'))
+        render(area('main.kcl'))
+        const reload = await screen.findByRole('button', {
+          name: 'Reload options',
+        })
+        expect(account.draft.peek().order).toBe(reviewed)
+        fireEvent.click(reload)
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: reapply })).toBeEnabled()
+        )
+      }
       clickButton(reapply)
       const resubmit = await screen.findByRole('button', {
         name: 'Submit revision',
@@ -487,6 +507,7 @@ it.each([
             project_version_id: 'coworker-model',
             supporting_files: [
               { path: 'drawing.pdf', project_version_id: 'drawing-1' },
+              { path: 'drawing.pdf', project_version_id: 'drawing-2' },
             ],
           },
           { path: 'pin.kcl', quantity: 3, project_version_id: 'model-3' },
@@ -527,3 +548,55 @@ it.each([
     })
   }
 )
+
+it('returns to Parts without submitting if combining edits makes notes required', async () => {
+  const account = await projectQuote()
+  const model = specified(cloudPart('pin.kcl'), 'Deburr')
+  const edit = { ...model, specs: { ...model.specs, quantity: 3, notes: '' } }
+  const base = { jobId, jobVersionId: 'base' }
+  seedDraft(account, {
+    ...base,
+    submittedParts: [model],
+    rejection: 'stale',
+    order: { ...base, parts: [edit], expedited: false },
+  })
+  vi.mocked(account.catalog).mockResolvedValue({
+    materials: ['Aluminum', 'Other'],
+    finishes: ['Anodized'],
+    addresses: [],
+  })
+  const request = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      job: { ...job, status: 'new', current_version_id: 'latest' },
+      project_id: cloudProjectId,
+      current_version: {
+        id: 'latest',
+        submitted_inputs: {
+          parts: [
+            {
+              path: model.entry,
+              project_version_id: 'save',
+              ...model.specs,
+              material: 'Other',
+              notes: 'Brass',
+            },
+          ],
+        },
+      },
+    })
+  )
+  vi.stubGlobal('fetch', request)
+  render(<JobFormView />)
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Start new revision with my changes',
+    })
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
+  expect(screen.getByLabelText('Notes (required)')).toHaveValue('')
+  expect(screen.getByLabelText('Material')).toHaveValue('Other')
+  expect(account.draft.peek().jobVersionId).toBe('latest')
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+})

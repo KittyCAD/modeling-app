@@ -506,6 +506,21 @@ export function JobForm({
       </>
     )
 
+  const options =
+    !catalog &&
+    (error ? (
+      <ActionButton
+        Element="button"
+        type="button"
+        variant="secondary"
+        onClick={() => reload(attempt + 1)}
+      >
+        Reload options
+      </ActionButton>
+    ) : (
+      <p role="status">Loading Zoo Manufacturing options…</p>
+    ))
+
   if (draft.order && draft.rejection === 'stale' && draft.jobId) {
     return (
       <RevisionConflict
@@ -513,6 +528,7 @@ export function JobForm({
         account={account}
         draft={draft}
         pending={pending}
+        options={options}
         error={error}
         onDiscard={onDiscardRevision}
         onReapply={
@@ -531,19 +547,7 @@ export function JobForm({
         binding={binding}
         part={parts[0] ?? pendingPartsOf(draft).find((card) => card.part)?.part}
       />
-      {!catalog &&
-        (error ? (
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="secondary"
-            onClick={() => reload(attempt + 1)}
-          >
-            Reload options
-          </ActionButton>
-        ) : (
-          <p role="status">Loading Zoo Manufacturing options…</p>
-        ))}
+      {options}
       {addingParts && !catalog && discardRevision}
       {addingParts && catalog && (
         <PartsStep

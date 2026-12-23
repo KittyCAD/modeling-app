@@ -343,6 +343,8 @@ export function revisionFor(detail: FactoryCustomerJobDetail) {
   }
 }
 
+export type JobRevision = NonNullable<ReturnType<typeof revisionFor>>
+
 // Compare what gets submitted, ignoring the source label and available PDFs.
 export function revisionInputs(part: DraftPart) {
   return {
@@ -699,10 +701,7 @@ export function draftActions(
     confirmCopyMissing(draft: FactoryDraft) {
       if (draft.copyUncertain) edit(draft, true)
     },
-    startRevision(
-      draft: FactoryDraft,
-      revision: NonNullable<ReturnType<typeof revisionFor>>
-    ) {
+    startRevision(draft: FactoryDraft, revision: JobRevision) {
       if (current(draft) && !draft.copyUncertain) state.value = revision
     },
     pickModel(draft: FactoryDraft, picking: boolean) {

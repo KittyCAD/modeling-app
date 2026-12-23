@@ -21,17 +21,21 @@ export function reapplyParts(
   original: readonly DraftPart[],
   latest: readonly DraftPart[],
   mine: readonly DraftPart[]
-): DraftPart[] | undefined {
+): readonly [DraftPart, ...DraftPart[]] | undefined {
   const base = byPath(original)
   const draft = byPath(mine)
   const proposal = byPath(latest)
 
-  // A replacement looks like a removal and an addition. If both removed
-  // the same model, different additions could be competing replacements.
+  // Replacements appear as a removal and an addition. If both revisions
+  // share one end of a replacement, the other end must agree too.
+  const additions = [...latest, ...mine].filter(({ entry }) => !base.has(entry))
+  const differs = ({ entry }: DraftPart) =>
+    draft.has(entry) !== proposal.has(entry)
   if (
-    original.some(({ entry }) => !draft.has(entry) && !proposal.has(entry)) &&
-    (latest.some(({ entry }) => !base.has(entry) && !draft.has(entry)) ||
-      mine.some(({ entry }) => !base.has(entry) && !proposal.has(entry)))
+    (original.some(({ entry }) => !draft.has(entry) && !proposal.has(entry)) &&
+      additions.some(differs)) ||
+    (additions.some(({ entry }) => draft.has(entry) && proposal.has(entry)) &&
+      original.some(differs))
   )
     return
 
@@ -63,6 +67,6 @@ export function reapplyParts(
     }
     proposal.set(entry, { ...saved, specs })
   }
-  const parts = [...proposal.values()]
-  return isErr(parseSelection(parts, 'revision')) ? undefined : parts
+  const selected = parseSelection([...proposal.values()], 'revision')
+  return isErr(selected) ? undefined : selected
 }
