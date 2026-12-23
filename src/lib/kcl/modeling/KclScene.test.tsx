@@ -10,7 +10,7 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { AreaChoices, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Themes } from '@src/lib/theme'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
@@ -235,17 +235,31 @@ it('requests the native workspace Areas from Home and leaves the Design header a
   const menu = document.createElement('div')
   document.body.append(menu)
   const openArea = vi.fn()
-  const scene = (home: boolean) => (
-    <AreaMenuTarget.Provider value={menu}>
-      <HomePreviewActionsContext.Provider value={{ openArea }}>
-        <HomePreviewContext.Provider value={home}>
-          <KclScene context={view.context} />
-        </HomePreviewContext.Provider>
-      </HomePreviewActionsContext.Provider>
-    </AreaMenuTarget.Provider>
+  const choices = [
+    { id: 'kcl.feature-tree' },
+    { id: 'files' },
+    { id: 'editors.code' },
+  ]
+  const scene = (home: boolean, available = choices) => (
+    <AreaChoices.Provider value={available}>
+      <AreaMenuTarget.Provider value={menu}>
+        <HomePreviewActionsContext.Provider value={{ openArea }}>
+          <HomePreviewContext.Provider value={home}>
+            <KclScene context={view.context} />
+          </HomePreviewContext.Provider>
+        </HomePreviewActionsContext.Provider>
+      </AreaMenuTarget.Provider>
+    </AreaChoices.Provider>
   )
   try {
-    const { rerender } = render(scene(true))
+    const { rerender } = render(scene(true, choices.slice(1)))
+    expect(
+      within(menu).queryByRole('button', { name: 'Feature Tree' })
+    ).toBeNull()
+    expect(
+      within(menu).getByRole('button', { name: 'Project Files' })
+    ).toBeVisible()
+    rerender(scene(true))
     for (const name of ['Feature Tree', 'Project Files', 'KCL']) {
       fireEvent.click(within(menu).getByRole('button', { name }))
     }

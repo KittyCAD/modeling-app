@@ -592,8 +592,20 @@ extrude001 = extrude(region001, length = 5)`
     const tree = page.getByTestId('area-kcl.feature-tree')
     await expect(tool('Show toolbar')).toBeVisible({ timeout: 30000 })
     await expect(viewer.getByTestId('toolbar')).toHaveCount(0)
-    await tool('Feature Tree').click()
+    const reveal = async (name: string) => {
+      const menu = tool('Modeling shortcuts')
+      if (await menu.isVisible()) {
+        await menu.click()
+        await page.getByRole('menuitem', { name, exact: true }).click()
+      } else {
+        await tool(name).click()
+      }
+    }
+    await page.setViewportSize({ width: 480, height: 800 })
+    await expect(tool('Modeling shortcuts')).toBeVisible()
+    await reveal('Feature Tree')
     await expect(tree).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 800 })
     await tree.getByText('extrude001', { exact: true }).dblclick()
     const dialog = page.getByTestId('modeling-dialog')
     await expect(dialog).toBeVisible()
@@ -604,15 +616,15 @@ extrude001 = extrude(region001, length = 5)`
     await expect(palette).toContainText('Create parameter')
     await page.keyboard.press('Escape')
     await expect(palette).toBeHidden()
-    await tool('Project Files').click()
+    await reveal('Project Files')
     await expect(page.getByRole('treeitem', { name: 'main.kcl' })).toBeVisible()
-    await tool('KCL').click()
+    await reveal('KCL')
     await expect(
       page.getByTestId('area-editors.code').locator('.cm-content')
     ).toBeEditable()
     await tree.getByRole('button', { name: 'Collapse Feature Tree' }).click()
-    await tool('Feature Tree').click()
-    await tool('Feature Tree').click()
+    await reveal('Feature Tree')
+    await reveal('Feature Tree')
     await expect(tree).toHaveCount(1)
     await tool('Show toolbar').click()
     await tool('Start Sketch').click()
@@ -623,6 +635,13 @@ extrude001 = extrude(region001, length = 5)`
       'aria-pressed',
       'true'
     )
+    for (const action of ['More', 'Less']) {
+      await tool(action).click()
+      await expect(tool('Corner Rectangle')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    }
     await tool('Exit Sketch').click()
     await expect(tool('Start Sketch')).toBeEnabled({ timeout: 15000 })
     await expect(tool('Open in Design')).toBeVisible()

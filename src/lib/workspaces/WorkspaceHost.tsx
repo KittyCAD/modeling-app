@@ -62,7 +62,7 @@ import {
 import { CustomIcon } from '@src/components/CustomIcon'
 import { areaPickerGroups } from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
-import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { AreaChoices, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -586,20 +586,22 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
         inert={arranging || !!source}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
-        <AreaMenuTarget.Provider value={target}>
-          <Suspense fallback={null}>
-            {area ? (
-              <AreaContent
-                key={area.id}
-                host={host}
-                layout={layout}
-                area={area}
-              />
-            ) : (
-              <p className="p-2">{label} is unavailable</p>
-            )}
-          </Suspense>
-        </AreaMenuTarget.Provider>
+        <AreaChoices.Provider value={host.areas}>
+          <AreaMenuTarget.Provider value={target}>
+            <Suspense fallback={null}>
+              {area ? (
+                <AreaContent
+                  key={area.id}
+                  host={host}
+                  layout={layout}
+                  area={area}
+                />
+              ) : (
+                <p className="p-2">{label} is unavailable</p>
+              )}
+            </Suspense>
+          </AreaMenuTarget.Provider>
+        </AreaChoices.Provider>
       </div>
       {source && source.item.id !== layout.id ? (
         <Targets edit={host.edit} item={layout} label={label} />

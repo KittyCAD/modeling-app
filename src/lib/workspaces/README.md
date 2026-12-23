@@ -138,6 +138,7 @@ the model from the chat.
 
 From the Modeling header on Home, choose **Feature Tree**, **Project Files** or
 **KCL** to open a resizable Area in the same tab. **KCL** opens the Code Area.
+In a narrow Modeling Area, open the **Modeling shortcuts** menu to find these actions.
 Each shortcut reveals the existing Area if it is already open or collapsed.
 Edits use the current project's normal permissions.
 
