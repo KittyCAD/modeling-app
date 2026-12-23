@@ -62,7 +62,7 @@ export function createGlobalWorkspace({
   retainedQuery,
 }: {
   retainedQuery: (search: string) => URLSearchParams
-  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
+  tabs: ReturnType<typeof createWorkspaceTabs>
   router: ReadonlySignal<Pick<RouterRegistryService, 'selection' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
@@ -99,7 +99,6 @@ export function createGlobalWorkspace({
         )
       : undefined
     const requested = params.get('workspace') ?? resource?.defaultWorkspace
-    const store = tabs.value
     const preferred = requested ?? defaultWorkspace.value
     const candidates =
       preferred === libraryView.id ||
@@ -110,8 +109,8 @@ export function createGlobalWorkspace({
       candidates,
       { tab: { scope: 'global' } },
       preferred,
-      store.retainedDefinition(
-        workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
+      tabs.retainedDefinition(
+        workspaceTabId(location.state, location.key) ?? tabs.activeId.peek(),
         requested
       )
     )
@@ -125,31 +124,27 @@ export function createGlobalWorkspace({
     }
   })
   function connect() {
-    const disconnect = effect(() =>
-      tabs.value?.connectSelection(() => {
-        const view = screen.value
-        if (view?.kind !== 'workspace' || !view.tabId || !view.arrangement)
-          return
-        return {
-          ...view.selection,
-          entryKey: route.value.entryKey,
-          tabId: view.tabId,
-          arrangement: view.arrangement,
-        }
-      })
-    )
+    const disconnect = tabs.connectSelection(() => {
+      const view = screen.value
+      if (view?.kind !== 'workspace' || !view.tabId || !view.arrangement) return
+      return {
+        ...view.selection,
+        entryKey: route.value.entryKey,
+        tabId: view.tabId,
+        arrangement: view.arrangement,
+      }
+    })
     const stop = effect(() => {
-      const store = tabs.value
       const { location, workspace, empty, resource, entryKey } = route.value
       if (!entryKey) return
-      if (empty) return store.visitEmpty()
+      if (empty) return tabs.visitEmpty()
       const { pathname, search, state, key } = location
       const id = workspaceTabId(state, key)
       // A launch may open a project before its Home entry is ever updated.
       // Only the live entry should carry instructions into the launch handler.
       const query = retainedQuery(search)
       const href = pathname + (query.size ? '?' + query.toString() : '')
-      store.visitHome(
+      tabs.visitHome(
         href,
         id,
         key,
@@ -164,16 +159,15 @@ export function createGlobalWorkspace({
     }
   }
   const screen = computed(() => {
-    const store = tabs.value
     const { location, empty, workspace, options } = route.value
     // The outgoing Home can still be mounted when a project commits. Never mount a new composer for that project.
     if (!route.value.entryKey || !workspace) return
     if (empty) return { kind: 'empty' as const }
-    const tabId = store.activeId.value
+    const tabId = tabs.activeId.value
     const designDraft =
       workspace.id === 'design' && location.state?.designDraft === true
     const arrangement = tabId
-      ? store.arrangement(
+      ? tabs.arrangement(
           tabId,
           designDraft ? 'design.draft' : workspace.id,
           () => {
@@ -215,7 +209,7 @@ export function createGlobalWorkspace({
             ...location.state,
             designDraft: designDraft && next === 'design',
             workspaceTabId: tabId,
-            revealArea: areaId ? store.requestArea(href, areaId) : undefined,
+            revealArea: areaId ? tabs.requestArea(href, areaId) : undefined,
           },
         }
       )
@@ -239,7 +233,7 @@ export function createGlobalWorkspace({
         // A fresh chat in another Tab owns the only unassigned prompt.
         returnTo: designDraft
           ? {
-              available: () => !store.items.value.some(isDesignDraft),
+              available: () => !tabs.items.value.some(isDesignDraft),
               select: () => select('design'),
             }
           : undefined,

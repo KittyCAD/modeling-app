@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+import type { WorkspaceHeaderState } from '@src/lib/workspaces/WorkspaceHeader'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import type { App } from '@src/lib/app'
 import type {
   Load,
@@ -19,9 +22,26 @@ export interface TabScope<Context> extends ScopeToken {
   readonly context: (selection: string) => Context | undefined
 }
 
+/** A mounted scope connects its selection and presents both rows and the canvas together. */
+export type WorkspaceController = {
+  connect: () => () => void
+  read: () => { header: WorkspaceHeaderState; content: ReactNode }
+}
+
 export type ScopeRegistration = {
   scope: ScopeToken
   bind: (app: App) => Load
+  /** Read the current shell inputs only while this scope is on screen. */
+  controller?: (inputs: WorkspaceShellInputs) => WorkspaceController
+}
+
+/** Only the registered token may supply the controller for a committed screen. */
+export function workspaceController(
+  scopes: ReadonlyMap<string, ScopeRegistration>,
+  scope: ScopeToken
+) {
+  const registration = scopes.get(scope.id)
+  if (registration?.scope === scope) return registration.controller
 }
 
 /** Bind a typed context to the operation that prepares it for display. */
@@ -31,10 +51,12 @@ export function registerScope<Context>(
     app: App,
     context: NoInfer<Context>,
     input: LoadInput
-  ) => LoadResult | Promise<LoadResult>
+  ) => LoadResult | Promise<LoadResult>,
+  controller?: ScopeRegistration['controller']
 ) {
   const registration: ScopeRegistration = {
     scope,
+    controller,
     bind: (app) => (input) => {
       const context = scope.context(input.url.pathname)
       if (context === undefined)

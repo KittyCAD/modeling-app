@@ -1,18 +1,60 @@
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect } from 'react'
+import { ScopeLabel } from '@src/lib/statusBar/StatusBar'
+import { selectedResource } from '@src/lib/workspaces/tabs'
+import type { WorkspaceController } from '@src/lib/workspaces/registry/tabScopes'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { PATHS } from '@src/lib/navigation/paths'
 import { Link } from '@src/lib/navigation/NavigationView'
 
-export function GlobalWorkspace({
+export function globalWorkspaceController(
+  controller: ReturnType<typeof createGlobalWorkspace>
+): WorkspaceController {
+  return {
+    connect: controller.connect,
+    read() {
+      const screen = controller.screen.value
+      const view = screen?.kind === 'workspace' ? screen : undefined
+      const resource = selectedResource(controller.tabs)
+      return {
+        header: {
+          selection: view?.selection,
+          workspace:
+            view?.tabId && view.arrangement
+              ? {
+                  tabId: view.tabId,
+                  arrangement: view.arrangement,
+                  areas: controller.areas.value,
+                  companions: controller.companions.value,
+                }
+              : undefined,
+          scopes: view ? ['global'] : [],
+          leading: view
+            ? [
+                {
+                  id: 'global-context',
+                  arrangement: {
+                    label: resource?.label ?? 'Global',
+                    icon: 'globe',
+                  },
+                  component: () => <ScopeLabel resource={resource?.label} />,
+                },
+              ]
+            : [],
+        },
+        content: <GlobalWorkspace controller={controller} />,
+      }
+    },
+  }
+}
+
+function GlobalWorkspace({
   controller,
 }: {
   controller: ReturnType<typeof createGlobalWorkspace>
 }) {
   useSignals()
-  useLayoutEffect(() => controller.connect(), [controller])
   const screen = controller.screen.value
   if (!screen) return <p role="status">No compatible Workspace is available.</p>
   if (screen.kind === 'empty')
@@ -54,8 +96,8 @@ export function GlobalWorkspace({
           scope: 'global',
         }}
         areas={controller.areas.value}
-        tabs={controller.tabs.value}
-        selection={controller.tabs.value.selection}
+        tabs={controller.tabs}
+        selection={controller.tabs.selection}
         companions={controller.companions.value}
         arrangement={arrangement}
         layout={layout}
