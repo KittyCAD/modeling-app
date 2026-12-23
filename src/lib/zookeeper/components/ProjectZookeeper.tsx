@@ -1,5 +1,8 @@
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { prepareHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
+import {
+  prepareHomeModelReveal,
+  watchCloudHomeModel,
+} from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -173,8 +176,8 @@ export function ProjectZookeeperConnection({
             saving
           ),
           refreshOpening: refreshProject,
-          prepareModelReveal: (id) =>
-            prepareHomeModelReveal(registry, opening, id),
+          prepareModelReveal: (id, busy) =>
+            prepareHomeModelReveal(registry, opening, id, busy),
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
@@ -253,6 +256,11 @@ export function ProjectZookeeperConnection({
         return
       }
       output.value = controller
+      const stopCloudPreview = watchCloudHomeModel(
+        registry,
+        opening,
+        controller.hasPendingWork
+      )
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
@@ -262,6 +270,7 @@ export function ProjectZookeeperConnection({
       lifetime.signal.addEventListener(
         'abort',
         () => {
+          stopCloudPreview?.()
           stopKey()
           if (!output.peek()) homePrompts?.setActiveKey(undefined)
         },

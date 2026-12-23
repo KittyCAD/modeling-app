@@ -8,19 +8,27 @@ import { createWorkspaceTabs, selectedTab } from '@src/lib/workspaces/tabs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { newProjectHome } from '@src/lib/workspaces/presets'
-import { routerService } from '@src/registry/contracts/router'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { homePreview } from '@src/lib/workspaces/presets'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
-import { prepareHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
+import {
+  prepareHomeModelReveal,
+  watchCloudHomeModel,
+} from '@src/lib/zookeeper/registry/homeModelReveal'
 
 vi.mock('@src/lib/fs-zds', async () => ({
   default: (await import('node:path')).posix,
 }))
-vi.mock('@src/lang/wasm', () => ({ isKclEmptyOrOnlySettings: () => false }))
+vi.mock('@src/lang/wasm', () => ({
+  isKclEmptyOrOnlySettings: (code: string) => !code,
+}))
 vi.mock('@src/lib/kcl/execution/runtime', () => ({
   snapshotHasModelGeometry: async () => true,
 }))
 
-function fixture() {
+function fixture(workspace = newProjectHome, cloud = false) {
   const projects = createProjectSessionService({
     readFile: vi.fn(),
     writeFile: vi.fn(),
@@ -30,6 +38,9 @@ function fixture() {
   const entry = 'assembly.kcl'
   const opening = projects.openProject(
     {
+      ...(cloud
+        ? { storage: { type: 'cloud' as const, projectId: 'car' } }
+        : {}),
       contents: {
         path,
         name: 'car',
@@ -53,7 +64,7 @@ function fixture() {
     )
   }
   select(entry)
-  const arrangement = createArrangement(newProjectHome, undefined, {
+  const arrangement = createArrangement(workspace, undefined, {
     getItem: () => null,
     setItem: vi.fn(),
   })
@@ -61,18 +72,29 @@ function fixture() {
     options: [],
     select: vi.fn(),
     tabId: 'home',
-    workspace: newProjectHome,
+    workspace,
     arrangement,
   }))
-  const router = {
-    location: signal({ state: {} }),
-    navigate: async (href: string) =>
-      select(new URL(href, 'https://app.zoo.dev').searchParams.get('file')!),
+  const busy = signal(true)
+  const groups = [entry, 'body.kcl', 'wheel.kcl'].map((name) => ({
+    editor: {
+      src: signal(path + '/' + name),
+      contents: signal('geometry'),
+      signal: opening.signal,
+    },
+  }))
+  const editors = {
+    editors: signal(groups.map((g) => g.editor)),
+    openingFor: () => opening,
+    areaGroupsForProject: () => groups,
   }
+  const revision = signal(0)
   const services = new Map<unknown, unknown>([
     [workspaceTabsService, tabs],
-    [routerService, router],
-    [projectSourcesService, { capture: async () => ({}) }],
+    [editorsService, editors],
+    [fileOperationsService, {}],
+    [projectSessionService, projects],
+    [projectSourcesService, { revision, capture: async () => ({}) }],
     [kclExecutionSettingsService, { configuration: signal({}) }],
   ])
   const registry = {
@@ -83,7 +105,8 @@ function fixture() {
     return prepareHomeModelReveal(
       registry,
       opening,
-      id
+      id,
+      busy
     )?.([
       {
         path: path + '/' + name,
@@ -97,57 +120,108 @@ function fixture() {
   }
   const viewers = () =>
     leaves(arrangement.get()).filter((item) => item.areaId === 'kcl.modeling')
-  return { entry, write, current, viewers, select, arrangement, tabs }
+  function locked() {
+    return viewers().map(
+      (item) => arrangement.fileLocks.get(opening, item.id, item.areaId)?.path
+    )
+  }
+  return {
+    registry,
+    opening,
+    revision,
+    main: groups[0].editor.contents,
+    entry,
+    write,
+    current,
+    viewers,
+    select,
+    arrangement,
+    tabs,
+    locked,
+    busy,
+  }
 }
 
-it('previews the first part then shows the populated project entry in the same Home viewer', async () => {
-  const { entry, write, current, viewers } = fixture()
+it('follows committed parts independently and releases the only viewer on the selected assembly', async () => {
+  const { entry, write, current, viewers, locked, busy } = fixture()
   await write('body.kcl')
-  await vi.waitFor(() => expect(current()).toBe('body.kcl'))
-  const preview = viewers()
-  expect(preview).toHaveLength(1)
+  expect(current()).toBe(entry)
+  expect(locked()).toEqual(['/car/body.kcl'])
+  const original = viewers()
+  await write('wheel.kcl')
+  expect(locked()).toEqual(['/car/wheel.kcl'])
   await write(entry)
-  await vi.waitFor(() => expect(current()).toBe(entry))
-  expect(viewers()).toEqual(preview)
+  expect(locked()).toEqual(['/car/assembly.kcl'])
+  busy.value = false
+  await vi.waitFor(() => expect(locked()).toEqual([undefined]))
+  expect(viewers()).toEqual(original)
 })
 
-it('keeps a manually selected file', async () => {
-  const { entry, write, current, select } = fixture()
+it('removes only the duplicate on completion', async () => {
+  const { write, viewers, busy } = fixture(homePreview)
+  const original = viewers()
+  await write('body.kcl')
+  expect(viewers()).toHaveLength(2)
+  busy.value = false
+  await vi.waitFor(() => expect(viewers()).toEqual(original))
+})
+
+it('keeps the assembly next to a manually selected wheel', async () => {
+  const { write, select, locked, current, busy } = fixture(homePreview)
   await write('body.kcl')
   select('wheel.kcl')
-  await write(entry)
+  busy.value = false
+  await vi.waitFor(() =>
+    expect(locked()).toEqual(
+      expect.arrayContaining(['/car/assembly.kcl', undefined])
+    )
+  )
   expect(current()).toBe('wheel.kcl')
 })
 
 it('leaves a dismissed viewer closed', async () => {
-  const { entry, write, current, viewers, arrangement } = fixture()
+  const { entry, write, viewers, arrangement, busy } = fixture()
   await write('body.kcl')
   arrangement.set(removeArea(arrangement.get(), viewers()[0].id))
   await write(entry)
+  busy.value = false
   expect(viewers()).toHaveLength(0)
-  expect(current()).toBe('body.kcl')
 })
 
-it('ignores a later prompt and other parts', async () => {
-  const { entry, write, current } = fixture()
-  await write('body.kcl')
-  await write('wheel.kcl')
-  await write(entry, 'later')
-  expect(current()).toBe('body.kcl')
-})
-
-it('handles writes queued before the preview opens', async () => {
-  const { entry, write, current, viewers } = fixture()
-  await Promise.all([write('body.kcl'), write(entry)])
-  expect(current()).toBe(entry)
-  expect(viewers()).toHaveLength(1)
+it('handles queued writes and leaves an unlocked view alone', async () => {
+  const { entry, write, locked, viewers, arrangement, busy } = fixture()
+  await Promise.all([write('body.kcl'), write('wheel.kcl')])
+  expect(locked()).toEqual(['/car/wheel.kcl'])
+  arrangement.fileLocks.unlock(viewers()[0].id)
+  await write(entry)
+  busy.value = false
+  expect(locked()).toEqual([undefined])
 })
 
 it('does not navigate back from another tab', async () => {
-  const { entry, write, tabs } = fixture()
+  const { entry, write, tabs, busy } = fixture()
   await write('body.kcl')
   const pending = write(entry)
   tabs.visitHome('/home')
+  busy.value = false
   await pending
   expect(selectedTab(tabs)?.scope).toBe('global')
+})
+
+it('opens Modeling to the right of chat when cloud geometry syncs after the turn', async () => {
+  const { registry, opening, revision, main, busy, viewers, arrangement } =
+    fixture(newProjectHome, true)
+  main.value = ''
+  const stop = watchCloudHomeModel(registry, opening, busy)
+  try {
+    busy.value = false
+    await vi.waitFor(() => expect(viewers()).toHaveLength(0))
+    main.value = 'geometry'
+    revision.value++
+    await vi.waitFor(() => expect(viewers()).toHaveLength(1))
+    const ids = leaves(arrangement.get()).map((item) => item.areaId)
+    expect(ids.indexOf('kcl.modeling')).toBe(ids.indexOf('ttc') + 1)
+  } finally {
+    stop?.()
+  }
 })
