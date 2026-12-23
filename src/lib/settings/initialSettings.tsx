@@ -1,3 +1,4 @@
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -5,9 +6,6 @@ import type {
   LayoutsWithMetadata,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-import { useRef } from 'react'
-
 import { NIL as uuidNIL } from 'uuid'
 
 import type { CameraSystem } from '@src/lib/cameraControls'
@@ -24,7 +22,11 @@ import type {
   DynamicSettingsCategories,
   ResolvedExtensionSettings,
 } from '@src/lib/settings/extensionSettings'
-import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
+import type {
+  BaseUnit,
+  SettingComponentProps,
+  SettingsLevel,
+} from '@src/lib/settings/settingsTypes'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { Themes } from '@src/lib/theme'
 import { isEnumMember } from '@src/lib/types'
@@ -38,7 +40,29 @@ import {
 } from '@src/lib/settings/viewportRendering'
 
 const MS_IN_MINUTE = 1000 * 60
-const COLOR_INPUT_DEBOUNCE_MS = 500
+
+// Settings reloads must reuse this component so the native picker stays open.
+function BackfaceColorInput({
+  value,
+  updateValue,
+}: SettingComponentProps<string>) {
+  return (
+    <div className="flex items-center gap-3">
+      <input
+        type="color"
+        value={value.toLowerCase()}
+        onChange={(event) => {
+          const nextValue = event.target.value.toUpperCase()
+          updateValue(nextValue)
+        }}
+        className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
+      />
+      <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
+        {value.toUpperCase()}
+      </span>
+    </div>
+  )
+}
 
 function createCoreSettings() {
   const settings = {
@@ -68,6 +92,47 @@ function createCoreSettings() {
                 ],
             })),
         },
+      }),
+      shininess: new Setting<'flat' | 'subtle' | 'polished'>({
+        hideOnLevel: 'project',
+        defaultValue: 'subtle',
+        description: 'How shiny the appearance of the app is.',
+        validate: (value) =>
+          value === 'flat' || value === 'subtle' || value === 'polished',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) => context.app.shininess.current,
+          options: [
+            { name: 'Flat', value: 'flat' },
+            { name: 'Subtle', value: 'subtle' },
+            { name: 'Polished', value: 'polished' },
+          ],
+        },
+      }),
+      chatColorScheme: new Setting<'blue' | 'green'>({
+        title: 'Chat color scheme',
+        hideOnLevel: 'project',
+        defaultValue: 'green',
+        description:
+          'Choose the accent color for Zookeeper messages and controls.',
+        validate: (value) => value === 'blue' || value === 'green',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.app.chatColorScheme.current,
+          options: [
+            { name: 'Zoo blue', value: 'blue' },
+            { name: 'Zookeeper Green', value: 'green' },
+          ],
+        },
+      }),
+      reduceMotion: new Setting<boolean>({
+        defaultValue: false,
+        hideOnLevel: 'project',
+        description:
+          'Show the composer and workspace areas immediately, without animation. System reduced motion preferences are always respected.',
+        validate: (value) => typeof value === 'boolean',
+        commandConfig: { inputType: 'boolean' },
       }),
       machineApi: new Setting<boolean>({
         defaultValue: false,
@@ -139,13 +204,6 @@ function createCoreSettings() {
         description: 'Toggle free camera while in sketch mode.',
         validate: (v) => typeof v === 'boolean',
       }),
-      onboardingStatus: new Setting<OnboardingStatus>({
-        defaultValue: '',
-        // TODO: this could be better but we don't have a TS side real enum
-        // for this yet
-        validate: (v) => typeof v === 'string',
-        hideOnPlatform: 'both',
-      }),
       projectDirectory: new Setting<string>({
         defaultValue: '', // gets set async in settingsUtils.ts
         description: 'The directory to save and load projects from.',
@@ -175,12 +233,13 @@ function createCoreSettings() {
      */
     debug: {
       /**
-       * Whether to show the debug panel, which lets you see
-       * various states of the app to aid in development
+       * Whether to show the Variables, Logs, and Debug panes, which let you
+       * inspect app and execution state while developing.
        */
       showPanel: new Setting<boolean>({
         defaultValue: false,
-        description: 'Whether to show the debug panel, a development tool.',
+        description:
+          'Whether to show the Variables, Logs, and Debug pane development tools.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -231,10 +290,9 @@ function createCoreSettings() {
         defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Add ambient occlusion. Unavailable with Retro CAD and Phosphor in cloud rendering.',
+          'Add ambient occlusion. Unavailable with Retro CAD and Phosphor.',
         validate: (v) => typeof v === 'boolean',
         isEnabled: (context) =>
-          context.modeling.useLocalRenderer.current ||
           context.modeling.viewportRendering.current === 'default',
       }),
       /**
@@ -243,10 +301,10 @@ function createCoreSettings() {
        * needs its own kind of engine session.
        */
       useLocalRenderer: new Setting<boolean>({
-        defaultValue: false,
+        defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Render the 3D scene on this device instead of streaming it as video from the engine. Takes effect after restarting the app.',
+          'Render the 3D scene on this device instead of streaming it as video from the engine.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -260,10 +318,8 @@ function createCoreSettings() {
         title: 'Rendering style',
         hideOnLevel: 'project',
         defaultValue: 'default',
-        description: 'Choose how streamed models look in the viewport.',
+        description: 'Choose how models look in the viewport.',
         validate: isViewportRendering,
-        isEnabled: (context) => !context.modeling.useLocalRenderer.current,
-        hideWhenDisabled: true,
         commandConfig: {
           inputType: 'options',
           defaultValueFromContext: (context) =>
@@ -289,32 +345,7 @@ function createCoreSettings() {
           defaultValueFromContext: (context) =>
             context.modeling.backfaceColor.current,
         },
-        Component: ({ value, updateValue }) => {
-          const colorInputDebounceRef = useRef<
-            ReturnType<typeof setTimeout> | undefined
-          >(undefined)
-
-          return (
-            <div className="flex items-center gap-3">
-              <input
-                type="color"
-                value={value.toLowerCase()}
-                onChange={(event) => {
-                  const nextValue = event.target.value.toUpperCase()
-                  clearTimeout(colorInputDebounceRef.current)
-                  colorInputDebounceRef.current = setTimeout(
-                    () => updateValue(nextValue),
-                    COLOR_INPUT_DEBOUNCE_MS
-                  )
-                }}
-                className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
-              />
-              <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
-                {value.toUpperCase()}
-              </span>
-            </div>
-          )
-        },
+        Component: BackfaceColorInput,
       }),
       /**
        * The controls for how to navigate the 3D view
@@ -766,6 +797,9 @@ function instantiateExtensionSettings(
 type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
+  layout: CoreSettingsType['layout'] & {
+    workspaces: Setting<readonly Workspace[]>
+  }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>

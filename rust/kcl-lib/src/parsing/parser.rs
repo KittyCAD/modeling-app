@@ -28,6 +28,7 @@ use winnow::token::one_of;
 use winnow::token::take_till;
 
 use super::DeprecationKind;
+use super::VersionedSyntaxPolicy;
 use super::ast::types::AscribedExpression;
 use super::ast::types::ImportPath;
 use super::ast::types::LabelledExpression;
@@ -84,6 +85,7 @@ use crate::parsing::ast::types::MemberExpression;
 use crate::parsing::ast::types::Name;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::NodeList;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::NonCodeMeta;
 use crate::parsing::ast::types::NonCodeNode;
 use crate::parsing::ast::types::NonCodeValue;
@@ -97,7 +99,6 @@ use crate::parsing::ast::types::PrimitiveType;
 use crate::parsing::ast::types::Program;
 use crate::parsing::ast::types::ReturnStatement;
 use crate::parsing::ast::types::Shebang;
-use crate::parsing::ast::types::SketchBlock;
 use crate::parsing::ast::types::SketchVar;
 use crate::parsing::ast::types::TagDeclarator;
 use crate::parsing::ast::types::Type;
@@ -108,7 +109,7 @@ use crate::parsing::ast::types::UnaryOperator;
 use crate::parsing::ast::types::VariableDeclaration;
 use crate::parsing::ast::types::VariableDeclarator;
 use crate::parsing::ast::types::VariableKind;
-use crate::parsing::ast::types::fill_node_paths;
+use crate::parsing::ast::types::fill_node_paths_in_format;
 use crate::parsing::math::BinaryExpressionToken;
 use crate::parsing::token::Token;
 use crate::parsing::token::TokenSlice;
@@ -135,12 +136,21 @@ const ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK: &str =
 
 #[cfg(test)]
 pub(crate) fn run_parser(i: TokenSlice) -> super::InnerParseResult {
-    run_parser_with_never_ranges(i).0
+    run_parser_with_never_ranges(i, NodePathFormat::Current, VersionedSyntaxPolicy::DeclaredVersion).0
 }
 
-pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseResult, Vec<SourceRange>) {
+pub(super) fn run_parser_with_never_ranges(
+    i: TokenSlice,
+    node_path_format: NodePathFormat,
+    policy: VersionedSyntaxPolicy,
+) -> (super::InnerParseResult, Vec<SourceRange>) {
     let _stats = crate::log::LogPerfStats::new("Parsing");
     ParseContext::init();
+
+    #[cfg(feature = "e2e-fault-injection")]
+    if crate::PANIC_ON_NEXT_PARSE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        panic!("E2E fault injection: intentional Rust/Wasm panic during parse");
+    }
 
     // Check token nesting before parsing to fail fast on pathological inputs
     // that could cause stack overflows.
@@ -149,6 +159,21 @@ pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseR
         let ctxt = ParseContext::take();
         return ((None, ctxt.errors).into(), ctxt.never_type_ranges);
     }
+
+    let grammar_version = match policy {
+        // The bundled standard library can use generalized blocks under any KCL 4 entry point.
+        VersionedSyntaxPolicy::BundledStdlib(version) if version >= crate::KclVersion::V4Preview => version,
+        VersionedSyntaxPolicy::LocalModule(entry_version) | VersionedSyntaxPolicy::BundledStdlib(entry_version) => {
+            block_grammar_version(&i, entry_version)
+        }
+        VersionedSyntaxPolicy::DeclaredVersion => block_grammar_version(&i, crate::KclVersion::default()),
+    };
+    let generalized_blocks = grammar_version >= crate::KclVersion::V4Preview;
+    CTXT.with_borrow_mut(|ctx| {
+        if let Some(ctx) = ctx {
+            ctx.generalized_blocks = generalized_blocks;
+        }
+    });
 
     let ast = match program.parse(i) {
         Ok(ast) => Some(ast),
@@ -160,9 +185,11 @@ pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseR
     let ast = {
         let mut ast = ast;
         if let Some(ast) = &mut ast {
-            // Fill in NodePath on every AST node. We do this in the parser so
-            // that an AST never exists without NodePaths.
-            fill_node_paths(ast);
+            if generalized_blocks {
+                super::sketch_calls::classify(ast);
+            }
+            // Fill in NodePath on every AST node before returning it.
+            fill_node_paths_in_format(ast, node_path_format);
         }
         ast
     };
@@ -170,11 +197,38 @@ pub(super) fn run_parser_with_never_ranges(i: TokenSlice) -> (super::InnerParseR
     ((ast, ctxt.errors).into(), ctxt.never_type_ranges)
 }
 
+/// A top-level version setting can follow code that needs the new grammar.
+fn block_grammar_version(tokens: &TokenSlice<'_>, fallback: crate::KclVersion) -> crate::KclVersion {
+    CTXT.with_borrow_mut(|ctx| {
+        if let Some(ctx) = ctx {
+            ctx.settings.kcl_version = fallback;
+        }
+    });
+    let mut depth = 0usize;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.value.as_str() {
+            "(" | "{" | "[" => depth += 1,
+            ")" | "}" | "]" => depth = depth.saturating_sub(1),
+            "@" if depth == 0 && tokens.get(index + 1).is_some_and(|t| t.value == "settings") => {
+                let mut rest = tokens.clone();
+                rest.next_slice(index);
+                let _ = annotation(&mut rest);
+            }
+            _ => {}
+        }
+    }
+    // The full parse reports diagnostics and applies these settings again.
+    let version = ParseContext::take().settings.kcl_version;
+    ParseContext::init();
+    version
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum CodeKind {
     #[default]
     Standard,
     Sketch,
+    Block,
 }
 
 /// Context built up while parsing a program.
@@ -185,6 +239,9 @@ struct ParseContext {
     pub errors: Vec<CompilationIssue>,
     settings: MetaSettings,
     code_kind: CodeKind,
+    generalized_blocks: bool,
+    // The first candidate block brace seen while parsing the current condition.
+    condition_brace: Option<Option<SourceRange>>,
     // Record type positions so version validation can use the final settings.
     never_type_ranges: Vec<SourceRange>,
     // Tracks current recursive parser depth so we can reject pathological input
@@ -218,6 +275,8 @@ impl ParseContext {
             errors: Vec::new(),
             settings: Default::default(),
             code_kind: Default::default(),
+            generalized_blocks: false,
+            condition_brace: None,
             never_type_ranges: Vec::new(),
             nesting_depth: 0,
         }
@@ -358,6 +417,10 @@ impl ParseContext {
         });
     }
 
+    fn generalized_blocks() -> bool {
+        CTXT.with_borrow(|ctx| ctx.as_ref().is_some_and(|c| c.generalized_blocks))
+    }
+
     fn is_in_sketch_block() -> bool {
         CTXT.with_borrow(|ctxt| {
             let ctxt = ctxt.as_ref().expect("no parse context");
@@ -365,10 +428,21 @@ impl ParseContext {
         })
     }
 
-    fn in_sketch_block<R, F: FnOnce() -> R>(f: F) -> R {
+    fn can_attach_block(brace: SourceRange) -> bool {
+        CTXT.with_borrow_mut(|ctx| {
+            if let Some(first) = ctx.as_mut().and_then(|ctx| ctx.condition_brace.as_mut()) {
+                first.get_or_insert(brace);
+                false
+            } else {
+                true
+            }
+        })
+    }
+
+    fn with_code_kind<R>(kind: CodeKind, f: impl FnOnce() -> R) -> R {
         let previous_code_kind = CTXT.with_borrow_mut(|ctxt| {
             let ctxt = ctxt.as_mut().expect("no parse context");
-            std::mem::replace(&mut ctxt.code_kind, CodeKind::Sketch)
+            std::mem::replace(&mut ctxt.code_kind, kind)
         });
         let result = f();
         CTXT.with_borrow_mut(|ctxt| {
@@ -957,12 +1031,13 @@ fn sketch_var(i: &mut TokenSlice) -> ModalResult<Node<SketchVar>> {
     let var_token = keyword(i, "var")?;
     let literal = opt(preceded(require_whitespace, numeric_literal)).parse_next(i)?;
     let end = literal.as_ref().map(|t| t.end).unwrap_or(var_token.end);
-    if !ParseContext::is_in_sketch_block() {
+    let kind = CTXT.with_borrow(|ctx| ctx.as_ref().map_or(CodeKind::Standard, |ctx| ctx.code_kind));
+    if kind == CodeKind::Standard {
         ParseContext::experimental(
             "sketch var",
             SourceRange::new(var_token.start, end, var_token.module_id),
         );
-    } else if literal.is_none() {
+    } else if kind == CodeKind::Sketch && literal.is_none() {
         ParseContext::experimental(
             "sketch var without initial value",
             SourceRange::new(var_token.start, end, var_token.module_id),
@@ -1051,8 +1126,10 @@ fn operand(i: &mut TokenSlice) -> ModalResult<BinaryPart> {
                 Expr::FunctionExpression(_)
                 | Expr::PipeExpression(_)
                 | Expr::PipeSubstitution(_)
-                | Expr::LabelledExpression(..)
-                | Expr::SketchBlock(_) => return Err(CompilationIssue::fatal(source_range, TODO_783)),
+                | Expr::LabelledExpression(..) => return Err(CompilationIssue::fatal(source_range, TODO_783)),
+                Expr::CallExpressionKw(call) if call.block.is_some() && !ParseContext::generalized_blocks() => {
+                    return Err(CompilationIssue::fatal(source_range, TODO_783));
+                }
                 Expr::None(_) => {
                     return Err(CompilationIssue::fatal(
                         source_range,
@@ -1439,12 +1516,12 @@ fn labeled_arg_separator(i: &mut TokenSlice) -> ModalResult<Option<SourceRange>>
     alt((
         // Normally you need a comma.
         comma_sep.map(|_| None),
-        // But, if the argument list is ending, no need for a comma.
+        // Let the caller consume the closing parenthesis or diagnose a stray bracket.
         peek((
             opt(whitespace),
             repeat(0.., terminated(non_code_node, opt(whitespace))).map(|_: Vec<_>| ()),
             opt(whitespace),
-            close_paren,
+            alt((close_paren, close_bracket)),
         ))
         .void()
         .map(|_| None),
@@ -1586,6 +1663,42 @@ fn pipe_sub(i: &mut TokenSlice) -> ModalResult<Node<PipeSubstitution>> {
     .parse_next(i)
 }
 
+fn condition(i: &mut TokenSlice) -> ModalResult<Expr> {
+    if !ParseContext::generalized_blocks() {
+        return expression(i);
+    }
+    let outer = CTXT.with_borrow_mut(|ctx| ctx.as_mut().and_then(|c| c.condition_brace.replace(None)));
+    let expr = expression(i);
+    let brace = CTXT.with_borrow_mut(|ctx| {
+        ctx.as_mut()
+            .and_then(|c| std::mem::replace(&mut c.condition_brace, outer))
+            .flatten()
+    });
+    let expr = expr?;
+    // A final brace starts the if arm. A brace consumed within the
+    // condition (e.g. as an object argument during recovery) cannot be a block.
+    if let Some(brace) = brace
+        && brace.start() < expr.end()
+    {
+        return Err(ErrMode::Cut(
+            CompilationIssue::fatal(brace, "A trailing block cannot be used in an if condition.").into(),
+        ));
+    }
+    Ok(expr)
+}
+
+fn if_arm(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
+    // An arm is a statement body even when the if expression is part of an outer condition.
+    let outer = CTXT.with_borrow_mut(|ctx| ctx.as_mut().and_then(|c| c.condition_brace.take()));
+    let body = program(i);
+    CTXT.with_borrow_mut(|ctx| {
+        if let Some(c) = ctx {
+            c.condition_brace = outer;
+        }
+    });
+    body
+}
+
 fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
     let else_ = any
         .try_map(|token: Token| {
@@ -1615,10 +1728,10 @@ fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
         .context(expected("the 'if' keyword"))
         .parse_next(i)?;
     ignore_whitespace(i);
-    let cond = expression(i)?;
+    let cond = condition(i)?;
     ignore_whitespace(i);
     let _ = open_brace(i)?;
-    let then_val = program
+    let then_val = if_arm
         .verify(|block| block.ends_with_expr())
         .parse_next(i)
         .map(BoxNode::new)?;
@@ -1652,11 +1765,11 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
         .context(expected("the 'if' keyword"))
         .parse_next(i)?;
     let _ = whitespace(i)?;
-    let cond = expression(i).map(Box::new)?;
+    let cond = condition(i).map(Box::new)?;
     let _ = whitespace(i)?;
     let _ = open_brace(i)?;
     ignore_whitespace(i);
-    let then_val = program
+    let then_val = if_arm
         .verify(|block| block.ends_with_expr())
         .parse_next(i)
         .map_err(|e| e.cut())
@@ -1712,7 +1825,7 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
         return if_with_no_else(cond, then_val, else_ifs);
     }
     ignore_whitespace(i);
-    let final_else = match program.parse_next(i).map(BoxNode::new) {
+    let final_else = match if_arm(i).map(BoxNode::new) {
         Ok(final_else) => final_else,
         Err(ErrMode::Backtrack(_)) => {
             ParseContext::err(CompilationIssue::err(else_range, IF_ELSE_CANNOT_BE_EMPTY));
@@ -2323,6 +2436,8 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
     end += 1;
     Ok(Node::new(
         Block {
+            is_being_edited: false,
+            static_context: Default::default(),
             items: body,
             non_code_meta,
             inner_attrs,
@@ -2461,7 +2576,7 @@ fn is_char_ascii_digit(c: char) -> bool {
 }
 
 fn is_stdlib_import_path(path_str: &str) -> bool {
-    path_str.starts_with("std") && !path_str.ends_with(".kcl")
+    path_str == "std" || (path_str.starts_with("std::") && !path_str.ends_with(".kcl"))
 }
 
 fn to_stdlib_identifier_segments(path_str: &str) -> Vec<String> {
@@ -2562,22 +2677,13 @@ fn validate_path_string(path_string: String, var_name: bool, path_range: SourceR
         let segments: Vec<String> = to_stdlib_identifier_segments(&path_string);
 
         for s in &segments {
-            if s.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_') || s.starts_with('_') {
+            if !s.starts_with(|c: char| c.is_ascii_alphabetic())
+                || s.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_')
+            {
                 return Err(ErrMode::Cut(
                     CompilationIssue::fatal(path_range, "invalid path in import statement.").into(),
                 ));
             }
-        }
-
-        // For now we only support importing from singly-nested modules inside std.
-        if segments.len() > 2 {
-            return Err(ErrMode::Cut(
-                CompilationIssue::fatal(
-                    path_range,
-                    format!("Invalid import path for import from std: {path_string}."),
-                )
-                .into(),
-            ));
         }
 
         ImportPath::Std { path: segments }
@@ -2923,7 +3029,13 @@ fn declaration(i: &mut TokenSlice) -> ModalResult<BoxNode<VariableDeclaration>> 
 
             val
         } else {
-            equals(i)?;
+            equals(i).map_err(|err| match i.first() {
+                Some(token) if decl_token.is_some() => ErrMode::Cut(
+                    CompilationIssue::fatal(token.as_source_range(), format!("Expected `=` after `{}`", id.name))
+                        .into(),
+                ),
+                _ => err,
+            })?;
             ignore_whitespace(i);
 
             let val = expression
@@ -3985,7 +4097,7 @@ fn primary_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
                 )
             }),
         // A named type, possibly with a numeric suffix.
-        (unvalidated_name, opt(delimited(open_paren, uom_for_type, close_paren))).map(|(name, suffix)| {
+        (unvalidated_name, opt((open_paren, uom_for_type, close_paren))).map(|(name, suffix)| {
             if name.abs_path {
                 ParseContext::err(CompilationIssue::fatal(
                     name.as_source_range(),
@@ -4000,8 +4112,9 @@ fn primary_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
             }
 
             let start = name.start;
-            let end = name.end;
+            let end = suffix.as_ref().map_or(name.end, |(_, _, close)| close.end);
             let module_id = name.module_id;
+            let suffix = suffix.map(|(_, suffix, _)| suffix);
             let primitive = if name.path.is_empty() && !name.abs_path {
                 PrimitiveType::primitive_from_str(&name.name.name, suffix)
             } else {
@@ -4034,7 +4147,7 @@ fn array_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
         Ok(())
     }
 
-    open_bracket(i)?;
+    let open = open_bracket(i)?;
     let ty = type_(i)?;
     let len = opt((
         semi_colon,
@@ -4055,7 +4168,7 @@ fn array_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
         opt(plus),
     ))
     .parse_next(i)?;
-    close_bracket(i)?;
+    let close = close_bracket(i)?;
 
     let len = if let Some((_, _, n, plus)) = len {
         if plus.is_some() {
@@ -4067,7 +4180,15 @@ fn array_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
         ArrayLen::None
     };
 
-    Ok(ty.map(|ty| Type::Array { ty: Box::new(ty), len }))
+    Ok(Node::new(
+        Type::Array {
+            ty: Box::new(ty.inner),
+            len,
+        },
+        open.start,
+        close.end,
+        open.module_id,
+    ))
 }
 
 fn uom_for_type(i: &mut TokenSlice) -> ModalResult<NumericSuffix> {
@@ -4390,10 +4511,6 @@ fn labelled_fn_call(i: &mut TokenSlice) -> ModalResult<Expr> {
     }
 }
 
-fn is_callee_sketch_block(callee: &Name) -> bool {
-    callee.name.name == SketchBlock::CALLEE_NAME && !callee.abs_path && callee.path.is_empty()
-}
-
 fn is_sketch_block_arg_shorthand(arg: &Expr) -> bool {
     let Expr::Name(name) = arg else {
         return false;
@@ -4408,34 +4525,34 @@ fn is_sketch_block_arg_shorthand(arg: &Expr) -> bool {
 }
 
 fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
-    let fn_call = fn_call_kw.parse_next(i)?;
-    if is_callee_sketch_block(&fn_call.callee) && peek((opt(whitespace), open_brace)).parse_next(i).is_ok() {
-        // We have `sketch() {`. Parse the block.
-        // Cut on error: no other parser accepts `sketch(...) {`, so backtracking would only move the error to `sketch(`.
-        ignore_whitespace(i);
-        let (_, body, close) = ParseContext::in_sketch_block(|| parse_block(i)).map_err(|e| e.cut())?;
-        let end = close.end;
-
-        let Node {
-            start,
-            end: _,
-            module_id,
-            node_path: _,
-            pre_comments,
-            comment_start,
-            outer_attrs,
-            inner:
-                CallExpressionKw {
-                    callee: _,
-                    unlabeled,
-                    mut arguments,
-                    mut non_code_meta,
-                    digest: _,
-                },
-        } = fn_call;
-        if let Some(unlabeled) = unlabeled {
+    let mut fn_call = fn_call_kw.parse_next(i)?;
+    let kind = if ParseContext::generalized_blocks() {
+        CodeKind::Block
+    } else if fn_call.has_sketch_callee() {
+        CodeKind::Sketch
+    } else {
+        return Ok(Expr::CallExpressionKw(BoxNode::new(fn_call)));
+    };
+    let after_call = i.checkpoint();
+    ignore_whitespace(i);
+    let before_block = if kind == CodeKind::Block {
+        opt(comments).parse_next(i)?
+    } else {
+        None
+    };
+    if let Ok(brace) = peek(open_brace).parse_next(i)
+        && (kind == CodeKind::Sketch || ParseContext::can_attach_block(brace.as_source_range()))
+    {
+        let (_, mut body, close) = ParseContext::with_code_kind(kind, || parse_block(i)).map_err(|e| e.cut())?;
+        if let Some(comments) = before_block {
+            body.comment_start = comments.start;
+            body.pre_comments = comments.inner;
+        }
+        if kind == CodeKind::Sketch
+            && let Some(unlabeled) = fn_call.unlabeled.take()
+        {
             if is_sketch_block_arg_shorthand(&unlabeled) {
-                arguments.insert(
+                fn_call.arguments.insert(
                     0,
                     LabeledArg {
                         label: None,
@@ -4445,8 +4562,8 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
                 // The shorthand argument now occupies the first slot of the
                 // argument sequence, so shift the non-code nodes (e.g.
                 // comments) to keep them positioned after it.
-                non_code_meta.non_code_nodes = non_code_meta
-                    .non_code_nodes
+                let non_code_meta = &mut fn_call.non_code_meta;
+                non_code_meta.non_code_nodes = std::mem::take(&mut non_code_meta.non_code_nodes)
                     .into_iter()
                     .map(|(index, nodes)| (index + 1, nodes))
                     .collect();
@@ -4457,22 +4574,10 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
                 ));
             }
         }
-        return Ok(Expr::SketchBlock(BoxNode::new(Node {
-            start,
-            end,
-            module_id,
-            node_path: None,
-            outer_attrs,
-            pre_comments,
-            comment_start,
-            inner: SketchBlock {
-                arguments,
-                body,
-                is_being_edited: false,
-                non_code_meta,
-                digest: None,
-            },
-        })));
+        fn_call.end = close.end;
+        fn_call.block = Some(BoxNode::new(body));
+    } else {
+        i.reset(&after_call);
     }
     Ok(Expr::CallExpressionKw(BoxNode::new(fn_call)))
 }
@@ -4506,6 +4611,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                     arguments: Default::default(),
                     digest: None,
                     non_code_meta: Default::default(),
+                    block: None,
                 },
                 start,
                 end,
@@ -4636,6 +4742,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
             arguments: args,
             digest: None,
             non_code_meta,
+            block: None,
         },
         start,
         end,
@@ -4685,7 +4792,7 @@ mod tests {
 
     fn in_sketch_ctx<R, F: FnOnce() -> R>(f: F) -> R {
         ParseContext::init();
-        let result = ParseContext::in_sketch_block(f);
+        let result = ParseContext::with_code_kind(CodeKind::Sketch, f);
         ParseContext::take();
         result
     }
@@ -4769,6 +4876,13 @@ e
     fn historical_sketch_call_recognition() {
         for version in ["1.0", "2.0", "3.0"] {
             let header = format!("@settings(kclVersion = \"{version}\", experimentalFeatures = allow)\n");
+            let separated = format!("{header}s = sketch(on = XY)\n// Comment\n{{ v = 1 }}");
+            let program = crate::Program::parse_no_errs(&separated).unwrap();
+            let [_, BodyItem::ExpressionStatement(stmt)] = program.ast.body.as_slice() else {
+                panic!("expected a separate statement after the sketch call under KCL {version}");
+            };
+            assert!(matches!(stmt.expression, Expr::ObjectExpression(_)));
+
             for code in [
                 "sketch(on = XY) {}",
                 "on = XY\nsketch(on) {}",
@@ -4782,6 +4896,7 @@ e
                 "std::sketch::sketch(on = XY) {}",
                 "::sketch(on = XY) {}",
                 "draw(on = XY) {}",
+                "1 + sketch(on = XY) {}",
                 "sketch(on = XY, on = XZ) {}",
                 "sketch(on = XY) { value = var foo }",
             ] {
@@ -4792,6 +4907,42 @@ e
                 );
             }
         }
+    }
+
+    // The simulation harness requires valid syntax before executing a fixture.
+    #[test]
+    fn trailing_block_expression_positions() {
+        let header = "@settings(kclVersion = \"4.0-preview\")\n";
+        for invalid in [
+            "x = if f() {} { 1 } else { 2 }",
+            "x = if check(f() {}) { 1 } else { 2 }",
+            "x = if check(f() /* comment */ {}) { 1 } else { 2 }",
+            "x = if check(a = 1, f() {}) { 1 } else { 2 }",
+            "x = if check(a = 1, b = f() {}) { 1 } else { 2 }",
+            "x = if true { 1 } else if values[f() {}] { 2 } else { 3 }",
+            "x = if 1 + f() {} > 0 { 1 } else { 2 }",
+            "if (if check(f() {}) { true } else { false }) { 1 } else { 0 }",
+            "if (if true { 1 } else if check(f() {}) { 2 } else { 3 }) { 1 } else { 0 }",
+            "if check(if true { f() {} } else { false }, b = g() {}) { 1 } else { 0 }",
+        ] {
+            assert!(
+                crate::Program::parse_no_errs(&format!("{header}{invalid}")).is_err(),
+                "{invalid}"
+            );
+        }
+        for valid in [
+            "x = if f(code = value) { 1 } else { 2 }",
+            "x = if check(f(), {}) { 1 } else { 2 }",
+            "x = if check(if f() { 1 } else { 2 }) { 3 } else { 4 }",
+            "if (if true { f() { x = 1 } } else { false }) { 1 } else { 0 }",
+            "if false { 0 } else if (if a() { false } else if b() { f() {} } else { g() {} }) { 1 } else { 2 }",
+            "x = f() {} + f() {}",
+            "x = 1 + sketch(on = XY) {}",
+        ] {
+            crate::Program::parse_no_errs(&format!("{header}{valid}")).unwrap();
+        }
+        crate::Program::parse_no_errs(&format!("x = f() {{}} + 1\n{header}")).unwrap();
+        crate::Program::parse_no_errs(&format!("{header}x = f() {{}}\n@settings(kclVersion = 3.0)")).unwrap_err();
     }
 
     #[test]
@@ -4876,7 +5027,7 @@ e
         let tokens = crate::parsing::token::lex("sketch() {}", ModuleId::default()).unwrap();
         let tokens = tokens.as_slice();
         let actual = in_ctx(|| fn_call_or_sketch_block.parse(tokens)).unwrap();
-        assert!(matches!(actual, Expr::SketchBlock { .. }));
+        assert!(matches!(actual, Expr::CallExpressionKw(call) if call.sketch_block().is_some()));
     }
 
     #[test]
@@ -4884,7 +5035,7 @@ e
         let tokens = crate::parsing::token::lex("sketch(on = XY) {}", ModuleId::default()).unwrap();
         let tokens = tokens.as_slice();
         let actual = in_ctx(|| fn_call_or_sketch_block.parse(tokens)).unwrap();
-        assert!(matches!(actual, Expr::SketchBlock { .. }));
+        assert!(matches!(actual, Expr::CallExpressionKw(call) if call.sketch_block().is_some()));
     }
 
     #[test]
@@ -4892,7 +5043,7 @@ e
         let tokens = crate::parsing::token::lex("sketch(on) {}", ModuleId::default()).unwrap();
         let tokens = tokens.as_slice();
         let actual = in_ctx(|| fn_call_or_sketch_block.parse(tokens)).unwrap();
-        let Expr::SketchBlock(sketch_block) = actual else {
+        let Expr::CallExpressionKw(sketch_block) = actual else {
             panic!("not a sketch block")
         };
         assert_eq!(sketch_block.arguments.len(), 1);
@@ -4983,10 +5134,10 @@ e
         .unwrap();
         let tokens = tokens.as_slice();
         let actual = in_ctx(|| fn_call_or_sketch_block.parse(tokens)).unwrap();
-        let Expr::SketchBlock(sketch_block) = actual else {
+        let Expr::CallExpressionKw(sketch_block) = actual else {
             panic!("not a sketch block")
         };
-        let item = sketch_block.body.items.first().unwrap();
+        let item = sketch_block.block.as_ref().unwrap().items.first().unwrap();
         let BodyItem::VariableDeclaration(var_dec) = item else {
             panic!("not a variable declaration")
         };
@@ -6851,6 +7002,15 @@ e
     }
 
     #[test]
+    fn test_missing_equals_after_declaration_name() {
+        assert_single_fatal("let x\n()", "Expected `=` after `x`", 6, 7);
+        assert_single_fatal("const width 42", "Expected `=` after `width`", 12, 14);
+        assert_single_fatal("x = 1\nvar y x", "Expected `=` after `y`", 12, 13);
+        assert_no_fatal("let x\n= 4");
+        assert_no_err("fn f() { return 1 }\nf()\nx = f()");
+    }
+
+    #[test]
     fn test_error_keyword_in_variable() {
         assert_err(
             r#"const let = "thing""#,
@@ -6939,6 +7099,18 @@ e
     }
 
     #[test]
+    fn invalid_nested_std_import_paths() {
+        for path in [
+            "std::::lang",
+            "std::assembly::",
+            "std::a::_invalid::b",
+            "std::a::1bad::b",
+        ] {
+            assert_err_contains(&format!("import \"{path}\""), "invalid path in import statement");
+        }
+    }
+
+    #[test]
     fn creo_import_paths() {
         for path in ["part.prt", "part.prt.1", "parts/part.PRT.23"] {
             assert_no_err(&format!(r#"import "{path}" as part"#));
@@ -6980,6 +7152,8 @@ e
         assert_mod_name("import 'foo.kcl'", "foo");
         assert_mod_name("import 'foo.kcl' as bar", "bar");
         assert_mod_name("import 'main.kcl'", "main");
+        assert_mod_name("import 'std::assembly::lang'", "lang");
+        assert_mod_name("import 'std::a::b::c::d' as nested", "nested");
         assert_mod_name("import 'foo/main.kcl'", "foo");
         assert_mod_name("import 'foo\\bar\\main.kcl'", "bar");
     }
@@ -7053,6 +7227,28 @@ export fn cos(num: number(rad)): number(_) {}"#;
     fn error_type_ascription() {
         let (_, errs) = assert_no_fatal("a + b: number");
         assert!(errs.is_empty());
+    }
+
+    #[test]
+    fn type_source_ranges_include_units_and_array_delimiters() {
+        let module_id = ModuleId::from_usize(2);
+        for source in [
+            "number",
+            "number(mm)",
+            "[number(mm)]",
+            "[number; 3]",
+            "[number; 3+]",
+            "[[number(mm)]; 2]",
+            "[number(mm)] | number(mm)",
+        ] {
+            let tokens = crate::parsing::token::lex(source, module_id).unwrap();
+            let ty = in_ctx(|| type_.parse(tokens.as_slice())).unwrap();
+            assert_eq!(
+                ty.as_source_range(),
+                SourceRange::new(0, source.len(), module_id),
+                "{source}"
+            );
+        }
     }
 
     #[test]
@@ -8071,6 +8267,16 @@ bar = 1
             .expect("Found an error, but there was no cause. Add a cause.");
         assert_eq!(cause.message, "There was an unexpected `}`. Try removing it.",);
         assert_eq!(cause.source_range.start(), expected_src_start);
+    }
+
+    #[test]
+    fn test_stray_bracket_after_labeled_argument() {
+        assert_single_fatal(
+            "f(x = 1\n  ], y = 2)",
+            "There was an unexpected `]`. Try removing it.",
+            10,
+            11,
+        );
     }
 
     #[test]

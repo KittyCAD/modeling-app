@@ -51,6 +51,7 @@ export type AreaTypeDefinition = {
 
 export enum ActionType {
   Export = 'export',
+  ExportProjectArchive = 'exportProjectArchive',
   AddFile = 'addFileToProject',
   Make = 'make',
   CommandBar = 'openCommandBar',
@@ -62,9 +63,13 @@ export type ActionLibrary = Record<ActionTypeId, ActionTypeDefinition>
 
 export type ActionTypeDefinition = {
   execute: () => void
+  label?: string
+  icon?: CustomIconName
   /** A custom hook for the Action to detect if it should be enabled */
   useDisabled?: () => string | undefined
   shortcut?: string
+  /** Display a shortcut that is registered through the keymap. */
+  shortcutKeystrokes?: readonly string[]
   useHidden?: () => boolean
 }
 
@@ -113,6 +118,10 @@ export type PaneChildCssOverrides = Partial<{
   // Could add pane, etc here
 }>
 
+export type PaneControlBar =
+  | { type: 'standard'; actions: Action[] }
+  | { type: 'contributed'; id: string }
+
 export type PaneLayout = BaseLayout &
   WithSizes &
   WithSide & {
@@ -120,7 +129,7 @@ export type PaneLayout = BaseLayout &
     activeIndices: number[]
     children: PaneChild[]
     splitOrientation: Orientation
-    actions?: Action[]
+    controlBar: PaneControlBar
     /** if the pane layout is a split layout's child in the same axis, it will onExpandSize
      * when it goes from 0 to 1 active child panes
      */

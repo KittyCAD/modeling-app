@@ -1,3 +1,4 @@
+import type { Block } from '@rust/kcl-lib/bindings/Block'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { OpArg, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import {
@@ -734,7 +735,8 @@ export function entityReferenceToEdgeRefPayload(
  * @param originalEdgeSelection - Optional original edge selection for Solid2D edge handling
  * @param fallbackCodeRef - Optional code location used when originalEdgeSelection is not available. Accepts either CodeRef: the wasm one carries nodePath, and the app one only needs range and pathToNode.
  * @param tagsBaseExpr - When original tags were referenced as base.tags.x (e.g. bs.tags.edge7), pass the base expr so we emit sideFaces = [base.tags.edge6, base.tags.edge7]
- * @param options.requireEveryFace - Popover copy path. Every side face and end face must appear in the expression, and building it must not edit the file. Codemod callers leave this off so a missing end face can still produce a useful sideFaces selector.
+ * @param options.requireEveryFace - Include every side and end face without editing the file by default.
+ * @param options.allowAstEdits - Allow tagging when requiring every face.
  */
 export function createEdgeRefObjectExpression(
   payload: FilletEdgeRefPayload,
@@ -745,13 +747,18 @@ export function createEdgeRefObjectExpression(
   fallbackCodeRef?: Pick<CodeRef, 'range' | 'pathToNode'>,
   tagsBaseExpr?: Expr | null,
   owningBodyExpr?: Expr | null,
-  options?: { requireEveryFace?: boolean }
+  options?: {
+    allowAstEdits?: boolean
+    requireEveryFace?: boolean
+  }
 ): { expr: Expr; modifiedAst: Node<Program> } | Error {
   const sideFaceExprs: Expr[] = []
   // Solid2D tagging mutates its AST argument. The popover path must not tag
   // the live program, so every helper below runs on a clone. Codemod callers
   // still receive the AST they passed in.
-  let currentAst = options?.requireEveryFace ? structuredClone(ast) : ast
+  const allowAstEdits =
+    !options?.requireEveryFace || options.allowAstEdits === true
+  let currentAst = allowAstEdits ? ast : structuredClone(ast)
   const effectiveTagsBaseExpr =
     tagsBaseExpr && tagsBaseMatchesOwningBody(tagsBaseExpr, owningBodyExpr)
       ? tagsBaseExpr
@@ -1038,7 +1045,11 @@ export function createEdgeRefObjectExpression(
       const endFaceTagExpr = tagResult.exprs[0]
       if (!endFaceTagExpr) continue
 
-      endFaceExprs.push(structuredClone(endFaceTagExpr))
+      endFaceExprs.push(
+        options?.requireEveryFace && allowAstEdits
+          ? applyTagsBaseExprIfNeeded(endFaceTagExpr, endFaceArtifact)
+          : structuredClone(endFaceTagExpr)
+      )
       currentAst = tagResult.modifiedAst
     }
   }
@@ -1063,10 +1074,12 @@ export function createEdgeRefObjectExpression(
       endFaceExprs.length !== endFaceCount
     ) {
       return new Error(
-        'Not every face in the edge reference could be expressed without editing the file'
+        allowAstEdits
+          ? 'Not every face in the edge reference could be expressed'
+          : 'Not every face in the edge reference could be expressed without editing the file'
       )
     }
-    if (!programTextEqual(ast, currentAst, wasmInstance)) {
+    if (!allowAstEdits && !programTextEqual(ast, currentAst, wasmInstance)) {
       return new Error('Edge reference would edit the file')
     }
   }
@@ -1245,7 +1258,6 @@ function isNestedScopePath(pathToNode: PathToNode): boolean {
   return pathToNode.some(
     ([, owner]) =>
       owner === 'FunctionExpression' ||
-      owner === 'SketchBlock' ||
       owner === 'Block' ||
       owner === 'IfExpression'
   )
@@ -1393,6 +1405,12 @@ function walkExpr(
     for (const arg of callExpr.arguments ?? []) {
       visitExpr(arg.arg, visitor, options, pathPrefix)
     }
+    if (callExpr.block) {
+      visitBodyExpressions(callExpr.block, visitor, options, [
+        ...(pathPrefix ?? []),
+        ['block', 'CallExpressionKw'],
+      ])
+    }
     return
   }
 
@@ -1423,25 +1441,28 @@ function walkExpr(
     walkExpr(expr.object, visitor, options, pathPrefix)
     walkExpr(expr.property, visitor, options, pathPrefix)
   } else if (expr.type === 'FunctionExpression') {
-    visitProgramExpressions(expr.body, visitor, options, [
+    visitBodyExpressions(expr.body, visitor, options, [
       ...(pathPrefix ?? []),
       ['body', 'FunctionExpression'],
     ])
   }
 }
 
-function visitProgramExpressions(
-  program: Program,
+function visitBodyExpressions(
+  container: Program | Block,
   visitor: ExprVisitor,
   options: ExprWalkOptions,
   pathPrefix: PathToNode = []
 ): void {
-  const body = program.body ?? []
+  const body =
+    container.type === 'Block' ? container.items : (container.body ?? [])
+  const bodyStep: PathToNode[number] =
+    container.type === 'Block' ? ['items', 'Block'] : ['body', '']
   for (let statementIndex = 0; statementIndex < body.length; statementIndex++) {
     const item = body[statementIndex]
     const statementPathPrefix: PathToNode = [
       ...pathPrefix,
-      ['body', ''],
+      bodyStep,
       [statementIndex, 'index'],
     ]
     if (item.type === 'VariableDeclaration' && item.declaration?.init) {
@@ -1644,7 +1665,7 @@ function findFilletChamferCallsToFixUnified(
     walk(expr)
   }
 
-  visitProgramExpressions(program, processExpr, { includeCallUnlabeled: true })
+  visitBodyExpressions(program, processExpr, { includeCallUnlabeled: true })
 
   return results
 }
@@ -1703,11 +1724,23 @@ function getCallFromExpr(expr: Expr): Node<CallExpressionKw> | null {
 }
 
 function getCallPathFromExpr(
+  program: Program,
   expr: Expr,
   pathPrefix?: PathToNode
 ): PathToNode | undefined {
   if (!pathPrefix?.length) return undefined
-  if (expr.type === 'CallExpressionKw') return [...pathPrefix]
+  if (expr.type === 'CallExpressionKw') {
+    // The custom walker carries statement paths through pipes and arguments.
+    // A call inside a trailing block needs the full path through those expressions.
+    if (pathPrefix.some(([, owner]) => owner === 'Block')) {
+      return getNodePathFromSourceRange(program, [
+        expr.start,
+        expr.end,
+        expr.moduleId,
+      ])
+    }
+    return [...pathPrefix]
+  }
   return undefined
 }
 
@@ -1726,7 +1759,7 @@ export function findRevolveHelixCallsToFix(
       walk(expr)
       return
     }
-    const callPath = getCallPathFromExpr(expr, pathPrefix)
+    const callPath = getCallPathFromExpr(program, expr, pathPrefix)
     const calleeName = getCalleeName(call)
     if (!calleeName) {
       walk(expr)
@@ -1789,7 +1822,7 @@ export function findRevolveHelixCallsToFix(
     walk(expr)
   }
 
-  visitProgramExpressions(program, processExpr, {
+  visitBodyExpressions(program, processExpr, {
     resolveWrappedCalls: true,
     includeCallUnlabeled: true,
   })
@@ -1852,7 +1885,7 @@ export function findExtrudeEdgeCallsToFix(
       walk(expr)
       return
     }
-    const callPath = getCallPathFromExpr(expr, pathPrefix)
+    const callPath = getCallPathFromExpr(program, expr, pathPrefix)
     const calleeName = getCalleeName(call)
     if (!calleeName || !isExtrude(calleeName)) {
       walk(expr)
@@ -1955,7 +1988,7 @@ export function findExtrudeEdgeCallsToFix(
     walk(expr)
   }
 
-  visitProgramExpressions(program, processExpr, {
+  visitBodyExpressions(program, processExpr, {
     resolveWrappedCalls: true,
     includeCallUnlabeled: true,
   })
@@ -2927,7 +2960,7 @@ type BodySelectionData = {
   pathIfPipe?: PathToNode
 }
 
-function getEdgeSelections(edges: Selections): EdgeSelectionForExpr[] {
+export function getEdgeSelections(edges: Selections): EdgeSelectionForExpr[] {
   return [
     ...edges.graphSelections,
     ...edges.otherSelections.filter(
@@ -3248,15 +3281,10 @@ export function groupSelectionsByBodyAndAddTags(
     if (primForBody?.primitiveIndices.length && solidsExpr) {
       let insertIndex = modifiedAst.body.length
       for (const primitiveIndex of primForBody.primitiveIndices) {
-        const edgeIdExpr = createCallExpressionStdLibKw(
-          'edgeId',
-          structuredClone(solidsExpr),
-          [
-            createLabeledArg(
-              'index',
-              createLiteral(primitiveIndex, wasmInstance)
-            ),
-          ]
+        const edgeIdExpr = createPrimitiveEdgeExpression(
+          solidsExpr,
+          primitiveIndex,
+          wasmInstance
         )
         const edgeVariableName = findUniqueName(
           modifiedAst,
@@ -3726,6 +3754,16 @@ export function getEdgeTagCall(
   return tagCall
 }
 
+export function createPrimitiveEdgeExpression(
+  body: Expr,
+  primitiveIndex: number,
+  wasmInstance: ModuleType
+): Expr {
+  return createCallExpressionStdLibKw('edgeId', structuredClone(body), [
+    createLabeledArg('index', createLiteral(primitiveIndex, wasmInstance)),
+  ])
+}
+
 // Adds all the edgeId calls needed in the AST so we can refer to them,
 // keeps track of their names as "tags",
 // and gathers the corresponding solid expressions.
@@ -3850,10 +3888,10 @@ export function insertPrimitiveEdgeVariablesAndOffsetPathToNode({
 
     // Step 3. Insert variable declarations for edgeId calls
     for (const primitiveIndex of primitiveData.primitiveIndices) {
-      const edgeIdExpr = createCallExpressionStdLibKw(
-        'edgeId',
-        structuredClone(solidsExpr),
-        [createLabeledArg('index', createLiteral(primitiveIndex, wasmInstance))]
+      const edgeIdExpr = createPrimitiveEdgeExpression(
+        solidsExpr,
+        primitiveIndex,
+        wasmInstance
       )
       const edgeVariableName = findUniqueName(
         modifiedAst,

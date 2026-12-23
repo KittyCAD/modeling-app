@@ -1,3 +1,4 @@
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
@@ -5,9 +6,21 @@ import {
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
-import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { reportRejection } from '@src/lib/trap'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  ZookeeperConversation,
+  type ZookeeperConversationProps,
+} from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import {
+  getMigrationOriginal,
+  getRestorableMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
+import {
+  hasStartedConversation,
+  type ZookeeperSessionController,
+} from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -22,22 +35,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 export const ZookeeperConversationPane = (props: {
+  composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
-  selectionRanges: ModelingMachineContext['selectionRanges']
+  canMigrateKcl?: boolean
+  selectionRanges: ModelingMachineContext['selectionRanges'] | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
-  userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
   useSignals()
   const [defaultPrompt, setDefaultPrompt] = useState('')
-  const [isConfirmingClearChat, setIsConfirmingClearChat] = useState(false)
+  const [restoreRequestId, setRestoreRequestId] = useState<string>()
+  const [restoring, setRestoring] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const controller = props.controller
   const actor = controller.actor
-
-  useEffect(() => {
-    setIsConfirmingClearChat(false)
-  }, [controller])
 
   let conversation = useSelector(actor, (snapshot) => {
     return snapshot.context.conversation
@@ -57,6 +68,13 @@ export const ZookeeperConversationPane = (props: {
   const conversationId = useSelector(actor, (snapshot) => {
     return snapshot.context.conversationId
   })
+  useEffect(() => {
+    setRestoreRequestId(undefined)
+  }, [controller, conversationId])
+  const migrationOriginals = useSelector(
+    actor,
+    (snapshot) => snapshot.context.migrationOriginals
+  )
   const isSettingUp = useSelector(actor, (snapshot) => {
     return snapshot.matches(ZookeeperManagerStates.Setup)
   })
@@ -66,6 +84,10 @@ export const ZookeeperConversationPane = (props: {
   const isPromptRunning = useSelector(actor, (snapshot) => {
     return snapshot.context.awaitingResponse
   })
+  const isSendingMigration = useSelector(
+    actor,
+    (snapshot) => snapshot.context.isSendingMigration
+  )
   const interruptedTurnAwaitingResume = useSelector(
     actor,
     (snapshot) =>
@@ -160,35 +182,67 @@ export const ZookeeperConversationPane = (props: {
     !attachmentsLoadedForCurrentPrompt && conversation !== undefined
   const initialMlCopilotMode =
     props.zookeeperMode.project ?? props.zookeeperMode.user ?? defaultMode
+  const queue = controller.queue.value
+  const hasPromptCompleted = !isPromptRunning && !interruptedTurnAwaitingResume
+  const exchanges = conversation?.exchanges ?? []
+  const lastExchange = exchanges.at(-1)
+  const migrationPending =
+    isSendingMigration ||
+    queue.some((message) => message.migration !== undefined) ||
+    ((isPromptRunning || hasBeenInterruptedOnLast(exchanges)) &&
+      (lastExchange?.migrationRequestId !== undefined ||
+        getMigrationOriginal(
+          controller.projectPath,
+          lastExchange,
+          migrationOriginals
+        ) !== undefined))
+  const restorableOriginal =
+    !migrationPending && hasPromptCompleted
+      ? getRestorableMigrationOriginal(
+          controller.projectPath,
+          lastExchange,
+          migrationOriginals
+        )
+      : undefined
 
   return (
     <>
-      {isConfirmingClearChat && (
+      {restoreRequestId && (
         <DeleteConfirmationDialog
-          title="Start a new chat?"
-          confirmButtonText="Start new chat"
-          dismissButtonText="Keep current chat"
+          title="Restore original files?"
+          confirmButtonText="Restore files"
+          confirmIcon="arrowRotateLeft"
+          onDismiss={() => setRestoreRequestId(undefined)}
           onConfirm={() => {
-            setIsConfirmingClearChat(false)
-            void controller.clearConversation()
+            setRestoreRequestId(undefined)
+            setRestoring(true)
+            void controller
+              .restoreMigration(restoreRequestId)
+              .finally(() => setRestoring(false))
           }}
-          onDismiss={() => setIsConfirmingClearChat(false)}
         >
           <p className="my-4">
-            {isPromptRunning
-              ? 'This will stop the current Zookeeper response and start a new conversation.'
-              : 'This will start a new conversation.'}
-          </p>
-          <p className="my-4">
-            Your current chat will no longer be accessible from this project.
-            Changes already made to project files will not be undone.
+            Replace the files saved before this migration, including any later
+            edits to those files. Files added since then are kept.
           </p>
         </DeleteConfirmationDialog>
       )}
       <ZookeeperConversation
+        composer={props.composer}
+        draftKey={
+          props.composer && !hasStartedConversation(controller)
+            ? firstPromptKey(controller.projectPath)
+            : conversationId
+              ? conversationKey(controller.projectPath, conversationId)
+              : undefined
+        }
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
-        contexts={[{ type: 'selections', data: props.selectionRanges }]}
+        contexts={
+          props.selectionRanges
+            ? [{ type: 'selections', data: props.selectionRanges }]
+            : []
+        }
         conversation={conversation}
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}
@@ -205,10 +259,10 @@ export const ZookeeperConversationPane = (props: {
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
-        }}
-        onClickClearChat={() => {
-          setIsConfirmingClearChat(true)
+          const first = !hasStartedConversation(controller)
+          const accepted = controller.sendOrQueue(prompt, mode, attachments)
+          if (accepted && first) props.composer?.onFirstPrompt?.()
+          return accepted
         }}
         onReconnect={() => {
           if (
@@ -219,6 +273,13 @@ export const ZookeeperConversationPane = (props: {
           }
           controller.reconnect()
         }}
+        onNewChat={
+          setupFailed && conversationId !== undefined
+            ? (props.composer?.onNewChat ??
+              (() =>
+                void controller.startConversation().catch(reportRejection)))
+            : undefined
+        }
         onCheckBilling={checkBillingAccess}
         onOpenBilling={onOpenBilling}
         connectionError={
@@ -227,7 +288,6 @@ export const ZookeeperConversationPane = (props: {
         connectionFailed={setupFailed}
         accessDeniedCode={accessDeniedCode}
         showManualConnect={showManualConnect}
-        canClearChat={setupFailed && conversationId !== undefined}
         isClearingChat={isClearingChat}
         loadingMessage={
           isSettingUp
@@ -237,22 +297,32 @@ export const ZookeeperConversationPane = (props: {
               : undefined
         }
         onCancel={() => controller.cancel()}
+        onRestoreMigration={
+          restorableOriginal
+            ? () => setRestoreRequestId(restorableOriginal.requestId)
+            : undefined
+        }
+        onMigrateKcl={
+          props.canMigrateKcl && !migrationPending
+            ? () => controller.migrateKcl()
+            : undefined
+        }
         disabled={
+          restoring ||
           needsReconnect ||
           isClearingChat ||
           interruptedTurnAwaitingResume ||
           isResumingInterruptedTurn
         }
         needsReconnect={needsReconnect}
-        hasPromptCompleted={!isPromptRunning && !interruptedTurnAwaitingResume}
+        hasPromptCompleted={hasPromptCompleted}
         isProcessing={isPromptRunning}
         interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
         isResumingInterruptedTurn={isResumingInterruptedTurn}
         onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}
-        queue={[...controller.queue.value]}
+        queue={[...queue]}
         onRemoveFromQueue={(id) => controller.removeQueued(id)}
         onSteer={(id) => controller.steer(id)}
-        userAvatarSrc={props.userAvatarSrc}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}
         onMlCopilotModeChange={props.onMlCopilotModeChange}

@@ -1,5 +1,6 @@
+import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { resetView } from '@e2e/playwright/test-utils'
+import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import { isArray } from '@src/lib/utils'
@@ -153,7 +154,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE)
       )
@@ -162,12 +162,16 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     })
 
     await test.step('Place cursor in sketch block and verify Edit Sketch button', async () => {
+      const startWidth = await page
+        .getByRole('button', { name: 'Start Sketch' })
+        .evaluate((button) => getComputedStyle(button).width)
       await editor.scrollToText('line(start = [var -0.88mm, var 0.54mm]')
       await page.getByText('line(start = [var -0.88mm, var 0.54mm]').click()
 
       await expect(
         page.getByRole('button', { name: 'Edit Sketch' })
       ).toBeVisible()
+      await expect(toolbar.startSketchBtn).toHaveCSS('width', startWidth)
     })
 
     await test.step('Open feature tree and enter sketch edit mode', async () => {
@@ -239,7 +243,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
 
         await homePage.goToModelingScene()
-        await scene.settled()
       })
 
       await test.step('Start a new sketch and select a plane', async () => {
@@ -403,12 +406,11 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
 
   test(
     'sketch solve tool hotkeys equip tools and update the sketch',
-    { tag: ['@web'] },
+    { tag: '@web' },
     async ({ page, homePage, scene, editor, toolbar }) => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
 
         await toolbar.startSketchOnDefaultPlane('Top plane')
       })
@@ -495,9 +497,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           format: 'ratio',
         })
         const getPlanePointerKey = () =>
-          page.evaluate(() => {
+          page.getByTestId('stream').evaluate((element) => {
             const point =
-              window.app.singletons.kclManager.sceneInfra.getPlaneIntersectPoint()
+              element.playwrightScene!.sceneInfra!.getPlaneIntersectPoint()
             return point?.twoD ? `${point.twoD.x}:${point.twoD.y}` : null
           })
         const moveAndWaitForScenePointer = async (
@@ -555,7 +557,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
 
         await toolbar.startSketchOnDefaultPlane('Top plane')
       })
@@ -636,7 +637,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
       })
 
       await test.step('Start a new sketch and equip line tool', async () => {
@@ -756,7 +756,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up the app with initial sketch code and enable sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -913,288 +912,278 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     })
   })
 
-  test(
-    'treats fresh direct editor sketch executions as derived source updates',
-    { tag: '@localRenderer' },
-    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
-      const INITIAL_CODE = `sketch001 = sketch(on = XY) {
+  test('treats fresh direct editor sketch executions as derived source updates', async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const INITIAL_CODE = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
 }
 `
-      const addedLine =
-        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
-      const isDirectEditorOutcome = (
-        event: unknown
-      ): event is {
-        sourceText: string
-        updateEditor: unknown
-        writeToDisk: unknown
-        addToHistory: unknown
-      } =>
-        typeof event === 'object' &&
-        event !== null &&
-        'sourceText' in event &&
-        typeof event.sourceText === 'string'
-      const getDirectEditorOutcomeForLine = async (line: string) => {
-        const events = await page.evaluate(() =>
-          Reflect.get(window, 'directEditorOutcomesForTest')
-        )
-        if (!isArray(events)) return null
-        return events
-          .filter(isDirectEditorOutcome)
-          .find((event) => event.sourceText.includes(line))
-      }
-      const getUpdateCodeEditorCalls = async () => {
-        const calls = await page.evaluate(() =>
-          Reflect.get(window, 'updateCodeEditorCallsForTest')
-        )
-        if (!isArray(calls)) return []
-        return calls.filter((call): call is string => typeof call === 'string')
-      }
-
-      await test.step('Set up a sketch and enter sketch edit mode', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 600 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', INITIAL_CODE)
-        )
-        await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
-
-        await toolbar.openFeatureTreePane()
-        await expect(page.getByText('Building feature tree')).not.toBeVisible({
-          timeout: 10000,
-        })
-        const sketchOperation = await toolbar.getFeatureTreeOperation(
-          'sketch001',
-          0
-        )
-        await sketchOperation.dblclick()
-        await page.waitForTimeout(600)
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
-      })
-
-      await test.step('Observe the fresh direct-editor execution result', async () => {
-        await page.evaluate(() => {
-          const directEditorOutcomes: Array<{
-            sourceText: string
-            updateEditor: unknown
-            writeToDisk: unknown
-            addToHistory: unknown
-          }> = []
-          const updateCodeEditorCalls: string[] = []
-          const { kclManager } = window.app.singletons
-
-          const originalSendModelingEvent =
-            kclManager.sendModelingEvent.bind(kclManager)
-          kclManager.sendModelingEvent = ((
-            ...args: Parameters<typeof kclManager.sendModelingEvent>
-          ) => {
-            const [event] = args
-            if (event.type === 'update sketch outcome') {
-              directEditorOutcomes.push({
-                sourceText: event.data.sourceDelta.text,
-                updateEditor: event.data.updateEditor,
-                writeToDisk: event.data.writeToDisk,
-                addToHistory: event.data.addToHistory,
-              })
-            }
-
-            return originalSendModelingEvent(...args)
-          }) satisfies typeof kclManager.sendModelingEvent
-
-          const originalUpdateCodeEditor =
-            kclManager.updateCodeEditor.bind(kclManager)
-          kclManager.updateCodeEditor = ((
-            ...args: Parameters<typeof kclManager.updateCodeEditor>
-          ) => {
-            const [code] = args
-            updateCodeEditorCalls.push(code)
-            return originalUpdateCodeEditor(...args)
-          }) satisfies typeof kclManager.updateCodeEditor
-
-          Reflect.set(
-            window,
-            'directEditorOutcomesForTest',
-            directEditorOutcomes
-          )
-          Reflect.set(
-            window,
-            'updateCodeEditorCallsForTest',
-            updateCodeEditorCalls
-          )
-        })
-      })
-
-      await test.step('Type KCL and let its current execution finish', async () => {
-        await editor.replaceCodeByTyping('\n}', `\n${addedLine}\n}`)
-        await editor.expectEditor.toContain(addedLine)
-
-        await expect
-          .poll(async () => getDirectEditorOutcomeForLine(addedLine))
-          .toEqual({
-            sourceText: expect.stringContaining(addedLine),
-            updateEditor: false,
-            writeToDisk: false,
-            addToHistory: false,
-          })
-
-        const updateCodeEditorCalls = await getUpdateCodeEditorCalls()
-        expect(
-          updateCodeEditorCalls.some((code) => code.includes(addedLine))
-        ).toBe(false)
-        await editor.expectEditor.toContain(addedLine)
-      })
+    const addedLine =
+      '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
+    const isDirectEditorOutcome = (
+      event: unknown
+    ): event is {
+      sourceText: string
+      updateEditor: unknown
+      writeToDisk: unknown
+      addToHistory: unknown
+    } =>
+      typeof event === 'object' &&
+      event !== null &&
+      'sourceText' in event &&
+      typeof event.sourceText === 'string'
+    const getDirectEditorOutcomeForLine = async (line: string) => {
+      const events = await page.evaluate(() =>
+        Reflect.get(window, 'directEditorOutcomesForTest')
+      )
+      if (!isArray(events)) return null
+      return events
+        .filter(isDirectEditorOutcome)
+        .find((event) => event.sourceText.includes(line))
     }
-  )
+    const getUpdateCodeEditorCalls = async () => {
+      const calls = await page.evaluate(() =>
+        Reflect.get(window, 'updateCodeEditorCallsForTest')
+      )
+      if (!isArray(calls)) return []
+      return calls.filter((call): call is string => typeof call === 'string')
+    }
 
-  test(
-    'keeps newer copied sketch block edits when stale execution finishes',
-    { tag: '@localRenderer' },
-    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
-      const INITIAL_CODE = `sketch001 = sketch(on = XY) {
-  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-}
-`
-      const copiedLine =
-        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
-      const editedLine =
-        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
-      const getWriteToFileCalls = async () => {
-        const calls = await page.evaluate(() =>
-          Reflect.get(window, 'kclWriteToFileCallsForTest')
-        )
-        if (!isArray(calls)) return []
-        return calls.filter((call): call is string => typeof call === 'string')
-      }
+    await test.step('Set up a sketch and enter sketch edit mode', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 600 })
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', INITIAL_CODE)
+      )
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
 
-      await test.step('Set up a sketch and enter sketch edit mode', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 600 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', INITIAL_CODE)
-        )
-        await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
-
-        await toolbar.openFeatureTreePane()
-        await expect(page.getByText('Building feature tree')).not.toBeVisible({
-          timeout: 10000,
-        })
-        const sketchOperation = await toolbar.getFeatureTreeOperation(
-          'sketch001',
-          0
-        )
-        await sketchOperation.dblclick()
-        await page.waitForTimeout(600)
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await toolbar.openFeatureTreePane()
+      await expect(page.getByText('Building feature tree')).not.toBeVisible({
+        timeout: 10000,
       })
+      const sketchOperation = await toolbar.getFeatureTreeOperation(
+        'sketch001',
+        0
+      )
+      await sketchOperation.dblclick()
+      await page.waitForTimeout(600)
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+    })
 
-      await test.step('Delay the next sketch execution and observe editor saves', async () => {
-        await page.evaluate(() => {
-          const writeToFileCalls: string[] = []
-          const { kclManager } = window.app.singletons
-          const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
-          /*
-           * This is only a spy on the save path. The test still edits through
-           * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
-           * to write. Recording writeToFile calls here proves raw typing still
-           * reaches the normal save listener, and that the delayed execution does
-           * not add a stale out-of-band save afterward.
-           */
-          kclManager.writeToFile = (async (
-            ...args: Parameters<typeof kclManager.writeToFile>
-          ) => {
-            const [newCode = kclManager.code] = args
-            writeToFileCalls.push(newCode)
-            return originalWriteToFile(...args)
-          }) satisfies typeof kclManager.writeToFile
-          Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
+    await test.step('Observe the fresh direct-editor execution result', async () => {
+      await page.evaluate(() => {
+        const directEditorOutcomes: Array<{
+          sourceText: string
+          updateEditor: unknown
+          writeToDisk: unknown
+          addToHistory: unknown
+        }> = []
+        const updateCodeEditorCalls: string[] = []
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
 
-          const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
-            window.rustContext
-          )
-          let shouldDelayNextHackSetProgram = true
-          let releaseDelayedHackSetProgram: (() => void) | undefined
-
-          window.addEventListener('release-delayed-sketch-execution', () => {
-            releaseDelayedHackSetProgram?.()
-          })
-
-          const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
-            async (...args) => {
-              if (shouldDelayNextHackSetProgram) {
-                shouldDelayNextHackSetProgram = false
-                window.dispatchEvent(
-                  new Event('delayed-sketch-execution-started')
-                )
-                await new Promise<void>((resolve) => {
-                  releaseDelayedHackSetProgram = resolve
-                })
-              }
-
-              return originalHackSetProgram(...args)
-            }
-
-          window.rustContext.hackSetProgram = delayedHackSetProgram
-        })
-      })
-
-      await test.step('Copy a sketch line, then edit its endpoint before execution returns', async () => {
-        const delayedExecutionStarted = page.evaluate(
-          () =>
-            new Promise<void>((resolve) => {
-              window.addEventListener(
-                'delayed-sketch-execution-started',
-                () => resolve(),
-                { once: true }
-              )
+        const originalSendModelingEvent =
+          kclManager.sendModelingEvent.bind(kclManager)
+        kclManager.sendModelingEvent = ((
+          ...args: Parameters<typeof kclManager.sendModelingEvent>
+        ) => {
+          const [event] = args
+          if (event.type === 'update sketch outcome') {
+            directEditorOutcomes.push({
+              sourceText: event.data.sourceDelta.text,
+              updateEditor: event.data.updateEditor,
+              writeToDisk: event.data.writeToDisk,
+              addToHistory: event.data.addToHistory,
             })
+          }
+
+          return originalSendModelingEvent(...args)
+        }) satisfies typeof kclManager.sendModelingEvent
+
+        const originalUpdateCodeEditor =
+          kclManager.updateCodeEditor.bind(kclManager)
+        kclManager.updateCodeEditor = ((
+          ...args: Parameters<typeof kclManager.updateCodeEditor>
+        ) => {
+          const [code] = args
+          updateCodeEditorCalls.push(code)
+          return originalUpdateCodeEditor(...args)
+        }) satisfies typeof kclManager.updateCodeEditor
+
+        Reflect.set(window, 'directEditorOutcomesForTest', directEditorOutcomes)
+        Reflect.set(
+          window,
+          'updateCodeEditorCallsForTest',
+          updateCodeEditorCalls
         )
+      })
+    })
 
-        await editor.replaceCodeByTyping('\n}', `\n${copiedLine}\n}`)
-        await delayedExecutionStarted
-        await editor.expectEditor.toContain(copiedLine)
+    await test.step('Type KCL and let its current execution finish', async () => {
+      await editor.replaceCodeByTyping('\n}', `\n${addedLine}\n}`)
+      await editor.expectEditor.toContain(addedLine)
 
-        await editor.replaceCodeByTyping(
-          'end = [var 10mm, var 5mm]',
-          'end = [var 10mm, var 8mm]'
-        )
-        await editor.expectEditor.toContain(editedLine)
-
-        await expect
-          .poll(async () => {
-            const writeToFileCalls = await getWriteToFileCalls()
-            return writeToFileCalls.at(-1) ?? ''
-          })
-          .toContain(editedLine)
-        const writeToFileCountBeforeStaleExecutionReturns = (
-          await getWriteToFileCalls()
-        ).length
-
-        await page.evaluate(() => {
-          window.dispatchEvent(new Event('release-delayed-sketch-execution'))
+      await expect
+        .poll(async () => getDirectEditorOutcomeForLine(addedLine))
+        .toEqual({
+          sourceText: expect.stringContaining(addedLine),
+          updateEditor: false,
+          writeToDisk: false,
+          addToHistory: false,
         })
-        await page.waitForTimeout(100)
 
-        const writeToFileCallsAfterStaleExecutionReturns =
-          await getWriteToFileCalls()
-        expect(writeToFileCallsAfterStaleExecutionReturns).toHaveLength(
-          writeToFileCountBeforeStaleExecutionReturns
-        )
-        expect(writeToFileCallsAfterStaleExecutionReturns.at(-1)).toContain(
-          editedLine
-        )
+      const updateCodeEditorCalls = await getUpdateCodeEditorCalls()
+      expect(
+        updateCodeEditorCalls.some((code) => code.includes(addedLine))
+      ).toBe(false)
+      await editor.expectEditor.toContain(addedLine)
+    })
+  })
+
+  test('keeps newer copied sketch block edits when stale execution finishes', async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const INITIAL_CODE = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+}
+`
+    const copiedLine =
+      '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
+    const editedLine =
+      '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
+    await test.step('Set up a sketch and enter sketch edit mode', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 600 })
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', INITIAL_CODE)
+      )
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
+
+      await toolbar.openFeatureTreePane()
+      await expect(page.getByText('Building feature tree')).not.toBeVisible({
+        timeout: 10000,
       })
+      const sketchOperation = await toolbar.getFeatureTreeOperation(
+        'sketch001',
+        0
+      )
+      await sketchOperation.dblclick()
+      await page.waitForTimeout(600)
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+    })
 
-      await test.step('The newer endpoint value should still be in the editor', async () => {
-        const currentCode = await editor.getCurrentCode()
+    const path = await page.getByTestId('stream').evaluate((element) => {
+      const model =
+        element.playwrightModeling?.behavior.presentation.value?.playwrightModel
+      if (!model?.path) throw new Error('No active sketch file')
+      return model.path
+    })
+    const writes = await holdEditorWrites(page, path)
+    await writes.evaluate((gate) => gate.release())
+    const getWriteToFileCalls = () => writes.evaluate((gate) => gate.contents())
 
-        expect(currentCode).toContain(editedLine)
-        expect(currentCode).not.toContain(copiedLine)
+    await test.step('Delay the next sketch execution and observe editor saves', async () => {
+      await page.evaluate(() => {
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
+        const { rustContext } = kclManager
+        const originalHackSetProgram =
+          rustContext.hackSetProgram.bind(rustContext)
+        let shouldDelayNextHackSetProgram = true
+        let releaseDelayedHackSetProgram: (() => void) | undefined
+
+        window.addEventListener('release-delayed-sketch-execution', () => {
+          releaseDelayedHackSetProgram?.()
+        })
+
+        const delayedHackSetProgram: typeof rustContext.hackSetProgram = async (
+          ...args
+        ) => {
+          if (shouldDelayNextHackSetProgram) {
+            shouldDelayNextHackSetProgram = false
+            window.dispatchEvent(new Event('delayed-sketch-execution-started'))
+            await new Promise<void>((resolve) => {
+              releaseDelayedHackSetProgram = resolve
+            })
+          }
+
+          return originalHackSetProgram(...args)
+        }
+
+        rustContext.hackSetProgram = delayedHackSetProgram
       })
-    }
-  )
+    })
+
+    await test.step('Copy a sketch line, then edit its endpoint before execution returns', async () => {
+      const delayedExecutionStarted = page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            window.addEventListener(
+              'delayed-sketch-execution-started',
+              () => resolve(),
+              { once: true }
+            )
+          })
+      )
+
+      await editor.replaceCodeByTyping('\n}', `\n${copiedLine}\n}`)
+      await delayedExecutionStarted
+      await editor.expectEditor.toContain(copiedLine)
+
+      await editor.replaceCodeByTyping(
+        'end = [var 10mm, var 5mm]',
+        'end = [var 10mm, var 8mm]'
+      )
+      await editor.expectEditor.toContain(editedLine)
+
+      await expect
+        .poll(async () => {
+          const writeToFileCalls = await getWriteToFileCalls()
+          return writeToFileCalls.at(-1) ?? ''
+        })
+        .toContain(editedLine)
+      const writeToFileCountBeforeStaleExecutionReturns = (
+        await getWriteToFileCalls()
+      ).length
+
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('release-delayed-sketch-execution'))
+      })
+      await page.waitForTimeout(100)
+
+      const writeToFileCallsAfterStaleExecutionReturns =
+        await getWriteToFileCalls()
+      expect(writeToFileCallsAfterStaleExecutionReturns).toHaveLength(
+        writeToFileCountBeforeStaleExecutionReturns
+      )
+      expect(writeToFileCallsAfterStaleExecutionReturns.at(-1)).toContain(
+        editedLine
+      )
+    })
+
+    await writes.evaluate((gate) => {
+      gate.restore()
+    })
+    await test.step('The newer endpoint value should still be in the editor', async () => {
+      const currentCode = await editor.getCurrentCode()
+
+      expect(currentCode).toContain(editedLine)
+      expect(currentCode).not.toContain(copiedLine)
+    })
+  })
 
   test('undoing center arcs removes one arc at a time in sketch solve mode', async ({
     page,
@@ -1209,7 +1198,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with sketch solve mode enabled', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
     })
 
     await test.step('Start a new sketch and equip center arc', async () => {
@@ -1651,7 +1639,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with existing sketch code in sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', CONSTRAINT_TEST_CODE)
       )
@@ -1948,7 +1935,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with trim fixture in sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TRIM_TEST_CODE)
       )
@@ -2043,211 +2029,204 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
 
   const squareInches = withDefaultLengthUnitInches(square)
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`can extrude sketch regions ${rendererTag}`, async ({
-      page,
-      homePage,
-      scene,
-      modelingDialog,
-      editor,
-      toolbar,
-    }) => {
-      await test.step('Set up scene with a closed sketch block', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', square)
-        )
-        await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
-      })
-
-      await test.step('Extrude region by clicking center', async () => {
-        // Keep the region clear of the modeling dialog on narrow scene panes.
-        await editor.closePane()
-        await toolbar.extrudeButton.click()
-        const [clickCenter] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 0,
-          stream: { x: 0.5, y: 0.5, format: 'ratio' },
-        })
-        await clickCenter()
-        await expect(modelingDialog.selection('Profiles')).toHaveText(
-          '1 region'
-        )
-        await modelingDialog.selection('Profiles').click()
-
-        await expect(modelingDialog.input('length')).toHaveText('5')
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step('Expect extrusion', async () => {
-        await scene.settled()
-        await editor.openPane()
-        await editor.expectEditor.toContain('hidden001 = hide(sketch001)')
-        await editor.expectEditor.toContain(
-          'region(segments = [sketch001.line4, sketch001.line1])'
-        )
-        await editor.expectEditor.toContain(
-          'extrude001 = extrude(region001, length = 5)'
-        )
-        await expect(
-          page.locator('.cm-lint-marker-error').first()
-        ).not.toBeInViewport()
-      })
-
-      await test.step('Remove extrude from feature tree', async () => {
-        await toolbar.openFeatureTreePane()
-        const extrudeOp = toolbar.featureTreePane
-          .getByRole('button', { name: /^(Extrude|extrude001)$/ })
-          .first()
-        await expect(extrudeOp).toBeVisible()
-        await toolbar.removeFeatureTreeOperation(extrudeOp)
-        await scene.settled()
-        await editor.expectEditor.not.toContain('extrude(')
-      })
-
-      await test.step('Remove region from feature tree and expect original code', async () => {
-        await toolbar.openFeatureTreePane()
-        const regionOp = toolbar.featureTreePane
-          .getByRole('button', { name: /^(Region|region001)$/ })
-          .first()
-        await expect(regionOp).toBeVisible()
-        await toolbar.removeFeatureTreeOperation(regionOp)
-        await scene.settled()
-        await editor.expectEditor.not.toContain('region(')
-        await editor.expectEditor.toContain(square, { shouldNormalise: true })
-      })
+  test(`can extrude sketch regions`, async ({
+    page,
+    homePage,
+    scene,
+    modelingDialog,
+    editor,
+    toolbar,
+  }) => {
+    await test.step('Set up scene with a closed sketch block', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', square)
+      )
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
     })
 
-    test(`can extrude sketch regions with defaultLengthUnit = inches ${rendererTag}`, async ({
-      page,
-      homePage,
-      scene,
-      modelingDialog,
-      editor,
-      toolbar,
-    }) => {
-      await test.step('Set up scene with a closed sketch block in inches', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', squareInches)
-        )
-        await editor.expectEditor.toContain('@settings(defaultLengthUnit = in')
-        await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
+    await test.step('Extrude region by clicking center', async () => {
+      // Keep the region clear of the modeling dialog on narrow scene panes.
+      await editor.closePane()
+      // The 4 mm square can occupy just a few pixels after framing the default planes.
+      await scene.moveCameraTo({ x: 0, y: -12, z: 0 })
+      await toolbar.extrudeButton.click()
+      const [clickCenter] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 0,
       })
+      await clickCenter()
+      await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
+      await modelingDialog.selection('Profiles').click()
 
-      await test.step('Extrude region by clicking center', async () => {
-        // Keep the region clear of the modeling dialog on narrow scene panes.
-        await editor.closePane()
-        await toolbar.extrudeButton.click()
-        const [clickCenter] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 0,
-          stream: { x: 0.5, y: 0.5, format: 'ratio' },
-        })
-        await clickCenter()
-        await expect(modelingDialog.selection('Profiles')).toHaveText(
-          '1 region'
-        )
-        await modelingDialog.selection('Profiles').click()
+      await expect(modelingDialog.input('length')).toHaveText('5')
 
-        await expect(modelingDialog.input('length')).toHaveText('5')
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step('Expect extrusion with inches as the default unit', async () => {
-        await scene.settled()
-        await editor.openPane()
-        await editor.expectEditor.toContain('hidden001 = hide(sketch001)')
-        await editor.expectEditor.toContain(
-          'region(segments = [sketch001.line4, sketch001.line1])'
-        )
-        await editor.expectEditor.toContain(
-          'extrude001 = extrude(region001, length = 5)'
-        )
-        await expect(
-          page.locator('.cm-lint-marker-error').first()
-        ).not.toBeInViewport()
-      })
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
     })
-  }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`can sketch on extrude cap ${rendererTag}`, async ({
-      page,
-      homePage,
-      scene,
-      cmdBar,
-      editor,
-      toolbar,
-    }) => {
-      const code = `${square}
+    await test.step('Expect extrusion', async () => {
+      await scene.settled()
+      await editor.openPane()
+      await editor.expectEditor.toContain('hidden001 = hide(sketch001)')
+      await editor.expectEditor.toContain(
+        'region(segments = [sketch001.line4, sketch001.line1])'
+      )
+      await editor.expectEditor.toContain(
+        'extrude001 = extrude(region001, length = 5)'
+      )
+      await expect(
+        page.locator('.cm-lint-marker-error').first()
+      ).not.toBeInViewport()
+    })
+
+    await test.step('Remove extrude from feature tree', async () => {
+      await toolbar.openFeatureTreePane()
+      const extrudeOp = toolbar.featureTreePane
+        .getByRole('button', { name: /^(Extrude|extrude001)$/ })
+        .first()
+      await expect(extrudeOp).toBeVisible()
+      await toolbar.removeFeatureTreeOperation(extrudeOp)
+      await scene.settled()
+      await editor.expectEditor.not.toContain('extrude(')
+    })
+
+    await test.step('Remove region from feature tree and expect original code', async () => {
+      await toolbar.openFeatureTreePane()
+      const regionOp = toolbar.featureTreePane
+        .getByRole('button', { name: /^(Region|region001)$/ })
+        .first()
+      await expect(regionOp).toBeVisible()
+      await toolbar.removeFeatureTreeOperation(regionOp)
+      await scene.settled()
+      await editor.expectEditor.not.toContain('region(')
+      await editor.expectEditor.toContain(square, { shouldNormalise: true })
+    })
+  })
+
+  test(`can extrude sketch regions with defaultLengthUnit = inches`, async ({
+    page,
+    homePage,
+    scene,
+    modelingDialog,
+    editor,
+    toolbar,
+  }) => {
+    await test.step('Set up scene with a closed sketch block in inches', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', squareInches)
+      )
+      await editor.expectEditor.toContain('@settings(defaultLengthUnit = in')
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XZ) {')
+    })
+
+    await test.step('Extrude region by clicking center', async () => {
+      // Keep the region clear of the modeling dialog on narrow scene panes.
+      await editor.closePane()
+      // The 4 mm square can occupy just a few pixels after framing the default planes.
+      await scene.moveCameraTo({ x: 0, y: -12, z: 0 })
+      await toolbar.extrudeButton.click()
+      const [clickCenter] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 0,
+      })
+      await clickCenter()
+      await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
+      await modelingDialog.selection('Profiles').click()
+
+      await expect(modelingDialog.input('length')).toHaveText('5')
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
+
+    await test.step('Expect extrusion with inches as the default unit', async () => {
+      await scene.settled()
+      await editor.openPane()
+      await editor.expectEditor.toContain('hidden001 = hide(sketch001)')
+      await editor.expectEditor.toContain(
+        'region(segments = [sketch001.line4, sketch001.line1])'
+      )
+      await editor.expectEditor.toContain(
+        'extrude001 = extrude(region001, length = 5)'
+      )
+      await expect(
+        page.locator('.cm-lint-marker-error').first()
+      ).not.toBeInViewport()
+    })
+  })
+
+  test(`can sketch on extrude cap`, async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const code = `${square}
 hidden001 = hide(sketch001)
 region001 = region(point = [0.025mm, -1.9875mm], sketch = sketch001)
 extrude001 = extrude(region001, length = 5)`
 
-      await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 1000 })
+    await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 1000 })
 
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', code)
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
+        // Frame the small body from its end-cap/top side before showing planes.
+        await scene.moveCameraTo(
+          { x: 7, y: -12, z: 7 },
+          { x: 0, y: -2.5, z: 0 }
         )
-        if (
-          await page.evaluate(() => window.engineCommandManager.geometryOnly)
-        ) {
-          // Frame the small body from its end-cap/top side before showing planes.
-          await scene.moveCameraTo(
-            { x: 7, y: -12, z: 7 },
-            { x: 0, y: -2.5, z: 0 }
-          )
-        } else {
-          await scene.moveCameraTo(
-            { x: 0, y: -25, z: 1 },
-            { x: 0, y: -2.5, z: 0 }
-          )
-        }
-      })
+      } else {
+        await scene.moveCameraTo(
+          { x: 0, y: -25, z: 1 },
+          { x: 0, y: -2.5, z: 0 }
+        )
+      }
+    })
 
-      await test.step('Start sketch and click center face', async () => {
-        await toolbar.startSketchPlaneSelection()
-        const [clickCenter] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 2,
-          stream: { x: 0.5, y: 0.5, format: 'ratio' },
-        })
-        await clickCenter()
+    await test.step('Start sketch and click center face', async () => {
+      await toolbar.startSketchPlaneSelection()
+      const [clickCenter] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 2,
       })
+      await clickCenter()
+    })
 
-      await test.step('Expect sketch on end cap', async () => {
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
-        await editor.expectEditor.toContain(
-          `
+    await test.step('Expect sketch on end cap', async () => {
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await editor.expectEditor.toContain(
+        `
         face001 = faceOf(extrude001, face = END)
         sketch002 = sketch(on = face001) {
         }`,
-          { shouldNormalise: true }
-        )
-      })
+        { shouldNormalise: true }
+      )
     })
+  })
 
-    test(`can sketch on extrude wall ${rendererTag}`, async ({
-      page,
-      homePage,
-      scene,
-      cmdBar,
-      editor,
-      toolbar,
-    }) => {
-      const code = `sketch001 = startSketchOn(XZ)
+  test(`can sketch on extrude wall`, async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const code = `sketch001 = startSketchOn(XZ)
 profile001 = startProfile(sketch001, at = [-2.05mm, -1.99mm])
   |> line(endAbsolute = [2.1mm, -1.99mm], tag = $line1)
   |> line(endAbsolute = [2.1mm, 2.23mm], tag = $line2)
@@ -2255,51 +2234,50 @@ profile001 = startProfile(sketch001, at = [-2.05mm, -1.99mm])
   |> close(tag = $line4)
 extrude001 = extrude(profile001, length = 5)`
 
-      await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 1000 })
+    await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 1000 })
 
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', code)
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
+        // Frame the small body from its end-cap/top side before showing planes.
+        await scene.moveCameraTo(
+          { x: 7, y: -12, z: 7 },
+          { x: 0, y: -2.5, z: 0 }
         )
-        if (
-          await page.evaluate(() => window.engineCommandManager.geometryOnly)
-        ) {
-          // Frame the small body from its end-cap/top side before showing planes.
-          await scene.moveCameraTo(
-            { x: 7, y: -12, z: 7 },
-            { x: 0, y: -2.5, z: 0 }
-          )
-        } else {
-          await scene.moveCameraTo(
-            { x: 0, y: -20, z: 25 },
-            { x: 0, y: -2.5, z: 2.23 }
-          )
-        }
-      })
+      } else {
+        await scene.moveCameraTo(
+          { x: 0, y: -20, z: 25 },
+          { x: 0, y: -2.5, z: 2.23 }
+        )
+      }
+    })
 
-      await test.step('Start sketch and click top face', async () => {
-        await toolbar.startSketchPlaneSelection()
-        const [clickAboveCenter] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 1,
-          stream: { x: 0.5, y: 0.5, format: 'ratio' },
-        })
-        await clickAboveCenter()
+    await test.step('Start sketch and click top face', async () => {
+      await toolbar.startSketchPlaneSelection()
+      const [clickAboveCenter] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 1,
       })
+      await clickAboveCenter()
+    })
 
-      await test.step('Expect sketch on wall', async () => {
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
-        await editor.expectEditor.toContain(
-          `
+    await test.step('Expect sketch on wall', async () => {
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await editor.expectEditor.toContain(
+        `
         sketch002 = sketch(on = faceOf(extrude001, face = line3)) {
         }`,
-          { shouldNormalise: true }
-        )
-      })
+        { shouldNormalise: true }
+      )
     })
-  }
+  })
 
   test('starts a sketch block on an extruded sketch-block wall', async ({
     page,
@@ -2323,7 +2301,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.expectEditor.toContain('body001 = extrude')
     await scene.moveCameraTo(
@@ -2355,6 +2332,33 @@ hide(sketch001)`
     await editor.expectEditor.toContain('sketch002 = sketch(on = face001)')
   })
 
+  test(
+    'edits a sketch on a plane returned by planeOf',
+    { tag: '@browsers' },
+    async ({ page, homePage, scene, editor, toolbar }) => {
+      const code = `@settings(kclVersion = 3.0)
+base = sketch(on = YZ) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+cylinder = extrude(profile, length = 10mm)
+endPlane = planeOf(cylinder, face = END)
+detail = sketch(on = endPlane) {
+  point(at = [var 1mm, var 2mm])
+}`
+
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await page.getByText('detail = sketch(on = endPlane)').click()
+      await page.getByRole('button', { name: 'Edit Sketch' }).click()
+
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await expect(
+        page.locator('[data-handle="sketch-point-handle"]')
+      ).toHaveCount(1)
+    }
+  )
+
   test('starts and re-edits a sketch on a chamfer face', async ({
     page,
     homePage,
@@ -2382,7 +2386,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.closePane()
     await scene.moveCameraTo(

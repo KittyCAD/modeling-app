@@ -1,3 +1,9 @@
+import {
+  EXPORT_MODEL_ICON,
+  EXPORT_MODEL_LABEL,
+  EXPORT_PROJECT_ARCHIVE_ICON,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+} from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { isMobile } from '@src/lib/isMobile'
 import {
@@ -9,6 +15,22 @@ import {
   type PaneChild,
   type PaneLayout,
 } from '@src/lib/layout/types'
+
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
+
+export const exportModelAction: Action = {
+  id: 'export',
+  label: EXPORT_MODEL_LABEL,
+  icon: EXPORT_MODEL_ICON,
+  actionType: ActionType.Export,
+}
+
+export const exportProjectArchiveAction: Action = {
+  id: 'export-project-archive',
+  label: EXPORT_PROJECT_ARCHIVE_LABEL,
+  icon: EXPORT_PROJECT_ARCHIVE_ICON,
+  actionType: ActionType.ExportProjectArchive,
+}
 
 /** Temporary ID for getting the left toolbar of the layout */
 export enum DefaultLayoutToolbarID {
@@ -132,42 +154,41 @@ const primaryPane: Layout = {
     // Appended, so the indices `activeIndices` refers to do not shift.
     namedViewsPaneConfig,
   ],
-  actions: [
-    ...(isMobile()
-      ? ([
-          {
-            id: 'open-cmd',
-            label: 'Open command bar',
-            icon: 'command',
-            actionType: ActionType.CommandBar,
-          },
-          {
-            id: 'share',
-            label: 'Create share link',
-            icon: 'link',
-            actionType: ActionType.Share,
-          },
-        ] satisfies Action[])
-      : []),
-    {
-      id: 'add-file-to-project',
-      label: 'Add file to project',
-      icon: 'importFile',
-      actionType: ActionType.AddFile,
-    },
-    {
-      id: 'export',
-      label: 'Export',
-      icon: 'floppyDiskArrow',
-      actionType: ActionType.Export,
-    },
-    {
-      id: 'make',
-      label: 'Make part',
-      icon: 'printer3d',
-      actionType: ActionType.Make,
-    },
-  ],
+  controlBar: {
+    type: 'standard',
+    actions: [
+      ...(isMobile()
+        ? ([
+            {
+              id: 'open-cmd',
+              label: 'Open command bar',
+              icon: 'command',
+              actionType: ActionType.CommandBar,
+            },
+            {
+              id: 'share',
+              label: 'Create share link',
+              icon: 'link',
+              actionType: ActionType.Share,
+            },
+          ] satisfies Action[])
+        : []),
+      {
+        id: 'add-file-to-project',
+        label: 'Add file to project',
+        icon: 'importFile',
+        actionType: ActionType.AddFile,
+      },
+      exportModelAction,
+      exportProjectArchiveAction,
+      {
+        id: 'make',
+        label: 'Make part',
+        icon: 'printer3d',
+        actionType: ActionType.Make,
+      },
+    ],
+  },
 }
 const modelingPane: Layout = {
   id: 'modeling-scene',
@@ -180,6 +201,7 @@ const secondaryPane: Layout = {
   label: DefaultLayoutToolbarID.Right,
   type: LayoutType.Panes,
   side: 'inline-end',
+  controlBar: { type: 'contributed', id: ZOOKEEPER_PROJECT_DRAWER },
   activeIndices: [0],
   sizes: [100],
   splitOrientation: 'block',

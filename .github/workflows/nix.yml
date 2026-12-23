@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +18,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
@@ -26,13 +27,14 @@ jobs:
           nix flake check --all-systems
 
   nix-build-linux:
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
 
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
@@ -40,13 +42,14 @@ jobs:
         run: nix build .
 
   nix-build-macos:
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: namespace-profile-macos-6-cores
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
 
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 

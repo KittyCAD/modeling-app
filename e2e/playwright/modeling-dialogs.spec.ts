@@ -1,3 +1,4 @@
+import { paneRegion, openPane } from '@e2e/playwright/lib/paneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 const profileCode = `@settings(kclVersion = 3.0)
@@ -8,67 +9,60 @@ sketch001 = sketch(on = XY) {
 region001 = region(segments = [sketch001.circle1])`
 
 test.describe('Modeling dialogs', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Submits with Enter after scene selection ${rendererTag}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const code = `@settings(kclVersion = 3.0)
+  test(`Submits with Enter after scene selection`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const code = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 20mm, var 0mm], center = [var 0mm, var 0mm])
 }`
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      await scene.moveCameraTo({ x: 0, y: -100, z: 0 })
-      await editor.selectText('sketch(on = XZ)')
-      await toolbar.extrudeButton.click()
-      await expect(modelingDialog.selection('Profiles')).toBeFocused()
-      await expect(modelingDialog.selection('Profiles')).toHaveText(
-        'Select in the scene'
-      )
-      await expect(modelingDialog.submitButton).toBeDisabled()
-      // Reproduce the reported sticky-Shift flow: clicking a region can retain
-      // the editor's sketch selection, which Extrude Profiles must reject.
-      await editor.selectText('sketch(on = XZ)')
-      // The Extrude tooltip can cover the upper part of this region in WebKit.
-      const [selectProfile] = await scene.makeSelectionHelpers({
-        kind: 'face',
-        index: 0,
-        stream: { x: 0.38, y: 0.6, format: 'ratio' },
-      })
-      await page.keyboard.down('Shift')
-      try {
-        await selectProfile()
-        await expect(modelingDialog.selection('Profiles')).toHaveText(
-          '1 region'
-        )
-      } finally {
-        await page.keyboard.up('Shift')
-      }
-      await expect(modelingDialog.submitButton).toBeEnabled()
-      await expect(modelingDialog.selection('Profiles')).not.toBeFocused()
-      await scene.waitForExecutionDoneAfter(async () => {
-        await page.keyboard.press('Enter')
-        await expect(modelingDialog.locator).not.toBeAttached()
-      })
-      await editor.expectEditor.toContain('extrude(region001, length = 5)')
-      await expect(editor.activeLine).toHaveText(
-        'extrude001 = extrude(region001, length = 5)'
-      )
+    await homePage.goToModelingScene()
+    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+    await scene.moveCameraTo({ x: 0, y: -100, z: 0 })
+    await editor.selectText('sketch(on = XZ)')
+    await toolbar.extrudeButton.click()
+    await expect(modelingDialog.selection('Profiles')).toBeFocused()
+    await expect(modelingDialog.selection('Profiles')).toHaveText(
+      'Select in the scene'
+    )
+    await expect(modelingDialog.submitButton).toBeDisabled()
+    // Reproduce the reported sticky-Shift flow: clicking a region can retain
+    // the editor's sketch selection, which Extrude Profiles must reject.
+    await editor.selectText('sketch(on = XZ)')
+    // The Extrude tooltip can cover the upper part of this region in WebKit.
+    const [selectProfile] = await scene.makeSelectionHelpers({
+      kind: 'face',
+      index: 0,
     })
-  }
+    await page.keyboard.down('Shift')
+    try {
+      await selectProfile()
+      await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
+    } finally {
+      await page.keyboard.up('Shift')
+    }
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await expect(modelingDialog.selection('Profiles')).not.toBeFocused()
+    await scene.waitForExecutionDoneAfter(async () => {
+      await page.keyboard.press('Enter')
+      await expect(modelingDialog.locator).not.toBeAttached()
+    })
+    await editor.expectEditor.toContain('extrude(region001, length = 5)')
+    await expect(editor.activeLine).toHaveText(
+      'extrude001 = extrude(region001, length = 5)'
+    )
+  })
 
   test(
     'Command palette opens Extrude dialog with variable and optional inputs',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', `${profileCode}\nlength = 10mm`)
       )
@@ -111,10 +105,9 @@ sketch001 = sketch(on = XZ) {
 
   test(
     'Can cancel a modeling dialog with an unfinished optional input',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', profileCode)
       )
@@ -139,7 +132,7 @@ sketch001 = sketch(on = XZ) {
 
   test(
     'Preserves an Extrude draft while hiding an obstruction',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const code = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
@@ -152,9 +145,8 @@ sketch002 = sketch(on = XY) {
 region002 = region(segments = [sketch002.circle1])
 obstruction = extrude(region002, length = 20mm)`
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      await toolbar.openFeatureTreePane()
+      await openPane(page, 'bodies')
       await toolbar.extrudeButton.click()
       const length = modelingDialog.input('length')
       const profiles = modelingDialog.selection('Profiles')
@@ -162,8 +154,7 @@ obstruction = extrude(region002, length = 20mm)`
       await modelingDialog.fillInput('length', '12mm')
       await expect(profiles).toHaveText('Select in the scene')
 
-      const row = page
-        .locator('#bodies-list-pane')
+      const row = paneRegion(page, 'bodies')
         .getByRole('button', { name: 'Body 1', exact: true })
         .locator('..')
       await row.hover()
@@ -197,10 +188,9 @@ obstruction = extrude(region002, length = 20mm)`
 
   test(
     'Uses dialogs for supported modeling commands',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', profileCode)
       )
@@ -220,7 +210,7 @@ obstruction = extrude(region002, length = 20mm)`
       await editor.selectText('line(')
       await modelingDialog.fillInput(/^angle$/i, '180deg')
       await expect(submit).toBeEnabled()
-      await submit.click()
+      await scene.waitForExecutionDoneAfter(() => submit.click())
       await expect(dialog).not.toBeAttached()
       await editor.expectEditor.toContain('angle = 180deg')
       await editor.expectEditor.toContain('axis = sketch001.line1')
@@ -231,7 +221,7 @@ obstruction = extrude(region002, length = 20mm)`
       await expect(axisMode).not.toBeAttached()
       await modelingDialog.fillInput(/^angle$/i, '90deg')
       await expect(submit).toBeEnabled()
-      await submit.click()
+      await scene.waitForExecutionDoneAfter(() => submit.click())
       await expect(dialog).not.toBeAttached()
       await editor.expectEditor.toContain('angle = 90deg')
       await editor.expectEditor.toContain('axis = sketch001.line1')
@@ -253,7 +243,7 @@ obstruction = extrude(region002, length = 20mm)`
       await modelingDialog.selection('Edge').click()
       await editor.selectText('line(')
       await expect(submit).toBeEnabled()
-      await submit.click()
+      await scene.waitForExecutionDoneAfter(() => submit.click())
       await expect(dialog).not.toBeAttached()
       await editor.expectEditor.toContain('helix(axis = sketch001.line1', {
         shouldNormalise: true,
@@ -281,14 +271,13 @@ obstruction = extrude(region002, length = 20mm)`
 
   test(
     'Keeps Boolean target and tool selections when switching collectors',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ homePage, scene, editor, toolbar, modelingDialog }) => {
       const bodiesCode = `${profileCode}
 body001 = extrude(region001, length = 10mm)
 body002 = clone(body001)
   |> translate(x = 2mm)`
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', bodiesCode)
       )
@@ -314,11 +303,10 @@ body002 = clone(body001)
 
   test(
     'Creates and edits Extrude without losing collapsed fields or selection drafts',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await page.setBodyDimensions({ width: 1200, height: 1000 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', profileCode)
       )
@@ -404,6 +392,11 @@ body002 = clone(body001)
       const initialHeight = await dialog.evaluate(
         (element) => element.getBoundingClientRect().height
       )
+      const more = modelingDialog.advanced
+      await more.click()
+      const expandedHeight = (await dialog.boundingBox())?.height
+      expect(expandedHeight).toBeGreaterThan(initialHeight)
+      await more.click()
       await length.fill('1deg')
       await expect(submit).toBeEnabled()
       await submit.click()
@@ -432,8 +425,8 @@ body002 = clone(body001)
           dialog.evaluate((element) => element.getBoundingClientRect().height)
         )
         .toBeCloseTo(initialHeight)
-      const more = modelingDialog.advanced
       await more.click()
+      expect((await dialog.boundingBox())?.height).toBe(expandedHeight)
       await expect(submit).toBeInViewport()
       await expect(modelingDialog.cancelButton).toBeInViewport()
       await expect(tagStart).toHaveAttribute('placeholder', 'None')

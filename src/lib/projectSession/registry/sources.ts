@@ -13,7 +13,14 @@ const projectSources = factory({
   create: ({ editors, projects }) => {
     const sources = createProjectSources(
       () => projects.projectSessionService.current.value,
-      () => editors.editorsService.current.value?.editors.value ?? []
+      (session) => {
+        const service = editors.editorsService.current.value
+        return (
+          service?.editors.value.filter(
+            (editor) => (service.openingFor(editor) ?? session) === session
+          ) ?? []
+        )
+      }
     )
     return {
       exports: sources,

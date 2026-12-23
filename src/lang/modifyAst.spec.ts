@@ -20,18 +20,13 @@ import {
   addSketchTo,
   createPathToNodeForLastVariable,
   createVariableExpressionsArray,
-  deleteSegmentOrProfileFromPipeExpression,
   moveValueIntoNewVariable,
   setCallInAst,
-  sketchOnExtrudedFace,
-  splitPipedProfile,
 } from '@src/lang/modifyAst'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
-import { giveSketchFnCallTag } from '@src/lang/modifyAst/giveSketchFnCallTag'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import {
   artifactToEntityRef,
-  findUsesOfTagInPipe,
   getNodeFromPath,
   getVariableExprsFromSelection,
 } from '@src/lang/queryAst'
@@ -42,14 +37,6 @@ import {
   getArtifactFromRange,
   getFaceCodeRef,
 } from '@src/lang/std/artifactGraph'
-import {
-  addTagForSketchOnFace,
-  getConstraintInfoKw,
-} from '@src/lang/std/sketch'
-import {
-  removeSingleConstraint,
-  transformAstSketchLines,
-} from '@src/lang/std/sketchcombos'
 import { topLevelRange } from '@src/lang/util'
 import type { Identifier, Literal } from '@src/lang/wasm'
 import { assertParse, getAllOperations, recast } from '@src/lang/wasm'
@@ -309,65 +296,6 @@ describe('Testing addModuleImport', () => {
   )
 })
 
-function giveSketchFnCallTagTestHelper(
-  code: string,
-  searchStr: string
-): { tag: string; newCode: string; isTagExisting: boolean } {
-  // giveSketchFnCallTag inputs and outputs an ast, which is very verbose for testing
-  // this wrapper changes the input and output to code
-  // making it more of an integration test, but easier to read the test intention is the goal
-  const ast = assertParse(code, instanceInThisFile)
-  const start = code.indexOf(searchStr)
-  const range = topLevelRange(start, start + searchStr.length)
-  const sketchRes = giveSketchFnCallTag(ast, range, instanceInThisFile)
-  if (err(sketchRes)) throw sketchRes
-  const { modifiedAst, tag, isTagExisting } = sketchRes
-  const newCode = recast(modifiedAst, instanceInThisFile)
-  if (err(newCode)) throw newCode
-  return { tag, newCode, isTagExisting }
-}
-
-describe('Testing giveSketchFnCallTag', () => {
-  const code = `part001 = startSketchOn(XY)
-|> startProfile(at = [0, 0])
-|> line(end = [-2.57, -0.13])
-|> line(end = [0, 0.83])
-|> line(end = [0.82, 0.34])`
-  it('Should add tag to a sketch function call', () => {
-    const { newCode, tag, isTagExisting } = giveSketchFnCallTagTestHelper(
-      code,
-      'line(end = [0, 0.83])'
-    )
-    expect(newCode).toContain('line(end = [0, 0.83], tag = $seg01)')
-    expect(tag).toBe('seg01')
-    expect(isTagExisting).toBe(false)
-  })
-  it('Should create a unique tag if seg01 already exists', () => {
-    let _code = code.replace(
-      'line(end = [-2.57, -0.13])',
-      'line(end = [-2.57, -0.13], tag = $seg01)'
-    )
-    const { newCode, tag, isTagExisting } = giveSketchFnCallTagTestHelper(
-      _code,
-      'line(end = [0, 0.83])'
-    )
-    expect(newCode).toContain('line(end = [0, 0.83], tag = $seg02)')
-    expect(tag).toBe('seg02')
-    expect(isTagExisting).toBe(false)
-  })
-  it('Should return existing tag if it already exists', () => {
-    const lineButWithTag = 'line(end = [-2.57, -0.13], tag = $butts)'
-    let _code = code.replace('line(end = [-2.57, -0.13])', lineButWithTag)
-    const { newCode, tag, isTagExisting } = giveSketchFnCallTagTestHelper(
-      _code,
-      lineButWithTag
-    )
-    expect(newCode).toContain(lineButWithTag) // no change
-    expect(tag).toBe('butts')
-    expect(isTagExisting).toBe(true)
-  })
-})
-
 describe('Testing moveValueIntoNewVariable', () => {
   const fn = (fnName: string) => `fn ${fnName} (@x) {
   return x
@@ -466,338 +394,6 @@ yo2 = hmm([identifierGuy + 5])`
   })
 })
 
-describe('testing sketchOnExtrudedFace', () => {
-  test('it should be able to extrude on regular segments', async () => {
-    const code = `part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19])
-  |> line(end = [8.62, -9.57])
-  |> close()
-  |> extrude(length = 5 + 7)`
-    const ast = assertParse(code, instanceInThisFile)
-
-    const segmentSnippet = `line(end = [9.7, 9.19])`
-    const segmentRange = topLevelRange(
-      code.indexOf(segmentSnippet),
-      code.indexOf(segmentSnippet) + segmentSnippet.length
-    )
-    const segmentPathToNode = getNodePathFromSourceRange(ast, segmentRange)
-    const extrudeSnippet = `extrude(length = 5 + 7)`
-    const extrudeRange = topLevelRange(
-      code.indexOf(extrudeSnippet),
-      code.indexOf(extrudeSnippet) + extrudeSnippet.length
-    )
-    const extrudePathToNode = getNodePathFromSourceRange(ast, extrudeRange)
-
-    const extruded = sketchOnExtrudedFace(
-      ast,
-      segmentPathToNode,
-      extrudePathToNode,
-      addTagForSketchOnFace,
-      instanceInThisFile
-    )
-    if (err(extruded)) throw extruded
-    const { modifiedAst } = extruded
-
-    const newCode = recast(modifiedAst, instanceInThisFile)
-    expect(newCode).toContain(`part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19], tag = $seg01)
-  |> line(end = [8.62, -9.57])
-  |> close()
-  |> extrude(length = 5 + 7)
-sketch001 = startSketchOn(part001, face = seg01)`)
-  })
-  test('it should be able to extrude on close segments', async () => {
-    const code = `part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19])
-  |> line(end = [8.62, -9.57])
-  |> close()
-  |> extrude(length = 5 + 7)`
-    const ast = assertParse(code, instanceInThisFile)
-    const segmentSnippet = `close()`
-    const segmentRange = topLevelRange(
-      code.indexOf(segmentSnippet),
-      code.indexOf(segmentSnippet) + segmentSnippet.length
-    )
-    const segmentPathToNode = getNodePathFromSourceRange(ast, segmentRange)
-    const extrudeSnippet = `extrude(length = 5 + 7)`
-    const extrudeRange = topLevelRange(
-      code.indexOf(extrudeSnippet),
-      code.indexOf(extrudeSnippet) + extrudeSnippet.length
-    )
-    const extrudePathToNode = getNodePathFromSourceRange(ast, extrudeRange)
-
-    const extruded = sketchOnExtrudedFace(
-      ast,
-      segmentPathToNode,
-      extrudePathToNode,
-      addTagForSketchOnFace,
-      instanceInThisFile
-    )
-    if (err(extruded)) throw extruded
-    const { modifiedAst } = extruded
-
-    const newCode = recast(modifiedAst, instanceInThisFile)
-    expect(newCode).toContain(`part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19])
-  |> line(end = [8.62, -9.57])
-  |> close(tag = $seg01)
-  |> extrude(length = 5 + 7)
-sketch001 = startSketchOn(part001, face = seg01)`)
-  })
-  test('it should be able to extrude on start-end caps', async () => {
-    const code = `part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19])
-  |> line(end = [8.62, -9.57])
-  |> close()
-  |> extrude(length = 5 + 7)`
-    const ast = assertParse(code, instanceInThisFile)
-    const sketchSnippet = `startProfile(at = [3.58, 2.06])`
-    const sketchRange = topLevelRange(
-      code.indexOf(sketchSnippet),
-      code.indexOf(sketchSnippet) + sketchSnippet.length
-    )
-    const sketchPathToNode = getNodePathFromSourceRange(ast, sketchRange)
-    const extrudeSnippet = `extrude(length = 5 + 7)`
-    const extrudeRange = topLevelRange(
-      code.indexOf(extrudeSnippet),
-      code.indexOf(extrudeSnippet) + extrudeSnippet.length
-    )
-    const extrudePathToNode = getNodePathFromSourceRange(ast, extrudeRange)
-
-    const extruded = sketchOnExtrudedFace(
-      ast,
-      sketchPathToNode,
-      extrudePathToNode,
-      addTagForSketchOnFace,
-      instanceInThisFile,
-      { type: 'cap', subType: 'end' }
-    )
-    if (err(extruded)) throw extruded
-    const { modifiedAst } = extruded
-
-    const newCode = recast(modifiedAst, instanceInThisFile)
-    expect(newCode).toContain(`part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19])
-  |> line(end = [8.62, -9.57])
-  |> close()
-  |> extrude(length = 5 + 7)
-sketch001 = startSketchOn(part001, face = END)`)
-  })
-  test('it should reuse an existing extrusion cap tag', async () => {
-    const code = `part001 = startSketchOn(-XZ)
-  |> startProfile(at = [3.58, 2.06])
-  |> line(end = [9.7, 9.19])
-  |> line(end = [8.62, -9.57])
-  |> close()
-  |> extrude(length = 12, tagEnd = $endCap)`
-    const ast = assertParse(code, instanceInThisFile)
-    const sketchSnippet = `startProfile(at = [3.58, 2.06])`
-    const sketchPathToNode = getNodePathFromSourceRange(
-      ast,
-      topLevelRange(
-        code.indexOf(sketchSnippet),
-        code.indexOf(sketchSnippet) + sketchSnippet.length
-      )
-    )
-    const extrudeSnippet = `extrude(length = 12, tagEnd = $endCap)`
-    const extrudePathToNode = getNodePathFromSourceRange(
-      ast,
-      topLevelRange(
-        code.indexOf(extrudeSnippet),
-        code.indexOf(extrudeSnippet) + extrudeSnippet.length
-      )
-    )
-
-    const result = sketchOnExtrudedFace(
-      ast,
-      sketchPathToNode,
-      extrudePathToNode,
-      addTagForSketchOnFace,
-      instanceInThisFile,
-      { type: 'cap', subType: 'end' }
-    )
-    if (err(result)) throw result
-
-    expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
-      'sketch001 = startSketchOn(part001, face = endCap)'
-    )
-  })
-  test('it should ensure that the new sketch is inserted after the extrude', async () => {
-    const code = `sketch001 = startSketchOn(-XZ)
-    |> startProfile(at = [3.29, 7.86])
-    |> line(end = [2.48, 2.44])
-    |> line(end = [2.66, 1.17])
-    |> line(end = [3.75, 0.46])
-    |> line(end = [4.99, -0.46])
-    |> line(end = [3.3, -2.12])
-    |> line(end = [2.16, -3.33])
-    |> line(end = [0.85, -3.08])
-    |> line(end = [-0.18, -3.36])
-    |> line(end = [-3.86, -2.73])
-    |> line(end = [-17.67, 0.85])
-    |> close()
-    part001 = extrude(sketch001, length = 5 + 7)`
-    const ast = assertParse(code, instanceInThisFile)
-    const segmentSnippet = `line(end = [4.99, -0.46])`
-    const segmentRange = topLevelRange(
-      code.indexOf(segmentSnippet),
-      code.indexOf(segmentSnippet) + segmentSnippet.length
-    )
-    const segmentPathToNode = getNodePathFromSourceRange(ast, segmentRange)
-    const extrudeSnippet = `extrude(sketch001, length = 5 + 7)`
-    const extrudeRange = topLevelRange(
-      code.indexOf(extrudeSnippet),
-      code.indexOf(extrudeSnippet) + extrudeSnippet.length
-    )
-    const extrudePathToNode = getNodePathFromSourceRange(ast, extrudeRange)
-
-    const updatedAst = sketchOnExtrudedFace(
-      ast,
-      segmentPathToNode,
-      extrudePathToNode,
-      addTagForSketchOnFace,
-      instanceInThisFile
-    )
-    if (err(updatedAst)) throw updatedAst
-    const newCode = recast(updatedAst.modifiedAst, instanceInThisFile)
-    expect(newCode).toContain(`part001 = extrude(sketch001, length = 5 + 7)
-sketch002 = startSketchOn(part001, face = seg01)`)
-  })
-})
-
-describe('Testing deleteSegmentFromPipeExpression', () => {
-  it('Should delete a segment withOUT any dependent segments', async () => {
-    const code = `part001 = startSketchOn(-XZ)
-  |> startProfile(at = [54.78, -95.91])
-  |> line(end = [306.21, 198.82])
-  |> line(end = [306.21, 198.85], tag = $a)
-  |> line(end = [306.21, 198.87])`
-    const ast = assertParse(code, instanceInThisFile)
-    const execState = await enginelessExecutor(ast, rustContextInThisFile)
-    const lineOfInterest = 'line(end = [306.21, 198.85], tag = $a)'
-    const range = topLevelRange(
-      code.indexOf(lineOfInterest),
-      code.indexOf(lineOfInterest) + lineOfInterest.length
-    )
-    const pathToNode = getNodePathFromSourceRange(ast, range)
-    const modifiedAst = deleteSegmentOrProfileFromPipeExpression(
-      [],
-      ast,
-      execState.variables,
-      code,
-      [pathToNode],
-      getConstraintInfoKw,
-      removeSingleConstraint,
-      transformAstSketchLines,
-      instanceInThisFile
-    )
-    if (err(modifiedAst)) throw modifiedAst
-    const newCode = recast(modifiedAst, instanceInThisFile)
-    expect(newCode).toBe(`part001 = startSketchOn(-XZ)
-  |> startProfile(at = [54.78, -95.91])
-  |> line(end = [306.21, 198.82])
-  |> line(end = [306.21, 198.87])
-`)
-  })
-  describe('Should delete a segment WITH any dependent segments, unconstraining the dependent parts', () => {
-    const makeCode = (
-      line: string,
-      replace1 = '',
-      replace2 = ''
-    ) => `part001 = startSketchOn(-XZ)
-  |> startProfile(at = [54.78, -95.91])
-  |> line(end = [306.21, 198.82], tag = $b)
-${!replace1 ? `  |> ${line}\n` : ''}  |> angledLine(angle = -65deg, length = ${
-      !replace1 ? 'segLen(a)' : replace1
-    })
-  |> line(end = [306.21, 198.87])
-  |> angledLine(angle = ${!replace2 ? 'segAng(a)' : replace2}, length = 300)
-  |> line(end = [-963.39, -154.67])
-`
-    test.each([
-      ['line', 'line(end = [306.21, 198.85], tag = $a)', ['365.11', '33deg']],
-      [
-        'lineTo',
-        'line(endAbsolute = [306.21, 198.85], tag = $a)',
-        ['110.48', '120deg'],
-      ],
-      ['yLine', 'yLine(length = 198.85, tag = $a)', ['198.85', '90deg']],
-      ['xLine', 'xLine(length = 198.85, tag = $a)', ['198.85', '0deg']],
-      ['yLineTo', 'yLine(endAbsolute = 198.85, tag = $a)', ['95.94', '90deg']],
-      [
-        'xLineTo',
-        'xLine(endAbsolute = 198.85, tag = $a)',
-        ['162.14', '180deg'],
-      ],
-      [
-        'angledLine',
-        'angledLine(angle = 45.5deg, length = 198.85, tag = $a)',
-        ['198.85', '46deg'],
-      ],
-      [
-        'angledLine',
-        'angledLine(angle = 45.5deg, lengthX = 198.85, tag = $a)',
-        ['283.7', '46deg'],
-      ],
-      [
-        'angledLine',
-        'angledLine(angle = 45.5deg, lengthY = 198.85, tag = $a)',
-        ['278.79', '46deg'],
-      ],
-      [
-        'angledLine',
-        'angledLine(angle = 45.5deg, endAbsoluteX = 198.85, tag = $a)',
-        ['231.33', '-134deg'],
-      ],
-      [
-        'angledLine',
-        'angledLine(angle = 45.5deg, endAbsoluteY = 198.85, tag = $a)',
-        ['134.51', '46deg'],
-      ],
-      [
-        'angledLineThatIntersects',
-        `angledLineThatIntersects(angle = 45.5deg, intersectTag = b, offset = 198.85, tag = $a)`,
-        ['918.4', '46deg'],
-      ],
-    ])(`%s`, async (_, line, [replace1, replace2]) => {
-      const code = makeCode(line)
-      const ast = assertParse(code, instanceInThisFile)
-      const execState = await enginelessExecutor(ast, rustContextInThisFile)
-      const lineOfInterest = line
-      const start = code.indexOf(lineOfInterest)
-      expect(start).toBeGreaterThanOrEqual(0)
-      const range = topLevelRange(start, start + lineOfInterest.length)
-      const pathToNode = getNodePathFromSourceRange(ast, range)
-      const dependentSegments = findUsesOfTagInPipe(
-        ast,
-        pathToNode,
-        instanceInThisFile
-      )
-      const modifiedAst = deleteSegmentOrProfileFromPipeExpression(
-        dependentSegments,
-        ast,
-        execState.variables,
-        code,
-        [pathToNode],
-        getConstraintInfoKw,
-        removeSingleConstraint,
-        transformAstSketchLines,
-        instanceInThisFile
-      )
-      if (err(modifiedAst)) throw modifiedAst
-      const newCode = recast(modifiedAst, instanceInThisFile)
-      const expected = makeCode(line, replace1, replace2)
-      expect(newCode).toBe(expected)
-    })
-  })
-})
-
 describe('Testing deleteFromSelection', () => {
   it('deletes a surface loft selected from the feature tree operation range', async () => {
     const codeBefore = `@settings(kclVersion = 2.0)
@@ -880,7 +476,7 @@ extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)`
     expect(newCode).not.toContain('extrude001 = extrude')
   })
 
-  it('deletes an unused planeOf helper when deleting a face-derived offset plane', async () => {
+  it('deletes an unused planeOf helper named sketch when deleting a face-derived offset plane', async () => {
     const codeBefore = `@settings(kclVersion = 2.0)
 
 sketch001 = sketch(on = XY) {
@@ -900,8 +496,8 @@ sketch001 = sketch(on = XY) {
 hidden001 = hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
 extrude001 = extrude(region001, length = 5mm, tagEnd = $capEnd001)
-plane001 = planeOf(extrude001, face = capEnd001)
-plane002 = offsetPlane(plane001, offset = 5)`
+sketch = planeOf(extrude001, face = capEnd001)
+plane002 = offsetPlane(sketch, offset = 5)`
     const ast = assertParse(codeBefore, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
     const offsetPlaneOperation = getAllOperations(execState.operations).find(
@@ -930,12 +526,12 @@ plane002 = offsetPlane(plane001, offset = 5)`
     if (err(result)) throw result
     const newCode = recast(result, instanceInThisFile)
     expect(newCode).toContain('extrude001 = extrude(')
-    expect(newCode).not.toContain('plane001 = planeOf(')
+    expect(newCode).not.toContain('sketch = planeOf(')
     expect(newCode).not.toContain('plane002 = offsetPlane(')
     await enginelessExecutor(result, rustContextInThisFile)
   })
 
-  it('preserves a planeOf helper when another offset plane still references it', async () => {
+  it('preserves a planeOf helper named sketch when another offset plane still references it', async () => {
     const codeBefore = `@settings(kclVersion = 2.0)
 
 sketch001 = sketch(on = XY) {
@@ -955,9 +551,9 @@ sketch001 = sketch(on = XY) {
 hidden001 = hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
 extrude001 = extrude(region001, length = 5mm, tagEnd = $capEnd001)
-plane001 = planeOf(extrude001, face = capEnd001)
-plane002 = offsetPlane(plane001, offset = 5)
-plane003 = offsetPlane(plane001, offset = 10)`
+sketch = planeOf(extrude001, face = capEnd001)
+plane002 = offsetPlane(sketch, offset = 5)
+plane003 = offsetPlane(sketch, offset = 10)`
     const ast = assertParse(codeBefore, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
     const offsetPlaneOperation = getAllOperations(execState.operations).find(
@@ -985,9 +581,9 @@ plane003 = offsetPlane(plane001, offset = 10)`
     )
     if (err(result)) throw result
     const newCode = recast(result, instanceInThisFile)
-    expect(newCode).toContain('plane001 = planeOf(')
+    expect(newCode).toContain('sketch = planeOf(')
     expect(newCode).not.toContain('plane002 = offsetPlane(')
-    expect(newCode).toContain('plane003 = offsetPlane(plane001, offset = 10)')
+    expect(newCode).toContain('plane003 = offsetPlane(sketch, offset = 10)')
     await enginelessExecutor(result, rustContextInThisFile)
   })
 
@@ -1336,72 +932,6 @@ sketch003 = startSketchOn(XZ)
   )
 })
 
-describe('Testing splitPipedProfile', () => {
-  it('should split the pipe expression correctly', () => {
-    const codeBefore = `// comment 1
-    part001 = startSketchOn(XZ)
-  |> startProfile(at = [1, 2])
-  // comment 2
-  |> line(end = [3, 4])
-  |> line(end = [5, 6])
-  |> close(%)
-// comment 3
-extrude001 = extrude(part001, length = 5)
-    `
-
-    const expectedCodeAfter = `// comment 1
-sketch001 = startSketchOn(XZ)
-part001 = startProfile(sketch001, at = [1, 2])
-  // comment 2
-  |> line(end = [3, 4])
-  |> line(end = [5, 6])
-  |> close(%)
-// comment 3
-extrude001 = extrude(part001, length = 5)
-    `
-
-    const ast = assertParse(codeBefore, instanceInThisFile)
-
-    const codeOfInterest = `startSketchOn(XZ)`
-    const range: [number, number, number] = [
-      codeBefore.indexOf(codeOfInterest),
-      codeBefore.indexOf(codeOfInterest) + codeOfInterest.length,
-      0,
-    ]
-    const pathToPipe = getNodePathFromSourceRange(ast, range)
-
-    const result = splitPipedProfile(ast, pathToPipe, instanceInThisFile)
-
-    if (err(result)) throw result
-
-    const newCode = recast(result.modifiedAst, instanceInThisFile)
-    if (err(newCode)) throw newCode
-    expect(newCode.trim()).toBe(expectedCodeAfter.trim())
-  })
-  it('should return error for already split pipe', () => {
-    const codeBefore = `sketch001 = startSketchOn(XZ)
-part001 = startProfile(sketch001, at = [1, 2])
-  |> line(end = [3, 4])
-  |> line(end = [5, 6])
-  |> close(%)
-extrude001 = extrude(part001, length = 5)
-    `
-
-    const ast = assertParse(codeBefore, instanceInThisFile)
-
-    const codeOfInterest = `startProfile(sketch001, at = [1, 2])`
-    const range: [number, number, number] = [
-      codeBefore.indexOf(codeOfInterest),
-      codeBefore.indexOf(codeOfInterest) + codeOfInterest.length,
-      0,
-    ]
-    const pathToPipe = getNodePathFromSourceRange(ast, range)
-
-    const result = splitPipedProfile(ast, pathToPipe, instanceInThisFile)
-    expect(result instanceof Error).toBe(true)
-  })
-})
-
 describe('Testing createVariableExpressionsArray', () => {
   it('should return null for any number of pipe substitutions', () => {
     const onePipe = [createPipeSubstitution()]
@@ -1730,7 +1260,11 @@ sketch002 = sketch(on = faceOf(extrude001, face = seg01)) {
         instanceInThisFile
       )
       if (err(insertedSketchBlock)) throw insertedSketchBlock
-      expect(insertedSketchBlock.node.type).toBe('SketchBlock')
+      expect(insertedSketchBlock.node).toMatchObject({
+        type: 'CallExpressionKw',
+        callee: { name: { name: 'sketch' } },
+        block: { type: 'Block' },
+      })
     })
   })
 })

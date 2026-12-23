@@ -19,8 +19,6 @@ test.describe(
     }) => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await expect(toolbar.startSketchBtn).toBeEnabled({ timeout: 15_000 })
-      await scene.settled()
       await editor.replaceCode(
         '',
         '@settings(kclVersion = 2.0)\n\nsketch001 = sketch(on = XY) {}'
@@ -95,10 +93,9 @@ test.describe(
       await enableSketchMenuItem('Show Sketch Grid', 'showSketchGrid')
       await enableSketchMenuItem('Snap to Grid', 'snapToGrid')
 
-      const lineTool = page.getByRole('button', {
-        name: 'line Line',
-        exact: true,
-      })
+      const lineTool = page
+        .getByRole('toolbar', { name: 'Modeling tools' })
+        .getByRole('button', { name: 'Line', exact: true })
       if ((await lineTool.getAttribute('aria-pressed')) !== 'true') {
         await page.keyboard.press('l')
       }
@@ -113,9 +110,8 @@ test.describe(
       await moveStart()
       await expect
         .poll(() =>
-          page.evaluate(() => {
-            const sketchScene =
-              window.app.singletons.kclManager.sceneInfra.scene
+          scene.streamWrapper.evaluate((element) => {
+            const sketchScene = element.playwrightScene!.sceneInfra!.scene
             return {
               gridMarkerVisible:
                 sketchScene.getObjectByName(
@@ -241,20 +237,19 @@ test.describe('Sketch grid settings', { tag: ['@desktop', '@web'] }, () => {
     await expect
       .poll(
         () =>
-          page.evaluate(
-            () =>
-              window.app.singletons.kclManager.sceneInfra.camControls.camera
-                .type
+          scene.streamWrapper.evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.camControls.camera.type
           ),
         { timeout: 15_000 }
       )
       .toBe('OrthographicCamera')
 
     const sketchGridVisible = () =>
-      page.evaluate(
-        () =>
-          window.app.singletons.kclManager.sceneEntitiesManager.axisGroup?.children.find(
-            (child) => child.name === 'InfiniteGridRenderer'
+      scene.streamWrapper.evaluate(
+        (element) =>
+          element.playwrightScene!.sceneInfra!.scene.getObjectByName(
+            'InfiniteGridRenderer'
           )?.visible
       )
     await expect.poll(sketchGridVisible).toBe(false)
@@ -262,15 +257,14 @@ test.describe('Sketch grid settings', { tag: ['@desktop', '@web'] }, () => {
     // A fixed grid intentionally hides when its major lines are under 10px
     // apart. Start at a readable density before testing visibility toggles.
     const majorGridSpacingPixels = () =>
-      page.evaluate(() => {
-        const editor = window.app.project?.executingEditor.value
-        if (!editor) throw new Error('No executing editor')
-        const camera = editor.sceneInfra.camControls.camera
+      scene.streamWrapper.evaluate((element) => {
+        const infra = element.playwrightScene!.sceneInfra!
+        const camera = infra.camControls.camera
         if (!('isOrthographicCamera' in camera)) {
           throw new Error('Expected an orthographic sketch camera')
         }
         return (
-          editor.sceneInfra.getPixelsPerBaseUnit(camera) *
+          infra.getPixelsPerBaseUnit(camera) *
           window.app.settings.get().modeling.majorGridSpacing.current
         )
       })
@@ -315,17 +309,16 @@ test.describe('Sketch grid settings', { tag: ['@desktop', '@web'] }, () => {
     await expect.poll(sketchGridEnabled).toBe(true)
     await expect.poll(sketchGridVisible).toBe(true)
 
-    await page.evaluate(async () => {
-      const kclManager = window.app.singletons.kclManager
-      const camera = kclManager.sceneInfra.camControls.camera
+    await scene.streamWrapper.evaluate((element) => {
+      const infra = element.playwrightScene!.sceneInfra!
+      const camera = infra.camControls.camera
       if (!('isOrthographicCamera' in camera)) {
         throw new Error('Expected an orthographic sketch camera')
       }
-      const pixelsPerBaseUnit =
-        kclManager.sceneInfra.getPixelsPerBaseUnit(camera)
+      const pixelsPerBaseUnit = infra.getPixelsPerBaseUnit(camera)
       camera.zoom = (camera.zoom / pixelsPerBaseUnit) * 0.000001
       camera.updateProjectionMatrix()
-      await kclManager.sceneEntitiesManager.onCamChange()
+      infra.camControls.cameraChange.dispatch()
     })
     await expect.poll(sketchGridVisible).toBe(false)
     await setBooleanSetting('highlightEdges', 'Off')

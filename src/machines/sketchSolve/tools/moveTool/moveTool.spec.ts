@@ -4747,6 +4747,50 @@ describe('createOnClickCallback', () => {
 })
 
 describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
+  it('drags the point when an overlapping constraint badge wins hover', async () => {
+    const badge = new Group()
+    badge.userData.hitObjects = [
+      { type: 'screenRect', center: [28, 20, 0], sizePx: [20, 20] },
+    ]
+    const move = setUpMoveToolCallbacks({
+      apiObjects: [
+        createPointApiObject({ id: 1, x: -20, y: 20, owner: 3 }),
+        createPointApiObject({ id: 2, x: 20, y: 20, owner: 3 }),
+        createLineApiObject({ id: 3, start: 1, end: 2 }),
+        createConstraintApiObject({ id: 21, type: 'Horizontal' }),
+      ],
+      getSceneObjectByName: (name) => (name === '21' ? badge : null),
+    })
+    const press = {
+      intersectionPoint: {
+        twoD: new Vector2(20, 20),
+        threeD: new Vector3(20, 20, 0),
+      },
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    }
+    move.setPlaneIntersectPoint(press.intersectionPoint.twoD)
+    move.onMove(press)
+    expect(move.send).toHaveBeenCalledWith({
+      type: 'update hovered id',
+      data: { hoveredId: 21 },
+    })
+    expect(move.onMouseDownSelection()).toBe(true)
+    move.onDragStart(press)
+    await move.onDrag({
+      ...press,
+      intersectionPoint: {
+        twoD: new Vector2(35, 30),
+        threeD: new Vector3(35, 30, 0),
+      },
+    })
+
+    expect(move.rustContext.editSegments).toHaveBeenCalledTimes(1)
+    expect(move.rustContext.editSegments.mock.lastCall?.[2]).toMatchObject([
+      { id: 2, ctor: { type: 'Point' } },
+    ])
+  })
+
   it.each([null, 4])(
     'starts dragging the current line when cached hover is %s',
     async (hoveredId) => {

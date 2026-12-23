@@ -17,17 +17,21 @@ async function waitForParseFailure(page: Page, code: string) {
   await expect
     .poll(
       () =>
-        page.evaluate((code) => {
-          const editor = window.app.project?.executingEditor.value
+        page.getByTestId('stream').evaluate((element, code) => {
+          const view = element.playwrightModeling
+          const scene = element.playwrightScene
+          const execution = view?.viewExecution.state.value
+          const failed = execution?.failedSources
           return Boolean(
-            editor &&
-              editor.code.trim() === code.trim() &&
-              editor.hasParseErrors() &&
-              editor.hasErrors() &&
-              editor.diagnostics.some(({ severity }) => severity === 'error') &&
-              !editor.isExecutingSignal.value &&
-              Object.keys(editor.engineCommandManager.pendingCommands)
-                .length === 0
+            scene &&
+              failed &&
+              execution?.error &&
+              'diagnostics' in execution.error &&
+              new TextDecoder().decode(failed.files.get(failed.src)).trim() ===
+                code.trim() &&
+              scene.runtime.failed.value &&
+              !execution.running &&
+              Object.keys(scene.commands.pendingCommands).length === 0
           )
         }, code),
       { timeout: 15_000 }
@@ -52,6 +56,7 @@ test.describe('Rust-owned execution cache lifecycle', { tag: '@web' }, () => {
     toolbar,
     editor,
     scene,
+    fileTree,
   }) => {
     test.setTimeout(90_000)
     await folderSetupFn(async (directory) => {
@@ -91,7 +96,7 @@ test.describe('Rust-owned execution cache lifecycle', { tag: '@web' }, () => {
     }
 
     await toolbar.openPane(DefaultLayoutPaneID.Files)
-    await toolbar.openFile('invalid.kcl')
+    await fileTree.openFile('invalid.kcl')
     // Wait for the file handoff before accepting the previous file's diagnostics.
     const invalidPath = await fs.join(
       await fs.dirname(original.path),
@@ -99,7 +104,11 @@ test.describe('Rust-owned execution cache lifecycle', { tag: '@web' }, () => {
     )
     await expect
       .poll(() =>
-        page.evaluate(() => window.app.project?.executingEditor.value?.path)
+        page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightModeling?.executor.editor.src.value
+          )
       )
       .toBe(invalidPath)
     await waitForParseFailure(page, syntaxErrorCode)
@@ -142,13 +151,14 @@ test.describe('Rust-owned execution cache lifecycle', { tag: '@web' }, () => {
           // Close atomically while a real Wasm modeling command awaits its reply.
           // A scene query or an already-finished execution cannot satisfy this.
           const interrupted = page.waitForFunction((code) => {
-            const current = window.app.project?.executingEditor.value
-            const manager = current?.engineCommandManager
+            const element = document.querySelector('[data-testid="stream"]')
+            const current = element?.playwrightModeling?.executor.editor
+            const manager = element?.playwrightScene?.machineInput?.manager
             const socket = manager?.connection?.websocket
             if (
               !current ||
-              current.code.trim() !== code.trim() ||
-              !current.isExecutingSignal.value ||
+              current.contents.value.trim() !== code.trim() ||
+              !element?.playwrightScene?.runtime.executing.value ||
               !Object.values(manager?.pendingCommands ?? {}).some(
                 (pending) => !pending.isSceneCommand
               ) ||
@@ -166,10 +176,10 @@ test.describe('Rust-owned execution cache lifecycle', { tag: '@web' }, () => {
           expect(await interruptedSession.jsonValue()).toBe(before.sessionId)
           await interruptedSession.dispose()
         } else {
-          await page.evaluate(() => {
+          await scene.streamWrapper.evaluate((element) => {
             const socket =
-              window.app.project?.executingEditor.value?.engineCommandManager
-                .connection?.websocket
+              element.playwrightScene?.machineInput?.manager.connection
+                ?.websocket
             if (socket?.readyState !== WebSocket.OPEN)
               throw new Error('The real engine socket is not open')
             socket.close(1000, 'cache lifecycle reconnect regression')
@@ -177,16 +187,15 @@ test.describe('Rust-owned execution cache lifecycle', { tag: '@web' }, () => {
         }
         await expect
           .poll(() =>
-            page.evaluate(
-              () =>
-                window.app.project?.executingEditor.value?.engineCommandManager
-                  .engineSessionId
+            scene.streamWrapper.evaluate(
+              (element) =>
+                element.playwrightScene?.machineInput?.manager.engineSessionId
             )
           )
           .not.toBe(before.sessionId)
         await scene.connectionEstablished()
         // Sketch availability depends on the code cursor, not just model readiness.
-        await scene.networkToggleConnected.focus()
+        await page.getByTestId('app-logo').focus()
         await scene.settled()
         await waitForValidModel(page, interruptedCode)
         const after = await modelReceipt(page)

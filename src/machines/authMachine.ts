@@ -1,11 +1,13 @@
 import type { UserResponse } from '@kittycad/lib'
-import { oauth2, users } from '@kittycad/lib'
+import { oauth2 } from '@kittycad/lib'
 import env, {
   updateEnvironment,
+  getApiSubdomainOverride,
   updateEnvironmentKittycadWebSocketUrl,
   updateEnvironmentZookeeperWebSocketUrl,
   generateDomainsFromBaseDomain,
 } from '@src/env'
+import { fetchUserProfile } from '@src/lib/auth/userProfile'
 import {
   COOKIE_NAME_PREFIX,
   IS_PLAYWRIGHT_KEY,
@@ -22,6 +24,7 @@ import {
   reportClientError,
 } from '@src/lib/clientErrors'
 import {
+  readEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationKittycadWebSocketUrl,
   readEnvironmentConfigurationZookeeperWebSocketUrl,
 } from '@src/lib/desktop'
@@ -89,6 +92,7 @@ export interface UserContext {
 }
 
 export type Events =
+  | { type: 'User updated'; user: UserResponse }
   | {
       type: 'Log out'
     }
@@ -197,6 +201,10 @@ export const authMachine = setup({
     },
     loggedIn: {
       on: {
+        'User updated': {
+          guard: ({ context, event }) => context.user?.id === event.user.id,
+          actions: assign({ user: ({ event }) => event.user }),
+        },
         'Log out': {
           target: 'loggingOut',
         },
@@ -314,7 +322,11 @@ async function getUser(input: {
     (await readEnvironmentFile(fileOperations)) ||
     env().VITE_ZOO_BASE_DOMAIN ||
     ''
-  updateEnvironment(environment)
+  const apiSubdomain = await readEnvironmentConfigurationApiSubdomain(
+    fileOperations,
+    environment
+  )
+  updateEnvironment(environment, apiSubdomain)
   mark('config/env', {
     name: 'config/env',
     startTime: performance.now(),
@@ -372,7 +384,13 @@ async function getUser(input: {
       },
     })
   }
-  const client = createKCClient(token)
+  const client = createKCClient(
+    token,
+    undefined,
+    getApiSubdomainOverride()
+      ? { signal: AbortSignal.timeout(10_000) }
+      : undefined
+  )
 
   /**
    * We do not want to store a token or a user since the developer is running
@@ -387,7 +405,7 @@ async function getUser(input: {
 
   if (!token) return Promise.reject(new Error(NO_TOKEN_FOUND_MESSAGE))
 
-  const me = await kcCall(() => users.get_user_self({ client }))
+  const me = await kcCall(() => fetchUserProfile(client))
   if (me instanceof Error) return Promise.reject(me)
 
   // Necessary here because we use Kurt's API key in CI

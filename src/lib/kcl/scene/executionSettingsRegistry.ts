@@ -9,35 +9,12 @@ import {
   type KclExecutionInput,
 } from '@src/lib/kcl/scene/executionSettingsContract'
 
-/**
- * The preferences that require KCL to execute again. Backface color refreshes
- * streamed execution only; local rendering applies it directly.
- */
+/** Visual settings update the live scene. Only unit changes require new geometry. */
 export const coreKclExecutionInputDefinitions: readonly KclExecutionInput[] = [
   {
     id: 'modeling.defaultUnit',
     read: (s) => s.modeling.defaultUnit.currentSignal.value,
     refresh: 'execute',
-  },
-  {
-    id: 'modeling.highlightEdges',
-    read: (s) => s.modeling.highlightEdges.currentSignal.value,
-    refresh: 'execute',
-  },
-  {
-    id: 'modeling.showScaleGrid',
-    read: (s) => s.modeling.showScaleGrid.currentSignal.value,
-    refresh: 'execute',
-  },
-  {
-    id: 'modeling.fixedSizeGrid',
-    read: (s) => s.modeling.fixedSizeGrid.currentSignal.value,
-    refresh: 'execute',
-  },
-  {
-    id: 'modeling.backfaceColor',
-    read: (s) => s.modeling.backfaceColor.currentSignal.value,
-    refresh: 'execute-streamed',
   },
 ]
 export const coreKclExecutionInputs = coreKclExecutionInputDefinitions.map(

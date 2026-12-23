@@ -31,13 +31,15 @@ export function createCloudProjectStorageProvider(
     })
     const binding: ProjectStorage = {
       root,
+      readOnly,
       writeAvailability: computed<ProjectWriteAvailability>(() =>
         offline.value
-          ? { writable: false, reason: 'Offline. Cloud project is read-only.' }
+          ? { writable: false, reason: 'Offline. Cloud project is view-only.' }
           : readOnly.value
-            ? { writable: false, reason: 'Read-only project.' }
+            ? { writable: false, reason: 'View-only project.' }
             : { writable: true }
       ),
+      savedRevision: () => cloud.savedRevision(id),
       saveState: computed(() => cloud.saves.value.get(id)),
       externalChanges: 'snapshot',
       removeWithHistory: async (path) => {
@@ -57,10 +59,7 @@ export function createCloudProjectStorageProvider(
               onEvent(change.eventType, change.path)
         }),
       batch: (path, run) => cloud.batch(path, run),
-      refresh: async (isCurrent, revision) => {
-        if (revision === undefined) return cloud.checkForUpdates(id, isCurrent)
-        await cloud.refreshProject(id, isCurrent, revision)
-      },
+      refresh: (isCurrent) => cloud.checkForUpdates(id, isCurrent),
       retry: () => cloud.retry(id),
       editorChanged: (path) => cloud.editorChanged(path),
       writeThumbnail: (bytes) => cloud.stageThumbnail(root, bytes),

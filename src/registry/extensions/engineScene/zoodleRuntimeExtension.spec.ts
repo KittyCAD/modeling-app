@@ -30,7 +30,8 @@ describe('zoodle runtime extension', () => {
     await activateZoodleRuntimeExtension(registry, {
       imageDataUrl: 'data:image/png;base64,aGVsbG8=',
       onCancel: vi.fn(),
-      onSend: vi.fn(),
+      onAttach: vi.fn(),
+      captureImageRef: null,
     })
 
     expect(registry.get(engineSceneStreamLayersFacet)).toHaveLength(1)
@@ -54,7 +55,8 @@ describe('zoodle runtime extension', () => {
     await activateZoodleRuntimeExtension(registry, {
       imageDataUrl: 'data:image/png;base64,aGVsbG8=',
       onCancel: vi.fn(),
-      onSend: vi.fn(),
+      onAttach: vi.fn(),
+      captureImageRef: null,
     })
     const zoodle = registry.required(zoodleService)
     expect(zoodle.activeToolKey.value).toBe('drawOrange')

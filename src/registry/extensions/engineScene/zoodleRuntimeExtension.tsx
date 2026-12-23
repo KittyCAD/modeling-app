@@ -1,5 +1,8 @@
 import { signal } from '@preact/signals-core'
-import { ViewportAnnotationOverlay } from '@src/components/ViewportAnnotationOverlay'
+import {
+  type CaptureZoodleImage,
+  ViewportAnnotationOverlay,
+} from '@src/components/ViewportAnnotationOverlay'
 import { clamp } from '@src/lib/utils'
 import {
   defineEngineSceneStreamClassName,
@@ -19,10 +22,13 @@ import {
   zoodleToolDefinitions,
 } from '@src/registry/contracts/zoodle'
 import { contribute, provide, type Registry } from 'plankton'
+import type { Ref } from 'react'
+
 export interface ZoodleRuntimeExtensionSession {
   imageDataUrl: string
+  captureImageRef: Ref<CaptureZoodleImage>
   onCancel: () => void
-  onSend: (annotatedDataUrl: string) => void
+  onAttach: () => void
 }
 
 const zoodleStreamStackClassName = defineEngineSceneStreamClassName({
@@ -72,8 +78,9 @@ export function createZoodleRuntimeExtension(
     Component: () => (
       <ViewportAnnotationOverlay
         imageDataUrl={session.imageDataUrl}
+        captureImageRef={session.captureImageRef}
         onCancel={session.onCancel}
-        onSend={session.onSend}
+        onAttach={session.onAttach}
         zoodle={zoodle}
       />
     ),

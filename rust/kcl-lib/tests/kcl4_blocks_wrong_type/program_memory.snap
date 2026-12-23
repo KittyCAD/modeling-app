@@ -1,0 +1,9 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_blocks_wrong_type.kcl
+---
+{
+  "take": {
+    "type": "Function"
+  }
+}

@@ -51,6 +51,7 @@ function makePanes(
     id,
     label: id,
     type: LayoutType.Panes,
+    controlBar: { type: 'standard', actions: [] },
     side: 'inline-start',
     splitOrientation: 'block',
     activeIndices,

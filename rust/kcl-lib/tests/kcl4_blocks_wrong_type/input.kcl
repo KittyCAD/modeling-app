@@ -1,0 +1,4 @@
+@settings(kclVersion = "4.0-preview")
+
+fn take(code: Block) { return 1 }
+take(code = 1)

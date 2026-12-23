@@ -127,6 +127,7 @@ if (
 configureSystemCertificates()
 
 let mainWindow: BrowserWindow | null = null
+let firstWindow = true
 let isInstallingUpdate = false
 /** All Electron windows will share this WASM module */
 const initPromise = initialiseWasmNode()
@@ -281,7 +282,10 @@ const consumeStartupPathOrUrl = (): string | undefined => {
   return undefined
 }
 
-const createWindow = (pathToOpen?: string): BrowserWindow => {
+const createWindow = (
+  target?: string | { projectHref: string }
+): BrowserWindow => {
+  const pathToOpen = typeof target === 'string' ? target : undefined
   let newWindow: BrowserWindow | null = null
 
   if (!newWindow) {
@@ -319,10 +323,11 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
       x,
       y,
       webPreferences: {
+        additionalArguments: firstWindow ? ['--zoo-first-window'] : [],
         nodeIntegration: false, // do not give the application implicit system access
         contextIsolation: true, // expose system functions in preload
         sandbox: false, // expose nodejs in preload
-        preload: path.join(__dirname, './preload.js'),
+        preload: path.join(__dirname, './preload.cjs'),
       },
       icon: app.isPackaged
         ? path.join(process.resourcesPath, 'icon.png')
@@ -331,6 +336,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
       titleBarStyle: 'hiddenInset',
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#1C1C1C' : '#FCFCFC',
     })
+    firstWindow = false
     // This is only needed on windows, but it doesn't do any harm on other platforms.
     // On windows the initial width, height supplied above cannot be larger than screen resolution which causes
     // some weird border to appear when the last window size was close to full screen.
@@ -369,8 +375,21 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
   const pathIsCustomProtocolLink =
     pathToOpen?.startsWith(ZOO_STUDIO_PROTOCOL) ?? false
 
-  // and load the index.html of the app.
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+  // Workspace links already identify the project, version and relative file.
+  // Keep their encoded hash intact instead of treating them as OS launch paths.
+  if (typeof target === 'object') {
+    const hash = target.projectHref
+    const loaded = MAIN_WINDOW_VITE_DEV_SERVER_URL
+      ? newWindow.loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#${hash}`)
+      : newWindow.loadFile(
+          path.join(
+            __dirname,
+            `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+          ),
+          { hash }
+        )
+    loaded.catch(reportRejection)
+  } else if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     const filteredPath = pathToOpen
       ? decodeURI(pathToOpen.replace(ZOO_STUDIO_PROTOCOL + '://', ''))
       : ''
@@ -408,7 +427,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
             return
           }
 
-          const fullUrl = `/file/${encodeURIComponent(projectPath)}`
+          const fullUrl = `/local/${encodeURIComponent(path.dirname(projectPath))}?${new URLSearchParams({ file: path.basename(projectPath) })}`
           console.log('Full URL', fullUrl)
 
           await newWindow.loadFile(startIndex, {
@@ -779,8 +798,14 @@ ipcMain.handle('shell.openExternal', (_event, data) => {
   return shell.openExternal(allowedURL)
 })
 
-ipcMain.handle('openInNewWindow', (event, data) => {
-  return createWindow(data)
+ipcMain.handle('openInNewWindow', (_event, href: unknown) => {
+  if (
+    typeof href !== 'string' ||
+    (href && !/^\/(local|project)\//.test(href))
+  ) {
+    return Promise.reject(new Error('Expected a project route'))
+  }
+  createWindow(href ? { projectHref: href } : undefined)
 })
 
 ipcMain.handle('argv.parser', (event, data) => {

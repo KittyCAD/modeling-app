@@ -28,7 +28,8 @@ export fn increment(@x) {
 ```
 
 Other files in the project can now import functions that have been exported.
-This makes them available to use in another file.
+Variables follow the same rule. Declare `export width = 20mm` in `util.kcl` and use `import width from "util.kcl"` in the other file.
+Use `import * from "util.kcl"` to bring all of the module's exported names into the current file.
 
 ```kcl,norun
 // main.kcl
@@ -349,7 +350,7 @@ entire module. The module is expected to return a single object that can be used
 as a variable by the file that imports it.
 
 The name of the file or subdirectory is used as the name of the variable within the importing program.
-If you want to use a different name, you can do so by using the `as` keyword:
+An alias is the local variable name you choose after `as`, such as `block` below.
 
 ```kcl,norun
 import "cube.kcl"                // Introduces a new variable called `cube`.

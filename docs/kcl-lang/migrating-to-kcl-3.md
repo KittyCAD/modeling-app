@@ -7,6 +7,9 @@ layout: manual
 KCL 3.0 is a major improvement to the language that includes greatly improved
 fillets and the ability to define named views.
 
+To upgrade your KCL 2.0 project for free, open Zookeeper chat in Zoo Design
+Studio and select [**Migrate to KCL 3**](/docs/zoo-design-studio/zookeeper#migrate-to-latest-kcl-version).
+
 In addition to the new features, KCL 3.0 changes a few language rules and
 simplifies some standard library parameters. This page lists every change and
 shows how to update a program written in KCL 2.0. Each section has a "before"

@@ -1,4 +1,5 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { homePreview } from '@src/lib/projectSession/registry/homePreview'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
@@ -8,19 +9,22 @@ import { createEditorSave } from '@src/lib/save/save'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
   editorCapabilityFacet,
-  codeEditorsExtensionFacet,
+  editorNamingService,
   editorTabIndicatorsFacet,
   type Editor,
 } from '@src/lib/editors/registry/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import autosaveExtension from '@src/lib/save/autosave/registry'
 import persistToFilesExtension from '@src/lib/save/persistToFiles/registry'
 import {
   GLOBAL_COMMAND_SCOPES,
+  EDITOR_FOCUSED_COMMAND_SCOPE,
   provideCommand,
 } from '@src/registry/contracts/commands'
-import { isErr, trap, reportRejection } from '@src/lib/trap'
-import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
+import { provideKeymapItem } from '@src/registry/contracts/keymap'
+
+import { createEditorNaming } from '@src/lib/save/naming'
+import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
+import { observations as fileObservations } from '@src/registry/contracts/fileOperations'
 
 export const SAVE_EDITOR_COMMAND = {
   id: 'zds.editors.save',
@@ -28,39 +32,87 @@ export const SAVE_EDITOR_COMMAND = {
   groupId: 'editors',
 } as const
 
+export const RENAME_EDITOR_COMMAND = {
+  id: 'zds.editors.rename',
+  name: 'rename-editor',
+  groupId: 'editors',
+} as const
+
 /** Assemble saving, focused keyboard behavior, and its optional tab decoration. */
 const extension = factory({
   key: 'save',
-  dependencies: { saving: savingObservations, editors: editorsObservations },
-  create: ({ saving: savingInputs, editors: editorsInputs }) => {
-    const saving = createEditorSave(() => savingInputs.editorOnSaveFacet.value)
+  dependencies: {
+    homePreview,
+    saving: savingObservations,
+    editors: editorsObservations,
+    project: projectObservations,
+    files: fileObservations,
+  },
+  create: ({
+    homePreview,
+    saving: savingInputs,
+    editors: editorsInputs,
+    project,
+    files,
+  }) => {
+    const saving = createEditorSave(
+      () => savingInputs.editorOnSaveFacet.value,
+      (editor) => naming.request(editor)
+    )
+    const naming = createEditorNaming(
+      () => project.projectSessionService.current.value,
+      () => editorsInputs.editorsService.current.value,
+      () => files.fileOperationsService.current.value,
+      saving.service,
+      saving.focus,
+      {
+        defaultExtension: (editor, viewId) => {
+          const editors = editorsInputs.editorsService.current.value
+          const instance = editors?.areaGroups
+            .peek()
+            .find((view) => view.id === viewId && view.editor === editor)
+          const selected =
+            instance && editors?.areaState(instance).peek().selected
+          if (selected?.defaultExtension) return selected.defaultExtension
+          if (typeof selected?.matches === 'string' && selected.matches !== '*')
+            return selected.matches
+          const language = editorsInputs.editorLanguagesFacet.value.find(
+            ({ id }) => id === editor.classification.peek()?.languageId
+          )
+          return typeof language?.matches === 'string' &&
+            language.matches !== '*'
+            ? language.matches
+            : '.kcl'
+        },
+      }
+    )
     const editorForEvent = (event: Event) =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
+      areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
         event.composedPath()[0] ?? event.target
       )?.editor
-    const isSaveShortcut = (event: KeyboardEvent) =>
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === 's'
     const onFocus = (event: FocusEvent) => {
       const editor = editorForEvent(event)
       if (editor) saving.focus(editor)
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isSaveShortcut(event)) return
-      const editor = editorForEvent(event)
-      if (!editor) return
-      event.preventDefault()
-      event.stopPropagation()
-      saving.focus(editor)
-      void saving.service
-        .save(editor)
-        .then((result) => {
-          if (isErr(result)) trap(result)
-        })
-        .catch(reportRejection)
+    const currentEditor = () => {
+      const focused = areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
+        document.activeElement
+      )?.editor
+      // A focused pin is an explicit target. A remembered focus can be stale.
+      if (focused) return focused
+      const candidate = saving.service.lastFocusedEditor.peek()
+      const owner =
+        candidate &&
+        editorsInputs.editorsService.current.value?.openingFor(candidate)
+      if (
+        owner &&
+        owner !==
+          project.projectSessionService.current.value?.currentSession.peek()
+      )
+        return
+      return candidate
     }
     function UnsavedIndicator({ editor }: { editor: Editor }) {
       useSignals()
@@ -75,42 +127,67 @@ const extension = factory({
     return {
       start: () => {
         window.addEventListener('focusin', onFocus)
-        window.addEventListener('keydown', onKeyDown)
         return () => {
           window.removeEventListener('focusin', onFocus)
-          window.removeEventListener('keydown', onKeyDown)
         }
       },
       items: [
         provide(editorSaveService, saving.service),
+        provide(editorNamingService, naming.service),
         contribute(editorCapabilityFacet, () => ({
           id: 'editors.save',
           matches: '*' as const,
           setup: saving.setup,
         })),
-        contribute(codeEditorsExtensionFacet, () => ({
-          id: 'editors.save.focused',
-          matches: '*' as const,
-          extensions: saving.codeExtensions,
-        })),
         contribute(editorTabIndicatorsFacet, () => ({
           id: 'editors.unsaved',
           component: UnsavedIndicator,
         })),
-        contribute(keymapEventOwnersFacet, () => ({
-          id: 'editors.save',
-          scope: 'editors.save.focused',
-          owns: (event) =>
-            isSaveShortcut(event) && editorForEvent(event) !== undefined,
-        })),
+        provideKeymapItem({
+          id: SAVE_EDITOR_COMMAND.id,
+          title: 'Save editor',
+          source: 'Save',
+          command: SAVE_EDITOR_COMMAND.id,
+          keystrokes: ['mod+s'],
+          when: [EDITOR_FOCUSED_COMMAND_SCOPE],
+        }),
+        provideKeymapItem({
+          id: RENAME_EDITOR_COMMAND.id,
+          title: 'Rename editor',
+          source: 'Save',
+          command: RENAME_EDITOR_COMMAND.id,
+          keystrokes: ['f2'],
+        }),
+        provideCommand({
+          ...RENAME_EDITOR_COMMAND,
+          get disabled() {
+            return homePreview.value
+          },
+          hideFromSearch: true,
+          displayName: 'Rename editor',
+          description: 'Rename the last focused editor.',
+          scopes: GLOBAL_COMMAND_SCOPES,
+          needsReview: false,
+          onSubmit: () => {
+            if (homePreview.peek()) return new Error('Project is read-only')
+            const editor = currentEditor()
+            if (!editor) return new Error('Focus an editor to rename it')
+            return naming.service.rename(editor)
+          },
+        }),
         provideCommand({
           ...SAVE_EDITOR_COMMAND,
+          get disabled() {
+            return homePreview.value
+          },
+          hideFromSearch: true,
           displayName: 'Save editor',
           description: 'Save the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
           onSubmit: async () => {
-            const editor = saving.service.lastFocusedEditor.peek()
+            if (homePreview.peek()) return new Error('Project is read-only')
+            const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to save it')
             const result = await saving.service.save(editor)
             return result
@@ -118,6 +195,7 @@ const extension = factory({
         }),
       ],
       dispose: () => {
+        naming.dispose()
         saving.dispose()
       },
     }
@@ -125,7 +203,7 @@ const extension = factory({
 })
 
 /** The semantic save extension can be installed with any persistence strategy. */
-export const saveExtension = withProjectShellFeature(extension, 'save')
+export const saveExtension = extension
 
 /** The app's default bundle installs file persistence as a separate contribution. */
 export default [saveExtension, persistToFilesExtension, autosaveExtension]

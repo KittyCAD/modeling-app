@@ -11,6 +11,7 @@ import {
   getPlaneFromArtifact,
 } from '@src/lang/std/artifactGraph'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { getResponseErrorMessage } from '@src/lib/engineConnection/utils'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
@@ -258,8 +259,22 @@ export async function exportSketchToDxf(
     const files = extractExportFiles(response)
     if (!files?.length) {
       console.error('DXF export failed:', response)
-      toast.error('Failed to export sketch to DXF.', { id: toastId })
-      return new Error('Engine command failed')
+      const responses = isArray(response) ? response : [response]
+      const [failedResponse] = responses
+      const connectionInterrupted =
+        failedResponse &&
+        'errors' in failedResponse &&
+        failedResponse.errors.some(
+          ({ error_code }) => error_code === 'connection_problem'
+        )
+      const message = connectionInterrupted
+        ? 'The modeling connection was interrupted. Reconnect and try again.'
+        : getResponseErrorMessage(
+            response instanceof Error ? response : responses,
+            'Failed to export sketch to DXF.'
+          )
+      toast.error(message, { id: toastId })
+      return new Error(message)
     }
 
     const selectedFile = selectBestFile(files)

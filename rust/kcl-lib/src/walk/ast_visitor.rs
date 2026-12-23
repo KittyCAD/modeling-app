@@ -81,7 +81,7 @@ impl<'tree> Visitable<'tree> for Node<'tree> {
             }
             Node::CallExpressionKw(n) => {
                 let mut children: Vec<Node<'_>> =
-                    Vec::with_capacity(1 + if n.unlabeled.is_some() { 1 } else { 0 } + n.arguments.len());
+                    Vec::with_capacity(1 + n.num_arguments() + usize::from(n.block.is_some()));
                 children.push((&n.callee).into());
                 children.extend(n.unlabeled.iter().map(Node::from));
 
@@ -90,6 +90,7 @@ impl<'tree> Visitable<'tree> for Node<'tree> {
                 // want to tango with it since it's a lot deeper than
                 // adding it to the enum.
                 children.extend(n.arguments.iter().map(|v| Node::from(&v.arg)));
+                children.extend(n.block.as_deref().map(Node::from));
                 children
             }
             Node::PipeExpression(n) => n.body.iter().map(|v| v.into()).collect(),
@@ -143,14 +144,6 @@ impl<'tree> Visitable<'tree> for Node<'tree> {
                 .into_iter()
                 .chain(n.path.iter().map(|n| n.into()))
                 .collect(),
-            Node::SketchBlock(n) => {
-                let mut children: Vec<Node<'_>> = Vec::with_capacity(n.arguments.len() + 1);
-
-                // TODO: The label. See CallExpressionKw.
-                children.extend(n.arguments.iter().map(|a| Node::from(&a.arg)));
-                children.push((&n.body).into());
-                children
-            }
             Node::SketchVar(n) => {
                 if let Some(initial) = &n.initial {
                     vec![initial.as_ref().into()]

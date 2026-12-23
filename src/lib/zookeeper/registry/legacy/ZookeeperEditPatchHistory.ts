@@ -1,6 +1,6 @@
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type { EditorState } from '@codemirror/state'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
@@ -63,11 +63,12 @@ export class ZookeeperEditPatchHistory {
   private disposed = false
 
   constructor(
-    private readonly kclManager: KclManager,
+    private readonly kclManager: ZookeeperHistoryEditor,
     private readonly fileOperations: Pick<
       FileOperationsRegistryService,
       'readFile'
-    >
+    >,
+    private readonly isProjectCurrent: (path: string) => boolean = () => true
   ) {}
 
   reserve({
@@ -85,7 +86,7 @@ export class ZookeeperEditPatchHistory {
     pending.projectPath ??= projectPath
     this.captureActiveEditorState(pending, activeFilePath)
     this.pendingByExchange.set(exchangeId, pending)
-    this.kclManager.zookeeperHistoryRecordingInProgress = true
+    this.markRecording()
   }
 
   async begin({
@@ -110,7 +111,7 @@ export class ZookeeperEditPatchHistory {
     pending.projectPath ??= projectPath
     this.captureActiveEditorState(pending, activeFilePath)
     this.pendingByExchange.set(exchangeId, pending)
-    this.kclManager.zookeeperHistoryRecordingInProgress = true
+    this.markRecording()
     if (!pending.snapshotCaptureFailed) {
       pending.snapshotFilesBeforeCurrentWrite = cloneZookeeperSnapshotFiles(
         pending.snapshotFilesByRelativePath
@@ -138,7 +139,7 @@ export class ZookeeperEditPatchHistory {
 
     const pending = this.pendingByExchange.get(exchangeId)
     if (!pending) {
-      this.clearRecordingFlagIfIdle()
+      this.releaseHistoryIfIdle()
       return
     }
 
@@ -154,7 +155,7 @@ export class ZookeeperEditPatchHistory {
       this.tryFlush(exchangeId)
     }
 
-    this.clearRecordingFlagIfIdle()
+    this.releaseHistoryIfIdle()
   }
 
   async complete({
@@ -281,7 +282,7 @@ export class ZookeeperEditPatchHistory {
 
     this.pendingByExchange.clear()
     this.lastMessageId = undefined
-    this.kclManager.zookeeperHistoryRecordingInProgress = false
+    this.releaseHistoryIfIdle()
   }
 
   dispose() {
@@ -291,7 +292,7 @@ export class ZookeeperEditPatchHistory {
 
     this.disposed = true
     this.pendingByExchange.clear()
-    this.kclManager.zookeeperHistoryRecordingInProgress = false
+    this.releaseHistoryIfIdle()
   }
 
   private captureActiveEditorState(
@@ -307,10 +308,16 @@ export class ZookeeperEditPatchHistory {
     }
   }
 
-  private clearRecordingFlagIfIdle() {
-    if (this.pendingByExchange.size === 0) {
-      this.kclManager.zookeeperHistoryRecordingInProgress = false
-    }
+  private releaseHistory?: () => void
+
+  private markRecording() {
+    this.releaseHistory ??= this.kclManager.deferFileReload('history')
+  }
+
+  private releaseHistoryIfIdle() {
+    if (this.pendingByExchange.size !== 0) return
+    this.releaseHistory?.()
+    this.releaseHistory = undefined
   }
 
   private tryFlush(exchangeId: number) {
@@ -329,12 +336,13 @@ export class ZookeeperEditPatchHistory {
       !pending.activeFilePath
     ) {
       this.pendingByExchange.delete(exchangeId)
-      this.clearRecordingFlagIfIdle()
+      this.releaseHistoryIfIdle()
       return
     }
 
     this.pendingByExchange.delete(exchangeId)
     try {
+      if (!this.isProjectCurrent(pending.projectPath)) return
       this.record({
         activeFileDeleted: pending.activeFileDeleted,
         activeFilePath: pending.activeFilePath,
@@ -347,7 +355,7 @@ export class ZookeeperEditPatchHistory {
         snapshotFiles: getReadyZookeeperSnapshotFiles(pending),
       })
     } finally {
-      this.clearRecordingFlagIfIdle()
+      this.releaseHistoryIfIdle()
     }
   }
 
@@ -365,6 +373,9 @@ export class ZookeeperEditPatchHistory {
       codeChangeRequestedCode !== undefined &&
       this.kclManager.path === codeChangeFilePath
     ) {
+      // The write publishes its output before completing history. A later
+      // edit can arrive while the remaining files or the reply are pending.
+      if (!isCodeTheSame(this.kclManager.code, codeChangeRequestedCode)) return
       const codeChangePreviousCode =
         getZookeeperSnapshotPreviousCode(
           pending.snapshotFiles,
@@ -379,13 +390,12 @@ export class ZookeeperEditPatchHistory {
       // recorded. Restore the captured state so this edit joins its undo stack.
       if (
         pending.activeEditorState &&
+        pending.activeFilePath === codeChangeFilePath &&
         codeChangePreviousCode !== undefined &&
         isCodeTheSame(
           pending.activeEditorState.doc.toString(),
           codeChangePreviousCode
-        ) &&
-        (isCodeTheSame(this.kclManager.code, codeChangePreviousCode) ||
-          isCodeTheSame(this.kclManager.code, codeChangeRequestedCode))
+        )
       ) {
         this.kclManager.restoreEditorHistoryState(pending.activeEditorState)
       }
@@ -520,7 +530,7 @@ async function captureZookeeperSnapshotPreviousContents({
   projectPath,
 }: {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
-  kclManager: KclManager
+  kclManager: ZookeeperHistoryEditor
   patch: ZookeeperEditPatch
   pending: PendingZookeeperHistory
   projectPath: string

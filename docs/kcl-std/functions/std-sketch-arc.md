@@ -28,11 +28,14 @@ Legacy sketch functions cannot be used with constraints; strongly prefer
 [`solver::arc`](/docs/kcl-std/functions/std-solver-arc) inside a `sketch`
 block instead.
 
-The arc is constructed such that the current position of the sketch is
-placed along an imaginary circle of the specified radius, at angleStart
-degrees. The resulting arc is the segment of the imaginary circle from
-that origin point to angleEnd, radius away from the center of the imaginary
-circle.
+Measure `angleStart` and `angleEnd` at the circle's center in the sketch's
+local coordinates. Zero points along the positive x-axis, and angles
+increase counterclockwise toward the positive y-axis.
+
+For example, suppose the current sketch point is `[10, 0]` in millimeters.
+With `angleStart = 0deg` and `radius = 10mm`, the center is 10 mm to
+the left of the start, at `[0, 0]`. With `angleEnd = 90deg`, the arc sweeps
+a quarter turn counterclockwise to `[0, 10]`.
 
 Unless this makes a lot of sense and feels like what you're looking
 for to construct your shape, you're likely looking for tangentialArc.

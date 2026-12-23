@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 use clap::Parser;
 use dashmap::DashMap;
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tower_lsp::Client;
 use tower_lsp::LanguageServer;
@@ -108,11 +109,13 @@ use crate::ModuleId;
 use crate::Program;
 use crate::SourceRange;
 use crate::docs::kcl_doc::ArgData;
+use crate::docs::kcl_doc::DocData;
 use crate::docs::kcl_doc::ModData;
 use crate::exec::KclValue;
 use crate::lsp::LspSuggestion;
 use crate::lsp::ToLspRange;
 use crate::lsp::backend::Backend as _;
+use crate::lsp::backend::document_path;
 use crate::lsp::kcl::hover::Hover;
 use crate::lsp::kcl::hover::HoverOpts;
 use crate::lsp::kcl::hover::HoverProvider;
@@ -192,6 +195,10 @@ pub struct Backend {
     pub code_map: DashMap<String, Vec<u8>>,
     /// Diagnostics.
     pub diagnostics_map: DashMap<String, Vec<Diagnostic>>,
+    /// Last published version, including documents whose diagnostic set is empty.
+    pub(super) diagnostic_versions: DashMap<String, i32>,
+    /// Keep document updates in order while an analysis is reading imported files.
+    pub(super) document_updates: Arc<AsyncMutex<()>>,
     /// Symbols map.
     pub symbols_map: DashMap<String, Vec<DocumentSymbol>>,
     /// Semantic tokens map.
@@ -270,6 +277,8 @@ impl Backend {
             ast_map: Default::default(),
             code_map: Default::default(),
             diagnostics_map: Default::default(),
+            diagnostic_versions: Default::default(),
+            document_updates: Default::default(),
             symbols_map: Default::default(),
             semantic_tokens_map: Default::default(),
             is_initialized: Default::default(),
@@ -279,11 +288,11 @@ impl Backend {
     fn is_in_sketch_block(ast: &crate::Program, position: usize) -> bool {
         let in_sketch_block = Cell::new(false);
         let _ = crate::walk::walk(&ast.ast, |node| {
-            if let crate::walk::Node::SketchBlock(sketch_block) = node
-                && SourceRange::from(&sketch_block.body).contains(position)
+            if let crate::walk::Node::CallExpressionKw(call) = node
+                && let Some(block) = &call.block
+                && block.as_source_range().contains(position)
             {
-                in_sketch_block.set(true);
-                return Ok::<bool, anyhow::Error>(false);
+                in_sketch_block.set(call.sketch_block().is_some());
             }
 
             Ok::<bool, anyhow::Error>(true)
@@ -296,11 +305,15 @@ impl Backend {
         &'a self,
         ast: &crate::Program,
         position: usize,
-    ) -> &'a HashMap<String, CompletionItem> {
-        if Self::is_in_sketch_block(ast, position) {
+    ) -> StdlibItems<'a, CompletionItem> {
+        let items = if Self::is_in_sketch_block(ast, position) {
             &self.sketch_block_stdlib_completions
         } else {
             &self.stdlib_completions
+        };
+        StdlibItems {
+            items,
+            version: ast.kcl_version,
         }
     }
 
@@ -308,11 +321,15 @@ impl Backend {
         &'a self,
         ast: &crate::Program,
         position: usize,
-    ) -> &'a HashMap<String, SignatureHelp> {
-        if Self::is_in_sketch_block(ast, position) {
+    ) -> StdlibItems<'a, SignatureHelp> {
+        let items = if Self::is_in_sketch_block(ast, position) {
             &self.sketch_block_stdlib_signatures
         } else {
             &self.stdlib_signatures
+        };
+        StdlibItems {
+            items,
+            version: ast.kcl_version,
         }
     }
 
@@ -320,11 +337,15 @@ impl Backend {
         &'a self,
         ast: &crate::Program,
         position: usize,
-    ) -> &'a HashMap<String, HashMap<String, LspArgData>> {
-        if Self::is_in_sketch_block(ast, position) {
+    ) -> StdlibItems<'a, HashMap<String, LspArgData>> {
+        let items = if Self::is_in_sketch_block(ast, position) {
             &self.sketch_block_stdlib_args
         } else {
             &self.stdlib_args
+        };
+        StdlibItems {
+            items,
+            version: ast.kcl_version,
         }
     }
 
@@ -384,8 +405,7 @@ impl Backend {
                 sort_text: Some(arg_name.to_owned()),
                 filter_text: Some(arg_name.to_owned()),
                 insert_text: {
-                    // let snippet = "${0:x}";
-                    if let Some(snippet) = arg_data.props.get_autocomplete_snippet(0).map(|(_i, snippet)| snippet) {
+                    if let Some(snippet) = arg_data.props.get_autocomplete_snippet(1).map(|(_i, snippet)| snippet) {
                         Some(snippet)
                     } else {
                         Some(format!("{arg_name} = "))
@@ -444,6 +464,10 @@ impl crate::lsp::backend::Backend for Backend {
         &self.code_map
     }
 
+    fn is_open_document(&self, uri: &str) -> bool {
+        self.diagnostic_versions.contains_key(uri)
+    }
+
     async fn insert_code_map(&self, uri: String, text: Vec<u8>) {
         self.code_map.insert(uri, text);
     }
@@ -457,6 +481,7 @@ impl crate::lsp::backend::Backend for Backend {
         self.token_map.clear();
         self.ast_map.clear();
         self.diagnostics_map.clear();
+        self.diagnostic_versions.clear();
         self.symbols_map.clear();
         self.semantic_tokens_map.clear();
     }
@@ -493,7 +518,7 @@ impl crate::lsp::backend::Backend for Backend {
 
         // Check if the tokens are the same.
         if !tokens_changed && !force && !had_diagnostics {
-            // We return early here because the tokens are the same.
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -508,6 +533,7 @@ impl crate::lsp::backend::Backend for Backend {
         if let Some(err) = lex_error {
             self.add_to_diagnostics(&params, &[err], Replaces::All).await;
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -518,6 +544,7 @@ impl crate::lsp::backend::Backend for Backend {
             Err(err) => {
                 self.add_to_diagnostics(&params, &[err], Replaces::All).await;
                 self.remove_from_ast_maps(&filename);
+                self.notify_analysis(&params).await;
                 return;
             }
         };
@@ -526,11 +553,13 @@ impl crate::lsp::backend::Backend for Backend {
 
         if errs.iter().any(|e| e.severity == crate::errors::Severity::Fatal) {
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         }
 
         let Some(mut program) = program else {
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         };
 
@@ -556,7 +585,7 @@ impl crate::lsp::backend::Backend for Backend {
         };
 
         if !ast_changed && !force && !had_diagnostics {
-            // Return early if the ast did not change and we don't need to force.
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -582,7 +611,9 @@ impl crate::lsp::backend::Backend for Backend {
             .await;
         }
 
-        // Send the notification to the client that the ast was updated.
+        self.notify_analysis(&params).await;
+
+        // Keep the AST notification for the legacy editor.
         if self.can_execute().await || self.executor_ctx().await.is_none() {
             // Only send the notification if we can execute.
             // Otherwise it confuses the client.
@@ -592,7 +623,7 @@ impl crate::lsp::backend::Backend for Backend {
         }
 
         // Execute the code if we have an executor context.
-        let outcome = self.execute(&ast).await;
+        let outcome = self.execute(&ast, Some(&params.uri)).await;
 
         // Execution is the last producer of Error and Warning diagnostics, so any
         // the map still holds came from an earlier pass. This publish replaces
@@ -657,6 +688,17 @@ impl Backend {
 
     pub async fn executor_ctx(&self) -> tokio::sync::RwLockReadGuard<'_, Option<crate::execution::ExecutorContext>> {
         self.executor_ctx.read().await
+    }
+
+    async fn notify_analysis(&self, params: &TextDocumentItem) {
+        self.client
+            .send_notification::<custom_notifications::DocumentAnalysisUpdated>(
+                tower_lsp::lsp_types::VersionedTextDocumentIdentifier {
+                    uri: params.uri.clone(),
+                    version: params.version,
+                },
+            )
+            .await;
     }
 
     async fn update_semantic_tokens(&self, tokens: &TokenStream, params: &TextDocumentItem) {
@@ -770,7 +812,7 @@ impl Backend {
                                 }
                                 return get_modifier(vec![SemanticTokenModifier::DECLARATION]);
                             }
-                            crate::walk::Node::CallExpressionKw(call_expr) => {
+                            crate::walk::Node::CallExpressionKw(call_expr) if call_expr.sketch_block().is_none() => {
                                 let sr: SourceRange = (&call_expr.callee).into();
                                 if sr.contains(source_range.start()) {
                                     let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
@@ -779,7 +821,9 @@ impl Backend {
                                         None => token_type_index,
                                     };
 
-                                    if self.stdlib_completions.contains_key(&call_expr.callee.name.name) {
+                                    if block_builtin_available(&call_expr.callee.name.name, ast.kcl_version)
+                                        && self.stdlib_completions.contains_key(&call_expr.callee.name.name)
+                                    {
                                         // This is a stdlib function.
                                         return get_modifier(vec![SemanticTokenModifier::DEFAULT_LIBRARY]);
                                     }
@@ -869,10 +913,9 @@ impl Backend {
 
     /// Publish `items` for the document, replacing what `replaces` selects.
     ///
-    /// Sends at most one notification, and none at all when the document's
-    /// diagnostics come out unchanged. Publishing the removal and the
-    /// replacement separately would show the client a state in which the
-    /// removed diagnostics are gone and the new ones have not arrived.
+    /// Sends at most one notification for a changed set or a new version.
+    /// Publishing the removal and replacement separately would briefly clear
+    /// diagnostics that are still present.
     async fn publish_diagnostics(&self, params: &TextDocumentItem, items: Vec<Diagnostic>, replaces: Replaces) {
         let previous = self
             .diagnostics_map
@@ -895,11 +938,15 @@ impl Backend {
             }
         }
 
-        // The client's set is whatever was published last, which is what the map
-        // holds. Re-sending an identical set tells it nothing.
-        if published == previous {
+        if published == previous
+            && self
+                .diagnostic_versions
+                .get(params.uri.as_str())
+                .is_some_and(|version| *version == params.version)
+        {
             return;
         }
+        self.diagnostic_versions.insert(params.uri.to_string(), params.version);
 
         if published.is_empty() {
             self.diagnostics_map.remove(params.uri.as_str());
@@ -908,15 +955,42 @@ impl Backend {
         }
 
         self.client
-            .publish_diagnostics(params.uri.clone(), published, None)
+            .publish_diagnostics(params.uri.clone(), published, Some(params.version))
             .await;
+    }
+
+    async fn update_document(&self, params: TextDocumentItem) {
+        self.insert_code_map(params.uri.to_string(), params.text.as_bytes().to_vec())
+            .await;
+        let uri = params.uri.clone();
+        let version = params.version;
+        self.inner_on_change(params, false).await;
+        // Analysis may skip unchanged source. Still acknowledge the new version
+        // so every editor surface can use the server's current diagnostics.
+        if !self
+            .diagnostic_versions
+            .get(uri.as_str())
+            .is_some_and(|published| *published == version)
+        {
+            let diagnostics = self
+                .diagnostics_map
+                .get(uri.as_str())
+                .map(|items| items.clone())
+                .unwrap_or_default();
+            self.diagnostic_versions.insert(uri.to_string(), version);
+            self.client.publish_diagnostics(uri, diagnostics, Some(version)).await;
+        }
     }
 
     /// Run the program and return the compilation issues it raised.
     ///
     /// Returns no issues when this server is not set up to execute. The caller
     /// publishes the diagnostics, so that one publish carries the whole pass.
-    async fn execute(&self, ast: &Program) -> Result<Vec<CompilationIssue>, KclErrorWithOutputs> {
+    async fn execute(
+        &self,
+        ast: &Program,
+        uri: Option<&url::Url>,
+    ) -> Result<Vec<CompilationIssue>, KclErrorWithOutputs> {
         // Check if we can execute.
         if !self.can_execute().await {
             return Ok(Vec::new());
@@ -935,8 +1009,19 @@ impl Backend {
 
         // Use run_mock for mock contexts, run_with_caching for live contexts
         let result = if executor_ctx.is_mock() {
+            let mut executor_ctx = executor_ctx.clone();
+            if let Some(path) = uri.and_then(document_path) {
+                executor_ctx.settings.project_directory = path.parent();
+                executor_ctx.settings.current_file = Some(path);
+            }
             executor_ctx
-                .run_mock(ast, &crate::execution::MockConfig::default())
+                .run_mock(
+                    ast,
+                    &crate::execution::MockConfig {
+                        use_prev_memory: false,
+                        ..Default::default()
+                    },
+                )
                 .await
         } else {
             executor_ctx.run_with_caching(ast.clone()).await
@@ -1109,6 +1194,7 @@ impl LanguageServer for Backend {
     }
 
     async fn did_change_workspace_folders(&self, params: DidChangeWorkspaceFoldersParams) {
+        let _update = self.document_updates.lock().await;
         self.do_did_change_workspace_folders(params).await
     }
 
@@ -1133,18 +1219,61 @@ impl LanguageServer for Backend {
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        self.do_did_open(params).await
+        let _update = self.document_updates.lock().await;
+        self.update_document(params.text_document).await;
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
-        self.do_did_change(params).await;
+        let _update = self.document_updates.lock().await;
+        let document = params.text_document;
+        if self
+            .diagnostic_versions
+            .get(document.uri.as_str())
+            .is_some_and(|version| *version >= document.version)
+        {
+            return;
+        }
+        if let Some(change) = params.content_changes.into_iter().next() {
+            self.update_document(TextDocumentItem {
+                uri: document.uri,
+                version: document.version,
+                text: change.text,
+                language_id: String::new(),
+            })
+            .await;
+        }
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
-        self.do_did_save(params).await
+        let _update = self.document_updates.lock().await;
+        let uri = params.text_document.uri;
+        let version = self.diagnostic_versions.get(uri.as_str()).map(|version| *version);
+        // A save carries no version. Only reanalyze if it describes the current document.
+        if let (Some(version), Some(text)) = (version, params.text)
+            && self
+                .code_map
+                .get(uri.as_str())
+                .is_some_and(|current| *current == text.as_bytes())
+        {
+            self.update_document(TextDocumentItem {
+                uri,
+                version,
+                text,
+                language_id: String::new(),
+            })
+            .await;
+        }
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
+        let _update = self.document_updates.lock().await;
+        let uri = params.text_document.uri.as_str();
+        self.diagnostic_versions.remove(uri);
+        self.diagnostics_map.remove(uri);
+        self.code_map.remove(uri);
+        self.token_map.remove(uri);
+        self.semantic_tokens_map.remove(uri);
+        self.remove_from_ast_maps(uri);
         self.do_did_close(params).await;
     }
 
@@ -1385,7 +1514,14 @@ impl LanguageServer for Backend {
             .ast_map
             .get(params.text_document_position.text_document.uri.as_ref())
         else {
-            completions.extend(self.stdlib_completions.values().cloned());
+            completions.extend(
+                StdlibItems {
+                    items: &self.stdlib_completions,
+                    version: Default::default(),
+                }
+                .values()
+                .cloned(),
+            );
             completions.extend(self.kcl_keywords.values().cloned());
             return Ok(Some(CompletionResponse::Array(completions)));
         };
@@ -1469,7 +1605,10 @@ impl LanguageServer for Backend {
         let stdlib_signatures = ast
             .as_ref()
             .map(|ast| self.stdlib_signatures_for_position(ast, pos))
-            .unwrap_or(&self.stdlib_signatures);
+            .unwrap_or(StdlibItems {
+                items: &self.stdlib_signatures,
+                version: Default::default(),
+            });
 
         // Get the character at the position.
         let Some(ch) = current_code.chars().nth(pos) else {
@@ -1806,6 +1945,34 @@ impl LanguageServer for Backend {
     }
 }
 
+// Older sketches have their own syntax. Offering the KCL 4 function's
+// signature there would suggest passing a named Block argument.
+fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
+    version >= kcl_lib::KclVersion::V4Preview || !matches!(name, "sketch" | "Block")
+}
+
+struct StdlibItems<'a, T> {
+    items: &'a HashMap<String, T>,
+    version: kcl_lib::KclVersion,
+}
+
+impl<'a, T> StdlibItems<'a, T> {
+    fn get(&self, name: &str) -> Option<&'a T> {
+        if block_builtin_available(name, self.version) {
+            self.items.get(name)
+        } else {
+            None
+        }
+    }
+
+    fn values(&self) -> impl Iterator<Item = &'a T> {
+        self.items
+            .iter()
+            .filter(|(name, _)| block_builtin_available(name, self.version))
+            .map(|(_, item)| item)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum StdlibCompletionContext {
     Default,
@@ -1865,13 +2032,25 @@ fn get_completions_from_stdlib_in_context(
             if should_skip_stdlib_doc(d, completions.contains_key(preferred), context) {
                 continue;
             }
-            let key = if context == StdlibCompletionContext::SketchBlock && is_sketch2_doc(d) {
+            let unqualify = context == StdlibCompletionContext::SketchBlock && is_sketch2_doc(d);
+            let key = if unqualify {
                 ci = rewrite_completion_for_sketch_block(ci);
                 strip_sketch2_prefix(preferred)
             } else {
                 preferred.to_owned()
             };
             completions.insert(key, ci);
+
+            if let DocData::Ty(ty) = d {
+                for variant in ty.variant_completion_items() {
+                    let variant = if unqualify {
+                        rewrite_completion_for_sketch_block(variant)
+                    } else {
+                        variant
+                    };
+                    completions.insert(variant.label.clone(), variant);
+                }
+            }
         }
     }
 
@@ -2032,9 +2211,227 @@ async fn with_cached_var<T>(backend: &Backend, name: &str, f: impl Fn(&KclValue)
 
 #[cfg(test)]
 mod tests {
+    use std::panic::AssertUnwindSafe;
+
+    use futures::FutureExt;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    // Close the connection before resuming an assertion failure or other panic.
+    async fn with_context<T>(
+        mut ctx: crate::execution::ExecutorContext,
+        test: impl AsyncFnOnce(&mut crate::execution::ExecutorContext) -> T,
+    ) -> T {
+        let result = AssertUnwindSafe(test(&mut ctx)).catch_unwind().await;
+        ctx.close().await;
+        match result {
+            Ok(value) => value,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    }
+
+    #[tokio::test]
+    async fn document_execution_resolves_transitive_imports_relative_to_source() {
+        use tower_lsp::lsp_types::TextDocumentIdentifier;
+        use tower_lsp::lsp_types::WorkspaceFoldersChangeEvent;
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("kcl-lib/tests/import_export/input.kcl");
+        let uri = url::Url::from_file_path(&path).unwrap();
+
+        let workspace = || DidChangeWorkspaceFoldersParams {
+            event: WorkspaceFoldersChangeEvent {
+                added: vec![WorkspaceFolder {
+                    uri: uri.join(".").unwrap(),
+                    name: "imports".into(),
+                }],
+                removed: vec![],
+            },
+        };
+        server.did_change_workspace_folders(workspace()).await;
+        let dependency = server
+            .code_map
+            .iter()
+            .find(|entry| entry.key().ends_with("/export_2.kcl"))
+            .expect("workspace scan includes the transitive import")
+            .key()
+            .parse::<url::Url>()
+            .unwrap();
+        let edited = "export other = 42";
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: dependency.clone(),
+                    language_id: "kcl".into(),
+                    version: 1,
+                    text: edited.into(),
+                },
+            })
+            .await;
+        server.did_change_workspace_folders(workspace()).await;
+        assert_eq!(
+            server.code_map.get(dependency.as_str()).unwrap().as_slice(),
+            edited.as_bytes()
+        );
+        server
+            .did_close(DidCloseTextDocumentParams {
+                text_document: TextDocumentIdentifier {
+                    uri: dependency.clone(),
+                },
+            })
+            .await;
+        assert!(!server.code_map.contains_key(dependency.as_str()));
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: uri.clone(),
+                    language_id: "kcl".to_owned(),
+                    version: 1,
+                    text: std::fs::read_to_string(path).unwrap(),
+                },
+            })
+            .await;
+        let diagnostics = server.diagnostics_map.get(uri.as_str());
+        assert!(
+            diagnostics.as_ref().is_none_or(|items| items
+                .iter()
+                .all(|item| item.severity != Some(DiagnosticSeverity::ERROR))),
+            "{diagnostics:?}"
+        );
+        assert_eq!(
+            server.diagnostic_versions.get(uri.as_str()).map(|version| *version),
+            Some(1)
+        );
+    }
+
+    #[tokio::test]
+    async fn document_edits_release_previous_execution_memory() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let ctx = server.executor_ctx().await.as_ref().unwrap().clone();
+        with_context(ctx, async |ctx| {
+            let mut baseline = None;
+            for position in 0..12 {
+                let text = format!(
+                    "@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {{\n\
+                     point1 = point(at = [var 1mm, var 2mm])\n\
+                     point2 = point(at = [var 3mm, var 2mm])\n\
+                     distance([point1, point2], labelPosition = [{position}mm, 11mm]) == 2mm\n}}\n"
+                );
+                server
+                    .inner_on_change(
+                        TextDocumentItem {
+                            uri: "file:///drag.kcl".parse().unwrap(),
+                            language_id: "kcl".to_owned(),
+                            version: position,
+                            text,
+                        },
+                        false,
+                    )
+                    .await;
+                let diagnostics = server.diagnostics_map.get("file:///drag.kcl");
+                assert!(
+                    diagnostics.as_ref().is_none_or(|items| items
+                        .iter()
+                        .all(|item| item.severity != Some(DiagnosticSeverity::ERROR))),
+                    "{diagnostics:?}"
+                );
+                let retained = crate::execution::cache::retained_environment_count(&ctx.cache)
+                    .await
+                    .unwrap();
+                let baseline = *baseline.get_or_insert(retained);
+                assert_eq!(
+                    retained, baseline,
+                    "previous label positions remain in memory after edit {position}"
+                );
+            }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn document_edits_replace_cached_values_and_recover_after_errors() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let ctx = server.executor_ctx().await.as_ref().unwrap().clone();
+        with_context(ctx, async |_| {
+            let initial =
+                Program::parse_no_errs("@settings(kclVersion = 3.0)\nremoved = 2\nanswer = removed\n").unwrap();
+            server.execute(&initial, None).await.unwrap();
+            assert_eq!(
+                with_cached_var(&server, "answer", KclValue::value_str).await,
+                Some(Some("2".to_owned()))
+            );
+
+            let invalid = Program::parse_no_errs("@settings(kclVersion = 3.0)\nanswer = removed\n").unwrap();
+            let error = server.execute(&invalid, None).await.unwrap_err();
+            assert!(error.error.message().contains("not defined"), "{error:?}");
+
+            let recovered =
+                Program::parse_no_errs("@settings(kclVersion = 3.0)\nfn value() { return 7 }\nanswer = value()\n")
+                    .unwrap();
+            server.execute(&recovered, None).await.unwrap();
+            assert_eq!(
+                with_cached_var(&server, "answer", KclValue::value_str).await,
+                Some(Some("7".to_owned()))
+            );
+            assert!(with_cached_var(&server, "removed", |_| ()).await.is_none());
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn document_edits_keep_imports_functions_and_hover_values_current() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let project_directory =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kcl-lib/tests/import_constant");
+        let path = project_directory.join("hover.kcl");
+        let uri = url::Url::from_file_path(&path).unwrap();
+        let ctx = crate::execution::ExecutorContext::new_mock(Some(kcl_lib::ExecutorSettings {
+            project_directory: Some(kcl_lib::TypedPath(project_directory)),
+            current_file: Some(kcl_lib::TypedPath(path)),
+            ..Default::default()
+        }))
+        .await;
+        with_context(ctx, async |ctx| {
+            *server.executor_ctx.write().await = Some(ctx.clone());
+            for (version, offset) in [4, 8].into_iter().enumerate() {
+                let text = format!(
+                    "@settings(kclVersion = 3.0)\nimport three from \"export_constant.kcl\"\nfn value() {{ return three + {offset} }}\nanswer = value()\nanswer\n"
+                );
+                server
+                    .did_open(DidOpenTextDocumentParams {
+                        text_document: TextDocumentItem {
+                            uri: uri.clone(),
+                            language_id: "kcl".to_owned(),
+                            version: version as i32,
+                            text,
+                        },
+                    })
+                    .await;
+                let hover = server
+                    .hover(HoverParams {
+                        text_document_position_params: tower_lsp::lsp_types::TextDocumentPositionParams {
+                            text_document: tower_lsp::lsp_types::TextDocumentIdentifier { uri: uri.clone() },
+                            position: Position::new(4, 1),
+                        },
+                        work_done_progress_params: Default::default(),
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let HoverContents::Markup(contents) = hover.contents else {
+                    panic!("expected a value hover")
+                };
+                assert!(
+                    contents.value.contains(&format!("answer: number = {}", offset + 3)),
+                    "{contents:?}"
+                );
+            }
+        })
+        .await;
+    }
 
     #[tokio::test]
     async fn cached_variables_are_scoped_to_the_backend_session() {
@@ -2130,6 +2527,40 @@ return 42"#;
     }
 
     #[test]
+    fn stdlib_function_completion_labels_use_preferred_names() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+
+        assert_eq!(completions["view::named"].label, "view::named");
+        assert_eq!(completions["units::toRadians"].label, "units::toRadians");
+        assert_eq!(completions["clone"].label, "clone");
+    }
+
+    #[test]
+    fn stdlib_enum_variant_completions_use_qualified_names() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+
+        for label in [
+            "view::Orientation::Top",
+            "view::Visibility::Hide",
+            "view::Projection::Perspective",
+            "drawing::SheetSize::AnsiA",
+        ] {
+            let item = completions
+                .get(label)
+                .unwrap_or_else(|| panic!("missing completion for {label}"));
+            assert_eq!(item.label, label);
+            assert_eq!(item.kind, Some(CompletionItemKind::ENUM_MEMBER));
+            assert_eq!(item.insert_text.as_deref(), Some(label));
+            assert_eq!(item.insert_text_format, Some(InsertTextFormat::PLAIN_TEXT));
+        }
+
+        assert!(completions.contains_key("view::Orientation"));
+        assert!(!completions.contains_key("Top"));
+    }
+
+    #[test]
     fn stdlib_signatures_keyed_by_preferred_name() {
         let stdlib = crate::docs::kcl_doc::walk_stdlib();
         let signatures = get_signatures_from_stdlib(&stdlib);
@@ -2202,6 +2633,58 @@ return 42"#;
             !completions.contains_key("solver::coincident"),
             "solver-only functions should NOT appear for old sketch blocks"
         );
+    }
+
+    #[test]
+    fn kcl4_block_builtin_completions_follow_program_version() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+        for version in [kcl_lib::KclVersion::V3, kcl_lib::KclVersion::V4Preview] {
+            let entries = StdlibItems {
+                items: &completions,
+                version,
+            };
+            for name in ["Block", "sketch"] {
+                assert_eq!(entries.get(name).is_some(), version == kcl_lib::KclVersion::V4Preview);
+            }
+        }
+    }
+
+    #[test]
+    fn kcl4_direct_sketch_completion_context() {
+        let source = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::sketch"
+import sketch as draw from "std::sketch"
+import * from "dimensions.kcl"
+sketch(on = XY) {
+  bare = 1
+  wrapper() { wrapped = 2 }
+}
+sketch::sketch(on = XY) { qualified = 3 }
+draw(on = XY) { aliased = 4 }
+fn useSketch(sketch) { return sketch() { parameter = 5 } }
+fn sketch(code: Block) { return code }
+import * from "materials.kcl"
+sketch() { shadowed = 6 }
+import "std::nested::sketch"
+sketch::sketch(on = XY) { nestedModule = 7 }
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        for (name, expected) in [
+            ("bare", true),
+            ("wrapped", false),
+            ("qualified", true),
+            ("aliased", false),
+            ("parameter", false),
+            ("shadowed", false),
+            ("nestedModule", false),
+        ] {
+            assert_eq!(
+                Backend::is_in_sketch_block(&program, source.find(name).unwrap()),
+                expected,
+                "{name}"
+            );
+        }
     }
 
     #[test]

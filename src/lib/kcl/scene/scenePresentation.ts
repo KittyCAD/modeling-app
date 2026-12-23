@@ -1,5 +1,6 @@
-import type { EntityType } from '@kittycad/lib'
-import { computed, signal } from '@preact/signals-core'
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
+import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
@@ -44,6 +45,7 @@ interface PresentationContext {
   connection: SceneConnection
   manager: ConnectionManager
   sceneInfra: SceneInfra
+  selection: SceneSelectionController
   model: KclRuntime
   settings: SettingsRegistryService
 }
@@ -67,26 +69,30 @@ function createLocalPresentation({
   sceneInfra,
   model,
   settings,
+  selection,
 }: PresentationContext): PresentationAdapter {
   sceneInfra.camControls.localCameraMode = true
   sceneInfra.camControls.resetLocalCameraToDefaultView()
   let initialCameraFramePending = true
   return {
     localHost: {
+      framingCamera: signal(false),
       claimInitialCameraFrame: () => {
         const pending = initialCameraFramePending
         initialCameraFramePending = false
         return pending
       },
       executionEvents: model.events,
-      executing: model.executing,
+      executionRevision: computed(() => model.executionRevision.value),
+      executing: computed(() => model.executing.value),
       sceneGeneration: computed(() => model.state.value.engineSceneGeneration),
       currentSceneGeneration: () => model.state.peek().engineSceneGeneration,
-      selectionFilter: signal<EntityType[]>(['face', 'edge', 'solid3d']),
+      selectionFilter: computed(() => [...selection.filter.value]),
       commands: manager,
       sceneInfra,
       settingsActor: settings.actor,
       artifacts: () => model.state.peek().artifactGraph,
+      defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
       defaultPlanes: () => model.state.peek().defaultPlanes,
       hasErrors: () => model.failed.peek(),
       exportModel: model.exportModel,
@@ -172,19 +178,19 @@ export function createSceneViewport(
   })
   // `KclSession` also applies preferences after execution. Retaining applied
   // values prevents a new model from resetting the user's camera.
+  // Native execution applies the initial values. Subsequent edits must preserve
+  // the engine's body IDs and any sketch the user is still editing.
+  const stopVisualSettings = observeVisualSettings(context, isClosed)
   const applyCameraInput = createCameraInputApplier(camera)
   let appliedCamera: SceneCameraPreferences | undefined
   let appliedAppearance: SceneAppearancePreferences | undefined
   const applyOverlayTheme = () => {
     const appearance = preferences.appearance.peek()
-    const previousTheme = sceneInfra.theme
     applySceneOverlayTheme(
       sceneInfra,
       appearance.theme,
-      appearance.viewportRendering,
-      presentation === 'local'
+      appearance.viewportRendering
     )
-    if (sceneInfra.theme !== previousTheme) sceneInfra.resumeRendering()
   }
   applyOverlayTheme()
   return {
@@ -216,8 +222,60 @@ export function createSceneViewport(
       if (!isClosed()) adapter.resume()
     },
     dispose: () => {
+      stopVisualSettings()
       stopDensity()
       adapter.dispose()
     },
   }
+}
+
+function observeVisualSettings(
+  { manager, settings, model }: PresentationContext,
+  isClosed: () => boolean
+) {
+  const read = () => {
+    const { modeling } = settings.current.value
+    return {
+      edges: modeling.highlightEdges.currentSignal.value,
+      color: modeling.backfaceColor.currentSignal.value,
+      visible: modeling.showScaleGrid.currentSignal.value,
+      fixed: modeling.fixedSizeGrid.currentSignal.value,
+    }
+  }
+  let previous = untracked(read)
+  return effect(() => {
+    const next = read()
+    const before = previous
+    previous = next
+    untracked(() => {
+      if (isClosed()) return
+      if (next.edges !== before.edges)
+        manager
+          .setHighlightEdges(
+            next.edges,
+            () => !isClosed() && previous.edges === next.edges
+          )
+          .catch(reportRejection)
+      if (next.color !== before.color && !manager.geometryOnly)
+        manager
+          .setDefaultSystemProperties(
+            next.color,
+            () => !isClosed() && previous.color === next.color
+          )
+          .catch(reportRejection)
+      if (next.visible !== before.visible || next.fixed !== before.fixed)
+        manager
+          .setShowScaleGrid(
+            next.visible,
+            next.fixed,
+            model.fileSettings.peek().defaultLengthUnit ??
+              DEFAULT_DEFAULT_LENGTH_UNIT,
+            () =>
+              !isClosed() &&
+              previous.visible === next.visible &&
+              previous.fixed === next.fixed
+          )
+          .catch(reportRejection)
+    })
+  })
 }

@@ -76,9 +76,12 @@ vi.mock('three', async () => {
       }
 
       setClearColor() {}
+      setPixelRatio() {}
       setSize() {}
       render() {}
+      clear() {}
       dispose() {}
+      forceContextLoss() {}
       // Engine Connection needs this in the modelingMachine.test.ts files
       getDrawingBufferSize() {
         return new Vector2()

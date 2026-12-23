@@ -127,7 +127,7 @@ function ArgumentInput({
       )
 
     case 'kcl':
-      return executingEditor ? (
+      return arg.expressionContext || executingEditor ? (
         <CommandBarKclInput
           arg={arg}
           stepBack={stepBack}
@@ -148,6 +148,7 @@ function ArgumentInput({
     case 'path':
       return (
         <CommandBarPathInput
+          key={arg.picker ?? arg.name}
           arg={arg}
           stepBack={stepBack}
           onSubmit={onSubmit}

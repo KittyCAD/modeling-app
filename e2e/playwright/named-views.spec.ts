@@ -3,15 +3,13 @@ import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import * as fsp from 'fs/promises'
 
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
-import type { Page } from '@playwright/test'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
-  createProject,
   perProjectSettingsToToml,
-  runningOnWindows,
   tomlToPerProjectSettings,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/settingsSupport'
+import { runningOnWindows } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 // Helper function to determine if the file path on disk exists
@@ -68,12 +66,7 @@ function tomlStringMakeTestDataNotAsFragile(toml: string): string {
   return perProjectSettingsToToml(settings)
 }
 
-async function prepareNamedViewCamera(page: Page, scene: SceneFixture) {
-  await page.evaluate(async () => {
-    const editor = window.app.project?.executingEditor.value
-    if (!editor) throw new Error('No executing editor')
-    await editor.flushPendingEditorExecution()
-  })
+async function prepareNamedViewCamera(scene: SceneFixture) {
   await scene.settled()
   // Named-view persistence must not depend on a transient startup camera pose.
   await scene.moveCameraTo({ x: 20, y: -20, z: 20 })
@@ -91,7 +84,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create and load project
     await createProject({ name: projectName, page })
-    await prepareNamedViewCamera(page, scene)
+    await prepareNamedViewCamera(scene)
 
     // Create named view
     const projectDirName = testInfo.outputPath('electron-test-projects-dir')
@@ -107,7 +100,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
       PROJECT_SETTINGS_FILE_NAME
     )
 
-    const toastMessage = page.getByText('Named view uuid1 created.')
+    let toastMessage = page.getByText('Named view uuid1 created.')
     await expect(toastMessage).toBeInViewport()
 
     // Expect project.toml to be generated on disk since a named view was created
@@ -138,7 +131,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create project and go into the project
     await createProject({ name: projectName, page })
-    await prepareNamedViewCamera(page, scene)
+    await prepareNamedViewCamera(scene)
 
     // Create a new named view
     await cmdBar.openCmdBar()
@@ -204,7 +197,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create project and go into the project
     await createProject({ name: projectName, page })
-    await prepareNamedViewCamera(page, scene)
+    await prepareNamedViewCamera(scene)
 
     // Create a new named view
     await cmdBar.openCmdBar()
@@ -262,7 +255,7 @@ test.describe('Named view tests', { tag: '@desktop' }, () => {
 
     // Create and load project
     await createProject({ name: projectName, page })
-    await prepareNamedViewCamera(page, scene)
+    await prepareNamedViewCamera(scene)
 
     // Create named view
     const projectDirName = testInfo.outputPath('electron-test-projects-dir')

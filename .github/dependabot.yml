@@ -43,6 +43,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -89,6 +95,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -135,6 +147,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -181,6 +199,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -227,6 +251,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -273,6 +303,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -319,6 +355,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -365,6 +407,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -373,7 +421,7 @@ updates:
     - '*zoo*'
     - '*kittycad*'
 - package-ecosystem: npm
-  directory: /packages/registry
+  directory: /packages/plankton
   schedule:
     interval: weekly
     day: saturday
@@ -411,6 +459,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -457,6 +511,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -503,6 +563,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -549,6 +615,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -595,6 +667,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:
@@ -641,6 +719,12 @@ updates:
       patterns:
       - ezpz
       - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
   cooldown:
     default-days: 7
     exclude:

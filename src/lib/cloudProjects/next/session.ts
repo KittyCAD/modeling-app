@@ -1,11 +1,19 @@
 import fsZds from '@src/lib/fs-zds'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { Transaction } from '@codemirror/state'
-import { batch, effect, untracked } from '@preact/signals-core'
+import {
+  batch,
+  effect,
+  untracked,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
+import {
+  projectIsVisible,
+  watchProjectUpdates,
+} from '@src/lib/cloudProjects/watchProjectUpdates'
 import { projectFromCloudSnapshot } from '@src/lib/cloudProjects/next/snapshot'
-import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -14,6 +22,21 @@ import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 
+const adoptedSources = new WeakMap<
+  Editor,
+  { path: string; doc: Editor['state']['doc'] }
+>()
+
+export function markAdoptedCloudSource(editor: Editor) {
+  const path = editor.src.peek()
+  if (path) adoptedSources.set(editor, { path, doc: editor.state.doc })
+}
+
+export function isAdoptedCloudSource(editor: Editor) {
+  const source = adoptedSources.get(editor)
+  return source?.path === editor.src.peek() && source?.doc === editor.state.doc
+}
+
 /** One cloud opening owns its poller, snapshot veto, and editor subscriptions. */
 export function watchCloudEditorSession({
   cloud,
@@ -21,12 +44,14 @@ export function watchCloudEditorSession({
   projects,
   editors,
   saving,
+  activeTab,
 }: {
   cloud: CloudStorageService
   session: OpenProjectSession
   projects: ProjectSessionService
   editors: EditorsService
   saving: EditorSave
+  activeTab?: ReadonlySignal<string | undefined>
 }) {
   const id = session.project.peek().storage?.projectId
   if (!id) return () => {}
@@ -34,10 +59,11 @@ export function watchCloudEditorSession({
   const paths = { relative: fsZds.relative, sep: fsZds.sep }
   const belongs = (src: string | undefined) =>
     !src || getContainedRelativePath(paths, root, src) !== undefined
+  let disposed = false
   const current = () =>
-    !session.signal.aborted && projects.currentSession.peek() === session
-  const visible = () =>
-    document.visibilityState !== 'hidden' && navigator.onLine
+    !disposed &&
+    !session.signal.aborted &&
+    projects.currentSession.peek() === session
   const clean = () =>
     current() &&
     editors.editors
@@ -49,9 +75,36 @@ export function watchCloudEditorSession({
         const state = saving.state(editor).peek()
         return !state.dirty && !state.saving
       })
+  const adoptText = (editor: Editor, text: string) => {
+    const changes = buildMinimalDocumentChange(editor.contents.peek(), text)
+    if (changes)
+      editor.dispatch({
+        changes,
+        annotations: Transaction.addToHistory.of(false),
+      })
+    saving.adopt(editor, text)
+    markAdoptedCloudSource(editor)
+  }
   const stopSnapshots = cloud.watchSnapshots({
     projectId: id,
     canApply: clean,
+    onRetrySaved: (files) => {
+      if (!current()) return
+      for (const editor of editors.editors.peek()) {
+        const src = editor.src.peek()
+        if (!src) continue
+        const state = saving.state(editor).peek()
+        if (!state.error || state.saving) continue
+        const relative = getContainedRelativePath(paths, root, src)?.replaceAll(
+          '\\',
+          '/'
+        )
+        const file = files.find((file) => file.relativePath === relative)
+        if (!file) continue
+        const text = new TextDecoder().decode(file.data)
+        if (editor.contents.peek() === text) saving.adopt(editor, text)
+      }
+    },
     onApply: (files, adoptedRemote) => {
       if (!current()) return
       if (!adoptedRemote && !clean()) return
@@ -77,16 +130,7 @@ export function watchCloudEditorSession({
           if (text === undefined) {
             if (src) editors.closeEditor(editor.id)
           } else {
-            const changes = buildMinimalDocumentChange(
-              editor.contents.peek(),
-              text
-            )
-            if (changes)
-              editor.dispatch({
-                changes,
-                annotations: Transaction.addToHistory.of(false),
-              })
-            saving.adopt(editor, text)
+            adoptText(editor, text)
           }
         }
         projects.updateProject(
@@ -96,10 +140,41 @@ export function watchCloudEditorSession({
       })
     },
   })
-  const poller = createProjectPoller({
-    check: async () =>
-      (await cloud.checkForUpdates(id, () => clean() && visible())).changed,
+  // A background chat can advance the mount without updating a retained
+  // document. Matching server and mount revisions won't replay that snapshot.
+  const readSavedText = (editor: Editor) => {
+    const src = editor.src.peek()
+    if (!src || !belongs(src) || !current() || editor.signal.aborted) return
+    const state = saving.state(editor).peek()
+    if (state.dirty || state.saving) return
+    const text = cloud.peekSavedText(src)
+    if (text !== undefined && text !== editor.contents.peek())
+      batch(() => adoptText(editor, text))
+  }
+  let needsReadback = false
+  const updates = watchProjectUpdates({
+    cloud,
+    id,
+    check: async (signal) => {
+      const update = await cloud.checkForUpdates(
+        id,
+        () => clean() && projectIsVisible(),
+        signal
+      )
+      if (needsReadback && projectIsVisible() && current()) {
+        needsReadback = false
+        if (!update.refreshed) editors.editors.peek().forEach(readSavedText)
+      }
+    },
     onError: reportRejection,
+  })
+  // Two Tabs can share one project opening and the same route.
+  let previousTab: string | undefined
+  const stopTab = effect(() => {
+    const tab = activeTab?.value
+    if (!tab) return
+    if (previousTab && tab !== previousTab) updates.checkNow()
+    previousTab = tab
   })
   const subscriptions = new Map<symbol, () => void>()
   const syncEditors = () => {
@@ -109,54 +184,43 @@ export function watchCloudEditorSession({
         stop()
         subscriptions.delete(id)
       }
-    for (const editor of open)
-      if (!subscriptions.has(editor.id))
-        subscriptions.set(
-          editor.id,
-          editor.subscribe((transaction) => {
-            if (!transaction.docChanged || !current()) return
-            const src = editor.src.peek()
-            if (src && belongs(src)) cloud.editorChanged(src)
-            poller.activity()
-          })
-        )
-  }
-  // The registry bridge observes membership; document updates use editor subscriptions.
-  const updateVisibility = () => poller.setEnabled(visible() && current())
-  const focus = () => {
-    if (visible() && current()) poller.checkNow()
+    for (const editor of open) {
+      if (subscriptions.has(editor.id)) continue
+      readSavedText(editor)
+      subscriptions.set(
+        editor.id,
+        editor.subscribe((update) => {
+          if (!update.docChanged || !current()) return
+          adoptedSources.delete(editor)
+          const src = editor.src.peek()
+          if (src && belongs(src)) cloud.editorChanged(src)
+        })
+      )
+    }
   }
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
-    if (projectId === id) poller.activity()
+    if (projectId === id) needsReadback = true
   })
-  document.addEventListener('visibilitychange', updateVisibility)
   const online = () => {
-    updateVisibility()
     if (current() && cloud.saves.peek().get(id)?.state === 'failed')
       void cloud.retry(id).catch(reportRejection)
   }
   window.addEventListener('online', online)
-  window.addEventListener('offline', updateVisibility)
-  window.addEventListener('focus', focus)
   const stopEditors = effect(() => {
     void editors.editors.value
     untracked(syncEditors)
   })
-  updateVisibility()
-  let disposed = false
   const dispose = () => {
     if (disposed) return
     disposed = true
     session.signal.removeEventListener('abort', dispose)
     stopEditors()
-    poller.dispose()
+    stopTab()
+    updates.dispose()
     stopSnapshots()
     stopActivity()
     for (const stop of subscriptions.values()) stop()
-    document.removeEventListener('visibilitychange', updateVisibility)
     window.removeEventListener('online', online)
-    window.removeEventListener('offline', updateVisibility)
-    window.removeEventListener('focus', focus)
   }
   session.signal.addEventListener('abort', dispose, { once: true })
   if (session.signal.aborted) dispose()

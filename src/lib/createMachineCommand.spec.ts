@@ -5,7 +5,7 @@ import type { StateMachineCommandSetConfig } from '@src/lib/commandTypes'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
 import {
   GLOBAL_COMMAND_SCOPES,
-  MODE_SKETCHING_COMMAND_SCOPE,
+  MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 
 const testMachine = createMachine({
@@ -49,7 +49,7 @@ const commandBarConfig = {
     {
       displayName: 'Available child',
       description: 'Available child command',
-      scopes: [MODE_SKETCHING_COMMAND_SCOPE],
+      scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
     },
   ],
   WithArguments: {
@@ -75,6 +75,33 @@ const commandBarConfig = {
 } satisfies StateMachineCommandSetConfig<typeof testMachine, TestCommandSchema>
 
 describe('createMachineCommand', () => {
+  test('preserves text validation when constructing runtime commands', () => {
+    const validation = vi.fn(async () => true)
+    const actor = createActor(testMachine).start()
+    try {
+      const command = createMachineCommand<
+        typeof testMachine,
+        TestCommandSchema
+      >({
+        groupId: testMachine.id,
+        type: 'WithArguments',
+        state: actor.getSnapshot(),
+        send: vi.fn(),
+        actor,
+        commandBarConfig: {
+          WithArguments: {
+            args: {
+              availableArg: { inputType: 'text', required: true, validation },
+            },
+          },
+        },
+        defaultScopes: GLOBAL_COMMAND_SCOPES,
+      })
+      expect(command).toMatchObject({ args: { availableArg: { validation } } })
+    } finally {
+      actor.stop()
+    }
+  })
   test('honors command availability using the machine context', () => {
     const actor = createActor(testMachine).start()
     const state = actor.getSnapshot()
@@ -223,7 +250,7 @@ describe('createMachineCommand', () => {
       expect.objectContaining({
         name: 'ManyCommands',
         displayName: 'Available child',
-        scopes: [MODE_SKETCHING_COMMAND_SCOPE],
+        scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
       }),
     ])
   })

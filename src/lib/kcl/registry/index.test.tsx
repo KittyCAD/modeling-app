@@ -1,12 +1,52 @@
-import '@src/lib/projectSession/next/testFeature'
-import { contribute, provide, Registry } from 'plankton'
+import step from '@src/lib/step/registry'
+import viewer from '@src/lib/viewer/registry'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import type { Layout } from '@src/lib/workspaces/layout'
+import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
+import { createActor } from 'xstate'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { MachineManager } from '@src/lib/MachineManager'
+import { createContextualCommands } from '@src/lib/commands/contextual'
+import {
+  commandSystemService,
+  contextualCommandsService,
+} from '@src/registry/contracts/commands'
+import {
+  keymapService,
+  createKeymapTree,
+  createEmptyPersistedKeymap,
+} from '@src/registry/contracts/keymap'
+import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { signal } from '@preact/signals-core'
+import { factory, contribute, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorTabIndicatorsFacet,
+} from '@src/lib/editors/registry/contract'
+import { EditorsPane } from '@src/lib/editors/EditorsPane'
+import { LayoutType } from '@src/lib/layout/types'
+import { commandsFacet } from '@src/registry/contracts/commands'
+import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import kclExtension from '@src/lib/kcl/registry'
+import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
+import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
+import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
+import { area } from '@src/lib/workspaces/presets'
+import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { openKclScene } from '@src/lib/kcl/scene/open'
@@ -18,15 +58,79 @@ import {
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { settingsService } from '@src/registry/contracts/settings'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import {
   createTestKclScene,
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
 
+const testKeymap = factory({
+  create: () => ({
+    items: [
+      provide(keymapService, {
+        keymap: signal(createKeymapTree([])),
+        persistedKeymap: signal(createEmptyPersistedKeymap()),
+        partialMatch: signal(false),
+        applyScope: () => {},
+        removeScope: () => {},
+        getCurrentScopes: () => [],
+        savePersistedKeymap: async () => {},
+        addUserBinding: async () => {},
+        removeUserBinding: async () => {},
+        unbind: async () => {},
+        suspendListening: () => () => {},
+        handleKeyDown: () => false,
+        focusScope: () => ({ onFocus: () => {}, onBlur: () => {} }),
+      }),
+    ],
+  }),
+})
+
+// Registry tests exercise source capture and scene ownership. Tool dispatch uses
+// the real command extension in machine/host.spec.tsx, where native code is available.
+const testCommands = factory({
+  create: () => {
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [],
+        machineManager: new MachineManager(),
+        wasmInstancePromise: new Promise<ModuleType>(() => {}),
+      },
+    })
+    const contextual = createContextualCommands()
+    return {
+      items: [
+        provide(commandSystemService, {
+          actor,
+          send: (event) => actor.send(event),
+          useState: () => actor.getSnapshot(),
+        }),
+        provide(contextualCommandsService, contextual),
+      ],
+      dispose: () => {
+        actor.stop()
+        contextual.dispose()
+      },
+    }
+  },
+})
+
+// This suite checks registry/executor ownership. The real machine/native boundary is exercised by machine/host.spec.tsx.
+vi.mock('@src/lib/kcl/machine/host', () => ({
+  createMachineModelingHost: () => ({
+    owner: signal(undefined),
+    error: signal(undefined),
+    dispose: async () => {},
+    closeDialog: () => {},
+  }),
+}))
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
+}))
+// The lazy Code menu pulls in generated command bindings absent from unit CI.
+vi.mock('@src/lib/editors/CodeHeaderMenu', () => ({
+  CodeHeaderMenu: () => null,
 }))
 vi.mock('@src/lib/kcl/scene/open', () => ({ openKclScene: vi.fn() }))
 vi.mock('@src/lib/kcl/execution/nativeInputs', () => ({
@@ -40,6 +144,145 @@ beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
 })
 afterEach(() => vi.restoreAllMocks())
+
+async function modelingRegistry(
+  settingsProvider: ReturnType<typeof createTestSettings>,
+  wasm = new Promise<ModuleType>(() => {})
+) {
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    provide(fileOperationsService, testFileOperations),
+    [
+      [provide(settingsService, settingsProvider)],
+      [contribute(wasmPromiseFacet, () => wasm)],
+    ],
+  ])
+  return registry
+}
+
+it.each([false, true])(
+  'runs two visible Modeling Areas without competing for one connection (local rendering: %s)',
+  async (local) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    const shared: KclSceneResource[] = []
+    const independent: KclSceneResource[] = []
+    vi.mocked(openKclScene).mockImplementation(async (options) => {
+      const scene = createTestKclScene(options.presentation, {
+        preferences: options.preferences,
+      })
+      if (options.connectionPolicy) shared.push(scene)
+      else independent.push(scene)
+      return scene
+    })
+    const settings = createTestSettings()
+    settings.current.peek().modeling.useLocalRenderer.user = local
+    const registry = await modelingRegistry(settings)
+    const projects = createProjectSessionService(testFileOperations)
+    const opening = projects.openProject({
+      contents: { name: 'Example', path: '/Example', children: [] },
+      metadata: { title: 'Example', readWriteAccess: true },
+    })
+    try {
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+      )
+      requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+      const active = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const tree = (
+        collapsed: boolean,
+        replaceOriginal = false,
+        restoreCode = false
+      ) => {
+        const layout: Layout = {
+          kind: 'split',
+          id: 'root',
+          direction: 'horizontal',
+          sizes: [50, 50],
+          children: [
+            area(
+              'left',
+              'file',
+              replaceOriginal ? 'editors.code' : 'kcl.modeling'
+            ),
+            area('right', 'file', 'kcl.modeling', collapsed),
+          ],
+        }
+        return (
+          <WorkspaceHost
+            layout={
+              restoreCode
+                ? {
+                    kind: 'split',
+                    id: 'restored',
+                    direction: 'horizontal',
+                    sizes: [70, 30],
+                    children: [
+                      layout,
+                      area('restored-code', 'file', 'editors.code'),
+                    ],
+                  }
+                : layout
+            }
+            context={{
+              scope: 'file',
+              opening,
+              editors,
+              active,
+            }}
+            areas={registry.get(workspaceAreasFacet)}
+            update={() => {}}
+          />
+        )
+      }
+      const mounted = render(tree(false))
+      await vi.waitFor(() => {
+        expect(shared).toHaveLength(1)
+        expect(independent).toHaveLength(1)
+        expect(shared[0].runtime.execute).toHaveBeenCalled()
+        expect(independent[0].runtime.execute).toHaveBeenCalled()
+      })
+      const [primary] = shared
+      const [additional] = independent
+      expect(primary.runtime).not.toBe(additional.runtime)
+      expect(primary.presentation).toBe(local ? 'local' : 'streamed')
+      expect(additional.presentation).toBe(primary.presentation)
+      expect(editors.areaGroups.peek().map((group) => group.editor)).toEqual([
+        editor,
+        editor,
+      ])
+      mounted.rerender(tree(true))
+      await vi.waitFor(() => expect(additional.dispose).toHaveBeenCalledOnce())
+      expect(primary.dispose).not.toHaveBeenCalled()
+      expect(editors.areaGroups.peek()).toEqual([active])
+      mounted.rerender(tree(false))
+      await vi.waitFor(() => expect(independent).toHaveLength(2))
+      const survivor = independent[1]
+      // Revealing a missing Code placement wraps the previous root in a Split.
+      mounted.rerender(tree(false, false, true))
+      expect(survivor.dispose).not.toHaveBeenCalled()
+      expect(primary.dispose).not.toHaveBeenCalled()
+      mounted.rerender(tree(false, true))
+      expect(survivor.dispose).not.toHaveBeenCalled()
+      expect(editors.areaGroups.peek()).toHaveLength(2)
+      mounted.unmount()
+      await vi.waitFor(() => expect(survivor.dispose).toHaveBeenCalledOnce())
+    } finally {
+      projects.closeProject()
+      await registry.dispose()
+    }
+  }
+)
+
 it.each([false, true])(
   'binds classified buffers to independent Modeling scenes (local rendering: %s)',
   async (local) => {
@@ -51,6 +294,7 @@ it.each([false, true])(
     vi.mocked(openKclScene).mockImplementation(
       async ({ preferences, presentation }) => {
         const resource = createTestKclScene(presentation, { preferences })
+
         resources.push(resource)
         return resource
       }
@@ -60,32 +304,27 @@ it.each([false, true])(
     settings.modeling.highlightEdges.user = false
     settings.modeling.useLocalRenderer.user = local
     const wasm = new Promise<ModuleType>(() => {})
-    const registry = new Registry()
-    await registry.configure([
-      editorsExtension,
-      executorsExtension,
-      kclExtension,
-      [
-        [provide(settingsService, settingsProvider)],
-        [contribute(wasmPromiseFacet, () => wasm)],
-      ],
-    ])
+    const registry = await modelingRegistry(settingsProvider, wasm)
     try {
       const editors = registry.required(editorsService)
       const editor = requireSuccess(
         editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
       )
       requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-      const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
+      const first = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const second = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
       await vi.waitFor(() =>
-        expect(editors.viewState(first).peek().binding.type).toBe('ready')
+        expect(editors.areaState(first).peek().binding.type).toBe('ready')
       )
       expect(registry.required(executorsService).executors.peek()).toHaveLength(
         1
       )
-      const a = editors.viewState(first).peek().binding
-      const b = editors.viewState(second).peek().binding
+      const a = editors.areaState(first).peek().binding
+      const b = editors.areaState(second).peek().binding
       if (a.type !== 'ready' || b.type !== 'ready')
         return expect.fail('Modeling did not bind')
       const mounted = render(
@@ -95,6 +334,32 @@ it.each([false, true])(
         </>
       )
       await vi.waitFor(() => expect(resources).toHaveLength(2))
+      expect(
+        await screen.findAllByRole('contentinfo', {
+          name: 'Modeling view status',
+        })
+      ).toHaveLength(2)
+      editors.bindArea?.(first, 'editors.code')
+      const code = editors.observeBinding?.(first, 'editors.code')
+      await vi.waitFor(() => expect(code?.peek()?.type).toBe('ready'))
+      const binding = code?.peek()
+      if (binding?.type !== 'ready') return expect.fail('Code did not bind')
+      const dock = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      const links = registry.required(editorSelectionLinksService)
+      await vi.waitFor(() =>
+        expect(
+          links.connections.peek().map((link) => link.target.viewId)
+        ).toEqual(expect.arrayContaining([first.id, second.id]))
+      )
+      dock.unmount()
+      expect(links.connections.peek()).toEqual([])
+      const reopened = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      await vi.waitFor(() => expect(links.connections.peek()).toHaveLength(2))
+      reopened.unmount()
       const nativeSettings = registry.required(kclExecutionSettingsService)
       for (const [options] of vi.mocked(openKclScene).mock.calls) {
         expect(options.wasm).toBe(wasm)
@@ -137,35 +402,18 @@ it.each([false, true])(
             'main.kcl'
         )
       ).toBe(true)
-      const changes = [
-        () => {
-          settings.modeling.highlightEdges.user = true
-        },
-        () => {
-          settings.modeling.showScaleGrid.user = true
-        },
-        () => {
-          settings.modeling.fixedSizeGrid.user = false
-        },
-        () => {
-          settings.modeling.defaultUnit.user = 'in'
-        },
-      ]
-      let executions = 1
-      for (const change of changes) {
-        await act(async () => {
-          change()
-        })
-        executions++
-        await vi.waitFor(() => {
-          for (const resource of resources)
-            expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
-        })
-      }
       await act(async () => {
+        settings.modeling.highlightEdges.user = true
+        settings.modeling.showScaleGrid.user = true
+        settings.modeling.fixedSizeGrid.user = false
         settings.modeling.backfaceColor.user = '#123456'
       })
-      if (!local) executions++
+      for (const resource of resources)
+        expect(resource.runtime.execute).toHaveBeenCalledOnce()
+      await act(async () => {
+        settings.modeling.defaultUnit.user = 'in'
+      })
+      const executions = 2
       await vi.waitFor(() => {
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
@@ -190,21 +438,27 @@ it.each([false, true])(
       await act(async () => {
         settings.modeling.backfaceColor.user = '#abcdef'
       })
-      if (!local) executions++
       await vi.waitFor(() => {
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
       })
       const existing = [...resources]
-      const third = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      await vi.waitFor(() =>
-        expect(editors.viewState(third).peek().binding.type).toBe('ready')
+      const third = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
       )
-      const next = editors.viewState(third).peek().binding
+      await vi.waitFor(() =>
+        expect(editors.areaState(third).peek().binding.type).toBe('ready')
+      )
+      const next = editors.areaState(third).peek().binding
       if (next.type !== 'ready')
         return expect.fail('New Modeling view did not bind')
       const thirdMounted = render(
-        <next.Component editor={editor} instance={third} active />
+        <next.Component
+          editor={editor}
+          instance={third}
+          active
+          presentationLifetime={new AbortController().signal}
+        />
       )
       await vi.waitFor(() => expect(resources).toHaveLength(3))
       const fresh = resources[2]
@@ -218,17 +472,19 @@ it.each([false, true])(
       await act(async () => {
         settings.modeling.backfaceColor.user = '#fedcba'
       })
-      if (!local) executions++
       await vi.waitFor(() => {
         for (const resource of existing)
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
-        expect(fresh.runtime.execute).toHaveBeenCalledTimes(local ? 1 : 2)
+        expect(fresh.runtime.execute).toHaveBeenCalledOnce()
       })
       thirdMounted.unmount()
+      await vi.waitFor(() =>
+        expect(fresh.dispose).toHaveBeenCalledWith('handoff')
+      )
       mounted.unmount()
       expect(resources[0].dispose).not.toHaveBeenCalled()
       await act(async () => {
-        requireSuccess(editors.closeView(first.id))
+        requireSuccess(editors.closeAreaGroup(first.id))
       })
       await vi.waitFor(() =>
         expect(resources[0].dispose).toHaveBeenCalledOnce()
@@ -288,9 +544,13 @@ it.each([false, true])(
     settings.current.peek().modeling.useLocalRenderer.user = local
     const registry = new Registry()
     await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
       editorsExtension,
       executorsExtension,
       kclExtension,
+      provide(fileOperationsService, testFileOperations),
       [[provide(settingsService, settings)]],
     ])
     try {
@@ -299,20 +559,24 @@ it.each([false, true])(
         editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
       )
       requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-      const view = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      await vi.waitFor(() =>
-        expect(editors.viewState(view).peek().binding.type).toBe('ready')
+      const view = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
       )
-      const binding = editors.viewState(view).peek().binding
+      await vi.waitFor(() =>
+        expect(editors.areaState(view).peek().binding.type).toBe('ready')
+      )
+      const binding = editors.areaState(view).peek().binding
       if (binding.type !== 'ready')
         throw new Error('Modeling view did not bind')
       const mounted = render(
         <binding.Component editor={editor} instance={view} active />
       )
       try {
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-          'Missing WASM promise registry value.'
-        )
+        expect(
+          await screen.findByRole('status', {
+            name: 'Missing WASM promise registry value.',
+          })
+        ).toBeVisible()
         await vi.waitFor(() => {
           const executions = registry
             .required(executorsService)
@@ -334,6 +598,24 @@ it.each([false, true])(
   }
 )
 
+it('reports execution failures in the status bar of a ready scene', async () => {
+  const view = modelingTestContext()
+  view.areaState.value = {
+    ...view.areaState.peek(),
+    error: new Error('Model failed to execute'),
+  }
+  const mounted = render(<KclScene context={view.context} />)
+  try {
+    expect(
+      await screen.findByRole('status', { name: 'Model failed to execute' })
+    ).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  } finally {
+    mounted.unmount()
+    view.dispose()
+  }
+})
+
 it('keeps a pending shared capture alive when one Modeling view closes', async () => {
   vi.clearAllMocks()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
@@ -350,9 +632,13 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
   )
   const registry = new Registry()
   await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
     editorsExtension,
     executorsExtension,
     kclExtension,
+    provide(fileOperationsService, testFileOperations),
     [
       [provide(settingsService, createTestSettings())],
       [contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {}))],
@@ -364,10 +650,14 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
       editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
     )
     requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-    const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-    const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-    const a = editors.viewState(first).peek().binding,
-      b = editors.viewState(second).peek().binding
+    const first = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    const second = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    const a = editors.areaState(first).peek().binding,
+      b = editors.areaState(second).peek().binding
     if (a.type !== 'ready' || b.type !== 'ready')
       throw new Error('Modeling did not bind')
     const mounted = render(
@@ -382,7 +672,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
         1
       )
       await act(async () => {
-        requireSuccess(editors.closeView(first.id))
+        requireSuccess(editors.closeAreaGroup(first.id))
       })
       await vi.waitFor(() =>
         expect(resources[0].dispose).toHaveBeenCalledOnce()
@@ -395,7 +685,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
       expect(resources[0].runtime.execute).not.toHaveBeenCalled()
       expect(readKclFileExtensions).toHaveBeenCalledOnce()
       await act(async () => {
-        requireSuccess(editors.closeView(second.id))
+        requireSuccess(editors.closeAreaGroup(second.id))
       })
       await vi.waitFor(() =>
         expect(resources[1].dispose).toHaveBeenCalledOnce()
@@ -410,7 +700,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
 })
 
 it.each([false, true])(
-  'switches existing views when the renderer setting changes, retaining cameras and the shared executor (initial local: %s)',
+  'replays both views after renderer changes and Wasm recovery (initial local: %s)',
   async (local) => {
     vi.mocked(openKclScene).mockClear()
     vi.mocked(readKclFileExtensions).mockClear()
@@ -424,14 +714,21 @@ it.each([false, true])(
     })
     const settings = createTestSettings()
     settings.current.peek().modeling.useLocalRenderer.user = local
+    // The mocked scenes only compare module identity. CI runs unit tests before building Wasm.
+    const wasm = {} as ModuleType
+    const activeWasm = signal<Promise<ModuleType>>(Promise.resolve(wasm))
     const registry = new Registry()
     await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
       editorsExtension,
       executorsExtension,
       kclExtension,
+      provide(fileOperationsService, testFileOperations),
       [
         [provide(settingsService, settings)],
-        [contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {}))],
+        [contribute(wasmPromiseFacet, () => activeWasm.value)],
       ],
     ])
     try {
@@ -440,10 +737,14 @@ it.each([false, true])(
         editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
       )
       requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-      const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      const a = editors.viewState(first).peek().binding
-      const b = editors.viewState(second).peek().binding
+      const first = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const second = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const a = editors.areaState(first).peek().binding
+      const b = editors.areaState(second).peek().binding
       if (a.type !== 'ready' || b.type !== 'ready')
         return expect.fail('Modeling did not bind')
       render(
@@ -501,11 +802,392 @@ it.each([false, true])(
       }
       await act(async () => {
         settings.current.peek().modeling.useLocalRenderer.user = local
+        activeWasm.value = Promise.resolve(wasm)
       })
       expect(resources).toHaveLength(6)
+      // Each view has its own native context. Both must replay the shared
+      // document when crash recovery publishes a fresh Wasm module.
+      await act(async () => {
+        activeWasm.value = Promise.resolve({ ...wasm })
+      })
+      await vi.waitFor(() => {
+        expect(resources).toHaveLength(8)
+        for (const resource of resources.slice(-2)) {
+          expect(resource.runtime.execute).toHaveBeenCalledOnce()
+        }
+        for (const [options] of vi.mocked(openKclScene).mock.calls.slice(-2)) {
+          expect(options.wasm).toBe(activeWasm.peek())
+        }
+      })
       requireSuccess(editors.closeEditor(editor.id))
     } finally {
       await registry.dispose()
+    }
+  }
+)
+
+it('shows stale tabs with Automatically Render Off and refreshes through the Render command', async () => {
+  const { createSettings } = await import('@src/lib/settings/initialSettings')
+  const { defineBooleanExtensionSetting } = await import(
+    '@src/lib/settings/extensionSettings'
+  )
+  const settingsProvider = createTestSettings()
+  const automatic = defineBooleanExtensionSetting({
+    defaultValue: false,
+    description: 'Automatically render changes',
+  }).createSetting()
+  const settings = {
+    ...createSettings(),
+    textEditor: {
+      ...settingsProvider.current.peek().textEditor,
+      automaticallyRender: automatic,
+    },
+  }
+  settingsProvider.current.value = settings
+  const resource = createTestKclScene('streamed')
+  const initialExecution =
+    Promise.withResolvers<ReturnType<typeof resource.runtime.state.peek>>()
+  vi.mocked(resource.runtime.execute).mockImplementationOnce(
+    () => initialExecution.promise
+  )
+  vi.mocked(openKclScene).mockResolvedValue(resource)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, settingsProvider),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  let mounted: ReturnType<typeof render> | undefined
+  try {
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(
+      editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+    )
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const instance = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.areaState(instance).peek().binding.type).toBe('ready')
+    )
+    const binding = editors.areaState(instance).peek().binding
+    if (binding.type !== 'ready') return expect.fail('Modeling did not bind')
+    mounted = render(
+      <EditorsPane
+        editors={editors}
+        indicators={registry.observe(editorTabIndicatorsFacet)}
+        layout={{
+          id: 'editors',
+          label: 'Editors',
+          type: LayoutType.Simple,
+          areaType: 'editors',
+        }}
+      />
+    )
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledOnce()
+    )
+    expect(screen.getByRole('tab')).not.toHaveTextContent('Stale')
+    await act(async () => {
+      initialExecution.resolve(resource.runtime.state.peek())
+    })
+    expect(screen.getByRole('tab')).not.toHaveTextContent('Stale')
+    await act(async () => {
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\nanswer = 84',
+        },
+      })
+      settings.modeling.defaultUnit.user = 'in'
+    })
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
+    expect(screen.getByRole('tab')).toHaveTextContent('Stale')
+    expect(screen.queryByLabelText('Model freshness')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^Render$/ })
+    ).not.toBeInTheDocument()
+    act(() => instance.element.peek()?.focus())
+    const renderCommand = registry
+      .get(commandsFacet)
+      .find(({ id }) => id === KCL_RENDER_COMMAND)
+    if (!renderCommand) return expect.fail('Render command was not registered')
+    await act(async () => {
+      await renderCommand.onSubmit()
+    })
+    await vi.waitFor(() => {
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('tab')).not.toHaveTextContent('Stale')
+    })
+    const [snapshot, configuration] = vi.mocked(resource.runtime.execute).mock
+      .calls[1]
+    expect(new TextDecoder().decode(snapshot.files.get('main.kcl'))).toContain(
+      'answer = 84'
+    )
+    expect(configuration).toEqual(
+      registry.required(kclExecutionSettingsService).configuration.peek()
+    )
+    await act(async () => {
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\nanswer = 126',
+        },
+      })
+      automatic.user = true
+    })
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+    )
+    await act(async () => {
+      automatic.user = false
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\nanswer = 168',
+        },
+      })
+    })
+    expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+    expect(screen.getByRole('tab')).toHaveTextContent('Stale')
+  } finally {
+    initialExecution.resolve(resource.runtime.state.peek())
+    mounted?.unmount()
+    await registry.dispose()
+  }
+})
+
+it('keeps a view’s chosen behavior while new views use the newly contributed implementation', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const scene = createTestKclScene()
+  vi.mocked(openKclScene).mockResolvedValue(scene)
+  const clicked = vi.fn()
+  const backend: ModelingBehavior = {
+    presentation: signal({
+      Component: () => (
+        <button onClick={clicked}>Independent sketch controls</button>
+      ),
+      pickingEnabled: signal(true),
+      attachCommands: () => () => {},
+    }),
+    error: signal(undefined),
+    closeDialog: vi.fn(),
+    dispose: vi.fn(async () => {}),
+  }
+  const provider = { create: vi.fn(async () => backend) }
+  const behaviorContribution = slot([
+    provide(modelingBehaviorService, provider),
+  ])
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    editorsExtension,
+    executorsExtension,
+    kclExecutionSettingsExtension,
+    kclEditorsExtension,
+    behaviorContribution,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, createTestSettings()),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  try {
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(
+      editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+    )
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const instance = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.areaState(instance).peek().binding.type).toBe('ready')
+    )
+    const binding = editors.areaState(instance).peek().binding
+    if (binding.type !== 'ready') throw new Error('Modeling did not bind')
+    render(<binding.Component editor={editor} instance={instance} active />)
+    const controls = await screen.findByRole('button', {
+      name: 'Independent sketch controls',
+    })
+    fireEvent.click(controls)
+    expect(clicked).toHaveBeenCalledOnce()
+    expect(provider.create).toHaveBeenCalledOnce()
+    await act(async () => {
+      await registry.replace(behaviorContribution, [])
+    })
+    expect(backend.dispose).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('button', { name: 'Independent sketch controls' })
+    ).toBeVisible()
+    fireEvent.click(controls)
+    expect(clicked).toHaveBeenCalledTimes(2)
+    const missingProviderView = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.areaState(missingProviderView).peek().binding.type).toBe(
+        'error'
+      )
+    )
+    const failedBinding = editors.areaState(missingProviderView).peek().binding
+    if (failedBinding.type !== 'error')
+      throw new Error('Expected a missing-provider error')
+    expect(failedBinding.error.message).toContain('modeling-view.behavior')
+    const replacement: ModelingBehavior = {
+      ...backend,
+      presentation: signal({
+        Component: () => <button>Replacement modeling controls</button>,
+        pickingEnabled: signal(true),
+        attachCommands: () => () => {},
+      }),
+      dispose: vi.fn(async () => {}),
+    }
+    const replacementProvider = { create: vi.fn(async () => replacement) }
+    await registry.replace(behaviorContribution, [
+      provide(modelingBehaviorService, replacementProvider),
+    ])
+    const secondScene = createTestKclScene()
+    vi.mocked(openKclScene).mockResolvedValueOnce(secondScene)
+    const secondInstance = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.areaState(secondInstance).peek().binding.type).toBe(
+        'ready'
+      )
+    )
+    const secondBinding = editors.areaState(secondInstance).peek().binding
+    if (secondBinding.type !== 'ready')
+      throw new Error('Second Modeling view did not bind')
+    render(
+      <secondBinding.Component
+        editor={editor}
+        instance={secondInstance}
+        active
+      />
+    )
+    expect(
+      await screen.findByRole('button', {
+        name: 'Replacement modeling controls',
+      })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Independent sketch controls' })
+    ).toBeVisible()
+    expect(provider.create).toHaveBeenCalledOnce()
+    expect(replacementProvider.create).toHaveBeenCalledOnce()
+    expect(backend.dispose).not.toHaveBeenCalled()
+    expect(scene.dispose).not.toHaveBeenCalled()
+    await act(async () => {
+      requireSuccess(editors.closeEditor(editor.id))
+    })
+    await vi.waitFor(() => {
+      expect(backend.dispose).toHaveBeenCalledOnce()
+      expect(replacement.dispose).toHaveBeenCalledOnce()
+    })
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it.each([false, true])(
+  'previews a retained STEP opening without a Modeling area (local rendering: %s)',
+  async (local) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    const settings = createTestSettings()
+    settings.current.peek().modeling.useLocalRenderer.user = local
+    const scene = createTestKclScene(local ? 'local' : 'streamed')
+    vi.mocked(openKclScene).mockImplementation(async () => scene)
+    const projects = createProjectSessionService(testFileOperations)
+    const registry = new Registry()
+    const name = local ? 'bracket.STP' : 'bracket.step'
+    const opening = projects.openProject({
+      contents: {
+        name: 'A',
+        path: '/A',
+        children: [{ name, path: '/A/' + name, children: null }],
+      },
+      metadata: { title: 'A', readWriteAccess: true },
+    })
+    const bytes = new Uint8Array([0, 255, 55])
+    const read = vi.spyOn(opening.files, 'readBytes').mockResolvedValue(bytes)
+    const release = requireSuccess(projects.retain(opening))
+    try {
+      await registry.configure([
+        testCommands,
+        testKeymap,
+        userFeaturesExtension,
+        editorsExtension,
+        executorsExtension,
+        viewer,
+        step,
+        provide(projectSessionService, projects),
+        provide(fileOperationsService, testFileOperations),
+        provide(settingsService, settings),
+        contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+      ])
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/A/' + name, 'ISO-10303-21;')
+      )
+      expect(editor.readOnly.value).toBe(true)
+      projects.openProject({
+        contents: { name: 'B', path: '/B', children: [] },
+        metadata: { title: 'B', readWriteAccess: true },
+      })
+      const active = requireSuccess(editors.createAreaGroup(editor, 'viewer'))
+      const preview = registry
+        .get(workspaceDefinitionsFacet)
+        .find(({ workspace }) => workspace.id === 'step.preview')
+      if (!preview) throw new Error('Missing STEP workspace')
+      const mounted = render(
+        <WorkspaceHost
+          layout={preview.workspace.layout}
+          context={{ scope: 'file', opening, editors, active }}
+          areas={registry.get(workspaceAreasFacet)}
+          update={() => {}}
+        />
+      )
+      try {
+        await vi.waitFor(() =>
+          expect(scene.runtime.execute).toHaveBeenCalledOnce()
+        )
+        expect(await screen.findByRole('textbox')).toHaveTextContent(
+          'ISO-10303-21;'
+        )
+        expect(read).toHaveBeenCalledWith(name)
+        expect(openKclScene).toHaveBeenCalledWith(
+          expect.objectContaining({
+            presentation: scene.presentation,
+            kclVersion: '3.0',
+          })
+        )
+        const { src, files } = vi.mocked(scene.runtime.execute).mock.calls[0][0]
+        expect(new TextDecoder().decode(files.get(src))).toContain(
+          'import "part.step" as previewModel'
+        )
+        expect(files.get('/preview/part.step')).toEqual(bytes)
+        expect(files.size).toBe(2)
+      } finally {
+        mounted.unmount()
+      }
+    } finally {
+      release()
+      await registry.dispose()
+      projects.closeProject()
     }
   }
 )

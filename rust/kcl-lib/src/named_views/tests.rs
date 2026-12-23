@@ -48,6 +48,7 @@ use super::engine_id_for_artifact;
 use super::resolver::resolve_all;
 use crate::docs::kcl_doc::DocData;
 use crate::docs::kcl_doc::walk_prelude;
+use crate::execution::gdt_definition_for_tests;
 
 const LINKED_SWEEP_ENGINE_IDS: [(SweepSubType, u128); 7] = [
     (SweepSubType::Extrusion, 2),
@@ -222,6 +223,7 @@ fn identity_kinds_use_their_artifact_ids_without_visibility_filtering() {
             id: id(6),
             code_ref: Default::default(),
             consumed: true,
+            definition: Some(Box::new(gdt_definition_for_tests())),
         }),
         Artifact::Helix(Helix {
             id: id(7),
@@ -438,6 +440,7 @@ fn eligible_artifacts() -> Vec<Artifact> {
             id: id(4),
             code_ref: Default::default(),
             consumed: false,
+            definition: Some(Box::new(gdt_definition_for_tests())),
         }),
         Artifact::Helix(Helix {
             id: id(5),
@@ -766,6 +769,8 @@ fn batch_preserves_other_views_when_the_second_module_path_is_missing() {
                 name: "Second".to_owned(),
                 module_id: ModuleId::from_usize(7),
                 source_range,
+                message: "Could not resolve named view \"Second\" because its declaring file is unavailable."
+                    .to_owned(),
                 error: ViewResolutionError::MissingModulePath {
                     module_id: ModuleId::from_usize(7)
                 },

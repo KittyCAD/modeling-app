@@ -9,11 +9,7 @@ const conversationRender = vi.hoisted(() => vi.fn())
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
   ZookeeperConversation: (props: ZookeeperConversationProps) => {
     conversationRender(props)
-    return (
-      <button type="button" onClick={props.onClickClearChat}>
-        Clear chat
-      </button>
-    )
+    return null
   },
 }))
 
@@ -26,11 +22,16 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import {
+  KCL_MIGRATION_PROMPT,
+  recordMigrationRestoreCandidate,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type {
   Conversation,
   MlCopilotModeOption,
   ZookeeperAttachmentFetchState,
+  ZookeeperManagerContext,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   ZookeeperManagerStates,
@@ -76,6 +77,8 @@ type FakeSnapshot = {
     attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
     attachmentsLoadedForCurrentPrompt: boolean
     awaitingResponse: boolean
+    isSendingMigration?: boolean
+    migrationOriginals?: ZookeeperManagerContext['migrationOriginals']
     accessDeniedCode?: 'payment_method_failed'
     closeReason?: string
     conversation?: Conversation
@@ -163,12 +166,15 @@ const createFakeController = ({
   const methods = {
     cancel: vi.fn(),
     checkBillingAccess: vi.fn(),
-    clearConversation: vi.fn(async () => undefined),
     dispose: vi.fn(),
     reconnect: vi.fn(),
+    migrateKcl: vi.fn(),
+    restoreMigration: vi.fn(async () => {}),
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
+    waitForProjectEdits: vi.fn(),
     sendOrQueue: vi.fn(),
+    startConversation: vi.fn().mockResolvedValue(undefined),
     steer: vi.fn(),
     updateAuthToken: vi.fn(),
   }
@@ -225,6 +231,31 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
+    const fake = createFakeController({
+      actorContext: {
+        conversationId: 'new-id',
+        conversation: { exchanges: [] },
+      },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            composer: { autoFocus: false },
+          })}
+        />
+      </MemoryRouter>
+    )
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', null])
+    )
+    act(() => fake.setSnapshot({ conversation: completedConversation }))
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', 'new-id'])
+    )
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {
@@ -269,7 +300,21 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.actor.send.mock.invocationCallOrder[0]).toBeLessThan(
       fake.reconnect.mock.invocationCallOrder[0]
     )
-    expect(fake.clearConversation).not.toHaveBeenCalled()
+  })
+
+  test('starts a fresh chat when loading the existing conversation fails', () => {
+    const fake = createFakeController({
+      actorContext: { conversationId: 'unavailable-chat', setupFailed: true },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </MemoryRouter>
+    )
+
+    act(() => latestConversationProps().onNewChat?.())
+    expect(fake.startConversation).toHaveBeenCalledOnce()
+    expect(fake.reconnect).not.toHaveBeenCalled()
   })
 
   test('maps actor state, controller signals, and visual context to the conversation', () => {
@@ -318,7 +363,6 @@ describe('ZookeeperConversationPane', () => {
               project: 'project-mode',
               user: 'user-mode',
             } as PaneProps['zookeeperMode'],
-            userAvatarSrc: 'avatar.png',
           })}
         />
       </MemoryRouter>
@@ -343,7 +387,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.connectionFailed).toBe(true)
     expect(props.accessDeniedCode).toBe('payment_method_failed')
     expect(props.showManualConnect).toBe(true)
-    expect(props.canClearChat).toBe(true)
     expect(props.isClearingChat).toBe(true)
     expect(props.loadingMessage).toBe('Connecting to Zookeeper...')
     expect(props.disabled).toBe(true)
@@ -353,7 +396,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.initialMlCopilotMode).toBe('project-mode')
     expect(props.modeOptions).toBe(modeOptions)
     expect(props.modeScopeKey).toBe('/projects/cube')
-    expect(props.userAvatarSrc).toBe('avatar.png')
   })
 
   test('stays reactive to actor state and controller signals', () => {
@@ -408,7 +450,10 @@ describe('ZookeeperConversationPane', () => {
     render(
       <MemoryRouter>
         <ZookeeperConversationPane
-          {...createPaneProps(fake.controller, { onMlCopilotModeChange })}
+          {...createPaneProps(fake.controller, {
+            canMigrateKcl: true,
+            onMlCopilotModeChange,
+          })}
         />
       </MemoryRouter>
     )
@@ -427,6 +472,7 @@ describe('ZookeeperConversationPane', () => {
     props.onReconnect()
     props.onCheckBilling?.()
     props.onCancel()
+    props.onMigrateKcl?.()
     props.onResumeInterruptedTurn?.()
     props.onRemoveFromQueue('queued-message')
     props.onSteer('steered-message')
@@ -439,163 +485,155 @@ describe('ZookeeperConversationPane', () => {
       type: ZookeeperManagerTransitions.AttachmentFetch,
       attachmentRef,
     })
-    expect(fake.clearConversation).not.toHaveBeenCalled()
     expect(fake.reconnect).toHaveBeenCalledOnce()
     expect(fake.checkBillingAccess).toHaveBeenCalledOnce()
     expect(fake.cancel).toHaveBeenCalledOnce()
+    expect(fake.migrateKcl).toHaveBeenCalledOnce()
     expect(fake.resumeInterruptedTurn).toHaveBeenCalledOnce()
     expect(fake.removeQueued).toHaveBeenCalledWith('queued-message')
     expect(fake.steer).toHaveBeenCalledWith('steered-message')
     expect(onMlCopilotModeChange).toHaveBeenCalledWith('ask')
   })
 
-  test.each([
-    { chatState: 'idle', awaitingResponse: false },
-    { chatState: 'active', awaitingResponse: true },
-  ])(
-    'requires confirmation before clearing an $chatState chat',
-    async ({ awaitingResponse }) => {
-      const queuedMessage: QueuedMessage = {
-        id: 'queued-message',
-        text: 'keep this queued prompt',
-        attachments: [],
-      }
-      const fake = createFakeController({
-        actorContext: {
-          awaitingResponse,
-          conversation: completedConversation,
-          conversationId: 'conversation-id',
-        },
-        queue: [queuedMessage],
-      })
-      render(
-        <MemoryRouter>
-          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-        </MemoryRouter>
-      )
-
-      fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }))
-      const dialog = screen.getByRole('dialog', { name: 'Start a new chat?' })
-      expect(dialog).toHaveTextContent(
-        'Your current chat will no longer be accessible from this project.'
-      )
-      expect(dialog).toHaveTextContent(
-        'Changes already made to project files will not be undone.'
-      )
-      if (awaitingResponse) {
-        expect(dialog).toHaveTextContent(
-          'This will stop the current Zookeeper response and start a new conversation.'
-        )
-      } else {
-        expect(dialog).toHaveTextContent('This will start a new conversation.')
-        expect(dialog).not.toHaveTextContent(
-          'stop the current Zookeeper response'
-        )
-      }
-      await waitFor(() => {
-        expect(
-          screen.getByRole('button', { name: 'Keep current chat' })
-        ).toHaveFocus()
-      })
-      expect(fake.clearConversation).not.toHaveBeenCalled()
-      expect(fake.cancel).not.toHaveBeenCalled()
-      expect(fake.actor.send).not.toHaveBeenCalled()
-      expect(latestConversationProps().conversation).toBe(completedConversation)
-      expect(latestConversationProps().queue).toEqual([queuedMessage])
-      expect(latestConversationProps().isProcessing).toBe(awaitingResponse)
-
-      fireEvent.click(screen.getByRole('button', { name: 'Start new chat' }))
-
-      expect(fake.clearConversation).toHaveBeenCalledOnce()
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  test('offers Restore after a migration stops and requires confirmation', async () => {
+    const original = {
+      requestId: 'migration-b',
+      projectId: 'local:project',
+      savedAt: 1,
     }
-  )
-
-  test.each([
-    { chatState: 'idle', awaitingResponse: false },
-    { chatState: 'active', awaitingResponse: true },
-  ])(
-    'preserves an $chatState chat on every dismissal path',
-    async ({ awaitingResponse }) => {
-      const queuedMessage: QueuedMessage = {
-        id: 'queued-message',
-        text: 'keep this queued prompt',
-        attachments: [],
-      }
-      const fake = createFakeController({
-        actorContext: {
-          awaitingResponse,
-          conversation: completedConversation,
-          conversationId: 'conversation-id',
-        },
-        queue: [queuedMessage],
-      })
-      render(
-        <MemoryRouter>
-          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-        </MemoryRouter>
-      )
-
-      for (const dismiss of ['button', 'Escape', 'outside']) {
-        fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }))
-        const dismissButton = screen.getByRole('button', {
-          name: 'Keep current chat',
-        })
-        await waitFor(() => expect(dismissButton).toHaveFocus())
-
-        if (dismiss === 'button') {
-          fireEvent.click(dismissButton)
-        } else if (dismiss === 'Escape') {
-          fireEvent.keyDown(window, { key: 'Escape' })
-        } else {
-          fireEvent.mouseDown(document.body)
-          fireEvent.click(document.body)
-        }
-
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-        expect(fake.clearConversation).not.toHaveBeenCalled()
-        expect(fake.cancel).not.toHaveBeenCalled()
-        expect(fake.actor.send).not.toHaveBeenCalled()
-        expect(fake.queueSignal.value).toEqual([queuedMessage])
-        expect(fake.actor.getSnapshot().context.conversationId).toBe(
-          'conversation-id'
-        )
-        expect(latestConversationProps().conversation).toBe(
-          completedConversation
-        )
-        expect(latestConversationProps().isProcessing).toBe(awaitingResponse)
-      }
+    const migrationError = {
+      error: { detail: 'Migration could not complete.' },
     }
-  )
-
-  test('dismisses a pending clear confirmation when the session controller changes', () => {
-    const oldSession = createFakeController({
+    const migrated = {
+      ...completedConversation.exchanges[0],
+      responses: [
+        migrationError,
+        ...completedConversation.exchanges[0].responses,
+      ],
+      migrationRequestId: original.requestId,
+    }
+    const replayed = {
+      ...interruptedConversation.exchanges[0],
+      request: {
+        type: 'user' as const,
+        content: KCL_MIGRATION_PROMPT,
+        project_name: original.projectId,
+      },
+    }
+    const fake = createFakeController({
       actorContext: { conversation: completedConversation },
     })
-    const nextSession = createFakeController({
-      actorContext: { conversation: completedConversation },
-    })
-    const { rerender } = render(
+    render(
       <MemoryRouter>
         <ZookeeperConversationPane
-          {...createPaneProps(oldSession.controller)}
+          {...createPaneProps(fake.controller, { canMigrateKcl: true })}
         />
       </MemoryRouter>
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }))
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(latestConversationProps().onMigrateKcl).toBeDefined()
 
-    rerender(
-      <MemoryRouter>
-        <ZookeeperConversationPane
-          {...createPaneProps(nextSession.controller)}
-        />
-      </MemoryRouter>
+    act(() => {
+      fake.queueSignal.value = [
+        {
+          id: original.requestId,
+          text: 'Migrate this project to KCL 3.0.',
+          attachments: [],
+          migration: {
+            request_id: original.requestId,
+            project_snapshot: {
+              project_id: original.projectId,
+              snapshot_id: original.requestId,
+            },
+          },
+        },
+      ]
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({ isSendingMigration: true })
+      fake.queueSignal.value = []
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({
+        isSendingMigration: false,
+        awaitingResponse: true,
+        conversation: {
+          exchanges: [
+            {
+              ...interruptedConversation.exchanges[0],
+              migrationRequestId: original.requestId,
+            },
+          ],
+        },
+        migrationOriginals: [original],
+      })
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+    expect(latestConversationProps().onRestoreMigration).toBeUndefined()
+
+    recordMigrationRestoreCandidate(
+      fake.controller.projectPath,
+      original.requestId
+    )
+    try {
+      act(() => {
+        fake.setSnapshot(
+          {
+            awaitingResponse: false,
+            conversation: { exchanges: [replayed] },
+          },
+          ZookeeperManagerStates.ContinueCheck
+        )
+      })
+      expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+      act(() => {
+        fake.setSnapshot(
+          {
+            awaitingResponse: true,
+            conversation: {
+              exchanges: [{ ...replayed, responses: [migrationError] }],
+            },
+          },
+          ZookeeperManagerStates.Ready
+        )
+      })
+      expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+      expect(latestConversationProps().onRestoreMigration).toBeUndefined()
+    } finally {
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${fake.controller.projectPath}`
+      )
+    }
+
+    act(() => {
+      fake.setSnapshot({
+        awaitingResponse: false,
+        conversation: { exchanges: [migrated] },
+      })
+    })
+    expect(latestConversationProps().onRestoreMigration).toBeDefined()
+    expect(latestConversationProps().onMigrateKcl).toBeDefined()
+    act(() => latestConversationProps().onRestoreMigration?.())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(fake.restoreMigration).not.toHaveBeenCalled()
+    act(() => latestConversationProps().onRestoreMigration?.())
+    fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
+    await waitFor(() =>
+      expect(fake.restoreMigration).toHaveBeenCalledWith(original.requestId)
     )
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(oldSession.clearConversation).not.toHaveBeenCalled()
-    expect(nextSession.clearConversation).not.toHaveBeenCalled()
+    act(() => {
+      fake.setSnapshot({
+        conversation: {
+          exchanges: [migrated, ...completedConversation.exchanges],
+        },
+      })
+    })
+    expect(latestConversationProps().onRestoreMigration).toBeUndefined()
   })
 
   test('checks billing access after returning from the billing page', () => {

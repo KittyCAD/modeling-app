@@ -1,5 +1,7 @@
+import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { PATHS } from '@src/lib/paths'
@@ -13,9 +15,9 @@ import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import type { HTMLProps } from 'react'
+import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
+import { type HTMLProps, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
@@ -28,7 +30,7 @@ export type ProjectCardDragProps = Pick<
 export type ProjectLibraryDropTargetProps = Pick<
   HTMLProps<HTMLElement>,
   'onDragOver' | 'onDragLeave' | 'onDrop'
->
+> & { 'data-project-drag-target'?: boolean }
 
 export interface ProjectLibraryDragController {
   getProjectCardDragProps: (project: HomeProjectEntry) => ProjectCardDragProps
@@ -39,58 +41,49 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  selectLibrary?: (id?: string) => void
   library: ProjectLibrary
   projects: HomeProjectEntry[]
-  libraryProjects?: HomeProjectEntry[]
   query: string
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-  projectShellEnabled?: boolean
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
-}
-
-function getProjectLibraryRoute(library: ProjectLibrary) {
-  return `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`
 }
 
 function projectCountLabel(count: number) {
   return `${count} project${count === 1 ? '' : 's'}`
 }
 
-export function ProjectLibraryHomeSummarySlot({
+export function ProjectLibraryMenuSlot({
   library,
-  projects,
   projectLibraryTypes,
 }: {
   library: ProjectLibrary
-  projects: readonly HomeProjectEntry[]
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }) {
-  const HomeSummary = projectLibraryTypes?.get(library.type)?.homeSummary
-
-  return HomeSummary ? (
-    <HomeSummary library={library} projects={projects} />
-  ) : null
+  const Menu = projectLibraryTypes?.get(library.type)?.homeMenu
+  return Menu ? <Menu library={library} /> : null
 }
 
 export function ProjectLibraryPreviewRow({
+  selectLibrary,
   library,
   projects,
-  libraryProjects = projects,
   query,
   projectStatuses,
   projectActions,
   fileOperations,
-  projectShellEnabled = false,
-  showCloudSyncUi,
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
+  const libraryRoute = {
+    pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
+  }
+  const openLibrary = libraryLink(selectLibrary, library.id)
   const previewProjects =
     query.length > 0
       ? projects
@@ -99,9 +92,10 @@ export function ProjectLibraryPreviewRow({
     projectLibraryDrag?.getLibraryDropTargetProps(library)
   const isActiveDropTarget =
     projectLibraryDrag?.isLibraryDragOver(library) ?? false
-  const sectionClassName = `mx-1 flex flex-col gap-3 rounded-sm border p-2 ${
+  const descriptionMarkdown = library.presentation?.descriptionMarkdown
+  const sectionClassName = `flex flex-col gap-3 rounded-sm border py-2 ${
     isActiveDropTarget
-      ? 'border-primary bg-primary/5 ring-2 ring-primary/30 dark:bg-primary/10'
+      ? 'border-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
       : 'border-transparent'
   }`
 
@@ -112,9 +106,13 @@ export function ProjectLibraryPreviewRow({
       aria-label={`${library.title} library`}
       {...libraryDropTargetProps}
     >
-      <div className="group flex items-center gap-3 rounded-sm border border-transparent p-1 hover:border-primary/30 hover:bg-primary/5">
+      <div
+        data-library-summary
+        className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
+      >
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
+          onClick={openLibrary}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
         >
@@ -133,25 +131,28 @@ export function ProjectLibraryPreviewRow({
             </span>
             <span
               className="block truncate text-xs text-chalkboard-70 dark:text-chalkboard-30"
+              data-library-description
               data-testid="project-library-summary-description"
             >
               {getProjectLibrarySummaryDescription(library)}
             </span>
           </span>
         </Link>
-        <ProjectLibraryHomeSummarySlot
-          library={library}
-          projects={libraryProjects}
-          projectLibraryTypes={projectLibraryTypes}
-        />
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
+          onClick={openLibrary}
+          data-library-count
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
           {projectCountLabel(projects.length)}
         </Link>
+        <ProjectLibraryMenuSlot
+          library={library}
+          projectLibraryTypes={projectLibraryTypes}
+        />
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
+          onClick={openLibrary}
           aria-label={`Open ${library.title} library`}
           className="flex flex-none !no-underline"
         >
@@ -161,15 +162,20 @@ export function ProjectLibraryPreviewRow({
           />
         </Link>
       </div>
+      {descriptionMarkdown && (
+        <MarkdownText
+          as="div"
+          text={descriptionMarkdown}
+          allowImages={false}
+          className="overflow-x-auto break-words text-xs text-2 [&_p+p]:mt-2"
+        />
+      )}
       {previewProjects.length > 0 ? (
         <ProjectCardList
           projects={previewProjects}
           projectStatuses={projectStatuses}
           projectActions={projectActions}
           fileOperations={fileOperations}
-          projectShellEnabled={projectShellEnabled}
-          showCloudSyncUi={showCloudSyncUi}
-          showSourceStatusBadges={false}
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
           density="compact"
@@ -178,6 +184,7 @@ export function ProjectLibraryPreviewRow({
       ) : (
         <p
           className="rounded-sm border border-dashed border-chalkboard-30 p-4 text-sm text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30"
+          data-library-empty
           data-testid="project-library-empty"
         >
           No projects
@@ -188,43 +195,51 @@ export function ProjectLibraryPreviewRow({
 }
 
 interface ProjectCardListProps {
+  focusProjectId?: string
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-  projectShellEnabled?: boolean
-  showCloudSyncUi: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   density?: 'default' | 'compact'
-  showDetails?: boolean
-  showSourceStatusBadges?: boolean
   className?: string
 }
 
 export function ProjectCardList({
+  focusProjectId,
   projects,
   projectStatuses,
   projectActions,
   fileOperations,
-  projectShellEnabled = false,
-  showCloudSyncUi,
   onDuplicateToLibrary,
   projectLibraryDrag,
   density = 'default',
-  showDetails = true,
-  showSourceStatusBadges = true,
-  className = 'grid w-full sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
+  className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
+  const list = useRef<HTMLUListElement>(null)
+  const focused = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!focusProjectId || focused.current === focusProjectId) return
+    const link = list.current?.querySelector<HTMLAnchorElement>(
+      '[data-focus-project] > a'
+    )
+    if (!link) return
+    focused.current = focusProjectId
+    link.focus({ preventScroll: true })
+    link.scrollIntoView({ block: 'center' })
+  }, [focusProjectId, projects])
   return (
-    <ul className={className}>
+    <ul ref={list} data-project-cards className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
 
         return (
           <AppProjectCard
+            list
             key={project.id}
+            data-focus-project={project.id === focusProjectId || undefined}
             project={project}
             projectActions={projectActions}
             fileOperations={fileOperations}
@@ -234,10 +249,6 @@ export function ProjectCardList({
                 : undefined
             }
             density={density}
-            showDetails={showDetails}
-            projectShellEnabled={projectShellEnabled}
-            showCloudSyncUi={showCloudSyncUi}
-            showSourceStatusBadges={showSourceStatusBadges}
             onDuplicateToLibrary={onDuplicateToLibrary}
             {...projectDragProps}
           />

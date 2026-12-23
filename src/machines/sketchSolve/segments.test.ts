@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { ApiObject, Freedom } from '@rust/kcl-lib/bindings/FrontendApi'
 import { SKETCH_SELECTION_COLOR } from '@src/lib/constants'
@@ -235,6 +235,19 @@ describe('deriveSegmentFreedom', () => {
   })
 
   describe('Line segments', () => {
+    it('skips searches for indexed points and still resolves reordered points by ID', () => {
+      const start = createPointObject(0, 'Fixed')
+      const end = createPointObject(1, 'Free')
+      const other = createPointObject(2, 'Conflict')
+      const line = createLineSegmentObject(3, 0, 1)
+      const objects = [start, end, other, line]
+      const find = vi.spyOn(objects, 'find')
+
+      expect(deriveSegmentFreedom(line, objects)).toBe('Free')
+      expect(find).not.toHaveBeenCalled()
+      expect(deriveSegmentFreedom(line, [other, start, end, line])).toBe('Free')
+    })
+
     it('should return Fixed when both points are Fixed', () => {
       const startPoint = createPointObject(1, 'Fixed')
       const endPoint = createPointObject(2, 'Fixed')

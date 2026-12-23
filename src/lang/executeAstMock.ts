@@ -8,11 +8,9 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { KCLError } from '@src/lang/errors'
 import type { ExecCallbacks, ExecState, Program } from '@src/lang/wasm'
 import { emptyExecState } from '@src/lang/wasm'
-import { EXECUTE_AST_INTERRUPT_ERROR_STRING } from '@src/lib/constants'
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { isArray } from '@src/lib/utils'
-import { REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE } from '@src/lib/engineConnection/utils'
 
 export interface ExecutionResultMock {
   logs: string[]
@@ -21,42 +19,10 @@ export interface ExecutionResultMock {
   isInterrupted: boolean
 }
 
-function isObjectWithErrors(obj: unknown): obj is { errors: unknown } {
-  return typeof obj === 'object' && obj !== null && 'errors' in obj
-}
-
-function isObjectWithMessage(obj: unknown): obj is { message: unknown } {
-  return typeof obj === 'object' && obj !== null && 'message' in obj
-}
-
-/** Extract first error message from array-shaped error payloads using type guards only. */
-function getFirstErrorMessage(value: unknown): string | undefined {
-  if (value === null || typeof value !== 'object') return undefined
-  if (!isArray(value) || value.length === 0) return undefined
-  const first = value[0]
-  if (!isObjectWithErrors(first)) return undefined
-  const errors = first.errors
-  if (!isArray(errors) || errors.length === 0) return undefined
-  const err0 = errors[0]
-  if (!isObjectWithMessage(err0)) return undefined
-  const message = err0.message
-  return typeof message === 'string' ? message : undefined
-}
-
 function handleExecuteError(e: unknown): ExecutionResultMock {
-  let isInterrupted = false
+  const isInterrupted = isExecutionInterruption(e)
 
   if (e instanceof KCLError) {
-    if (
-      e.msg.includes(EXECUTE_AST_INTERRUPT_ERROR_STRING) ||
-      e.msg.includes('Failed to wait for promise from send modeling command') ||
-      e.msg.includes(
-        'no connection to send on, connection manager called tearDown()'
-      ) ||
-      e.msg.includes(REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE)
-    ) {
-      isInterrupted = true
-    }
     const execState = emptyExecState()
     execState.variables = e.variables
     execState.operations = e.operations
@@ -69,21 +35,9 @@ function handleExecuteError(e: unknown): ExecutionResultMock {
     }
   }
 
-  const msg = getFirstErrorMessage(e)
-  if (
-    msg !== undefined &&
-    (msg.includes(
-      'no connection to send on, connection manager called tearDown()'
-    ) ||
-      msg.includes('Failed to wait for promise from send modeling command') ||
-      msg.includes(REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE))
-  ) {
-    isInterrupted = true
-  }
-
-  console.log(e)
+  if (!isInterrupted) console.log(e)
   return {
-    logs: [e instanceof Error ? e.message : String(e)],
+    logs: isInterrupted ? [] : [e instanceof Error ? e.message : String(e)],
     errors: [],
     execState: emptyExecState(),
     isInterrupted,
@@ -131,7 +85,10 @@ export async function evaluateExpression({
   rustContext,
 }: {
   ast: Node<Program>
-  rustContext: RustContext
+  rustContext: Pick<
+    RustContext,
+    'evaluateExpression' | 'waitForAllEngineModelingCommands'
+  >
 }): Promise<ExecutionResultMock> {
   try {
     const execState = await rustContext.evaluateExpression(ast)

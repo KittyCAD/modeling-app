@@ -1,3 +1,4 @@
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { NativeMenuFixture } from '@e2e/playwright/fixtures/nativeMenuFixture'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -5,7 +6,7 @@ import {
   expectKeybindingsSettingsVisible,
   openSettingsExpectLocator,
   openSettingsExpectText,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
@@ -22,7 +23,7 @@ async function expectNewWindowMenuItem(
 }
 
 async function expectModelingNativeMenuReady(page: Page) {
-  await expect(page.getByTestId('app-header')).toHaveAttribute(
+  await expect(page.getByTestId('native-file-menu')).toHaveAttribute(
     'data-native-file-menu',
     'true'
   )
@@ -34,7 +35,7 @@ async function expectModelingNativeMenuReady(page: Page) {
 
 test.describe(
   'Native menu window routing',
-  { tag: ['@desktop', '@macos', '@windows', '@localRenderer'] },
+  { tag: ['@desktop', '@macos', '@windows'] },
   () => {
     test('View menu opens the code pane without closing it on repeated selection', async ({
       page,
@@ -44,7 +45,6 @@ test.describe(
       editor,
     }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.isNativeFileMenuCreated()
 
       await editor.closePane()
@@ -69,7 +69,6 @@ test.describe(
 
       const projectName = 'native-menu-window-one'
       await homePage.goToModelingScene(projectName)
-      await scene.settled()
       await scene.connectionEstablished()
       await scene.isNativeFileMenuCreated()
 
@@ -78,6 +77,7 @@ test.describe(
       try {
         const secondHomePage = new HomePageFixture(secondPage)
         await secondHomePage.createAndGoToProject('native-menu-window-two')
+        await new SceneFixture(secondPage).settled()
 
         await expectModelingNativeMenuReady(page)
         await expectModelingNativeMenuReady(secondPage)
@@ -113,7 +113,7 @@ test.describe(
  */
 test.describe(
   'Native file menu',
-  { tag: ['@desktop', '@macos', '@windows', '@localRenderer'] },
+  { tag: ['@desktop', '@macos', '@windows'] },
   () => {
     test('Home page', async ({
       tronApp,
@@ -284,12 +284,6 @@ test.describe(
           await externalLinks.evaluate(({ restore }) => restore())
           await externalLinks.dispose()
         }
-      })
-      await test.step('Home.Help.Replay onboarding tutorial', async () => {
-        await page.reload()
-        await homePage.projectsLoaded()
-        await homePage.isNativeFileMenuCreated()
-        await nativeMenu.find('Help.Replay onboarding tutorial')
       })
       await test.step('Home.File.Preferences.Sign out', async () => {
         await page.reload()

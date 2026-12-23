@@ -7,7 +7,7 @@ export function ReadOnlyIndicator({ editor }: { editor: Editor }) {
   if (!editor.readOnly.value) return null
   return (
     <span className="shrink-0 rounded border b-4 px-1 text-xs font-normal text-2">
-      Read-only
+      View-only
     </span>
   )
 }

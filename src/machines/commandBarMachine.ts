@@ -8,6 +8,7 @@ import type {
 } from '@src/lib/commandTypes'
 import {
   getCommandArgumentKclValuesOnly,
+  isCommandSubmitPromise,
   isModelingDialogCommand,
 } from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -19,20 +20,11 @@ import toast from 'react-hot-toast'
 import { assertEvent, assign, fromPromise, setup } from 'xstate'
 import type { ActorRefFrom } from 'xstate'
 
-export type CommandBarActorType = ActorRefFrom<typeof commandBarMachine>
-
-type CommandSubmitPromise = PromiseLike<unknown>
-
-function isCommandSubmitPromise(
-  result: unknown
-): result is CommandSubmitPromise {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    'then' in result &&
-    typeof result.then === 'function'
-  )
+function prepareSelectedCommand(command: Command): Command | undefined {
+  return command.prepare ? command.prepare() : command
 }
+
+export type CommandBarActorType = ActorRefFrom<typeof commandBarMachine>
 
 function handleCommandSubmitResult(commandName: string, result: unknown) {
   if (!result) return
@@ -78,7 +70,11 @@ export type CommandBarMachineEvent =
   | { type: 'Clear' }
   | {
       type: 'Select command'
-      data: { command: Command; argDefaultValues?: { [x: string]: unknown } }
+      data: {
+        command: Command
+        argDefaultValues?: { [x: string]: unknown }
+        submitIfComplete?: boolean
+      }
     }
   | { type: 'Deselect command' }
   | {
@@ -339,7 +335,7 @@ export const commandBarMachine = setup({
     'Set selected command': assign({
       selectedCommand: ({ context, event }) =>
         event.type === 'Select command'
-          ? event.data.command
+          ? prepareSelectedCommand(event.data.command)
           : context.selectedCommand,
     }),
     'Find and select command': assign({
@@ -351,7 +347,7 @@ export const commandBarMachine = setup({
             cmd.name === event.data.name && cmd.groupId === event.data.groupId
         )
 
-        return found || context.selectedCommand
+        return found ? prepareSelectedCommand(found) : context.selectedCommand
       },
     }),
     'Initialize arguments to submit': assign({
@@ -363,10 +359,7 @@ export const commandBarMachine = setup({
         ) {
           return {}
         }
-        const command =
-          'data' in event && 'command' in event.data
-            ? event.data.command
-            : context.selectedCommand
+        const command = context.selectedCommand
         const args: { [x: string]: unknown } = {
           ...(event.data.argDefaultValues ?? {}),
         }
@@ -450,13 +443,14 @@ export const commandBarMachine = setup({
             : !argConfig.required)
       )
     },
-    // Only for add-kcl-file-to-project on web
-    'All required arguments provided': ({ context }) => {
-      if (isDesktop()) return false
+    'All required arguments provided': ({ context, event }) => {
       const { selectedCommand, argumentsToSubmit } = context
+      if (!selectedCommand?.args) return false
+      const prefilled =
+        event.type === 'Select command' && event.data.submitIfComplete
       if (
-        selectedCommand?.name !== 'add-kcl-file-to-project' ||
-        !selectedCommand?.args
+        !prefilled &&
+        (isDesktop() || selectedCommand.name !== 'add-kcl-file-to-project')
       )
         return false
       return Object.entries(selectedCommand.args).every(
@@ -520,6 +514,7 @@ export const commandBarMachine = setup({
             context.selectedCommand &&
             (argConfig?.inputType === 'selection' ||
               argConfig?.inputType === 'string' ||
+              argConfig?.inputType === 'text' ||
               argConfig?.inputType === 'options') &&
             argConfig?.validation
           ) {
@@ -562,6 +557,36 @@ export const commandBarMachine = setup({
           let argValue = typeof arg === 'function' ? arg(input) : arg
 
           try {
+            // Recheck prefilled values, including options with custom validators. Missing
+            // values are handled below as input steps, without an error toast.
+            if (
+              !isModelingDialogCommand(input.selectedCommand) &&
+              (argConfig.inputType === 'text' ||
+                argConfig.inputType === 'string' ||
+                argConfig.inputType === 'options' ||
+                argConfig.inputType === 'number' ||
+                argConfig.inputType === 'color') &&
+              argConfig.validation &&
+              argValue !== undefined
+            ) {
+              const result = await argConfig.validation({
+                data: { [argName]: argValue },
+                context: input,
+                machineContext:
+                  input.selectedCommand?.machineActor?.getSnapshot().context,
+              })
+              if (result !== true) {
+                const message =
+                  typeof result === 'string'
+                    ? result
+                    : `Unable to validate ${argName}.`
+                toast.error(message)
+                return Promise.reject({
+                  message,
+                  arg: { ...argConfig, name: argName },
+                })
+              }
+            }
             const isRequired =
               typeof argConfig.required === 'function'
                 ? argConfig.required(input)
@@ -634,7 +659,12 @@ export const commandBarMachine = setup({
               argConfig.inputType !== 'options'
                 ? !argValue
                 : argValue === undefined) &&
-              isRequired
+              isRequired &&
+              !(
+                argConfig.inputType === 'text' &&
+                argConfig.allowEmpty &&
+                argValue === ''
+              )
             ) {
               return Promise.reject({
                 message: 'Argument payload is falsy but is required',
@@ -676,17 +706,24 @@ export const commandBarMachine = setup({
 
         let reviewValidationError: string | undefined
         let reviewValidationDetails: CommandReviewValidationDetails | undefined
-        if (
-          input.selectedCommand?.needsReview &&
-          input.selectedCommand.reviewValidation
-        ) {
-          const result = await input.selectedCommand.reviewValidation(
-            input,
-            input.selectedCommand?.machineActor
-          )
-          if (isErr(result)) {
-            reviewValidationError = result.message
-            reviewValidationDetails = result.reviewDetails
+        const command = input.selectedCommand
+        if (command?.needsReview && command.reviewValidation) {
+          try {
+            const result = await command.reviewValidation(
+              input,
+              command.machineActor
+            )
+            if (isErr(result)) {
+              reviewValidationError = result.message
+              reviewValidationDetails = result.reviewDetails
+            }
+          } catch (error) {
+            console.error(
+              'Error validating command for review',
+              command.name,
+              error
+            )
+            reviewValidationError = `Unable to validate ${command.name}. Check your selection and inputs, then try again.`
           }
         }
 

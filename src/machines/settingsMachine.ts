@@ -1,10 +1,11 @@
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
+import { batch } from '@preact/signals-core'
 import {
   createSettingsCommand,
   settingsWithCommandConfigs,
 } from '@src/lib/commandBarConfigs/settingsCommandConfig'
 import type { Command } from '@src/lib/commandTypes'
-import type { Project } from '@src/lib/project'
+import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { Setting } from '@src/lib/settings/Setting'
 import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
@@ -20,7 +21,9 @@ import type {
 } from '@src/lib/settings/settingsTypes'
 import {
   clearSettingsAtLevel,
+  formatSettingsLabel,
   loadAndValidateSettings,
+  readAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
 import {
@@ -29,12 +32,11 @@ import {
   setThemeClass,
   Themes,
 } from '@src/lib/theme'
-import { hasProperty } from '@src/lib/utils'
+import { capitaliseFC, hasProperty, hexToRgba } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
-import decamelize from 'decamelize'
 import toast from 'react-hot-toast'
 import type { ActorRefFrom, AnyActorRef } from 'xstate'
 import {
@@ -48,7 +50,7 @@ import {
 } from 'xstate'
 
 export type SettingsActorDepsType = {
-  currentProject?: Project
+  currentProject?: ProjectSettingsTarget
   commandBarActor: ActorRefFrom<typeof commandBarMachine>
   defaultProjectLibraries: readonly ProjectLibrarySetting[]
   projectLibrarySettingDefaultPolicies: readonly ProjectLibrarySettingDefaultPolicy[]
@@ -82,13 +84,20 @@ export type SettingsMachineEvent = (
         level: SettingsLevel
       }
     }
-  | { type: 'load.project'; project: Project }
+  | { type: 'load.project'; project: ProjectSettingsTarget }
+  | {
+      type: 'Apply project settings'
+      project: ProjectSettingsTarget
+      settings: SettingsType
+    }
   | { type: 'reload.settings' }
   | { type: 'clear.project' }
 ) & { doNotPersist?: boolean }
 
 export type SettingsMachineContext = SettingsMachineInput & {
   deferredEvents: SettingsMachineEvent[]
+  backfaceColorToPersist: Record<SettingsLevel, string | undefined>
+  pendingBackfaceColors: Partial<Record<SettingsLevel, SettingsMachineEvent>>
 }
 
 export type SettingsActorType = ActorRefFrom<typeof settingsMachine>
@@ -98,8 +107,12 @@ type SettingsLoadInput = Omit<
   'currentProject' | 'commandBarActor'
 >
 
-async function loadSettings(input: SettingsLoadInput, project?: Project) {
-  const { settings } = await loadAndValidateSettings(
+async function loadSettings(
+  input: SettingsLoadInput,
+  project?: ProjectSettingsTarget,
+  read = readAndValidateSettings
+) {
+  const { settings } = await read(
     input.fileOperations,
     input.wasmInstancePromise,
     {
@@ -109,9 +122,52 @@ async function loadSettings(input: SettingsLoadInput, project?: Project) {
       extensionSettings: input.extensionSettings,
       projectPath: project?.path,
       projectReadOnly: project?.readWriteAccess === false,
+      projectSignal: project?.signal,
     }
   )
   return settings
+}
+
+function backfaceColorChange(event: SettingsMachineEvent) {
+  if (
+    !('data' in event) ||
+    (event.type !== 'set.modeling.backfaceColor' &&
+      !(event.type === '*' && event.data.path === 'modeling.backfaceColor'))
+  ) {
+    return
+  }
+  const { level, value } = event.data
+  if (
+    value !== undefined &&
+    (typeof value !== 'string' || hexToRgba(value) === null)
+  ) {
+    return
+  }
+  return { level, value }
+}
+
+function restorePendingBackfaceColors(
+  settings: SettingsType,
+  pending: SettingsMachineContext['pendingBackfaceColors']
+) {
+  for (const event of Object.values(pending)) {
+    const change = backfaceColorChange(event)
+    if (change) settings.modeling.backfaceColor[change.level] = change.value
+  }
+}
+
+function replaceSettings(
+  context: SettingsMachineContext,
+  settings: SettingsType
+) {
+  const backfaceColorToPersist = {
+    user: settings.modeling.backfaceColor.user,
+    project: settings.modeling.backfaceColor.project,
+  }
+  batch(() =>
+    restorePendingBackfaceColors(settings, context.pendingBackfaceColors)
+  )
+  return { ...settings, backfaceColorToPersist }
 }
 
 export const settingsMachine = setup({
@@ -133,23 +189,35 @@ export const settingsMachine = setup({
       // Without this, when a user changes the file, it'd
       // create a detection loop with the file-system watcher.
       if (input.doNotPersist) return
+      if (
+        input.level === 'project' &&
+        input.context.currentProject?.readWriteAccess === false
+      )
+        return
 
       const {
         currentProject,
-        defaultProjectLibraries: _defaultProjectLibraries,
         extensionSettings,
         wasmInstancePromise,
-        commandBarActor: _c,
         fileOperations,
-        ...settings
       } = input.context
+      const settings = getOnlySettingsFromContext(input.context)
+      // Only color previews can change during this write. Copy their accepted
+      // values before saveSettings awaits Wasm or filesystem operations.
+      const backfaceColor = new Setting({
+        defaultValue: settings.modeling.backfaceColor.default,
+        validate: () => true,
+      })
+      backfaceColor.user = input.context.backfaceColorToPersist.user
+      backfaceColor.project = input.context.backfaceColorToPersist.project
 
       await saveSettings(
         fileOperations,
         wasmInstancePromise,
-        settings,
+        { ...settings, modeling: { ...settings.modeling, backfaceColor } },
         extensionSettings,
-        input.level === 'user' ? undefined : currentProject?.path
+        input.level === 'user' ? undefined : currentProject?.path,
+        input.level === 'user' ? undefined : currentProject?.signal
       )
 
       if (input.toastCallback) {
@@ -159,13 +227,20 @@ export const settingsMachine = setup({
     loadUserSettings: fromPromise<SettingsType, SettingsLoadInput>(
       ({ input }) => loadSettings(input)
     ),
+    // Only legacy project activation initializes a missing identity. Reloading
+    // a user setting must never cause a project.toml write or cloud upload.
     loadProjectSettings: fromPromise<
       SettingsType,
-      SettingsLoadInput & { project: Project; settings: SettingsType }
-    >(({ input }) => loadSettings(input, input.project)),
+      SettingsLoadInput & {
+        project: ProjectSettingsTarget
+        settings: SettingsType
+      }
+    >(({ input }) =>
+      loadSettings(input, input.project, loadAndValidateSettings)
+    ),
     reloadSettings: fromPromise<
       SettingsType,
-      SettingsLoadInput & { currentProject?: Project }
+      SettingsLoadInput & { currentProject?: ProjectSettingsTarget }
     >(({ input }) => loadSettings(input, input.currentProject)),
     watchSystemTheme: fromCallback<{
       type: 'update.themeWatcher'
@@ -270,8 +345,12 @@ export const settingsMachine = setup({
         return
       }
       const truncatedNewValue = event.data.value?.toString().slice(0, 28)
+      const settingLabel = formatSettingsLabel(eventParts[1])
+        .split(' ')
+        .map(capitaliseFC)
+        .join(' ')
       let message =
-        `Set ${decamelize(eventParts[1], { separator: ' ' })}` +
+        `Set ${settingLabel}` +
         (truncatedNewValue
           ? ` to "${truncatedNewValue}${
               truncatedNewValue.length === 28 ? '...' : ''
@@ -281,15 +360,17 @@ export const settingsMachine = setup({
                 : ' as a user default'
             }`
           : '')
+      let duration = 1_500
       const category: unknown = context[eventParts[0]]
       const setting = hasProperty(category, eventParts[1])
         ? category[eventParts[1]]
         : undefined
       if (setting instanceof Setting && setting.restartRequired) {
-        message = 'Reload the app to apply this change'
+        message += '. Reload the app to apply this change'
+        duration = 5_000
       }
       toast.success(`${message}.`, {
-        duration: message.split(' ').length * 100 + 1500,
+        duration: message.split(' ').length * 100 + duration,
         id: `${event.type}.success`,
       })
     },
@@ -297,8 +378,20 @@ export const settingsMachine = setup({
     clearProjectSettings: assign(({ context }) => {
       // Peel off all non-settings context
       const currentSettings = getOnlySettingsFromContext(context)
-      const newSettings = clearSettingsAtLevel(currentSettings, 'project')
-      return newSettings
+      batch(() => {
+        clearSettingsAtLevel(currentSettings, 'project')
+        restorePendingBackfaceColors(
+          currentSettings,
+          context.pendingBackfaceColors
+        )
+      })
+      return {
+        ...currentSettings,
+        backfaceColorToPersist: {
+          ...context.backfaceColorToPersist,
+          project: undefined,
+        },
+      }
     }),
     /** Unload the current project's info from memory */
     clearCurrentProject: assign(({ context }) => {
@@ -306,29 +399,65 @@ export const settingsMachine = setup({
     }),
     resetSettings: assign(({ context, event }) => {
       if (!('level' in event)) return {}
+      if (
+        event.level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return {}
 
       console.log('Resetting settings at level', event.level)
 
       // Clear the selected level entirely so settings fall back to the
       // parent level/default rather than retaining stale values in memory.
-      const newSettings = clearSettingsAtLevel(
-        getOnlySettingsFromContext(context),
-        event.level
-      )
+      const newSettings = getOnlySettingsFromContext(context)
+      batch(() => {
+        clearSettingsAtLevel(newSettings, event.level)
+        restorePendingBackfaceColors(newSettings, context.pendingBackfaceColors)
+      })
 
-      return newSettings
+      return {
+        ...newSettings,
+        backfaceColorToPersist: {
+          ...context.backfaceColorToPersist,
+          [event.level]: undefined,
+        },
+      }
     }),
     toastSettingsReset: ({ event }) => {
       if (event.type !== 'Reset settings') return
       toast.success(`Your ${event.level}-level settings were reset.`)
     },
-    setAllSettings: assign(({ event, context }) => {
-      if ('settings' in event) return event.settings
-      else if ('output' in event) return event.output || context
-      else return context
-    }),
+    setAllSettings: assign(({ event, context }) =>
+      event.type === 'Set all settings'
+        ? replaceSettings(context, event.settings)
+        : {}
+    ),
     setSettingAtLevel: assign(({ context, event }) => {
       if (!('data' in event)) return {}
+      if (
+        event.data.level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return {}
+      const colorChange = backfaceColorChange(event)
+      if (colorChange) {
+        const { level, value } = colorChange
+        const pending = context.pendingBackfaceColors[level]
+        const pendingBackfaceColors = { ...context.pendingBackfaceColors }
+        // Replayed saves advance persistence without rolling back a newer preview.
+        if (!pending || pending === event) {
+          context.modeling.backfaceColor[level] = value
+        }
+        if (pending === event) delete pendingBackfaceColors[level]
+        return {
+          modeling: { ...context.modeling },
+          backfaceColorToPersist: {
+            ...context.backfaceColorToPersist,
+            [level]: value,
+          },
+          pendingBackfaceColors,
+        }
+      }
       const { level, value } = event.data
       const settingPath =
         event.type === '*' ? event.data.path : event.type.replace(/^set\./, '')
@@ -351,20 +480,42 @@ export const settingsMachine = setup({
 
       return newContext
     }),
-    deferEventUntilSettingsPersist: assign({
-      deferredEvents: ({ context, event }) => [
-        ...context.deferredEvents,
-        event,
-      ],
+    deferEventUntilSettingsPersist: assign(({ context, event }) => {
+      const deferredEvents = [...context.deferredEvents]
+      const change = backfaceColorChange(event)
+      if (!change) return { deferredEvents: [...deferredEvents, event] }
+      if (
+        change.level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return {}
+      const previous = deferredEvents.at(-1)
+      const previousChange = previous && backfaceColorChange(previous)
+      // Coalesce adjacent saves without crossing lifecycle/reset events or
+      // converting a doNotPersist update into a write.
+      if (
+        previousChange?.level === change.level &&
+        Boolean(previous?.doNotPersist) === Boolean(event.doNotPersist)
+      ) {
+        deferredEvents.pop()
+      }
+      deferredEvents.push(event)
+      context.modeling.backfaceColor[change.level] = change.value
+      return {
+        deferredEvents,
+        modeling: { ...context.modeling },
+        pendingBackfaceColors: {
+          ...context.pendingBackfaceColors,
+          [change.level]: event,
+        },
+      }
     }),
     flushDeferredSettingsEvents: enqueueActions(({ context, enqueue }) => {
-      // Replay after the current write finishes so filesystem operations never
-      // overlap, while preserving the order in which the user changed settings.
-      const deferredEvents = context.deferredEvents
-      enqueue.assign({ deferredEvents: [] })
-      for (const event of deferredEvents) {
-        enqueue.raise(event)
-      }
+      // Drain one event per completed operation, retaining later previews and
+      // their ordering across project changes, resets, and disk reloads.
+      const [event, ...deferredEvents] = context.deferredEvents
+      enqueue.assign({ deferredEvents })
+      if (event) enqueue.raise(event)
     }),
     setThemeClass: ({ context }) => {
       const currentTheme = context.app.theme.current ?? Themes.System
@@ -396,6 +547,11 @@ export const settingsMachine = setup({
       ...createSettings(),
       ...input,
       deferredEvents: [],
+      backfaceColorToPersist: {
+        user: input.modeling.backfaceColor.user,
+        project: input.modeling.backfaceColor.project,
+      },
+      pendingBackfaceColors: {},
     }
   },
   invoke: [
@@ -427,13 +583,6 @@ export const settingsMachine = setup({
         'set.app.namedViews': {
           target: 'persisting settings',
 
-          actions: ['setSettingAtLevel'],
-        },
-
-        'set.app.onboardingStatus': {
-          target: 'persisting settings',
-
-          // No toast
           actions: ['setSettingAtLevel'],
         },
 
@@ -546,6 +695,7 @@ export const settingsMachine = setup({
             'setAllSettings',
             'sendThemeToWatcher',
             'updateRegisteredCommands',
+            'flushDeferredSettingsEvents',
           ],
         },
 
@@ -554,6 +704,16 @@ export const settingsMachine = setup({
           actions: ['setSettingAtLevel', 'toastSuccess'],
         },
 
+        'Apply project settings': {
+          actions: [
+            assign(({ context, event }) => ({
+              ...replaceSettings(context, event.settings),
+              currentProject: event.project,
+            })),
+            'sendThemeToWatcher',
+            'updateRegisteredCommands',
+          ],
+        },
         'load.project': {
           target: 'loadingProject',
         },
@@ -569,6 +729,7 @@ export const settingsMachine = setup({
             'clearProjectSettings',
             'clearCurrentProject',
             'updateRegisteredCommands',
+            'flushDeferredSettingsEvents',
           ],
         },
       },
@@ -582,7 +743,9 @@ export const settingsMachine = setup({
         onDone: {
           target: 'idle',
           actions: [
-            'setAllSettings',
+            assign(({ context, event }) =>
+              replaceSettings(context, event.output)
+            ),
             'flushDeferredSettingsEvents',
             'sendThemeToWatcher',
             'updateRegisteredCommands',
@@ -672,7 +835,9 @@ export const settingsMachine = setup({
         onDone: {
           target: 'idle',
           actions: [
-            'setAllSettings',
+            assign(({ context, event }) =>
+              replaceSettings(context, event.output)
+            ),
             'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
@@ -686,6 +851,9 @@ export const settingsMachine = setup({
       },
     },
     loadingProject: {
+      on: {
+        '*': { actions: ['deferEventUntilSettingsPersist'] },
+      },
       entry: [
         assign({
           currentProject: ({ event }) =>
@@ -698,12 +866,24 @@ export const settingsMachine = setup({
         onDone: {
           target: 'idle',
           actions: [
-            'setAllSettings',
+            assign(({ context, event }) =>
+              replaceSettings(context, event.output)
+            ),
+            'flushDeferredSettingsEvents',
             'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
         },
-        onError: 'idle',
+        onError: {
+          target: 'idle',
+          actions: [
+            ({ context, event: { error } }) =>
+              !context.currentProject?.signal?.aborted &&
+              !(hasProperty(error, 'name') && error.name === 'AbortError') &&
+              console.error('Error loading project settings'),
+            'flushDeferredSettingsEvents',
+          ],
+        },
         input: ({ event, context }) => {
           assertEvent(event, 'load.project')
           return {
@@ -734,6 +914,8 @@ export function getOnlySettingsFromContext(
     fileOperations: _fileOperations,
     wasmInstancePromise: _w,
     deferredEvents: _deferredEvents,
+    backfaceColorToPersist: _backfaceColorToPersist,
+    pendingBackfaceColors: _pendingBackfaceColors,
     ...settings
   } = s
   return settings

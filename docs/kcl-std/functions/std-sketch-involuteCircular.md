@@ -1,13 +1,13 @@
 ---
 title: "involuteCircular"
 subtitle: "Function in std::sketch"
-excerpt: "Extend the current sketch with a new involute circular curve."
+excerpt: "Sketch the curve traced by the end of a taut string unwinding from a base circle, such as the flank of an involute gear tooth."
 layout: manual
 ---
 
 **WARNING:** This function is deprecated as of KCL 2.0.
 
-Extend the current sketch with a new involute circular curve.
+Sketch the curve traced by the end of a taut string unwinding from a base circle, such as the flank of an involute gear tooth.
 
 ```kcl
 involuteCircular(

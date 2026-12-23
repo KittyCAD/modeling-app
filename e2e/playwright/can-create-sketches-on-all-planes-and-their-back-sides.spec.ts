@@ -4,7 +4,7 @@ import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
-import { escapeRegExp } from '@e2e/playwright/test-utils'
+import { escapeRegExp } from '@e2e/playwright/lib/textAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test.use({ useTestSettings: true })
@@ -25,15 +25,14 @@ test.describe(
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
-      const local = await page.evaluate(
-        () => window.engineCommandManager.geometryOnly
-      )
-      // The local planes overlap at this probe and use different materials.
-      const defaultPlanesColor: [number, number, number] = local
-        ? [63, 33, 66]
-        : [46, 36, 34]
-      await scene.expectPixelColor(defaultPlanesColor, { x: 700, y: 300 }, 15)
+      // The three translucent planes overlap, so a single pixel cannot tell
+      // which planes are visible before entering sketch mode.
+      await toolbar.openFeatureTreePane()
+      for (const axis of ['XY', 'XZ', 'YZ'] as const) {
+        const toggle = toolbar.getDefaultPlaneVisibilityButton(axis)
+        await toggle.locator('..').hover()
+        await expect(toggle.locator('[aria-label="eye open"]')).toBeVisible()
+      }
 
       const coord =
         plane === '-XY' || plane === '-YZ' || plane === 'XZ' ? -100 : 100
@@ -47,11 +46,9 @@ test.describe(
           { x: 0, y: 0, z: 0 }
         )
 
-        if (local) {
-          await expect
-            .poll(async () => (await scene.getCameraInfo()).position)
-            .toEqual([coord, coord, coord])
-        }
+        await expect
+          .poll(async () => (await scene.getCameraInfo()).position)
+          .toEqual([coord, coord, coord])
 
         const resolvedCoords = await scene.convertPagePositionToStream(
           clickCoords.x,
@@ -97,26 +94,24 @@ test.describe(
       },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+    for (const config of planeConfigs) {
+      test(`${config.plane}`, async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        editor,
+      }) => {
+        await sketchOnPlaneAndBackSideTest(
           page,
           homePage,
           scene,
           toolbar,
           editor,
-        }) => {
-          await sketchOnPlaneAndBackSideTest(
-            page,
-            homePage,
-            scene,
-            toolbar,
-            editor,
-            config.plane,
-            config.coords
-          )
-        })
-      }
+          config.plane,
+          config.coords
+        )
+      })
     }
   }
 )
@@ -140,7 +135,6 @@ yzPlane = offsetPlane(YZ, offset = 0.05)
 `
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -248,26 +242,24 @@ yzPlane = offsetPlane(YZ, offset = 0.05)
       // },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+    for (const config of planeConfigs) {
+      test(`${config.plane}`, async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        editor,
+      }) => {
+        await sketchOnPlaneAndBackSideTest(
           page,
           homePage,
           scene,
           toolbar,
           editor,
-        }) => {
-          await sketchOnPlaneAndBackSideTest(
-            page,
-            homePage,
-            scene,
-            toolbar,
-            editor,
-            config.plane,
-            config.coords
-          )
-        })
-      }
+          config.plane,
+          config.coords
+        )
+      })
     }
   }
 )

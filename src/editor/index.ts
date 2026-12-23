@@ -42,7 +42,6 @@ import { kclAstExtension } from '@src/editor/plugins/ast'
 import { blurOnEscape } from '@src/editor/plugins/blurOnEsc'
 import { diagnosticTooltipCloseButton } from '@src/editor/plugins/diagnosticTooltipCloseButton'
 import { executionEffectsExtension } from '@src/editor/plugins/execution'
-import { operationsExtension } from '@src/editor/plugins/operations'
 import { sketchSceneGraphCompartment } from '@src/editor/plugins/sketch'
 import { themeCompartment } from '@src/editor/plugins/theme'
 import { writeEffectsExtension } from '@src/editor/plugins/write'
@@ -69,7 +68,6 @@ export function baseEditorExtensions() {
     historyCompartment.of(createHistoryExtension()),
     localHistoryTarget.of([]),
     kclAstExtension(),
-    operationsExtension(),
     closeBrackets(),
     codeFolding(),
     keymap.of([
