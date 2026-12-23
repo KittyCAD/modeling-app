@@ -4,7 +4,7 @@ import { ActionButton } from '@src/components/ActionButton'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import flowExample from '@src/lib/zookeeper/simulation/flow-example.svg?url'
+import stressExample from '@src/lib/zookeeper/simulation/isogrid-stress.webp'
 
 export function SimulationUpgrade({
   responses,
@@ -27,12 +27,12 @@ export function SimulationUpgrade({
     <div>
       <aside
         aria-label="Simulation upgrade"
-        className="mb-2 flex max-w-[22rem] flex-wrap items-center gap-3 rounded-lg border b-4 bg-2 p-2.5"
+        className="mb-2 flex max-w-[19rem] flex-wrap items-center gap-3 rounded-lg border b-4 bg-2 p-2.5"
       >
-        <figure className="relative m-0 min-w-20 flex-1 overflow-hidden rounded-md bg-[#10172a]">
+        <figure className="relative m-0 min-w-20 flex-1 overflow-hidden rounded-md bg-[#1b1b1b]">
           <img
-            className="h-[88px] w-full object-cover"
-            src={flowExample}
+            className="h-28 w-full object-contain"
+            src={stressExample}
             alt=""
           />
           <figcaption className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
