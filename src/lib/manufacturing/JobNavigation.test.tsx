@@ -179,6 +179,12 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', async () => 
       },
     }
   )
+  const { view, account } = factory.peek()
+  const draft = account.draft.peek()
+  fireEvent.click(screen.getByText('View Job Details'))
+  expectJob(id)
+  expect(view.target.peek()).toBeUndefined()
+  expect(account.draft.peek()).toBe(draft)
 })
 
 it.each(['', '?workspace=manufacture'])(

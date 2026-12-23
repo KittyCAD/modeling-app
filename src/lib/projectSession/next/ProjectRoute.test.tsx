@@ -2422,6 +2422,14 @@ describe('project screen', () => {
       )
       fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
       await screen.findByRole('button', { name: 'Edit pin.kcl' })
+      if (scope === 'global') {
+        fireEvent.click(screen.getByRole('button', { name: 'New Home tab' }))
+        fireEvent.click(await screen.findByRole('button', { name: /26ff3cf1/ }))
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'View Job Details' })
+        )
+        await screen.findByRole('button', { name: 'Revise job' })
+      }
       fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
       fireEvent.click(
         await screen.findByRole('button', { name: 'Resume draft' })
