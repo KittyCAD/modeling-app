@@ -139,6 +139,9 @@ it('confirms only successful settings writes, even with another change queued', 
     })
     await vi.waitFor(() => expect(harness.writes).toHaveLength(1))
     expect(mockToast.success).not.toHaveBeenCalled()
+    expect(
+      settingsUtils.getSettingsFromActorContext(harness.actor)
+    ).not.toHaveProperty('pendingConfirmation')
     harness.writes[0].fail()
     await vi.waitFor(() => expect(harness.writes).toHaveLength(2))
     expect(mockToast.error).toHaveBeenCalledWith(
@@ -148,6 +151,9 @@ it('confirms only successful settings writes, even with another change queued', 
     expect(mockToast.success).not.toHaveBeenCalled()
     harness.writes[1].finish()
     await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+    expect(
+      settingsUtils.jsAppSettings(harness.actor).settings?.modeling?.base_unit
+    ).toBe(harness.actor.getSnapshot().context.modeling.defaultUnit.current)
     expect(mockToast.success).toHaveBeenCalledTimes(1)
     expect(mockToast.success).toHaveBeenCalledWith(
       'Set Shininess to "polished" as a user default.',
