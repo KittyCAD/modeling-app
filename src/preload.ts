@@ -1,3 +1,4 @@
+import type { NativeItem } from '@src/lib/nativeMenus/items'
 import fs from 'node:fs/promises'
 import type { StatOptions } from '@src/lib/fs-zds/interface'
 import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
@@ -425,6 +426,15 @@ contextBridge.exposeInMainWorld('electron', {
   resizeWindow,
   getMachineApiRunning,
   setMachineApiState,
+  setCommandMenu: (items: NativeItem[]): Promise<void> =>
+    ipcRenderer.invoke('set-command-menu', items),
+  onMenuCommand: (run: (id: string) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, id: string) => run(id)
+    ipcRenderer.on('invoke-menu-command', listener)
+    return () => {
+      ipcRenderer.removeListener('invoke-menu-command', listener)
+    }
+  },
   createHomePageMenu,
   createEditorPageMenu,
   createModelingPageMenu,

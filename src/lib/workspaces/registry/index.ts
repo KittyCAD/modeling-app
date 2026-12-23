@@ -1,3 +1,4 @@
+import { provideNativeMenuItem } from '@src/lib/nativeMenus/registry/contract'
 import { operationCommand, defineOperation } from '@src/lib/commands/operation'
 import { Schema, Effect } from 'effect'
 import {
@@ -278,6 +279,7 @@ export default [
         if (!isDesktop()) return [command]
         return [
           command,
+          provideNativeMenuItem({ menu: 'File', command: id }),
           provideKeymapItem({
             id,
             command: id,
