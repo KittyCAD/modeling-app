@@ -1,6 +1,4 @@
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
-import { HomePreviewDesignActionContext } from '@src/lib/projectSession/next/HomePreviewContext'
-import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
@@ -3348,13 +3346,9 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('records Open in Design and follows the current file when returning to the preview', async ({
+  it('records a workspace switch to Design and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
-    function Scene() {
-      const open = useContext(HomePreviewDesignActionContext)
-      return open ? <button onClick={open}>Open in Design</button> : null
-    }
     await services.replace(menuEntries, [
       workspaces,
       contribute(workspaceAreasFacet, () => ({
@@ -3362,7 +3356,7 @@ describe('project screen', () => {
         label: 'Modeling',
         scope: 'file' as const,
         matches: '.kcl' as const,
-        bind: () => Scene,
+        bind: () => () => null,
       })),
     ])
     const files = ['main.kcl', 'part.kcl'].map((name) => ({
@@ -3397,11 +3391,14 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const { selection } = services.required(workspaceTabsService)
-    const button = await screen.findByRole('button', { name: 'Open in Design' })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show workspaces' })
+    )
     const preview = selection.peek()!
-    fireEvent.click(button)
+    fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
     await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
     const design = selection.peek()!
+    expect(design.tabId).toBe(preview.tabId)
     await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
     await act(async () => design.openFile?.(files[1].path))
     await act(async () => design.arrangement.undo())

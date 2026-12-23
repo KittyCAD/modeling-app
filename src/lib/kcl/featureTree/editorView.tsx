@@ -1,7 +1,8 @@
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useContext, type ComponentType } from 'react'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -65,18 +66,23 @@ export function createFeatureTreeArea(
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,
-      Component: ({ context }) => (
-        <>
-          <AreaMenu>
+      Component: function FeatureTreeArea({ context }) {
+        const home = useContext(HomePreviewContext)
+        return (
+          <>
+            {!home && (
+              <AreaMenu>
+                <Suspense fallback={null}>
+                  <FeatureTreeMenu />
+                </Suspense>
+              </AreaMenu>
+            )}
             <Suspense fallback={null}>
-              <FeatureTreeMenu />
+              <FeatureTreeEditorView context={context} />
             </Suspense>
-          </AreaMenu>
-          <Suspense fallback={null}>
-            <FeatureTreeEditorView context={context} />
-          </Suspense>
-        </>
-      ),
+          </>
+        )
+      },
     }),
     attach: (
       instance: EditorAreaGroup,

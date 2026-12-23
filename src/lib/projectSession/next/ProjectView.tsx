@@ -1,7 +1,7 @@
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import {
   HomePreviewContext,
-  HomePreviewDesignActionContext,
+  HomePreviewActionsContext,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
@@ -10,7 +10,6 @@ import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNat
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
-import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -61,16 +60,11 @@ export function ProjectView({
   }, [active, activeChatView])
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const homePreview = selected.workspace?.id === 'home.preview'
-  const workspaceSelection = selected.tabs?.selection
-  const openDesign =
-    homePreview &&
-    workspaceSelection &&
-    selected.options.some((option) => option.id === 'modeling')
-      ? () =>
-          void switchWorkspace(workspaceSelection, 'modeling').catch(
-            reportRejection
-          )
+  const openArea =
+    homePreview && active
+      ? (id: string) => editors.revealArea(active.id, id)
       : undefined
+  const { openDesign } = selected
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -141,7 +135,17 @@ export function ProjectView({
             aria-label="Editor views"
             className="isolate flex min-h-0 flex-1 flex-col"
           >
-            <HomePreviewDesignActionContext.Provider value={openDesign}>
+            <HomePreviewActionsContext.Provider
+              value={{
+                openDesign: openDesign
+                  ? (source) => void openDesign(source).catch(reportRejection)
+                  : undefined,
+                openArea,
+                arrangement: selected.shared,
+                projectReadOnly:
+                  !session.project.value.metadata.readWriteAccess,
+              }}
+            >
               <ProjectLayout
                 key={selected.tabId}
                 selected={selected}
@@ -154,7 +158,7 @@ export function ProjectView({
                 companions={inputs.companions.value}
                 definitions={inputs.definitions.value}
               />
-            </HomePreviewDesignActionContext.Provider>
+            </HomePreviewActionsContext.Provider>
           </main>
         </ProjectConversationProvider>
       </HomePreviewContext.Provider>

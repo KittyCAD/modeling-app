@@ -1,4 +1,6 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
+import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
@@ -147,6 +149,11 @@ export function ModelingFeatureTree({
       ref={element}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col [&>div]:flex-1"
     >
+      {context.workspaceId?.value === 'home.preview' && !state.readOnly && (
+        <AreaMenu>
+          <FeatureTreeMenu activate={owner.commandSource.activate} />
+        </AreaMenu>
+      )}
       {state.error && !parse && (
         <p role="status" className="p-2 text-sm">
           {state.error.message}

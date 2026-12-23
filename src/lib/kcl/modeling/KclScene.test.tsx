@@ -1,4 +1,7 @@
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import {
+  HomePreviewActionsContext,
+  HomePreviewContext,
+} from '@src/lib/projectSession/next/HomePreviewContext'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -149,7 +152,7 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
-it('hides editing tools in a Home Modeling Area without preview settings', () => {
+it('only mounts Home tools for an editable preview without exposing Design shortcuts', async () => {
   const view = modelingTestContext()
   const attachCommands = vi.fn(() => () => {})
   const offerCommandsInPalette = vi.fn(() => () => {})
@@ -167,8 +170,22 @@ it('hides editing tools in a Home Modeling Area without preview settings', () =>
       </HomePreviewContext.Provider>
     )
     expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    await act(async () => {
+      view.preview.value = true
+    })
+    expect(
+      screen.getByRole('toolbar', { name: 'Modeling tools' })
+    ).toBeVisible()
     expect(attachCommands).not.toHaveBeenCalled()
     expect(offerCommandsInPalette).not.toHaveBeenCalled()
+    await act(async () => {
+      view.editor.readOnly.value = true
+    })
+    expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    await act(async () => {
+      view.preview.value = false
+      view.editor.readOnly.value = false
+    })
     rerender(
       <HomePreviewContext.Provider value={false}>
         {scene}
@@ -179,6 +196,71 @@ it('hides editing tools in a Home Modeling Area without preview settings', () =>
     ).toBeVisible()
   } finally {
     view.dispose()
+  }
+})
+
+it('keeps the collapsed pencil disabled during setup only on editable Home previews', async () => {
+  const view = modelingTestContext()
+  view.preview.value = true
+  const pencil = () => screen.queryByRole('button', { name: 'Show toolbar' })
+  const scene = (home: boolean, projectReadOnly = false) => (
+    <HomePreviewActionsContext.Provider value={{ projectReadOnly }}>
+      <HomePreviewContext.Provider value={home}>
+        <KclScene context={view.context} />
+      </HomePreviewContext.Provider>
+    </HomePreviewActionsContext.Provider>
+  )
+  try {
+    const { rerender } = render(scene(true))
+    expect(pencil()).toBeDisabled()
+    await act(async () => {
+      view.editor.readOnly.value = true
+    })
+    expect(pencil()).toBeNull()
+    await act(async () => {
+      view.editor.readOnly.value = false
+    })
+    expect(pencil()).toBeDisabled()
+    rerender(scene(true, true))
+    expect(pencil()).toBeNull()
+    rerender(scene(false))
+    expect(pencil()).toBeNull()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('requests the native workspace Areas from Home and leaves the Design header alone', () => {
+  const view = modelingTestContext()
+  const menu = document.createElement('div')
+  document.body.append(menu)
+  const openArea = vi.fn()
+  const scene = (home: boolean) => (
+    <AreaMenuTarget.Provider value={menu}>
+      <HomePreviewActionsContext.Provider value={{ openArea }}>
+        <HomePreviewContext.Provider value={home}>
+          <KclScene context={view.context} />
+        </HomePreviewContext.Provider>
+      </HomePreviewActionsContext.Provider>
+    </AreaMenuTarget.Provider>
+  )
+  try {
+    const { rerender } = render(scene(true))
+    for (const name of ['Feature Tree', 'Project Files', 'KCL']) {
+      fireEvent.click(within(menu).getByRole('button', { name }))
+    }
+    expect(openArea.mock.calls).toEqual([
+      ['kcl.feature-tree'],
+      ['files'],
+      ['editors.code'],
+    ])
+    rerender(scene(false))
+    expect(
+      within(menu).queryByRole('group', { name: 'Modeling shortcuts' })
+    ).toBeNull()
+  } finally {
+    view.dispose()
+    menu.remove()
   }
 })
 

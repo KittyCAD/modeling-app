@@ -9,9 +9,11 @@ import {
 import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
 import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useSignal } from '@preact/signals-react'
 import { useSelector } from '@xstate/react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useContext, useRef } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
+import { HomeToolbarButton } from '@src/lib/kcl/modeling/HomeModelingShortcuts'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
@@ -23,6 +25,10 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
+import {
+  HomeToolbarContext,
+  type ToolbarMode,
+} from '@src/lib/projectSession/next/HomePreviewContext'
 import styles from './View.module.css'
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
@@ -34,8 +40,9 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
+  const home = useContext(HomeToolbarContext)
   useMenuListener(({ menuLabel }) => {
-    if (menuLabel === 'Design.Start sketch') {
+    if (!home && menuLabel === 'Design.Start sketch') {
       owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
     }
   })
@@ -44,7 +51,8 @@ export function MachineModelingView({
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
-  const [toolbarExpanded, setToolbarExpanded] = useState(false)
+  const localToolbar = useSignal<ToolbarMode>('compact')
+  const toolbar = home ?? localToolbar
   const platform = usePlatform()
   const current = commands.context.selectedCommand
   const ownsCommand = current?.machineActor === owner.actor
@@ -74,6 +82,10 @@ export function MachineModelingView({
     [owner]
   )
   const preview = owner.preview.value
+  // Always leave Cancel Sketch available while the user is choosing a plane.
+  const homeToolbar = home && !modelingSnapshot.matches('Sketch no face')
+  const hidden = homeToolbar && toolbar.value === 'hidden'
+  const disabledReason = preview ? owner.sketchDisabledReason() : undefined
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -95,7 +107,15 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
-      {(!preview || !owner.sketchDisabledReason()) && (
+      {hidden && (
+        <HomeToolbarButton
+          show={() => {
+            toolbar.value = 'compact'
+          }}
+          disabledReason={disabledReason}
+        />
+      )}
+      {!hidden && !disabledReason && (
         <div
           className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
         >
@@ -123,13 +143,22 @@ export function MachineModelingView({
             isStreamReady={owner.scene.isConnected()}
             isStreamAcceptingInput={owner.scene.isConnected()}
             host={{
-              previewToolbar: preview
-                ? {
-                    expanded: toolbarExpanded,
-                    toggle: () => setToolbarExpanded((expanded) => !expanded),
-                    openCommand: owner.openPreviewCommand,
-                  }
-                : undefined,
+              previewToolbar:
+                preview || homeToolbar
+                  ? {
+                      expanded: toolbar.value === 'expanded',
+                      toggle: () => {
+                        toolbar.value =
+                          toolbar.value === 'expanded' ? 'compact' : 'expanded'
+                      },
+                      hide: homeToolbar
+                        ? () => {
+                            toolbar.value = 'hidden'
+                          }
+                        : undefined,
+                      openCommand: owner.openPreviewCommand,
+                    }
+                  : undefined,
               toolbarConfig: owner.toolbarConfig,
               registeredCommands: owner.toolbarCommands.value,
               activeDialogCommandKey: dialogOpen

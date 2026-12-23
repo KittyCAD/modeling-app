@@ -19,6 +19,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   preview?: ReadonlySignal<boolean>
+  workspaceId?: ReadonlySignal<string | undefined>
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>

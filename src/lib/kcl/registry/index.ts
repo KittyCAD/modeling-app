@@ -327,6 +327,7 @@ export const kclEditorsExtension = factory({
           editor,
           view: instance,
           preview: context.preview,
+          workspaceId: host.workspaceId,
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),

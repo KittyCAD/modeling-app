@@ -496,8 +496,12 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Home's Feature Tree and Files activate this view's commands directly.
+    // Other previews only run commands through the compact toolbar.
     const commandDefinitions = computed(() =>
-      preview.value ? [] : toolbarCommands.value
+      preview.value && context.workspaceId?.value !== 'home.preview'
+        ? []
+        : toolbarCommands.value
     )
     const commandScope = computed(
       () =>

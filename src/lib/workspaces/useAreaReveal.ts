@@ -33,6 +33,7 @@ export function useAreaReveal(
       ? navigation
       : file
   const area = request && choices.find((item) => item.id === request.areaId)
+  const fromEditor = request === file
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
     if ('keepVisible' in request && request.keepVisible) {
@@ -40,7 +41,16 @@ export function useAreaReveal(
       if (next !== arrangement.get()) arrangement.set(next)
       return
     }
-    const result = openAndRevealArea(arrangement, area)
+    // Share a column for Home's two navigation Areas to leave room for Modeling.
+    const below =
+      fromEditor && arrangement.definition.id === 'home.preview'
+        ? { files: 'kcl.feature-tree', 'kcl.feature-tree': 'files' }[area.id]
+        : undefined
+    const result = openAndRevealArea(
+      arrangement,
+      area,
+      below ? { below } : undefined
+    )
     if (result instanceof Error) toast.error(result.message)
-  }, [arrangement, area, request])
+  }, [arrangement, area, request, fromEditor])
 }

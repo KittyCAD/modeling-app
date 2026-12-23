@@ -1,11 +1,17 @@
 import {
   HomePreviewContext,
-  HomePreviewDesignActionContext,
+  HomePreviewActionsContext,
+  HomeToolbarContext,
+  useHomeToolbarMode,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import {
+  HomeModelingShortcuts,
+  HomeToolbarButton,
+} from '@src/lib/kcl/modeling/HomeModelingShortcuts'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { Viewer } from '@src/lib/viewer/Viewer'
@@ -87,11 +93,26 @@ export function KclScene({
   const interaction = context.interactions.active.value
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
+  const homePreview = useContext(HomePreviewContext)
+  const { openDesign, openArea, arrangement, projectReadOnly } = useContext(
+    HomePreviewActionsContext
+  )
+  const { editor } = context.executor
+  const source = editor.src.value
+  const toolbar = useHomeToolbarMode(
+    editor,
+    homePreview ? arrangement : undefined
+  )
+  const homeTools =
+    homePreview && context.preview?.value && !editor.readOnly.value
   const preview =
-    useContext(HomePreviewContext) ||
+    (homePreview && !homeTools) ||
     (context.preview?.value && interaction?.id !== 'kcl.sketch')
   const BehaviorView = behavior?.Component
-  const openDesign = useContext(HomePreviewDesignActionContext)
+  const loadingToolbar =
+    homeTools && !projectReadOnly && toolbar.value === 'hidden' ? (
+      <HomeToolbarButton disabledReason="Wait for the model to finish loading." />
+    ) : null
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
@@ -121,20 +142,30 @@ export function KclScene({
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
-        {BehaviorView && !preview && (
-          <Suspense fallback={null}>
-            <BehaviorView />
+        {BehaviorView && (!preview || homeTools) ? (
+          <Suspense fallback={loadingToolbar}>
+            <HomeToolbarContext.Provider
+              value={homeTools ? toolbar : undefined}
+            >
+              <BehaviorView />
+            </HomeToolbarContext.Provider>
           </Suspense>
+        ) : (
+          loadingToolbar
         )}
       </Viewer>
-      {openDesign && (
-        <div className="flex items-center justify-end border-t b-4 p-2">
+      {homePreview && openArea && <HomeModelingShortcuts openArea={openArea} />}
+      {openDesign && source && (
+        <div
+          data-home-design=""
+          className="flex items-center justify-end border-t b-4 p-2"
+        >
           <ActionButton
             Element="button"
             type="button"
             variant="primary"
             size="sm"
-            onClick={openDesign}
+            onClick={() => openDesign(source)}
           >
             <CustomIcon name="arrowRight" aria-hidden="true" />
             <span>Open in Design</span>
