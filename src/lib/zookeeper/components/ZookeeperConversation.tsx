@@ -1,11 +1,11 @@
 import { observeResize } from '@src/lib/observeResize'
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
-import { createContext, useContext, useId } from 'react'
+import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
-import { Menu, Popover, Portal } from '@headlessui/react'
+import { autoUpdate } from '@floating-ui/dom'
+import { Dialog, Popover } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
-import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { ConnectionRecovery } from '@src/components/ConnectionRecovery'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ExchangeCard } from '@src/components/ExchangeCard'
@@ -298,14 +298,58 @@ export interface ZookeeperExtraInputsProps {
   modeOptions?: MlCopilotModeOption[]
 }
 
+function ZoodleViewportButton({
+  viewport,
+  onPick,
+}: {
+  viewport: ZoodleViewport
+  onPick: () => void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const element = button.current
+    if (!element) return
+    return autoUpdate(viewport.target, element, () => {
+      const { left, top, width, height } =
+        viewport.target.getBoundingClientRect()
+      Object.assign(element.style, {
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+      })
+    })
+  }, [viewport.target])
+
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-label={`Annotate ${viewport.label}`}
+      className={styles.viewportChoice}
+      onClick={onPick}
+    >
+      <span>
+        <CustomIcon name="sketch" aria-hidden className="size-4" />
+        Click to annotate
+      </span>
+    </button>
+  )
+}
+
 export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
   const currentMode = getSelectableModeOption(props.mode, props.modeOptions)
   const modeOptions = props.modeOptions ?? []
 
   const home = props.composer?.home
-  const viewportMenuAnchor = `--zoodle-pane-menu-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const viewports = props.composer?.zoodleViewports ?? []
-  const chooseViewport = viewports.length > 1 && !props.isZoodleActive
+  const canPick =
+    viewports.length > 1 && !props.isZoodleActive && !props.attachmentsDisabled
+  const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    if (!canPick) setPicking(false)
+  }, [canPick])
+
   const captureActions = (
     <>
       <ActionButton
@@ -325,71 +369,52 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
         </Tooltip>
       </ActionButton>
 
-      {chooseViewport ? (
-        <Menu as="div" className="relative">
-          <Menu.Button
-            type="button"
-            className={getActionButtonClasses({
-              variant: 'secondary',
-              size: 'sm',
-            })}
-            style={{ anchorName: viewportMenuAnchor }}
-            disabled={props.attachmentsDisabled}
-            aria-label="Zoodle"
-            data-testid="ml-ephant-annotate-screenshot-button"
-          >
-            <CustomIcon name="sketch" aria-hidden />
-            {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
-            <CustomIcon name="caretDown" aria-hidden />
-          </Menu.Button>
-          <Portal>
-            <Menu.Items
-              className="studio-menu fixed z-50 flex w-max max-w-[calc(100vw-1rem)] flex-col p-1 text-sm"
-              style={{
-                positionAnchor: viewportMenuAnchor,
-                left: 'anchor(left)',
-                bottom: 'anchor(top)',
-                marginBottom: 4,
-                positionTryFallbacks:
-                  'flip-block, flip-inline, flip-block flip-inline',
-              }}
-            >
-              <div className="px-2 py-1 text-xs text-2">Annotate a pane</div>
-              {viewports.map((viewport) => (
-                <Menu.Item key={viewport.id}>
-                  <button
-                    type="button"
-                    className="menuButton ui-active:bg-primary/15"
-                    onClick={() => props.onAnnotateScreenshot(viewport)}
-                  >
-                    <CustomIcon name="model" aria-hidden className="size-4" />
-                    {viewport.label}
-                  </button>
-                </Menu.Item>
-              ))}
-            </Menu.Items>
-          </Portal>
-        </Menu>
-      ) : (
-        <ActionButton
-          Element="button"
-          size="sm"
-          type="button"
-          data-testid="ml-ephant-annotate-screenshot-button"
-          iconOnly={home}
-          className={home ? undefined : styles.zoodleButton}
-          onClick={() => props.onAnnotateScreenshot()}
-          disabled={props.attachmentsDisabled && !props.isZoodleActive}
-          aria-pressed={props.isZoodleActive ?? false}
-          variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
-          aria-label="Zoodle"
+      <ActionButton
+        Element="button"
+        size="sm"
+        type="button"
+        data-testid="ml-ephant-annotate-screenshot-button"
+        iconOnly={home}
+        className={home ? undefined : styles.zoodleButton}
+        onClick={() => {
+          if (canPick) setPicking(true)
+          else if (viewports.length === 1 && !home)
+            props.onAnnotateScreenshot(viewports[0])
+          else props.onAnnotateScreenshot()
+        }}
+        disabled={props.attachmentsDisabled && !props.isZoodleActive}
+        aria-pressed={props.isZoodleActive ?? false}
+        aria-haspopup={canPick ? 'dialog' : undefined}
+        variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
+        aria-label="Zoodle"
+      >
+        <CustomIcon name="sketch" className="w-5 h-5" />
+        {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
+        <Tooltip position="top" keepInViewport>
+          <span>Annotate a screenshot with Zoodle</span>
+        </Tooltip>
+      </ActionButton>
+      {canPick && picking && (
+        <Dialog
+          open
+          onClose={() => setPicking(false)}
+          aria-label="Choose a view to annotate"
+          className="fixed inset-0 z-50"
         >
-          <CustomIcon name="sketch" className="w-5 h-5" />
-          {!home && <span className={styles.zoodleLabel}>Zoodle</span>}
-          <Tooltip position="top" keepInViewport>
-            <span>Annotate a screenshot with Zoodle</span>
-          </Tooltip>
-        </ActionButton>
+          <Dialog.Overlay className="fixed inset-0 bg-black/25" />
+          <Dialog.Panel className="contents">
+            {viewports.map((viewport) => (
+              <ZoodleViewportButton
+                key={viewport.id}
+                viewport={viewport}
+                onPick={() => {
+                  setPicking(false)
+                  props.onAnnotateScreenshot(viewport)
+                }}
+              />
+            ))}
+          </Dialog.Panel>
+        </Dialog>
       )}
     </>
   )

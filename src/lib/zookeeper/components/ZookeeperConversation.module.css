@@ -207,6 +207,22 @@
   }
 }
 
+.viewportChoice {
+  @apply fixed m-0 flex cursor-pointer items-center justify-center overflow-hidden rounded-md border-0 bg-primary/5 p-0 ring-2 ring-inset ring-primary/40 transition-colors;
+}
+
+.viewportChoice > span {
+  @apply flex items-center gap-2 rounded-full bg-default px-4 py-2 text-sm font-medium text-default shadow-lg;
+}
+
+.viewportChoice:is(:hover, :focus-visible) {
+  @apply bg-primary/15 ring-primary outline-none;
+}
+
+.viewportChoice:is(:hover, :focus-visible) > span {
+  @apply bg-primary text-white;
+}
+
 /* Size labels against the space left by dictation, Cancel and Send. */
 .tools .zoodleButton {
   --button-padding: 4px;
