@@ -4,7 +4,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
-import { PATHS } from '@src/lib/paths'
+import { libraryHref } from '@src/lib/projectLibraries/navigation'
 import {
   getProjectLibrarySummaryDescription,
   getProjectLibrarySummaryTooltip,
@@ -80,9 +80,7 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
-  const libraryRoute = {
-    pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
-  }
+  const libraryRoute = libraryHref(library.id)
   const openLibrary = libraryLink(selectLibrary, library.id)
   const previewProjects =
     query.length > 0

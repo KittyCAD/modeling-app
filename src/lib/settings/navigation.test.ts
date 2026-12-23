@@ -5,10 +5,11 @@ import {
   withoutSettings,
 } from '@src/lib/settings/navigation'
 
-it.each(['/library/settings', '/local/%2Fmy%20project', '/project/telemetry'])(
+it.each(['/home', '/local/%2Fmy%20project', '/project/telemetry'])(
   'restores a shared section over %s without relying on history state',
   (pathname) => {
-    const search = '?file=part.kcl&tag=a&tag=b'
+    const search =
+      pathname === '/home' ? '?library=settings' : '?file=part.kcl&tag=a&tag=b'
     const section = { tab: 'user', target: 'a # target' } as const
     const link = settingsLink(
       {

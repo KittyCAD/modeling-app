@@ -1,6 +1,6 @@
 import { dialogs, buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
-import { selectionEntry } from '@src/lib/navigation/selection'
-import { shellAddress } from '@src/lib/navigation/selection'
+import { resolveGlobalResource } from '@src/lib/workspaces/globalNavigation'
+import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
 import {
@@ -87,40 +87,26 @@ export function createGlobalWorkspace({
         : entry
     const params = new URLSearchParams(location.search)
     const home = location.pathname === PATHS.HOME
-    const matches = home
-      ? navigation.value.flatMap((reader) => {
-          if (reader.kind !== 'global') return []
-          const resource = reader.read(params)
-          return resource ? [resource] : []
-        })
-      : []
-    const unavailable =
-      matches.length > 1
-        ? 'Multiple providers match this address.'
-        : home && params.has('job') && !matches.length
-          ? 'This job is unavailable. Manufacturing is disabled.'
-          : undefined
-    const resource = unavailable
-      ? {
-          kind: 'unavailable',
-          label: 'Unavailable resource',
-          id: null,
-          defaultWorkspace: defaultWorkspace.value,
-        }
-      : matches[0]
+    const resource = home
+      ? resolveGlobalResource(
+          params,
+          navigation.value,
+          defaultWorkspace.value,
+          (id) => definitions.value.some(({ workspace }) => workspace.id === id)
+        )
+      : undefined
     const requested = params.get('workspace') ?? resource?.defaultWorkspace
     const store = tabs.value
-    const defaultToLibraries =
-      location.pathname.startsWith(PATHS.LIBRARY + '/') ||
-      (!requested && defaultWorkspace.value === libraryView.id)
+    const preferred = requested ?? defaultWorkspace.value
     const candidates =
-      defaultToLibraries || requested === libraryView.id
+      preferred === libraryView.id ||
+      resource?.defaultWorkspace === libraryView.id
         ? [{ workspace: libraryView }, ...definitions.value]
         : definitions.value
     const choices = workspaceChoices(
       candidates,
       { tab: { scope: 'global' } },
-      requested ?? (defaultToLibraries ? libraryView.id : 'home.dashboard'),
+      preferred,
       store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
@@ -128,12 +114,9 @@ export function createGlobalWorkspace({
     )
     return {
       location,
-      entryKey:
-        home || location.pathname.startsWith(PATHS.LIBRARY + '/')
-          ? location.key
-          : undefined,
+      entryKey: home ? location.key : undefined,
       resource,
-      unavailable,
+      unavailable: resource?.problem,
       empty: location.state?.emptyWorkspace === true,
       ...choices,
     }
@@ -209,11 +192,10 @@ export function createGlobalWorkspace({
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
       const replace = inSettings(selectionEntry(router.value.selection.peek()))
-      const pathname =
-        next === 'home.dashboard' ? PATHS.HOME : location.pathname
+      const { pathname } = location
       if (
-        (!route.peek().resource && next === defaultWorkspace.peek()) ||
-        (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
+        next ===
+        (route.peek().resource?.defaultWorkspace ?? defaultWorkspace.peek())
       )
         params.delete('workspace')
       else params.set('workspace', next)

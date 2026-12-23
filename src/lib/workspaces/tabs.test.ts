@@ -79,9 +79,9 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
     readFile: vi.fn(),
     writeFile: vi.fn(),
   })
-  tabs.visitHome('/library/first', 'home', 'entry')
-  tabs.visitHome('/library/second', 'home:second')
-  tabs.visitHome('/library/first', 'home', 'entry')
+  tabs.visitHome('/home?library=first', 'home', 'entry')
+  tabs.visitHome('/home?library=second', 'home:second')
+  tabs.visitHome('/home?library=first', 'home', 'entry')
   const opening = projects.openProject({
     contents: { name: 'Part', path: '/part', children: [] },
     metadata: { title: 'Part', readWriteAccess: true },
@@ -100,15 +100,15 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
   )
   expect(tabs.items.peek()).toMatchObject([
     { id: 'home', scope: 'project', file: 'main.kcl' },
-    { id: 'home:second', href: '/library/second' },
+    { id: 'home:second', href: '/home?library=second' },
   ])
   projects.suspend()
-  tabs.visitHome('/library/first', 'home', 'entry')
+  tabs.visitHome('/home?library=first', 'home', 'entry')
   expect(opening.signal.aborted).toBe(false)
   expect(tabs.items.peek()).toMatchObject([
     { scope: 'project', opening },
-    { scope: 'global', href: '/library/second' },
-    { scope: 'global', href: '/library/first' },
+    { scope: 'global', href: '/home?library=second' },
+    { scope: 'global', href: '/home?library=first' },
   ])
   tabs.dispose()
   expect(opening.signal.aborted).toBe(true)
@@ -334,7 +334,7 @@ it('opens a fresh Libraries tab and scopes project focus to that visit', async (
 
   await actions.openLibraries({ libraryId: 'team/a', projectId: 'bracket' })
   await actions.openLibraries()
-  expect(navigate).toHaveBeenNthCalledWith(1, '/library/team%2Fa', {
+  expect(navigate).toHaveBeenNthCalledWith(1, '/home?library=team%2Fa', {
     state: {
       workspaceTabId: expect.stringMatching(/^home:/),
       focusProjectId: 'bracket',

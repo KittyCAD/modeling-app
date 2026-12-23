@@ -196,6 +196,14 @@ contribute(scopeAddressFacet, () =>
 
 The address reader receives one decoded segment. A writer returns an unescaped segment for contexts it owns. Prefixes must be unique. Removing the scope disables formats contributed against its token.
 
+### Resource selection within a scope
+
+The pathname selects a Tab scope. Within Global, `/?library=team` selects a library and `/?job=<id>` selects a Manufacturing job. Within Project, `?file=main.kcl` selects a file. Changing the Workspace keeps the Tab's resource. A locked Area can show a different file without changing that selection.
+
+Register a global resource through `navigationFacet` using `globalNavigation`. Its owner supplies the query key, interprets the ID and chooses the initial Workspace. Use the same contribution to publish links. The shell refuses conflicting selections and never passes a repeated ID to the resource owner as a usable ID. Manufacturing keeps its address reader installed while the plugin is disabled so a job bookmark can explain why the job is unavailable.
+
+The library browser and header read the selected Tab. The cloud catalog can inspect the requested library before the browser mounts. Old `/library/:id` bookmarks are converted on entry.
+
 ## Share feature state in a URL
 
 A feature opts in by contributing to `urlPersistenceFacet` from

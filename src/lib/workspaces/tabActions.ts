@@ -1,3 +1,4 @@
+import { libraryHref } from '@src/lib/projectLibraries/navigation'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { computed } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
@@ -19,16 +20,6 @@ import {
   type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-
-function showsWorkspaceTabs(path: string | undefined) {
-  return (
-    !!path &&
-    (path === PATHS.HOME ||
-      [PATHS.LIBRARY, PATHS.PROJECT, PATHS.LOCAL].some((prefix) =>
-        path.startsWith(prefix + '/')
-      ))
-  )
-}
 
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
@@ -162,9 +153,10 @@ export function createTabActions(
 
   return {
     canNavigate: computed(() => !!getRouter()),
-    visible: computed(() =>
-      showsWorkspaceTabs(getRouter()?.selection.value.shell.base)
-    ),
+    visible: computed(() => {
+      const shell = getRouter()?.selection.value.shell
+      return shell?.kind === 'home' || shell?.project === true
+    }),
     selectTab,
     openGlobal: async (
       target:
@@ -193,11 +185,9 @@ export function createTabActions(
         if (isDesignDraft(tab)) return false
         if (tab.scope !== 'global' || (!destination && tab.resource))
           return false
-        const [path] = tab.href.split('?')
         return (
-          path === PATHS.HOME &&
           (workspaceIdForTab(tab) ?? tab.resource?.defaultWorkspace) ===
-            workspace
+          workspace
         )
       }
       // Explicit destinations replace the resource in the current presentation.
@@ -264,7 +254,7 @@ export function createTabActions(
       const router = getRouter()
       if (!router) return
       const href = focus
-        ? PATHS.LIBRARY + '/' + encodeURIComponent(focus.libraryId)
+        ? libraryHref(focus.libraryId)
         : PATHS.HOME + '?workspace=' + libraryView.id
       await transitionTab(store, 'new', () =>
         router.navigate(href, {

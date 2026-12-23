@@ -13,9 +13,7 @@ import {
 } from '@src/lib/constants'
 
 export function shellAddress(pathname: string, search = '') {
-  const match = /^(\/home|\/(project|local|library)\/([^/]+))\/?$/.exec(
-    pathname
-  )
+  const match = /^(\/home|\/(project|local)\/([^/]+))\/?$/.exec(pathname)
   const kind = match?.[2] ?? (match ? 'home' : undefined)
   const id = match?.[3]
   return {
@@ -24,7 +22,6 @@ export function shellAddress(pathname: string, search = '') {
     kind,
     id,
     project: kind === 'project' || kind === 'local',
-    libraryId: kind === 'library' ? id : undefined,
     cloudId: kind === 'project' ? id : undefined,
   }
 }

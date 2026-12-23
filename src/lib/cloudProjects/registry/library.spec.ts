@@ -227,8 +227,8 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       } as unknown as RuntimeRegistryService),
       provide(routerService, {
         selection: signal({
-          options: [],
-          shell: shellAddress(`${PATHS.LIBRARY}/cloud-library-empty`),
+          options: [['library', 'cloud-library-empty']],
+          shell: shellAddress(PATHS.HOME),
         }),
         navigate,
       } as unknown as RouterRegistryService),

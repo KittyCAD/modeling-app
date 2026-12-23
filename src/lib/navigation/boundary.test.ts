@@ -200,10 +200,10 @@ it('round trips encoded resources without storing tab operations', () => {
 
 function switchingTabs(loader: NonNullable<Screen['loader']>) {
   const { service, navigation, push } = mount('/home', [
-    { path: '/library/slow', loader },
+    { path: '/slow', loader },
   ])
   const tabs = createWorkspaceTabs()
-  tabs.visitHome('/library/slow', 'home:slow', 'first')
+  tabs.visitHome('/slow', 'home:slow', 'first')
   tabs.visitHome('/home', 'home:current', 'second')
   const actions = createTabActions(
     tabs,
@@ -283,4 +283,22 @@ it('retains the Settings section when the loader redirects through sign-in', asy
   ])
   await vi.waitFor(() => expect(location.pathname).toBe('/signin'))
   expect(authEntry(location, location.origin).returnTo).toBe(target)
+})
+
+it('publishes legacy library bookmarks as global selections and restores them on Back', async () => {
+  const { service, push } = mount(
+    '/library/team%2Fa%252Fb/settings?tab=user&sort_by=name#units'
+  )
+  expect(location.pathname + location.search + location.hash).toBe(
+    '/?sort_by=name&library=team%2Fa%252Fb&settings=user#units'
+  )
+  const visit = history.state
+  await service.navigate('/home')
+  pop(visit)
+  expect(selectionEntry(service.selection.peek())).toMatchObject({
+    pathname: '/home',
+    search: '?sort_by=name&library=team%2Fa%252Fb&settings=user',
+    hash: '#units',
+  })
+  expect(push).toHaveBeenCalledTimes(1)
 })

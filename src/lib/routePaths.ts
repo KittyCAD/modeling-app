@@ -1,11 +1,9 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 const HOME = '/home'
-const LIBRARY = '/library'
 
 export const PATHS = {
   INDEX: '/',
   HOME,
-  LIBRARY,
   LOCAL: '/local',
   PROJECT: '/project',
   SIGN_IN: '/signin',
@@ -49,14 +47,26 @@ export function readBookmark<T extends { pathname: string; search: string }>(
     /^(\/home|\/(?:project|local|library)\/[^/]+)?\/(settings|telemetry)\/?$/.exec(
       input.pathname
     )
-  if (!match) return input
+  const pathname = match ? (match[1] ?? HOME) : input.pathname
+  const library = /^\/library\/([^/]+)\/?$/.exec(pathname)
+  if (!match && !library) return input
   const params = new URLSearchParams(input.search)
-  const tab = params.get('tab') ?? ''
-  params.delete('tab')
-  params.set(match[2], match[2] === 'settings' ? tab : '')
+  if (library) {
+    try {
+      params.set('library', decodeURIComponent(library[1]))
+    } catch {
+      params.set('library', '')
+    }
+    if (params.get('workspace') === 'home') params.delete('workspace')
+  }
+  if (match) {
+    const tab = params.get('tab') ?? ''
+    params.delete('tab')
+    params.set(match[2], match[2] === 'settings' ? tab : '')
+  }
   return {
     ...input,
-    pathname: match[1] ?? HOME,
+    pathname: library ? HOME : pathname,
     search: '?' + params.toString(),
   }
 }

@@ -1,6 +1,8 @@
+import { libraryResource } from '@src/lib/projectLibraries/navigation'
 import { lazy } from 'react'
 import { contribute } from 'plankton'
 import {
+  navigationFacet,
   workspaceAreasFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
@@ -22,6 +24,7 @@ const homeAreas: AreaContribution[] = [
   },
 ]
 
-export default homeAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
-)
+export default [
+  contribute(navigationFacet, () => libraryResource),
+  ...homeAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
+]

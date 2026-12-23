@@ -3215,10 +3215,9 @@ describe('project screen', () => {
   })
   it('opens old library links in the standalone Libraries view', async () => {
     await installGlobalWorkspaces()
-    const router = testNavigation(
-      [{ path: '/library/:libraryId', element: <Home /> }],
-      { initialEntries: ['/library/personal?workspace=home'] }
-    )
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/library/personal?workspace=home'],
+    })
     render(
       <TestView service={services.required(routerService)} router={router} />
     )

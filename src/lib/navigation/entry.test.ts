@@ -6,7 +6,7 @@ import {
   getDesktopHandoffUrl,
 } from '@src/lib/navigation/desktop'
 import { readLaunch } from '@src/lib/navigation/launch'
-import { shellAddress } from '@src/lib/navigation/selection'
+import { readBookmark } from '@src/lib/routePaths'
 
 const origin = 'https://app.zoo.dev'
 const project =
@@ -97,13 +97,14 @@ it('rejects unreadable shared code without losing unrelated parameters', () => {
     rest: 'pool=abc',
   })
 })
-it('recognizes a library named settings underneath a nested dialog', () => {
-  expect(shellAddress('/library/settings')).toMatchObject({
-    libraryId: 'settings',
-    dialog: undefined,
-  })
-  expect(shellAddress('/library/settings', '?settings=user')).toMatchObject({
-    libraryId: 'settings',
-    dialog: 'settings',
+it('preserves a library named settings underneath a legacy dialog', () => {
+  expect(
+    readBookmark({
+      pathname: '/library/settings/settings',
+      search: '?tab=user',
+    })
+  ).toEqual({
+    pathname: '/home',
+    search: '?library=settings&settings=user',
   })
 })

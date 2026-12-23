@@ -214,7 +214,7 @@ describe('ProjectLibraryPreviewRow', () => {
     const selectLibrary = vi.fn()
     renderProjectLibraryPreviewRow(cloudLibrary, selectLibrary)
     const link = screen.getByTestId('project-library-link')
-    expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
+    expect(link).toHaveAttribute('href', '/?library=' + cloudLibrary.id)
     fireEvent.click(link, { ctrlKey: true })
     expect(selectLibrary).not.toHaveBeenCalled()
     fireEvent.click(link)
@@ -248,7 +248,7 @@ describe('ProjectLibraryPreviewRow', () => {
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
-    expect(libraryLink).toHaveAttribute('href', '/library/cloud-personal')
+    expect(libraryLink).toHaveAttribute('href', '/?library=cloud-personal')
     expect(libraryLink.querySelector('svg')).toHaveAttribute(
       'aria-label',
       'cloud'

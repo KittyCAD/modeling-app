@@ -1,3 +1,4 @@
+import { requestedLibrary } from '@src/lib/projectLibraries/navigation'
 import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
@@ -138,6 +139,9 @@ export default defineFactory({
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
     const shell = computed(() => selectedShell(router.value))
+    const librarySelection = computed(() =>
+      requestedLibrary(router.value?.selection.value)
+    )
     const organization = computed(() => auth.value?.organization.current.value)
     const remoteLibraries = signal<ProjectLibraryResponse[]>([])
     const personalCloudLibrary = {
@@ -159,7 +163,7 @@ export default defineFactory({
         unassigned?.access?.organization_id ?? organization.value?.id
       if (
         unassigned ||
-        (organizationId && shell.value?.libraryId === UNASSIGNED_ORG_LIBRARY_ID)
+        (organizationId && librarySelection.value === UNASSIGNED_ORG_LIBRARY_ID)
       ) {
         available.push({
           id: UNASSIGNED_ORG_LIBRARY_ID,
@@ -177,8 +181,8 @@ export default defineFactory({
       const current = shell.value
       // Recent Chats also needs the full list on a direct project opening.
       if (current?.project) return 'project'
-      if (current?.kind === 'home' || current?.kind === 'library')
-        return current.base
+      if (current?.kind === 'home')
+        return librarySelection.value ?? current.base
     })
     let disposed = false
     const moveDestinations = computed(() =>
@@ -559,8 +563,7 @@ export default defineFactory({
           const currentRouter = router.peek()
           if (
             currentRouter &&
-            selectedShell(currentRouter)?.libraryId ===
-              encodeURIComponent(apiProjectLibraryId(id))
+            librarySelection.peek() === apiProjectLibraryId(id)
           )
             void currentRouter.navigate(PATHS.HOME)
         },

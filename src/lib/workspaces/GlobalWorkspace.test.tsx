@@ -1,3 +1,4 @@
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
@@ -18,10 +19,15 @@ import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
-import { isDesignDraft, historyForTab } from '@src/lib/workspaces/tabs'
+import {
+  isDesignDraft,
+  historyForTab,
+  selectedResource,
+} from '@src/lib/workspaces/tabs'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   type AreaContribution,
+  navigationFacet,
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
@@ -70,6 +76,7 @@ async function setup() {
     workspaces,
     home,
     homeProjects,
+    contribute(navigationFacet, () => jobNavigation),
     viewer,
     projectAreas,
     contribute(workspaceAreasFacet, () => homeComposerArea),
@@ -226,3 +233,40 @@ it('keeps Home under Telemetry and releases its composer when a project takes ov
     registry.required(workspaceTabsService).selection.peek()
   ).toBeUndefined()
 })
+
+it('keeps the selected library and sort on its tab across workspace changes', async () => {
+  const { router } = await setup()
+  const tabs = registry.required(workspaceTabsService)
+  await act(() => router.navigate('/home?library=team%2Fa%252Fb&sort_by=name'))
+  const initial = tabs.selection.peek()
+  expect(initial?.workspace.id).toBe('home.library')
+  expect(selectedResource(tabs)).toMatchObject({
+    kind: 'library',
+    id: 'team/a%2Fb',
+  })
+  await act(async () => {
+    await initial?.select('design')
+  })
+  expect(tabs.selection.peek()?.tabId).toBe(initial?.tabId)
+  expect(tabs.selection.peek()?.workspace.id).toBe('design')
+  expect(selectedResource(tabs)?.id).toBe('team/a%2Fb')
+  await act(async () => {
+    await tabs.selection.peek()?.select('home.library')
+  })
+  expect(router.entry.search).toBe('?library=team%2Fa%252Fb&sort_by=name')
+  await act(() => router.navigate('/home'))
+  expect(selectedResource(tabs)).toBeUndefined()
+})
+
+it.each(['library=', 'library=a&library=b', 'library=a&job=b'])(
+  'keeps an ambiguous or invalid selection unavailable for %s',
+  async (query) => {
+    const { router } = await setup()
+    await act(() => router.navigate('/home?' + query))
+    expect(
+      selectedResource(registry.required(workspaceTabsService))
+    ).toMatchObject({ kind: 'unavailable', id: null })
+    expect(screen.getByRole('status')).toBeVisible()
+    expect(router.entry.search).toBe('?' + query)
+  }
+)

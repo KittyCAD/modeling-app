@@ -1,3 +1,4 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
@@ -16,7 +17,10 @@ import { routerService } from '@src/lib/navigation/registry/contract'
 export function useHomeLibraries() {
   const { registry, settings, commands } = useApp()
   const router = registry.required(routerService)
-  const navigation = libraryNavigation(router)
+  const navigation = libraryNavigation(
+    router,
+    registry.required(workspaceTabsService)
+  )
   const { onHome } = navigation
   const [localId, setLocalId] = useState<string>()
   const libraryId = onHome ? navigation.libraryId : localId

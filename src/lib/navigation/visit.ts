@@ -122,7 +122,11 @@ export function initialEntry(
   const restored = readVisit(state, owners)
   if (restored && publicPath(restored.visit) === pathOf(input))
     return restored.entry
-  const bookmark = readBookmark(input)
+  const bookmark = readBookmark({
+    pathname: input.pathname,
+    search: input.search,
+    hash: input.hash,
+  })
   const entry: Entry = {
     search: bookmark.search,
     hash: bookmark.hash,

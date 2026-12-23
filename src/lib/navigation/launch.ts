@@ -25,6 +25,7 @@ const reserved = new Set([
   IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
   'workspace',
   'job',
+  'library',
   'file',
   'version',
   'scope',

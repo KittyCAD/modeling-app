@@ -35,13 +35,13 @@ describe('settings extension', () => {
     const navigate = vi.fn()
     router.commit({
       ...selectionEntry(router.selection.peek()),
-      pathname: '/library/team',
-      search: '?pool=existing',
+      pathname: '/home',
+      search: '?library=team&pool=existing',
     })
     router.connect(navigate)
     openAccountSettings('keybindings', router)
     expect(navigate).toHaveBeenCalledWith(
-      '/library/team?pool=existing&settings=keybindings',
+      '/home?library=team&pool=existing&settings=keybindings',
       expect.objectContaining({ replace: false })
     )
   })

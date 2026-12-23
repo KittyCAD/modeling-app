@@ -52,10 +52,6 @@ export function createWorkspaceRoutes({
     workspace(PATHS.PROJECT + '/:id', project),
     workspace(PATHS.LOCAL + '/:path', local),
   ]
-  if (global)
-    screens.push(
-      workspace(PATHS.HOME, global.loader, global),
-      workspace(PATHS.LIBRARY + '/:libraryId', global.loader, global)
-    )
+  if (global) screens.push(workspace(PATHS.HOME, global.loader, global))
   return screens
 }
