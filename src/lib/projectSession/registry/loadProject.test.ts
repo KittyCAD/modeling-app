@@ -47,6 +47,7 @@ vi.mock('@src/lib/fs-zds', async (importOriginal) => ({
 // Transitive loader imports reach this wrapper even though redirects never use
 // Wasm. Unit tests run without the generated Wasm JavaScript or binary.
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
+vi.mock('@src/lib/projectSession/next/ProjectView', () => ({}))
 
 // Keep application bootstrap and Wasm out of this route regression test.
 vi.mock('@src/lib/app', () => ({

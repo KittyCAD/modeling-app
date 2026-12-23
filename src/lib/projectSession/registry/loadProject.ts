@@ -42,6 +42,10 @@ export async function loadProject(
     app.registry.get(navigationFacet)
   )
   if (problem) return Promise.reject(new Error(problem))
-  const result = await openProject(app, { source, target, signal })
+  // Load the canvas before the project is shown, so it doesn't flash a spinner.
+  const [result] = await Promise.all([
+    openProject(app, { source, target, signal }),
+    import('@src/lib/projectSession/next/ProjectView'),
+  ])
   if (result === 'superseded') return redirect(PATHS.HOME)
 }
