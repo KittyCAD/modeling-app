@@ -14,8 +14,10 @@ import {
 } from '@src/lib/navigation/navigation'
 import { entryFor, type Entry } from '@src/lib/navigation/entry'
 import { settingsPersistence } from '@src/lib/settings/navigation'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { testScopeAddresses } from '@src/test-setup/scopeAddresses'
+import {
+  testScopeAddresses,
+  type TestProjectLoader,
+} from '@src/test-setup/scopeAddresses'
 import { visitFor, publicPath } from '@src/lib/navigation/visit'
 
 type Seed = string | Partial<Entry>
@@ -27,7 +29,7 @@ export function testNavigation(
     loadProject,
   }: {
     initialEntries?: Seed[]
-    loadProject?: (address: ProjectAddress) => void
+    loadProject?: TestProjectLoader
   } = {}
 ) {
   const testAddresses = testScopeAddresses(loadProject)

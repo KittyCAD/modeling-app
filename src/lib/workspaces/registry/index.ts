@@ -13,8 +13,8 @@ import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { computed } from '@preact/signals-core'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
-  settingsService,
   settingsFacet,
+  settingsService,
 } from '@src/registry/contracts/settings'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
@@ -24,7 +24,7 @@ import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isDesktop } from '@src/lib/isDesktop'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { observeService, observe } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -34,33 +34,33 @@ import {
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import {
-  WorkspaceSelectionContext,
   WorkspaceOptions,
+  WorkspaceSelectionContext,
 } from '@src/lib/workspaces/WorkspacePicker'
 import { contribute, factory, provide } from 'plankton'
 import {
-  appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
+  appHeaderStartItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import {
+  area,
   designLayout,
   home,
   homePreview,
   statusBar,
-  area,
 } from '@src/lib/workspaces/presets'
-import { lazy, createElement, Suspense, useContext } from 'react'
+import { createElement, lazy, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
   matchesWorkspace,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
 import {
-  workspaceDefinitionsFacet,
-  workspaceAreasFacet,
-  workspaceTabsService,
   navigationFacet,
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 
 const Tabs = lazy(async () => ({
@@ -81,13 +81,6 @@ function design(
       defaultScope: layout === 'global' ? 'global' : 'project',
       defaultVersion: layout === 'global' ? 1 : 2,
       layout: designLayout(layout),
-      fileRules:
-        layout === 'modeling'
-          ? [
-              { kind: 'language', id: 'kcl' },
-              { kind: 'extension', extension: '.kcl' },
-            ]
-          : undefined,
     },
   }
 }
@@ -131,9 +124,11 @@ function interfaceWorkspace(
 
 const modelDesign: WorkspaceCandidate = {
   ...design('modeling'),
-  matches: ({ available }) =>
-    available === undefined ||
-    available.some((area) => area.id === 'kcl.modeling'),
+  priority: 1,
+  matches: ({ tab, available }) =>
+    tab.scope === 'project' &&
+    !!tab.file &&
+    !!available?.some((area) => area.id === 'kcl.modeling'),
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },

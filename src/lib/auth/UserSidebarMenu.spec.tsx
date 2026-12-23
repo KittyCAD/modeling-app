@@ -8,6 +8,7 @@ import { describe, expect, test, vi } from 'vitest'
 const actions = {
   onOpenSettings: vi.fn(),
   onSignOut: vi.fn(),
+  onOpenAccount: vi.fn(),
   onSignOutAll: vi.fn(),
 }
 

@@ -15,6 +15,7 @@ import {
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import {
   EngineUnavailableError,
+  foreignImportMessage,
   MultipleSolidsError,
 } from '@src/lib/manufacturing/part'
 import {
@@ -26,7 +27,7 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { partsOf } from '@src/lib/manufacturing/draft'
 
 it('shows custom notes errors on the field and clears them when corrected', async () => {
@@ -142,6 +143,36 @@ it.each(['Keep submitted version', 'Update model'])(
   }
 )
 
+it('marks a rejected replacement in Project Files and keeps the revision intact', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects)
+  const parts = [specified(cloudPart('pin.step'), 'Deburr')]
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts,
+    submittedParts: parts,
+  })
+  const files = ['pin.step', 'main.kcl']
+  mockCloudQuote(() => assemblyResponse(files, 'save'))
+  render(openAssembly(projects, { files })('pin.step'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.step' }))
+  clickButton('Replace model')
+  await chooseModel('main.kcl')
+  checkBodies.mockResolvedValueOnce(new Error(foreignImportMessage))
+  clickButton('Use this model')
+  const alert = await screen.findByRole('alert')
+  const picker = screen.getByRole('combobox', { name: 'Project Files' })
+  expect(picker).toBeInvalid()
+  expect(picker).toHaveAccessibleDescription(foreignImportMessage)
+  await chooseModel('pin.step')
+  expect(picker).toBeValid()
+  expect(alert).not.toBeInTheDocument()
+  clickButton('Cancel')
+  expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr')
+  expect(account.draft.peek().parts).toBe(parts)
+})
+
 it('updates revision specs inline without repinning the model or its drawing', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects)
@@ -188,6 +219,79 @@ it('updates revision specs inline without repinning the model or its drawing', a
     },
     { entry: 'bracket.kcl', project: { version: 'later-save' } },
   ])
+})
+
+it.each([
+  ['pin.kcl', 'bolt.STEP'],
+  ['pin.stp', 'bolt.kcl'],
+])(
+  'compares %s with its explicit replacement %s and keeps the chosen PDF',
+  async (from, to) => {
+    const projects = testProjects()
+    const account = await projectQuote(projects)
+    const original = specified(cloudPart(from), 'Deburr')
+    const drawing = { path: 'detail.pdf', version: 'drawing-save' }
+    original.drawings = [drawing]
+    const parts = [original]
+    seedDraft(account, {
+      jobId,
+      jobVersionId: 'job-save',
+      parts,
+      submittedParts: parts,
+    })
+    const files = [from, to, drawing.path]
+    mockCloudQuote(() => assemblyResponse(files, 'replacement-save'))
+    render(openAssembly(projects, { files })(from))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit ' + from }))
+    clickButton('Replace model')
+    await chooseModel(to)
+    clickButton('Use this model')
+    const keep = await screen.findByRole('button', { name: 'Keep' })
+    expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr')
+    expect(
+      screen.getByRole('button', { name: 'Update job for review' })
+    ).toBeDisabled()
+    fireEvent.click(keep)
+    clickButton('Update Part')
+    clickButton('Update job for review')
+    await screen.findByRole('button', { name: 'Submit revision' })
+    expect(screen.getByText('Model: ' + from + ' → ' + to)).toBeVisible()
+    expect(screen.queryByText('Removed')).toBeNull()
+    expect(screen.queryByText('Added')).toBeNull()
+    expect(account.draft.peek().order?.parts).toMatchObject([
+      {
+        entry: to,
+        specs: { ...original.specs, quantity: 3 },
+        drawings: [drawing],
+        project: { version: 'replacement-save' },
+      },
+    ])
+  }
+)
+
+it('marks the original file as added when both the replacement and original are requested', async () => {
+  const account = await projectQuote()
+  const original = specified(cloudPart('pin.kcl'))
+  const replacement = {
+    ...specified(cloudPart('pin.step')),
+    replaces: original.entry,
+  }
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts: [replacement, original],
+    submittedParts: [original],
+  })
+  render(<JobFormView />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Update job for review' })
+  )
+  await screen.findByRole('button', { name: 'Submit revision' })
+  expect(screen.getByText('Model: pin.kcl → pin.step')).toBeVisible()
+  expect(screen.getByRole('region', { name: 'pin.kcl' })).toHaveTextContent(
+    'Added'
+  )
+  expect(screen.getAllByText('Possible duplicate part')).toHaveLength(2)
 })
 
 it('drops a revision warning when the rejected model is removed', async () => {

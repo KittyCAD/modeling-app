@@ -1,3 +1,4 @@
+import type { LoadInput } from '@src/lib/navigation/navigation'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { signal } from '@preact/signals-core'
 import { cloudAddress } from '@src/lib/cloudProjects/registry/cloudAddress'
@@ -10,8 +11,13 @@ import {
   type ScopeAddresses,
 } from '@src/lib/workspaces/registry/scopeAddresses'
 
+export type TestProjectLoader = (
+  address: ProjectAddress,
+  input: LoadInput
+) => unknown
+
 export function testScopeAddresses(
-  loadProject?: (address: ProjectAddress) => void
+  loadProject?: TestProjectLoader
 ): ScopeAddresses {
   return scopeAddresses(
     signal(
@@ -22,10 +28,10 @@ export function testScopeAddresses(
     ),
     signal([globalAddress, localAddress, cloudAddress]),
     ({ scope }) =>
-      ({ url }) => {
+      async (input) => {
         if (scope !== projectScope) return
-        const address = projectScope.context(url.pathname)
-        if (address) loadProject?.(address)
+        const address = projectScope.context(input.url.pathname)
+        if (address) await loadProject?.(address, input)
       }
   )
 }

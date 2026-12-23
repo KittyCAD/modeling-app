@@ -1,5 +1,13 @@
+import { trackProjectEdit } from '@src/lib/settings/project'
+import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentProps,
+} from 'react'
 import type { EventFrom } from 'xstate'
 
 import { Toggle } from '@src/components/Toggle/Toggle'
@@ -161,6 +169,7 @@ export function SettingsFieldInput({
     case 'string': {
       return (
         <CommitInput
+          actor={settingsLevel === 'project' ? settings.actor : undefined}
           {...noAutofillInputProps}
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
@@ -193,6 +202,7 @@ export function SettingsFieldInput({
           : undefined
       return (
         <CommitInput
+          actor={settingsLevel === 'project' ? settings.actor : undefined}
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
           key={`${category}-${settingName}-${settingsLevel}-${String(
@@ -250,22 +260,39 @@ export function SettingsFieldInput({
 
 /** Back can remove a focused field without dispatching blur. Flush an outstanding edit once. */
 function CommitInput({
+  actor,
   onCommit,
   ...props
-}: ComponentProps<'input'> & { onCommit: (input: HTMLInputElement) => void }) {
+}: ComponentProps<'input'> & {
+  actor?: SettingsActorType
+  onCommit: (input: HTMLInputElement) => void
+}) {
   const pending = useRef<(() => void) | undefined>(undefined)
-  function flush() {
+  const flush = useCallback(() => {
     const commit = pending.current
     pending.current = undefined
     commit?.()
-  }
-  useLayoutEffect(() => flush, [])
+  }, [])
+  useLayoutEffect(() => flush, [flush])
   return (
     <input
       {...props}
       onChange={(event) => {
+        // Read the final value from the same input when the edit commits.
+        if (pending.current) return
         const input = event.currentTarget
-        pending.current = () => onCommit(input)
+        if (!actor) {
+          pending.current = () => onCommit(input)
+          return
+        }
+        const project = actor.getSnapshot().context.currentProject
+        if (!project) return
+        const release = trackProjectEdit(project, flush)
+        pending.current = () => {
+          release()
+          if (actor.getSnapshot().context.currentProject === project)
+            onCommit(input)
+        }
       }}
       onBlur={flush}
     />

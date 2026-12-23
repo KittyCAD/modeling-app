@@ -184,6 +184,16 @@ const browsing = factory({
         const active = store?.selection.value
         if (!active || active.workspace.id !== 'manufacture') return
         const tab = store?.items.value.find((t) => t.id === active.tabId)
+        // History can restore job details without invoking the open-job action.
+        // Dismiss only this tab's form. Its draft still belongs to the account.
+        if (
+          tab?.scope === 'global' &&
+          tab.resource?.kind === 'manufacturing.job'
+        ) {
+          const view = manufacturing.current.value?.value.view
+          if (view?.target.peek()?.tabId === tab.id) view.close()
+          return
+        }
         if (!tab || tab.scope === 'global' || tab.opening.signal.aborted) return
         const { arrangement, fileAreas } = active
         const previous = seen.get(arrangement)

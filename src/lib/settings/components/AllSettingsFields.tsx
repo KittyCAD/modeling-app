@@ -1,6 +1,6 @@
 import {
   usePreferenceInputs,
-  useZookeeperAccountId,
+  useZookeeperAccount,
 } from '@src/lib/settings/components/usePreferences'
 import {
   availableCategories,
@@ -8,6 +8,7 @@ import {
   modelingGroups,
 } from '@src/lib/settings/preferences'
 import styles from './AllSettingsFields.module.css'
+import { SimulationSettings } from '@src/lib/zookeeper/components/SimulationSettings'
 import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
@@ -58,7 +59,7 @@ export const AllSettingsFields = forwardRef(
   ) => {
     const level = activeLevel ?? 'user'
     const app = useApp()
-    const accountId = useZookeeperAccountId()
+    const { accountId, token } = useZookeeperAccount()
     const { settings, layout } = app
     const { section, select } = useSettingsNavigation()
     const { context, hasFeature } = usePreferenceInputs()
@@ -157,6 +158,13 @@ export const AllSettingsFields = forwardRef(
               </h2>
               {visitedInstructions && (
                 <div className={styles.subsection} hidden={!showInstructions}>
+                  {showInstructions && accountId && (
+                    <SimulationSettings
+                      key={accountId}
+                      accountId={accountId}
+                      token={token}
+                    />
+                  )}
                   <ZookeeperSettings
                     accountId={accountId}
                     files={app.fileOperations}
