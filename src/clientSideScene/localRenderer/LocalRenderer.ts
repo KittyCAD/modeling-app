@@ -181,6 +181,19 @@ function addToGroup<K>(groups: Map<K, Mesh[]>, key: K, mesh: Mesh) {
   }
 }
 
+// Snap both edges to device pixels. Rounding the width alone can leave the
+// browser stretching the canvas by a pixel when a pane starts between pixels.
+function viewportSize(canvas: HTMLCanvasElement, pixelRatio: number) {
+  const { left, right, top, bottom } = canvas.getBoundingClientRect()
+  function span(start: number, end: number) {
+    const pixels = Math.round(end * pixelRatio) - Math.round(start * pixelRatio)
+    const css = pixels / pixelRatio
+    // Three.js floors css * pixelRatio, which can round down to e.g. 633.999…
+    return css * pixelRatio < pixels ? css + css * Number.EPSILON : css
+  }
+  return { width: span(left, right), height: span(top, bottom) }
+}
+
 // A frame size in device pixels.
 export type FrameSize = { width: number; height: number }
 
@@ -1528,7 +1541,6 @@ export class LocalRenderer {
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
     this.applyEdgeStyle()
-    this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     this.invalidateBaseRender()
   }
 
@@ -1791,12 +1803,12 @@ export class LocalRenderer {
       return false
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
-    const width = size?.width ?? this.container.clientWidth
-    const height = size?.height ?? this.container.clientHeight
+    const pixelRatio = size ? 1 : window.devicePixelRatio
+    const { width, height } =
+      size ?? viewportSize(renderer.domElement, pixelRatio)
     if (width === 0 || height === 0) {
       return false
     }
-    const pixelRatio = size ? 1 : window.devicePixelRatio
     if (
       renderer.domElement.width !== Math.floor(width * pixelRatio) ||
       renderer.domElement.height !== Math.floor(height * pixelRatio) ||
@@ -3088,7 +3100,6 @@ export class LocalRenderer {
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
-    integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     // Outside the GLB's scene, so annotations don't affect picking or model bounds.
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)
@@ -3328,8 +3339,9 @@ export class LocalRenderer {
   private showNativePreviewNotice(text: string) {
     const notice = document.createElement('div')
     notice.textContent = text
+    notice.style.bottom = 'calc(0.75rem + var(--modeling-footer-height, 0px))'
     notice.className =
-      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+      'pointer-events-none absolute left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = notice
     this.container.append(notice)

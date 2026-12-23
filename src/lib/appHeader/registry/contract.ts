@@ -9,6 +9,10 @@ export interface AppHeaderItemProps {
 export interface AppHeaderItem {
   id: string
   order?: number
+  /** Project controls require a bound tab regardless of which row displays them. */
+  requiresProject?: boolean
+  /** Placement in the second row when the shell has a workspace toolbar. */
+  workspacePlacement?: 'start' | 'end' | 'options'
   Component: ComponentType<AppHeaderItemProps>
 }
 

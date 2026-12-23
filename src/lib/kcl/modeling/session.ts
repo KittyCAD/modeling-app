@@ -1,4 +1,5 @@
 import type { CameraViewState } from '@kittycad/lib'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { batch, effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
@@ -18,6 +19,8 @@ import type {
 } from '@src/lib/kcl/scene/open'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { isErr, reportRejection } from '@src/lib/trap'
+
+const EXECUTION_INACTIVITY_MS = 60_000
 
 type KclConnectionState =
   | { type: 'preparing' | 'connecting' | 'ready' | 'closed' | 'idle' }
@@ -684,15 +687,24 @@ export function createKclSession<
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
-        const timer = setTimeout(
-          () =>
-            fail(
-              new Error(
-                'KCL execution timed out. Return to this view to reconnect.'
-              ),
-              owner
+        // Large models can need many sequential round trips. Only modeling
+        // replies count as progress, so socket traffic cannot mask a stalled run.
+        const timeout = () =>
+          fail(
+            new Error(
+              'KCL execution timed out. Return to this view to reconnect.'
             ),
-          60_000
+            owner
+          )
+        let timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
+        const onResponse = () => {
+          if (signal.aborted) return
+          clearTimeout(timer)
+          timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
+        }
+        scene.runtime.events.addEventListener(
+          SceneExecutionEvents.ModelingResponse,
+          onResponse
         )
         try {
           const work = async () => {
@@ -723,6 +735,10 @@ export function createKclSession<
             ? cause
             : new Error('KCL execution failed', { cause })
         } finally {
+          scene.runtime.events.removeEventListener(
+            SceneExecutionEvents.ModelingResponse,
+            onResponse
+          )
           clearTimeout(timer)
         }
       }

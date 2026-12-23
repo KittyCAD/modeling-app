@@ -2,7 +2,10 @@ import { join } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { doExport } from '@e2e/playwright/lib/exportSupport'
-import { expectKeybindingsSettingsVisible } from '@e2e/playwright/lib/settingsSupport'
+import {
+  expectKeybindingsSettingsVisible,
+  openUserSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
@@ -32,7 +35,7 @@ test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
 
 test(
   'Successful export shows a success toast',
-  { tag: ['@desktop', '@skipLocalEngine'] },
+  { tag: '@desktop' },
   async (
     { page, homePage, cmdBar, tronApp, scene, folderSetupFn },
     testInfo
@@ -118,14 +121,13 @@ test(
 )
 
 test(
-  'Keyboard shortcuts can be viewed through the help menu',
+  'Keyboard shortcuts can be viewed through the account menu',
   { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.createAndGoToProject()
 
-    // Open the help menu
-    await page.getByRole('button', { name: 'Help and resources' }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
 
     // Open the keyboard shortcuts
     await page.getByRole('button', { name: 'Keyboard Shortcuts' }).click()
@@ -149,13 +151,9 @@ test(
 
     await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
 
-    const settingsButton = page.getByRole('link', {
-      name: 'Settings',
-      exact: false,
-    })
     const settingsCloseButton = page.getByTestId('settings-close-button')
 
-    await settingsButton.click()
+    await openUserSettings(page)
     await expect.poll(() => page.url()).toContain('/settings')
 
     // Make sure that delete doesn't go back from settings

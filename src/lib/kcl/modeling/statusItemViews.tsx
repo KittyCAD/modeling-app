@@ -2,7 +2,7 @@ import { StatusBarTextItem } from '@src/lib/statusBar/StatusBar'
 import { engineExecutionStatusItem } from '@src/lib/engineConnection/executionIndicator/statusItem'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { ScreenshotStatusBarItemView } from '@src/registry/extensions/engineScene/ScreenshotStatusBarItemView'
+import { ScreenshotStatusBarItemView } from '@src/lib/viewportScreenshot/ScreenshotStatusBarItemView'
 import { MeasurementStatusBarItemView } from '@src/registry/extensions/engineScene/MeasurementToolView'
 import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
@@ -73,7 +73,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
         ? `${count} selected`
         : null
   return (
-    <div className="flex" aria-label="Scene selection">
+    <div className="flex" data-scene-selection aria-label="Scene selection">
       <SelectionStatusBarItem
         label={label ?? 'No selection'}
         popoverSections={[
@@ -263,7 +263,13 @@ export function FirstFrameItem({ context }: { context: ModelingViewContext }) {
   /* eslint-enable jsx-a11y/no-noninteractive-tabindex */
 }
 
-export function ExecutionItem({ context }: { context: ModelingViewContext }) {
+export function ExecutionItem({
+  context,
+  projectBar,
+}: {
+  context: ModelingViewContext
+  projectBar?: boolean
+}) {
   useSignals()
   const state = context.session.state.value
   const scene = context.session.resource.value
@@ -309,5 +315,32 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
         Object.keys(scene.commands.pendingCommands).length,
     }
   )
-  return item && <StatusBarTextItem {...item} tooltipPosition="top-right" />
+  if (!item) return null
+  const elapsed = scene?.runtime.executionElapsedMs.value
+  if (
+    projectBar &&
+    scene &&
+    !scene.runtime.executing.value &&
+    elapsed != null
+  ) {
+    return (
+      <StatusBarTextItem
+        {...item}
+        label={
+          elapsed < 1000
+            ? Math.round(elapsed) + ' ms'
+            : (elapsed / 1000).toFixed(1) + ' s'
+        }
+        hideLabel={false}
+        className="border-l b-4 tabular-nums [&_svg]:text-succeed-60 dark:[&_svg]:text-succeed-40"
+        tooltipPosition="bottom-left"
+      />
+    )
+  }
+  return (
+    <StatusBarTextItem
+      {...item}
+      tooltipPosition={projectBar ? 'bottom-left' : 'top-right'}
+    />
+  )
 }

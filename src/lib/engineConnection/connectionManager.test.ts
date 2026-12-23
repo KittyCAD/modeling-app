@@ -58,9 +58,11 @@ class ReconnectTestWebSocket extends EventTarget {
 function createConnectionManager(
   settings = createSettings(),
   allowImplicitField = false,
-  devGeometryPort?: number
+  devGeometryPort?: number,
+  onModelingVisibility?: (id: string, hidden: boolean) => void
 ) {
   return new ConnectionManager({
+    onModelingVisibility,
     settingsActor: {
       getSnapshot: () => ({ context: settings }),
     } as unknown as SettingsActorType,
@@ -1412,6 +1414,53 @@ describe('ConnectionManager', () => {
     await expect(result).resolves.toBeInstanceOf(Uint8Array)
   })
 
+  it('reports visibility for direct and batched modeling commands, not viewer actions', async () => {
+    const observe = vi.fn()
+    const manager = createConnectionManager(
+      createSettings(),
+      false,
+      undefined,
+      observe
+    )
+    addConnectedState(manager).send = vi.fn()
+    manager.started = true
+    const hide: ModelingCmdReq = {
+      cmd_id: 'hide',
+      cmd: { type: 'object_visible', object_id: 'body', hidden: true },
+    }
+    const show: ModelingCmdReq = {
+      cmd_id: 'show',
+      cmd: { type: 'object_visible', object_id: 'body', hidden: false },
+    }
+    const direct = { type: 'modeling_cmd_req', ...hide }
+    const batch = {
+      type: 'modeling_cmd_batch_req',
+      batch_id: 'batch',
+      requests: [show, hide],
+      responses: true,
+    }
+    const first = manager.sendModelingCommandFromWasm(
+      'hide',
+      '[0,0,0]',
+      JSON.stringify(direct),
+      '{}'
+    )
+    const second = manager.sendModelingCommandFromWasm(
+      'batch',
+      '[0,0,0]',
+      JSON.stringify(batch),
+      '{}'
+    )
+    const viewer = manager.setPlaneHidden('plane', true)
+    expect(observe.mock.calls).toEqual([
+      ['body', true],
+      ['body', false],
+      ['body', true],
+    ])
+    manager.rejectAllPendingCommands()
+    await Promise.allSettled([first, second, viewer])
+  })
+
   it('settles modeling responses before the WebRTC readiness handoff', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('WebSocket', ReconnectTestWebSocket)
@@ -1748,6 +1797,43 @@ describe('ConnectionManager', () => {
       await preview
       expect(manager.pendingCommands).toEqual({})
       expect(vi.getTimerCount()).toBe(timerCount)
+    }
+  )
+
+  it.each([false, true])(
+    'keeps import payloads out of logs and timeout messages (batch=%s)',
+    async (batch) => {
+      vi.useFakeTimers()
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const manager = createConnectionManager()
+      const send = vi.fn()
+      addConnectedState(manager).send = send
+      const request: ModelingCmdReq = {
+        cmd_id: 'import',
+        cmd: {
+          type: 'import_files',
+          format: { type: 'step' },
+          files: [{ path: 'sensitive.step', data: [70, 65, 67] }],
+        },
+      }
+      const command = batch
+        ? {
+            type: 'modeling_cmd_batch_req' as const,
+            batch_id: 'batch',
+            requests: [request],
+            responses: true,
+          }
+        : { type: 'modeling_cmd_req' as const, ...request }
+      const result = manager.sendSceneCommand(command).catch((cause) => cause)
+      expect(send).toHaveBeenCalledWith(command)
+      expect(manager.commandLogs).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
+      await result
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('import_files')
+      )
+      expect(JSON.stringify(error.mock.calls)).not.toContain('sensitive.step')
+      expect(JSON.stringify(error.mock.calls)).not.toContain('70,65,67')
     }
   )
 

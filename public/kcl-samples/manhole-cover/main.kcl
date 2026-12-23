@@ -2,7 +2,7 @@
 // A cast-iron cover with traffic-safe ventilation slots and a side pick hole.
 // Categories: Architecture & Construction
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 coverDiameter = 22 + 3 / 4
 edgeThickness = 1 + 3 / 4

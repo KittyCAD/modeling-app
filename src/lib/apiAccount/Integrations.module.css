@@ -24,15 +24,9 @@
   @apply bg-default text-default shadow-sm;
 }
 .diagram {
-  @apply grid text-center rounded-lg border b-4/60 bg-2/50 gap-y-2 items-center text-xs font-medium;
+  @apply grid text-center rounded-[10px] border b-4 bg-2 gap-y-2 items-center text-xs font-medium;
   grid-template-columns: minmax(0, 1fr) 12% minmax(0, 1fr);
   padding: clamp(0.625rem, 3.5cqh, 1.5rem) 2%;
-  background-image: radial-gradient(
-    color-mix(in srgb, currentColor 11%, transparent) 0.75px,
-    transparent 0.9px
-  );
-  background-size: 13px 13px;
-  background-position: center;
 }
 .visual {
   @apply grid place-items-center min-w-0;
@@ -42,12 +36,12 @@
   grid-column: 3;
 }
 .bubble {
-  @apply relative mx-1 inline-block bg-default rounded-xl border b-4 px-3 py-2 text-left font-normal leading-snug;
+  @apply relative mx-1 inline-block bg-3 text-default/90 rounded-xl border b-3/25 px-3 py-2 text-left font-normal leading-snug;
   max-width: 9.5rem;
 }
 .bubble::after {
   content: "";
-  @apply absolute bg-default border-b border-l b-4;
+  @apply absolute bg-inherit border-b border-l border-inherit;
   width: 0.55rem;
   height: 0.55rem;
   bottom: -0.3125rem;

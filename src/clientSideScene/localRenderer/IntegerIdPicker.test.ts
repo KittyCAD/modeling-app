@@ -265,7 +265,8 @@ describe('IntegerIdPicker', () => {
 
     expect((await picker.pick(cursor))?.target).toBe(edge)
     grownId = sketchId
-    picker.setEdgesVisible(false)
+    edge.visible = false
+    picker.invalidate()
     expect((await picker.pick(cursor))?.target).toBe(sketchLine)
     render.mockClear()
     sketchLine.visible = false

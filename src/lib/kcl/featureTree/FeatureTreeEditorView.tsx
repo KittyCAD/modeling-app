@@ -1,4 +1,5 @@
 // The read-only tree first renders when the scene disconnects, often offline.
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { FeatureTreeRows } from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
@@ -8,6 +9,7 @@ import type { ModelingFeatureTreeSurface } from '@src/lib/kcl/featureTree/editor
 
 interface FeatureTreeEditorContext {
   surface: ReadonlySignal<ModelingFeatureTreeSurface | undefined>
+  modelingOpen: ReadonlySignal<boolean>
   openModeling: () => void
 }
 
@@ -53,9 +55,15 @@ export function FeatureTreeEditorView({
       {operations && (
         <FeatureTreeRows operations={operations} code={state.code} />
       )}
-      <button type="button" onClick={context.openModeling}>
-        Open Modeling
-      </button>
+      {!context.modelingOpen.value && (
+        <button
+          type="button"
+          className={getActionButtonClasses({ variant: 'primary', size: 'sm' })}
+          onClick={context.openModeling}
+        >
+          Open Modeling
+        </button>
+      )}
     </section>
   )
 }

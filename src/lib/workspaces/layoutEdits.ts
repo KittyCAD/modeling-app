@@ -1,8 +1,11 @@
+import { empty } from '@src/lib/workspaces/geometry'
 import {
+  emptyId,
   leaves,
   updateLayout,
   type Layout,
   type LayoutLeaf,
+  type PendingPlacement,
 } from '@src/lib/workspaces/layout'
 
 export const edges = ['left', 'right', 'above', 'below'] as const
@@ -16,7 +19,7 @@ function detach(root: Layout, id: string): Layout | undefined {
   const children: Layout[] = []
   const sizes: number[] = []
   for (const [i, child] of root.children.entries()) {
-    const next = detach(child, id)
+    const next = root.frames && child.id === id ? empty() : detach(child, id)
     if (next) {
       children.push(next)
       sizes.push(root.sizes[i])
@@ -25,6 +28,17 @@ function detach(root: Layout, id: string): Layout | undefined {
   if (!children.length) return
   if (children.length === 1 && root.children.length > 1) return children[0]
   return { ...root, children, sizes }
+}
+
+// Only a linear split can distribute a removed gap across its siblings.
+// In an interlocking group the user chooses which edge should grow.
+export function canRemoveGap(root: Layout, id: string): boolean {
+  if (root.kind === 'area') return false
+  return root.children.some((child) =>
+    child.id === id
+      ? !root.frames && root.children.length > 1
+      : canRemoveGap(child, id)
+  )
 }
 
 export function removeArea(root: Layout, id: string): Layout {
@@ -36,7 +50,7 @@ export function removeArea(root: Layout, id: string): Layout {
 export function insertArea(
   root: Layout,
   target: string,
-  item: LayoutLeaf,
+  item: Layout,
   edge: Edge
 ): Layout {
   const direction =
@@ -56,7 +70,7 @@ export function insertArea(
     const index = node.children.findIndex(
       (c) => c.kind === 'area' && c.id === target
     )
-    if (index >= 0 && node.direction === direction) {
+    if (!node.frames && index >= 0 && node.direction === direction) {
       const children = [...node.children],
         sizes = [...node.sizes]
       children.splice(index + (before ? 0 : 1), 0, item)
@@ -102,12 +116,43 @@ export function moveArea(
   return insertArea(removeArea(root, id), target, source, destination)
 }
 
+/** Both dragging and the destination buttons expand a ribbon moved into an open slot. */
+export function placeArea(
+  root: Layout,
+  source: PendingPlacement,
+  target: LayoutLeaf,
+  destination: Destination
+): Layout {
+  const { item } = source
+  if (source.kind === 'add') {
+    if (target.areaId === emptyId)
+      return updateLayout(root, target.id, () => item)
+    return destination === 'swap'
+      ? root
+      : insertArea(root, target.id, item, destination)
+  }
+  const base =
+    item.collapsed && !target.collapsed
+      ? updateLayout(root, item.id, () => ({ ...item, collapsed: false }))
+      : root
+  return moveArea(base, item.id, target.id, destination)
+}
+
 export function changeType(
   root: Layout,
   id: string,
   area: Pick<LayoutLeaf, 'scope' | 'areaId'>
 ) {
   return updateLayout(root, id, (node) =>
-    node.kind === 'area' ? { ...node, ...area } : node
+    node.kind === 'area'
+      ? {
+          ...node,
+          ...area,
+          config:
+            node.areaId === area.areaId && node.scope === area.scope
+              ? node.config
+              : undefined,
+        }
+      : node
   )
 }

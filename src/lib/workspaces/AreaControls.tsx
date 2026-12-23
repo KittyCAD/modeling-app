@@ -1,21 +1,28 @@
+import type { ResizeHandle } from '@src/lib/workspaces/areaResize'
 import type { Point } from '@src/lib/dragging/gesture'
+import { autoUpdate } from '@floating-ui/dom'
 import { Menu, Portal } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { clearArea, empty, emptyId } from '@src/lib/workspaces/geometry'
+import { clearArea, empty } from '@src/lib/workspaces/geometry'
 import {
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
   type Ref,
   type PointerEvent,
+  type MouseEventHandler,
 } from 'react'
-import type { LayoutLeaf, Layout } from '@src/lib/workspaces/layout'
-import { leaves } from '@src/lib/workspaces/layout'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import styles from './AreaHeader.module.css'
+import type {
+  LayoutLeaf,
+  Layout,
+  PendingPlacement,
+} from '@src/lib/workspaces/layout'
 import {
   edges,
   insertArea,
-  changeType,
   duplicateArea,
   removeArea,
   type Destination,
@@ -23,192 +30,283 @@ import {
 
 export type Editing = {
   pins: (item: LayoutLeaf) => { label: string; run: () => void }[]
+  resize: (
+    item: LayoutLeaf,
+    handle: ResizeHandle,
+    dx: number,
+    dy: number
+  ) => void
   track: (point?: Point) => void
   start: (
     event: PointerEvent<HTMLElement>,
     item: LayoutLeaf,
-    resize?: boolean
+    resize?: ResizeHandle
   ) => void
   root: Layout
-  update: (layout: Layout) => void
-  source?: string
-  pick: (id?: string) => void
-  drop: (target: string, edge: Destination) => void
+  update: (layout: Layout, duplicateOf?: string) => void
+  source?: PendingPlacement
+  pick: (source?: Editing['source']) => void
+  drop: (target: LayoutLeaf, edge: Destination) => void
   arranging: boolean
+  hasOtherArea: boolean
 }
 
 const control =
   'm-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 focus-visible:outline focus-visible:outline-primary'
-export function MoveHandle({
-  edit,
-  item,
-  label,
-}: {
-  edit: Editing
-  item: LayoutLeaf
-  label: string
-}) {
+
+type MenuPoint = { x: number; y: number }
+export type AreaMenuHandle = { openAt: (point?: MenuPoint) => void }
+
+function SplitIcon({ below, space }: { below?: boolean; space?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      className={below ? 'rotate-90' : undefined}
+      aria-hidden
+    >
+      <rect x="2" y="2" width="6" height="16" rx="1.25" />
+      <rect
+        x="12"
+        y="2"
+        width="6"
+        height="16"
+        rx="1.25"
+        strokeDasharray={space ? '2 1.5' : undefined}
+        fill={space ? 'none' : 'currentColor'}
+        fillOpacity="0.25"
+      />
+    </svg>
+  )
+}
+
+export function RemoveSpaceButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      onPointerDown={(e) => edit.start(e, item)}
-      className={control + ' touch-none cursor-grab aria-pressed:bg-primary/20'}
-      aria-pressed={edit.source === item.id}
-      title={'Move ' + label}
-      aria-label={'Move ' + label}
-      onClick={() => edit.pick(edit.source === item.id ? undefined : item.id)}
+      aria-label="Remove space"
+      title="Remove space"
+      className={control}
+      onClick={onClick}
     >
-      <svg aria-hidden width="16" height="16" fill="currentColor">
-        {[4, 8, 12].flatMap((y) =>
-          [6, 10].map((x) => <circle key={x + ',' + y} cx={x} cy={y} r="1.2" />)
-        )}
-      </svg>
+      <CustomIcon
+        name="close"
+        viewBox="4 4 12 12"
+        className="h-4 w-4"
+        aria-hidden
+      />
     </button>
   )
 }
 
-export type AreaMenuHandle = { openAt: (x: number, y: number) => void }
+const pinIcon = (
+  <svg
+    viewBox="0 0 20 20"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    fill="none"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    <path d="M7 2h6l-1 6 3 3v1H5v-1l3-3zM10 12v6" />
+  </svg>
+)
+
+const spaceIcon = (
+  <svg
+    viewBox="0 0 20 20"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    fill="none"
+    aria-hidden
+  >
+    <rect x="2" y="2" width="16" height="16" rx="3" strokeDasharray="3 2" />
+  </svg>
+)
+
+const separator = (
+  <div aria-hidden className="mx-1 my-1 shrink-0 border-t b-4" />
+)
 
 export function AreaControls({
   ref,
   edit,
   item,
   label,
-  areas,
 }: {
   edit: Editing
   item: LayoutLeaf
   label: string
-  areas: readonly AreaContribution[]
   ref?: Ref<AreaMenuHandle>
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const [position, setPosition] = useState({ left: 0, top: 0 })
-  const direct = item.areaId === emptyId || edit.arranging
-  function positionAt(x: number, y: number) {
-    setPosition({
-      left: Math.max(4, Math.min(innerWidth - 228, x)),
-      top: Math.max(4, Math.min(innerHeight - 324, y)),
-    })
+  const [panel, setPanel] = useState<HTMLElement | null>(null)
+  const [point, setPoint] = useState<MenuPoint>()
+  const { arranging } = edit
+  const keyboardMove = useRef(false)
+
+  function focusTrigger() {
+    const button = trigger.current
+    const target = button?.hidden
+      ? button
+          .closest('header')
+          ?.querySelector<HTMLInputElement>('[role="combobox"]')
+      : button
+    target?.focus({ preventScroll: true })
   }
+
+  useLayoutEffect(() => {
+    if (!keyboardMove.current) return
+    if (edit.source?.item.id !== item.id) {
+      keyboardMove.current = false
+      focusTrigger()
+      return
+    }
+    trigger.current
+      ?.closest('[data-layout-surface]')
+      ?.querySelector<HTMLButtonElement>('[data-move-target]')
+      ?.focus({ preventScroll: true })
+  }, [edit.source, item.id])
+
+  useLayoutEffect(() => {
+    const button = trigger.current
+    const anchor = arranging ? button : button?.closest('header')
+    if (!panel || !anchor) return
+    return autoUpdate(anchor, panel, () => {
+      const box = anchor.getBoundingClientRect()
+      const left =
+        point?.x ?? (arranging ? box.right - panel.offsetWidth : box.left)
+      const gap = 4
+      const top = Math.min(point?.y ?? box.top, innerHeight)
+      const bottom = Math.max(point?.y ?? box.bottom, 0)
+      const above = top - 2 * gap
+      const below = innerHeight - bottom - 2 * gap
+      const height =
+        panel.scrollHeight + panel.offsetHeight - panel.clientHeight
+      const flip = height > below && above > below
+      panel.style.maxHeight = Math.max(0, flip ? above : below) + 'px'
+      panel.style.left =
+        Math.max(gap, Math.min(left, innerWidth - panel.offsetWidth - gap)) +
+        'px'
+      panel.style.top =
+        (flip ? top - panel.offsetHeight - gap : bottom + gap) + 'px'
+    })
+  }, [panel, point, arranging])
+
   useImperativeHandle(ref, () => ({
-    openAt(x, y) {
+    openAt(at) {
       const button = trigger.current
       if (!button) return
       if (button.getAttribute('aria-expanded') !== 'true') button.click()
-      positionAt(x, y)
+      setPoint(at)
     },
   }))
-  const action = (text: string, run: () => void) => (
+  const action = (
+    text: string,
+    icon: ReactNode,
+    run: MouseEventHandler<HTMLButtonElement>
+  ) => (
     <Menu.Item key={text}>
       <button
         type="button"
-        className="menuButton ui-active:bg-primary/15"
+        className="menuButton min-h-8 shrink-0 justify-start gap-2.5 text-[13px] leading-5 hover:bg-transparent [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-2"
         onClick={run}
       >
+        {icon}
         {text}
       </button>
     </Menu.Item>
   )
+  const pins = edit.pins(item)
   return (
     <Menu>
       {({ close }) => (
         <>
           <Menu.Button
             ref={trigger}
-            hidden={!direct}
-            aria-label={
-              item.areaId === emptyId ? 'Add Area' : 'Arrange ' + label
-            }
+            hidden={!arranging}
+            aria-label={'Arrange ' + label}
             title="Area options"
-            className={
-              item.areaId === emptyId
-                ? 'm-0 flex items-center gap-1 rounded border border-dashed b-4 bg-default p-2 text-xs hover:bg-3'
-                : direct
-                  ? control
-                  : 'hidden'
-            }
-            onClick={() => {
-              const box = trigger.current?.getBoundingClientRect()
-              if (box) positionAt(box.left, box.bottom + 4)
-            }}
+            className={arranging ? control : 'hidden'}
+            onClick={() => setPoint(undefined)}
+            onKeyDown={() => setPoint(undefined)}
           >
-            {item.areaId === emptyId ? (
-              <>
-                <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
-                Add Area
-              </>
-            ) : (
-              <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-            )}
+            <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
           </Menu.Button>
           <Portal>
             <Menu.Items
-              style={position}
+              ref={setPanel}
+              onBlur={(event) => {
+                // A pending combobox focus can run after Shift+F10 opens this menu.
+                const menu = event.currentTarget
+                const next = event.relatedTarget
+                if (
+                  next instanceof HTMLInputElement &&
+                  trigger.current?.closest('header')?.contains(next)
+                ) {
+                  requestAnimationFrame(() => {
+                    if (menu.isConnected && document.activeElement === next)
+                      menu.focus({ preventScroll: true })
+                  })
+                }
+              }}
               onKeyDown={(event) => {
-                if (event.key === 'Escape' && !direct) {
+                if (event.key === 'Escape' && !arranging) {
                   event.preventDefault()
                   event.stopPropagation()
                   close()
-                  trigger.current
-                    ?.closest('header')
-                    ?.querySelector<HTMLInputElement>('[role="combobox"]')
-                    ?.focus()
+                  focusTrigger()
                 }
               }}
-              className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+              className="studio-menu studio-menu-neutral fixed z-50 flex w-[16.5rem] max-w-[calc(100vw-8px)] flex-col overflow-y-auto overscroll-contain p-1 text-sm outline-none"
             >
-              {item.areaId !== emptyId &&
-                action('Move or swap', () => edit.pick(item.id))}
-              {edit.pins(item).map((pin) => action(pin.label, pin.run))}
-              {action('Duplicate to right', () =>
-                edit.update(duplicateArea(edit.root, item.id, 'right'))
-              )}
-              {action('Split below', () =>
-                edit.update(duplicateArea(edit.root, item.id, 'below'))
-              )}
-              {action('Add space to right', () =>
-                edit.update(insertArea(edit.root, item.id, empty(), 'right'))
-              )}
-              {action('Add space below', () =>
-                edit.update(insertArea(edit.root, item.id, empty(), 'below'))
-              )}
-              {item.areaId !== emptyId &&
-                action('Clear Area', () =>
-                  edit.update(clearArea(edit.root, item.id))
+              {edit.hasOtherArea &&
+                action(
+                  'Move or swap…',
+                  <CustomIcon name="move" aria-hidden />,
+                  (event) => {
+                    keyboardMove.current = event.detail === 0
+                    edit.pick({ kind: 'move', item })
+                  }
                 )}
-              {leaves(edit.root).length > 1 &&
-                action('Remove Area', () =>
-                  edit.update(removeArea(edit.root, item.id))
-                )}
-              {(['global', 'project', 'file'] as const)
-                .filter(
-                  (scope) =>
-                    (item.areaId === emptyId || scope !== item.scope) &&
-                    areas.some((a) => a.scope === scope)
-                )
-                .map((scope) => (
-                  <div
-                    key={scope}
-                    className="mt-1 flex flex-col border-t b-4 pt-1"
-                  >
-                    <span className="px-2 py-1 text-xs capitalize text-2">
-                      {scope}
-                    </span>
-                    {areas
-                      .filter((a) => a.scope === scope)
-                      .map((a) =>
-                        action(a.label, () =>
-                          edit.update(
-                            changeType(edit.root, item.id, {
-                              scope,
-                              areaId: a.id,
-                            })
-                          )
-                        )
-                      )}
-                  </div>
-                ))}
+              {pins.map((pin) => action(pin.label, pinIcon, pin.run))}
+              {(edit.hasOtherArea || pins.length > 0) && separator}
+              {action('Duplicate to right', <SplitIcon />, () =>
+                edit.update(duplicateArea(edit.root, item.id, 'right'), item.id)
+              )}
+              {action('Duplicate below', <SplitIcon below />, () =>
+                edit.update(duplicateArea(edit.root, item.id, 'below'), item.id)
+              )}
+              {arranging && (
+                <>
+                  {separator}
+                  {action('Insert space to right', <SplitIcon space />, () =>
+                    edit.update(
+                      insertArea(edit.root, item.id, empty(), 'right')
+                    )
+                  )}
+                  {action('Insert space below', <SplitIcon below space />, () =>
+                    edit.update(
+                      insertArea(edit.root, item.id, empty(), 'below')
+                    )
+                  )}
+                  {action('Replace with empty space', spaceIcon, () =>
+                    edit.update(clearArea(edit.root, item.id))
+                  )}
+                </>
+              )}
+              {edit.hasOtherArea && (
+                <>
+                  {separator}
+                  {action(
+                    'Close Area',
+                    <CustomIcon name="close" viewBox="4 4 12 12" aria-hidden />,
+                    () => edit.update(removeArea(edit.root, item.id))
+                  )}
+                </>
+              )}
             </Menu.Items>
           </Portal>
         </>
@@ -216,6 +314,13 @@ export function AreaControls({
     </Menu>
   )
 }
+
+const targetIcons = {
+  left: 'arrowLeft',
+  right: 'arrowRight',
+  above: 'arrowUp',
+  below: 'arrowDown',
+} as const
 
 export function Targets({
   item,
@@ -226,47 +331,43 @@ export function Targets({
   edit: Editing
   label: string
 }) {
-  const [over, setOver] = useState<Destination>()
-  const positions = {
-    left: 'left-0 top-1/4 h-1/2 w-1/4',
-    right: 'right-0 top-1/4 h-1/2 w-1/4',
-    above: 'top-0 inset-x-0 h-1/4',
-    below: 'bottom-0 inset-x-0 h-1/4',
-    swap: 'inset-1/4',
-  }
-  const preview = {
-    left: 'inset-y-0 left-0 w-1/2',
-    right: 'inset-y-0 right-0 w-1/2',
-    above: 'inset-x-0 top-0 h-1/2',
-    below: 'inset-x-0 bottom-0 h-1/2',
-    swap: 'inset-0',
-  }
+  const adding = edit.source?.kind === 'add'
+  const actions: readonly Destination[] = adding ? edges : [...edges, 'swap']
   return (
-    <div className="absolute inset-0 z-30 bg-default/70">
-      {over && (
-        <div
-          className={
-            'pointer-events-none absolute border border-primary bg-primary/20 ' +
-            preview[over]
-          }
-        />
-      )}
-      {([...edges, 'swap'] as const).map((edge) => (
+    <div className={styles.targets} data-adding={adding || undefined}>
+      {actions.map((edge) => (
         <button
           key={edge}
+          data-move-target={edge}
           type="button"
-          className={
-            'absolute m-0 grid place-items-center overflow-hidden rounded border-0 bg-transparent p-0 hover:bg-primary/10 focus-visible:outline focus-visible:outline-primary ' +
-            positions[edge]
-          }
           aria-label={edge + ' ' + label}
-          onFocus={() => setOver(edge)}
-          onMouseEnter={() => setOver(edge)}
-          onMouseLeave={() => setOver(undefined)}
-          onClick={() => edit.drop(item.id, edge)}
+          title={
+            edge === 'swap'
+              ? 'Swap with ' + label
+              : (adding ? 'Place ' : 'Move ') +
+                (edge === 'left' || edge === 'right'
+                  ? edge + ' of '
+                  : edge + ' ') +
+                label
+          }
+          onClick={() => edit.drop(item, edge)}
         >
-          <span className="pointer-events-none max-w-full truncate rounded-md border b-4 bg-default px-2.5 py-1 text-xs font-medium capitalize shadow-sm">
-            {edge}
+          <span>
+            {edge === 'swap' ? (
+              <svg
+                viewBox="0 0 20 20"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+                aria-hidden
+              >
+                <path d="M3 6h14l-3-3M17 14H3l3 3" />
+              </svg>
+            ) : (
+              <CustomIcon name={targetIcons[edge]} aria-hidden />
+            )}
           </span>
         </button>
       ))}

@@ -17,16 +17,14 @@ import {
 } from '@src/lib/zookeeper/clientCommands'
 import {
   emptyId,
-  areaVisibility,
   layoutSchema,
   leaves,
   validLayout,
-  type Arrangement,
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import { saveWorkspace } from '@src/lib/workspaces/library'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
+import { supportsScope, WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import {
   type AvailableArea,
   type Intent,
@@ -40,7 +38,7 @@ import {
   rememberAction,
 } from '@src/lib/workspaces/automation'
 import { edges } from '@src/lib/workspaces/layoutEdits'
-import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { Scope } from '@src/lib/workspaces/scope'
 import {
   placeStatus,
@@ -99,7 +97,7 @@ export function workspaceCommandProvider(
 }
 
 const layoutHelp =
-  'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
+  'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). When a split includes frames, keep fractional rectangles paired with their children or omit frames to return to ordinary split sizing. Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
 const ruleHelp =
   'Optional rules_json is a JSON string array of file rules, e.g. [{"kind":"extension","extension":".kcl"}], [{"kind":"language","id":"kcl"}] or [{"kind":"path","path":"parts/main.kcl"}]. [] matches any file.'
 
@@ -226,11 +224,7 @@ function parseJson<A>(text: string, schema: Schema.Schema<A>, field: string) {
   }
 }
 
-function readLayout(
-  text: string,
-  context: Context,
-  scope: Workspace['defaultScope']
-) {
+function readLayout(text: string, context: Context) {
   const root = parseJson(text, layoutSchema, 'layout_json')
   if (root instanceof ClientCommandError) return root
   let count = 0
@@ -242,7 +236,7 @@ function readLayout(
         node.children.every((child) => bounded(child, depth + 1)))
     )
   }
-  if (!bounded(root, 0) || !validLayout(root, scope))
+  if (!bounded(root, 0) || !validLayout(root))
     return new ClientCommandError(
       'Use unique ids, matching positive split weights and compatible scopes (up to 80 nodes and 12 levels).'
     )
@@ -277,13 +271,13 @@ export function createWorkspaceCommands(deps: {
     if (
       !context ||
       current.tabId !== context.tab.id ||
-      current.workspace.defaultScope !== context.tab.scope
+      !supportsScope(current.workspace, context.tab.scope)
     )
       return
     // Home preview also offers global destinations in the header. Project
     // commands must stay on the same binding so the switch can be undone.
-    const options = current.options.filter(
-      (w) => w.defaultScope === context.tab.scope
+    const options = current.options.filter((w) =>
+      supportsScope(w, context.tab.scope)
     )
     return { ...context, current, options }
   }
@@ -297,7 +291,7 @@ export function createWorkspaceCommands(deps: {
     return {
       active: active.definition.id,
       scope: context.tab.scope,
-      layout: areaVisibility(active.get(), context.areas),
+      layout: active.get(),
       statusBar: active.statusBar.peek(),
       arranging: active.arranging.peek(),
       compatible: context.options.map(({ id, label }) => ({ id, label })),
@@ -552,41 +546,18 @@ export function createWorkspaceCommands(deps: {
         return new ClientCommandError(
           'The user undid this switch. Wait for an explicit request.'
         )
-      await current.select(selected.id)
+      const changed = rememberAction(preferences, keys)
+      const entry = await switchWorkspace(selection, selected.id, { changed })
       if (automation && active.definition.id !== selected.id) {
-        const next = await selectedArrangement(selection, selected.id)
-        if (!next || currentContext()?.tab.id !== tab.id)
+        if (!entry || currentContext()?.tab.id !== tab.id)
           return new ClientCommandError('The Workspace is no longer active.')
         automation.acceptTab()
-        workspacePreferences(next, automation.conversation())
-        const changed = rememberAction(preferences, keys)
+        workspacePreferences(entry.arrangement, automation.conversation())
         changed(true)
-        let entry = next.navigationStep('new', navigate, changed)
-        function navigate(direction: 'undo' | 'redo'): boolean {
-          if (!next) return false
-          const source = direction === 'undo' ? next : active
-          const target = direction === 'undo' ? active : next
-          if (
-            selection.peek()?.arrangement !== source ||
-            currentContext()?.tab.id !== tab.id ||
-            target.arranging.peek()
-          )
-            return false
-          void Promise.resolve(current.select(target.definition.id)).catch(
-            reportRejection
-          )
-          entry = target.navigationStep(
-            direction === 'undo' ? 'redo' : 'undo',
-            navigate,
-            changed
-          )
-          return true
-        }
         automation.record({
           label: 'Switched to ' + selected.label,
-          canUndo: () =>
-            selection.value?.arrangement === next && entry.canUndo(),
-          undo: () => entry.undo(),
+          canUndo: () => entry.canUndo() && currentContext()?.tab.id === tab.id,
+          undo: () => currentContext()?.tab.id === tab.id && entry.undo(),
         })
       }
       return { selected: selected.id }
@@ -609,7 +580,7 @@ export function createWorkspaceCommands(deps: {
       return new ClientCommandError('Choose file, project or global scope.')
     const proposed =
       typeof args.layout_json === 'string'
-        ? readLayout(args.layout_json, context, scope)
+        ? readLayout(args.layout_json, context)
         : undefined
     if (proposed instanceof ClientCommandError) return proposed
     if (command_id === 'workspaces.preview' && proposed) {
@@ -654,7 +625,7 @@ export function createWorkspaceCommands(deps: {
       fileRules = rules.length ? rules : undefined
     }
     const root = proposed ?? own?.layout ?? layout
-    if (!validLayout(root, scope))
+    if (!validLayout(root))
       return new ClientCommandError(
         'Provide a layout_json that matches the requested scope.'
       )
@@ -662,6 +633,7 @@ export function createWorkspaceCommands(deps: {
       id: own?.id ?? 'user.' + scope + '.' + crypto.randomUUID(),
       label: name,
       defaultScope: scope,
+      scopes: own?.scopes,
       defaultVersion: own?.defaultVersion ?? 1,
       layout: root,
       fileRules,
@@ -730,22 +702,5 @@ export function createWorkspaceCommands(deps: {
         arguments: { token: result.token, area_id: areaId, intent },
       })
     },
-  }
-}
-
-// Selecting a route can finish before React mounts the destination Workspace.
-async function selectedArrangement(selection: WorkspaceSelection, id: string) {
-  const current = selection.peek()?.arrangement
-  if (current?.definition.id === id) return current
-  const { promise, resolve } = Promise.withResolvers<Arrangement | undefined>()
-  const timer = setTimeout(() => resolve(undefined), 3000)
-  const unsubscribe = selection.subscribe((selected) => {
-    if (selected?.workspace.id === id) resolve(selected.arrangement)
-  })
-  try {
-    return await promise
-  } finally {
-    clearTimeout(timer)
-    unsubscribe()
   }
 }

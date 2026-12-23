@@ -1,4 +1,11 @@
-import type { Layout } from '@src/lib/workspaces/layout'
+import {
+  sceneSourcesFacet,
+  type SceneSource,
+} from '@src/lib/viewer/registry/contract'
+import step from '@src/lib/step/registry'
+import viewer from '@src/lib/viewer/registry'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -32,11 +39,17 @@ import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
-import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
+import {
+  modelingBehaviorService,
+  modelingViewContextsService,
+} from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -1094,4 +1107,182 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
   } finally {
     await registry.dispose()
   }
+})
+
+it.each([false, true])(
+  'previews a retained STEP opening in Modeling without editing behavior (local rendering: %s)',
+  async (local) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    const settings = createTestSettings()
+    settings.current.peek().modeling.useLocalRenderer.user = local
+    const scene = createTestKclScene(local ? 'local' : 'streamed')
+    vi.mocked(openKclScene).mockImplementation(async () => scene)
+    const projects = createProjectSessionService(testFileOperations)
+    const registry = new Registry()
+    const name = local ? 'bracket.STP' : 'bracket.step'
+    const opening = projects.openProject({
+      contents: {
+        name: 'A',
+        path: '/A',
+        children: [{ name, path: '/A/' + name, children: null }],
+      },
+      metadata: { title: 'A', readWriteAccess: true },
+    })
+    const bytes = new Uint8Array([0, 255, 55])
+    const read = vi.spyOn(opening.files, 'readBytes').mockResolvedValue(bytes)
+    const release = requireSuccess(projects.retain(opening))
+    try {
+      await registry.configure([
+        testCommands,
+        testKeymap,
+        userFeaturesExtension,
+        editorsExtension,
+        executorsExtension,
+        kclEditorsExtension,
+        viewer,
+        step,
+        provide(projectSessionService, projects),
+        provide(fileOperationsService, testFileOperations),
+        provide(settingsService, settings),
+        contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+      ])
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/A/' + name, 'ISO-10303-21;')
+      )
+      expect(editor.readOnly.value).toBe(true)
+      projects.openProject({
+        contents: { name: 'B', path: '/B', children: [] },
+        metadata: { title: 'B', readWriteAccess: true },
+      })
+      const active = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      expect(
+        registry
+          .get(workspaceDefinitionsFacet)
+          .some(({ workspace }) => workspace.id === 'step.preview')
+      ).toBe(false)
+      const arrangement = createArrangement({
+        id: 'modeling',
+        label: 'Design',
+        defaultScope: 'file',
+        defaultVersion: 2,
+        layout: {
+          kind: 'split',
+          id: 'preview',
+          direction: 'horizontal',
+          sizes: [70, 30],
+          children: [
+            area('modeling-scene', 'file', 'kcl.modeling'),
+            area('code', 'file', 'editors.code'),
+          ],
+        },
+      })
+      const mounted = render(
+        <WorkspaceHost
+          arrangement={arrangement}
+          layout={arrangement.get()}
+          context={{ scope: 'file', opening, editors, active }}
+          areas={registry.get(workspaceAreasFacet)}
+          update={() => {}}
+        />
+      )
+      try {
+        await vi.waitFor(() =>
+          expect(scene.runtime.execute).toHaveBeenCalledOnce()
+        )
+        expect(await screen.findByRole('textbox')).toHaveTextContent(
+          'ISO-10303-21;'
+        )
+        expect(read).toHaveBeenCalledWith(name)
+        expect(openKclScene).toHaveBeenCalledWith(
+          expect.objectContaining({
+            presentation: scene.presentation,
+            kclVersion: '3.0',
+          })
+        )
+        const { src, files } = vi.mocked(scene.runtime.execute).mock.calls[0][0]
+        expect(new TextDecoder().decode(files.get(src))).toContain(
+          '@(targetRepresentation = mesh)\nimport "part.step" as previewModel'
+        )
+        expect(files.get('/preview/part.step')).toEqual(bytes)
+        expect(files.size).toBe(2)
+      } finally {
+        mounted.unmount()
+      }
+    } finally {
+      release()
+      await registry.dispose()
+      projects.closeProject()
+    }
+  }
+)
+
+it('keeps the chosen Area when a rename or source replacement changes its tools', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const previews = slot([])
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    viewer,
+    previews,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, createTestSettings()),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.openEditor('/part.kcl', ''))
+  const group = requireSuccess(editors.createAreaGroup(editor, 'kcl.modeling'))
+  const contexts = registry.required(modelingViewContextsService)
+  const original = contexts.peek().get(group)
+  expect(original).toBeDefined()
+  const released = vi.fn()
+  const preview = () => {
+    const source: SceneSource = {
+      id: 'preview',
+      matches: ({ src }) => src.endsWith('.step'),
+      open: ({ onDispose }) => {
+        const view = modelingTestContext()
+        onDispose(view.dispose)
+        onDispose(released)
+        return view.context
+      },
+    }
+    return contribute(sceneSourcesFacet, () => source)
+  }
+  await registry.replace(previews, [preview()])
+  expect(contexts.peek().get(group)).toBe(original)
+  const state = editors.areaState(group)
+  editors.setSource(editor.id, '/part.step')
+  expect(state.value.selected?.id).toBe('kcl.modeling')
+  expect(state.value.binding.type).toBe('ready')
+  expect(contexts.peek().has(group)).toBe(false)
+  editors.setSource(editor.id, '/other.step')
+  expect(released).not.toHaveBeenCalled()
+  await registry.replace(previews, [preview()])
+  expect(released).toHaveBeenCalledTimes(1)
+  await registry.replace(previews, [])
+  expect(released).toHaveBeenCalledTimes(2)
+  expect(state.value.available.map((area) => area.id)).not.toContain(
+    'kcl.modeling'
+  )
+  await registry.replace(previews, [preview()])
+  expect(state.value.selected?.id).toBe('kcl.modeling')
+  editors.setSource(editor.id, '/part.kcl')
+  expect(released).toHaveBeenCalledTimes(3)
+  expect(contexts.peek().has(group)).toBe(true)
+  editors.selectArea(group.id, 'viewer')
+  editors.setSource(editor.id, '/part.step')
+  editors.setSource(editor.id, '/part.kcl')
+  expect(state.value.selected?.id).toBe('viewer')
+  expect(state.value.binding.type).toBe('ready')
 })

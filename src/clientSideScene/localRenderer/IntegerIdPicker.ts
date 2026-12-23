@@ -93,9 +93,7 @@ export class IntegerIdPicker {
   private growthPass: EdgeGrowthPass | null = null
   private grownTarget: RenderTarget | null = null
 
-  private edgeObject: LineSegments2 | null = null
   private readonly growthSeeds = new Set<Mesh>()
-  private edgesVisible = true
   private dirty = true
   private version = 0
   private fieldBodies = false
@@ -289,10 +287,7 @@ export class IntegerIdPicker {
       })
     }
     if (edges) {
-      this.edgeObject = this.addLines(edges, EdgeTargetType.BodyEdge)
-      if (this.edgeObject) {
-        this.edgeObject.visible = this.edgesVisible
-      }
+      this.addLines(edges, EdgeTargetType.BodyEdge)
     }
     if (sketchLines) {
       this.addLines(sketchLines, EdgeTargetType.SketchLine)
@@ -314,7 +309,7 @@ export class IntegerIdPicker {
     const segmentCount =
       source.geometry.getAttribute('instanceStart')?.count ?? 0
     if (segmentCount === 0) {
-      return null
+      return
     }
 
     const material = new Line2NodeMaterial({
@@ -352,15 +347,6 @@ export class IntegerIdPicker {
     this.sourceByProxy.set(object, source)
     this.materials.add(material)
     this.scene.add(object)
-    return object
-  }
-
-  setEdgesVisible(visible: boolean) {
-    this.edgesVisible = visible
-    if (this.edgeObject) {
-      this.edgeObject.visible = visible
-    }
-    this.invalidate()
   }
 
   invalidate() {
@@ -514,7 +500,6 @@ export class IntegerIdPicker {
   clearModel() {
     this.sourceByProxy.clear()
     this.scene.clear()
-    this.edgeObject = null
     this.growthSeeds.clear()
     this.grownTarget = null
     this.targetById = [null]
@@ -574,8 +559,7 @@ export class IntegerIdPicker {
       source.traverseAncestors((parent) => {
         if (!parent.visible) proxy.visible = false
       })
-      proxy.visible &&=
-        source.visible && (proxy !== this.edgeObject || this.edgesVisible)
+      proxy.visible &&= source.visible
       if (
         this.growthSeeds.has(proxy) &&
         proxy.visible &&

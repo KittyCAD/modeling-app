@@ -3,31 +3,37 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
-import type { Arrangement } from '@src/lib/workspaces/layout'
+import type { Arrangement, AreaConfig } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
   createWorkspaceTabs,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
+import type { ProjectTarget } from '@src/lib/projectSession/address'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+export type OpenWorkspaceFile = (
+  path: string,
+  destination?: 'newTab' | 'newWindow' | { workspace: string }
+) => void
+
 export type ProjectAreaProps = {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
-  openFile?: (path: string, newTab?: boolean) => void
+  openFile?: OpenWorkspaceFile
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {
-  children?: ReactNode
+  config?: AreaConfig
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
 }
 export type AreaContext =
-  | { scope: 'global'; content?: ReadonlyMap<string, ReactNode> }
+  | { scope: 'global' }
   | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
@@ -39,6 +45,8 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
+      /** Rendered when no compatible project or file is bound. */
+      Unbound?: ComponentType
     }
   | {
       scope: 'global'
@@ -47,11 +55,11 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
-      empty?: ReadonlySignal<boolean>
       badge?: ReadonlySignal<number>
     }
-export type ProjectDestination = {
-  file: string | null
+type ProjectDestination = {
+  projectOnly?: boolean
+  target: ProjectTarget
   workspace: string | null
 }
 type Navigation = {
@@ -65,7 +73,10 @@ export const {
   navigationFacet,
 } = contract({
   workspaceTabsService: service<
-    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+    ReturnType<typeof createWorkspaceTabs> &
+      ReturnType<typeof createTabActions> & {
+        projectProblem?: ReadonlySignal<string | undefined>
+      }
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate | readonly WorkspaceCandidate[],

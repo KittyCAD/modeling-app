@@ -1,10 +1,22 @@
+import {
+  AreaCaptureContext,
+  type AreaCapture,
+} from '@src/lib/workspaces/AreaCaptureContext'
+import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
+import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { Themes } from '@src/lib/theme'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
   modelingBehaviorTestContext,
@@ -18,7 +30,7 @@ beforeAll(async () => {
   await import('@src/lib/kcl/modeling/statusItemViews')
 })
 
-it('only offers palette commands from the primary Workspace scene and leaves standalone footers alone', () => {
+it('gives each view a footer while only the primary Workspace scene offers palette commands', async () => {
   const paletteOpen = signal(false)
   const commands = createContextualCommands(paletteOpen)
   const scene = () => {
@@ -59,9 +71,29 @@ it('only offers palette commands from the primary Workspace scene and leaves sta
     expect(commands.commandSource.peek()).toBeUndefined()
     paletteOpen.value = true
     expect(commands.commandSource.peek()?.view).toBe(first.view)
+    const bars = screen.getAllByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
+    expect(bars).toHaveLength(3)
+    for (const bar of bars.slice(0, 2)) {
+      expect(
+        await within(bar).findByRole('button', { name: 'Measure' })
+      ).toBeVisible()
+      expect(
+        within(bar).getByRole('button', { name: 'File units' })
+      ).toBeVisible()
+      expect(
+        within(bar).getByRole('button', { name: 'Capture screenshot' })
+      ).toBeVisible()
+      expect(within(bar).getByTestId('selection-status')).toHaveTextContent(
+        'No selection'
+      )
+      expect(within(bar).getByTestId('selection-filter-status')).toBeVisible()
+      expect(within(bar).queryByTestId('engine-executing-status')).toBeNull()
+    }
     expect(
-      screen.getAllByRole('contentinfo', { name: 'Modeling view status' })
-    ).toHaveLength(1)
+      await within(bars[2]).findByTestId('engine-executing-status')
+    ).toBeVisible()
     mounted.rerender(tree(second.view))
     expect(commands.commandSource.peek()?.view).toBe(second.view)
     mounted.unmount()
@@ -71,6 +103,140 @@ it('only offers palette commands from the primary Workspace scene and leaves sta
     first.dispose()
     second.dispose()
     standalone.dispose()
+  }
+})
+
+it.each(['local', 'streamed'] as const)(
+  'matches the Modeling header and footer to the %s viewer and restores it on unmount',
+  async (presentation) => {
+    const view = modelingTestContext(presentation)
+    const settings = view.context.settings.current.peek()
+    settings.app.theme.user = Themes.Light
+    settings.modeling.viewportRendering.user = 'default'
+    const header = document.createElement('header')
+    const menu = document.createElement('div')
+    header.append(menu)
+    const mounted = render(
+      <AreaMenuTarget.Provider value={menu}>
+        <KclScene context={view.context} workspaceRole="primary" />
+      </AreaMenuTarget.Provider>
+    )
+    const footer = screen.getByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
+    const streamed = presentation === 'streamed'
+    try {
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(249, 249, 249)' : 'rgb(250, 250, 250)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Dark
+      })
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(28, 28, 28)' : 'rgb(30, 30, 30)'
+      )
+      await act(async () => {
+        settings.app.theme.user = Themes.Light
+        settings.modeling.viewportRendering.user = 'retrocad'
+      })
+      expect(footer.style.backgroundColor).toBe(header.style.backgroundColor)
+      expect(header.style.backgroundColor).toBe(
+        streamed ? 'rgb(0, 0, 0)' : 'rgb(250, 250, 250)'
+      )
+      expect(header.style.backgroundImage).toBe('')
+      expect(header.classList.contains('dark')).toBe(streamed)
+      expect(footer.classList.contains('dark')).toBe(streamed)
+    } finally {
+      mounted.unmount()
+      view.dispose()
+    }
+    expect(header.style.background).toBe('')
+    expect(header.classList.contains('dark')).toBe(false)
+  }
+)
+
+const interactivePreview = { preview: true, toolbar: 'collapsible' }
+
+it('only mounts collapsible tools for an editable preview without exposing Design shortcuts', async () => {
+  const view = modelingTestContext()
+  const attachCommands = vi.fn(() => () => {})
+  const offerCommandsInPalette = vi.fn(() => () => {})
+  view.context.behavior.presentation = signal({
+    Component: () => <div role="toolbar" aria-label="Modeling tools" />,
+    pickingEnabled: signal(true),
+    attachCommands,
+    offerCommandsInPalette,
+  })
+  try {
+    const scene = <KclScene context={view.context} workspaceRole="primary" />
+    const { rerender } = render(
+      <AreaPresentationContext.Provider value={{ config: interactivePreview }}>
+        {scene}
+      </AreaPresentationContext.Provider>
+    )
+    expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    await act(async () => {
+      view.preview.value = true
+    })
+    expect(
+      screen.getByRole('toolbar', { name: 'Modeling tools' })
+    ).toBeVisible()
+    expect(attachCommands).not.toHaveBeenCalled()
+    expect(offerCommandsInPalette).not.toHaveBeenCalled()
+    await act(async () => {
+      view.editor.readOnly.value = true
+    })
+    expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    await act(async () => {
+      view.preview.value = false
+      view.editor.readOnly.value = false
+    })
+    rerender(
+      <AreaPresentationContext.Provider value={{}}>
+        {scene}
+      </AreaPresentationContext.Provider>
+    )
+    expect(
+      screen.getByRole('toolbar', { name: 'Modeling tools' })
+    ).toBeVisible()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('keeps the collapsed pencil disabled during setup only on editable interactive previews', async () => {
+  const view = modelingTestContext()
+  view.preview.value = true
+  const pencil = () => screen.queryByRole('button', { name: 'Show toolbar' })
+  const scene = (interactive: boolean, projectReadOnly = false) => (
+    <AreaPresentationContext.Provider
+      value={{
+        config: interactive ? interactivePreview : undefined,
+        projectReadOnly,
+      }}
+    >
+      <KclScene context={view.context} />
+    </AreaPresentationContext.Provider>
+  )
+  try {
+    const { rerender } = render(scene(true))
+    expect(pencil()).toBeDisabled()
+    await act(async () => {
+      view.editor.readOnly.value = true
+    })
+    expect(pencil()).toBeNull()
+    await act(async () => {
+      view.editor.readOnly.value = false
+    })
+    expect(pencil()).toBeDisabled()
+    rerender(scene(true, true))
+    expect(pencil()).toBeNull()
+    rerender(scene(false))
+    expect(pencil()).toBeNull()
+  } finally {
+    view.dispose()
   }
 })
 
@@ -321,6 +487,34 @@ it('distinguishes an automatic B-rep fallback from an explicit mode and offers r
   }
 })
 
+it('keeps view-only controls out of both sides of the project bar', () => {
+  const view = modelingTestContext()
+  try {
+    view.context.statusItems = signal<readonly ModelingStatusItem[]>([
+      {
+        id: 'standalone',
+        side: 'end',
+        workspace: 'hidden',
+        order: 0,
+        Component: () => null,
+      },
+    ])
+    expect(modelingStatusBarItems(view.context, 'project')).toEqual({
+      start: [],
+      end: [],
+    })
+    expect(modelingStatusBarItems(view.context, 'area')).toEqual({
+      start: [],
+      end: [],
+    })
+    expect(modelingStatusBarItems(view.context).end).toMatchObject([
+      { id: 'modeling:standalone' },
+    ])
+  } finally {
+    view.dispose()
+  }
+})
+
 it('shows the active mesh pass in the footer until presentation finishes', async () => {
   const view = modelingTestContext()
   const meshPass = signal<number | null>(null)
@@ -344,6 +538,50 @@ it('shows the active mesh pass in the footer until presentation finishes', async
     })
     expect(footer.queryByTestId('implicit-meshing-status')).toBeNull()
     expect(footer.getByTestId('engine-executing-status')).toBeVisible()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('shows elapsed time beside the file only in the project bar', async () => {
+  const view = modelingTestContext()
+  try {
+    const items = modelingStatusBarItems(view.context, 'project')
+    expect(items.end).toEqual([])
+    expect(items.start.map((item) => item.id)).toEqual(['modeling:execution'])
+    const area = modelingStatusBarItems(view.context, 'area')
+    expect(area.start.map((item) => item.id)).toEqual([
+      'modeling:screenshot',
+      'modeling:geometry-mode',
+      'modeling:measurement',
+      'modeling:physical-analysis',
+      'modeling:file-units',
+      'modeling:experimental-features',
+    ])
+    expect(area.end.map((item) => item.id)).toEqual([
+      'modeling:first-frame',
+      'modeling:selection-filter',
+      'modeling:selection',
+    ])
+    const execution = items.start.find(
+      (item) => item.id === 'modeling:execution'
+    )
+    if (!execution || !('component' in execution))
+      throw new Error('Missing project execution item')
+    const Execution = execution.component
+    render(<Execution />)
+    const indicator = await screen.findByTestId('engine-executing-status')
+    expect(indicator).toHaveTextContent('25 ms')
+    act(() => {
+      view.resource.runtime.executing.value = true
+    })
+    expect(indicator).not.toHaveTextContent('25 ms')
+    expect(within(indicator).getByLabelText('loading')).toBeVisible()
+    expect(
+      modelingStatusBarItems(view.context).end.some(
+        (item) => item.id === 'modeling:execution'
+      )
+    ).toBe(true)
   } finally {
     view.dispose()
   }
@@ -389,25 +627,25 @@ it.each(['Measure', 'Physical analysis'])(
     try {
       const mounted = render(
         <>
-          <KclScene context={first.context} />
-          <KclScene context={second.context} />
+          <KclScene workspaceRole="primary" context={first.context} />
+          <KclScene workspaceRole="additional" context={second.context} />
         </>
       )
       const buttons = await screen.findAllByRole('button', {
         name,
       })
-      fireEvent.click(buttons[0])
+      fireEvent.click(buttons[1])
       const service = name === 'Measure' ? 'measurement' : 'physicalAnalysis'
-      expect(first.context[service].isOpen.peek()).toBe(true)
-      expect(second.context[service].isOpen.peek()).toBe(false)
+      expect(second.context[service].isOpen.peek()).toBe(true)
+      expect(first.context[service].isOpen.peek()).toBe(false)
       const panel =
         name === 'Measure'
           ? 'measurement-draggable-panel'
           : 'physical-analysis-draggable-panel'
       expect(
-        await within(first.resource.element).findByTestId(panel)
+        await within(second.resource.element).findByTestId(panel)
       ).toBeVisible()
-      expect(within(second.resource.element).queryByTestId(panel)).toBeNull()
+      expect(within(first.resource.element).queryByTestId(panel)).toBeNull()
       mounted.unmount()
     } finally {
       first.dispose()
@@ -535,5 +773,38 @@ it('labels first frame by the execution that drew it and resets for a new run', 
     expect(screen.queryByTestId('first-frame-time')).toBeNull()
   } finally {
     view.dispose()
+  }
+})
+
+it('offers only the visible primary viewer and releases it on collapse or replacement', () => {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const placement = createAreaPlacement()
+  const current = signal<AreaCapture>()
+  const source = (view: typeof first, visible = true) => (
+    <AreaCaptureContext.Provider
+      value={{ editorId: view.editor.id, source: current }}
+    >
+      <AreaPortal id="preview" placement={placement} visible={visible}>
+        <KclScene context={first.context} workspaceRole="primary" />
+        <KclScene context={second.context} workspaceRole="primary" />
+      </AreaPortal>
+    </AreaCaptureContext.Provider>
+  )
+  vi.spyOn(first.resource, 'captureScreenshot').mockReturnValue('first')
+  vi.spyOn(second.resource, 'captureScreenshot').mockReturnValue('second')
+  const mounted = render(source(first))
+  try {
+    expect(current.value?.capture()).toBe('first')
+    const target = current.value?.target
+    mounted.rerender(source(second))
+    expect(current.value?.target).not.toBe(target)
+    expect(current.value?.capture()).toBe('second')
+    mounted.rerender(source(second, false))
+    expect(current.value).toBeUndefined()
+  } finally {
+    mounted.unmount()
+    first.dispose()
+    second.dispose()
   }
 })

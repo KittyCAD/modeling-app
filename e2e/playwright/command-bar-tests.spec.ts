@@ -1,32 +1,26 @@
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
 
-test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Command bar can change a setting, and switch back and forth between arguments', async ({
-    page,
-    homePage,
-    toolbar,
-
-    cmdBar,
-  }) => {
+test(
+  'Command bar can change a setting, and switch back and forth between arguments',
+  { tag: '@web' },
+  async ({ page, homePage, toolbar }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
 
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
     const cmdSearchBar = page.getByPlaceholder('Search commands')
-    const commandName = 'debug panel'
+    const commandName = 'show panel'
     const commandOption = page.getByRole('option', {
-      name: commandName,
+      name: 'Settings · Debug · Show panel',
       exact: false,
     })
     const commandLevelArgButton = page.getByRole('button', { name: 'level' })
-    const commandThemeArgButton = page.getByRole('button', { name: 'value' })
-    const paneSelector = page.getByRole('button', { name: 'debug panel' })
-    // This selector changes after we set the setting
-    let commandOptionInput = page.getByPlaceholder('On')
+    const commandValueArgButton = page.getByRole('button', { name: 'value' })
 
     await expect(toolbar.startSketchBtn).not.toBeDisabled()
 
@@ -56,74 +50,59 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await cmdSearchBar.fill(commandName)
     await expect(commandOption).toBeVisible()
     await commandOption.click()
-    const toggleInput = page.getByPlaceholder('On')
+    const toggleInput = page.getByPlaceholder(/^(On|Off)$/)
     await expect(toggleInput).toBeVisible()
     await expect(toggleInput).toBeFocused()
-    // Select On
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('option', { name: 'Off' })).toHaveAttribute(
-      'data-headlessui-state',
-      'active'
-    )
-    await page.keyboard.press('Enter')
+    await page.getByRole('option', { name: 'Off' }).click()
 
     // Check the toast appeared
     await expect(
       page.getByText(`Set show panel to "false" for this project`)
     ).toBeVisible()
-    // Check that the visibility changed
-    await expect(paneSelector).not.toBeVisible()
 
-    commandOptionInput = page.locator('[id="option-input"]')
+    const commandOptionInput = page.locator('[id="option-input"]')
 
     // Test case for https://github.com/KittyCAD/modeling-app/issues/2882
     await commandBarButton.click()
     await cmdSearchBar.focus()
     await cmdSearchBar.fill(commandName)
     await commandOption.click()
-    await expect(commandThemeArgButton).toBeDisabled()
+    await expect(commandValueArgButton).toBeDisabled()
     await commandOptionInput.focus()
     await commandOptionInput.fill('on')
     await commandLevelArgButton.click()
     await expect(commandLevelArgButton).toBeDisabled()
 
     // Test case for https://github.com/KittyCAD/modeling-app/issues/2881
-    await commandThemeArgButton.click()
-    await expect(commandThemeArgButton).toBeDisabled()
+    await commandValueArgButton.click()
+    await expect(commandValueArgButton).toBeDisabled()
     await expect(commandLevelArgButton).toHaveText(/^Level:\s+project$/)
-  })
+  }
+)
 
-  test('Command bar keybinding works from code editor and can change a setting', async ({
+test.describe('Command bar tests', { tag: '@desktop' }, () => {
+  test('Mod+K from the code editor can change a setting through the composer', async ({
     page,
-    homePage,
-
-    cmdBar,
+    editor,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await createProject({ page, name: 'shortcut-test' })
+    await editor.openPaneAndRevealCode()
+    await editor.codeContent.click()
+    await expect(editor.codeContent).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+k')
 
-    // Put the cursor in the code editor
-    await page.locator('.cm-content').click()
-
-    // Now try the same, but with the keyboard shortcut, check focus
-    await page.keyboard.press('ControlOrMeta+K')
-
-    let cmdSearchBar = page.getByPlaceholder('Search commands')
-    await expect(cmdSearchBar).toBeVisible()
-    await expect(cmdSearchBar).toBeFocused()
-
-    // Try typing in the command bar
-    await cmdSearchBar.fill('theme')
-    const themeOption = page.getByRole('option', {
-      name: 'Settings · app · theme',
-    })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await expect(prompt).toBeFocused()
+    await prompt.fill('theme')
+    const themeOption = page
+      .getByRole('listbox', { name: 'Command completions' })
+      .getByRole('option', { name: /theme/i })
     await expect(themeOption).toBeVisible()
     await themeOption.click()
     const themeInput = page.getByPlaceholder('dark')
     await expect(themeInput).toBeVisible()
     await expect(themeInput).toBeFocused()
-    // Select dark theme
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
@@ -137,8 +116,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(
       page.getByText(`Set theme to "system" as a user default`)
     ).toBeVisible()
-    // Check that the theme changed
-    await expect(page.locator('body')).not.toHaveClass(`body-bg dark`)
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.app.settings.get().app.theme.current)
+      )
+      .toBe('system')
   })
 
   test(`Reacts to query param to open "import from URL" command`, async ({

@@ -194,13 +194,17 @@ function NamedViewRow({
   return (
     <li
       ref={menuRef}
-      className="flex h-7 min-w-0 select-none items-center gap-1 px-1 text-sm hover:bg-chalkboard-10 focus-within:bg-chalkboard-20 dark:hover:bg-chalkboard-90 dark:focus-within:bg-chalkboard-80"
+      className="flex h-7 min-w-0 select-none items-center gap-1 px-1 text-sm has-[:enabled]:hover:bg-2 focus-within:bg-3"
       data-testid="named-view-row"
       data-active={isActive}
     >
       {children}
       {menuItems && (
-        <ContextMenu menuTargetElement={menuRef} items={menuItems} />
+        <ContextMenu
+          className="studio-menu"
+          menuTargetElement={menuRef}
+          items={menuItems}
+        />
       )}
     </li>
   )
@@ -223,17 +227,16 @@ export function NamedViewCreate({
   return (
     <ActionButton
       Element="button"
+      variant="primary"
+      size="sm"
+      iconOnly
       aria-label="Create named view"
       title="Create named view"
       data-testid="named-view-create"
       disabled={disabled || management.busy}
       tabIndex={0}
-      iconStart={{
-        icon: 'plus',
-        iconClassName: '!text-current',
-        bgClassName: 'bg-transparent dark:bg-transparent',
-      }}
-      className="h-6 w-6 shrink-0 justify-center !p-0 !bg-transparent hover:text-primary border-transparent dark:!border-transparent hover:!border-primary dark:hover:!border-chalkboard-70 !outline-none disabled:opacity-40"
+      iconStart={{ icon: 'plus' }}
+      className="!mx-2 !mb-1 !mt-0.5"
       onClick={management.create}
     />
   )

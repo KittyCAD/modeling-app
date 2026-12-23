@@ -1,3 +1,8 @@
+import type { Executor } from '@src/lib/executors/registry/contract'
+import {
+  localView,
+  type LocalExecutions,
+} from '@src/lib/kcl/scene/localExecution'
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import { CommandLogType } from '@src/lang/std/commandLog'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
@@ -16,7 +21,10 @@ import {
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import {
+  ConnectionManager,
+  type ConnectionSystemDeps,
+} from '@src/lib/engineConnection/connectionManager'
 import {
   EngineConnectionEvents,
   EngineConnectionManagerEvents,
@@ -35,6 +43,7 @@ import {
 } from '@src/lib/kcl/scene/scenePresentation'
 import {
   connectScene,
+  type SceneConnection,
   type ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -62,6 +71,8 @@ export interface KclSceneResource {
   readonly sceneInfra?: SceneInfra
   readonly machineInput?: {
     manager: ConnectionManager
+    isDraft?: () => boolean
+    rejoin?: () => Promise<void> | undefined
     handoffPicking: ReturnType<typeof createKclSceneSelection>['handoff']
   }
 
@@ -104,6 +115,7 @@ export async function openKclScene({
   signal,
   onDisconnect,
   kclVersion,
+  linked,
   connectionPolicy,
   forceNative = false,
   devGeometryPort,
@@ -119,6 +131,11 @@ export async function openKclScene({
   presentation: ScenePresentation
   signal: AbortSignal
   onDisconnect: (error: Error) => void
+  linked?: {
+    executor: Executor
+    localExecutions: LocalExecutions
+    replaceScene: () => void
+  }
   connectionPolicy?: SceneConnectionPolicy
   forceNative?: boolean
   devGeometryPort?: number
@@ -211,37 +228,113 @@ export async function openKclScene({
           }),
       }
     }
-    const transport =
+    const acquireTransport = (lifetime: AbortSignal) =>
       connectionPolicy && !isolatedLocalField
-        ? await connectionPolicy.acquire({
-            signal,
+        ? connectionPolicy.acquire({
+            signal: lifetime,
+            owner:
+              linked && presentation === 'local' && !isolatedLocalField
+                ? 'executor'
+                : 'presentation',
             token,
             kclVersion,
             presentation,
             open,
           })
-        : await open(signal)
+        : open(lifetime)
+    const openModel = async (transport: SceneTransportLease | Error) => {
+      if (isErr(transport)) return transport
+      try {
+        const runtime = await createKclRuntime(wasm, transport.manager, () =>
+          nativeSettings.configuration.peek()
+        )
+        return { ...transport, runtime }
+      } catch (error) {
+        await transport.release(Promise.resolve(), 'drop')
+        return isErr(error)
+          ? error
+          : new Error('Failed to create local KCL runtime', { cause: error })
+      }
+    }
+    const local =
+      linked && presentation === 'local' && !isolatedLocalField
+        ? await linked.localExecutions(
+            linked.executor,
+            await wasm,
+            kclVersion,
+            token,
+            async (lifetime) => openModel(await acquireTransport(lifetime)),
+            signal,
+            () => nativeSettings.executeRevision.peek()
+          )
+        : undefined
+    if (isErr(local)) return local
+    const transport = local
+      ? local.shared.model
+      : await acquireTransport(signal)
     if (isErr(transport)) {
       await dispose()
       return transport
     }
-    const { manager, connection: connected } = transport
-    lease = transport
+    const manager = local
+      ? new ConnectionManager({ settingsActor: settings.actor })
+      : transport.manager
+    const connected = local
+      ? {
+          ...transport.connection,
+          send: manager.sendSceneCommand.bind(manager),
+          resize: manager.handleResize.bind(manager),
+        }
+      : transport.connection
+    lease = local
+      ? {
+          ...transport,
+          release: (cleanup, disposition) =>
+            cleanup.finally(() => local.release(disposition)),
+        }
+      : transport
     if (signal.aborted) {
       await dispose()
       return new Error('The KCL scene closed')
     }
     connectionWatch = watchConnection(
-      manager,
+      transport.manager,
       () => disposed || signal.aborted,
       onDisconnect
     )
-    runtime = await createKclRuntime(
-      wasm,
-      manager,
-      () => nativeSettings.configuration.peek(),
-      () => infra?.localRenderer?.implicitFieldSupported
-    )
+    const area = local
+      ? localView(
+          local.shared,
+          manager,
+          async (lifetime) => {
+            const draft = await openModel(await open(lifetime))
+            if (isErr(draft)) return draft
+            const watch = watchConnection(
+              draft.manager,
+              () => disposed || signal.aborted,
+              onDisconnect
+            )
+            return {
+              ...draft,
+              release: (cleanup, disposition) => {
+                watch.dispose()
+                return draft.release(cleanup, disposition)
+              },
+            }
+          },
+          signal,
+          linked && (() => linked.executor.editor.contents.peek()),
+          linked?.replaceScene
+        )
+      : undefined
+    runtime =
+      area?.runtime ??
+      (await createKclRuntime(
+        wasm,
+        manager,
+        () => nativeSettings.configuration.peek(),
+        () => infra?.localRenderer?.implicitFieldSupported
+      ))
     if (signal.aborted) {
       await dispose()
       return new Error('The KCL scene closed')
@@ -472,7 +565,12 @@ export async function openKclScene({
     return {
       element,
       sceneInfra,
-      machineInput: { manager, handoffPicking: selectionBinding.handoff },
+      machineInput: {
+        manager,
+        isDraft: area?.isDraft,
+        rejoin: area?.rejoin,
+        handoffPicking: selectionBinding.handoff,
+      },
       runtime,
       presentation,
       localHost,
@@ -671,6 +769,7 @@ function watchConnection(
 }
 
 export interface KclGeometryResource {
+  readonly send?: SceneConnection['send']
   readonly presentation: 'geometry-only'
   readonly runtime: KclRuntime
   readonly isConnected: () => boolean
@@ -679,6 +778,7 @@ export interface KclGeometryResource {
 
 /** Open the native execution resources used by Modeling without allocating a viewport. */
 export async function openKclGeometryExecution({
+  onModelingVisibility,
   wasm,
   settings,
   nativeSettings,
@@ -700,10 +800,12 @@ export async function openKclGeometryExecution({
   kclVersion?: KclVersion
   devGeometryPort?: number
   executionConfiguration?: object
-}): Promise<KclGeometryResource | Error> {
+  onModelingVisibility?: ConnectionSystemDeps['onModelingVisibility']
+}): Promise<(KclGeometryResource & Pick<SceneConnection, 'send'>) | Error> {
   const manager = new ConnectionManager({
     settingsActor: settings.actor,
     devGeometryPort,
+    onModelingVisibility,
   })
   const connection = await connectScene({
     manager,
@@ -753,6 +855,7 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
+      send: connection.send,
       runtime,
       isConnected: watch.isConnected,
       dispose,

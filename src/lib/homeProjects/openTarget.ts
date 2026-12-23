@@ -1,19 +1,9 @@
-import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
+export { recentProjectHref }
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-
-export function recentProjectHref(
-  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>
-) {
-  const project = entry.localProjectPath
-    ? { kind: 'local' as const, path: entry.localProjectPath }
-    : entry.remoteProjectId
-      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
-      : undefined
-  return project && projectWorkspaceHref({ scope: 'project', project })
-}
 
 /** A Workspace can show an empty local project. The library handoff needs
  * an entry file, or a remote project the library can materialize first. */

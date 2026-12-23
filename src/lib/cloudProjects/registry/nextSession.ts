@@ -17,7 +17,10 @@ import {
   editorsService,
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
@@ -67,17 +70,23 @@ const extension = factory({
     })
     // TODO: relax this restriction for cloud documents when a CRDT extension
     // provides offline editing and reconciliation on reconnect.
-    const readOnly = computed(() => cloudProject.value && offline.value)
+    const readOnly = (opening: OpenProjectSession | undefined) => {
+      if (!offline.value) return false
+      // A retained tab keeps its backing when another project owns the route.
+      if (
+        opening &&
+        opening !== observed.projects.current.value?.currentSession.value
+      )
+        return opening.project.value.storage?.type === 'cloud'
+      return cloudProject.value
+    }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
-      if (!cloudProject.value) return null
-      const id =
-        observed.projects.current.value?.currentProject.value?.storage
-          ?.projectId
-      const cloud = observed.cloud.current.value
-      if (!id || !cloud) return null
       const project = observed.projects.current.value?.currentProject.value
-      if (project && !project.metadata.readWriteAccess) {
+      const id = project?.storage?.projectId
+      const cloud = observed.cloud.current.value
+      if (!project || !id || !cloud) return null
+      if (!project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
           observed.commands.current.value,
@@ -135,6 +144,8 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
+          requiresProject: true,
+          workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),

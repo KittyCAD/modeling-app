@@ -1,3 +1,5 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
+import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
   PLAYWRIGHT_STORAGE_SCOPE_KEY,
@@ -8,14 +10,15 @@ import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { setProjectIdInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { isArray, isRecord } from '@src/lib/utils'
 import { decode } from '@msgpack/msgpack'
-import type { Page, WebSocketRoute } from '@playwright/test'
+import type { Locator, Page, WebSocketRoute } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 test(
   'Zookeeper applies personal instructions on the wire and opens a compatible Area with chat Undo',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
-    const { userId } = await mockCloudStorage(context)
+    const { user } = await mockCloudStorage(context)
+    const prefix = `zds.zookeeper.user.${user.id}.`
     const prompts: string[] = []
     let catalog: unknown
     const attachments: Map<string, string>[] = []
@@ -85,7 +88,6 @@ test(
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.waitFor()
-    const prefix = `zds.zookeeper.user.${userId}.`
     await page.evaluate((prefix) => {
       localStorage.setItem(prefix + 'instructionMode', 'append')
       localStorage.setItem(prefix + 'zookeeper.md', 'Use blue fasteners.')
@@ -109,11 +111,93 @@ test(
         })
       )
     }
+    expect(usage).toContain('docs.search')
+    expect(catalog).toContainEqual(
+      expect.objectContaining({ id: 'docs.search' })
+    )
+    const docs = page.getByRole('region', { name: 'Docs', exact: true })
+    const search = docs.getByRole('searchbox', { name: 'Search docs' })
+    expect(await command('docs.search', { query: ' ' })).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(docs).toHaveCount(0)
+    const lookup = await command('docs.search', { query: 'extrude solid' })
+    const result = lookup?.result
+    if (!isRecord(result) || !isArray(result.results))
+      throw new Error('No docs results')
+    const match = result.results.find(
+      (hit) => isRecord(hit) && hit.title === 'Extrude Solid'
+    )
+    if (!isRecord(match) || typeof match.url !== 'string')
+      throw new Error('Missing Extrude Solid URL')
+    await expect(search).toHaveValue('extrude solid')
+    await expect(
+      docs.getByRole('button', { name: 'Extrude Solid', exact: true })
+    ).toBeVisible()
+    expect(result.displayed).toBe(true)
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    const inspection = (await command('workspaces.inspect'))?.result
+    if (!isRecord(inspection)) throw new Error('No area context')
+    expect(inspection.areaContext).toContainEqual(
+      expect.objectContaining({
+        areaId: 'docs',
+        actions: expect.arrayContaining([
+          expect.objectContaining({ id: 'open' }),
+        ]),
+      })
+    )
+    const openDocs = (value: string) =>
+      command('application.area', {
+        area_id: 'docs',
+        action: 'open',
+        intent: 'explicit',
+        value,
+      })
+    const opened = await openDocs(match.url)
+    expect(opened, String(opened?.error)).toMatchObject({ status: 'succeeded' })
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    await expect(page).toHaveURL(/workspace=home.preview/)
+    expect(await openDocs('https://example.org/docs')).toMatchObject({
+      status: 'rejected',
+    })
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    expect(
+      await openDocs('https://zoo.dev/docs/zoo-design-studio/getting-started')
+    ).toMatchObject({ status: 'succeeded' })
+    await expect(docs).toHaveCount(1)
+    await expect(
+      docs.getByRole('article', { name: 'Getting Started' })
+    ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(
+      docs.getByRole('article', { name: 'Extrude Solid' })
+    ).toBeVisible()
+    await docs.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(search).toHaveValue('extrude solid')
+    await command('docs.search', { query: 'zoo auth login' })
+    await expect(docs).toHaveCount(1)
+    await expect(search).toHaveValue('zoo auth login')
+    await expect(
+      docs.getByRole('button', { name: 'zoo auth login', exact: true })
+    ).toBeVisible()
     expect(usage).not.toContain('Use blue fasteners.')
     expect(usage).not.toContain('home.preview')
     const chat = page.getByTestId('zookeeper-conversation-scroll')
     await expect(chat).toContainText('Show me the project files')
     await expect(chat).not.toContainText('blue fasteners')
+    await chat.getByRole('button', { name: 'Undo all' }).click()
+    await expect(docs).toHaveCount(0)
+    expect(
+      await command('docs.search', { query: 'extrude solid' })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { displayed: false, results: expect.arrayContaining([match]) },
+    })
+    await expect(docs).toHaveCount(0)
     const initial = (await command('workspaces.inspect'))?.result
     if (!isRecord(initial)) throw new Error('No Home snapshot')
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
@@ -262,6 +346,55 @@ test(
   }
 )
 
+async function preserveStorageOnReload(page: Page, scope: string) {
+  await page.evaluate(
+    ({ keys, scope }) => {
+      for (const key of keys) sessionStorage.setItem(key, scope)
+    },
+    { keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY], scope }
+  )
+}
+
+test(
+  'Zookeeper keeps personal instructions separate across accounts in the same browser',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { user } = await mockCloudStorage(context)
+    const firstAccount = user.id
+    await setup(context, page, info, [], { reload: false })
+    await page.goto('/home/settings?tab=user#zookeeperInstructions')
+    await preserveStorageOnReload(page, info.testId)
+    const mode = page.getByRole('combobox', { name: 'System prompt' })
+    const text = page.getByRole('textbox', { name: 'Personal instructions' })
+    const save = page.getByRole('button', { name: 'Save instructions' })
+    const proactive = page.getByRole('checkbox', {
+      name: 'Allow proactive Workspace changes',
+    })
+    await proactive.uncheck()
+    await mode.selectOption('append')
+    await text.fill('Use blue fasteners.')
+    await save.click()
+    await expect(save).toBeHidden()
+
+    user.id = randomUUID()
+    await page.reload()
+    await expect(mode).toBeEnabled()
+    await expect(mode).toHaveValue('default')
+    await expect(proactive).toBeChecked()
+    await mode.selectOption('replace')
+    await expect(text).toHaveValue('')
+    await text.fill('Use red fasteners.')
+    await save.click()
+    await expect(save).toBeHidden()
+
+    user.id = firstAccount
+    await page.reload()
+    await expect(mode).toHaveValue('append')
+    await expect(text).toHaveValue('Use blue fasteners.')
+    await expect(proactive).not.toBeChecked()
+  }
+)
+
 async function mockChat(
   page: Page,
   onPrompt?: (socket: WebSocketRoute) => void
@@ -282,7 +415,57 @@ async function mockChat(
 }
 
 test(
-  'switching between completed chats in Recent Chats shows the latest reply',
+  'Copy follows the hovered reply without moving the next message',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    const { project } = await mockCloudStorage(context)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({
+          end_of_stream: { whole_response: 'Checks complete.' },
+        })
+      )
+    })
+    await setup(context, page, info, [], { useDefaultWorkspace: true })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(`/project/${project.id}`)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const transcript = page.getByTestId('zookeeper-conversation-scroll')
+    const copies = transcript.getByRole('button', { name: 'Copy to clipboard' })
+    for (const [index, question] of [
+      'Check the bracket',
+      'Check the plate',
+    ].entries()) {
+      await prompt.fill(question)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(copies).toHaveCount(index + 1)
+    }
+
+    const answers = transcript.getByTestId('ml-response-chat-bubble')
+    await prompt.hover()
+    await expect(copies.first()).toHaveCSS('opacity', '0')
+    const before = await answers.last().boundingBox()
+    await answers.first().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '1')
+    await expect(copies.last()).toHaveCSS('opacity', '0')
+    await copies.first().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '1')
+    expect(await answers.last().boundingBox()).toEqual(before)
+    await answers.last().hover()
+    await expect(copies.first()).toHaveCSS('opacity', '0')
+    await expect(copies.last()).toHaveCSS('opacity', '1')
+
+    await prompt.hover()
+    await copies.first().focus()
+    await page.keyboard.press('Tab')
+    await expect(copies.last()).toBeFocused()
+    await expect(copies.last()).toHaveCSS('opacity', '1')
+  }
+)
+
+test(
+  'switching between completed chats in both Chats views shows the latest reply',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context)
@@ -327,7 +510,8 @@ test(
     await page.goto(`/project/${project.id}`)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    await openPane(page, 'recent-chats')
     const lastLine = transcript.getByText('Checks complete.')
     async function ask(question: string) {
       await prompt.fill(question)
@@ -336,23 +520,136 @@ test(
       await expect(transcript).toContainText('Checks complete.')
     }
     await ask('Check the bracket')
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    const url = page.url()
+    await prompt.fill('Unsent reply')
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', { name: 'New chat', exact: true })
+      .click()
+    await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
+    await expect(prompt).toHaveValue('')
+    await expect(prompt).toBeFocused()
+    await expect(page).toHaveURL(url)
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
-    await recent.getByRole('button', { name: /Check the bracket/ }).click()
+    const bracket = chats.getByRole('button', { name: /Check the bracket/ })
+    const plate = chats.getByRole('button', { name: /Check the base plate/ })
+    async function checkSelection(selected: Locator, inactive: Locator) {
+      await page.mouse.move(0, 0)
+      const transparent = 'rgba(0, 0, 0, 0)'
+      await expect(selected).toHaveAttribute('aria-current', 'true')
+      await expect(inactive).toHaveCSS('background-color', transparent)
+      await expect(selected).not.toHaveCSS('background-color', transparent)
+      await expect(selected).toHaveCSS('box-shadow', 'none')
+      expect(
+        await selected.evaluate(
+          (el) => getComputedStyle(el, '::before').content
+        )
+      ).toBe('none')
+    }
+    await expect(
+      chats.getByRole('button', { name: 'Recent', pressed: true })
+    ).toBeVisible()
+    await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
+    await expect(prompt).toHaveValue('Unsent reply')
     await expect(lastLine).toBeInViewport()
+    await checkSelection(bracket, plate)
 
+    await chats.getByRole('button', { name: 'By project' }).click()
+    await expect(
+      chats.getByRole('button', { name: project.title, expanded: true })
+    ).toBeVisible()
+    await expect(bracket).toHaveAttribute('aria-current', 'true')
     await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
-    await recent.getByRole('button', { name: /Check the base plate/ }).click()
+    await plate.click()
     await expect(transcript).toContainText('Check the base plate')
     await expect(lastLine).toBeInViewport()
+    await checkSelection(plate, bracket)
   }
 )
 
 test(
-  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  'Home modeling shortcuts open editable Areas and reuse collapsed ones',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context, { mockModeling: false })
+    project.files['main.kcl'] = `@settings(kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(center = [var 0mm, var 0mm], start = [var 10mm, var 0mm])
+}
+region001 = region(segments = [sketch001.circle1])
+extrude001 = extrude(region001, length = 5)`
+    await mockChat(page)
+    await setup(context, page, info, [])
+    await page.goto('/home')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: project.title }).click()
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const tool = (name: string) =>
+      viewer.getByRole('button', { name, exact: true })
+    const tree = page.getByTestId('area-kcl.feature-tree')
+    await expect(tool('Show toolbar')).toBeVisible({ timeout: 30000 })
+    await expect(viewer.getByTestId('toolbar')).toHaveCount(0)
+    const reveal = async (name: string) => {
+      const menu = tool('Modeling shortcuts')
+      if (await menu.isVisible()) {
+        await menu.click()
+        await page.getByRole('menuitem', { name, exact: true }).click()
+      } else {
+        await tool(name).click()
+      }
+    }
+    await page.setViewportSize({ width: 480, height: 800 })
+    await expect(tool('Modeling shortcuts')).toBeVisible()
+    await reveal('Feature Tree')
+    await expect(tree).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await tree.getByText('extrude001', { exact: true }).dblclick()
+    const dialog = page.getByTestId('modeling-dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await tree.getByRole('button', { name: 'Feature Tree menu' }).click()
+    await page.getByText('Create parameter', { exact: true }).click()
+    const palette = page.getByTestId('command-bar-wrapper')
+    await expect(palette).toContainText('Create parameter')
+    await page.keyboard.press('Escape')
+    await expect(palette).toBeHidden()
+    await reveal('Project Files')
+    await expect(page.getByRole('treeitem', { name: 'main.kcl' })).toBeVisible()
+    await reveal('KCL')
+    await expect(
+      page.getByTestId('area-editors.code').locator('.cm-content')
+    ).toBeEditable()
+    await tree.getByRole('button', { name: 'Collapse Feature Tree' }).click()
+    await reveal('Feature Tree')
+    await reveal('Feature Tree')
+    await expect(tree).toHaveCount(1)
+    await tool('Show toolbar').click()
+    await tool('Start Sketch').click()
+    await tree.getByRole('button', { name: /Top plane/ }).click()
+    await expect(tool('Exit Sketch')).toBeEnabled({ timeout: 15000 })
+    await tool('Corner Rectangle').click()
+    await expect(tool('Corner Rectangle')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    for (const action of ['More', 'Less']) {
+      await tool(action).click()
+      await expect(tool('Corner Rectangle')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    }
+    await tool('Exit Sketch').click()
+    await expect(tool('Start Sketch')).toBeEnabled({ timeout: 15000 })
+    await expect(tool('Open in Design Workspace')).toBeVisible()
+  }
+)
+
+test(
+  'Zookeeper switches sketch tools in Design after opening a Home preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context, { mockModeling: false })
@@ -389,20 +686,35 @@ sketch001 = sketch(on = XY) {
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: project.title }).click()
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
-    await expect(
-      viewer.getByRole('button', { name: 'Start Sketch' })
-    ).toBeVisible({ timeout: 30000 })
+    await expect(viewer).toBeVisible({ timeout: 30000 })
+    const start = viewer.getByRole('button', { name: 'Start Sketch' })
     const more = viewer.getByRole('button', { name: 'More', exact: true })
-    const less = viewer.getByRole('button', { name: 'Less', exact: true })
-    const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
-    await expect(extrude).toBeHidden()
+    const showToolbar = viewer.getByRole('button', { name: 'Show toolbar' })
+    await expect(showToolbar).toBeVisible({ timeout: 30000 })
+    await expect(start).toHaveCount(0)
+    await showToolbar.click()
+    await expect(start).toBeEnabled({ timeout: 30000 })
     await more.click()
-    await expect(extrude).toBeVisible()
-    await expect(extrude).toBeEnabled()
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await less.click()
-    await expect(extrude).toBeHidden()
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await viewer.getByRole('button', { name: 'Less', exact: true }).click()
+    await viewer.getByRole('button', { name: 'Hide toolbar' }).click()
+    await expect(start).toHaveCount(0)
+    await showToolbar.click()
+    await start.click()
+    await viewer.getByRole('button', { name: 'Cancel Sketch' }).click()
+    await expect(more).toBeVisible()
+    await viewer
+      .getByRole('button', { name: 'Open in Design Workspace' })
+      .click()
+    await expect(
+      viewer.getByRole('button', { name: 'Open in Design Workspace' })
+    ).toHaveCount(0)
+    await expect(start).toBeVisible({ timeout: 30000 })
+    await expect(more).toHaveCount(0)
+    await expect(showToolbar).toHaveCount(0)
+    await expect(
+      viewer.getByRole('group', { name: 'Modeling shortcuts' })
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: 'Expand Zookeeper' }).click()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
@@ -415,7 +727,7 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expect(page).not.toHaveURL(/workspace=home\.preview/)
     await expect(prompt).toBeVisible()
   }
 )
@@ -449,8 +761,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .getByRole('slider', { name: 'Resize Areas' })
-      .last()
+      .locator('[data-panel-id="ttc"] + [data-layout-divider]')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
@@ -469,7 +780,11 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
-    await mockChat(page)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({ end_of_stream: { whole_response: 'Send the width.' } })
+      )
+    })
     await setup(context, page, info, [])
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -478,7 +793,8 @@ test(
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await picker.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(picker).toHaveValue('New project')
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -488,6 +804,9 @@ test(
     await expect(
       page.getByTestId('zookeeper-conversation-scroll')
     ).toContainText('What dimensions do you need?')
+    await expect(
+      page.getByRole('button', { name: 'Send', exact: true })
+    ).toBeVisible()
     await expect(viewer).toHaveCount(0)
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
@@ -496,22 +815,13 @@ test(
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
     ).toBeVisible()
-    // Keep the saved layout when appSetup runs again in this browser tab.
-    await page.evaluate(
-      ({ keys, scope }) => {
-        for (const key of keys) sessionStorage.setItem(key, scope)
-      },
-      {
-        keys: [PLAYWRIGHT_TEST_SCOPE_KEY, PLAYWRIGHT_STORAGE_SCOPE_KEY],
-        scope: info.testId,
-      }
-    )
+    await preserveStorageOnReload(page, info.testId)
     await page.reload()
     await prompt.waitFor()
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
-    ).toBeVisible()
-    await expect(viewer).toHaveCount(0)
+    ).toHaveCount(0)
+    await expect(viewer).toBeVisible()
   }
 )
 
@@ -520,7 +830,9 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
+    let peer: WebSocketRoute | undefined
     await mockChat(page, (socket) => {
+      peer = socket
       socket.send(
         JSON.stringify({
           activity: { kind: 'commentary', text: 'Checking the dimensions.' },
@@ -545,7 +857,10 @@ test(
     await expect(answer).toContainText('How thick is the plate?')
     async function checkColumn(width: number) {
       await page.setViewportSize({ width, height: 900 })
-      const input = await prompt.boundingBox()
+      const input = await page
+        .locator('[data-zookeeper-prompt]')
+        .filter({ has: prompt })
+        .boundingBox()
       if (!input) throw new Error('Expected a visible composer')
       for (const item of [
         page.getByTestId('ml-request-chat-bubble'),
@@ -559,30 +874,108 @@ test(
       }
     }
     await checkColumn(1440)
+    const message = page
+      .getByTestId('ml-request-chat-bubble')
+      .getByText('Design a mounting plate')
+    await expect(message).toHaveCSS('height', '32px')
+    expect(
+      await message.evaluate((el) => getComputedStyle(el, '::before').content)
+    ).toBe('none')
+    await expect(
+      page.locator('[data-zookeeper-request]').getByText(/ago$/)
+    ).toHaveCSS('text-align', 'right')
+    const fill = await activity.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    expect(fill).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(message).not.toHaveCSS('background-color', fill)
+    await expect(activity).toHaveCSS('border-color', fill)
+    await activity.hover()
+    await expect(activity).toHaveCSS('border-color', fill)
+    const reasoningMotion = () =>
+      Promise.all([
+        activity.evaluate(
+          (card) => getComputedStyle(card, '::before').animationName
+        ),
+        activity
+          .locator('.zk-activity-pulse')
+          .evaluate((bar) => getComputedStyle(bar).animationName),
+      ])
+    expect(await reasoningMotion()).toEqual(['none', 'none'])
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect
+      .poll(reasoningMotion)
+      .toEqual(['zk-activity-border-chase', 'zk-activity-pulse'])
+    await openUserSettings(page)
+    await page.getByRole('radio', { name: 'User' }).click()
+    await page.getByTestId('reduceMotion').getByRole('checkbox').press('Space')
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'close' })
+      .click()
+    await expect.poll(reasoningMotion).toEqual(['none', 'none'])
     await activity.click()
     await expect(activity.getByText('Hide activity')).toBeVisible()
     await checkColumn(500)
+    await expect(activity).toHaveCSS('border-color', fill)
+    peer?.send(
+      JSON.stringify({
+        end_of_stream: { whole_response: 'How thick is the plate?' },
+      })
+    )
+    await expect(activity.getByText('View activity')).toBeVisible()
+    await expect(activity).toHaveCSS('border-width', '0px')
+    await expect(activity).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const duration = await activity
+      .getByText('Worked', { exact: true })
+      .boundingBox()
+    const details = await activity.getByText('View activity').boundingBox()
+    if (!duration || !details) throw new Error('Expected activity details')
+    expect(details.y).toBe(duration.y)
+    expect(details.x - (duration.x + duration.width)).toBeLessThan(32)
+    await activity.click()
+    await expect(activity.getByText('Hide activity')).toBeVisible()
+    await expect(activity).toHaveCSS('border-width', '0px')
+    await expect(activity).toHaveCSS('background-color', fill)
   }
 )
 
 for (const { project, reduceMotion } of [
-  { project: 'new', reduceMotion: false },
-  { project: 'existing', reduceMotion: false },
-  { project: 'new', reduceMotion: true },
+  { project: 'new', reduceMotion: undefined },
+  { project: 'existing', reduceMotion: undefined },
+  { project: 'new', reduceMotion: 'system' },
+  { project: 'new', reduceMotion: 'app' },
 ]) {
   test(
     reduceMotion
-      ? 'the first prompt moves straight to the bottom of Home with reduced motion'
+      ? 'the first prompt docks immediately with reduced motion enabled by the ' +
+          reduceMotion
       : `the first prompt slides to the bottom of Home for ${project} projects`,
     { tag: ['@web', '@zookeeper'] },
     async ({ page, context }, info) => {
+      await page.setViewportSize({ width: 1440, height: 1320 })
       await mockCloudStorage(context)
       await mockChat(page)
       await setup(context, page, info, [])
       await page.emulateMedia({
-        reducedMotion: reduceMotion ? 'reduce' : 'no-preference',
+        reducedMotion: reduceMotion === 'system' ? 'reduce' : 'no-preference',
       })
       await page.goto('/home')
+      if (reduceMotion === 'app') {
+        await page.waitForFunction(() =>
+          window.app?.settings.actor.getSnapshot().matches('idle')
+        )
+        await page.evaluate(() => {
+          window.app.settings.actor.send({
+            type: 'set.app.reduceMotion',
+            data: { level: 'user', value: true },
+          })
+        })
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-reduce-motion',
+          ''
+        )
+      }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })
       if (project === 'existing') {
@@ -645,11 +1038,17 @@ for (const { project, reduceMotion } of [
       await expect(page.getByTestId('ml-request-chat-bubble')).toBeVisible()
       await expect
         .poll(() =>
-          prompt.evaluate(
-            (field) => field.getBoundingClientRect().top / innerHeight
-          )
+          prompt.evaluate((field) => {
+            const area = field.closest('[data-area-type="ttc"]')
+            const box = field.closest('[data-zookeeper-prompt]')
+            if (!area || !box) return Infinity
+            return Math.abs(
+              area.getBoundingClientRect().bottom -
+                box.getBoundingClientRect().bottom
+            )
+          })
         )
-        .toBeGreaterThan(0.75)
+        .toBeLessThanOrEqual(9)
       const { positions, missingFrames } = await samples.evaluate((finish) =>
         finish()
       )

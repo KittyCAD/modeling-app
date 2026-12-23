@@ -30,10 +30,31 @@ export interface WorkspaceCandidate {
   readonly priority?: number
 }
 
+const globalOrder = [
+  'home.dashboard',
+  'design',
+  'manufacture',
+  'api',
+  'account',
+]
+
 export function globalWorkspaceOptions(
   candidates: readonly WorkspaceCandidate[]
 ) {
-  return candidates.map(({ workspace }) => workspace)
+  const rank = (workspace: Workspace) => {
+    const index = globalOrder.indexOf(workspace.id)
+    return index < 0 ? globalOrder.length : index
+  }
+  return candidates
+    .map(({ workspace }) => workspace)
+    .sort((a, b) => rank(a) - rank(b))
+}
+
+export function supportsScope(
+  workspace: Workspace,
+  scope: TabBinding['scope']
+) {
+  return workspace.defaultScope === scope || !!workspace.scopes?.includes(scope)
 }
 
 export function matchesWorkspace(
@@ -42,9 +63,8 @@ export function matchesWorkspace(
 ) {
   const { workspace, matches } = candidate
   const { tab, languageId } = context
-  if (workspace.defaultScope !== tab.scope) return false
-  if (workspace.fileRules) {
-    if (tab.scope !== 'file') return false
+  if (!supportsScope(workspace, tab.scope)) return false
+  if (tab.scope === 'file' && workspace.fileRules) {
     const path = tab.file.path
     if (
       !workspace.fileRules.some((rule) => {
@@ -70,19 +90,27 @@ export function workspaceChoices(
   candidates: readonly WorkspaceCandidate[],
   context: WorkspaceMatchContext,
   preferredId?: string,
-  retained?: Workspace
+  retained?: Workspace,
+  keepLockedLayout = false
 ) {
   const options: Workspace[] = []
   let preferred: Workspace | undefined
   let best: WorkspaceCandidate | undefined
   for (const candidate of candidates) {
-    if (!matchesWorkspace(candidate, context)) continue
+    const locked =
+      keepLockedLayout &&
+      candidate.workspace.id === preferredId &&
+      context.tab.scope === 'file' &&
+      supportsScope(candidate.workspace, 'file')
+    if (!locked && !matchesWorkspace(candidate, context)) continue
     options.push(candidate.workspace)
     if (candidate.workspace.id === preferredId)
       preferred ??= candidate.workspace
     const priority =
       candidate.priority ?? (candidate.workspace.fileRules ? 1 : 0)
     const bestPriority = best?.priority ?? (best?.workspace.fileRules ? 1 : 0)
+    // Additional scopes are opt-in destinations, never the default for a bare link.
+    if (candidate.workspace.defaultScope !== context.tab.scope) continue
     if (!best || priority > bestPriority) best = candidate
   }
   // An edited rule governs new openings. A Tab already using the old
@@ -112,12 +140,11 @@ const scopeOrder = { file: 0, project: 1, global: 2 }
 
 export function workspaceAreas(
   areas: readonly AreaContribution[],
-  workspaceId?: string
+  workspace?: Pick<Workspace, 'id' | 'areas'>
 ) {
-  return workspaceId === 'home.preview'
-    ? areas.filter((area) =>
-        ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
-      )
+  const allowed = workspace?.areas
+  return allowed
+    ? areas.filter((area) => Object.hasOwn(allowed, area.id))
     : areas
 }
 
@@ -132,14 +159,15 @@ export function areaChoices(
       .map((a) => a.id)
   )
   const choices = areas
-    .filter(
-      (a) =>
-        a.scope === 'global' ||
-        (scope !== 'global' &&
-          (a.scope === 'project' ||
-            (!disabled.has(a.id) &&
-              available.some((item) => item.id === a.id))))
-    )
+    .filter((a) => {
+      if (a.scope === 'global') return true
+      if (a.scope === 'project') return scope !== 'global' || !!a.Unbound
+      return (
+        !disabled.has(a.id) &&
+        (!!a.Unbound ||
+          (scope !== 'global' && available.some((item) => item.id === a.id)))
+      )
+    })
     .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
   return { choices, disabled }
 }

@@ -126,6 +126,7 @@ export const CommandBar = () => {
     () => cmd.send({ type: 'Close' }),
     project?.executingEditor.value ?? undefined,
     {
+      enabled: isCommandBarOpen,
       enableOnFormTags: true,
       enableOnContentEditable: true,
     }
@@ -208,7 +209,7 @@ export const CommandBar = () => {
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
         className={`relative z-50 pointer-events-auto w-full ${
           anchor ? '' : showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
-        } pt-2 mx-auto border rounded rounded-tl-none shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
+        } pt-2 mx-auto studio-menu`}
         as="div"
         data-testid="command-bar"
       >
@@ -247,16 +248,11 @@ export const CommandBar = () => {
             }
             onClick={() => cmd.send({ type: 'Close' })}
             aria-label="Cancel command"
-            className="group m-0 flex h-7 w-7 items-center justify-center border-none bg-transparent p-0 hover:bg-transparent"
+            className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
-            <CustomIcon
-              name="close"
-              aria-hidden="true"
-              className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:bg-destroy-20 dark:group-hover:bg-destroy-70"
-            />
+            <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
             <Tooltip position="bottom">
-              Cancel{' '}
-              <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">esc</kbd>
+              Cancel <kbd className="hotkey ml-4">esc</kbd>
             </Tooltip>
           </button>
         </div>

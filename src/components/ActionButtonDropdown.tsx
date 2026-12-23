@@ -47,10 +47,8 @@ export function ActionButtonDropdown({
           <Popover.Button
             ref={buttonRef}
             className={
-              '!border-transparent dark:!border-transparent ui-open:!pointer-events-auto ' +
-              'bg-chalkboard-transparent dark:bg-transparent disabled:bg-transparent dark:disabled:bg-transparent ' +
-              'enabled:hover:bg-chalkboard-10 dark:enabled:hover:bg-chalkboard-100 ' +
-              'pressed:!bg-primary pressed:enabled:hover:!text-chalkboard-10 p-0 m-0 rounded-none !outline-none ui-open:border-primary ui-open:bg-primary'
+              '!border-transparent ui-open:!pointer-events-auto bg-transparent enabled:hover:bg-3/60 ' +
+              'p-0 m-0 rounded-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary ui-open:!bg-primary'
             }
             data-onboarding-id={`${props.name}-dropdown-button`}
           >
@@ -108,7 +106,7 @@ function ActionButtonDropdownListItem({
       <button
         type="button"
         onClick={onClick}
-        className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs hover:bg-primary/10 dark:hover:bg-chalkboard-80 border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
+        className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
         tabIndex={-1}
         disabled={item.disabled}
         data-testid={'dropdown-' + item.id}

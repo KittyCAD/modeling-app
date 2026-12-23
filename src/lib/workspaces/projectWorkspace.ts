@@ -1,8 +1,11 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   saveToProject,
   projectKey,
 } from '@src/lib/workspaces/projectDefinitions'
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import {
   globalWorkspaceOptions,
   matchesWorkspace,
@@ -11,6 +14,7 @@ import { newProjectHome, homePreview } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
   createArrangement,
+  leaves,
   arrangementKey,
   type Workspace,
 } from '@src/lib/workspaces/layout'
@@ -19,13 +23,12 @@ import { computed, effect, untracked } from '@preact/signals-core'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
   workspaceHistory,
   workspaceTabHistory,
   workspaceTabId,
-  newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { TabBinding } from '@src/lib/workspaces/scope'
@@ -34,7 +37,7 @@ import { reportRejection } from '@src/lib/trap'
 /** History identifies a Tab locally. A pasted URL selects its resource without carrying that identity. */
 export function createProjectWorkspace(
   inputs: Pick<
-    ProjectShellInputs,
+    WorkspaceShellInputs,
     | 'router'
     | 'tabs'
     | 'projects'
@@ -50,7 +53,14 @@ export function createProjectWorkspace(
   // Canonicalizing a URL can refresh the project's file list synchronously,
   // before the router publishes its replacement location.
   let published: { key: string; href: string } | undefined
-  let displayed: { key: string; tabId: string; editor: Editor } | undefined
+  let displayed:
+    | {
+        key: string
+        tabId: string
+        editor?: Editor
+        fileLayout?: { workspace: Workspace; options: Workspace[] }
+      }
+    | undefined
   const current = computed(() => {
     const { location: currentLocation, navigate } = inputs.router.value
     const location = currentLocation.value
@@ -79,12 +89,21 @@ export function createProjectWorkspace(
       location.pathname + location.search,
       'https://app.zoo.dev'
     )
-    const { target, publish } = resolveNavigation(url, inputs.navigation.value)
+    const route = resolveNavigation(url, inputs.navigation.value)
+    const { target, workspace: requestedWorkspace, projectOnly } = route
+    const job = url.searchParams.get('job')
+    const publish: typeof route.publish = (next, id) => {
+      const href = route.publish(next, id)
+      if (!job || id !== 'manufacture' || requestedWorkspace !== id) return href
+      if (next.scope !== 'file' || !href.startsWith(url.pathname + '?'))
+        return href
+      return href + '&job=' + encodeURIComponent(job)
+    }
     // A rename changes the tree and Editor together. Only follow that Editor
     // while refreshing the same history entry. A new link owns its own path.
     const previous = displayed?.key === location.key ? displayed : undefined
     const source =
-      previous && !previous.editor.signal.aborted
+      previous?.editor && !previous.editor.signal.aborted
         ? previous.editor.src.value
         : undefined
     const file = tabs
@@ -94,7 +113,7 @@ export function createProjectWorkspace(
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
       ? { scope: 'file', file: { project: ref, path: filePath } }
-      : { scope: 'project', project: ref }
+      : { scope: 'project', project: ref, projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
       ? editors
@@ -123,7 +142,7 @@ export function createProjectWorkspace(
       .filter(
         (candidate) =>
           candidate.workspace.id !== 'home.preview' ||
-          target.workspace === 'home.preview'
+          requestedWorkspace === 'home.preview'
       )
       .map((candidate) =>
         candidate.workspace.id === newProjectHome.id &&
@@ -131,31 +150,68 @@ export function createProjectWorkspace(
           ? { ...candidate, workspace: newProjectHome }
           : candidate
       )
+    // A refresh can select a replacement entrypoint before its editor opens.
+    // Retain this tab's layout across the read, without binding the old file.
+    const pendingLayout =
+      previous &&
+      previous.tabId === tabId &&
+      resolved &&
+      (target.kind !== 'file' || resolved.relative !== target.path) &&
+      !view
+        ? previous.fileLayout
+        : undefined
+    let destination = requestedWorkspace
+    if (destination === 'design') {
+      if (binding.scope === 'project') destination = 'project'
+      else if (pendingLayout) destination = pendingLayout.workspace.id
+      else {
+        const modeling = candidates.some(
+          (candidate) =>
+            candidate.workspace.id === 'modeling' &&
+            matchesWorkspace(candidate, context)
+        )
+        destination = modeling ? 'modeling' : 'code'
+      }
+    }
     const preference: unknown =
-      location.state?.automaticWorkspace === target.workspace
+      location.state?.automaticWorkspace === requestedWorkspace
         ? location.state?.preferredWorkspace
-        : target.workspace
+        : destination
     const requested = typeof preference === 'string' ? preference : undefined
-    const { workspace, options } = workspaceChoices(
-      candidates,
-      context,
-      requested,
-      tabs?.retainedDefinition(
-        tabId,
-        requested ?? target.workspace ?? undefined,
-        filePath
+    // A locked placement remains usable even if the newly selected file
+    // would ordinarily switch to a different file Workspace.
+    const locked =
+      tabId &&
+      requested &&
+      binding.scope === 'file' &&
+      tabs?.hasFileLocks(tabId, requested, opening)
+    const { workspace, options } =
+      pendingLayout ??
+      workspaceChoices(
+        candidates,
+        context,
+        requested,
+        tabs?.retainedDefinition(
+          tabId,
+          requested ?? requestedWorkspace ?? undefined,
+          filePath
+        ),
+        !!locked
       )
-    )
     // Home and Interface already have file-scoped choices in the preview.
-    const globals =
-      workspace?.id === 'home.preview'
-        ? inputs.definitions.value.filter(
-            (candidate) =>
-              matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
-              candidate.workspace.id !== 'home.composer' &&
-              candidate.workspace.id !== 'api'
-          )
-        : []
+    const preview = workspace?.id === 'home.preview'
+    const globals = preview
+      ? inputs.definitions.value.filter(
+          (candidate) =>
+            matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
+            !options.some(
+              (item) =>
+                item.id === candidate.workspace.id ||
+                item.globalId === candidate.workspace.id
+            ) &&
+            candidate.workspace.id !== 'api'
+        )
+      : []
     const definition = workspace === newProjectHome ? homePreview : workspace
     const namespace = definition?.id.startsWith('shared.')
       ? projectKey(opening)
@@ -175,7 +231,12 @@ export function createProjectWorkspace(
               return createArrangement(
                 definition,
                 definition.id === 'modeling' ? saved : undefined,
-                undefined,
+                definition.id === homePreview.id
+                  ? {
+                      getItem: (key) => window.localStorage.getItem(key),
+                      setItem: () => {},
+                    }
+                  : undefined,
                 () => inputs.areas.value,
                 namespace
               )
@@ -215,6 +276,13 @@ export function createProjectWorkspace(
       )
         return
       if (!onProjectRoute) return
+      // Close can remove the tab before React publishes the replacement route.
+      // Do not recreate it while synchronizing the outgoing history entry.
+      if (
+        previous &&
+        !tabs.items.peek().some((tab) => tab.id === previous.tabId)
+      )
+        return
       const active = tabs.items
         .peek()
         .find((item) => item.id === tabs.activeId.peek())
@@ -234,20 +302,26 @@ export function createProjectWorkspace(
         current,
         publish,
         requested,
-        location.state?.replaceProject === true
+        {
+          replaceProject: location.state?.replaceProject === true,
+          source: initialView?.editor.src,
+        }
       )
       const id = tabs.activeId.peek()
       if (!id) return
-      displayed = initialView
-        ? { key: location.key, tabId: id, editor: initialView.editor }
-        : undefined
+      displayed = {
+        key: location.key,
+        tabId: id,
+        editor: initialView?.editor,
+        fileLayout: initialView ? { workspace, options } : pendingLayout,
+      }
       if (initialView) {
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)
       }
       const merged = new URLSearchParams(location.search)
       const canonical = new URL(href, 'https://app.zoo.dev').searchParams
-      for (const key of ['file', 'workspace']) {
+      for (const key of ['file', 'workspace', 'scope']) {
         const value = canonical.get(key)
         if (value) merged.set(key, value)
         else merged.delete(key)
@@ -283,14 +357,17 @@ export function createProjectWorkspace(
       publish,
       navigate,
       synchronize,
+      shared,
       selection: {
         tabs,
         tabId,
         view,
+        fileAreas: context.available,
         workspace,
         arrangement,
-        shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
+        settingsHref: workspaceSettingsHref(location),
+        projectProblem: tabs?.projectProblem?.value,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>
               saveToProject(
@@ -303,60 +380,96 @@ export function createProjectWorkspace(
               )
           : undefined,
 
-        select: (id: string) =>
-          navigate(
-            globals.some((item) => item.workspace.id === id)
-              ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
-              : publish(binding, id),
-            {
-              replace: !onProjectRoute,
-              state: {
-                ...workspaceTabHistory(tabId ?? ''),
-                newHomeProject: location.state?.newHomeProject,
-              },
-            }
-          ),
+        select: (id: string, areaId?: string) => {
+          const destination = globals.some((item) => item.workspace.id === id)
+            ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
+            : publish(binding, id)
+          return navigate(destination, {
+            replace: !onProjectRoute,
+            state: {
+              ...workspaceTabHistory(tabId ?? ''),
+              newHomeProject: location.state?.newHomeProject,
+              ...(areaId &&
+                tabs && { revealArea: tabs.requestArea(destination, areaId) }),
+            },
+          })
+        },
       },
     }
   })
   // The file tree keeps this callback across project refreshes. Resolve the
   // destination from the current route at click time, including after approval.
-  function openFile(path: string, newTab = false) {
+  const openFile: OpenWorkspaceFile = (path, target) => {
     const {
       root,
       ref,
       navigate,
       publish,
-      selection: { tabs, tabId },
+      selection: { tabs, tabId, arrangement, workspace },
     } = current.peek()
     const relative = toProjectRelativePath(root, path)
-    const preferred = newTab
-      ? undefined
-      : tabs?.items
-          .peek()
-          .find((tab) => tab.id === tabId && tab.scope !== 'global')?.preferred
+    let preferred: string | undefined
+    if (typeof target === 'object') preferred = target.workspace
+    else if (!target) {
+      preferred = arrangement?.fileLocks.hasLocks(opening)
+        ? workspace?.id
+        : tabs?.items
+            .peek()
+            .find((tab) => tab.id === tabId && tab.scope !== 'global')
+            ?.preferred
+    }
+    const destination = publish(
+      { scope: 'file', file: { project: ref, path: relative } },
+      preferred
+    )
+    if (target === 'newWindow') {
+      void window.electron?.openInNewWindow(destination).catch(reportRejection)
+      return
+    }
     void Promise.resolve(
-      navigate(
-        publish(
-          { scope: 'file', file: { project: ref, path: relative } },
-          preferred
-        ),
-        {
-          state: newTab
-            ? newWorkspaceTabHistory
-            : workspaceTabHistory(tabId ?? ''),
-        }
-      )
+      target === 'newTab'
+        ? openNewTab(tabs, navigate, destination, { newWorkspaceTab: 'file' })
+        : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }
   return {
     selection: computed(() => ({ ...current.value.selection, openFile })),
     connect() {
       const stop = effect(() => untracked(current.value.synchronize))
+      // The chat-only starting arrangement joins the shared layout once
+      // Modeling is placed. Never publish a partially arranged layout.
+      const stopStartingLayout = effect(() => {
+        const {
+          shared,
+          selection: { arrangement, workspace },
+        } = current.value
+        if (
+          workspace !== newProjectHome ||
+          !shared ||
+          !arrangement ||
+          arrangement === shared ||
+          arrangement.arranging.value
+        )
+          return
+        const layout = arrangement.get()
+        if (!leaves(layout).some((item) => item.areaId === 'kcl.modeling'))
+          return
+        untracked(() => {
+          if (shared.get() !== layout) shared.set(layout)
+        })
+      })
       const disconnect = effect(() =>
         inputs.tabs.value?.connectSelection(() => {
-          const { tabId, workspace, arrangement, options, select, share } =
-            current.value.selection
+          const {
+            tabId,
+            workspace,
+            arrangement,
+            options,
+            select,
+            share,
+            projectProblem,
+            fileAreas,
+          } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
               tabId,
@@ -364,13 +477,23 @@ export function createProjectWorkspace(
               arrangement,
               options,
               select,
+              projectHref: (id?: string) => {
+                const { publish, ref } = current.value
+                return publish(
+                  { scope: 'project', project: ref, projectOnly: true },
+                  id
+                )
+              },
               openFile,
+              fileAreas,
               share,
+              projectProblem,
             }
         })
       )
       return () => {
         disconnect()
+        stopStartingLayout()
         stop()
       }
     },

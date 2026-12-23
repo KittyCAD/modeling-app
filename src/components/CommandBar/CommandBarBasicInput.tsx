@@ -1,6 +1,7 @@
 import { useSelector } from '@xstate/react'
 import { use, useEffect, useMemo, useRef } from 'react'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
@@ -77,15 +78,15 @@ function CommandBarBasicInput({
     >
       <label
         data-testid="cmd-bar-arg-name"
-        className="flex items-center mx-4 my-4"
+        className={`${commandBarStyles.field} flex items-center mx-4 my-4`}
       >
-        <span className="capitalize px-2 py-1 rounded-l bg-chalkboard-100 dark:bg-chalkboard-80 text-chalkboard-10 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80">
+        <span
+          className={`${commandBarStyles.fieldLabel} border-b border-transparent`}
+        >
           {arg.displayName || arg.name}
         </span>
         {arg.inputType === 'tagDeclarator' && (
-          <span className="pl-2 py-1 -mr-2 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80">
-            $
-          </span>
+          <span className="pl-2 py-1 -mr-2 border-b border-transparent">$</span>
         )}
         <input
           key={arg.name}
@@ -96,7 +97,7 @@ function CommandBarBasicInput({
           ref={inputRef}
           type={arg.inputType}
           required
-          className={`min-w-0 flex-grow ${arg.inputType === 'color' ? 'h-[41px]' : 'px-2 py-1 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80'} !bg-transparent focus:outline-none`}
+          className={`min-w-0 flex-grow ${arg.inputType === 'color' ? 'h-[41px]' : 'px-2 py-1 border-b border-transparent'} bg-transparent placeholder:text-2 focus:outline-none`}
           placeholder="Enter a value"
           defaultValue={defaultValue}
           onChange={(event) =>
@@ -116,7 +117,7 @@ function CommandBarBasicInput({
       {arg.description && (
         <MarkdownText
           text={arg.description}
-          className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-chalkboard-70 dark:text-chalkboard-40 parsed-markdown [&_*]:select-text [&_strong]:font-semibold [&_strong]:text-chalkboard-90 dark:[&_strong]:text-chalkboard-20"
+          className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-2 parsed-markdown [&_*]:select-text [&_strong]:font-semibold [&_strong]:text-default"
         />
       )}
     </form>

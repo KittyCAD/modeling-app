@@ -3,12 +3,12 @@ import { apiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import { useContext } from 'react'
 import { PATHS } from '@src/lib/routePaths'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import { routerService } from '@src/registry/contracts/router'
 import { runtimeService } from '@src/registry/contracts/runtime'
 import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
@@ -22,33 +22,26 @@ export default function shareProject(
       auth: observeService(authService),
       cloud: observeService(cloudStorageService),
       libraries: observe(projectLibraryTypesFacet),
-      nextSession: observeService(projectSessionService),
-      router: observeService(routerService),
       runtime: observeService(runtimeService),
     },
-    create: ({ auth, cloud, libraries, nextSession, router, runtime }) => {
+    create: ({ auth, cloud, libraries, runtime }) => {
       function ShareProjectHeaderItem() {
         useSignals()
-        const pathname = router.current.value?.location.value.pathname
-        const onProjectRoute = pathname?.startsWith(`${PATHS.PROJECT}/`)
-        const onLocalRoute = pathname?.startsWith(`${PATHS.LOCAL}/`)
-        if (!onProjectRoute && !onLocalRoute) return null
-
+        const opening = useContext(ProjectHeaderSessionContext)?.session
+        if (!opening || opening.signal.aborted) return null
+        const project = opening.project.value
+        // A revision's temporary mount is not a shareable working copy.
+        if (project.version) return null
         const account = auth.current.value
         const organization = account?.organization.current.value
         if (!account?.isLoggedIn.value || !organization) return null
 
         const cloudStorage = cloud.current.value
         const appUrl = runtime.current.value?.current.value.appUrl
-        const nextProject = nextSession.current.value?.currentProject.value
-        let projectId: string | undefined
-        let localProjectPath: string | undefined
-        if (onProjectRoute && nextProject?.storage?.type === 'cloud') {
-          projectId = nextProject.storage.projectId
-        } else if (onLocalRoute && !nextProject?.storage) {
-          localProjectPath = nextProject?.contents.path
-        }
-
+        const projectId = project.storage?.projectId
+        const localProjectPath = project.storage
+          ? undefined
+          : project.contents.path
         const sharing =
           cloudStorage && projectId && appUrl
             ? {
@@ -90,6 +83,8 @@ export default function shareProject(
         items: [
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project.share',
+            requiresProject: true,
+            workspacePlacement: 'end' as const,
             order: 110,
             Component: ShareProjectHeaderItem,
           })),

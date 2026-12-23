@@ -94,8 +94,8 @@ function createLocalPresentation({
           ? (token) => manager.pullImplicitSelection(token)
           : undefined,
       onImplicitSelectionChanged,
-      executionRevision: model.executionRevision,
-      executing: model.executing,
+      executionRevision: computed(() => model.executionRevision.value),
+      executing: computed(() => model.executing.value),
       sceneGeneration: computed(() => model.state.value.engineSceneGeneration),
       currentSceneGeneration: () => model.state.peek().engineSceneGeneration,
       selectionFilter: computed(() => [...selection.filter.value]),

@@ -1,7 +1,15 @@
 import { expect, it, vi } from 'vitest'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
+import {
+  createWorkspaceTabs,
+  settingsReturnDestination,
+} from '@src/lib/workspaces/tabs'
+import {
+  chatDestination,
+  homeTabId,
+  newProjectDestination,
+} from '@src/lib/zookeeper/registry/chatNavigation'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 
 vi.mock('@src/lib/fs-zds', async () => ({
@@ -60,6 +68,31 @@ it('reuses one Home tab while changing previews and returning to New project', (
   expect(second.signal.aborted).toBe(true)
 })
 
+it('keeps one draft through repeated navigation and distinguishes an ordinary Design tab at the same URL', () => {
+  const { tabs } = fixture()
+  const href = '/home?workspace=design'
+  const project = { kind: 'local', path: '/motor' } as const
+  tabs.visitHome('/home')
+  tabs.visitHome(href, 'home:draft', 'draft', 'Design', true)
+  tabs.visitHome(href, 'home:other', 'other', 'Design', true)
+  expect(tabs.items.peek()).toHaveLength(2)
+  expect(homeTabId(tabs)).toBe('home')
+  expect(
+    settingsReturnDestination(tabs, { pathname: '/home/settings', search: '' })
+  ).toMatchObject({
+    href,
+    state: { designDraft: true, workspaceTabId: 'home:draft' },
+  })
+  expect(newProjectDestination(tabs, project).href).toBe(
+    '/local/%2Fmotor?workspace=modeling'
+  )
+  tabs.visitHome(href, 'home:draft', 'ordinary', 'Design')
+  expect(newProjectDestination(tabs, project)).toMatchObject({
+    href: '/local/%2Fmotor?workspace=home.preview',
+    state: { newHomeProject: true },
+  })
+})
+
 it('opens Home previews at the entrypoint while leaving a Design tab on its file', () => {
   const { tabs, open } = fixture()
   const session = open('/a', 'modeling', 'file-tab:a')
@@ -71,13 +104,7 @@ it('opens Home previews at the entrypoint while leaving a Design tab on its file
   })
   const url = new URL(destination.href, 'http://localhost')
   expect(
-    projectRouteFile(
-      {
-        file: url.searchParams.get('file'),
-        workspace: url.searchParams.get('workspace'),
-      },
-      session.project.peek()
-    )
+    projectRouteFile(resolveNavigation(url).target, session.project.peek())
   ).toMatchObject({ relative: 'start.kcl' })
   open('/a', 'home.preview', 'home')
   expect(tabs.items.peek()).toHaveLength(2)
