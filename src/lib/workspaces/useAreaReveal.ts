@@ -52,19 +52,15 @@ export function useAreaReveal(
   }, [arrangement, area, request, fromEditor])
 }
 
-/** Prefer one navigation column on Home, but allow any usable split. */
+// A preset's preferred neighbor may have become too small after resizing.
 export function revealEditorArea(
   arrangement: Arrangement,
   area: AvailableArea
 ) {
-  if (arrangement.definition.id === 'home.preview') {
-    const below = { files: 'kcl.feature-tree', 'kcl.feature-tree': 'files' }[
-      area.id
-    ]
-    if (below) {
-      const stacked = openAndRevealArea(arrangement, area, { below })
-      if (!isErr(stacked)) return stacked
-    }
+  const below = arrangement.definition.areas?.[area.id]?.preferBelow
+  if (below) {
+    const stacked = openAndRevealArea(arrangement, area, { below })
+    if (!isErr(stacked)) return stacked
   }
   return openAndRevealArea(arrangement, area)
 }

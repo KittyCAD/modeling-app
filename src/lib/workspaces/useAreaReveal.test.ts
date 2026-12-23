@@ -18,7 +18,11 @@ it.each([
     try {
       const arrangement = createArrangement(
         {
-          id: 'home.preview',
+          id: 'custom',
+          areas: {
+            files: { preferBelow: 'kcl.feature-tree' },
+            'kcl.feature-tree': {},
+          },
           label: 'Home',
           defaultScope: 'file',
           defaultVersion: 1,
