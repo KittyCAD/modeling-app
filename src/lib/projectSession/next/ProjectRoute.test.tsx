@@ -3346,7 +3346,7 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('records Open in Design and follows the current file when returning to the preview', async ({
+  it('records Open in Design Workspace and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
     await services.replace(menuEntries, [
@@ -3391,7 +3391,9 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const { selection } = services.required(workspaceTabsService)
-    const button = await screen.findByRole('button', { name: 'Open in Design' })
+    const button = await screen.findByRole('button', {
+      name: 'Open in Design Workspace',
+    })
     const preview = selection.peek()!
     fireEvent.click(button)
     await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))

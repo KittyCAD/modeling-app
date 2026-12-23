@@ -644,7 +644,7 @@ extrude001 = extrude(region001, length = 5)`
     }
     await tool('Exit Sketch').click()
     await expect(tool('Start Sketch')).toBeEnabled({ timeout: 15000 })
-    await expect(tool('Open in Design')).toBeVisible()
+    await expect(tool('Open in Design Workspace')).toBeVisible()
   }
 )
 
@@ -702,9 +702,11 @@ sketch001 = sketch(on = XY) {
     await start.click()
     await viewer.getByRole('button', { name: 'Cancel Sketch' }).click()
     await expect(more).toBeVisible()
-    await viewer.getByRole('button', { name: 'Open in Design' }).click()
+    await viewer
+      .getByRole('button', { name: 'Open in Design Workspace' })
+      .click()
     await expect(
-      viewer.getByRole('button', { name: 'Open in Design' })
+      viewer.getByRole('button', { name: 'Open in Design Workspace' })
     ).toHaveCount(0)
     await expect(start).toBeVisible({ timeout: 30000 })
     await expect(more).toHaveCount(0)
