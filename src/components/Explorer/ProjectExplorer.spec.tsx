@@ -513,13 +513,21 @@ describe('ProjectExplorer', () => {
     expect(dogRow.innerText).toBe('dog.kcl')
     expect(mainRow.innerText).toBe('main.kcl')
 
+    const explorer = screen.getByRole('tree', { name: 'Files Explorer' })
+    expect(explorer).not.toHaveAttribute('aria-activedescendant')
     fireEvent.click(mainRow)
+    expect(explorer).toHaveFocus()
     expect(mainRow.className).toContain('outline-primary')
+    expect(mainRow.id).toBeTruthy()
+    expect(explorer).toHaveAttribute('aria-activedescendant', mainRow.id)
 
     fireEvent.keyDown(window, { key: 'ArrowUp' })
 
     await waitFor(() => {
       expect(dogRow.className).toContain('outline-primary')
+      expect(dogRow.id).toBeTruthy()
+      expect(dogRow.id).not.toBe(mainRow.id)
+      expect(explorer).toHaveAttribute('aria-activedescendant', dogRow.id)
     })
     expect(mainRow).toHaveAttribute('aria-selected', 'true')
   })
