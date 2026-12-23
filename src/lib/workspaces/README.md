@@ -37,8 +37,11 @@ Adding a card, changing or canceling a plan, and reviewing account deletion open
 A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
 `defaultScope`. Its layout stays with the Tab. Select a project in Projects
 to populate Project Files, then select a file to show it in compatible Areas.
-Opening an existing project activates its Tab. A bare project link opens its
-entrypoint. In Project Files, **Open in new Tab** explicitly opens another
+Selecting a project in Manufacture reuses a Manufacture Tab for that project
+when one exists. Otherwise it binds the current Tab to the project, keeping
+any Modeling Tab and its selected file intact. Opening a project without a
+Workspace preference can resume its existing Tab. A bare project link opens
+its entrypoint. In Project Files, **Open in new Tab** explicitly opens another
 visible Tab for the same project. These Tabs share document buffers and keep
 separate file selections and arrangements.
 
@@ -83,6 +86,8 @@ In Arrange mode, **Insert space to right** and **Insert space below** create a g
 ## Shared interactions
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
+
+[WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Mark header contributions that need a bound project with `requiresProject`. Use `workspacePlacement` to choose a position in the second row.
 
 The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
@@ -138,14 +143,13 @@ the model from the chat.
 
 From the Modeling header on Home, choose **Feature Tree**, **Project Files** or
 **KCL** to open a resizable Area in the same tab. **KCL** opens the Code Area.
+In a narrow Modeling Area, open the **Modeling shortcuts** menu to find these actions.
 Each shortcut reveals the existing Area if it is already open or collapsed.
 Edits use the current project's normal permissions.
 
 On Home, the Modeling toolbar starts fully collapsed. In a writable project,
 the sketch icon stays dimmed while the model loads. Click it when ready to
-show the compact toolbar. **Open in Design** leaves Home open and switches
-to a Design tab for the same file, reusing a matching tab if available.
-Returning to Home restores the toolbar mode for that file in that tab.
+show the compact toolbar.
 Choose **Start Sketch** and pick a plane or face to open the sketch toolbar. Select an existing
 sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
 return you to the preview. The Modeling Workspace has the full modeling toolbar.

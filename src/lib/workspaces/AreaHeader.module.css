@@ -169,7 +169,7 @@
       .area:not(:hover, :focus-within) > header,
       header.tile:not(:hover, :focus-within)
     ):not(:has([aria-expanded="true"]:not([data-collapse])))
-    > [data-header-action]:not(:has([data-home-modeling-shortcuts])),
+    > [data-header-action]:not(:has([data-persistent-action])),
   .area:not(:hover, :focus-within) > header > [data-collapse],
   header.tile:not(:hover, :focus-within) [data-collapse] > svg {
     opacity: 0;
@@ -184,12 +184,14 @@
   .area > header > button {
     width: 1.375rem;
   }
-}
-@container workspaceArea (inline-size < 16rem) {
-  .area > header:has([data-home-modeling-shortcuts]) {
-    gap: 0;
-    padding-inline: 0;
-    & > [data-file-binding] {
+  .area[data-area-type="kcl.modeling"]
+    > header
+    > :has(+ [data-file-binding]):has(input[aria-expanded="false"]) {
+    min-inline-size: 1.5rem;
+    button {
+      padding-inline: 0;
+    }
+    + [data-file-binding] {
       min-inline-size: 1.75rem;
     }
   }

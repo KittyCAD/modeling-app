@@ -1,6 +1,6 @@
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
-import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   saveToProject,
   projectKey,
@@ -14,6 +14,7 @@ import { newProjectHome, homePreview } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
   createArrangement,
+  leaves,
   arrangementKey,
   type Workspace,
 } from '@src/lib/workspaces/layout'
@@ -22,13 +23,10 @@ import { computed, effect, untracked } from '@preact/signals-core'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
-  historyForTab,
-  isReusableProjectTab,
   workspaceHistory,
-  workspaceIdForTab,
   workspaceTabHistory,
   workspaceTabId,
 } from '@src/lib/workspaces/tabs'
@@ -39,7 +37,7 @@ import { reportRejection } from '@src/lib/trap'
 /** History identifies a Tab locally. A pasted URL selects its resource without carrying that identity. */
 export function createProjectWorkspace(
   inputs: Pick<
-    ProjectShellInputs,
+    WorkspaceShellInputs,
     | 'router'
     | 'tabs'
     | 'projects'
@@ -85,11 +83,11 @@ export function createProjectWorkspace(
       'https://app.zoo.dev'
     )
     const route = resolveNavigation(url, inputs.navigation.value)
-    const { target } = route
+    const { target, workspace: requestedWorkspace, projectOnly } = route
     const job = url.searchParams.get('job')
     const publish: typeof route.publish = (next, id) => {
       const href = route.publish(next, id)
-      if (!job || id !== 'manufacture' || target.workspace !== id) return href
+      if (!job || id !== 'manufacture' || requestedWorkspace !== id) return href
       if (next.scope !== 'file' || !href.startsWith(url.pathname + '?'))
         return href
       return href + '&job=' + encodeURIComponent(job)
@@ -108,7 +106,7 @@ export function createProjectWorkspace(
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
       ? { scope: 'file', file: { project: ref, path: filePath } }
-      : { scope: 'project', project: ref, projectOnly: target.projectOnly }
+      : { scope: 'project', project: ref, projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
       ? editors
@@ -137,7 +135,7 @@ export function createProjectWorkspace(
       .filter(
         (candidate) =>
           candidate.workspace.id !== 'home.preview' ||
-          target.workspace === 'home.preview'
+          requestedWorkspace === 'home.preview'
       )
       .map((candidate) =>
         candidate.workspace.id === newProjectHome.id &&
@@ -146,7 +144,7 @@ export function createProjectWorkspace(
           : candidate
       )
     const destination =
-      target.workspace === 'design'
+      requestedWorkspace === 'design'
         ? binding.scope === 'project'
           ? 'project'
           : candidates.some(
@@ -156,9 +154,9 @@ export function createProjectWorkspace(
               )
             ? 'modeling'
             : 'code'
-        : target.workspace
+        : requestedWorkspace
     const preference: unknown =
-      location.state?.automaticWorkspace === target.workspace
+      location.state?.automaticWorkspace === requestedWorkspace
         ? location.state?.preferredWorkspace
         : destination
     const requested = typeof preference === 'string' ? preference : undefined
@@ -175,25 +173,25 @@ export function createProjectWorkspace(
       requested,
       tabs?.retainedDefinition(
         tabId,
-        requested ?? target.workspace ?? undefined,
+        requested ?? requestedWorkspace ?? undefined,
         filePath
       ),
       !!locked
     )
     // Home and Interface already have file-scoped choices in the preview.
-    const globals =
-      workspace?.id === 'home.preview'
-        ? inputs.definitions.value.filter(
-            (candidate) =>
-              matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
-              !options.some(
-                (item) =>
-                  item.id === candidate.workspace.id ||
-                  item.globalId === candidate.workspace.id
-              ) &&
-              candidate.workspace.id !== 'api'
-          )
-        : []
+    const preview = workspace?.id === 'home.preview'
+    const globals = preview
+      ? inputs.definitions.value.filter(
+          (candidate) =>
+            matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
+            !options.some(
+              (item) =>
+                item.id === candidate.workspace.id ||
+                item.globalId === candidate.workspace.id
+            ) &&
+            candidate.workspace.id !== 'api'
+        )
+      : []
     const definition = workspace === newProjectHome ? homePreview : workspace
     const namespace = definition?.id.startsWith('shared.')
       ? projectKey(opening)
@@ -328,36 +326,13 @@ export function createProjectWorkspace(
         )
       ).catch(reportRejection)
     }
-    function openDesign(source: string) {
-      // A locked Modeling Area can display a different file from the route.
-      const path = toProjectRelativePath(root, source)
-      const items = tabs?.items.peek() ?? []
-      const existing = items.find(
-        (tab) =>
-          tab.scope === 'file' &&
-          tab.opening === opening &&
-          tab.file === path &&
-          workspaceIdForTab(tab) === 'modeling'
-      )
-      if (existing)
-        return transitionTab(tabs, existing, () =>
-          navigate(existing.href, { state: historyForTab(existing) })
-        )
-      // A regular project open could replace a different file or workspace.
-      const occupied = items.some((tab) => isReusableProjectTab(tab, opening))
-      return openNewTab(
-        tabs,
-        navigate,
-        publish({ scope: 'file', file: { project: ref, path } }, 'modeling'),
-        occupied ? { newWorkspaceTab: 'file' } : undefined
-      )
-    }
     return {
       root,
       ref,
       publish,
       navigate,
       synchronize,
+      shared,
       selection: {
         tabs,
         tabId,
@@ -365,15 +340,9 @@ export function createProjectWorkspace(
         fileAreas: context.available,
         workspace,
         arrangement,
-        shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
         settingsHref: workspaceSettingsHref(location),
         projectProblem: tabs?.projectProblem?.value,
-        openDesign:
-          workspace?.id === 'home.preview' &&
-          options.some((option) => option.id === 'modeling')
-            ? openDesign
-            : undefined,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>
               saveToProject(
@@ -414,14 +383,16 @@ export function createProjectWorkspace(
       selection: { tabs, tabId, arrangement, workspace },
     } = current.peek()
     const relative = toProjectRelativePath(root, path)
-    const preferred = target
-      ? undefined
-      : arrangement?.fileLocks.hasLocks(opening)
+    let preferred: string | undefined
+    if (typeof target === 'object') preferred = target.workspace
+    else if (!target) {
+      preferred = arrangement?.fileLocks.hasLocks(opening)
         ? workspace?.id
         : tabs?.items
             .peek()
             .find((tab) => tab.id === tabId && tab.scope !== 'global')
             ?.preferred
+    }
     const destination = publish(
       { scope: 'file', file: { project: ref, path: relative } },
       preferred
@@ -440,6 +411,28 @@ export function createProjectWorkspace(
     selection: computed(() => ({ ...current.value.selection, openFile })),
     connect() {
       const stop = effect(() => untracked(current.value.synchronize))
+      // The chat-only starting arrangement joins the shared layout once
+      // Modeling is placed. Never publish a partially arranged layout.
+      const stopStartingLayout = effect(() => {
+        const {
+          shared,
+          selection: { arrangement, workspace },
+        } = current.value
+        if (
+          workspace !== newProjectHome ||
+          !shared ||
+          !arrangement ||
+          arrangement === shared ||
+          arrangement.arranging.value
+        )
+          return
+        const layout = arrangement.get()
+        if (!leaves(layout).some((item) => item.areaId === 'kcl.modeling'))
+          return
+        untracked(() => {
+          if (shared.get() !== layout) shared.set(layout)
+        })
+      })
       const disconnect = effect(() =>
         inputs.tabs.value?.connectSelection(() => {
           const {
@@ -475,6 +468,7 @@ export function createProjectWorkspace(
       )
       return () => {
         disconnect()
+        stopStartingLayout()
         stop()
       }
     },

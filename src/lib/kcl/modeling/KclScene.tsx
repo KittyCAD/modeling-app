@@ -1,22 +1,20 @@
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import {
-  HomePreviewContext,
-  HomePreviewActionsContext,
-  HomeToolbarContext,
-  useHomeToolbarMode,
-} from '@src/lib/projectSession/next/HomePreviewContext'
-import { ActionButton } from '@src/components/ActionButton'
-import { CustomIcon } from '@src/components/CustomIcon'
+  ModelingToolbarContext,
+  type ToolbarMode,
+} from '@src/lib/kcl/modeling/toolbarMode'
+import { hasPreviewTools } from '@src/lib/kcl/modeling/preview'
+import { ShowToolbarButton } from '@src/lib/kcl/modeling/ShowToolbarButton'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import {
-  HomeModelingShortcuts,
-  HomeToolbarButton,
-} from '@src/lib/kcl/modeling/HomeModelingShortcuts'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { Viewer } from '@src/lib/viewer/Viewer'
+import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { getThemeBackgroundColor } from '@src/lib/theme'
 import {
@@ -93,26 +91,42 @@ export function KclScene({
   const interaction = context.interactions.active.value
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
-  const homePreview = useContext(HomePreviewContext)
-  const { openDesign, openArea, arrangement, projectReadOnly } = useContext(
-    HomePreviewActionsContext
-  )
+  const { config, projectReadOnly } = useContext(AreaPresentationContext)
+  const interactive = hasPreviewTools(config)
   const { editor } = context.executor
-  const source = editor.src.value
-  const toolbar = useHomeToolbarMode(
-    editor,
-    homePreview ? arrangement : undefined
-  )
-  const homeTools =
-    homePreview && context.preview?.value && !editor.readOnly.value
+  const toolbar = useSignal<ToolbarMode>('hidden')
+  const showTools =
+    interactive &&
+    context.preview?.value &&
+    !editor.readOnly.value &&
+    !projectReadOnly
   const preview =
-    (homePreview && !homeTools) ||
+    (interactive && !showTools) ||
     (context.preview?.value && interaction?.id !== 'kcl.sketch')
   const BehaviorView = behavior?.Component
   const loadingToolbar =
-    homeTools && !projectReadOnly && toolbar.value === 'hidden' ? (
-      <HomeToolbarButton disabledReason="Wait for the model to finish loading." />
+    showTools && toolbar.value === 'hidden' ? (
+      <ShowToolbarButton disabledReason="Wait for the model to finish loading." />
     ) : null
+  const capture = useContext(AreaCaptureContext)
+  const visible = useAreaVisibility()
+  useLayoutEffect(() => {
+    const target = viewport.current
+    if (
+      !capture ||
+      !visible ||
+      !target ||
+      !resource ||
+      workspaceRole === 'additional' ||
+      capture.editorId !== context.executor.editor.id
+    )
+      return
+    const source = { target, capture: () => resource.captureScreenshot() }
+    capture.source.value = source
+    return () => {
+      if (capture.source.peek() === source) capture.source.value = undefined
+    }
+  }, [capture, visible, resource, context, workspaceRole])
   useEffect(() => {
     if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
@@ -142,36 +156,18 @@ export function KclScene({
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
-        {BehaviorView && (!preview || homeTools) ? (
+        {BehaviorView && (!preview || showTools) ? (
           <Suspense fallback={loadingToolbar}>
-            <HomeToolbarContext.Provider
-              value={homeTools ? toolbar : undefined}
+            <ModelingToolbarContext.Provider
+              value={showTools ? toolbar : undefined}
             >
               <BehaviorView />
-            </HomeToolbarContext.Provider>
+            </ModelingToolbarContext.Provider>
           </Suspense>
         ) : (
           loadingToolbar
         )}
       </Viewer>
-      {homePreview && openArea && <HomeModelingShortcuts openArea={openArea} />}
-      {openDesign && source && (
-        <div
-          data-home-design=""
-          className="flex items-center justify-end border-t b-4 p-2"
-        >
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => openDesign(source)}
-          >
-            <CustomIcon name="arrowRight" aria-hidden="true" />
-            <span>Open in Design</span>
-          </ActionButton>
-        </div>
-      )}
       <ModelingStatusBar
         context={context}
         workspace={workspaceRole ? appearance : undefined}

@@ -13,19 +13,6 @@
   display: none;
 }
 
-/* Keep the status controls beside Open in Design, or above it in narrow Areas. */
-@container workspaceArea (width >= 19rem) {
-  [data-home-design] + .footer {
-    max-width: calc(100% - 9rem);
-  }
-}
-
-@container workspaceArea (width < 19rem) {
-  [data-home-design] + .footer {
-    bottom: 2.75rem;
-  }
-}
-
 @container workspaceArea (max-width: 28rem) {
   .footer {
     flex-direction: column;

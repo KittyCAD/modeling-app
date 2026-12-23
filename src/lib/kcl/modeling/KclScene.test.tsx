@@ -1,7 +1,11 @@
 import {
-  HomePreviewActionsContext,
-  HomePreviewContext,
-} from '@src/lib/projectSession/next/HomePreviewContext'
+  AreaCaptureContext,
+  type AreaCapture,
+} from '@src/lib/workspaces/AreaCaptureContext'
+import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -10,6 +14,7 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Themes } from '@src/lib/theme'
 import { createContextualCommands } from '@src/lib/commands/contextual'
@@ -152,7 +157,9 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
-it('only mounts Home tools for an editable preview without exposing Design shortcuts', async () => {
+const interactivePreview = { preview: true, toolbar: 'collapsible' }
+
+it('only mounts collapsible tools for an editable preview without exposing Design shortcuts', async () => {
   const view = modelingTestContext()
   const attachCommands = vi.fn(() => () => {})
   const offerCommandsInPalette = vi.fn(() => () => {})
@@ -165,9 +172,9 @@ it('only mounts Home tools for an editable preview without exposing Design short
   try {
     const scene = <KclScene context={view.context} workspaceRole="primary" />
     const { rerender } = render(
-      <HomePreviewContext.Provider value={true}>
+      <AreaPresentationContext.Provider value={{ config: interactivePreview }}>
         {scene}
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
     await act(async () => {
@@ -187,9 +194,9 @@ it('only mounts Home tools for an editable preview without exposing Design short
       view.editor.readOnly.value = false
     })
     rerender(
-      <HomePreviewContext.Provider value={false}>
+      <AreaPresentationContext.Provider value={{}}>
         {scene}
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     expect(
       screen.getByRole('toolbar', { name: 'Modeling tools' })
@@ -199,16 +206,19 @@ it('only mounts Home tools for an editable preview without exposing Design short
   }
 })
 
-it('keeps the collapsed pencil disabled during setup only on editable Home previews', async () => {
+it('keeps the collapsed pencil disabled during setup only on editable interactive previews', async () => {
   const view = modelingTestContext()
   view.preview.value = true
   const pencil = () => screen.queryByRole('button', { name: 'Show toolbar' })
-  const scene = (home: boolean, projectReadOnly = false) => (
-    <HomePreviewActionsContext.Provider value={{ projectReadOnly }}>
-      <HomePreviewContext.Provider value={home}>
-        <KclScene context={view.context} />
-      </HomePreviewContext.Provider>
-    </HomePreviewActionsContext.Provider>
+  const scene = (interactive: boolean, projectReadOnly = false) => (
+    <AreaPresentationContext.Provider
+      value={{
+        config: interactive ? interactivePreview : undefined,
+        projectReadOnly,
+      }}
+    >
+      <KclScene context={view.context} />
+    </AreaPresentationContext.Provider>
   )
   try {
     const { rerender } = render(scene(true))
@@ -227,40 +237,6 @@ it('keeps the collapsed pencil disabled during setup only on editable Home previ
     expect(pencil()).toBeNull()
   } finally {
     view.dispose()
-  }
-})
-
-it('requests the native workspace Areas from Home and leaves the Design header alone', () => {
-  const view = modelingTestContext()
-  const menu = document.createElement('div')
-  document.body.append(menu)
-  const openArea = vi.fn()
-  const scene = (home: boolean) => (
-    <AreaMenuTarget.Provider value={menu}>
-      <HomePreviewActionsContext.Provider value={{ openArea }}>
-        <HomePreviewContext.Provider value={home}>
-          <KclScene context={view.context} />
-        </HomePreviewContext.Provider>
-      </HomePreviewActionsContext.Provider>
-    </AreaMenuTarget.Provider>
-  )
-  try {
-    const { rerender } = render(scene(true))
-    for (const name of ['Feature Tree', 'Project Files', 'KCL']) {
-      fireEvent.click(within(menu).getByRole('button', { name }))
-    }
-    expect(openArea.mock.calls).toEqual([
-      ['kcl.feature-tree'],
-      ['files'],
-      ['editors.code'],
-    ])
-    rerender(scene(false))
-    expect(
-      within(menu).queryByRole('group', { name: 'Modeling shortcuts' })
-    ).toBeNull()
-  } finally {
-    view.dispose()
-    menu.remove()
   }
 })
 
@@ -649,5 +625,38 @@ it('enables file-unit changes only in a ready Modeling context and follows Sketc
     expect(screen.getByRole('button', { name: 'File units' })).toBeDisabled()
   } finally {
     view.dispose()
+  }
+})
+
+it('offers only the visible primary viewer and releases it on collapse or replacement', () => {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const placement = createAreaPlacement()
+  const current = signal<AreaCapture>()
+  const source = (view: typeof first, visible = true) => (
+    <AreaCaptureContext.Provider
+      value={{ editorId: view.editor.id, source: current }}
+    >
+      <AreaPortal id="preview" placement={placement} visible={visible}>
+        <KclScene context={first.context} workspaceRole="primary" />
+        <KclScene context={second.context} workspaceRole="primary" />
+      </AreaPortal>
+    </AreaCaptureContext.Provider>
+  )
+  vi.spyOn(first.resource, 'captureScreenshot').mockReturnValue('first')
+  vi.spyOn(second.resource, 'captureScreenshot').mockReturnValue('second')
+  const mounted = render(source(first))
+  try {
+    expect(current.value?.capture()).toBe('first')
+    const target = current.value?.target
+    mounted.rerender(source(second))
+    expect(current.value?.target).not.toBe(target)
+    expect(current.value?.capture()).toBe('second')
+    mounted.rerender(source(second, false))
+    expect(current.value).toBeUndefined()
+  } finally {
+    mounted.unmount()
+    first.dispose()
+    second.dispose()
   }
 })

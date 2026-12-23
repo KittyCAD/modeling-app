@@ -17,8 +17,8 @@ import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { area } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
 import homeAreas from '@src/lib/home/registry'
@@ -90,7 +90,7 @@ async function setup() {
     } as unknown as AuthRegistryService),
   ])
   const tabs = registry.required(workspaceTabsService)
-  const controller = homeWorkspaceFor(registry)
+  const controller = globalWorkspaceFor(registry)
   const router = createMemoryRouter(
     [
       {
@@ -98,7 +98,8 @@ async function setup() {
         element: (
           <>
             <RouterServiceSync router={routes} />
-            <HomeWorkspace controller={controller} header={<WorkspaceTabs />} />
+            <WorkspaceTabs />
+            <GlobalWorkspace controller={controller} />
           </>
         ),
       },
