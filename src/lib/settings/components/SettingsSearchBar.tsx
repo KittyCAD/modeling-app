@@ -24,7 +24,7 @@ import {
 } from '@src/lib/settings/preferences'
 import {
   usePreferenceInputs,
-  useZookeeperAccountId,
+  useZookeeperAccount,
   usePluginPreferences,
 } from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
@@ -75,7 +75,7 @@ export function SettingsSearchBar({
   })
   const { select } = useSettingsNavigation()
   const [query, setQuery] = useState('')
-  const accountId = useZookeeperAccountId()
+  const { accountId } = useZookeeperAccount()
   const inputs = usePreferenceInputs()
   const { context: settingsValues, hasFeature } = inputs
   const pluginPreferences = usePluginPreferences(inputs)

@@ -192,6 +192,7 @@ describe('SessionExpiredDialog', () => {
     window.electron = {
       createFallbackMenu: vi.fn().mockResolvedValue(undefined),
       disableMenu: vi.fn().mockResolvedValue(undefined),
+      menuOn: vi.fn(() => vi.fn()),
       startDeviceFlow,
       loginWithDeviceFlow,
     } as unknown as Window['electron']

@@ -98,6 +98,7 @@ export function createNavigation(
     cancellable =
       change === 'POP' || !presentation.peek() ? undefined : controller
     const previous = presentation.peek()
+    previous?.launch?.invalidate()
     let dialog: string | undefined
     let failure: Presentation['failure']
     let screen: Screen | undefined

@@ -1,4 +1,6 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { reportRejection } from '@src/lib/trap'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -9,6 +11,8 @@ import {
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { ProjectSessionPublishButton } from '@src/lib/publishing/ProjectSessionPublishButton'
 import { PublishButton } from '@src/lib/publishing/PublishButton'
+import type { PublishDrafts } from '@src/lib/publishing/PublishControl'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
@@ -42,6 +46,7 @@ const publishHeader = factory({
     homeEntries: observe(homeProjectEntriesFacet),
     keymap: observeService(keymapService),
     markdown: observeService(markdownEditorService),
+    tabs: observeService(workspaceTabsService),
   },
   create: ({
     session,
@@ -57,7 +62,15 @@ const publishHeader = factory({
     homeEntries,
     keymap,
     markdown,
+    tabs,
   }) => {
+    const drafts: PublishDrafts = signal({})
+    const onOpenAccount = () => {
+      void tabs
+        .required()
+        .openGlobal('account', 'account.profile')
+        .catch(reportRejection)
+    }
     function LegacyPublishHeaderItem() {
       useSignals()
       const project = session.current.value?.project.value
@@ -94,6 +107,8 @@ const publishHeader = factory({
         homeEntries: homeEntries.value,
         keymap: keymap.current.value,
         markdownEditor: markdown.current.value,
+        onOpenAccount,
+        drafts,
       })
     }
 
@@ -163,6 +178,8 @@ const publishHeader = factory({
         isCurrent,
         keymap: keymap.current.value,
         markdownEditor: markdown.current.value,
+        onOpenAccount,
+        drafts,
       })
     }
 

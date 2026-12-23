@@ -87,7 +87,7 @@ function openBracket(
   })
 }
 
-it('rejects project STEP and captures KCL imports and project PDFs without changing the editor', async () => {
+it('captures project STEP or KCL with imports and PDFs without changing the editor', async () => {
   registry = new Registry()
   const readFile = vi.fn(async (path: string) =>
     new TextEncoder().encode(path.endsWith('/insert.kcl') ? 'insert' : 'model')
@@ -117,18 +117,18 @@ it('rejects project STEP and captures KCL imports and project PDFs without chang
   view.rerender(picker('notes.txt'))
   expect(screen.queryByText('Use this model')).toBeNull()
   view.rerender(picker('insert.STEP'))
-  expect(screen.queryByRole('button', { name: 'Use this model' })).toBeNull()
   expect(
-    screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
-  ).toHaveAttribute(
-    'href',
-    'https://manufacturing.example/manufacturing/portal'
-  )
-  expect(
-    screen.getByText(/unchanged export of a native KCL model/)
-  ).toBeVisible()
-  expect(select).not.toHaveBeenCalled()
+    screen.queryByRole('link', { name: 'Zoo Manufacturing web portal' })
+  ).toBeNull()
   expect(readFile).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Use this model' }))
+  await vi.waitFor(() => expect(select).toHaveBeenCalledOnce())
+  expect(select.mock.calls[0][0].files.map((file) => file.path)).toEqual([
+    'insert.STEP',
+  ])
+  expect(imports).not.toHaveBeenCalled()
+  select.mockClear()
+  readFile.mockClear()
   view.rerender(picker('main.kcl'))
   expect(screen.getByText('main.kcl')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Use this model' }))
@@ -147,13 +147,13 @@ it('rejects project STEP and captures KCL imports and project PDFs without chang
   expect(writeFile).not.toHaveBeenCalled()
 })
 
-it('directs standalone KCL to a project and STEP to the portal without offering an upload action', () => {
+it('directs standalone files to the portal without offering an upload action', () => {
   registry = new Registry()
   const select = vi.fn()
   const { container } = render(<PartPicker select={select} />)
   expect(screen.getByText(/Open a project from Libraries/)).toBeVisible()
   expect(
-    screen.getByText(/Add standalone KCL files to a project before submitting/)
+    screen.getByText(/upload one KCL file or up to 100 STEP or STP files/)
   ).toBeVisible()
   expect(
     screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
@@ -173,7 +173,7 @@ it('directs standalone KCL to a project and STEP to the portal without offering 
   expect(select).not.toHaveBeenCalled()
 })
 
-it('routes a KCL model that imports STEP to the portal without reading or selecting the STEP', async () => {
+it('asks for the finished model as a project STEP without using the KCL import', async () => {
   registry = new Registry()
   imports.mockResolvedValue(['insert.step'])
   const readFile = vi.fn(async () => new TextEncoder().encode('model'))
@@ -186,11 +186,11 @@ it('routes a KCL model that imports STEP to the portal without reading or select
   )
   fireEvent.click(screen.getByRole('button', { name: 'Use this model' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    /export the finished part as STEP.*Upload it to the Zoo Manufacturing web portal/i
+    /export the finished part as STEP, including your edits.*choose it from Project Files/i
   )
   expect(
-    screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
-  ).toBeVisible()
+    screen.queryByRole('link', { name: 'Zoo Manufacturing web portal' })
+  ).toBeNull()
   expect(readFile.mock.calls).toEqual([['/Bracket/main.kcl']])
   expect(select).not.toHaveBeenCalled()
 })
@@ -239,7 +239,7 @@ async function openPickerProject() {
   return { account, visit, opening, factoryState, projects }
 }
 
-it('lists only saved project KCL and can choose a model other than the active editor', async () => {
+it('lists saved project models and can choose a model other than the active editor', async () => {
   const { account, opening } = await openPickerProject()
   const select = vi.fn<(part: Part) => void>()
   const { result } = renderHook(() =>
@@ -249,11 +249,12 @@ it('lists only saved project KCL and can choose a model other than the active ed
     'main.kcl',
     'flange.kcl',
     'insert.kcl',
+    'insert.stp',
   ])
   expect(result.current.selected).toBe('flange.kcl')
-  await act(() => result.current.chooseProjectPart('insert.stp'))
+  await act(() => result.current.chooseProjectPart('missing.stp'))
   expect(select).not.toHaveBeenCalled()
-  expect(result.current.error).toMatch(/Choose a saved KCL/)
+  expect(result.current.error).toMatch(/Choose a saved model/)
   await act(() => result.current.chooseProjectPart('main.kcl'))
   expect(checkBodies).toHaveBeenCalledOnce()
   const [chosen] = vi.mocked(checkBodies).mock.calls[0][2]

@@ -53,27 +53,46 @@ it('delivers a prompt once across conversation panes and retains the current vis
   router.dispose()
 })
 
-it('ignores an import that finishes after a different project was selected', async () => {
-  const completed = Promise.withResolvers<string>()
-  function Import() {
-    const launch = useLaunchRequest(projectLaunch)
-    useEffect(() => {
-      if (launch)
-        void completed.promise.then((projectId) =>
-          launch.open({ type: 'cloud', projectId })
-        )
-    }, [launch])
-    return null
+it.each(['pending', 'complete'])(
+  'ignores a late import while the newer project selection is %s',
+  async (phase) => {
+    const next = Promise.withResolvers<undefined>()
+    const completed = Promise.withResolvers<string>()
+    function Import() {
+      const launch = useLaunchRequest(projectLaunch)
+      useEffect(() => {
+        if (launch)
+          void completed.promise.then((projectId) =>
+            launch.open({ type: 'cloud', projectId })
+          )
+      }, [launch])
+      return null
+    }
+    const router = testNavigation(
+      [
+        { path: '/project/next', loader: () => next.promise },
+        { path: '*', element: <Import /> },
+      ],
+      {
+        initialEntries: ['/home?project-id=shared'],
+      }
+    )
+    render(<TestView router={router} />)
+    let choosing: Promise<void>
+    act(() => {
+      choosing = Promise.resolve(router.navigate('/project/next'))
+    })
+    async function finish() {
+      next.resolve(undefined)
+      await choosing
+    }
+    if (phase === 'complete') await act(finish)
+    await act(async () => {
+      completed.resolve('late')
+      await completed.promise
+    })
+    if (phase === 'pending') await act(finish)
+    expect(router.entry.pathname).toBe('/project/next')
+    router.dispose()
   }
-  const router = testNavigation([{ path: '*', element: <Import /> }], {
-    initialEntries: ['/home?project-id=shared'],
-  })
-  render(<TestView router={router} />)
-  await act(() => router.navigate('/project/next'))
-  await act(async () => {
-    completed.resolve('late')
-    await completed.promise
-  })
-  expect(router.entry.pathname).toBe('/project/next')
-  router.dispose()
-})
+)

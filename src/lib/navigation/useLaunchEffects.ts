@@ -77,10 +77,19 @@ export function useLaunchEffects() {
       if (file.consume()) toast.error('Could not read the shared file.')
       return
     }
-    if (request.kind === 'file' && file.consume()) {
+    let cancelled = false
+    async function openImport(code: string) {
+      // The desktop picker snapshots the project list when the argument opens.
+      // Authentication can finish before settings supply the local directory.
+      if (isDesktop()) {
+        await waitFor(app.settings.actor, (state) => state.matches('idle'))
+        if (cancelled) return
+        await app.projectLibraries.refreshProjects()
+      }
+      if (cancelled || !file?.consume()) return
       const argDefaultValues: CreateFileSchemaMethodOptional = {
         name: PROJECT_ENTRYPOINT,
-        code: request.code,
+        code,
         method: isDesktop() ? undefined : 'existingProject',
       }
       if (!isDesktop())
@@ -92,6 +101,13 @@ export function useLaunchEffects() {
         name: 'Import file from URL',
         argDefaultValues,
       })
+    }
+    void openImport(request.code).catch(() => {
+      if (!cancelled && file.consume())
+        toast.error('Could not load projects for the shared file.')
+    })
+    return () => {
+      cancelled = true
     }
   }, [app, commands, file, loggedIn])
 
