@@ -202,7 +202,9 @@ export function WorkspaceTabs() {
                   buttonLabel="Show workspaces"
                   placement="inline"
                   value={workspace.id}
-                  options={selection.options}
+                  options={selection.options.filter(
+                    (option) => option.defaultScope === workspace.defaultScope
+                  )}
                   onLabelPointerDown={startReorder}
                   onChange={(id) =>
                     void switchWorkspace(store.selection, id).catch(
