@@ -329,10 +329,8 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       areaState: (instance) =>
         presentationRecords.get(instance.id)?.bindings.state ?? closedAreaState,
-      bindArea: (instance, areaId, config, workspaceId) =>
-        presentationRecords
-          .get(instance.id)
-          ?.bindings.bindArea(areaId, config, workspaceId),
+      bindArea: (instance, areaId, config) =>
+        presentationRecords.get(instance.id)?.bindings.bindArea(areaId, config),
       observeBinding: (instance, areaId) =>
         presentationRecords.get(instance.id)?.bindings.observeBinding(areaId) ??
         signal(undefined),

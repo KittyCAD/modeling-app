@@ -86,7 +86,7 @@ import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
-import { modelingPreview } from '@src/lib/kcl/modeling/preview'
+import { modelingPreview, hasPreviewTools } from '@src/lib/kcl/modeling/preview'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
@@ -334,6 +334,7 @@ export const kclEditorsExtension = factory({
           editor,
           view: instance,
           preview: context.preview,
+          previewTools: computed(() => hasPreviewTools(host.config?.value)),
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),
@@ -362,6 +363,9 @@ export const kclEditorsExtension = factory({
           execution: featureExecution.state,
           fileOperations: context.fileOperations,
           revealSource,
+          activateCommands: computed(
+            () => behavior.presentation.value?.activateCommands
+          ),
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )

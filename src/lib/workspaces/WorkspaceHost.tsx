@@ -49,6 +49,7 @@ import {
   Fragment,
   Suspense,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -62,6 +63,8 @@ import {
 import { CustomIcon } from '@src/components/CustomIcon'
 import { areaPickerGroups } from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
+import { AreaNavigation } from '@src/lib/workspaces/AreaNavigation'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
   EditorsService,
@@ -122,6 +125,58 @@ type TreeHost = Omit<Host, 'update'> & {
 }
 
 function AreaContent({
+  host,
+  layout,
+  area,
+}: {
+  host: TreeHost
+  layout: LayoutLeaf
+  area: AreaContribution
+}) {
+  useSignals()
+  const { arrangement } = host
+  const preset = arrangement?.definition.areas?.[area.id]
+  const defaults = preset?.config
+  // Editor bindings release their settings on identity changes.
+  const config = useMemo(
+    () =>
+      defaults && layout.config
+        ? { ...defaults, ...layout.config }
+        : (layout.config ?? defaults),
+    [defaults, layout.config]
+  )
+  const context = host.contextFor(layout)
+  const projectReadOnly =
+    context.scope !== 'global' &&
+    !context.opening.project.value.metadata.readWriteAccess
+  const presentation = useMemo(
+    () => ({ config, projectReadOnly }),
+    [config, projectReadOnly]
+  )
+  return (
+    <AreaPresentationContext.Provider value={presentation}>
+      <AreaBody
+        host={host}
+        area={area}
+        layout={config === layout.config ? layout : { ...layout, config }}
+      />
+      {arrangement &&
+        preset &&
+        (preset.shortcuts || preset.destination) &&
+        hasWorkspaceBinding(context, area) && (
+          <AreaNavigation
+            preset={preset}
+            arrangement={arrangement}
+            selection={host.selection}
+            choices={host.areas}
+            label={area.label}
+          />
+        )}
+    </AreaPresentationContext.Provider>
+  )
+}
+
+function AreaBody({
   area,
   host,
   layout,
@@ -178,7 +233,6 @@ function AreaContent({
     <AdditionalSurface
       documentHistory={host.documentHistory}
       config={layout.config}
-      workspaceId={host.arrangement?.definition.id}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -188,7 +242,6 @@ function AreaContent({
     <EditorArea
       documentHistory={host.documentHistory}
       config={layout.config}
-      workspaceId={host.arrangement?.definition.id}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -203,7 +256,6 @@ function AreaContent({
 function AdditionalSurface({
   documentHistory,
   config,
-  workspaceId,
   editors,
   instance,
   workspaceRole,
@@ -211,7 +263,6 @@ function AdditionalSurface({
 }: {
   documentHistory: boolean
   config?: LayoutLeaf['config']
-  workspaceId?: string
   editors: EditorsService
   instance: EditorAreaGroup
   workspaceRole: 'primary' | 'additional'
@@ -242,7 +293,6 @@ function AdditionalSurface({
     <EditorArea
       documentHistory={documentHistory}
       config={config}
-      workspaceId={workspaceId}
       workspaceRole={workspaceRole}
       instance={surface}
       editors={editors}
@@ -1086,6 +1136,7 @@ export function WorkspaceHost({
     },
   }
   const host: TreeHost = {
+    selection,
     context,
     contextFor,
     documentHistory: bound.size > 0,
