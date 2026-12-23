@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import { lazy, Suspense, useContext, type ComponentType } from 'react'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -37,9 +37,10 @@ const FeatureTreeEditorView = lazy(() =>
   )
 )
 
-/** A tab's modes share the Modeling instance retained by that tab. */
+/** Follow the visible Modeling surface for this group, including a duplicate. */
 export function createFeatureTreeArea(
-  openModeling: (instance: EditorAreaGroup) => void
+  openModeling: (instance: EditorAreaGroup) => void,
+  modelingTarget: (instance: EditorAreaGroup) => EditorAreaGroup
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
   function newSlot() {
@@ -54,8 +55,8 @@ export function createFeatureTreeArea(
   }
   return {
     view: defineEditorArea(({ instance }) => ({
-      surface: slot(instance),
-      openModeling: () => openModeling(instance),
+      surface: computed(() => slot(modelingTarget(instance)).value),
+      openModeling: () => openModeling(modelingTarget(instance)),
     }))({
       id: 'kcl.feature-tree',
       Unbound: () => (
