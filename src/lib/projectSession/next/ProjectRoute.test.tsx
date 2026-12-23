@@ -3479,7 +3479,7 @@ describe('project screen', () => {
           element: (
             <>
               <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
+              <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
         },
