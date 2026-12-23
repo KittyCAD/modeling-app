@@ -476,7 +476,6 @@ fn mirror_array(elements: Vec<ast::Expr>) -> ast::Expr {
         elements,
         digest: None,
         non_code_meta: Default::default(),
-        block: None,
     })))
 }
 
@@ -493,6 +492,7 @@ fn mirror_call(function: &str, unlabeled: Option<ast::Expr>, arguments: Vec<(&st
             .collect(),
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 
