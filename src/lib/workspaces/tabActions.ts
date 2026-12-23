@@ -253,22 +253,6 @@ export function createTabActions(
         })
       )
     },
-    // A separate Libraries tab keeps the originating search and layout intact.
-    openLibraries: async (focus?: { libraryId: string; projectId: string }) => {
-      const router = getRouter()
-      if (!router) return
-      const href = focus
-        ? PATHS.LIBRARY + '/' + encodeURIComponent(focus.libraryId)
-        : PATHS.HOME + '?workspace=' + libraryView.id
-      await transitionTab(store, 'new', () =>
-        router.navigate(href, {
-          state: {
-            ...workspaceTabHistory('home:' + crypto.randomUUID()),
-            ...(focus && { focusProjectId: focus.projectId }),
-          },
-        })
-      )
-    },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
