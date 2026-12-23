@@ -57,6 +57,10 @@ export function WorkspaceTabs() {
   if (!store || !showsWorkspaceTabs(path)) return null
 
   const items = store.items.value
+  const labels = items.map(tabLabel)
+  const counts = new Map<string, number>()
+  for (const name of labels.map((label) => label.normalize()))
+    counts.set(name, (counts.get(name) ?? 0) + 1)
   return (
     <nav
       aria-label="Workspace tabs"
@@ -66,13 +70,16 @@ export function WorkspaceTabs() {
         ref={stripRef}
         className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
-        {items.map((tab) => {
-          const label = tabLabel(tab)
+        {items.map((tab, index) => {
           const selected = active === tab.id
           const workspace = selected ? selection?.workspace : undefined
           const titleIsWorkspace =
             workspace && (tab.scope === 'global' || isHomePreview(tab))
           const projectTab = tab.scope !== 'global' && !isHomePreview(tab)
+          let label = labels[index]
+          const id = projectTab && tab.opening.project.value.storage?.projectId
+          if (id && (counts.get(label.normalize()) ?? 0) > 1)
+            label = `${id.slice(-8)} · ${label}`
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
