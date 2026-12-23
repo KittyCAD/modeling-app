@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { effect } from '@preact/signals-core'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { Registry } from 'plankton'
@@ -20,7 +21,7 @@ import {
   selectedTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 
 const revealed = new WeakSet<Arrangement>()
@@ -160,7 +161,7 @@ export function prepareHomeModelReveal(
       await router.navigate(href.pathname + href.search, {
         replace: true,
         state: {
-          ...router.location.peek().state,
+          ...selectionEntry(router.selection.peek()).state,
           ...workspaceTabHistory(tab.id),
         },
       })

@@ -70,7 +70,7 @@ export default factory({
           workspace: {
             id: 'step.preview',
             label: '3D Viewer',
-            defaultScope: 'file' as const,
+            defaultScope: 'project' as const,
             defaultVersion: 1,
             layout: withFiles({
               kind: 'split',

@@ -1,3 +1,5 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { inSettings, readSettingsSection } from '@src/lib/settings/navigation'
 import {
   createProjectResultReceiver,
   saveResultsCommand,
@@ -164,12 +166,14 @@ export function connectApplication(
           .filter((leaf) => !leaf.collapsed)
           .map((leaf) => leaf.areaId)
     )
-    const location = inputs.router()?.location.peek()
+    const selected = inputs.router()?.selection.peek()
+    const location = selected && selectionEntry(selected)
     return {
       interaction: activeInteraction(deps),
-      settingsSection: location?.pathname.endsWith('/settings')
-        ? location.hash
-        : undefined,
+      settingsSection:
+        location && inSettings(location)
+          ? readSettingsSection(location).target
+          : undefined,
       areaContext: available().flatMap(({ id, zookeeper }) => {
         if (!zookeeper) return []
         const state = visible.has(id) ? zookeeper.state?.(group) : undefined

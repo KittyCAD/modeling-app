@@ -1,3 +1,4 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
@@ -7,7 +8,6 @@ import { HomeHeader } from '@src/routes/HomeHeader'
 import { ProjectLibraryPreviewRow } from '@src/routes/HomeProjectCards'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
@@ -68,7 +68,7 @@ function renderHomeHeader({
   isRefreshing?: boolean
 } = {}) {
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <HomeHeader
         title="Personal Cloud"
         onRefresh={onRefresh}
@@ -81,7 +81,7 @@ function renderHomeHeader({
         libraryDetails={libraryDetails}
         showLibraryBackLink={showLibraryBackLink}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
 }
 
@@ -90,7 +90,7 @@ function renderProjectLibraryPreviewRow(
   selectLibrary?: (id?: string) => void
 ) {
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <ProjectLibraryPreviewRow
         selectLibrary={selectLibrary}
         library={library}
@@ -104,7 +104,7 @@ function renderProjectLibraryPreviewRow(
         }}
         onDuplicateToLibrary={vi.fn()}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
 }
 
@@ -196,9 +196,9 @@ describe('HomeHeader', () => {
 
     expect(
       screen.getByRole('link', { name: '/projects/work' })
-    ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
+    ).toHaveAttribute('href', '/?settings=user#libraries')
     const backLink = screen.getByRole('link', { name: 'All libraries' })
-    expect(backLink).toHaveAttribute('href', '/home')
+    expect(backLink).toHaveAttribute('href', '/')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     const detailsIcon = screen.getByTestId('project-library-details-icon')
@@ -214,7 +214,7 @@ describe('ProjectLibraryPreviewRow', () => {
     const selectLibrary = vi.fn()
     renderProjectLibraryPreviewRow(cloudLibrary, selectLibrary)
     const link = screen.getByTestId('project-library-link')
-    expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
+    expect(link).toHaveAttribute('href', '/?library=' + cloudLibrary.id)
     fireEvent.click(link, { ctrlKey: true })
     expect(selectLibrary).not.toHaveBeenCalled()
     fireEvent.click(link)
@@ -248,7 +248,7 @@ describe('ProjectLibraryPreviewRow', () => {
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
-    expect(libraryLink).toHaveAttribute('href', '/library/cloud-personal')
+    expect(libraryLink).toHaveAttribute('href', '/?library=cloud-personal')
     expect(libraryLink.querySelector('svg')).toHaveAttribute(
       'aria-label',
       'cloud'

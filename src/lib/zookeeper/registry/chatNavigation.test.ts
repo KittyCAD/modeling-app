@@ -1,9 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import {
-  createWorkspaceTabs,
-  settingsReturnDestination,
-} from '@src/lib/workspaces/tabs'
+import { createWorkspaceTabs, historyForTab } from '@src/lib/workspaces/tabs'
 import {
   chatDestination,
   homeTabId,
@@ -42,8 +39,9 @@ function fixture() {
     )
     tabs.visitProject(
       {
-        scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'last.kcl' },
+        scope: 'project',
+        project: { kind: 'local', path },
+        file: 'last.kcl',
       },
       session,
       projects.retain,
@@ -78,10 +76,10 @@ it('keeps one draft through repeated navigation and distinguishes an ordinary De
   expect(tabs.items.peek()).toHaveLength(2)
   expect(homeTabId(tabs)).toBe('home')
   expect(
-    settingsReturnDestination(tabs, { pathname: '/home/settings', search: '' })
+    historyForTab(tabs.items.peek().find((tab) => tab.id === 'home:draft')!)
   ).toMatchObject({
-    href,
-    state: { designDraft: true, workspaceTabId: 'home:draft' },
+    designDraft: true,
+    workspaceTabId: 'home:draft',
   })
   expect(newProjectDestination(tabs, project).href).toBe(
     '/local/%2Fmotor?workspace=modeling'
@@ -95,7 +93,7 @@ it('keeps one draft through repeated navigation and distinguishes an ordinary De
 
 it('opens Home previews at the entrypoint while leaving a Design tab on its file', () => {
   const { tabs, open } = fixture()
-  const session = open('/a', 'modeling', 'file-tab:a')
+  const session = open('/a', 'modeling', 'independent-tab:a')
   tabs.visitHome('/home')
   const destination = chatDestination(tabs, { kind: 'local', path: '/a' }, true)
   expect(destination).toEqual({
@@ -112,7 +110,7 @@ it('opens Home previews at the entrypoint while leaving a Design tab on its file
     chatDestination(tabs, { kind: 'local', path: '/a' }, false)
   ).toMatchObject({
     href: '/local/%2Fa?file=last.kcl&workspace=modeling',
-    state: { workspaceTabId: 'file-tab:a' },
+    state: { workspaceTabId: 'independent-tab:a' },
   })
   expect(chatDestination(tabs, { kind: 'local', path: '/b' }, false)).toEqual({
     href: '/local/%2Fb?workspace=modeling',
