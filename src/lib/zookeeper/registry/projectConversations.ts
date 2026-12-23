@@ -1,3 +1,4 @@
+import { conversationsDirectory } from '@src/lib/zookeeper/personalHistory'
 import { signal } from '@preact/signals-core'
 import type { ConversationSummary } from '@src/lib/zookeeper/conversationCatalog'
 import type { ConversationReplayEntry } from '@src/lib/zookeeper/conversationReplay'
@@ -210,7 +211,8 @@ export function createProjectConversationOverviews() {
         files,
         path,
         environment,
-        project.readProjectSettings
+        project.readProjectSettings,
+        conversationsDirectory(files, environment, account)
       )
         .then((ids) => {
           if (requests.get(path) !== request) return

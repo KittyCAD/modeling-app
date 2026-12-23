@@ -1,3 +1,9 @@
+import {
+  personalHistory,
+  conversationsDirectory,
+  type Turn,
+} from '@src/lib/zookeeper/personalHistory'
+import type { ResourceDirectory } from '@src/lib/resources/directory'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { PROJECT_SETTINGS_FILE_NAME, REGEXP_UUIDV4 } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
@@ -14,6 +20,11 @@ const ZOOKEEPER_CONVERSATIONS_FILE_NAME = 'ml-conversations.json'
 export type ZookeeperConversations = Map<string, string>
 
 export interface ZookeeperConversationStore {
+  saveTranscript?: (
+    projectId: string,
+    id: string,
+    turns: readonly Turn[]
+  ) => Promise<void>
   readHistory: (projectId: string) => Promise<readonly string[]>
   saveProjectConversationId: (args: {
     projectId: string
@@ -93,7 +104,8 @@ export async function readProjectConversationIds(
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
   projectPath: string,
   environment: string,
-  readProjectSettings?: () => Promise<string>
+  readProjectSettings?: () => Promise<string>,
+  personal?: ResourceDirectory
 ): Promise<readonly string[]> {
   const contents = await (readProjectSettings
     ? readProjectSettings()
@@ -101,7 +113,13 @@ export async function readProjectConversationIds(
         fileOperations,
         fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
       ))
-  return (await readConversationData(fileOperations, contents, environment)).ids
+  const ids = (
+    await readConversationData(fileOperations, contents, environment)
+  ).ids
+  const id = getProjectIdFromProjectTomlContents(contents)
+  return id && personal
+    ? personalHistory(personal, async () => ids).readHistory(id)
+    : ids
 }
 
 let pendingOperation = Promise.resolve<unknown>(undefined)
@@ -118,7 +136,8 @@ export const makeProjectZookeeperConversationStore = (
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
   environmentName: string | undefined,
-  projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
+  projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME),
+  account?: string
 ): ZookeeperConversationStore => {
   const environment = environmentName ?? ''
 
@@ -134,6 +153,23 @@ export const makeProjectZookeeperConversationStore = (
     }
     return contents
   }
+
+  const directory =
+    account &&
+    environment &&
+    conversationsDirectory(fileOperations, environment, account)
+  if (directory)
+    return personalHistory(directory, async (projectId) => {
+      const contents = await readProjectToml(projectId)
+      return (
+        await readConversationData(
+          fileOperations,
+          contents,
+          environment,
+          projectId
+        )
+      ).ids
+    })
 
   const saveConversation = async (contents: string, conversationId: string) => {
     const next = setZookeeperConversationInProjectTomlContents(
