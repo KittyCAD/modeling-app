@@ -14,11 +14,18 @@ export type RouterRegistryService = {
   cancelPending: () => void
   connect: (navigate: Navigate, cancelPending?: () => void) => () => void
 }
+export type BrowserBoundary = {
+  start: (service: RouterRegistryService) => () => void
+}
+
 export const routerContract = contract({
+  browserNavigationService: service<{
+    mount: (boundary: BrowserBoundary) => () => void
+  }>('navigation.browser'),
   routerService: service<RouterRegistryService>('router.service'),
 })
 
-export const { routerService } = routerContract
+export const { routerService, browserNavigationService } = routerContract
 
 export const observations = inputs({
   routerService: observeService(routerService),

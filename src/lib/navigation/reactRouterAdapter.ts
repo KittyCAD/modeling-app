@@ -158,10 +158,12 @@ export function createReactRouterNavigation(
     refresh: () => router.revalidate(),
     cancelPending: () => {
       if (router.state.navigation.state === 'idle') return
-      void navigate(pathOf(router.state.location), {
-        replace: true,
-        state: router.state.location.state,
-      }).catch(reportRejection)
+      void Promise.resolve(
+        navigate(pathOf(router.state.location), {
+          replace: true,
+          state: router.state.location.state,
+        })
+      ).catch(reportRejection)
     },
     dispose: () => {
       unsubscribe()
@@ -189,7 +191,7 @@ export function createBrowserBoundary(
   )
   return {
     navigation,
-    start(service: RouterRegistryService, _selection: () => unknown) {
+    start(service: RouterRegistryService) {
       const disconnect = service.connect(
         navigation.navigate,
         navigation.cancelPending

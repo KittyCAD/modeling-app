@@ -30,7 +30,7 @@ import SignIn from '@src/routes/SignIn'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
 import { createBrowserBoundary } from '@src/lib/navigation/reactRouterAdapter'
-import { browserNavigationService } from '@src/lib/navigation/registry'
+import { browserNavigationService } from '@src/lib/navigation/registry/contract'
 import { useMemo, useLayoutEffect } from 'react'
 import { NavigationView } from '@src/lib/navigation/NavigationView'
 

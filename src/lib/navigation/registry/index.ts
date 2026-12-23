@@ -1,18 +1,13 @@
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { effect, signal, untracked } from '@preact/signals-core'
-import { contract, factory, provide, service } from 'plankton'
-import type { createBrowserBoundary } from '@src/lib/navigation/reactRouterAdapter'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/lib/navigation/registry/contract'
+import { factory, provide } from 'plankton'
+import {
+  browserNavigationService,
+  routerService,
+  type BrowserBoundary,
+} from '@src/lib/navigation/registry/contract'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
-import { observe, observeService } from '@src/registry/inputs'
-
-type Boundary = ReturnType<typeof createBrowserBoundary>
-export const { browserNavigationService } = contract({
-  browserNavigationService: service<{
-    mount: (boundary: Boundary) => () => void
-  }>('navigation.browser'),
-})
+import { observe } from '@src/registry/inputs'
 
 // Check the assembled extensions before the browser mounts and on plugin changes.
 const checkUrlKeys = factory({
@@ -29,12 +24,9 @@ export default [
   ...(import.meta.env.DEV ? [checkUrlKeys] : []),
   factory({
     key: 'navigation.browser',
-    dependencies: {
-      tabs: observeService(workspaceTabsService),
-    },
-    create: ({ tabs }) => {
+    create: () => {
       const service = createNavigationService()
-      const mounted = signal<Boundary>()
+      const mounted = signal<BrowserBoundary>()
       return {
         items: [
           provide(routerService, service),
@@ -50,13 +42,7 @@ export default [
         start: () =>
           effect(() => {
             const boundary = mounted.value
-            if (boundary)
-              return untracked(() =>
-                boundary.start(
-                  service,
-                  () => tabs.current.value?.selection.value
-                )
-              )
+            if (boundary) return untracked(() => boundary.start(service))
           }),
       }
     },
