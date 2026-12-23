@@ -1668,8 +1668,9 @@ describe('Zookeeper session controller', () => {
   })
 
   it.for([
-    { ok: true, closeCode: 1006, attempts: 2 },
+    { ok: true, closeCode: 1006, attempts: 5 },
     { ok: false, closeCode: 1006, attempts: 1 },
+    { ok: false, closeCode: 1006, attempts: 2 },
     {
       ok: true,
       closeCode: ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
@@ -1677,7 +1678,7 @@ describe('Zookeeper session controller', () => {
     },
     { ok: true, closeCode: 1009, attempts: 1 },
   ])(
-    'bounds automatic resumes after a live tool result (ok=$ok, close=$closeCode)',
+    'bounds automatic resumes at $attempts (last ok=$ok, close=$closeCode)',
     async ({ ok, closeCode, attempts }, { onTestFinished }) => {
       vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
       const actor = createActor(zookeeperManagerMachine, {
@@ -1729,7 +1730,7 @@ describe('Zookeeper session controller', () => {
         controller.reconnect()
         socket = await connect(true)
         await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
-        socket.receive(toolResult(`live-${i}`, ok))
+        socket.receive(toolResult(`live-${i}`, i < attempts - 1 || ok))
         socket.receive({ reasoning: { type: 'text', content: 'Working' } })
       }
       socket.closeWithCode(closeCode)

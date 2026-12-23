@@ -249,6 +249,7 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
+const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
 
 class SessionController implements ZookeeperSessionController {
@@ -1534,7 +1535,7 @@ class SessionController implements ZookeeperSessionController {
       this.promptRunning.peek() &&
       !this.userStoppedTurn &&
       (this.autoResumeAttemptsForTurn === 0 ||
-        (this.autoResumeAttemptsForTurn === 1 &&
+        (this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
           snapshot.context.canRetryResume)) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
