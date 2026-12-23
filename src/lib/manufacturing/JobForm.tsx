@@ -454,7 +454,7 @@ export function JobForm({
         await tabs?.selectProject({ remoteProjectId: result.openCopy })
       } catch {
         toast.error(
-          'The quote was requested. Open the cloud project from the job receipt.'
+          'The quote was requested. Open the cloud project from the job details.'
         )
       }
     } else setCloudReview(result)

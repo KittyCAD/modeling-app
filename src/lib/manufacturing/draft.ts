@@ -278,10 +278,14 @@ type Review = Committed & {
   parts?: never
   receipt?: never
 }
+export type SubmissionOutcome = Outcome & {
+  detail?: Promise<FactoryCustomerJobDetail | undefined>
+}
+
 type Receipt = Committed & {
   shipping?: never
   parts: readonly DraftPart[]
-  receipt: Extract<Outcome, { kind: 'submitted' }>
+  receipt: Extract<SubmissionOutcome, { kind: 'submitted' }>
   order?: never
 }
 

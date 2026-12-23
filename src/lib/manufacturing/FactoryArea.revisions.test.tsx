@@ -25,8 +25,9 @@ import {
 import { expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import workspaces from '@src/lib/workspaces/registry'
-import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import ManufacturingJobs, {
+  JobFormView,
+} from '@src/lib/manufacturing/ManufacturingJobs'
 import { routerService } from '@src/registry/contracts/router'
 import { partsOf } from '@src/lib/manufacturing/draft'
 
@@ -210,8 +211,11 @@ it.each([
             },
           ],
         })
-      if (path.endsWith('/versions') && init?.method === 'POST')
-        return Response.json({ id: jobId, status: 'quoting' })
+      if (path.endsWith('/versions') && init?.method === 'POST') {
+        summary.current_version_id = 'job-revised'
+        summary.status = 'new'
+        return Response.json(summary)
+      }
       if (path.endsWith('/factory/jobs'))
         return Response.json({ items: [summary] })
       if (
@@ -238,9 +242,9 @@ it.each([
                         quantity:
                           checking && base === 'unchanged' ? 4 : model.quantity,
                         project_version_id:
-                          summary.current_version_id === 'job-save'
-                            ? 'model-2'
-                            : 'coworker-model',
+                          summary.current_version_id === 'coworker-revision'
+                            ? 'coworker-model'
+                            : 'model-2',
                         supporting_files: [
                           {
                             path: 'drawing.pdf',
@@ -251,7 +255,12 @@ it.each([
                       {
                         ...model,
                         path: 'pin.kcl',
-                        project_version_id: 'model-1',
+                        quantity:
+                          summary.current_version_id === 'job-revised' ? 3 : 1,
+                        project_version_id:
+                          summary.current_version_id === 'job-revised'
+                            ? 'model-3'
+                            : 'model-1',
                       },
                     ],
                   },
@@ -285,7 +294,7 @@ it.each([
     const area = openAssembly(projects, {
       files: ['main.kcl', 'pin.kcl', entry, 'pin.step'],
     })
-    const view = render(area('pin.step'))
+    const view = render(<MemoryRouter>{area('pin.step')}</MemoryRouter>)
     await screen.findByText('Update job for review')
     expect(
       screen.queryByRole('link', { name: 'Zoo Manufacturing web portal' })
@@ -329,7 +338,7 @@ it.each([
       ).toBe(false)
       return
     }
-    view.rerender(area('main.kcl'))
+    view.rerender(<MemoryRouter>{area('main.kcl')}</MemoryRouter>)
     clickButton('Add a Part')
     const picker = () => screen.getByRole('combobox', { name: 'Project Files' })
     expect(picker()).toHaveValue('')
@@ -400,11 +409,17 @@ it.each([
       expect(account.uncertain.peek()).toBe(false)
       return
     }
-    expect(await screen.findByText('Job revised')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
-    clickButton('Submit another job')
-    await waitFor(() => expect(account.draft.peek()).toEqual({}))
+    expect(await screen.findByText('Job c2965d7f')).toBeVisible()
+    expect(screen.getByText('New')).toBeVisible()
+    expect(screen.getByText('model-3')).toBeVisible()
+    expect(
+      screen.getAllByText('Quantity')[1].nextElementSibling
+    ).toHaveTextContent(/^3$/)
     expect(screen.queryByText('Job revised')).toBeNull()
+    clickButton('Revise job')
+    await screen.findByRole('button', { name: 'Edit pin.kcl' })
+    expect(account.draft.peek().jobVersionId).toBe('job-revised')
+    expect(partsOf(account.draft.peek())[1].specs.quantity).toBe('3')
     expect(navigate).not.toHaveBeenCalled()
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'

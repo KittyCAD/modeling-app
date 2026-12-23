@@ -16,7 +16,7 @@ it('requires a decision on a retained drawing before moving a project', async ()
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
   expect(writes()).toHaveLength(0)
   await approve()
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(transferProjectToOrganization).toHaveBeenCalledTimes(1)
 })
 
@@ -73,7 +73,7 @@ it('explains the ownership change and lets the user cancel before moving the pro
   expect(writes()).toHaveLength(0)
 
   await approve()
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(
     screen.queryByRole('button', { name: 'Confirm and submit' })
@@ -132,7 +132,7 @@ it('requires an organization library choice and retries a failed assignment with
   )
   expect(writes()).toHaveLength(0)
   await approve()
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(transferProjectToOrganization).toHaveBeenCalledTimes(1)
   expect(changeProjectLibrary).toHaveBeenLastCalledWith(
     cloudProjectId,
@@ -268,7 +268,7 @@ it('rechecks ownership after a lost acknowledgement without moving or submitting
   )
   expect(writes()).toHaveLength(0)
   await approve()
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(transferProjectToOrganization).toHaveBeenCalledTimes(1)
   expect(jobs()).toHaveLength(1)
 })
@@ -292,7 +292,7 @@ it('lets a user edit a rejected request after a move without losing the PDF or r
   fireEvent.click(
     await screen.findByRole('button', { name: 'Confirm and submit' })
   )
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(jobs()).toHaveLength(2)
   expect(transferProjectToOrganization).toHaveBeenCalledTimes(1)
   expect(await submittedParts(jobs().slice(1))).toMatchObject({
@@ -335,7 +335,7 @@ it.each(['copy', 'move'])(
     fireEvent.click(
       await screen.findByRole('button', { name: 'Confirm and submit' })
     )
-    expect(await screen.findByText('Quote requested')).toBeVisible()
+    expect(await screen.findByText('Job job-5')).toBeVisible()
     expect(jobs()).toHaveLength(2)
     expect(writes()).toHaveLength(3)
     expect(navigate).toHaveBeenCalledTimes(local ? 1 : 0)

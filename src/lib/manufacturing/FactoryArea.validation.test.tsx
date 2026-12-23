@@ -33,7 +33,7 @@ import {
 import { provide } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import workspaces from '@src/lib/workspaces/registry'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'

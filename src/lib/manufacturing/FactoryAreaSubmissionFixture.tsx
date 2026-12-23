@@ -39,7 +39,7 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { createEditorSave } from '@src/lib/save/save'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import {
   factoryService,
   createJobView,
@@ -230,6 +230,8 @@ export async function prepareProjectSubmission({
           { status: 201 }
         )
       if (path === '/org/addresses') return Response.json({ items: [] })
+      if (path === '/org/factory/jobs/job-5')
+        return Response.json({ job: { id: 'job-5', status: 'new' } })
       if (path === '/user/factory/jobs' && init?.method === 'POST')
         return createJob()
       return new Response(null, { status: 404 })

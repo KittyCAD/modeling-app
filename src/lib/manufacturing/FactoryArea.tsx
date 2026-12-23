@@ -12,19 +12,12 @@ import { partsOf, draftActions } from '@src/lib/manufacturing/draft'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { type Binding, PartPicker } from '@src/lib/manufacturing/PartPicker'
 import { Portal } from '@src/lib/manufacturing/Portal'
-import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-  newProjectTabId,
-} from '@src/lib/workspaces/tabs'
+import { projectWorkspaceHref, newProjectTabId } from '@src/lib/workspaces/tabs'
 import { useLayoutEffect, useRef, useState } from 'react'
 import styles from './Factory.module.css'
 
-type FormActions = { onBack?: () => void }
-
-function Request({
+export function Request({
   account,
   binding: source,
   onBack,
@@ -50,7 +43,7 @@ function Request({
       ? { opening: state.opening, activePath: undefined }
       : source
   const parts = partsOf(state)
-  const { order, receipt } = state
+  const { order } = state
   const pending = account?.pending.value
   const part = parts[0]
   const needsLinkedProject =
@@ -75,22 +68,20 @@ function Request({
     if (!account?.canReplace(state) || openingJob) return
     const id = part?.project.id
     if (id && source?.opening.project.peek().storage?.projectId !== id) {
-      // The form or receipt may be in a different tab or still on the local original.
+      // The revision form may be in a different tab.
       const href = projectWorkspaceHref(
         { scope: 'project', project: { kind: 'cloud', id }, projectOnly: true },
         'manufacture'
       )
       setProblem('')
       setOpeningJob(true)
-      const opened = await navigateManufacture(
+      await navigateManufacture(
         registry,
         { href, tabId: newProjectTabId(), show: 'form' },
         () => setProblem('Could not open the cloud project. Try again.')
       )
       setOpeningJob(false)
-      if (!opened) return
     }
-    if (receipt) reset()
   }
   const body = useRef<HTMLDivElement>(null)
   const labels = state.jobId
@@ -99,10 +90,10 @@ function Request({
   const step = order ? labels.length - 1 : state.shipping ? 1 : 0
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0
-  }, [step, receipt])
+  }, [step])
   return (
     <div className={styles.scroll} ref={body}>
-      {!receipt && onBack && (
+      {onBack && (
         <ActionButton
           Element="button"
           type="button"
@@ -164,68 +155,6 @@ function Request({
               I checked and no submission appeared
             </ActionButton>
           </div>
-        ) : receipt ? (
-          <section role="status" className={styles.stack}>
-            <h2 className={styles.title}>
-              {state.jobId ? 'Job revised' : 'Quote requested'}
-            </h2>
-            <span>
-              {parts.map((p) => p.entry).join(', ')} · Job {receipt.id}
-            </span>
-            {part?.project?.destinationLibrary && (
-              <p className="m-0 text-sm">
-                <strong>{part.source}</strong> is in{' '}
-                {part.project.destinationLibrary}. Use the cloud project for
-                future revisions.
-              </p>
-            )}
-            {part?.project?.id && (
-              <span className={styles.status}>
-                Project {part.project.id} ·{' '}
-                {parts
-                  .map((p) => p.entry + ' ' + p.project?.version)
-                  .join(', ')}
-              </span>
-            )}
-            <div className={styles.actions}>
-              {part?.project?.id && part.project.destinationLibrary && (
-                <ActionButton
-                  Element="link"
-                  to={projectWorkspaceHref(
-                    {
-                      scope: 'project',
-                      project: { kind: 'cloud', id: part.project.id },
-                    },
-                    'manufacture'
-                  )}
-                  state={newWorkspaceTabHistory}
-                  variant="secondary"
-                >
-                  Open cloud project
-                </ActionButton>
-              )}
-              <Portal variant="secondary" job={receipt.id} />
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                disabled={openingJob}
-                onClick={() => void openLinkedProject()}
-              >
-                Submit another job
-              </ActionButton>
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="primary"
-                disabled={openingJob}
-                onClick={close}
-              >
-                Close
-              </ActionButton>
-            </div>
-            {problem && <p role="alert">{problem}</p>}
-          </section>
         ) : (
           <>
             <div className={styles.stack}>
@@ -323,53 +252,6 @@ function Request({
           </>
         )}
       </section>
-    </div>
-  )
-}
-
-export function JobFormView({
-  binding,
-  onBack,
-}: FormActions & { binding?: Binding }) {
-  useSignals()
-  const { registry } = useApp()
-  const state = registry.required(factoryService).value
-  if (binding?.opening.project.value.version)
-    return (
-      <div className={styles.area}>
-        {onBack && (
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="ghost"
-            onClick={onBack}
-          >
-            All jobs
-          </ActionButton>
-        )}
-        <p role="status" className="m-0 p-4">
-          This saved version is read-only. Open the latest version of the
-          project to request a quote or revise a job.
-        </p>
-      </div>
-    )
-  return (
-    <div className={styles.request} data-reading-surface>
-      {'account' in state ? (
-        <Request
-          key={state.generation}
-          onBack={onBack}
-          binding={binding}
-          account={state.account}
-        />
-      ) : (
-        <Request
-          onBack={onBack}
-          key="signed-out"
-          binding={binding}
-          message={state.message}
-        />
-      )}
     </div>
   )
 }

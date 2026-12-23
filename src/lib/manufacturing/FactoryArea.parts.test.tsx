@@ -25,7 +25,7 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
 
 it('never presents a historical cloud version as a local model for a new quote', async () => {

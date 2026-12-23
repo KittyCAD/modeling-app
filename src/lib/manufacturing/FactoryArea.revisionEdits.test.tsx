@@ -27,7 +27,7 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { partsOf } from '@src/lib/manufacturing/draft'
 
 it('shows custom notes errors on the field and clears them when corrected', async () => {
