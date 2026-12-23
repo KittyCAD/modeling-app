@@ -30,11 +30,35 @@ The interface within Design Studio where users can choose which project to open,
 
 ## Project Browser
 
-The Libraries Area on Home lists projects. Opening a project replaces the current Tab’s binding. Opening it in a new Tab leaves the original Tab in place.
+The Libraries Area on Home lists projects. Opening a project changes the current [Tab’s scope](#tab-scope) to that project. Opening it in a new Tab leaves the original Tab in place.
 
 ## Tab
 
-A place in the application that keeps its identity when the user opens another file. Each Tab has a Global, Project, or File binding and its own [Workspace](#workspace). Two Tabs can share an Editor while keeping different layouts.
+A place in Design Studio that keeps its identity as you change files or switch [Workspaces](#workspace). Each Tab has a [scope](#tab-scope) and can select a resource within it. Two Tabs can share an Editor while keeping different layouts.
+
+## Tab scope
+
+The context a [Tab](#tab) supplies to its Areas. A Global Tab can show Home or a manufacturing job without opening a project. A Project Tab supplies an open project and can select a file within it. The selected file can affect which layouts match. Focusing an Area locked to another file leaves the Tab’s selection alone.
+
+**Search anchors:** [`tabScopeFacet`](lib/workspaces/registry/tabScopes.ts), [`navigationFacet`](lib/workspaces/registry/contract.ts).
+
+## Scope address
+
+A URL path that identifies a [Tab scope](#tab-scope) and its context. Both `/local/:path` and `/project/:id` identify projects. A feature can add another address format for the same scope. The query string can then select a resource, as in `/project/123?file=part.kcl`.
+
+**Search anchors:** [`scopeAddressFacet`](lib/workspaces/registry/scopeAddresses.ts), [Tab scopes and addresses](../docs/app/architecture.md#tab-scopes-and-addresses).
+
+## Visit
+
+The navigation state Zoo can restore from one browser history entry. The shared URL can identify a project, file and open Settings section. The visit also remembers which Tab and Workspace to return to in this browser.
+
+**Search anchors:** [`Visit`](lib/navigation/visit.ts), [`urlPersistenceFacet`](lib/navigation/registry/persistence.ts).
+
+## Launch instruction
+
+A request in a link that Zoo consumes once. For example, a link can open a command and prefill a Zookeeper prompt. Consuming the command leaves the prompt available. Once consumed, neither instruction is part of the saved [visit](#visit).
+
+**Search anchors:** [`launchFacet`](lib/navigation/registry/launch.ts), [`useLaunchRequest`](lib/navigation/routeInputs.ts).
 
 ## Workspace
 

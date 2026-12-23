@@ -1,8 +1,9 @@
+import { libraryHref } from '@src/lib/projectLibraries/navigation'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { computed } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/routePaths'
@@ -19,16 +20,6 @@ import {
   type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-
-function showsWorkspaceTabs(path: string | undefined) {
-  return (
-    !!path &&
-    (path === PATHS.HOME ||
-      [PATHS.LIBRARY, PATHS.PROJECT, PATHS.LOCAL].some((prefix) =>
-        path.startsWith(prefix + '/')
-      ))
-  )
-}
 
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
@@ -118,8 +109,10 @@ export function createTabActions(
               ? historyForTab(neighbor)
               : { emptyWorkspace: true },
             replace: true,
+            onCommit: () => {
+              switched = true
+            },
           })
-          switched = true
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
@@ -131,12 +124,9 @@ export function createTabActions(
 
   async function selectTab(tab: WorkspaceTab) {
     const router = getRouter()
-    if (
-      !router ||
-      store.activeId.peek() === tab.id ||
-      !store.items.peek().includes(tab)
-    )
-      return
+    if (!router || !store.items.peek().includes(tab)) return
+    // The old tab stays selected while its replacement loads.
+    if (store.activeId.peek() === tab.id) return router.cancelPending()
     await transitionTab(store, tab, () => {
       // The transition callback can run after a close, rebind or provider change.
       if (getRouter() !== router || !store.items.peek().includes(tab)) return
@@ -165,27 +155,53 @@ export function createTabActions(
 
   return {
     canNavigate: computed(() => !!getRouter()),
-    visible: computed(() =>
-      showsWorkspaceTabs(getRouter()?.location.value.pathname)
-    ),
+    visible: computed(() => {
+      const shell = getRouter()?.selection.value.shell
+      return shell?.kind === 'home' || shell?.project === true
+    }),
     selectTab,
     openGlobal: async (
-      target: string | { kind: 'designDraft' },
+      target:
+        | string
+        | { kind: 'designDraft' }
+        | { kind: 'destination'; workspace: string; fresh?: boolean },
       areaId?: string,
       params?: Record<string, string>
     ) => {
       const router = getRouter()
       if (!router) return
-      const draft = typeof target !== 'string'
-      const workspace = draft ? 'design' : target
-      const existing = store.items.peek().find((tab) => {
+      const draft = typeof target !== 'string' && target.kind === 'designDraft'
+      const destination =
+        typeof target !== 'string' && target.kind === 'destination'
+          ? target
+          : undefined
+      const workspace =
+        typeof target === 'string'
+          ? target
+          : draft
+            ? 'design'
+            : target.workspace
+      const items = store.items.peek()
+      const matches = (tab: WorkspaceTab) => {
         if (draft) return isDesignDraft(tab)
         if (isDesignDraft(tab)) return false
-        if (tab.scope !== 'global') return false
-        const [path] = tab.href.split('?')
-        return path === PATHS.HOME && workspaceIdForTab(tab) === workspace
-      })
-      const search = new URLSearchParams(existing?.href.split('?')[1])
+        if (tab.scope !== 'global' || (!destination && tab.resource))
+          return false
+        return (
+          (workspaceIdForTab(tab) ?? tab.resource?.defaultWorkspace) ===
+          workspace
+        )
+      }
+      // Explicit destinations replace the resource in the current presentation.
+      // Resuming a workspace can instead keep its own guide and other options.
+      const existing = destination?.fresh
+        ? undefined
+        : (items.find(
+            (tab) => tab.id === store.activeId.peek() && matches(tab)
+          ) ?? items.find(matches))
+      const search = new URLSearchParams(
+        destination ? undefined : existing?.href.split('?')[1]
+      )
       search.set('workspace', workspace)
       // One-shot actions belong to this navigation. Keep the selected setup guide.
       search.delete('action')
@@ -242,7 +258,7 @@ export function createTabActions(
       const router = getRouter()
       if (!router) return
       const href = focus
-        ? PATHS.LIBRARY + '/' + encodeURIComponent(focus.libraryId)
+        ? libraryHref(focus.libraryId)
         : PATHS.HOME + '?workspace=' + libraryView.id
       await transitionTab(store, 'new', () =>
         router.navigate(href, {

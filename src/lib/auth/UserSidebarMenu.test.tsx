@@ -1,26 +1,25 @@
+import { TestView, testNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import {
-  authService,
   type AuthRegistryService,
+  authService,
 } from '@src/lib/auth/registry/contract'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
-import openWindow from '@src/lib/openWindow'
 import type { ZDSProject } from '@src/lib/projectSession'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import {
+  type ProjectSessionService,
+  projectSession,
+} from '@src/registry/contracts/projectSession'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { type CapabilityOf, provide, Registry } from 'plankton'
+import { afterEach, expect, it, vi } from 'vitest'
+import openWindow from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import type { WebContentSendPayload } from '@src/menu/channels'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
-import {
-  projectSession,
-  type ProjectSessionService,
-} from '@src/registry/contracts/projectSession'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { type CapabilityOf, provide, Registry } from 'plankton'
-import { RouterProvider, createMemoryRouter } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: vi.fn(() => false) }))
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'macos' }))
@@ -35,17 +34,17 @@ afterEach(() => {
 })
 
 it.each([
-  ['/home', 'User settings', '/home/settings?tab=user'],
+  ['/home', 'User settings', '/home?settings=user'],
   [
     '/local/%2Fproject',
     'Keyboard shortcuts',
-    '/local/%2Fproject/settings?tab=keybindings',
+    '/local/%2Fproject?settings=keybindings',
   ],
 ])(
   'opens the selected account settings section from %s',
   async (path, menuItem, expected) => {
     const registry = new Registry()
-    const routing = createRouterRegistryService()
+    const routing = createNavigationService()
     await registry.configure([
       accountMenu,
       provide(routerService, routing),
@@ -57,13 +56,12 @@ it.each([
       } as ProjectSessionService),
     ])
     const [{ Component }] = registry.get(appHeaderEndItemsFacet)
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '*',
           element: (
             <>
-              <RouterServiceSync router={routing} />
               <Component className="" />
             </>
           ),
@@ -71,15 +69,13 @@ it.each([
       ],
       { initialEntries: [path] }
     )
-    const view = render(<RouterProvider router={router} />)
+    const view = render(<TestView service={routing} router={router} />)
     try {
       fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
       fireEvent.click(
         screen.getByRole('button', { name: new RegExp(menuItem) })
       )
-      expect(
-        router.state.location.pathname + router.state.location.search
-      ).toBe(expected)
+      expect(router.entry.pathname + router.entry.search).toBe(expected)
       expect(screen.queryByTestId('user-dropdown')).not.toBeInTheDocument()
     } finally {
       view.unmount()

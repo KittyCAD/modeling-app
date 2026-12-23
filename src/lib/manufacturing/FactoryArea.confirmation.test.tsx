@@ -1,22 +1,22 @@
 import {
+  advanceToShipping,
+  assemblyResponse,
   checkBodies,
-  verify,
-  clickButton,
-  fillField,
-  chooseSupportingPdf,
   chooseModel,
+  chooseSupportingPdf,
+  clickButton,
+  cloudPart,
+  cloudProjectId,
+  fillFactoryShipping,
+  fillField,
+  mockCloudQuote,
+  openAssembly,
+  projectQuote,
   seedDraft,
   specified,
-  fillFactoryShipping,
-  advanceToShipping,
-  testProjects,
-  projectQuote,
-  cloudPart,
-  openAssembly,
-  assemblyResponse,
-  mockCloudQuote,
-  cloudProjectId,
   submittedParts,
+  testProjects,
+  verify,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import {
   EngineUnavailableError,
@@ -31,10 +31,10 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { onTestFinished, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
-import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
+import { TestNavigation } from '@src/test-setup/navigation'
 
 it('summarizes local models in Review without showing snapshot details or checking bodies', async () => {
   const account = await projectQuote()
@@ -92,9 +92,9 @@ it('uses the latest saved cloud version at confirmation for every selected model
   const onBack = vi.fn()
   const form = openAssembly(projects, { files })('pin.kcl')
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <JobFormView {...form.props} onBack={onBack} />
-    </MemoryRouter>
+    </TestNavigation>
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
   await chooseModel('pin.kcl')

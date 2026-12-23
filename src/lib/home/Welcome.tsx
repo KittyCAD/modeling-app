@@ -5,7 +5,6 @@ import { reportRejection } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/paths'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
@@ -22,7 +21,7 @@ export default function Welcome() {
     canCreateInLibrary,
     openCreateProjectCommand,
     openImportProjectCommand,
-    location,
+    navigation,
   } = useHomeLibraries()
   const { query } = useMemo(() => librarySearch(registry), [registry])
   const keymap = registry.optional(keymapService)
@@ -98,7 +97,7 @@ export default function Welcome() {
               token={apiToken}
               suspendShortcuts={keymap?.suspendListening}
               popupUserId={
-                location.pathname === PATHS.HOME &&
+                navigation.dashboard &&
                 !query &&
                 commands.actor.getSnapshot().matches('Closed')
                   ? userId

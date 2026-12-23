@@ -1,3 +1,4 @@
+import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
@@ -74,12 +75,12 @@ export default function Libraries() {
     libraryId,
     selectedProjectLibrary,
     canCreateInLibrary,
-    location,
-    router,
+    navigation,
     onHome,
     selectLibrary,
     openCreateProjectCommand,
   } = useHomeLibraries()
+  const { directorySettings } = navigation
   const keymap = registry.optional(keymapService)
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
@@ -179,21 +180,10 @@ export default function Libraries() {
   )
 
   const [localSort, setLocalSort] = useState('modified:desc')
-  const searchParams = new URLSearchParams(location.search)
-  const sort = onHome
-    ? (searchParams.get('sort_by') ?? 'modified:desc')
-    : localSort
-  function setSearchParams(params: Record<string, string>) {
-    if (!onHome) return setLocalSort(params.sort_by)
-    searchParams.set('sort_by', params.sort_by)
-    void router.navigate(
-      {
-        pathname: location.pathname,
-        search: searchParams.toString(),
-        hash: location.hash,
-      },
-      { state: location.state }
-    )
+  const sort = onHome ? navigation.sort : localSort
+  function setSearchParams({ sort_by }: Record<string, string>) {
+    if (onHome) navigation.setSort(sort_by)
+    else setLocalSort(sort_by)
   }
   const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
@@ -253,6 +243,7 @@ export default function Libraries() {
     <div className={styles.frame}>
       <div className={styles.libraries}>
         <HomeHeader
+          librarySettings={directorySettings}
           compact
           onCreateProject={openCreateProjectCommand}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
@@ -309,7 +300,7 @@ export default function Libraries() {
           {libraryId ? (
             <ProjectGrid
               focusProjectId={
-                !onHome || query ? undefined : location.state?.focusProjectId
+                !onHome || query ? undefined : navigation.focusProjectId
               }
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -338,6 +329,7 @@ export default function Libraries() {
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
+              directorySettings={directorySettings}
               librarySections={librarySections}
             />
           )}
@@ -373,6 +365,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  directorySettings: ReturnType<typeof settingsLink>
   librarySections: readonly {
     type: ProjectLibrary['type']
     title: string
@@ -394,6 +387,7 @@ function ProjectLibraryOverview({
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
+  directorySettings,
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
@@ -498,7 +492,7 @@ function ProjectLibraryOverview({
             isDesktop() && (
               <ActionButton
                 Element="link"
-                to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                {...directorySettings}
                 aria-label="Manage in Settings"
                 variant="secondary"
                 size="sm"

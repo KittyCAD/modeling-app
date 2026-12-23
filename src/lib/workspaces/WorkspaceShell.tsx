@@ -17,6 +17,7 @@ import { WorkspaceStatusBar } from '@src/lib/statusBar/WorkspaceStatusBar'
 import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
+import { selectedResource } from '@src/lib/workspaces/tabs'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 
 type Destination =
@@ -41,6 +42,7 @@ export function WorkspaceShell({
   useLayoutEffect(() => project?.connect(), [project])
   const selected = project?.selection.value
   const screen = global?.screen.value
+  const resource = global && selectedResource(global.tabs.value)
   const selection = screen?.kind === 'workspace' ? screen.selection : selected
   const tabId = screen?.kind === 'workspace' ? screen.tabId : selected?.tabId
   const standalone = useEditorSelection(
@@ -110,10 +112,12 @@ export function WorkspaceShell({
                       {
                         id: 'global-context',
                         arrangement: {
-                          label: 'Global',
+                          label: resource?.label ?? 'Global',
                           icon: 'globe' as const,
                         },
-                        component: () => <ScopeLabel />,
+                        component: () => (
+                          <ScopeLabel resource={resource?.label} />
+                        ),
                       },
                     ]
                   : []),
@@ -152,6 +156,8 @@ export function WorkspaceShell({
             selected={selected}
             active={active}
           />
+        ) : selected?.navigationProblem ? (
+          <p role="status">{selected.navigationProblem}</p>
         ) : (
           <div
             role="status"

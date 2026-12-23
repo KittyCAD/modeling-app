@@ -986,7 +986,6 @@ export function WorkspaceHost({
           : undefined
       bound.set(item.id, {
         ...context,
-        scope: active ? 'file' : 'project',
         active,
       })
     }

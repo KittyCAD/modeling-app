@@ -1,54 +1,84 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-const SETTINGS = '/settings'
 const HOME = '/home'
-const LIBRARY = '/library'
 
 export const PATHS = {
   INDEX: '/',
   HOME,
-  LIBRARY,
   LOCAL: '/local',
   PROJECT: '/project',
-  SETTINGS,
-  SETTINGS_USER: `${SETTINGS}?tab=user` as const,
-  SETTINGS_PROJECT: `${SETTINGS}?tab=project` as const,
-  SETTINGS_KEYBINDINGS: `${SETTINGS}?tab=keybindings` as const,
-  HOME_SETTINGS: `${HOME}${SETTINGS}` as const,
   SIGN_IN: '/signin',
-  TELEMETRY: '/telemetry',
 } as const
 
-/**
- * Build a Settings or Telemetry URL. Replace or remove `tab`, preserving the
- * other query parameters supplied in `search`.
- */
-export function buildDialogUrl(
-  basePath: string,
-  dialog: typeof PATHS.SETTINGS | typeof PATHS.TELEMETRY,
-  search: string,
-  tab?: 'user' | 'project' | 'keybindings' | 'plugins'
-) {
-  const query = new URLSearchParams(search)
-  query.delete('tab')
-  if (tab) query.set('tab', tab)
-  const suffix = query.toString()
-  const prefix = basePath === PATHS.INDEX ? '' : basePath
-  return `${prefix}${dialog}${suffix ? `?${suffix}` : ''}`
+// Dialogs are selections over the current resource. Only legacy bookmarks have a suffix.
+export const dialogs = { settings: 'settings', telemetry: 'telemetry' } as const
+export type Dialog = (typeof dialogs)[keyof typeof dialogs]
+
+export function activeDialog(search: string) {
+  const params = new URLSearchParams(search)
+  return Object.values(dialogs).find((key) => params.getAll(key).length === 1)
 }
 
-/** Build the return URL by removing the dialog's path suffix and `tab`, preserving other query parameters. */
+export function buildDialogUrl(
+  base: string,
+  dialog: Dialog,
+  search: string,
+  value = ''
+) {
+  const params = new URLSearchParams(search)
+  for (const key of Object.values(dialogs)) params.delete(key)
+  params.set(dialog, value)
+  return base + '?' + params.toString()
+}
+
 export function buildDialogReturnUrl(
-  pathname: string,
-  dialog: typeof PATHS.SETTINGS | typeof PATHS.TELEMETRY,
+  base: string,
+  dialog: Dialog,
   search: string
 ) {
-  const basePath = pathname.endsWith(dialog)
-    ? pathname.slice(0, -dialog.length)
-    : pathname
-  const query = new URLSearchParams(search)
-  query.delete('tab')
-  const suffix = query.toString()
-  return `${basePath}${suffix ? `?${suffix}` : ''}`
+  const params = new URLSearchParams(search)
+  params.delete(dialog)
+  return base + (params.size ? '?' + params.toString() : '')
+}
+
+export function readBookmark<T extends { pathname: string; search: string }>(
+  input: T
+): T {
+  const match =
+    /^(\/home|\/(?:project|local|library)\/[^/]+)?\/(settings|telemetry)\/?$/.exec(
+      input.pathname
+    )
+  const pathname = match ? (match[1] ?? HOME) : input.pathname
+  const library = /^\/library\/([^/]+)\/?$/.exec(pathname)
+  const params = new URLSearchParams(input.search)
+  // Shared job links used to include the source project's identity. Resolve
+  // the job before trying to open a project the recipient may not have.
+  const job =
+    /^\/project\/[^/]+\/?$/.test(pathname) &&
+    params.get('workspace') === 'manufacture' &&
+    params.has('job')
+  if (!match && !library && !job) return input
+  if (job) {
+    params.delete('file')
+    params.delete('version')
+  }
+  if (library) {
+    try {
+      params.set('library', decodeURIComponent(library[1]))
+    } catch {
+      params.set('library', '')
+    }
+    if (params.get('workspace') === 'home') params.delete('workspace')
+  }
+  if (match) {
+    const tab = params.get('tab') ?? ''
+    params.delete('tab')
+    params.set(match[2], match[2] === 'settings' ? tab : '')
+  }
+  return {
+    ...input,
+    pathname: library || job ? HOME : pathname,
+    search: '?' + params.toString(),
+  }
 }
 
 export function projectRoute(address: ProjectAddress) {

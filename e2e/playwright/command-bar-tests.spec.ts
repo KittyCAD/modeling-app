@@ -1,9 +1,28 @@
+import type { Page } from '@playwright/test'
 import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
+
+async function launchImportCommand(page: Page) {
+  // Electron keeps the library query inside the hash. Simulate a cold launch
+  // without dispatching a separate hash navigation to the running app.
+  const renderer = new URL(page.url())
+  const url = new URL(renderer.hash.slice(1), 'https://zoo.dev')
+  url.searchParams.set('create-file', '')
+  url.searchParams.set('name', 'test')
+  url.searchParams.set('units', 'mm')
+  url.searchParams.set('code', btoa('extrusionDistance = 12'))
+  url.searchParams.set('ask-open-desktop', '')
+  renderer.hash = url.pathname + url.search
+  await page.evaluate(
+    (href) => history.replaceState(null, '', href),
+    renderer.href
+  )
+  await page.reload()
+}
 
 test(
   'Command bar can change a setting, and switch back and forth between arguments',
@@ -130,12 +149,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     homePage,
   }) => {
     await test.step(`Prepare and navigate to home page with query params`, async () => {
-      const targetURL = `?create-file&name=test&units=mm&code=ZXh0cnVzaW9uRGlzdGFuY2UgPSAxMg%3D%3D&ask-open-desktop`
       await homePage.expectState({
         projectCards: [],
         sortBy: 'last-modified-desc',
       })
-      await page.goto(page.url() + targetURL)
+      await launchImportCommand(page)
     })
 
     await test.step(`Submit the command`, async () => {
@@ -189,7 +207,6 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
       ])
     })
     await test.step(`Prepare and navigate to home page with query params`, async () => {
-      const targetURL = `?create-file&name=test&units=mm&code=ZXh0cnVzaW9uRGlzdGFuY2UgPSAxMg%3D%3D&ask-open-desktop`
       await homePage.expectState({
         projectCards: [
           {
@@ -199,7 +216,7 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
         ],
         sortBy: 'last-modified-desc',
       })
-      await page.goto(page.url() + targetURL)
+      await launchImportCommand(page)
     })
 
     await test.step(`Submit the command`, async () => {

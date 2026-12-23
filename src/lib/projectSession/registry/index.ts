@@ -1,3 +1,9 @@
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { fileLaunch } from '@src/lib/projectSession/registry/launch'
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { localAddress } from '@src/lib/projectSession/registry/localAddress'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
@@ -225,6 +231,9 @@ export const createProjectSessionExtension = (
   })
 
 export default [
+  contribute(launchFacet, () => fileLaunch),
+  contribute(scopeAddressFacet, () => localAddress),
+  contribute(tabScopeFacet, () => projectScope),
   legacyProjectSession,
   createProjectSessionExtension(),
   projectSourcesExtension,

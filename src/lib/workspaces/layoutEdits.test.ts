@@ -119,7 +119,7 @@ it('reserves personal names across the library and preset names within their sco
   const preset = { ...initial, id: 'writing', label: 'WRITING' }
   expect(saveWorkspace([initial], renamed, [preset])).toBeInstanceOf(Error)
   expect(
-    saveWorkspace([initial], renamed, [{ ...preset, defaultScope: 'file' }])
+    saveWorkspace([initial], renamed, [{ ...preset, defaultScope: 'project' }])
   ).toEqual([renamed])
   expect(
     saveWorkspace(
