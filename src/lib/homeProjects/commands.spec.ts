@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
+import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
 import { commandKey } from '@src/lib/commandUtils'
 import type { CommandArgumentOption } from '@src/lib/commandTypes'
@@ -74,6 +75,11 @@ function createLibrary(
   }
 }
 
+const [personalDesigns, organizationDesigns] = apiProjectLibraries([
+  { id: 'personal', name: 'Designs', source: 'zds' },
+  { id: 'shared', name: 'Designs', org_id: 'org', source: 'zds' },
+])
+
 function createHomeProject({
   id,
   title,
@@ -115,6 +121,7 @@ function createHomeProjectActions(
     canReviewDuplicateRealizations: vi.fn(() => false),
     canSeparateProjectCopies: vi.fn(() => false),
     open: vi.fn(async (project) => ({
+      address: { type: 'local' as const, path: project.localProjectPath },
       defaultFile: project.defaultFile ?? '',
     })),
     duplicate: vi.fn(async () => undefined),
@@ -230,6 +237,77 @@ describe('project command config', () => {
     expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
+  it('does not create a project in a different library if the selected one disappears', async () => {
+    const dependencies = createCommandDependencies()
+    const personal = {
+      library: createLibrary('personal', 'Personal'),
+      createProject: { run: vi.fn() },
+    }
+    const shared = {
+      library: createLibrary('shared', 'Shared'),
+      createProject: { run: vi.fn() },
+    }
+    const targets = [personal, shared]
+    const command = createProjectCommands({
+      ...dependencies,
+      getCreateProjectLibraryTargets: () => targets,
+    }).find((item) => item.name === 'Create project')
+    if (!command) throw new Error('Missing Create project command')
+    expect(projectOptions(command, 'libraryId')).toContainEqual(
+      expect.objectContaining({ value: shared.library.id })
+    )
+    targets.pop()
+    await command.onSubmit({ name: 'Bracket', libraryId: shared.library.id })
+    expect(personal.createProject.run).not.toHaveBeenCalled()
+    expect(shared.createProject.run).not.toHaveBeenCalled()
+    expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    {
+      library: createLibrary('local', 'Local'),
+      project: createProject({ name: 'bracket-2' }),
+      href: '/local/%2Fprojects%2Fbracket-2',
+    },
+    {
+      library: personalDesigns,
+      project: {
+        ...createProject({ name: 'mounted' }),
+        cloudProjectId: 'remote-id',
+      },
+      href: '/project/remote-id',
+    },
+  ])(
+    'opens a new $library.type project through the workspace router',
+    async ({ library, project, href }) => {
+      const navigate = vi.fn()
+      const commands = createProjectCommands({
+        ...createCommandDependencies(),
+        getCreateProjectLibraryTargets: () => [
+          {
+            library,
+            createProject: {
+              run: async () => ({
+                ...project,
+                address: project.cloudProjectId
+                  ? {
+                      type: 'cloud' as const,
+                      projectId: project.cloudProjectId,
+                    }
+                  : { type: 'local' as const, path: project.path },
+              }),
+            },
+          },
+        ],
+        workspaceNavigation: () => navigate,
+      })
+      await commands
+        .find((command) => command.name === 'Create project')
+        ?.onSubmit({ name: 'Bracket', libraryId: library.id })
+      expect(navigate).toHaveBeenCalledWith(href)
+    }
+  )
+
   it('offers optional project units using the latest user default', () => {
     const getDefaultProjectUnits = vi.fn<() => BaseUnit>(() => 'cm')
     const commands = createProjectCommands({
@@ -253,7 +331,10 @@ describe('project command config', () => {
     const dependencies = createCommandDependencies()
     const library = createLibrary('client-projects', 'Client Projects')
     const createProjectOperation = {
-      run: vi.fn(async () => createProject({ name: 'client-gear' })),
+      run: vi.fn(async () => ({
+        ...createProject({ name: 'client-gear' }),
+        address: { type: 'local' as const, path: '/projects/client-gear' },
+      })),
     }
     const commands = createProjectCommands({
       ...dependencies,
@@ -289,24 +370,15 @@ describe('project command config', () => {
     expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
-  it('defaults create project to the current library context', () => {
+  it('distinguishes same-named create destinations and defaults to the current library', () => {
     const commands = createProjectCommands({
       ...createCommandDependencies(),
-      getCurrentProjectLibraryId: () => 'client-projects',
-      getCreateProjectLibraryTargets: () => [
-        {
-          library: createLibrary('default-projects', 'Default Projects'),
-          createProject: {
-            run: vi.fn(),
-          },
-        },
-        {
-          library: createLibrary('client-projects', 'Client Projects'),
-          createProject: {
-            run: vi.fn(),
-          },
-        },
-      ],
+      getCurrentProjectLibraryId: () => organizationDesigns.id,
+      getCreateProjectLibraryTargets: () =>
+        [personalDesigns, organizationDesigns].map((library) => ({
+          library,
+          createProject: { run: vi.fn() },
+        })),
     })
     const createCommand = commands.find(
       (command) => command.name === 'Create project'
@@ -316,19 +388,22 @@ describe('project command config', () => {
       options: () => CommandArgumentOption<string>[]
     }
 
-    expect(libraryArg.defaultValue()).toBe('client-projects')
+    expect(libraryArg.defaultValue()).toBe(organizationDesigns.id)
     expect(libraryArg.options()).toEqual([
       {
-        name: 'Default Projects',
-        value: 'default-projects',
+        name: 'Designs (Personal)',
+        value: personalDesigns.id,
         isCurrent: false,
       },
       {
-        name: 'Client Projects',
-        value: 'client-projects',
+        name: 'Designs (Organization)',
+        value: organizationDesigns.id,
         isCurrent: false,
       },
     ])
+    expect(
+      createCommand?.args?.libraryId.valueSummary?.(organizationDesigns.id)
+    ).toBe('Designs (Organization)')
   })
 
   it('shows a prepopulated library picker when creating into multiple libraries', () => {
@@ -597,6 +672,43 @@ describe('project command config', () => {
     }
   )
 
+  it('opens a project without a default file through the workspace router', async () => {
+    const project = {
+      ...createHomeProject({
+        id: 'local:/projects/empty',
+        title: 'Empty',
+        localProjectName: 'empty',
+        localProjectPath: '/projects/empty',
+        libraryIds: ['projects'],
+      }),
+      defaultFile: undefined,
+    }
+    const actions = createHomeProjectActions()
+    const navigate = vi.fn()
+    const deps = createCommandDependencies()
+    let enabled = true
+    const commands = createProjectCommands({
+      ...deps,
+      getHomeProjectActions: () => actions,
+      getHomeProjectEntries: () => [project],
+      workspaceNavigation: () => (enabled ? navigate : undefined),
+    })
+    const command = commands.find((command) => command.name === 'Open project')
+    if (!command) throw new Error('Open project command missing')
+    expect(
+      projectOptions(command, 'name').map((option) => option.value)
+    ).toEqual([project.id])
+    await command.onSubmit({ name: project.id })
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      '/local/%2Fprojects%2Fempty'
+    )
+    enabled = false
+    expect(projectOptions(command, 'name')).toEqual([])
+    await command.onSubmit({ name: project.id })
+    expect(deps.projectSession.openFile).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalledOnce()
+    expect(actions.open).not.toHaveBeenCalled()
+  })
   it('opens, renames, and deletes home project entries through project actions', async () => {
     const dependencies = createCommandDependencies()
     const homeProject = createHomeProject({
@@ -636,9 +748,7 @@ describe('project command config', () => {
       })
 
       expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
-      expect(window.location.hash).toBe(
-        '#/file/%2Fclient-projects%2Fbracket%2Fmain.kcl'
-      )
+      expect(window.location.hash).toBe('#/local/%2Fclient-projects%2Fbracket')
       expect(homeProjectActions.rename).toHaveBeenCalledWith(
         homeProject,
         'Updated Client Bracket'
@@ -698,11 +808,7 @@ describe('project command config', () => {
   it('duplicates home project entries to a selected library through project actions', async () => {
     const dependencies = createCommandDependencies()
     const sourceLibrary = createLibrary('client-projects', 'Client Projects')
-    const targetLibrary = createLibrary(
-      'cloud-personal',
-      'Personal Cloud',
-      'cloud'
-    )
+    const targetLibrary = organizationDesigns
     const homeProject = createHomeProject({
       id: 'local:/client-projects/bracket',
       title: 'Client Bracket',
@@ -712,19 +818,24 @@ describe('project command config', () => {
     })
     const homeProjectActions = createHomeProjectActions({
       canDuplicateToLibrary: vi.fn(() => true),
-      getDuplicateToLibraryTargets: vi.fn(() => [
-        {
+      getDuplicateToLibraryTargets: vi.fn(() =>
+        [targetLibrary, personalDesigns].map((library) => ({
           sourceLibrary,
-          library: targetLibrary,
-        },
-      ]),
+          library,
+        }))
+      ),
       duplicateToLibrary: vi.fn(async () => ({
+        address: { type: 'cloud' as const, projectId: 'bracket' },
         defaultFile: '/cloud/bracket/main.kcl',
       })),
     })
     const commands = createProjectCommands({
       ...dependencies,
-      getProjectLibraries: () => [sourceLibrary, targetLibrary],
+      getProjectLibraries: () => [
+        sourceLibrary,
+        targetLibrary,
+        personalDesigns,
+      ],
       getHomeProjectActions: () => homeProjectActions,
       getHomeProjectEntries: () => [homeProject],
     })
@@ -770,8 +881,13 @@ describe('project command config', () => {
       })
     ).toEqual([
       {
-        name: 'Personal Cloud',
-        value: 'cloud-personal',
+        name: 'Designs (Organization)',
+        value: targetLibrary.id,
+        isCurrent: false,
+      },
+      {
+        name: 'Designs (Personal)',
+        value: personalDesigns.id,
         isCurrent: false,
       },
     ])
@@ -781,7 +897,7 @@ describe('project command config', () => {
           project: homeProject.id,
         },
       } as unknown as ContextFrom<typeof commandBarMachine>)
-    ).toBe('cloud-personal')
+    ).toBe(targetLibrary.id)
     // Arguments remain editable on review; Step back can return to the library.
     expect(projectArg.hidden).toBeUndefined()
     expect(libraryArg.hidden).toBeUndefined()
@@ -790,7 +906,7 @@ describe('project command config', () => {
       'Client Bracket'
     )
     expect(summaries.library.valueSummary!(targetLibrary.id)).toBe(
-      'Personal Cloud'
+      'Designs (Organization)'
     )
 
     await duplicateCommand?.onSubmit({
@@ -864,7 +980,8 @@ describe('project command config', () => {
         { sourceLibrary, library: targetLibrary },
       ],
       duplicateToLibrary: async () => ({
-        defaultFile: '/__zoo_cloud__/copy/main.kcl',
+        address: { type: 'cloud', projectId: 'copy' },
+        defaultFile: '/memory/second/main.kcl',
       }),
     })
     const commands = createProjectCommands({
@@ -879,16 +996,13 @@ describe('project command config', () => {
     )
     if (!duplicate) throw new Error('Duplicate project command is missing')
     const previousHash = window.location.hash
-    window.location.hash =
-      '#/file/' + encodeURIComponent(`${project.projectPath}/main.kcl`)
+    window.location.hash = '#/project/model'
     try {
       await duplicate.onSubmit({
         project: project.id,
         library: targetLibrary.id,
       })
-      expect(window.location.hash).toBe(
-        '#/file/%2F__zoo_cloud__%2Fcopy%2Fmain.kcl'
-      )
+      expect(window.location.hash).toBe('#/project/copy')
     } finally {
       window.location.hash = previousHash
     }
@@ -956,5 +1070,35 @@ describe('project command config', () => {
         isCurrent: false,
       },
     ])
+  })
+
+  it('rejects renaming a cloud project removed after selection', () => {
+    const id = 'cloud:cloud-id'
+    const entries = signal<HomeProjectEntry[]>([
+      {
+        id,
+        name: 'cloud-id',
+        title: 'Cloud Bracket',
+        source: 'remote',
+        status: 'cloud-only',
+        readWriteAccess: true,
+      },
+    ])
+    const dependencies = createCommandDependencies()
+    const actions = createHomeProjectActions()
+    const rename = createProjectCommands({
+      ...dependencies,
+      getHomeProjectActions: () => actions,
+      getHomeProjectEntries: () => entries.value,
+    }).find((command) => command.name === 'Rename project')!
+
+    expect(projectOptions(rename, 'oldName')[0].value).toBe(id)
+    entries.value = []
+
+    const result = rename.onSubmit({ oldName: id, newName: 'New title' })
+    expect(dependencies.projectOperations.renameProject).not.toHaveBeenCalled()
+    expect(result).toEqual(
+      new Error('This project is no longer available to rename.')
+    )
   })
 })

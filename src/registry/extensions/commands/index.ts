@@ -1,4 +1,8 @@
-import { effect, untracked } from '@preact/signals-core'
+import { inputs, observeService } from '@src/registry/inputs'
+import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
+import { createContextualCommands } from '@src/lib/commands/contextual'
+import { effect, signal, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import {
   type CommandBarMachineEvent,
@@ -12,6 +16,7 @@ import {
   commandKey,
   commandSystemService,
   commandsFacet,
+  contextualCommandsService,
 } from '@src/registry/contracts/commands'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { machineManagerExtension } from '@src/registry/extensions/machineManager'
@@ -47,6 +52,10 @@ export const createCommandsExtension = (
     key: 'commands-extension',
     create: ({ commands: commandsInputs, machines, wasm: wasmInputs }) => {
       const commandsSignal = commandsInputs.commandsFacet
+      const paletteOpen = signal(false)
+      const contextual = createContextualCommands(paletteOpen)
+      let ownedScopes: readonly string[] = []
+      let contextualScopeOwner: CommandScopeService | undefined
       let commandBarActor: CommandSystemService['actor'] | undefined
       let commandPaletteScopeOwner: CommandScopeService | undefined
       let stopCommandPaletteScopeSync: (() => void) | undefined
@@ -96,7 +105,14 @@ export const createCommandsExtension = (
         }).start()
 
         const syncCommandPaletteScope = () => {
+          const open = !commandBarActor?.getSnapshot().matches('Closed')
           const commandScopes = commandsInputs.commandScopeService.current.value
+          if (
+            commandPaletteScopeOwner === commandScopes &&
+            paletteOpen.peek() === open
+          )
+            return
+          paletteOpen.value = open
           if (!commandScopes || !commandBarActor) {
             return
           }
@@ -107,7 +123,7 @@ export const createCommandsExtension = (
             commandPaletteScopeOwner = commandScopes
           }
 
-          if (commandBarActor.getSnapshot().matches('Closed')) {
+          if (!paletteOpen.peek()) {
             commandScopes.removeScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
           } else {
             commandScopes.applyScope(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
@@ -122,24 +138,41 @@ export const createCommandsExtension = (
           commandPaletteScopeSubscription.unsubscribe()
 
         stopCommandsEffect = effect(() => {
-          const nextCommands = commandsSignal.value
-
-          if (registeredCommands.length > 0) {
-            commandBarActor?.send({
-              type: 'Remove commands',
-              data: { commands: [...registeredCommands] },
-            })
-          }
-
-          if (nextCommands.length > 0) {
-            commandBarActor?.send({
-              type: 'Add commands',
-              data: { commands: [...nextCommands] },
-            })
-          }
-
-          registeredCommands = nextCommands
-          flushPendingCommandSelections()
+          const source = contextual.commandSource.value
+          const nextCommands = [
+            ...new Map(
+              [...commandsSignal.value, ...(source?.commands.value ?? [])].map(
+                (command) => [commandKey(command), command]
+              )
+            ).values(),
+          ]
+          const nextScopes = source?.scopes.value ?? []
+          const scopes = commandsInputs.commandScopeService.current.value
+          untracked(() => {
+            if (contextualScopeOwner !== scopes) {
+              for (const scope of ownedScopes)
+                contextualScopeOwner?.removeScope(scope)
+              contextualScopeOwner = scopes
+              ownedScopes = []
+            }
+            for (const scope of ownedScopes)
+              if (!nextScopes.includes(scope)) scopes?.removeScope(scope)
+            for (const scope of nextScopes)
+              if (!ownedScopes.includes(scope)) scopes?.applyScope(scope)
+            ownedScopes = nextScopes
+            if (registeredCommands.length > 0)
+              commandBarActor?.send({
+                type: 'Remove commands',
+                data: { commands: [...registeredCommands] },
+              })
+            if (nextCommands.length > 0)
+              commandBarActor?.send({
+                type: 'Add commands',
+                data: { commands: [...nextCommands] },
+              })
+            registeredCommands = nextCommands
+            flushPendingCommandSelections()
+          })
         })
 
         return commandBarActor
@@ -174,8 +207,14 @@ export const createCommandsExtension = (
 
       return {
         exports: serviceImpl,
-        items: [provide(commandSystemService, serviceImpl)],
+        items: [
+          provide(commandSystemService, serviceImpl),
+          provide(contextualCommandsService, contextual),
+        ],
         dispose: () => {
+          contextual.dispose()
+          for (const scope of ownedScopes)
+            contextualScopeOwner?.removeScope(scope)
           pendingCommandSelections = []
           stopCommandPaletteScopeSync?.()
           // Disposal publishes an empty graph before cleanup, so retain the service
@@ -194,11 +233,16 @@ export const toolbarCommandsItem = defineFactory({
   dependencies: {
     projectSession: projectSessionObservations,
     userFeatures: userFeaturesObservations,
+    next: inputs({
+      projectHistoryObservation,
+      project: observeService(nextProjectSessionService),
+    }),
   },
   key: 'toolbar-commands',
   create: ({
     projectSession: projectSessionInputs,
     userFeatures: userFeaturesInputs,
+    next,
   }) => {
     const getExecutingEditor = () =>
       untracked(
@@ -213,7 +257,13 @@ export const toolbarCommandsItem = defineFactory({
             getExecutingEditor,
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
-          ...createAppCommands(getExecutingEditor),
+          ...createAppCommands(getExecutingEditor, () => {
+            const opening = next.project.current.peek()?.currentSession.peek()
+            return (
+              opening &&
+              next.projectHistoryObservation.current.peek()?.forSession(opening)
+            )
+          }),
         ].map((command) =>
           contribute(commandsFacet, () => command, {
             key: commandKey(command),

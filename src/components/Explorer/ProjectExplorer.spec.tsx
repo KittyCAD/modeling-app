@@ -6,6 +6,7 @@ import {
 import { app } from '@src/lib/boot'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
+import { platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   defaultKeymap,
@@ -41,8 +42,9 @@ beforeAll(async () => {
 const projectName = 'project-001'
 const applicationDirectory = 'applicationDirectory'
 
-// These tests do not exercise external file drops, which need Wasm.
-const wasmInstance = {} as ModuleType
+const wasmInstance = {
+  import_file_extensions: () => ['step', 'stp', 'stl', 'obj', 'prt'],
+} as ModuleType
 const createFile = (name: string, parent?: string): FileEntry => {
   return {
     name: name,
@@ -65,6 +67,8 @@ const fireModKeyDown = (key: string, code: string) => {
     metaKey: true,
   })
 }
+const deleteShortcutKeys =
+  platform() === 'linux' ? ['Backspace', 'Delete'] : ['Backspace']
 const oneFile: FileEntry = createFile('main.kcl')
 const PROJECT_TEMPLATE: Project = {
   metadata: null,
@@ -105,13 +109,23 @@ describe('ProjectExplorer', () => {
     const container = screen.getByTestId('file-explorer')
     expect(container.childNodes.length).toBe(0)
   })
-  it('should render one file', () => {
-    project.children = [oneFile]
+  it.each([
+    ['main.kcl', 'file box'],
+    ['bracket.STEP', 'box'],
+    ['bracket.stp', 'box'],
+    ['bracket.stl', 'box'],
+    ['bracket.obj', 'box'],
+    ['bracket.prt.2', 'box'],
+    ['bracket.step.png', 'file'],
+    ['step', 'file'],
+  ])('renders %s with the %s icon', (name, icon) => {
+    const entry = createFile(name)
+    project.children = [entry]
     render(
       <ProjectExplorer
         wasmInstance={wasmInstance}
         project={project}
-        file={oneFile}
+        file={entry}
         createFilePressed={-1}
         createFolderPressed={-1}
         refreshExplorerPressed={-1}
@@ -125,7 +139,8 @@ describe('ProjectExplorer', () => {
     const container = screen.getByTestId('file-explorer')
     const file = screen.getByTestId('file-tree-item')
     expect(container.childNodes.length).toBe(1)
-    expect(file.innerText).toBe('main.kcl')
+    expect(file.innerText).toBe(name)
+    expect(file).toContainElement(screen.getByLabelText(icon))
   })
   it('should render two files A-Z', () => {
     project.children = [createFile('main.kcl'), createFile('dog.kcl')]
@@ -417,7 +432,7 @@ describe('ProjectExplorer', () => {
       )
     })
   })
-  it('should open delete confirmation with the delete keymap shortcut', async () => {
+  it.each(deleteShortcutKeys)('confirms deletion with Mod+%s', async (key) => {
     project.children = [oneFile]
 
     render(
@@ -444,7 +459,7 @@ describe('ProjectExplorer', () => {
     })
 
     fireEvent.click(screen.getByText('main.kcl'))
-    fireModKeyDown('Backspace', 'Backspace')
+    fireModKeyDown(key, key)
 
     await waitFor(() => {
       expect(screen.getByTestId('delete-confirmation')).toBeInTheDocument()
@@ -568,6 +583,7 @@ describe('ProjectExplorer', () => {
       expect(rows[0].innerText).toBe('parts')
       expect(rows[0]).toHaveAttribute('aria-expanded', 'true')
       expect(rows[1].innerText).toBe('main.kcl')
+      expect(rows[1]).not.toHaveAttribute('aria-expanded')
     })
   })
   it('should render main.kcl on initialization within 3 nested folders', () => {

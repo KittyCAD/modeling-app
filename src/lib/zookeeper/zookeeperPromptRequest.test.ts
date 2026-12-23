@@ -1,28 +1,16 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { StorageName, moduleFsViaModuleImport } from '@src/lib/fs-zds'
 import type { FileEntry } from '@src/lib/project'
-import { getSelectionReferences } from '@src/lib/selections'
-import type * as SelectionsModule from '@src/lib/selections'
+import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import type { FileMeta } from '@src/lib/types'
 import { isErr } from '@src/lib/trap'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   type ArtifactSelectionPromptHandler,
   constructZookeeperUserPromptRequest,
   zookeeperArtifactSelectionPromptHandlers,
 } from '@src/lib/zookeeper/zookeeperPromptRequest'
-import type { KclManager } from '@src/lang/KclManager'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-
-vi.mock('@src/lib/selections', async (importOriginal) => {
-  const actual = await importOriginal<typeof SelectionsModule>()
-  return {
-    ...actual,
-    getSelectionReferences: vi.fn(),
-  }
-})
 
 beforeAll(async () => {
   await moduleFsViaModuleImport({
@@ -33,7 +21,7 @@ beforeAll(async () => {
 
 describe('constructZookeeperUserPromptRequest', () => {
   const userPrompt = 'change the selected thing'
-  const mockedGetSelectionReferences = vi.mocked(getSelectionReferences)
+  const mockedGetSelectionReferences = vi.fn<ResolveSelectionReferences>()
   const zookeeperArtifactPromptHandlersByType: Record<
     Artifact['type'],
     ArtifactSelectionPromptHandler
@@ -41,17 +29,6 @@ describe('constructZookeeperUserPromptRequest', () => {
   const zookeeperArtifactTypes = Object.keys(
     zookeeperArtifactPromptHandlersByType
   ) as Artifact['type'][]
-  type SelectionReferenceDependencies = {
-    kclManager: KclManager
-    engineCommandManager: ConnectionManager
-    wasmInstance: ModuleType
-  }
-  const unusedSelectionReferenceDependencies = {
-    kclManager: {} as KclManager,
-    engineCommandManager: {} as ConnectionManager,
-    wasmInstance: {} as ModuleType,
-  }
-
   const currentFileEntry: FileEntry = {
     path: '/projects/zoo-project/main.kcl',
     name: 'main.kcl',
@@ -72,12 +49,10 @@ describe('constructZookeeperUserPromptRequest', () => {
     code,
     selections,
     artifactGraph = new Map(),
-    selectionReferenceDependencies = unusedSelectionReferenceDependencies,
   }: {
     code: string
     selections: Selections | null
     artifactGraph?: ArtifactGraph
-    selectionReferenceDependencies?: SelectionReferenceDependencies
   }) =>
     constructZookeeperUserPromptRequest({
       prompt: userPrompt,
@@ -88,7 +63,7 @@ describe('constructZookeeperUserPromptRequest', () => {
       projectName: 'zoo-project',
       currentFile: { entry: currentFileEntry, content: code },
       kclVersion: '1.0.0',
-      ...selectionReferenceDependencies,
+      resolveReferences: mockedGetSelectionReferences,
     })
 
   beforeEach(() => {
@@ -106,6 +81,32 @@ describe('constructZookeeperUserPromptRequest', () => {
     expect(request.activeFile).toBe('main.kcl')
     expect(request.body.prompt).toBe(userPrompt)
     expect(request.body).not.toHaveProperty('source_ranges')
+  })
+
+  it('builds a prompt with Markdown as the active file without engine context', async () => {
+    const content = '# Design notes'
+    const entry = {
+      path: '/projects/zoo-project/parts/notes.md',
+      name: 'notes.md',
+      children: null,
+    }
+    const request = await constructZookeeperUserPromptRequest({
+      prompt: 'summarize this file',
+      selections: null,
+      projectFiles: [
+        { type: 'other', relPath: 'parts/notes.md', data: new Blob([content]) },
+      ],
+      applicationProjectDirectory: '/projects',
+      artifactGraph: new Map(),
+      projectName: 'zoo-project',
+      currentFile: { entry, content },
+      kclVersion: '3.0.0',
+    })
+    if (isErr(request)) throw request
+    expect(request.activeFile).toBe('parts/notes.md')
+    expect(request.body.prompt).toBe('summarize this file')
+    expect(request.body).not.toHaveProperty('source_ranges')
+    expect(await request.files[0].data.text()).toBe(content)
   })
 
   it('returns a forward-slash active file for nested files', async () => {
@@ -133,7 +134,7 @@ describe('constructZookeeperUserPromptRequest', () => {
         content: 'bracket = 1\n',
       },
       kclVersion: '1.0.0',
-      ...unusedSelectionReferenceDependencies,
+      resolveReferences: mockedGetSelectionReferences,
     })
 
     expect(isErr(request)).toBe(false)
@@ -645,7 +646,7 @@ body = extrude(region001, length = 10, tagEnd = $endCap)
               sweepId: 'cube-sweep',
             } as Artifact,
             codeRef: {
-              range: [0, 4, 0],
+              range: [0, 4, 0] as [number, number, number],
               pathToNode: [],
             },
           },
@@ -672,7 +673,7 @@ body = extrude(region001, length = 10, tagEnd = $endCap)
         content: code,
       },
       kclVersion: '1.0.0',
-      ...unusedSelectionReferenceDependencies,
+      resolveReferences: mockedGetSelectionReferences,
     })
 
     expect(isErr(request)).toBe(false)
@@ -701,7 +702,7 @@ body = extrude(region001, length = 10, tagEnd = $endCap)
           graphSelections: [
             {
               codeRef: {
-                range: [0, 5, 0],
+                range: [0, 5, 0] as [number, number, number],
                 pathToNode: [],
               },
             },
@@ -721,7 +722,7 @@ body = extrude(region001, length = 10, tagEnd = $endCap)
         projectName: 'zoo-project',
         currentFile: { entry: currentFileEntry, content: code },
         kclVersion: '1.0.0',
-        ...unusedSelectionReferenceDependencies,
+        resolveReferences: mockedGetSelectionReferences,
       })
 
       expect(isErr(request)).toBe(false)

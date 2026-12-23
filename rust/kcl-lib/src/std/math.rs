@@ -7,6 +7,7 @@ use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
+use crate::execution::KclVersion;
 use crate::execution::annotations;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::NumericType;
@@ -188,6 +189,15 @@ pub async fn pow(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
         );
     }
     let result = libm::pow(input.n, exp.n);
+    if result.is_infinite() && valid_input && input.n.is_finite() && exp.n.is_finite() {
+        exec_state.warn(
+            CompilationIssue::err(
+                args.source_range,
+                "`pow` overflowed to infinity. Try an exponent closer to zero.",
+            ),
+            annotations::WARN_INVALID_MATH,
+        );
+    }
 
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
 }
@@ -275,7 +285,11 @@ pub async fn log(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
             annotations::WARN_INVALID_MATH,
         );
     }
-    let result = input.n.log(base.n);
+    let result = if same_logs_everywhere(exec_state) {
+        libm::log(input.n) / libm::log(base.n)
+    } else {
+        legacy::log(input.n, base.n)
+    };
 
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
 }
@@ -290,7 +304,11 @@ pub async fn log2(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kc
             annotations::WARN_INVALID_MATH,
         );
     }
-    let result = input.n.log2();
+    let result = if same_logs_everywhere(exec_state) {
+        libm::log2(input.n)
+    } else {
+        legacy::log2(input.n)
+    };
 
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
 }
@@ -305,7 +323,11 @@ pub async fn log10(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
             annotations::WARN_INVALID_MATH,
         );
     }
-    let result = input.n.log10();
+    let result = if same_logs_everywhere(exec_state) {
+        libm::log10(input.n)
+    } else {
+        legacy::log10(input.n)
+    };
 
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
 }
@@ -320,9 +342,42 @@ pub async fn ln(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclE
             annotations::WARN_INVALID_MATH,
         );
     }
-    let result = input.n.ln();
+    let result = if same_logs_everywhere(exec_state) {
+        libm::log(input.n)
+    } else {
+        legacy::ln(input.n)
+    };
 
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
+}
+
+/// From KCL 4.0-preview, `ln`, `log`, `log2` and `log10` use the `libm` crate,
+/// so a program gives the same bits on every platform. Programs that declare an
+/// earlier version (or none) keep the results they had before, which come from
+/// the platform's own math library and can differ in the last bit between
+/// macOS, Linux and Wasm.
+fn same_logs_everywhere(exec_state: &ExecState) -> bool {
+    exec_state.entry_point_version_at_least(KclVersion::V4Preview)
+}
+
+/// The logarithms as computed before KCL 4.0-preview.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept so programs before KCL 4.0-preview give the results they always gave"
+)]
+mod legacy {
+    pub(super) fn ln(x: f64) -> f64 {
+        x.ln()
+    }
+    pub(super) fn log(x: f64, base: f64) -> f64 {
+        x.log(base)
+    }
+    pub(super) fn log2(x: f64) -> f64 {
+        x.log2()
+    }
+    pub(super) fn log10(x: f64) -> f64 {
+        x.log10()
+    }
 }
 
 /// Compute the length of the given leg.

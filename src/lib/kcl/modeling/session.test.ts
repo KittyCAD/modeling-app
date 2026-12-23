@@ -1,10 +1,19 @@
 import { signal } from '@preact/signals-core'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { emptyExecState } from '@src/lang/wasm'
-import type { KclSceneResource, OpenKclScene } from '@src/lib/kcl/scene/open'
+import type {
+  KclGeometryResource,
+  KclSceneResource,
+  OpenKclScene,
+} from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
+import type { SceneConnectionPolicy } from '@src/lib/kcl/scene/connectionHandoff'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createTestKclScene } from '@src/lib/kcl/testFixtures'
+import {
+  createTestKclRuntime,
+  createTestKclScene,
+} from '@src/lib/kcl/testFixtures'
 
 let resize: () => void
 beforeEach(() => {
@@ -62,9 +71,97 @@ it('disposes the scene only once when cleanup repeats', async () => {
     session.dispose()
     session.dispose()
     expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('drop')
   } finally {
     session.dispose()
   }
+})
+
+it('hands off the connection when deleting the editor before its viewport detaches', async () => {
+  const resource = scene()
+  const session = createKclSession(async () => resource)
+  const detach = session.attach(container(), { acquire: vi.fn() })
+  try {
+    await session.execute(snapshot, runSignal())
+    session.dispose()
+    detach()
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('handoff')
+    expect(session.resource.peek()).toBeUndefined()
+    expect(session.state.peek().type).toBe('closed')
+  } finally {
+    session.dispose()
+  }
+})
+
+it('rebuilds a detached view with its own camera when the layout shares the transport', async () => {
+  const policy: SceneConnectionPolicy = { acquire: vi.fn() }
+  const original = scene()
+  const reopened = scene()
+  const replay = vi.fn()
+  const open = vi
+    .fn<OpenKclScene>()
+    .mockResolvedValueOnce(original)
+    .mockResolvedValueOnce(reopened)
+  const session = createKclSession(open, replay)
+  const detach = session.attach(container(), policy)
+  try {
+    await session.execute(snapshot, runSignal())
+    const camera = original.snapshotCamera()
+    detach()
+    expect(session.resource.peek()).toBeUndefined()
+    expect(original.dispose).toHaveBeenCalledWith('handoff')
+    session.replaceScene()
+    expect(session.state.peek().type).toBe('preparing')
+    expect(replay).not.toHaveBeenCalled()
+
+    session.attach(container(), policy)
+    expect(replay).toHaveBeenCalledOnce()
+    await session.execute(snapshot, runSignal())
+    expect(reopened.restoreCamera).toHaveBeenCalledWith(camera)
+    expect(reopened.frameModel).not.toHaveBeenCalled()
+  } finally {
+    session.dispose()
+  }
+})
+
+it('runs and reconnects a geometry-only session without a viewport', async () => {
+  const first = createTestKclRuntime()
+  const second = createTestKclRuntime()
+  const resource = (runtime: typeof first): KclGeometryResource => ({
+    presentation: 'geometry-only',
+    runtime,
+    isConnected: () => true,
+    dispose: runtime.dispose,
+  })
+  let disconnect = (_error: Error) => {}
+  const open = vi
+    .fn<OpenKclScene<KclGeometryResource>>()
+    .mockImplementationOnce(async (_size, _signal, onDisconnect) => {
+      disconnect = onDisconnect
+      return resource(first)
+    })
+    .mockResolvedValueOnce(resource(second))
+  const session = createKclSession(open, undefined, undefined, {
+    width: 256,
+    height: 256,
+  })
+  try {
+    expect(await session.execute(snapshot, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    disconnect(new SceneDisconnected('Connection lost', false))
+    expect(session.state.peek().type).toBe('error')
+    session.reconnect()
+    expect(await session.execute(snapshot, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    expect(first.dispose).toHaveBeenCalledOnce()
+    expect(second.execute).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
+  expect(second.dispose).toHaveBeenCalledOnce()
 })
 
 it.each(['local', 'streamed'] as const)(
@@ -133,6 +230,43 @@ it('bounds startup even when WASM initialization never settles', async () => {
   session.dispose()
 })
 
+it('allows long executions with modeling replies but still times out a stalled run', async () => {
+  vi.useFakeTimers()
+  const resource = scene('local')
+  const pending = Promise.withResolvers<ReturnType<typeof emptyExecState>>()
+  vi.mocked(resource.runtime.execute)
+    .mockReturnValueOnce(pending.promise)
+    .mockReturnValueOnce(new Promise(() => {}))
+  const session = createKclSession(async () => resource)
+  session.attach(container())
+  try {
+    const first = session.execute(snapshot, runSignal())
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(45_000)
+      resource.runtime.events.dispatchEvent(
+        new Event(SceneExecutionEvents.ModelingResponse)
+      )
+    }
+    pending.resolve(emptyExecState())
+    expect(await first).not.toBeInstanceOf(Error)
+
+    const stalled = session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(30_000)
+    resource.runtime.events.dispatchEvent(
+      new Event(SceneExecutionEvents.ModelingResponse)
+    )
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(session.state.peek().type).toBe('ready')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await stalled).toMatchObject({
+      message: expect.stringContaining('KCL execution timed out'),
+    })
+    expect(resource.dispose).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
+})
+
 it('settles running and queued work on disconnect without starting another native execution', async () => {
   const resource = scene()
   vi.mocked(resource.runtime.execute).mockReturnValue(new Promise(() => {}))
@@ -180,7 +314,7 @@ it('reopens a disconnected mounted scene on focus and refreshes its current exec
   expect(refresh).toHaveBeenCalledOnce()
   const latest = { ...snapshot, src: 'latest.kcl' }
   await session.execute(latest, runSignal())
-  expect(second.runtime.execute).toHaveBeenCalledWith(latest)
+  expect(vi.mocked(second.runtime.execute).mock.calls[0][0]).toBe(latest)
   disconnect(new Error('Late close from previous connection'))
   expect(session.resource.peek()).toBe(second)
   detach()
@@ -262,7 +396,43 @@ it('keeps local scenes alive past the idle timeout', async () => {
   }
 })
 
-it('restores the streamed camera after resuming from idle', async () => {
+it.each(['local', 'streamed'] as const)(
+  'retires the %s scene while offline and reconnects when the browser goes online',
+  async (mode) => {
+    vi.useFakeTimers()
+    const first = scene(mode)
+    const second = scene(mode)
+    const open = vi
+      .fn<OpenKclScene>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second)
+    const session = createKclSession(open)
+    session.attach(container())
+    const online = vi.spyOn(navigator, 'onLine', 'get')
+    try {
+      await session.execute(snapshot, runSignal())
+      online.mockReturnValue(false)
+      window.dispatchEvent(new Event('offline'))
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(session.state.peek()).toMatchObject({
+        type: 'error',
+        error: { message: 'The network is offline.' },
+      })
+      expect(first.dispose).toHaveBeenCalledOnce()
+      expect(open).toHaveBeenCalledOnce()
+      online.mockReturnValue(true)
+      window.dispatchEvent(new Event('online'))
+      await session.execute(snapshot, runSignal())
+      expect(session.state.peek().type).toBe('ready')
+      expect(session.resource.peek()).toBe(second)
+    } finally {
+      online.mockRestore()
+      session.dispose()
+    }
+  }
+)
+
+it('resumes the streamed camera when the pointer moves over the paused overlay', async () => {
   vi.useFakeTimers()
   const first = scene('streamed'),
     second = scene('streamed')
@@ -273,6 +443,10 @@ it('restores the streamed camera after resuming from idle', async () => {
     .mockResolvedValueOnce(second)
   const session = createKclSession(open)
   const parent = container()
+  const viewport = document.createElement('div')
+  viewport.dataset.modelingViewport = ''
+  const overlay = document.createElement('div')
+  viewport.append(parent, overlay)
   session.attach(parent)
   try {
     await session.execute(snapshot, runSignal())
@@ -280,8 +454,9 @@ it('restores the streamed camera after resuming from idle', async () => {
     await vi.advanceTimersByTimeAsync(1100)
     expect(session.state.peek().type).toBe('idle')
     expect(first.dispose).toHaveBeenCalledOnce()
-    parent.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    overlay.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
     await vi.advanceTimersByTimeAsync(0)
+    expect(session.state.peek().type).toBe('ready')
     await session.execute(snapshot, runSignal())
     expect(second.restoreCamera).toHaveBeenCalledWith({
       ...pose,
@@ -417,6 +592,39 @@ it('bounds repeated startup failures after a transport loss until the user retri
     session.reconnect()
     await vi.advanceTimersByTimeAsync(0)
     expect(open).toHaveBeenCalledTimes(5)
+  } finally {
+    session.dispose()
+  }
+})
+
+it('retries a geometry-only connection when the network comes back after its retry budget is spent', async () => {
+  vi.useFakeTimers()
+  const runtime = createTestKclRuntime()
+  const open = vi
+    .fn<OpenKclScene<KclGeometryResource>>()
+    .mockResolvedValue(new SceneDisconnected('The engine is unavailable'))
+  const session = createKclSession(open, undefined, undefined, {
+    width: 256,
+    height: 256,
+  })
+  try {
+    await session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(open).toHaveBeenCalledTimes(4)
+    expect(session.state.peek().type).toBe('error')
+
+    open.mockResolvedValue({
+      presentation: 'geometry-only',
+      runtime,
+      isConnected: () => true,
+      dispose: runtime.dispose,
+    })
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(session.state.peek().type).toBe('ready')
+    expect(await session.execute(snapshot, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
   } finally {
     session.dispose()
   }
@@ -585,6 +793,44 @@ it('honors a changed projection preference during ordinary connection recovery',
       ...pose,
       is_ortho: true,
     })
+  } finally {
+    session.dispose()
+  }
+})
+
+it('resumes an idle streamed scene when execution is requested without viewport input', async () => {
+  vi.useFakeTimers()
+  const first = scene('streamed'),
+    second = scene('streamed')
+  first.preferences = { ...first.preferences, idleTimeout: signal(1000) }
+  const open = vi
+    .fn<OpenKclScene>()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+  const replay = vi.fn()
+  const session = createKclSession(open, replay)
+  session.attach(container())
+  try {
+    await session.execute(snapshot, runSignal())
+    const pose = first.snapshotCamera()
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(session.state.peek().type).toBe('idle')
+    const requested = { src: 'edited.kcl', files: new Map() }
+    const configuration = { requested: 'settings' }
+    expect(
+      await session.execute(requested, runSignal(), configuration)
+    ).not.toBeInstanceOf(Error)
+    expect(second.runtime.execute).toHaveBeenCalledExactlyOnceWith(
+      requested,
+      configuration
+    )
+    expect(second.restoreCamera).toHaveBeenCalledWith({
+      ...pose,
+      is_ortho:
+        second.preferences.camera.peek().cameraProjection === 'orthographic',
+    })
+    expect(second.frameModel).not.toHaveBeenCalled()
+    expect(replay).not.toHaveBeenCalled()
   } finally {
     session.dispose()
   }

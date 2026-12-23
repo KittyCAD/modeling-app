@@ -1,7 +1,7 @@
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
-import { useNetworkContext } from '@src/hooks/useNetworkContext'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
+import { useNetworkContext, useNetworkPing } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import { reportRejection } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
@@ -52,7 +52,7 @@ const overallConnectionStateColor: Record<NetworkHealthState, IconColorConfig> =
     },
     [NetworkHealthState.Weak]: {
       icon: 'text-succeed-50 dark:text-succeed-30',
-      bg: 'bg-lime-300/70 dark:bg-lime-300/30',
+      bg: 'bg-[var(--network-ok-bg)]',
     },
     [NetworkHealthState.Issue]: {
       icon: 'text-destroy-80 dark:text-destroy-10',
@@ -95,10 +95,13 @@ function NetworkHealthPopoverContent() {
     steps,
     issues,
     error,
-    ping,
     setHasCopied,
     hasCopied,
   } = useNetworkContext()
+  const ping = useNetworkPing()
+  const { bg, icon } = overallConnectionStateColor[overallState]
+  const showOk = overallState === NetworkHealthState.Weak
+  const pingColor = showOk ? 'text-[color:var(--network-ok-ping)]' : icon
 
   return (
     <div
@@ -106,25 +109,21 @@ function NetworkHealthPopoverContent() {
       data-testid="network-popover"
     >
       <div
-        className={`flex items-center justify-between p-2 rounded-t-sm ${overallConnectionStateColor[overallState].bg} ${overallConnectionStateColor[overallState].icon}`}
+        className={`flex items-center justify-between p-2 rounded-t-sm ${bg} ${showOk ? 'text-[color:var(--network-ok)]' : icon}`}
       >
         <h2 className="text-sm font-sans font-normal">Network health</h2>
         <p
           data-testid="network"
-          className="font-bold text-xs uppercase px-2 py-1 rounded-sm"
+          className={`font-bold text-xs uppercase px-2 py-1 rounded-sm ${showOk ? 'network-ok-label' : ''}`}
         >
           {NETWORK_HEALTH_TEXT[overallState]}
         </p>
       </div>
       <div className="flex items-center justify-between p-2 rounded-t-sm">
-        <h2
-          className={`text-xs font-sans font-normal ${overallConnectionStateColor[overallState].icon}`}
-        >
-          Ping
-        </h2>
+        <h2 className={`text-xs font-sans font-normal ${pingColor}`}>Ping</h2>
         <p
           data-testid="network"
-          className={`font-bold text-xs uppercase px-2 py-1 rounded-sm ${overallConnectionStateColor[overallState].icon}`}
+          className={`font-bold text-xs uppercase px-2 py-1 rounded-sm ${pingColor}`}
         >
           {ping ?? 'N/A'}
         </p>

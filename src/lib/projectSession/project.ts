@@ -8,13 +8,18 @@ import {
 } from '@preact/signals-core'
 import type { ApiFile } from '@rust/kcl-lib/bindings/FrontendApi'
 import { KclManager } from '@src/lang/KclManager'
+import { lspService } from '@src/lang/lsp/registry/contract'
 import type { App } from '@src/lib/app'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
 import type { ConnectionManager } from '@src/lib/engineConnection'
 import { getStringAfterLastSeparator } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
-import type { FileEntry, Project } from '@src/lib/project'
+import type {
+  FileEntry,
+  Project,
+  LegacyProjectMetadata,
+} from '@src/lib/project'
 import { File } from '@src/lib/projectSession/file'
 import type { TextFileIO } from '@src/lib/projectSession/textFileIO'
 import { resetCameraAfterExecution } from '@src/lib/resetCameraPosition'
@@ -37,7 +42,9 @@ import {
 // can easily become cyclic. Each will have its own Singletons type.
 export interface ProjectSystemDeps {
   /** Live metadata for the editor owning cloud saves and thumbnails. */
-  project: ReadonlySignal<Project | undefined>
+  project: ReadonlySignal<
+    (LegacyProjectMetadata & Pick<Project, 'cloudProjectId'>) | undefined
+  >
   /** Storage access for editor-owned export and thumbnail workflows. */
   fileOperations: FileOperationsRegistryService
   textFileIO: TextFileIO
@@ -106,6 +113,15 @@ export class ZDSProject {
 
   /** Clean up resources and watchers for Project */
   public close() {
+    const editor = this.executingEditor.peek()
+    this.app.registry
+      .optional(lspService)
+      ?.onProjectClose(
+        editor ? this.executingFileEntry.peek() : null,
+        this.path,
+        false
+      )
+    editor?.resetForFileSwitch()
     this.closeAllEditors()
     this.textFileIO.unwatch(
       this.projectIORefSignal.value.path,
@@ -291,11 +307,15 @@ export class ZDSProject {
         providedEditor &&
         newEditor.engineCommandManager.connection?.connected
       ) {
-        await newEditor.executeCode(newEditor.code)
-        assertModelingCurrent()
-        await resetCameraAfterExecution({
-          sceneInfra: newEditor.sceneInfra,
-          settingsActor: this.app.settings.actor,
+        await newEditor.executeCode(newEditor.code, {
+          frameScene: async () => {
+            assertModelingCurrent()
+            await resetCameraAfterExecution({
+              sceneInfra: newEditor.sceneInfra,
+              settingsActor: this.app.settings.actor,
+              respectManualInteraction: true,
+            })
+          },
         })
       }
     }
@@ -516,7 +536,6 @@ export class ZDSProject {
         editor.scheduleCurrentCodeExecution(false, { updateThumbnail: false })
         await editor.flushPendingEditorExecution()
       } else if (
-        !editor.modelingState?.matches('Sketch') &&
         getAutomaticallyRenderEnabledFromSettings(
           getSettingsFromActorContext(this.app.settings.actor)
         )

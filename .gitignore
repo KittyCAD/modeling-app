@@ -93,3 +93,7 @@ $RECYCLE.BIN/
 .vscode/
 *.swp
 *.swo
+
+# Generated 3DM preview reader
+/public/preview-rhino/reader.mjs
+/public/preview-rhino/reader.wasm

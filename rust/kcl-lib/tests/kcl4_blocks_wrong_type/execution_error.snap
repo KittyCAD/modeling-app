@@ -1,0 +1,30 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_wrong_type.kcl
+---
+KCL Argument error
+
+  × argument: code requires a value with type `Block`, but found a value with
+  │ type `number`.
+  │ The found value is a number but has incomplete units information. You can
+  │ probably fix this error by specifying the units using type ascription,
+  │ e.g., `len: mm` or `(a * b): deg`.
+   ╭─[4:13]
+ 3 │ fn take(code: Block) { return 1 }
+ 4 │ take(code = 1)
+   ·             ┬
+   ·             ╰── tests/kcl4_blocks_wrong_type/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: code requires a value with type `Block`, but found a value
+        │ with type `number`.
+        │ The found value is a number but has incomplete units information.
+        │ You can probably fix this error by specifying the units using type
+        │ ascription, e.g., `len: mm` or `(a * b): deg`.
+         ╭─[4:1]
+       3 │ fn take(code: Block) { return 1 }
+       4 │ take(code = 1)
+         · ───────┬──────
+         ·        ╰── tests/kcl4_blocks_wrong_type/input.kcl
+         ╰────

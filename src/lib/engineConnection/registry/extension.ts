@@ -4,7 +4,7 @@ import {
   engineConnectionService,
 } from '@src/lib/engineConnection/registry/contract'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import { settingsExtension } from '@src/registry/extensions/settings'
+import { settingsExtension } from '@src/lib/settings/registry'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
 export const createEngineConnectionExtension = (
   settings: Factory<SettingsRegistryService> = settingsExtension

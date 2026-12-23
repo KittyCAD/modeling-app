@@ -476,6 +476,7 @@ fn mirror_array(elements: Vec<ast::Expr>) -> ast::Expr {
         elements,
         digest: None,
         non_code_meta: Default::default(),
+        block: None,
     })))
 }
 

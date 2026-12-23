@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_ignored_return.kcl
+---
+KCL Semantic error
+
+  × semantic: Cannot return from a code block.
+   ╭─[6:5]
+ 5 │   x = if false {
+ 6 │     return 8
+   ·     ────┬───
+   ·         ╰── tests/kcl4_blocks_ignored_return/input.kcl
+ 7 │     1
+   ╰────

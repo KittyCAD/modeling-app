@@ -1,0 +1,13 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing tests/kcl4_blocks_import_version_mismatch/lib.kcl
+---
+@settings(kclVersion = 3.0)
+
+export x = if sketch(on = XY) {
+  valid = true
+}.valid {
+  1
+} else {
+  0
+}

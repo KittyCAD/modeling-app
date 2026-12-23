@@ -23,14 +23,11 @@ export function playwrightProjectLibraries(
 
 export function playwrightPluginSettings({
   cloudSyncEnabled = false,
-  zookeeperEnabled = false,
 }: {
   cloudSyncEnabled?: boolean
-  zookeeperEnabled?: boolean
 } = {}) {
   return {
     'cloud-sync': cloudSyncEnabled,
-    zookeeper: zookeeperEnabled,
   }
 }
 
@@ -39,13 +36,13 @@ export const TEST_SETTINGS: DeepPartial<Settings> = {
     appearance: {
       theme: Themes.Dark,
     },
-    onboarding_status: 'dismissed',
   },
   debug: {
     show_panel: true,
     show_modeling_machine_state: true,
   },
   modeling: {
+    use_local_renderer: true,
     enable_ssao: false,
     base_unit: 'in',
     mouse_controls: 'zoo',
@@ -65,11 +62,6 @@ export const TEST_SETTINGS: DeepPartial<Settings> = {
   },
 }
 
-export const TEST_SETTINGS_ONBOARDING_START: DeepPartial<Settings> = {
-  ...TEST_SETTINGS,
-  app: { ...TEST_SETTINGS.app, onboarding_status: '' },
-}
-
 export const TEST_SETTINGS_DEFAULT_THEME: DeepPartial<Settings> = {
   ...TEST_SETTINGS,
   app: { ...TEST_SETTINGS.app, appearance: { theme: Themes.System } },
@@ -78,7 +70,6 @@ export const TEST_SETTINGS_DEFAULT_THEME: DeepPartial<Settings> = {
 export const TEST_SETTINGS_CORRUPTED = {
   app: {
     theme: Themes.Dark,
-    onboardingStatus: 'dismissed',
     projectDirectory: 123 as any,
   },
   debug: {
@@ -173,11 +164,3 @@ sketch001 = startSketchOn(XZ)
 `
 
 export const TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR = `thing = 1`
-
-/** Explicit renderer coverage must not follow the rollout setting's default. */
-export function geometryOnlyForTestTags(tags: readonly string[] = []) {
-  const local = tags.includes('@localRenderer')
-  const stream = tags.includes('@streamRenderer')
-  if (local && stream) throw new Error('A test cannot select both renderers')
-  return local ? true : stream ? false : undefined
-}

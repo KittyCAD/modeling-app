@@ -1,10 +1,13 @@
+import { observeService } from '@src/registry/inputs'
+import { commandLauncherService } from '@src/lib/commands/launcher'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
+import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Command, CommandScopes } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { PATHS, buildDialogUrl } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import {
@@ -16,6 +19,7 @@ import {
   commandScopesFacet,
   DEFAULT_COMMAND_SCOPES,
   EDITABLE_FOCUSED_COMMAND_SCOPE,
+  EDITOR_FOCUSED_COMMAND_SCOPE,
   GLOBAL_COMMAND_SCOPES,
   getEffectiveCommandScopeSet,
   isCommandAvailable,
@@ -41,7 +45,7 @@ import {
   normalizePersistedKeymap,
   resolveKeymapItems,
 } from '@src/registry/contracts/keymap'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
   readUserKeymapFile,
@@ -66,12 +70,16 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     keymap: keymapObservations,
     commands: commandsObservations,
+    launcher: observeService(commandLauncherService),
+    editors: editorsObservations,
   },
   key: 'keymap-extension',
   create: ({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
+    launcher,
+    editors: editorsInputs,
   }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
@@ -96,10 +104,12 @@ const keymapExtension: Factory = defineFactory({
         'zds.commandPalette.open',
         {
           scopes: GLOBAL_COMMAND_SCOPES,
-          run: () =>
+          run: () => {
+            if (launcher.current.value?.open()) return
             commandsInputs.commandSystemService.current.value?.send({
               type: 'Open',
-            }),
+            })
+          },
         },
       ],
       [
@@ -158,6 +168,7 @@ const keymapExtension: Factory = defineFactory({
       }),
     }
     const focusScopes = new Set([
+      EDITOR_FOCUSED_COMMAND_SCOPE,
       CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
       EDITABLE_FOCUSED_COMMAND_SCOPE,
@@ -174,18 +185,26 @@ const keymapExtension: Factory = defineFactory({
       } else if (isEventFromContentEditableTarget(target)) {
         nextFocusScope = EDITABLE_FOCUSED_COMMAND_SCOPE
       }
+      const editorFocused =
+        areaGroupForTarget(
+          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
+          target
+        ) !== undefined
+      const nextFocusScopes = editorFocused
+        ? [nextFocusScope, EDITOR_FOCUSED_COMMAND_SCOPE]
+        : [nextFocusScope]
       const currentFocusScopes = activeScopes.value.filter((scope) =>
         focusScopes.has(scope)
       )
       if (
-        currentFocusScopes.length === 1 &&
-        currentFocusScopes[0] === nextFocusScope
+        currentFocusScopes.length === nextFocusScopes.length &&
+        nextFocusScopes.every((scope) => currentFocusScopes.includes(scope))
       ) {
         return
       }
       activeScopes.value = [
         ...activeScopes.value.filter((scope) => !focusScopes.has(scope)),
-        nextFocusScope,
+        ...nextFocusScopes,
       ]
     }
     const pendingKeystrokesBySource: Record<KeymapSource, string[]> = {
@@ -482,10 +501,13 @@ const keymapExtension: Factory = defineFactory({
       syncFocusScopeFromEventTarget(event.composedPath()[0] ?? event.target)
     }
     const handleGlobalPointerDown = (event: PointerEvent) => {
-      if (shouldPreserveFocusScope(event.target)) {
-        return
-      }
-      syncFocusScopeFromEventTarget(event.target)
+      // Blurring the editor can leave focus on the document body without a
+      // focusin event. Capture the actual origin before the palette takes focus.
+      syncFocusScopeFromEventTarget(
+        shouldPreserveFocusScope(event.target)
+          ? document.activeElement
+          : event.target
+      )
     }
     return {
       start: () => {
@@ -548,12 +570,15 @@ function keyboardEventToKeymapChord(event: KeyboardEvent) {
   if (isModifierKey(event.key)) {
     return null
   }
+
   const key = normalizeEventKey(event)
   if (!key) {
     return null
   }
+
   const parts: string[] = []
   const usesMod = isMacPlatform() ? event.metaKey : event.ctrlKey
+
   if (usesMod) {
     parts.push('mod')
   } else {
@@ -564,6 +589,7 @@ function keyboardEventToKeymapChord(event: KeyboardEvent) {
       parts.push('meta')
     }
   }
+
   if (event.altKey) {
     parts.push('alt')
   }
@@ -571,22 +597,30 @@ function keyboardEventToKeymapChord(event: KeyboardEvent) {
     parts.push('shift')
   }
   parts.push(key)
+
   return parts.join('+')
 }
+
 function isModifierKey(key: string) {
   return key === 'Control' || key === 'Meta' || key === 'Shift' || key === 'Alt'
 }
+
 function isMacPlatform() {
   if (typeof navigator === 'undefined') {
     return false
   }
+
   return /mac|iphone|ipad|ipod/i.test(navigator.platform)
 }
+
 function shouldIgnoreKeyboardEvent(
   event: KeyboardEvent,
   hasPendingKeystrokes: boolean
 ) {
   if (event.metaKey || event.ctrlKey || event.altKey || hasPendingKeystrokes) {
+    return false
+  }
+  if (/^f(?:[1-9]|1\d|2[0-4])$/.test(normalizeEventKey(event))) {
     return false
   }
   return (
@@ -611,10 +645,16 @@ function isEventFromFormControl(target: EventTarget | null) {
   )
 }
 function getFocusedModelingDialogForm(target: EventTarget | null) {
-  const selection =
-    target === document.body
-      ? document.querySelector('[data-modeling-dialog-selection="true"]')
-      : target
+  // Picking moves focus to this scene's canvas. Enter still belongs to
+  // its active collector, even if another view also has an open dialog.
+  const scene =
+    target instanceof HTMLCanvasElement
+      ? target.closest('[data-modeling-viewport]')
+      : null
+  const scope = target === document.body ? document : scene
+  const selection = scope
+    ? scope.querySelector('[data-modeling-dialog-selection="true"]')
+    : target
   return selection instanceof HTMLButtonElement &&
     selection.dataset.modelingDialogSelection === 'true' &&
     !selection.disabled
@@ -628,13 +668,19 @@ function shouldPreserveFocusScope(target: EventTarget | null) {
   )
 }
 function openSettings() {
-  const pathname = getRouterPathname()
-  const settingsPath = pathname.includes(PATHS.SETTINGS)
-    ? pathname
-    : webSafeJoin([pathname, makeUrlPathRelative(PATHS.SETTINGS)])
-  pushRouterPath(
-    `${settingsPath}${pathname.includes(PATHS.FILE) ? '?tab=project' : ''}`
-  )
+  const currentPath = getRouterPathname()
+  if (currentPath.endsWith(PATHS.SETTINGS)) return
+  const pathname = currentPath.endsWith(PATHS.TELEMETRY)
+    ? currentPath.slice(0, -PATHS.TELEMETRY.length)
+    : currentPath
+  const basePath = pathname.endsWith(PATHS.SETTINGS)
+    ? pathname.slice(0, -PATHS.SETTINGS.length)
+    : pathname
+  const search =
+    typeof window === 'undefined'
+      ? ''
+      : (getHashRouterPath()?.search ?? window.location.search)
+  pushRouterPath(buildDialogUrl(basePath, PATHS.SETTINGS, search))
 }
 function updateSettingsTab(tab: SettingsKeymapTab) {
   updateRouterSearchParams((searchParams) => {

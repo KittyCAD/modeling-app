@@ -19,8 +19,10 @@ use parse_display::Display;
 use parse_display::FromStr;
 pub use path::NodePath;
 pub use path::NodePathExt;
+pub(crate) use path::NodePathFormat;
 pub use path::Step;
 pub(crate) use path::fill_node_paths;
+pub(crate) use path::fill_node_paths_in_format;
 use serde::Deserialize;
 use serde::Serialize;
 use tower_lsp::lsp_types::Color;
@@ -1436,11 +1438,6 @@ fn collect_defined_names_expr(expr: &Expr, out: &mut Vec<String>) {
         Expr::AscribedExpression(expr) => {
             collect_defined_names_expr(&expr.expr, out);
         }
-        Expr::SketchBlock(sketch_block) => {
-            for labeled_arg in &sketch_block.arguments {
-                collect_defined_names_expr(&labeled_arg.arg, out);
-            }
-        }
     }
 }
 
@@ -1512,7 +1509,6 @@ pub enum Expr {
     IfExpression(BoxNode<IfExpression>),
     LabelledExpression(BoxNode<LabelledExpression>),
     AscribedExpression(BoxNode<AscribedExpression>),
-    SketchBlock(BoxNode<SketchBlock>),
     SketchVar(BoxNode<SketchVar>),
     None(Node<KclNone>),
 }
@@ -1554,7 +1550,7 @@ impl Expr {
             Expr::MemberExpression(_mem_exp) => None,
             Expr::Literal(_literal) => None,
             Expr::FunctionExpression(_func_exp) => None,
-            Expr::CallExpressionKw(_call_exp) => None,
+            Expr::CallExpressionKw(call) => call.sketch_block().map(|_| &call.non_code_meta),
             Expr::Name(_ident) => None,
             Expr::TagDeclarator(_tag) => None,
             Expr::PipeExpression(pipe_exp) => Some(&pipe_exp.non_code_meta),
@@ -1563,7 +1559,6 @@ impl Expr {
             Expr::IfExpression(_) => None,
             Expr::LabelledExpression(expr) => expr.expr.get_non_code_meta(),
             Expr::AscribedExpression(expr) => expr.expr.get_non_code_meta(),
-            Expr::SketchBlock(expr) => Some(&expr.non_code_meta),
             Expr::SketchVar(_) => None,
             Expr::None(_none) => None,
         }
@@ -1592,7 +1587,6 @@ impl Expr {
             Expr::PipeSubstitution(_) => {}
             Expr::LabelledExpression(expr) => expr.expr.replace_value(source_range, new_value),
             Expr::AscribedExpression(expr) => expr.expr.replace_value(source_range, new_value),
-            Expr::SketchBlock(e) => e.replace_value(source_range, new_value),
             Expr::SketchVar(_) => {}
             Expr::None(_) => {}
         }
@@ -1616,7 +1610,6 @@ impl Expr {
             Expr::IfExpression(expr) => expr.start,
             Expr::LabelledExpression(expr) => expr.start,
             Expr::AscribedExpression(expr) => expr.start,
-            Expr::SketchBlock(sketch_block) => sketch_block.start,
             Expr::SketchVar(expr) => expr.start,
             Expr::None(none) => none.start,
         }
@@ -1640,7 +1633,6 @@ impl Expr {
             Expr::IfExpression(expr) => expr.end,
             Expr::LabelledExpression(expr) => expr.end,
             Expr::AscribedExpression(expr) => expr.end,
-            Expr::SketchBlock(expr) => expr.end,
             Expr::SketchVar(expr) => expr.end,
             Expr::None(none) => none.end,
         }
@@ -1664,7 +1656,6 @@ impl Expr {
             Expr::IfExpression(node) => node.node_path.as_ref(),
             Expr::LabelledExpression(node) => node.node_path.as_ref(),
             Expr::AscribedExpression(node) => node.node_path.as_ref(),
-            Expr::SketchBlock(node) => node.node_path.as_ref(),
             Expr::SketchVar(node) => node.node_path.as_ref(),
             Expr::None(node) => node.node_path.as_ref(),
         }
@@ -1723,9 +1714,6 @@ impl Expr {
             Expr::AscribedExpression(expr) => {
                 expr.expr.rename_identifiers(old_name, new_name, excluded);
             }
-            Expr::SketchBlock(expr) => {
-                expr.rename_identifiers(old_name, new_name, excluded);
-            }
             Expr::SketchVar(_) => {}
             Expr::None(_) => {}
         }
@@ -1753,9 +1741,6 @@ impl Expr {
             Expr::IfExpression(expr) => expr.get_constraint_level(),
             Expr::LabelledExpression(expr) => expr.expr.get_constraint_level(),
             Expr::AscribedExpression(expr) => expr.expr.get_constraint_level(),
-            Expr::SketchBlock(expr) => ConstraintLevel::Ignore {
-                source_ranges: vec![expr.into()],
-            },
             Expr::SketchVar(expr) => expr.get_constraint_level(),
             Expr::None(none) => none.get_constraint_level(),
         }
@@ -1819,7 +1804,6 @@ impl Expr {
             Expr::IfExpression(_) => None,
             Expr::LabelledExpression(node) => node.expr.fn_declaring_name(),
             Expr::AscribedExpression(node) => node.expr.fn_declaring_name(),
-            Expr::SketchBlock(_) => None,
             Expr::SketchVar(_) => None,
             Expr::None(_) => None,
         }
@@ -1930,53 +1914,19 @@ impl AscribedExpression {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, ts_rs::TS)]
+#[derive(Debug, Default, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export)]
-#[serde(tag = "type")]
-pub struct SketchBlock {
-    pub arguments: Vec<LabeledArg>,
-    pub body: Node<Block>,
-
-    /// Transient field to indicate whether the sketch block is being edited.
-    #[serde(skip)]
-    pub is_being_edited: bool,
-
-    #[serde(default, skip_serializing_if = "NonCodeMeta::is_empty")]
-    pub non_code_meta: NonCodeMeta,
-
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub digest: Option<Digest>,
+pub enum StaticBlockContext {
+    #[default]
+    ByCalleeName,
+    General,
+    Sketch,
 }
 
-impl SketchBlock {
-    #[doc(hidden)]
-    pub const CALLEE_NAME: &str = "sketch";
-
-    /// Iterate over all arguments.
-    pub fn iter_arguments(&self) -> impl Iterator<Item = (Option<&Node<Identifier>>, &Expr)> {
-        self.arguments.iter().map(|arg| (arg.label.as_ref(), &arg.arg))
-    }
-
-    /// Iterate over all arguments.
-    pub fn iter_arguments_mut(&mut self) -> impl Iterator<Item = (Option<&mut Node<Identifier>>, &mut Expr)> {
-        self.arguments.iter_mut().map(|arg| (arg.label.as_mut(), &mut arg.arg))
-    }
-
-    fn replace_value(&mut self, source_range: SourceRange, new_value: Expr) {
-        for arg in &mut self.arguments {
-            arg.arg.replace_value(source_range, new_value.clone());
-        }
-
-        self.body.replace_value(source_range, new_value);
-    }
-
-    fn rename_identifiers(&mut self, old_name: &str, new_name: &str, excluded: &[&str]) {
-        for arg in &mut self.arguments {
-            arg.arg.rename_identifiers(old_name, new_name, excluded);
-        }
-
-        self.body.rename_identifiers(old_name, new_name, excluded);
+impl StaticBlockContext {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
     }
 }
 
@@ -1984,6 +1934,16 @@ impl SketchBlock {
 #[ts(export)]
 #[serde(tag = "type")]
 pub struct Block {
+    /// Sketch preview stops execution after evaluating the block under edit.
+    #[serde(skip)]
+    pub is_being_edited: bool,
+    // Editor classification when lexical resolution differs from the bare spelling.
+    #[serde(
+        default,
+        rename = "staticContext",
+        skip_serializing_if = "StaticBlockContext::is_default"
+    )]
+    pub static_context: StaticBlockContext,
     pub items: Vec<BodyItem>,
     #[serde(default, skip_serializing_if = "NonCodeMeta::is_empty")]
     pub non_code_meta: NonCodeMeta,
@@ -1999,6 +1959,8 @@ impl From<Program> for Block {
     fn from(program: Program) -> Self {
         Block {
             items: program.body,
+            is_being_edited: false,
+            static_context: StaticBlockContext::default(),
             non_code_meta: program.non_code_meta,
             inner_attrs: program.inner_attrs,
             digest: None,
@@ -2545,7 +2507,7 @@ impl Node<ImportItem> {
                     self.alias = Some(Identifier::new(new_name));
                 }
                 // Return implicit name.
-                Some(self.identifier().to_owned())
+                Some(self.name.name.to_owned())
             }
         }
     }
@@ -2792,6 +2754,10 @@ pub struct CallExpressionKw {
 
     #[serde(default, skip_serializing_if = "NonCodeMeta::is_empty")]
     pub non_code_meta: NonCodeMeta,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub block: Option<BoxNode<Block>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, ts_rs::TS)]
@@ -2811,7 +2777,7 @@ impl From<Node<CallExpressionKw>> for Expr {
 impl Node<CallExpressionKw> {
     /// Return the constraint level for this call expression.
     pub fn get_constraint_level(&self) -> ConstraintLevel {
-        if self.arguments.is_empty() {
+        if self.arguments.is_empty() || self.sketch_block().is_some() {
             return ConstraintLevel::Ignore {
                 source_ranges: vec![self.into()],
             };
@@ -2828,6 +2794,41 @@ impl Node<CallExpressionKw> {
 }
 
 impl CallExpressionKw {
+    pub const SKETCH_NAME: &str = "sketch";
+
+    pub fn has_sketch_callee(&self) -> bool {
+        !self.callee.abs_path && self.callee.path.is_empty() && self.callee.name.name == Self::SKETCH_NAME
+    }
+
+    fn is_direct_sketch(&self) -> bool {
+        match self
+            .block
+            .as_ref()
+            .map(|block| block.static_context)
+            .unwrap_or_default()
+        {
+            StaticBlockContext::ByCalleeName => self.has_sketch_callee(),
+            StaticBlockContext::General => false,
+            StaticBlockContext::Sketch => true,
+        }
+    }
+
+    pub fn sketch_block(&self) -> Option<&Node<Block>> {
+        if self.is_direct_sketch() {
+            self.block.as_deref()
+        } else {
+            None
+        }
+    }
+
+    pub fn sketch_block_mut(&mut self) -> Option<&mut Node<Block>> {
+        if self.is_direct_sketch() {
+            self.block.as_deref_mut()
+        } else {
+            None
+        }
+    }
+
     pub fn new(name: &str, unlabeled: Option<Expr>, arguments: Vec<LabeledArg>) -> Node<Self> {
         Node::no_src(Self {
             callee: Name::new(name),
@@ -2835,10 +2836,11 @@ impl CallExpressionKw {
             arguments,
             digest: None,
             non_code_meta: Default::default(),
+            block: None,
         })
     }
 
-    /// Iterate over all arguments (labeled or not)
+    /// Iterate over the arguments inside the call's parentheses in source order.
     pub fn iter_arguments(&self) -> impl Iterator<Item = (Option<&Node<Identifier>>, &Expr)> {
         self.unlabeled
             .iter()
@@ -2846,7 +2848,7 @@ impl CallExpressionKw {
             .chain(self.arguments.iter().map(|arg| (arg.label.as_ref(), &arg.arg)))
     }
 
-    /// Iterate over all arguments (labeled or not)
+    /// Yield mutable references to the labels and expressions returned by [`Self::iter_arguments`].
     pub fn iter_arguments_mut(&mut self) -> impl Iterator<Item = (Option<&mut Node<Identifier>>, &mut Expr)> {
         self.unlabeled
             .iter_mut()
@@ -2866,11 +2868,14 @@ impl CallExpressionKw {
         for arg in &mut self.arguments {
             arg.arg.replace_value(source_range, new_value.clone());
         }
+        if let Some(block) = &mut self.block {
+            block.replace_value(source_range, new_value);
+        }
     }
 
     /// Rename all identifiers that have the old name to the new given name.
     fn rename_identifiers(&mut self, old_name: &str, new_name: &str, excluded: &[&str]) {
-        if !excluded.contains(&self.callee.name.name.as_str()) {
+        if self.sketch_block().is_none() && !excluded.contains(&self.callee.name.name.as_str()) {
             self.callee.rename(old_name, new_name);
         }
 
@@ -2880,6 +2885,9 @@ impl CallExpressionKw {
 
         for arg in &mut self.arguments {
             arg.arg.rename_identifiers(old_name, new_name, excluded);
+        }
+        if let Some(block) = &mut self.block {
+            block.rename_identifiers(old_name, new_name, excluded);
         }
     }
 }
@@ -4832,6 +4840,23 @@ mod tests {
     }
 
     #[test]
+    fn static_block_context_round_trips() {
+        for (context, serialized) in [
+            (StaticBlockContext::ByCalleeName, None),
+            (StaticBlockContext::General, Some("general")),
+            (StaticBlockContext::Sketch, Some("sketch")),
+        ] {
+            let block = Block {
+                static_context: context,
+                ..Block::default()
+            };
+            let json = serde_json::to_value(block).unwrap();
+            assert_eq!(json.get("staticContext").and_then(|value| value.as_str()), serialized);
+            assert_eq!(serde_json::from_value::<Block>(json).unwrap().static_context, context);
+        }
+    }
+
+    #[test]
     fn test_empty_or_only_settings() {
         // Empty is empty.
         assert!(parse("").is_empty_or_only_settings());
@@ -5171,8 +5196,8 @@ cylinder = startSketchOn(-XZ)
                                 ty: Box::new(Type::Primitive(PrimitiveType::String)),
                                 len: ArrayLen::None
                             },
-                            56,
-                            62,
+                            55,
+                            63,
                             module_id
                         )
                     ),
@@ -5701,6 +5726,25 @@ startSketchOn(XY)
 
 // Above Code
 5
+"#
+        );
+    }
+
+    #[test]
+    fn test_rename_named_import_adds_alias_and_updates_uses() {
+        let code = r#"import height as panelHeight, width from "panel.kcl"
+area = width * panelHeight
+halfWidth = width / 2
+"#;
+        let mut program = parse(code);
+        let pos = code.find("width").unwrap() + 1;
+
+        assert!(program.rename_symbol("span", pos));
+        assert_eq!(
+            program.recast_top(&Default::default(), 0),
+            r#"import height as panelHeight, width as span from "panel.kcl"
+area = span * panelHeight
+halfWidth = span / 2
 "#
         );
     }

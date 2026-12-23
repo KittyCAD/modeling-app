@@ -1,0 +1,329 @@
+import {
+  checkBodies,
+  verify,
+  clickButton,
+  fillField,
+  chooseSupportingPdf,
+  chooseModel,
+  seedDraft,
+  specified,
+  fillFactoryShipping,
+  advanceToShipping,
+  testProjects,
+  projectQuote,
+  cloudPart,
+  openAssembly,
+  assemblyResponse,
+  mockCloudQuote,
+  cloudProjectId,
+  submittedParts,
+} from '@src/lib/manufacturing/FactoryAreaFixtures'
+import {
+  EngineUnavailableError,
+  foreignImportMessage,
+  type ModelFile,
+  type Part,
+} from '@src/lib/manufacturing/part'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { onTestFinished, expect, it, vi } from 'vitest'
+import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
+
+it('summarizes local models in Review without showing snapshot details or checking bodies', async () => {
+  const account = await projectQuote()
+  const entry = 'arm.kcl'
+  const part: Part = {
+    entry,
+    project: { root: '/Assembly', pdfs: [] },
+    source: 'Assembly',
+    files: [
+      { path: entry, data: new Blob(['saved contents']) },
+      { path: 'arm-shape.kcl', data: new Blob(['saved helper']) },
+    ],
+  }
+  seedDraft(account, { parts: [specified(part)] })
+  render(<JobFormView />)
+  const source = () =>
+    screen.getByRole('heading', { name: 'Project: Assembly' })
+  expect(source()).toBeVisible()
+  await advanceToShipping()
+  expect(source()).toBeVisible()
+  fillFactoryShipping()
+  clickButton('Next: Review')
+  await screen.findByRole('button', { name: 'Confirm and submit' })
+  expect(source()).toBeVisible()
+  expect(screen.getByText('Local')).toBeVisible()
+  expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(
+    /3\s*Review/
+  )
+  expect(screen.getByText(entry)).toBeVisible()
+  expect(screen.getByText('Aluminum')).toBeVisible()
+  expect(screen.getByText('Anodized')).toBeVisible()
+  expect(
+    screen.getByText(
+      'Zoo Manufacturing will use the latest saved version of your project when you submit.'
+    )
+  ).toBeVisible()
+  expect(screen.queryByText(/bytes/i)).toBeNull()
+  expect(screen.queryByText('arm-shape.kcl')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(checkBodies).not.toHaveBeenCalled()
+})
+
+it('uses the latest saved cloud version at confirmation for every selected model and PDF', async () => {
+  const projects = testProjects()
+  let saving = true
+  const account = await projectQuote(projects, () =>
+    saving ? undefined : 'second-pick-save'
+  )
+  const drawing = 'detail:rev2.pdf'
+  const files = ['pin.kcl', 'bracket.kcl', drawing]
+  let revision = 'first-pick-save'
+  const { request, projectPath } = mockCloudQuote(() =>
+    assemblyResponse(files, revision)
+  )
+  const onBack = vi.fn()
+  const form = openAssembly(projects, { files })('pin.kcl')
+  render(<JobFormView {...form.props} onBack={onBack} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel('pin.kcl')
+  await screen.findByLabelText('Material')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fillField('Quantity', '7')
+  fillField('Notes (optional)', 'Deburr edges')
+  fireEvent.click(chooseSupportingPdf(drawing))
+  clickButton('Done')
+  await screen.findByRole('button', { name: 'Edit pin.kcl' })
+
+  revision = 'second-pick-save'
+  clickButton('Add a Part')
+  await chooseModel('bracket.kcl')
+  await screen.findByLabelText('Material')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  clickButton('Done')
+  await screen.findByRole('button', { name: 'Edit bracket.kcl' })
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(
+    checkBodies.mock.calls.map(([, , parts]) =>
+      parts.map(({ entry, project }) => [entry, project.version])
+    )
+  ).toEqual([
+    [['pin.kcl', 'first-pick-save']],
+    [['bracket.kcl', 'second-pick-save']],
+  ])
+  request.mockClear()
+
+  await advanceToShipping()
+  fillFactoryShipping()
+  clickButton('Next: Review')
+  await screen.findByRole('button', { name: 'Confirm and submit' })
+  expect(screen.getByText(drawing)).toBeVisible()
+  expect(
+    screen.queryByText(/saved version (first|second)-pick-save/i)
+  ).toBeNull()
+  expect(screen.queryByText(/27 bytes/i)).toBeNull()
+  expect(request).not.toHaveBeenCalled()
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+
+  clickButton('Confirm and submit')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/finish saving/)
+  expect(request).not.toHaveBeenCalled()
+  saving = false
+  request.mockResolvedValueOnce(assemblyResponse(['pin.kcl', 'bracket.kcl']))
+  clickButton('Confirm and submit')
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent(drawing)
+  )
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(checkBodies).toHaveBeenCalledTimes(2)
+  request.mockClear()
+  revision = 'confirmation-save'
+  const analysis = Promise.withResolvers<Map<string, ModelFile[]>>()
+  checkBodies.mockReturnValueOnce(analysis.promise)
+  clickButton('Confirm and submit')
+  const submitting = screen.getByRole('button', { name: 'Submitting…' })
+  expect(submitting).toBeDisabled()
+  expect(within(submitting).getByTestId('spinner')).toBeVisible()
+
+  await waitFor(() => expect(checkBodies).toHaveBeenCalledTimes(3))
+  const receipt = Promise.withResolvers<Response>()
+  request
+    .mockResolvedValueOnce(
+      Response.json({ id: 'card', revision_id: 'saved-address' })
+    )
+    .mockReturnValueOnce(receipt.promise)
+  await act(async () => analysis.resolve(new Map()))
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
+  expect(within(submitting).getByTestId('spinner')).toBeVisible()
+  await act(async () =>
+    receipt.resolve(
+      Response.json({ id: 'job-5', status: 'new' }, { status: 201 })
+    )
+  )
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(screen.queryByTestId('spinner')).toBeNull()
+  expect(
+    request.mock.calls.map(([input, init]) => [
+      new URL(String(input)).pathname,
+      init?.method ?? 'GET',
+    ])
+  ).toEqual([
+    [projectPath, 'GET'],
+    ['/user/addresses', 'POST'],
+    ['/user/factory/jobs', 'POST'],
+  ])
+  expect(checkBodies).toHaveBeenCalledTimes(3)
+  expect(
+    checkBodies.mock.calls[2][2].map((part) => part.project.version)
+  ).toEqual([revision, revision])
+  const job = request.mock.calls[2]
+  const payload = job[1]?.body
+  if (!(payload instanceof FormData)) throw new Error('Expected form data')
+  expect([...payload.keys()]).toEqual(['body'])
+  expect(await submittedParts([job])).toMatchObject({
+    project_id: cloudProjectId,
+    parts: [
+      {
+        path: 'pin.kcl',
+        project_version_id: revision,
+        material: 'Aluminum',
+        finish: 'Anodized',
+        quantity: 7,
+        notes: 'Deburr edges',
+        supporting_files: [{ path: drawing, project_version_id: revision }],
+      },
+      { path: 'bracket.kcl', project_version_id: revision, quantity: 1 },
+    ],
+  })
+  expect(onBack).not.toHaveBeenCalled()
+  clickButton('Close')
+  expect(onBack).toHaveBeenCalledOnce()
+  expect(account.draft.peek()).toEqual({})
+})
+
+it('preserves the draft and retries body validation after a rejected confirmation', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects, () => 'save')
+  const files = ['arm.kcl', 'detail:rev2.pdf', 'shape.kcl']
+  const area = openAssembly(projects, { files })
+  const { request } = mockCloudQuote(() => assemblyResponse(files))
+  const arm = cloudPart('arm.kcl')
+  arm.drawings = [{ path: 'detail:rev2.pdf', version: 'save' }]
+  seedDraft(account, { parts: [specified(arm)] })
+  const back = render(area('arm.kcl'))
+  await screen.findByRole('button', { name: 'Edit arm.kcl' })
+  await advanceToShipping()
+  fillFactoryShipping()
+  back.unmount()
+  render(area('arm.kcl'))
+  expect(await screen.findByLabelText('Recipient')).toHaveValue('Person')
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  onTestFinished(() => scroll.mockRestore())
+  checkBodies.mockResolvedValueOnce(new Error(foreignImportMessage))
+  clickButton('Next: Review')
+  await screen.findByRole('button', { name: 'Confirm and submit' })
+  expect(checkBodies).not.toHaveBeenCalled()
+  clickButton('Confirm and submit')
+
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(foreignImportMessage)
+  expect(
+    screen.queryByRole('button', { name: 'Ask Zookeeper for help' })
+  ).toBeNull()
+  expect(
+    within(alert).getByRole('link', { name: 'Zoo Manufacturing web portal' })
+  ).toBeVisible()
+  expect(scroll.mock.contexts).toContain(alert)
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+  expect(screen.getByText('100 Sample Street')).toBeVisible()
+
+  checkBodies.mockResolvedValueOnce(
+    new EngineUnavailableError(cloudPart('arm.kcl'))
+  )
+  clickButton('Confirm and submit')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /modeling engine is temporarily unavailable/i
+  )
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'Confirm and submit' })
+  ).toBeEnabled()
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+
+  checkBodies.mockResolvedValueOnce(
+    new Map([['arm.kcl', [{ path: 'shape.kcl', size: 51 }]]])
+  )
+  clickButton('Confirm and submit')
+  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(checkBodies).toHaveBeenCalledTimes(3)
+  clickButton('Submit another job')
+  const add = await screen.findByRole('button', { name: 'Add a Part' })
+  expect(screen.getByRole('button', { name: 'Next: Shipping' })).toBeDisabled()
+  expect(account.draft.peek()).toEqual({})
+  fireEvent.click(add)
+  expect(
+    await screen.findByRole('combobox', { name: 'Project Files' })
+  ).toHaveValue('')
+  expect(screen.getByRole('option', { name: 'arm.kcl' })).toBeEnabled()
+  expect(pendingPartsOf(account.draft.peek())).toHaveLength(1)
+  expect(
+    request.mock.calls.filter(([, init]) => init?.method === 'POST')
+  ).toHaveLength(2)
+})
+
+it('refreshes drawing choices after a saved PDF disappears at confirmation', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects, () => 'save')
+  const files = ['pin.kcl', 'before.pdf']
+  const { request } = mockCloudQuote(() => assemblyResponse(files))
+  render(openAssembly(projects, { files })('pin.kcl'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel('pin.kcl')
+  await screen.findByLabelText('Material')
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fireEvent.click(chooseSupportingPdf('before.pdf'))
+  clickButton('Done')
+  await advanceToShipping()
+  fillFactoryShipping()
+  clickButton('Next: Review')
+  const submit = await screen.findByRole('button', {
+    name: 'Confirm and submit',
+  })
+  request.mockResolvedValueOnce(
+    assemblyResponse(['pin.kcl', 'after.pdf'], 'next-save')
+  )
+  fireEvent.click(submit)
+  expect(await screen.findByRole('alert')).toHaveTextContent('before.pdf')
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+
+  clickButton('Edit part details')
+  clickButton('Edit pin.kcl')
+  const replacement = chooseSupportingPdf('after.pdf')
+  expect(replacement).not.toBeChecked()
+  expect(screen.queryByRole('checkbox', { name: 'before.pdf' })).toBeNull()
+  fireEvent.click(replacement)
+  clickButton('Update Part')
+  expect(partsOf(account.draft.peek())[0].drawings).toEqual([
+    { path: 'after.pdf' },
+  ])
+  clickButton('Return to Review')
+  expect(await screen.findByText('100 Sample Street')).toBeVisible()
+  expect(verify).toHaveBeenCalledOnce()
+})

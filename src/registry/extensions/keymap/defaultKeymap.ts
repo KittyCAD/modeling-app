@@ -1,5 +1,11 @@
+import { commandKey } from '@src/lib/commandUtils'
+import {
+  EXPORT_PROJECT_ARCHIVE_COMMAND,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+} from '@src/lib/constants'
+import { createCameraKeymapItems } from '@src/lib/cameraViewCommands'
 import { isDesktop } from '@src/lib/isDesktop'
-import { getDeleteKeys } from '@src/lib/utils'
+import { getDeleteKeys, platform } from '@src/lib/utils'
 import {
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
@@ -9,7 +15,6 @@ import {
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   MODELING_DIALOG_FOCUSED_KEYMAP_SCOPE,
   PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
@@ -20,7 +25,6 @@ import { contribute } from 'plankton'
 const BASE_KEYMAP_SOURCE = 'Base'
 const FILE_KEYMAP_SCOPES = [
   MODE_MODELING_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
 ]
@@ -145,6 +149,13 @@ export const defaultKeymap: KeymapDocument = {
       userBindingCommand: APP_COMMAND_IDS.search.focusProjects,
     },
     {
+      id: 'project.export-archive',
+      title: EXPORT_PROJECT_ARCHIVE_LABEL,
+      when: [...FILE_KEYMAP_SCOPES, CODE_EDITOR_FOCUSED_KEYMAP_SCOPE],
+      keystrokes: ['mod+shift+s'],
+      command: commandKey(EXPORT_PROJECT_ARCHIVE_COMMAND),
+    },
+    {
       id: 'editor.undo',
       title: 'Undo',
       when: FILE_KEYMAP_SCOPES,
@@ -176,17 +187,13 @@ export const defaultKeymap: KeymapDocument = {
       hidden: true,
       userBindingCommand: APP_COMMAND_IDS.editor.redo,
     },
-    ...(!isDesktop()
-      ? [
-          {
-            id: 'editor.format',
-            title: 'Format code',
-            when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
-            keystrokes: ['alt+shift+f'],
-            command: APP_COMMAND_IDS.editor.format,
-          },
-        ]
-      : []),
+    {
+      id: 'editor.format',
+      title: 'Format code',
+      when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
+      keystrokes: ['alt+shift+f'],
+      command: APP_COMMAND_IDS.editor.format,
+    },
     {
       id: 'editor.convert-to-variable',
       title: 'Convert to variable',
@@ -202,20 +209,9 @@ export const defaultKeymap: KeymapDocument = {
       command: APP_COMMAND_IDS.modeling.deleteSelection,
     })),
     {
-      id: 'modeling.center-camera-on-selection',
-      title: 'Center camera on selection',
-      when: FILE_KEYMAP_SCOPES,
-      keystrokes: ['mod+alt+c'],
-      command: APP_COMMAND_IDS.modeling.centerCameraOnSelection,
-    },
-    {
       id: 'modeling.select-all-in-current-sketch',
       title: 'Select all in current sketch',
-      when: [
-        MODE_SKETCHING_KEYMAP_SCOPE,
-        MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
-        MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-      ],
+      when: [MODE_SKETCH_NO_FACE_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
       keystrokes: ['mod+a'],
       command: APP_COMMAND_IDS.modeling.selectAllInCurrentSketch,
     },
@@ -275,6 +271,19 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: ['mod+backspace'],
       command: PROJECT_EXPLORER_COMMAND_IDS.delete,
     },
+    ...(platform() === 'linux'
+      ? [
+          {
+            id: 'project-explorer.delete.forward',
+            title: 'Delete selected project explorer row',
+            when: [PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
+            keystrokes: ['mod+delete'],
+            command: PROJECT_EXPLORER_COMMAND_IDS.delete,
+            hidden: true,
+            userBindingCommand: PROJECT_EXPLORER_COMMAND_IDS.delete,
+          },
+        ]
+      : []),
     {
       id: 'project-explorer.copy',
       title: 'Copy selected project explorer row',
@@ -289,76 +298,7 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: ['mod+v'],
       command: PROJECT_EXPLORER_COMMAND_IDS.paste,
     },
-    {
-      id: 'view.top',
-      title: 'Top view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', '1'],
-      command: 'standardViews:Top view',
-    },
-    {
-      id: 'view.right',
-      title: 'Right view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', '2'],
-      command: 'standardViews:Right view',
-    },
-    {
-      id: 'view.front',
-      title: 'Front view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', '3'],
-      command: 'standardViews:Front view',
-    },
-    {
-      id: 'view.back',
-      title: 'Back view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', '4'],
-      command: 'standardViews:Back view',
-    },
-    {
-      id: 'view.bottom',
-      title: 'Bottom view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', '5'],
-      command: 'standardViews:Bottom view',
-    },
-    {
-      id: 'view.left',
-      title: 'Left view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', '6'],
-      command: 'standardViews:Left view',
-    },
-    {
-      id: 'view.zoom-to-fit',
-      title: 'Zoom to fit',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', 'f'],
-      command: 'standardViews:Zoom to fit',
-    },
-    {
-      id: 'view.zoom-to-fit-with-modifier',
-      title: 'Zoom to fit',
-      when: FILE_KEYMAP_SCOPES,
-      keystrokes: ['mod+alt+f'],
-      command: 'standardViews:Zoom to fit',
-    },
-    {
-      id: 'view.reset',
-      title: 'Reset view',
-      when: [MODE_MODELING_KEYMAP_SCOPE],
-      keystrokes: ['v', 'r'],
-      command: APP_COMMAND_IDS.view.reset,
-    },
-    {
-      id: 'view.reset-with-modifier',
-      title: 'Reset view',
-      when: FILE_KEYMAP_SCOPES,
-      keystrokes: ['mod+alt+x'],
-      command: APP_COMMAND_IDS.view.reset,
-    },
+    ...createCameraKeymapItems({ type: 'legacy' }),
     {
       id: 'toolbar.modeling.sketch',
       title: 'Start or edit sketch',

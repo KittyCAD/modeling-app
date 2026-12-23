@@ -115,7 +115,7 @@ describe('projectTomlMetadata', () => {
       )
       expect(
         getZookeeperConversationMetadataFromProjectTomlContents(toml, 'zoo.dev')
-      ).toEqual({ conversationIds, canMigrateLegacyConversation: false })
+      ).toMatchObject({ conversationIds, canMigrateLegacyConversation: false })
       expect(toml).toContain('base_unit = "mm"')
     }
   )

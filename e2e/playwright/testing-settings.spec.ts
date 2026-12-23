@@ -1,3 +1,4 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   TEST_SETTINGS,
@@ -7,11 +8,14 @@ import {
 } from '@e2e/playwright/storageStates'
 import {
   createProject,
-  executorInputPath,
-  getUtils,
+  selectProjectAction,
+} from '@e2e/playwright/lib/projectSupport'
+import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import {
+  selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { UnitLength } from '@kittycad/lib/dist/types/src'
 import type { Page } from '@playwright/test'
@@ -45,12 +49,12 @@ const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
 test.describe(
   'Testing settings',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   () => {
     test(
       'Stored settings are validated and fall back to defaults',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, tronApp }) => {
         if (!tronApp) throwTronAppMissing()
 
@@ -88,12 +92,10 @@ test.describe(
 
     test(
       'Keybindings display the correct hotkey for Command Palette',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage }) => {
-        const u = await getUtils(page)
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await u.waitForPageLoad()
 
         await test.step('Open keybindings settings', async () => {
           // Open the settings modal with the keyboard shortcut
@@ -119,179 +121,189 @@ test.describe(
       }
     )
 
-    test(
-      'User settings can be reset',
-      { tag: '@localRenderer' },
-      async ({ page, homePage, scene, folderSetupFn }) => {
-        const settingValues: Record<string, UnitLength> = {
-          default: 'mm',
-          // Our playwright config sets the user value to `in`
-          user: 'in',
-          project: 'cm',
-        }
-        const projectSettings = settingsToToml({
-          settings: {
-            meta: {
-              // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
-              id: uuidv4(),
-            },
-            modeling: {
-              base_unit: settingValues.project,
-            },
-          },
-        })
-        let userSettingsPath = ''
-        await folderSetupFn(async (dir) => {
-          userSettingsPath = path.resolve(dir, '..', SETTINGS_FILE_NAME)
-          const testProjectDir = path.join(dir, 'test')
-          await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
-          await Promise.all([
-            fsp.writeFile(path.join(testProjectDir, 'main.kcl'), '', 'utf8'),
-            fsp.writeFile(
-              path.join(testProjectDir, 'project.toml'),
-              projectSettings,
-              'utf8'
-            ),
-          ])
-        })
-        await test.step('Setup', async () => {
-          await homePage.openProject('test')
-          await scene.connectionEstablished()
-        })
-
-        // Selectors and constants
-        const resetButton = (level: SettingsLevel) =>
-          page.getByRole('button', {
-            name: `Reset ${level}-level settings`,
-          })
-        const settingInput = page.locator('#defaultUnit').getByRole('combobox')
-
-        await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
-          await expect(
-            page.getByRole('heading', { name: 'Settings', exact: true })
-          ).toBeVisible()
-        })
-
-        await test.step('Check settings initial values', async () => {
-          await settingsSwitchTab(page)('proj')
-          await settingInput.scrollIntoViewIfNeeded()
-          await expect(settingInput).toHaveValue(settingValues.project)
-
-          await settingsSwitchTab(page)('user')
-          await expect(settingInput).toHaveValue(settingValues.user)
-        })
-
-        await test.step('Reset user settings', async () => {
-          // Click the reset settings button.
-          await resetButton('user').scrollIntoViewIfNeeded()
-          await resetButton('user').click()
-
-          await expect(async () => {
-            const stored = tomlToSettings(
-              await fsp.readFile(userSettingsPath, 'utf8')
-            )
-            expect(stored.settings).toBeDefined()
-            expect(stored.settings?.modeling?.base_unit).toBeUndefined()
-          }).toPass({ timeout: 5_000 })
-
-          // Verify it is now set to the inherited default value
-          await settingInput.scrollIntoViewIfNeeded()
-          await expect(settingInput).toHaveValue(settingValues.default)
-
-          await test.step('Check that the project settings did not change', async () => {
-            await settingsSwitchTab(page)('proj')
-            await expect(settingInput).toHaveValue(settingValues.project)
-          })
-        })
+    test('User settings can be reset', async ({
+      page,
+      homePage,
+      scene,
+      folderSetupFn,
+    }) => {
+      const settingValues: Record<string, UnitLength> = {
+        default: 'mm',
+        // Our playwright config sets the user value to `in`
+        user: 'in',
+        project: 'cm',
       }
-    )
-
-    test(
-      'Project settings can be reset',
-      { tag: '@localRenderer' },
-      async ({ page, homePage, scene, folderSetupFn }) => {
-        const settingValues = {
-          default: 'mm',
-          // Our playwright config sets the user value to `in`
-          user: 'in',
-          project: 'cm',
-        }
-        const projectSettings = settingsToToml({
-          settings: {
-            meta: {
-              // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
-              id: uuidv4(),
-            },
-            modeling: {
-              base_unit: 'cm',
-            },
+      const projectSettings = settingsToToml({
+        settings: {
+          meta: {
+            // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
+            id: uuidv4(),
           },
-        })
-        await folderSetupFn(async (dir) => {
-          const testProjectDir = path.join(dir, 'test')
-          await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
-          await Promise.all([
-            fsp.writeFile(path.join(testProjectDir, 'other.kcl'), '', 'utf8'),
-            fsp.writeFile(
-              path.join(testProjectDir, 'project.toml'),
-              projectSettings,
-              'utf8'
-            ),
-          ])
-        })
-        await test.step('Setup', async () => {
-          await homePage.openProject('test')
-          await scene.connectionEstablished()
-        })
+          modeling: {
+            base_unit: settingValues.project,
+          },
+        },
+      })
+      let userSettingsPath = ''
+      await folderSetupFn(async (dir) => {
+        userSettingsPath = path.resolve(dir, '..', SETTINGS_FILE_NAME)
+        const testProjectDir = path.join(dir, 'test')
+        await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
+        await Promise.all([
+          fsp.writeFile(path.join(testProjectDir, 'main.kcl'), '', 'utf8'),
+          fsp.writeFile(
+            path.join(testProjectDir, 'project.toml'),
+            projectSettings,
+            'utf8'
+          ),
+        ])
+      })
+      await test.step('Setup', async () => {
+        await homePage.openProject('test')
+        await scene.connectionEstablished()
+      })
 
-        // Selectors and constants
-        const resetButton = (level: SettingsLevel) =>
-          page.getByRole('button', {
-            name: `Reset ${level}-level settings`,
-          })
-        const settingInput = page.locator('#defaultUnit').getByRole('combobox')
-        const resetToast = (level: SettingsLevel) =>
-          page.getByText(`${level}-level settings were reset`)
-
-        await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
-          await expect(
-            page.getByRole('heading', { name: 'Settings', exact: true })
-          ).toBeVisible()
+      // Selectors and constants
+      const resetButton = (level: SettingsLevel) =>
+        page.getByRole('button', {
+          name: `Reset ${level}-level settings`,
         })
+      const settingInput = page.locator('#defaultUnit').getByRole('combobox')
 
-        await test.step('Check settings initial values', async () => {
-          await settingsSwitchTab(page)('user')
-          await expect(settingInput).toHaveValue(settingValues.user)
-          // Verify we're looking at the project-level settings
+      await test.step(`Open the settings modal`, async () => {
+        await selectProjectAction(page, 'Project settings')
+        await expect(
+          page.getByRole('heading', { name: 'Settings', exact: true })
+        ).toBeVisible()
+      })
+
+      await test.step('Check settings initial values', async () => {
+        await settingsSwitchTab(page)('proj')
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(settingInput).toHaveValue(settingValues.project)
+
+        await settingsSwitchTab(page)('user')
+        await expect(settingInput).toHaveCount(0)
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(page.getByTestId('theme')).toHaveCount(0)
+        await expect(settingInput).toHaveValue(settingValues.user)
+      })
+
+      await test.step('Reset user settings', async () => {
+        // Click the reset settings button.
+        await selectSettingsCategory(page, 'Resets')
+        await resetButton('user').click()
+
+        await expect(async () => {
+          const stored = tomlToSettings(
+            await fsp.readFile(userSettingsPath, 'utf8')
+          )
+          expect(stored.settings).toBeDefined()
+          expect(stored.settings?.modeling?.base_unit).toBeUndefined()
+        }).toPass({ timeout: 5_000 })
+
+        // Verify it is now set to the inherited default value
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(settingInput).toHaveValue(settingValues.default)
+
+        await test.step('Check that the project settings did not change', async () => {
           await settingsSwitchTab(page)('proj')
+          await selectSettingsCategory(page, 'Modeling')
           await expect(settingInput).toHaveValue(settingValues.project)
         })
+      })
+    })
 
-        await test.step('Reset project settings', async () => {
-          // Click the reset settings button.
-          await resetButton('project').scrollIntoViewIfNeeded()
-          await resetButton('project').click()
-
-          await expect(resetToast('project')).toBeVisible()
-          await expect(resetToast('project')).not.toBeVisible()
-
-          // Verify it is now set to the inherited user value
-          await settingInput.scrollIntoViewIfNeeded()
-          await expect(settingInput).toHaveValue(settingValues.user)
-
-          await test.step('Check that the user settings did not change', async () => {
-            await settingsSwitchTab(page)('user')
-            await expect(settingInput).toHaveValue(settingValues.user)
-          })
-        })
+    test('Project settings can be reset', async ({
+      page,
+      homePage,
+      folderSetupFn,
+    }) => {
+      const settingValues = {
+        default: 'mm',
+        // Our playwright config sets the user value to `in`
+        user: 'in',
+        project: 'cm',
       }
-    )
+      const projectSettings = settingsToToml({
+        settings: {
+          meta: {
+            // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
+            id: uuidv4(),
+          },
+          modeling: {
+            base_unit: 'cm',
+          },
+        },
+      })
+      await folderSetupFn(async (dir) => {
+        const testProjectDir = path.join(dir, 'test')
+        await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
+        await Promise.all([
+          fsp.writeFile(path.join(testProjectDir, 'other.kcl'), '', 'utf8'),
+          fsp.writeFile(
+            path.join(testProjectDir, 'project.toml'),
+            projectSettings,
+            'utf8'
+          ),
+        ])
+      })
+      await test.step('Setup', async () => {
+        await homePage.openProject('test')
+        await expect(page.getByTestId('app-header-project-name')).toContainText(
+          'test'
+        )
+      })
+
+      // Selectors and constants
+      const resetButton = (level: SettingsLevel) =>
+        page.getByRole('button', {
+          name: `Reset ${level}-level settings`,
+        })
+      const settingInput = page.locator('#defaultUnit').getByRole('combobox')
+      const resetToast = (level: SettingsLevel) =>
+        page.getByText(`${level}-level settings were reset`)
+
+      await test.step(`Open the settings modal`, async () => {
+        await selectProjectAction(page, 'Project settings')
+        await expect(
+          page.getByRole('heading', { name: 'Settings', exact: true })
+        ).toBeVisible()
+      })
+
+      await test.step('Check settings initial values', async () => {
+        await settingsSwitchTab(page)('user')
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(settingInput).toHaveValue(settingValues.user)
+        // Verify we're looking at the project-level settings
+        await settingsSwitchTab(page)('proj')
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(settingInput).toHaveValue(settingValues.project)
+      })
+
+      await test.step('Reset project settings', async () => {
+        // Click the reset settings button.
+        await selectSettingsCategory(page, 'Resets')
+        await resetButton('project').click()
+
+        await expect(resetToast('project')).toBeVisible()
+        await expect(resetToast('project')).not.toBeVisible()
+
+        // Verify it is now set to the inherited user value
+        await selectSettingsCategory(page, 'Modeling')
+        await expect(settingInput).toHaveValue(settingValues.user)
+
+        await test.step('Check that the user settings did not change', async () => {
+          await settingsSwitchTab(page)('user')
+          await selectSettingsCategory(page, 'Modeling')
+          await expect(settingInput).toHaveValue(settingValues.user)
+        })
+      })
+    })
 
     test(
       `Load desktop app with no settings file`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage }, testInfo) => {
         await homePage.projectsLoaded()
         await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -312,7 +324,7 @@ test.describe(
 
     test(
       `Load desktop app with a settings file, but no project directory setting`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, tronApp, homePage }) => {
         if (!tronApp) throwTronAppMissing()
 
@@ -341,7 +353,7 @@ test.describe(
 
     test(
       'project settings reload on external change',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, toolbar, folderSetupFn, homePage }) => {
         const { dir: projectDirName } = await folderSetupFn(async () => {})
 
@@ -395,8 +407,18 @@ test.describe(
 
     test(
       `Closing settings modal should go back to the original file being viewed`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
-      async ({ page, folderSetupFn }, testInfo) => {
+      { tag: ['@macos', '@windows'] },
+      async (
+        {
+          page,
+          homePage,
+          folderSetupFn,
+          scene: sceneFixture,
+          editor: editorFixture,
+          fileTree: fileTreeFixture,
+        },
+        testInfo
+      ) => {
         await folderSetupFn(async (dir) => {
           const bracketDir = join(dir, 'project-000')
           await fsp.mkdir(bracketDir, { recursive: true })
@@ -418,36 +440,24 @@ test.describe(
           'utf8'
         )
 
-        const {
-          openKclCodePanel,
-          openFilePanel,
-          waitForPageLoad,
-          selectFile,
-          editorTextMatches,
-        } = await getUtils(page, test)
-
         await page.setBodyDimensions({ width: 1200, height: 500 })
         page.on('console', console.log)
 
         await test.step('Precondition: Open to second project file', async () => {
-          await expect(page.getByTestId('home-section')).toBeVisible()
-          await page.getByText('project-000').click()
-          await waitForPageLoad()
-          await openKclCodePanel()
-          await openFilePanel()
-          await editorTextMatches(kclCube)
+          await homePage.openProject('project-000')
+          await sceneFixture.waitForSketchButtonEnabled()
+          await editorFixture.openPaneAndRevealCode()
+          await fileTreeFixture.openPane()
+          await editorFixture.expectNormalizedCode(kclCube)
 
-          await selectFile('2.kcl')
-          await editorTextMatches(kclCylinder)
+          await fileTreeFixture.selectFile('2.kcl')
+          await editorFixture.expectNormalizedCode(kclCylinder)
         })
 
-        const settingsOpenButton = page.getByRole('link', {
-          name: 'settings Settings',
-        })
         const settingsCloseButton = page.getByTestId('settings-close-button')
 
         await test.step('Open and close settings', async () => {
-          await settingsOpenButton.click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -455,17 +465,16 @@ test.describe(
         })
 
         await test.step('Postcondition: Same file content is in editor as before settings opened', async () => {
-          await editorTextMatches(kclCylinder)
+          await editorFixture.expectNormalizedCode(kclCylinder)
         })
       }
     )
 
     test(
       'Opening and closing settings does not re-execute the code',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene }) => {
         await homePage.goToModelingScene()
-        await scene.settled()
         await page.evaluate(() => {
           window.engineCommandManager?.clearCommandLogs()
         })
@@ -473,7 +482,7 @@ test.describe(
         await test.step('Open settings, switch tabs and close', async () => {
           // In a file, this link opens settings with ?tab=project, and closing
           // drops the query again. Both used to reopen the project.
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -499,13 +508,13 @@ test.describe(
 
     test(
       'Navigating Home while project settings are open lands on Home',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage }) => {
         await homePage.goToModelingScene()
 
         await test.step('Open project settings', async () => {
           // In a file, this link opens settings with ?tab=project
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
           ).toBeChecked()
@@ -517,7 +526,7 @@ test.describe(
           await page.evaluate(() => {
             window.location.hash = '#/home'
           })
-          await expect(page.getByTestId('home-section')).toBeVisible()
+          await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')
           ).not.toBeVisible()
@@ -528,7 +537,7 @@ test.describe(
 
     test(
       'Changing modeling default unit',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene, folderSetupFn }) => {
         const projectName = 'units-project'
         let projectSettingsPath = ''
@@ -587,7 +596,7 @@ test.describe(
         }
 
         await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -595,6 +604,7 @@ test.describe(
 
         await test.step('Change modeling default unit within project tab', async () => {
           await expect(projectSettingsTab).toBeChecked()
+          await selectSettingsCategory(page, 'Modeling')
           await expect(defaultUnitInput).toHaveValue('cm')
           await defaultUnitInput.selectOption('yd')
           await expect(
@@ -607,6 +617,7 @@ test.describe(
         await test.step('Change modeling default unit within user tab', async () => {
           await userSettingsTab.click()
           await expect(userSettingsTab).toBeChecked()
+          await selectSettingsCategory(page, 'Modeling')
           await expect(defaultUnitInput).toHaveValue('in')
           await defaultUnitInput.selectOption('ft')
           await expect(
@@ -647,88 +658,58 @@ test.describe(
       }
     )
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      test(
-        `Changing system theme preferences (via media query) should update UI and stream ${rendererTag}`,
-        { tag: ['@macos', '@windows'] },
-        async ({ page, homePage, tronApp }) => {
-          if (!tronApp) throwTronAppMissing()
+    test(
+      'Changing system theme preferences updates the UI and scene',
+      { tag: ['@macos', '@windows'] },
+      async ({ page, homePage, tronApp, scene: sceneFixture }) => {
+        if (!tronApp) throwTronAppMissing()
 
-          await tronApp.cleanProjectDir({
-            // Override the settings so that the theme is set to `system`
-            ...TEST_SETTINGS_DEFAULT_THEME,
-          })
+        // Electron reuses the window, so establish the media preference before startup.
+        await page.emulateMedia({ colorScheme: 'light' })
+        await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
-          const u = await getUtils(page)
+        // Selectors and constants
+        const darkBackgroundCss = 'oklch(0.26 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
+        // Sample the clear canvas. Plane coverage varies with pane width.
+        const backgroundPixelIsColor = (color: [number, number, number]) =>
+          sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
+        const backgroundColorTolerance = 20
+        const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
-          // Selectors and constants
-          const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
-          const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-          const darkBackgroundColor: [number, number, number] = [50, 40, 51] // planes are on
-          const lightBackgroundColor: [number, number, number] = [227, 222, 230] // planes are on
-          const backgroundColorTolerance = 20
-          const backgroundPixelIsColor = async (
-            streamColor: [number, number, number],
-            localColor: [number, number, number]
-          ) => {
-            const local = await page.evaluate(
-              () => window.engineCommandManager.geometryOnly
-            )
-            // Probe clear canvas in local mode; the old point includes translucent
-            // stream planes whose colours differ between renderers.
-            return u.getGreatestPixDiff(
-              local ? { x: 1180, y: 20 } : { x: 1000, y: 200 },
-              local ? localColor : streamColor
-            )
-          }
-          const toolbar = page
-            .locator('menu')
-            .filter({ hasText: 'Start Sketch' })
+        await test.step(`Test setup`, async () => {
+          await page.setBodyDimensions({ width: 1200, height: 500 })
+          await homePage.goToModelingScene()
+          await expect(toolbar).toBeVisible()
+        })
 
-          await test.step(`Test setup`, async () => {
-            await page.emulateMedia({ colorScheme: 'light' })
-            await page.setBodyDimensions({ width: 1200, height: 500 })
-            await homePage.goToModelingScene()
-            await u.waitForPageLoad()
-            await page.waitForTimeout(1000)
-            await expect(toolbar).toBeVisible()
-          })
+        await test.step(`Check the background color is light before`, async () => {
+          await expect(toolbar).toHaveCSS(
+            'background-color',
+            lightBackgroundCss
+          )
+          await expect
+            .poll(() => backgroundPixelIsColor([250, 250, 250]))
+            .toBeLessThanOrEqual(backgroundColorTolerance)
+        })
 
-          await test.step(`Check the background color is light before`, async () => {
-            await expect(toolbar).toHaveCSS(
-              'background-color',
-              lightBackgroundCss
-            )
-            await expect
-              .poll(() =>
-                backgroundPixelIsColor(lightBackgroundColor, [250, 250, 250])
-              )
-              .toBeLessThanOrEqual(backgroundColorTolerance)
-          })
+        await test.step(`Change media query preference to dark, emulating dusk with system theme`, async () => {
+          await page.emulateMedia({ colorScheme: 'dark' })
+        })
 
-          await test.step(`Change media query preference to dark, emulating dusk with system theme`, async () => {
-            await page.emulateMedia({ colorScheme: 'dark' })
-          })
-
-          await test.step(`Check the background color is dark after`, async () => {
-            await expect(toolbar).toHaveCSS(
-              'background-color',
-              darkBackgroundCss
-            )
-            await expect
-              .poll(() =>
-                backgroundPixelIsColor(darkBackgroundColor, [30, 30, 30])
-              )
-              .toBeLessThanOrEqual(backgroundColorTolerance)
-          })
-        }
-      )
-    }
+        await test.step(`Check the background color is dark after`, async () => {
+          await expect(toolbar).toHaveCSS('background-color', darkBackgroundCss)
+          await expect
+            .poll(() => backgroundPixelIsColor([30, 30, 30]))
+            .toBeLessThanOrEqual(backgroundColorTolerance)
+        })
+      }
+    )
 
     test(
       `Changing system theme preferences should not override fixed light theme`,
       { tag: ['@macos', '@windows'] },
-      async ({ page, homePage, tronApp }) => {
+      async ({ page, homePage, tronApp, scene }) => {
         if (!tronApp) throwTronAppMissing()
 
         await tronApp.cleanProjectDir({
@@ -739,17 +720,10 @@ test.describe(
           },
         })
 
-        const u = await getUtils(page)
-
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-        const lightBackgroundColor: [number, number, number] = [227, 222, 230]
-        const streamBackgroundColorTolerance = 20
-        const streamBackgroundPixelIsColor = async (
-          color: [number, number, number]
-        ) => {
-          return u.getGreatestPixDiff({ x: 1000, y: 200 }, color)
-        }
-        const toolbar = page.locator('menu').filter({ hasText: 'Start Sketch' })
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
+        const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
+        const backgroundPixelIsLight = () =>
+          scene.getGreatestPixDiff({ x: 1180, y: 20 }, [250, 250, 250])
         const codeMirrorContent = page
           .locator('.cm-content[data-language="kcl"]')
           .first()
@@ -773,7 +747,6 @@ test.describe(
           await page.emulateMedia({ colorScheme: 'light' })
           await page.setBodyDimensions({ width: 1200, height: 500 })
           await homePage.goToModelingScene()
-          await u.waitForPageLoad()
           await page.waitForTimeout(1000)
           await expect(toolbar).toBeVisible()
         })
@@ -785,9 +758,7 @@ test.describe(
           )
           await expect(codeMirrorContent).toBeVisible()
           codeMirrorLightThemeColors = await getCodeMirrorThemeColors()
-          await expect
-            .poll(() => streamBackgroundPixelIsColor(lightBackgroundColor))
-            .toBeLessThanOrEqual(streamBackgroundColorTolerance)
+          await expect.poll(backgroundPixelIsLight).toBeLessThanOrEqual(20)
         })
 
         await test.step(`Change media query preference to dark, emulating dusk with fixed light theme`, async () => {
@@ -805,101 +776,15 @@ test.describe(
           await expect
             .poll(() => getCodeMirrorThemeColors())
             .toEqual(codeMirrorLightThemeColors)
-          await expect
-            .poll(() => streamBackgroundPixelIsColor(lightBackgroundColor))
-            .toBeLessThanOrEqual(streamBackgroundColorTolerance)
+          await expect.poll(backgroundPixelIsLight).toBeLessThanOrEqual(20)
         })
       }
     )
 
-    test('Changing backface color setting sends updated backface command to engine', async ({
-      page,
-      homePage,
-      scene,
-      cmdBar,
-    }) => {
-      type BackfaceColor = { r: number; g: number; b: number; a: number }
-      const expectedBackfaceColor: BackfaceColor = {
-        r: 0,
-        g: 0,
-        b: 1,
-        a: 1,
-      }
-
-      const clearEngineCommandLogs = async () => {
-        await page.evaluate(() => {
-          window.engineCommandManager?.clearCommandLogs()
-        })
-      }
-
-      const getLastSentBackfaceColor =
-        async (): Promise<BackfaceColor | null> =>
-          page.evaluate(() => {
-            type CommandLogLike = {
-              type: string
-              data?: {
-                type?: string
-                cmd?: {
-                  type?: string
-                  backface_color?: BackfaceColor
-                }
-              }
-            }
-            // @ts-expect-error engineCommandManager is attached to window at runtime.
-            const logs: CommandLogLike[] =
-              window.engineCommandManager?.commandLogs ?? []
-
-            const matchingLog = [...logs]
-              .reverse()
-              .find(
-                (log) =>
-                  (log.type === 'send-scene' || log.type === 'send-modeling') &&
-                  log.data?.type === 'modeling_cmd_req' &&
-                  log.data?.cmd?.type === 'set_default_system_properties' &&
-                  Boolean(log.data.cmd.backface_color)
-              )
-
-            return matchingLog?.data?.cmd?.backface_color ?? null
-          })
-
-      const setBackfaceColor = async (hex: string) => {
-        const hexUppercase = hex.toUpperCase()
-        await cmdBar.openCmdBar()
-        await cmdBar.chooseCommand('Settings · modeling · backface color')
-        await cmdBar.currentArgumentInput.fill(hex)
-        await cmdBar.progressCmdBar()
-
-        const toastMessage = page.getByText(
-          `Set backface color to "${hexUppercase}" as a user default`
-        )
-        await expect(toastMessage).toBeVisible()
-        await expect(toastMessage).not.toBeVisible()
-        await scene.settled()
-      }
-
-      await test.step('Load modeling view', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-      })
-
-      await test.step('Set backface color to blue', async () => {
-        await clearEngineCommandLogs()
-        await setBackfaceColor('#0000ff')
-      })
-
-      await test.step('Verify set_default_system_properties includes backface_color', async () => {
-        await expect
-          .poll(() => getLastSentBackfaceColor(), { timeout: 15_000 })
-          .toEqual(expectedBackfaceColor)
-      })
-    })
-
     test(
       `Change inline units setting`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, editor, folderSetupFn }) => {
-        const u = await getUtils(page)
         const initialInlineUnits = 'yd'
         const editedInlineUnits = { short: 'mm', long: 'Millimeters' }
         const inlineSettingsString = (s: string) =>
@@ -926,18 +811,13 @@ test.describe(
 
         await test.step(`Manually write inline settings`, async () => {
           await editor.openPane()
-          // Clear debug logs so expectCmdLog waits for executeAst from this edit, not a prior run.
-          await u.openDebugPanel()
-          await u.clearCommandLogs()
-          await u.closeDebugPanel()
           await editor.replaceCode(
             `fn cube`,
             `${inlineSettingsString(initialInlineUnits)}
 fn cube`
           )
-          await u.openDebugPanel()
-          await u.expectCmdLog('[data-message-type="execution-done"]', 20_000)
-          await u.closeDebugPanel()
+          // The initial value is mm. Seeing yd confirms this edit reached the
+          // active document, whereas an execution log can belong to an earlier run.
           await expect(unitsIndicator).toContainText(initialInlineUnits)
         })
 
@@ -951,14 +831,28 @@ fn cube`
 
     test(
       `Enable and disable inline experimental features`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
-      async ({ page, homePage, context, editor, scene, cmdBar, toolbar }) => {
-        const initialCode = `startSketchOn(XY)`
+      { tag: ['@macos', '@windows'] },
+      async ({
+        page,
+        homePage,
+        folderSetupFn,
+        editor,
+        scene,
+        cmdBar,
+        toolbar,
+      }) => {
+        const initialCode = 'answer = 42'
         await test.step('Settle the scene', async () => {
-          await context.addInitScript((initialCode) => {
-            localStorage.setItem('persistCode', initialCode)
-          }, initialCode)
-          await homePage.goToModelingScene()
+          await folderSetupFn(async (dir) => {
+            const root = join(dir, 'experimental-settings')
+            await fsp.mkdir(root, { recursive: true })
+            await fsp.writeFile(
+              join(root, 'main.kcl'),
+              `@settings(kclVersion = 3.0)
+${initialCode}`
+            )
+          })
+          await homePage.openProject('experimental-settings')
           await scene.settled()
           await expect(toolbar.experimentalFeaturesMenu).not.toBeVisible()
         })
@@ -972,7 +866,7 @@ fn cube`
         await test.step('Check that they are enabled', async () => {
           await scene.settled()
           await editor.expectEditor.toContain(
-            `@settings(experimentalFeatures = allow)
+            `@settings(kclVersion = 3.0, experimentalFeatures = allow)
 ${initialCode}`,
             { shouldNormalise: true }
           )
@@ -987,7 +881,7 @@ ${initialCode}`,
         await test.step('Check that they are disabled', async () => {
           await scene.settled()
           await editor.expectEditor.toContain(
-            `@settings(experimentalFeatures = deny)
+            `@settings(kclVersion = 3.0, experimentalFeatures = deny)
 ${initialCode}`,
             { shouldNormalise: true }
           )

@@ -1,17 +1,27 @@
+import { openPane, type PaneId } from '@e2e/playwright/lib/paneSupport'
 import { expect, type Page } from '@playwright/test'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-import { waitForAppLoad } from '@e2e/playwright/test-utils'
+import {
+  stopSettingsWrites,
+  waitForAppLoad,
+} from '@e2e/playwright/lib/appSetup'
 
 export async function navigateToAppRoute(page: Page, route: string) {
   if (process.env.TARGET === 'web') await page.goto(route)
   else {
-    const url = new URL(page.url())
-    url.hash = route
-    await page.goto(url.toString())
-    // Fragment navigation can retain the Electron document. Reload storage as
-    // browser navigation does when testing direct entry into a route.
-    await page.reload({ waitUntil: 'domcontentloaded' })
+    // Set the entry route without firing hashchange. Otherwise the old Electron
+    // document starts mounting the destination just before the reload tears it down.
+    await page.evaluate(
+      (path) => history.replaceState(null, '', '#' + path),
+      route
+    )
+    await reloadApp(page)
   }
+}
+
+export async function reloadApp(page: Page) {
+  if (process.env.TARGET === 'desktop') await stopSettingsWrites(page)
+  await page.reload({ waitUntil: 'domcontentloaded' })
 }
 
 export async function selectProjectLibraries(
@@ -39,17 +49,18 @@ export async function installPausedClock(page: Page) {
   await page.clock.pauseAt(new Date(time.getTime() + 1_000))
 }
 
-/** Pause an installed clock after any time elapsed since its last resume. */
+/** Pause an installed clock at the current browser time. */
 export async function pauseAppClock(page: Page) {
-  await page.clock.pauseAt(
-    new Date((await page.evaluate(() => Date.now())) + 1_000)
-  )
+  const pauseTime = await page.evaluate(() => Date.now())
+  // Keep the browser clock from passing the target before `pauseAt` reaches it.
+  await page.clock.setFixedTime(pauseTime)
+  await page.clock.pauseAt(pauseTime)
+  // Let `runFor` and `resume` advance the date along with the timers.
+  await page.clock.setSystemTime(pauseTime)
 }
 
-export async function openLayoutPanes(page: Page, ...paneIds: string[]) {
-  await page.evaluate((ids) => {
-    for (const id of ids) window.app.layout.openPane(id)
-  }, paneIds)
+export async function openLayoutPanes(page: Page, ...paneIds: PaneId[]) {
+  for (const id of paneIds) await openPane(page, id)
 }
 
 export async function openProjectLibrary(page: Page, title: string) {

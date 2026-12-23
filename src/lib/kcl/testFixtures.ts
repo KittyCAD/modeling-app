@@ -1,3 +1,4 @@
+import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -51,9 +52,26 @@ export function createTestSettings() {
 
 export function createTestKclRuntime() {
   return {
+    nativeContextHost: {
+      create: () =>
+        Promise.reject(new Error('No native context in this fixture')),
+      run: <T>(work: () => Promise<T>) => work(),
+      projectSourceFiles: () => [],
+      deliverResponse: <T>(work: () => Promise<T>) => work(),
+    },
+    sources: signal<KclRuntime['sources']['value']>(undefined),
+    interrupt: vi.fn(),
+    borrowModel: vi.fn<KclRuntime['borrowModel']>(
+      () => new Error('No native model in this fixture')
+    ),
+    ast: signal<KclRuntime['ast']['value']>(null),
+    fileSettings: signal<KclRuntime['fileSettings']['value']>({}),
+    executionRevision: signal(0),
+    executionElapsedMs: signal<number | null>(null),
     events: new EventTarget(),
     state: signal(emptyExecState()),
     executing: signal(false),
+    logs: signal<string[]>([]),
     failed: signal(false),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
     exportModel: vi
@@ -71,7 +89,20 @@ export function createTestKclScene(
   const settings = createSettings()
   const preferences = createScenePresentationPreferences(() => settings)
   onTestFinished(preferences.dispose)
+  const selection = createSceneSelection(
+    { pick: async () => undefined, present: async () => {} },
+    ['face', 'edge', 'solid3d']
+  )
+  onTestFinished(selection.dispose)
   return {
+    selection,
+    commands: {
+      sendSceneCommand: vi.fn<KclSceneResource['commands']['sendSceneCommand']>(
+        async () => null
+      ),
+      pendingCommands: {},
+    },
+    captureScreenshot: vi.fn(() => ''),
     element: document.createElement('div'),
     presentation,
     localHost: undefined,

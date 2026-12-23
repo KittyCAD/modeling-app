@@ -60,6 +60,15 @@ export class KCLError extends Error {
     Object.setPrototypeOf(this, KCLError.prototype)
   }
 }
+export class KclParseFailure extends Error {
+  constructor(readonly diagnostics: readonly CodeMirrorDiagnostic[]) {
+    super(
+      diagnostics.find(({ severity }) => severity === 'error')?.message ??
+        'Fix KCL syntax before executing'
+    )
+  }
+}
+
 /**
 Convert this UTF-16 source range offset to UTF-8 as SourceRange is always a UTF-8
 */

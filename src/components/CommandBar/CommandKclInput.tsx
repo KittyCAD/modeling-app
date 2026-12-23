@@ -19,6 +19,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
 import {
@@ -26,7 +27,22 @@ import {
   createVariableDeclaration,
   findUniqueName,
 } from '@src/lang/create'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { Program, VariableMap } from '@src/lang/wasm'
+import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
+
+/**
+ * Source, parsed program, available variables, and evaluation APIs used by
+ * `CommandKclInput`. Hosts supply these from their existing execution context;
+ * the input does not need the rest of `KclManager`.
+ */
+export interface KclExpressionInputContext {
+  readonly ast: Node<Program>
+  readonly astSignal: ReadonlySignal<Node<Program>>
+  readonly codeSignal: ReadonlySignal<string>
+  readonly variablesSignal: ReadonlySignal<VariableMap>
+  readonly rustContext: KclExpressionRuntime
+}
 import { getNodeFromPath } from '@src/lang/queryAst'
 import type { SourceRange, VariableDeclarator } from '@src/lang/wasm'
 import { formatNumberValue, isPathToNode } from '@src/lang/wasm'
@@ -74,6 +90,7 @@ export function CommandKclInput({
   wasmPromise,
   commandScopes,
   name,
+  inputId: suppliedInputId,
   arg,
   label,
   labelAction,
@@ -90,11 +107,12 @@ export function CommandKclInput({
   onChange,
   onValidationChange,
 }: {
-  kclManager: KclManager
+  kclManager: KclExpressionInputContext
   settings: AppSettingsSystem
   wasmPromise: Promise<ModuleType>
   commandScopes?: CommandScopeService
   name: string
+  inputId?: string
   arg: CommandKclArgument
   label: ReactNode
   labelAction?: ReactNode
@@ -165,7 +183,7 @@ export function CommandKclInput({
       false
   )
   const [hasEditedVariableName, setHasEditedVariableName] = useState(false)
-  const inputId = `command-kcl-input-${name}`
+  const inputId = suppliedInputId ?? `command-kcl-input-${name}`
   const labelId = `${inputId}-label`
   const editorRef = useRef<HTMLDivElement>(null)
   const miniEditorRef = useRef<EditorView | null>(null)
@@ -497,7 +515,7 @@ export function CommandKclInput({
       <FieldContainer
         className={
           inline
-            ? 'flex gap-4 items-center mx-4 my-4 border-solid border-b border-chalkboard-50'
+            ? 'flex gap-4 items-center mx-4 my-4 border-b border-transparent'
             : 'flex flex-col gap-1'
         }
       >
@@ -513,7 +531,11 @@ export function CommandKclInput({
           id={inputId}
           data-testid="cmd-bar-arg-value"
           ref={editorRef}
-          className={inline ? styles.editor : styles.compactEditor}
+          className={
+            inline
+              ? `${styles.editor} ${commandBarStyles.field}`
+              : styles.compactEditor
+          }
         />
         {(inline || !isEmpty) && (
           <span
@@ -588,7 +610,11 @@ export function CommandKclInput({
                 id={`${inputId}-variable-name`}
                 name={`${inputId}-variable-name`}
                 aria-label="Variable name"
-                className="min-w-0 flex-1 border-0 border-b border-chalkboard-50 bg-transparent focus:outline-none"
+                className={`min-w-0 flex-1 border-0 border-b ${
+                  inline
+                    ? `${commandBarStyles.field} border-transparent`
+                    : 'border-chalkboard-50 bg-transparent focus:outline-none'
+                }`}
                 placeholder="Variable name"
                 value={newVariableName}
                 autoFocus

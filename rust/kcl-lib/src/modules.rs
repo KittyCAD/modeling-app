@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use anyhow::Result;
 use indexmap::IndexMap;
 pub use kcl_api::modules::ModulePath;
@@ -82,9 +84,20 @@ impl ModuleLoader {
     }
 }
 
+pub(crate) fn std_module_name(path: &[String]) -> Result<String, String> {
+    match path {
+        [root] if root == "std" => Ok("prelude".to_owned()),
+        [root, segments @ ..] if root == "std" => Ok(segments.join("::")),
+        _ => Err(format!("Invalid std import path: {path:?}.")),
+    }
+}
+
 pub(crate) fn read_std(mod_name: &str) -> Option<&'static str> {
     match mod_name {
         "prelude" => Some(include_str!("../std/prelude.kcl")),
+        "anchors" => Some(include_str!("../std/anchors.kcl")),
+        "assembly" => Some(include_str!("../std/assembly.kcl")),
+        "assembly::lang" => Some(include_str!("../std/assembly/lang.kcl")),
         "drawing" => Some(include_str!("../std/drawing.kcl")),
         "gdt" => Some(include_str!("../std/gdt.kcl")),
         "math" => Some(include_str!("../std/math.kcl")),
@@ -135,11 +148,11 @@ impl ModuleInfo {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum ModuleRepr {
     Root,
-    // AST, memory, exported names
+    // Shared across the execution states of concurrently imported modules.
     Kcl(
-        Node<Program>,
+        Arc<Node<Program>>,
         /// Cached execution outcome.
-        Option<ModuleExecutionOutcome>,
+        Option<Arc<ModuleExecutionOutcome>>,
     ),
     Foreign(PreImportedGeometry, Option<(Option<KclValue>, ModuleArtifactState)>),
     Dummy,
@@ -177,10 +190,6 @@ pub(crate) struct ModuleItems {
 
 /// Methods for the ModulePath type.
 pub trait ModulePathExt: Sized {
-    /// Returns true if this is a path to the solver module that should only be
-    /// accessible from sketch blocks. This is how we create a kind of DSL.
-    fn is_solver_module(&self) -> bool;
-
     fn expect_path(&self) -> &TypedPath;
 
     fn is_local(&self) -> bool;
@@ -205,12 +214,6 @@ pub trait ModulePathExt: Sized {
 }
 
 impl ModulePathExt for ModulePath {
-    /// Returns true if this is a path to the solver module that should only be
-    /// accessible from sketch blocks. This is how we create a kind of DSL.
-    fn is_solver_module(&self) -> bool {
-        matches!(self, ModulePath::Std { value } if value == "solver")
-    }
-
     fn expect_path(&self) -> &TypedPath {
         match self {
             ModulePath::Local { value: p, .. } => p,
@@ -300,20 +303,9 @@ impl ModulePathExt for ModulePath {
     }
 
     fn from_std_import_path(path: &[String]) -> Result<Self, KclError> {
-        // For now we only support importing from singly-nested modules inside std.
-        if path.len() > 2 || path[0] != "std" {
-            let message = format!("Invalid std import path: {path:?}.");
-            debug_assert!(false, "{}", &message);
-            return Err(KclError::new_internal(KclErrorDetails::new(message, vec![])));
-        }
-
-        if path.len() == 1 {
-            Ok(ModulePath::Std {
-                value: "prelude".to_owned(),
-            })
-        } else {
-            Ok(ModulePath::Std { value: path[1].clone() })
-        }
+        let value =
+            std_module_name(path).map_err(|message| KclError::new_internal(KclErrorDetails::new(message, vec![])))?;
+        Ok(ModulePath::Std { value })
     }
 
     /// If we have std path, return the fully qualified name of the given item
@@ -336,6 +328,27 @@ pub struct ModuleSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assembly_lang_resolves_to_its_own_bundled_source() {
+        use crate::parsing::ast::types::BodyItem;
+        use crate::parsing::ast::types::VariableKind;
+
+        let path = ["std".to_owned(), "assembly".to_owned(), "lang".to_owned()];
+        let name = std_module_name(&path).unwrap();
+        let module = crate::Program::parse_no_errs(read_std(&name).unwrap()).unwrap();
+        assert_eq!(name, "assembly::lang");
+        assert_eq!(module.kcl_version, crate::KclVersion::V4Preview);
+        let body = &module.ast.body;
+        assert!(
+            body.iter()
+                .any(|item| matches!(item, BodyItem::TypeDeclaration(ty) if ty.name() == "PartInstance"))
+        );
+        assert!(body.iter().any(|item| {
+            matches!(item, BodyItem::VariableDeclaration(var)
+                if var.kind == VariableKind::Fn && var.name() == "partInstance")
+        }));
+    }
 
     #[test]
     fn import_name_prefers_the_path_as_written() {

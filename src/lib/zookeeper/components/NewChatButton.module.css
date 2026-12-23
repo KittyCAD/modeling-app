@@ -1,0 +1,42 @@
+.header,
+.list {
+  --secondary-button-bg: transparent;
+  max-inline-size: min(14rem, 48cqi);
+}
+
+.header {
+  @apply order-first mr-1;
+}
+
+.empty {
+  max-inline-size: 100%;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"])) .empty {
+  background-color: var(--chat-action-bg);
+  color: var(--chat-accent);
+}
+
+.destination {
+  @apply m-0 flex items-center gap-2.5 border-none bg-transparent p-2 text-left text-sm font-medium hover:bg-3/60;
+}
+
+.caret {
+  --button-icon: 0.75rem;
+}
+
+@container workspaceArea (width < 21rem) {
+  .header > span {
+    display: none;
+  }
+}
+
+@container workspaceArea (width < 18rem) {
+  .list > span {
+    display: none;
+  }
+}
+
+button:is(.header, .list) {
+  padding-inline: 0.375rem;
+}

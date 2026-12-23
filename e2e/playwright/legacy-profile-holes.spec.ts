@@ -9,7 +9,7 @@ profile001 = startSketchOn(XY)
   |> close()
   |> subtract2d(tool = circle(center = [5, 5], radius = 3))`
 
-test('does not select a legacy profile through its hole @localRenderer @web', async ({
+test('does not select a legacy profile through its hole @web', async ({
   page,
   homePage,
   scene,
@@ -17,7 +17,6 @@ test('does not select a legacy profile through its hole @localRenderer @web', as
 }) => {
   await page.setBodyDimensions({ width: 1200, height: 800 })
   await homePage.goToModelingScene()
-  await scene.settled()
   await scene.waitForExecutionDoneAfter(() =>
     editor.replaceCode('', initialCode)
   )
@@ -28,7 +27,7 @@ test('does not select a legacy profile through its hole @localRenderer @web', as
     .toEqual([])
   await editor.closePane()
   await scene.moveCameraTo({ x: 5, y: 5, z: 50 }, { x: 5, y: 5, z: 0 })
-  const [clickProfile] = await scene.findFace(0, { visible: true })
+  const [clickProfile] = await scene.findEntity('sketchFace', 0)
   await clickProfile()
   await expect(page.getByTestId('selection-status')).not.toContainText(
     'No selection'

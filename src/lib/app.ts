@@ -1,3 +1,5 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { routerService } from '@src/registry/contracts/router'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
@@ -7,6 +9,8 @@ import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
+import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
@@ -35,7 +39,7 @@ import {
 import {
   type AuthRegistryService,
   authService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   type CommandSystemService,
   commandSystemService,
@@ -76,7 +80,10 @@ import {
   userFeaturesService,
 } from '@src/registry/contracts/userFeatures'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import {
+  provideWasmPromise,
+  wasmPromiseFacet,
+} from '@src/registry/contracts/wasm'
 import {
   type ZdsPluginActivationSetting,
   zdsPluginActivationSettingsFacet,
@@ -97,6 +104,7 @@ import type { SnapshotFrom } from 'xstate'
 
 const appCommandsSlot = createSlot([], Symbol())
 const appViewportScreenshotSlot = createSlot([], Symbol())
+const activeWasmSlot = createSlot([], Symbol())
 type AppRegistryOptions = {
   registryOverrides?: readonly Extension[]
 }
@@ -236,8 +244,12 @@ export class App implements AppSubsystems {
     this.unsubscribeFromActiveWasmInstance = onActiveWasmInstance(
       this.setActiveWasmInstance
     )
-    void this.wasmPromise
-      .then(this.setActiveWasmInstance)
+    const startupWasmPromise = this.wasmPromise
+    void startupWasmPromise
+      .then((instance) => {
+        if (this.wasmPromise === startupWasmPromise)
+          return this.setActiveWasmInstance(instance)
+      })
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
     this.singletons = this.buildSingletons()
@@ -254,6 +266,7 @@ export class App implements AppSubsystems {
   }: AppRegistryOptions = {}) {
     const appRegistry = new Registry()
     const registryReady = appRegistry.configure([
+      activeWasmSlot,
       createSlot([...registryOverrides], appRegistryOverridesSlot.key),
       defineFactory({
         ...appCommandsSlot,
@@ -343,6 +356,11 @@ export class App implements AppSubsystems {
       this.settings.get().app.libraries.current
     )
     assertCurrent()
+    const outgoingEditor = this.project?.executingEditor.peek()
+    if (outgoingEditor) {
+      await outgoingEditor.stopExecutionForProjectSwitch()
+      assertCurrent()
+    }
     const projectIORefSignal = signal(ownedProject)
     const nextProject = await ZDSProject.open(projectIORefSignal, this)
     assertCurrent()
@@ -410,13 +428,17 @@ export class App implements AppSubsystems {
   private stopSubsystems() {
     if (this.hasStoppedSubsystems) return
     this.hasStoppedSubsystems = true
-    this.closeProject()
+    this.registry.optional(projectSessionService)?.closeProject()
+    this.closeLegacyProject()
     this.singletons.kclManager.close()
     this.unsubscribeFromActiveWasmInstance?.()
     this.unsubscribeFromActiveWasmInstance = undefined
   }
   closeProject() {
-    this.registry.optional(projectSessionService)?.closeProject()
+    this.registry.optional(projectSessionService)?.suspend()
+    this.closeLegacyProject()
+  }
+  closeLegacyProject() {
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
     this.project?.close()
@@ -438,9 +460,18 @@ export class App implements AppSubsystems {
       })
     }
   }
-  setActiveWasmInstance = (wasmInstance: ModuleType) => {
+  setActiveWasmInstance = async (wasmInstance: ModuleType) => {
+    if (this.hasStoppedSubsystems) return
     this.activeWasmInstance = wasmInstance
     this.syncKclRuntimeFlags()
+    const wasmPromise = Promise.resolve(wasmInstance)
+    this.wasmPromise = wasmPromise
+    this.queueRegistry(() =>
+      this.registry.replace(activeWasmSlot, [
+        provideWasmPromise(() => wasmPromise),
+      ])
+    )
+    await this.registryReady
   }
   syncKclRuntimeFlags = () => {
     if (!this.activeWasmInstance) {
@@ -489,6 +520,20 @@ export class App implements AppSubsystems {
           ...createAuthCommands({
             authActor: this.auth.actor,
           }).map(provideCommand),
+          provideCommand(
+            createImportProjectCommand({
+              notifications: {
+                loading: (message) =>
+                  this.registry.required(notificationsService).loading(message),
+              },
+              getTargets: this.getCreateProjectLibraryTargets,
+              cloudAccount: () =>
+                this.auth.isLoggedIn.peek()
+                  ? (this.auth.user.peek()?.id ?? this.auth.token.peek())
+                  : undefined,
+              currentLibraryId: () => this.currentProjectLibraryIdSignal.value,
+            })
+          ),
           ...createProjectCommands({
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
@@ -509,6 +554,10 @@ export class App implements AppSubsystems {
                 this.registry.get(projectLibraryTypesFacet)
               ),
             getCreateProjectLibraryTargets: this.getCreateProjectLibraryTargets,
+            workspaceNavigation: () =>
+              this.registry.optional(workspaceTabsService)
+                ? this.registry.optional(routerService)?.navigate
+                : undefined,
             getHomeProjectActions: () =>
               this.registry.required(homeProjectActionsService),
             getHomeProjectEntries: () =>
@@ -616,6 +665,8 @@ export class App implements AppSubsystems {
     return false
   }
 
+  readonly failedPluginLoads = signal<ReadonlySet<string>>(new Set())
+
   /**
    * Keep plugin runtime state aligned with the persisted settings model.
    *
@@ -721,6 +772,7 @@ export class App implements AppSubsystems {
     }
     return this.queueRegistry(async () => {
       const activePluginIds: string[] = []
+      const failedLoads = new Set<string>()
       for (const plugin of this.registry.get(plugins)) {
         const activationSetting = pluginActivationSettings.get(plugin.id)
         if (!activationSetting) {
@@ -746,10 +798,18 @@ export class App implements AppSubsystems {
           continue
         }
         if (desiredActive) {
-          await toggle.enable().catch(reportRejection)
+          try {
+            await toggle.enable()
+          } catch (error) {
+            failedLoads.add(plugin.id)
+            reportRejection(error)
+          }
           continue
         }
         await toggle.disable().catch(reportRejection)
+      }
+      if (failedLoads.size || this.failedPluginLoads.peek().size) {
+        this.failedPluginLoads.value = failedLoads
       }
       const syncActivePlugins =
         typeof window !== 'undefined'

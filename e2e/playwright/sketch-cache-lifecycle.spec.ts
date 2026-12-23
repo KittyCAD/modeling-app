@@ -9,7 +9,8 @@ test.use({ mockApiRoutes: false })
 
 async function clearCommands(page: Page) {
   await page.evaluate(() => {
-    const editor = window.app.project?.executingEditor.value
+    const editor = document.querySelector('[data-testid="stream"]')
+      ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
     if (!editor) throw new Error('No executing editor')
     editor.engineCommandManager.clearCommandLogs()
   })
@@ -26,7 +27,8 @@ async function waitForEditableSketch(page: Page, previousFrame: number) {
   await expect(page.getByTestId('sketch-exit')).toBeEnabled()
   await expect(page.getByTestId('line')).toBeEnabled()
   await page.waitForFunction((previousFrame) => {
-    const editor = window.app.project?.executingEditor.value
+    const editor = document.querySelector('[data-testid="stream"]')
+      ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
     const controls = editor?.sceneInfra.camControls
     return Boolean(
       editor &&
@@ -44,7 +46,8 @@ async function waitForEditableSketch(page: Page, previousFrame: number) {
 
 async function clientFrameCount(page: Page) {
   return page.evaluate(() => {
-    const editor = window.app.project?.executingEditor.value
+    const editor = document.querySelector('[data-testid="stream"]')
+      ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
     if (!editor) throw new Error('No executing editor')
     return editor.sceneInfra.renderer.info.render.frame
   })
@@ -54,7 +57,8 @@ async function waitForModeling(page: Page) {
   await expect(page.getByTestId('sketch-exit')).toBeHidden()
   await expect(page.getByTestId('sketch')).toBeEnabled()
   await page.waitForFunction(() => {
-    const editor = window.app.project?.executingEditor.value
+    const editor = document.querySelector('[data-testid="stream"]')
+      ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
     const controls = editor?.sceneInfra.camControls
     return Boolean(
       editor &&
@@ -118,7 +122,8 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
     await homePage.openProject('sketch-cache-lifecycle')
     await scene.settled()
     await page.evaluate(async () => {
-      const editor = window.app.project?.executingEditor.value
+      const editor = document.querySelector('[data-testid="stream"]')
+        ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
       if (!editor) throw new Error('No executing editor')
       await editor.flushPendingEditorExecution()
     })
@@ -144,6 +149,10 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
       expect(current.engineBodyIds).toContain(baseline.bodyId)
       expect(current.commands).not.toContain('set_kcl_version')
       expect(current.commands).not.toContain('scene_clear_all')
+      expect(current.commands).not.toContain('edge_lines_visible')
+      expect(current.commands).not.toContain('set_grid_scale')
+      expect(current.commands).not.toContain('set_grid_auto_scale')
+      expect(current.commands).not.toContain('set_default_system_properties')
       expect(current.preferences).toEqual(original.preferences)
       expect(current.fileUnit).toBe(original.fileUnit)
       return current

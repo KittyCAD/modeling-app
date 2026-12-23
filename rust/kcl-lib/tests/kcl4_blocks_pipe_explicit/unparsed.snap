@@ -1,0 +1,16 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_pipe_explicit.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn save(code: Block) {
+  return code
+}
+saved = 7
+  |> save() {
+    n = abs(%)
+  }
+// A Block cannot be called directly. Use sketch to evaluate it inside a different pipeline.
+8
+  |> sketch(on = XY, block = saved)

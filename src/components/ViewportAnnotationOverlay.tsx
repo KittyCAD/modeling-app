@@ -8,8 +8,12 @@ import {
   type ZoodleToolKey,
   zoodleToolKeys,
 } from '@src/registry/contracts/zoodle'
-import type { PointerEvent as ReactPointerEvent, SyntheticEvent } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import type {
+  PointerEvent as ReactPointerEvent,
+  Ref,
+  SyntheticEvent,
+} from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
@@ -83,10 +87,10 @@ interface ZoodleToolbarProps {
   activeToolKey: ZoodleToolKey
   activeTool: ZoodleToolDefinition
   brushSize: number
-  disabledSend: boolean
+  disabledAttach: boolean
   onCancel: () => void
   onClear: () => void
-  onSend: () => void
+  onAttach: () => void
   zoodle: ZoodleService
 }
 
@@ -178,22 +182,26 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
         </button>
         <button
           type="button"
-          data-testid="viewport-annotation-send-button"
-          disabled={props.disabledSend}
+          disabled={props.disabledAttach}
           className="m-0 h-7 whitespace-nowrap rounded-sm border-none bg-ml-green px-2 text-xs text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
-          onClick={props.onSend}
+          onClick={props.onAttach}
         >
-          Send
+          Attach to chat
         </button>
       </div>
     </div>
   </div>
 )
 
+export type CaptureZoodleImage = (
+  requireMarkup: boolean
+) => string | Error | undefined
+
 interface ViewportAnnotationOverlayProps {
   imageDataUrl: string
+  captureImageRef: Ref<CaptureZoodleImage>
   onCancel: () => void
-  onSend: (annotatedDataUrl: string) => void
+  onAttach: () => void
   zoodle: ZoodleService
 }
 
@@ -206,10 +214,8 @@ export const ViewportAnnotationOverlay = (
   const activeToolKey = props.zoodle.activeToolKey.value
   const activeTool = props.zoodle.toolDefinitions[activeToolKey]
   const brushSize = props.zoodle.brushSize.value
-  const [imageSize, setImageSize] = useState<{
-    width: number
-    height: number
-  } | null>(null)
+  const [screenshot, setScreenshot] = useState<HTMLImageElement | null>(null)
+  const hasDrawn = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -222,15 +228,13 @@ export const ViewportAnnotationOverlay = (
 
         const width = image.naturalWidth || image.width
         const height = image.naturalHeight || image.height
-        setImageSize({ width, height })
-
         const canvas = canvasRef.current
         if (!canvas) {
           return
         }
         canvas.width = width
         canvas.height = height
-        canvas.getContext('2d')?.clearRect(0, 0, width, height)
+        setScreenshot(image)
       })
       .catch((error) => {
         console.error('Failed to prepare viewport annotation image', error)
@@ -270,6 +274,7 @@ export const ViewportAnnotationOverlay = (
     ctx.moveTo(lastPoint.current.x, lastPoint.current.y)
     ctx.lineTo(nextPoint.x, nextPoint.y)
     ctx.stroke()
+    if (activeTool.type === 'draw') hasDrawn.current = true
     lastPoint.current = nextPoint
   }
 
@@ -279,7 +284,7 @@ export const ViewportAnnotationOverlay = (
     }
 
     const canvas = canvasRef.current
-    if (!canvas || !imageSize) {
+    if (!canvas || !screenshot) {
       return
     }
 
@@ -309,37 +314,39 @@ export const ViewportAnnotationOverlay = (
       return
     }
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+    hasDrawn.current = false
   }
 
-  const createAnnotatedImageDataUrl = async () => {
-    const drawingCanvas = canvasRef.current
-    if (!drawingCanvas) {
-      return props.imageDataUrl
-    }
+  useImperativeHandle(
+    props.captureImageRef,
+    () => (requireMarkup) => {
+      const drawingCanvas = canvasRef.current
+      if (!drawingCanvas || !screenshot) return
 
-    const image = await loadImage(props.imageDataUrl)
-    const width = image.naturalWidth || drawingCanvas.width
-    const height = image.naturalHeight || drawingCanvas.height
-    const compositeCanvas = document.createElement('canvas')
-    compositeCanvas.width = width
-    compositeCanvas.height = height
-    const ctx = compositeCanvas.getContext('2d')
-    if (!ctx) {
-      return props.imageDataUrl
-    }
+      const { width, height } = drawingCanvas
+      if (requireMarkup) {
+        if (!hasDrawn.current) return
+        const drawing = drawingCanvas.getContext('2d')
+        if (!drawing) return new Error('Failed to read Zoodle canvas')
+        const pixels = drawing.getImageData(0, 0, width, height).data
+        let alphaIndex = 3
+        while (alphaIndex < pixels.length && pixels[alphaIndex] === 0) {
+          alphaIndex += 4
+        }
+        if (alphaIndex >= pixels.length) return
+      }
 
-    ctx.drawImage(image, 0, 0, width, height)
-    ctx.drawImage(drawingCanvas, 0, 0, width, height)
-    return compositeCanvas.toDataURL('image/png')
-  }
-
-  const onSend = () => {
-    void createAnnotatedImageDataUrl()
-      .then(props.onSend)
-      .catch((error) => {
-        console.error('Failed to create viewport annotation image', error)
-      })
-  }
+      const compositeCanvas = document.createElement('canvas')
+      compositeCanvas.width = width
+      compositeCanvas.height = height
+      const ctx = compositeCanvas.getContext('2d')
+      if (!ctx) return new Error('Failed to create Zoodle canvas')
+      ctx.drawImage(screenshot, 0, 0)
+      ctx.drawImage(drawingCanvas, 0, 0)
+      return compositeCanvas.toDataURL('image/png')
+    },
+    [screenshot]
+  )
 
   const activeDrawToolClassName =
     activeTool.type === 'draw' ? getDrawToolColorClassName(activeTool) : ''
@@ -383,10 +390,10 @@ export const ViewportAnnotationOverlay = (
         activeToolKey={activeToolKey}
         activeTool={activeTool}
         brushSize={brushSize}
-        disabledSend={!imageSize}
+        disabledAttach={!screenshot}
         onCancel={props.onCancel}
         onClear={clearDrawing}
-        onSend={onSend}
+        onAttach={props.onAttach}
         zoodle={props.zoodle}
       />
     </div>

@@ -47,17 +47,33 @@ npm run install:wasm-pack:cargo
 
 ### Building the app
 
-To build the Wasm layer, run:
+For first-time setup, build both Wasm packages:
 
 ```
 # macOS/Linux
-npm run build:wasm
+npm run build:wasm:all
 
 # Windows
-npm run build:wasm:windows
+npm run build:wasm:all:windows
 ```
 
-That will build the Wasm binary and put in the `public` dir (though gitignored).
+This builds the KCL bundle in `rust/kcl-wasm-lib/pkg` (also copied to `public`)
+and the preview tessellator in `rust/display-tessellation/pkg`. Both are gitignored.
+
+For 3DM previews and their tests, run `npm run build:preview-reader` as well.
+See the [reader build instructions](tools/preview-3dm/README.md) for Windows.
+
+During development, rebuild only the package you changed:
+
+- KCL/Rust types: `npm run build:wasm:dev` (or `build:wasm:dev:windows`).
+- Preview mesher: `npm run build:display-tessellation` on all platforms.
+- Both, including CI and production builds: `npm run build:wasm:all`
+  (or `build:wasm:all:windows`).
+
+The existing `build:wasm` commands remain KCL-only release builds. Changes to
+shared contracts may require rebuilding both packages.
+
+During development, use `npm run build:wasm:dev:only` to only rebuild the Wasm package and copy its binary into `public/`, with no other effects.
 
 Finally, to build the desktop app locally, pointing to our production zoo.dev infrastructure, accessible to everyone, run:
 
@@ -67,12 +83,30 @@ npm run tronb:package:prod
 
 This will use electron-builder to generate runnable artifacts in the `out` directory (eg. `Zoo Design Studio.app` on macOS and `Zoo Design Studio.exe` on Windows). The regular sign-in flow should work as expected.
 
+#### Optional Rust build cache
+
+[sccache](https://github.com/mozilla/sccache) can reuse eligible Rust
+compilation results across builds and worktrees. After installing it, you can
+enable it for your user by adding the following to `~/.cargo/config.toml`:
+
+```toml
+[build]
+rustc-wrapper = "sccache"
+```
+
+This applies to all Cargo projects for your user, including `npm run build:wasm`.
+Cargo looks for `sccache` on your PATH, and builds will fail if it is not
+available. Run `watch -n1 sccache --show-stats` to see cache activity. Cache
+reuse depends on the build configuration and paths; incremental compilations
+and linking are not always cacheable. See the [sccache Rust
+documentation](https://github.com/mozilla/sccache/blob/main/docs/Rust.md) for
+details.
+
 ## Shipping releases
 
 Create a new issue using the **Release** issue template: https://github.com/KittyCAD/modeling-app/issues/new?template=release.md
 
 Follow the embedded instructions to facilitate changelog discussions and release testing.
-
 
 ## Developing locally
 
@@ -90,7 +124,7 @@ web-based tests that use the production API for modeling commands.
 
 ### Developing live with Electron
 
-To spin up the desktop app, `npm install` and `npm run build:wasm` need to have been done before hand then:
+To spin up the desktop app, `npm install` and `npm run build:wasm:all` need to have been done before hand then:
 
 ```
 npm run tron:start
@@ -136,15 +170,15 @@ Use these commands to compare against existing expected results. Existing
 formatting and update commands remain available for making changes and reviewing
 their diffs.
 
-| Check | Verification command | Apply changes or update expected results |
-| --- | --- | --- |
-| Formatting, TypeScript types, and ESLint | `make verify` | `make check` |
-| Formatting only | `make format-check` | `make format` |
-| Rust tests and snapshots, from `rust/` | `just verify` | Existing snapshot update commands below and in `rust/justfile` |
-| One simulation test, from `rust/` | `just verify simulation_tests::foo_bar::` | `just overwrite-sim-test foo_bar` |
-| Generated stdlib Markdown, from `rust/` | `just verify docs::gen_std_tests::test_generate_stdlib` | `just redo-kcl-stdlib-docs-no-imgs` |
-| TypeScript bindings | `npm run bindings:verify` | `npm run bindings:update` |
-| Browser snapshots | `npm run test:snapshots:verify` | `npm run test:snapshots -- --update-snapshots` |
+| Check                                    | Verification command                                    | Apply changes or update expected results                       |
+| ---------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
+| Formatting, TypeScript types, and ESLint | `make verify`                                           | `make check`                                                   |
+| Formatting only                          | `make format-check`                                     | `make format`                                                  |
+| Rust tests and snapshots, from `rust/`   | `just verify`                                           | Existing snapshot update commands below and in `rust/justfile` |
+| One simulation test, from `rust/`        | `just verify simulation_tests::foo_bar::`               | `just overwrite-sim-test foo_bar`                              |
+| Generated stdlib Markdown, from `rust/`  | `just verify docs::gen_std_tests::test_generate_stdlib` | `just redo-kcl-stdlib-docs-no-imgs`                            |
+| TypeScript bindings                      | `npm run bindings:verify`                               | `npm run bindings:update`                                      |
+| Browser snapshots                        | `npm run test:snapshots:verify`                         | `npm run test:snapshots -- --update-snapshots`                 |
 
 Run commands from the repository root unless the table specifies `rust/`.
 Prepare dependencies and the Wasm build separately using the setup instructions
@@ -182,8 +216,8 @@ database performance. They use disposable local projects and do not send generat
 #### Desktop tests (Electron on all platforms)
 
 ```
-npm run playwright -- install chromium
-npm run test:e2e:desktop:local
+npx playwright install
+npm run test:e2e:desktop
 ```
 
 You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file.spec.ts` for a test file.
@@ -191,12 +225,12 @@ You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file
 #### Web tests (Google Chrome on all platforms)
 
 ```
+npx playwright install
 npm run test:e2e:web
 ```
 
-CI builds the web app once and shares it across the web and snapshot jobs. Tests
-serve that build without running Vite's development server. To use the same path
-locally after preparing Wasm and installing dependencies:
+To run local tests against a built app instead of the Vite development server,
+after preparing Wasm and installing dependencies:
 
 ```sh
 npm run build:e2e:web
@@ -204,9 +238,9 @@ E2E_USE_PREBUILT_APP=1 npm run test:e2e:web
 ```
 
 The build keeps the development environment settings. Test credentials are read
-by Playwright at runtime; the CI build does not embed an API token. Rebuild after
-changing application code. Without `E2E_USE_PREBUILT_APP=1`, local tests continue
-to use the development server. The flag also works with WebKit and snapshot tests.
+by Playwright at runtime. Rebuild after changing application code. Without
+`E2E_USE_PREBUILT_APP=1`, local tests continue to use the development server.
+The flag also works with WebKit and snapshot tests.
 
 #### Web tests (WebKit on macOS)
 
@@ -286,7 +320,7 @@ If you already haven't, run the following:
 
 ```
 npm
-npm run build:wasm
+npm run build:wasm:all
 npm start
 ```
 
@@ -316,6 +350,7 @@ then run tests that target the KCL language:
 ```
 npm run test:e2e:kcl
 ```
+
 Note that the `TS-RS` typescript bindings generation runs as a series of "test" jobs alongside other Rust tests and under the multithreaded conditions of this command these jobs are expected to result in failures or flakiness. You may disregard test failures whose names start with `export_bindings`.
 
 ### Fuzzing the parser
@@ -357,6 +392,7 @@ If you improve the baseline, run the overwrite command and commit the new smalle
 These baselines are to hold us to higher standards and help implement automated testing against the repository
 
 #### Output result to stdout
+
 - `npm run circular-deps`
 
 - create a `<name>.sh` file that will run the static checker then output the result to `stdout`
@@ -372,7 +408,8 @@ If the application needs to overwrite the known file on disk use this pattern. T
 These commands will write a /tmp/ file on disk and compare it to the known file in the repository. This command will also be used in the CI CD pipeline for automated checks
 
 - create a `diff-<name>.sh` file that is the script to diff your tmp file to the baseline
-e.g. `diff-circular-deps.sh`
+  e.g. `diff-circular-deps.sh`
+
 ```bash
 #!/bin/bash
 set -euo pipefail
@@ -397,6 +434,7 @@ Before you submit a contribution PR to this repo, please ensure that:
 
 - There is a corresponding issue for the changes you want to make, so that discussion of approach can be had before work begins.
 - You have separated out refactoring commits from feature commits as much as possible
+- You have updated the [relevant docs at their source](https://github.com/KittyCAD/documentation#source-ownership) for any changes to user-facing behavior, configuration, or public APIs.
 - You have run all of the following commands locally:
   - `npm run fmt`
   - `npm run tsc`

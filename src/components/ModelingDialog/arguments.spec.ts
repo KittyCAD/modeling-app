@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { resolveArguments } from '@src/components/ModelingDialog/arguments'
+import {
+  initializeArguments,
+  resolveArguments,
+} from '@src/components/ModelingDialog/arguments'
 import { assertParse } from '@src/lang/wasm'
+import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { isArray } from '@src/lib/utils'
 import type { Command } from '@src/lib/commandTypes'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -23,7 +28,7 @@ function faceSelection(entityId: string): Selections {
   }
 }
 
-describe('resolveArguments', () => {
+describe('modeling dialog arguments', () => {
   let world: Awaited<ReturnType<typeof buildTheWorldAndNoEngineConnection>>
 
   beforeAll(async () => {
@@ -38,6 +43,41 @@ describe('resolveArguments', () => {
       initiatedBy: 'client',
     })
   })
+
+  it.each([
+    ['Translate', { x: undefined, z: '5' }, { x: '5' }],
+    [
+      'Rotate',
+      { axis: undefined, angle: undefined, pitch: '90' },
+      { axis: 'Z', angle: '45deg' },
+    ],
+  ] as const)(
+    'keeps omitted %s arguments empty on edit',
+    async (name, edited, defaults) => {
+      const config = modelingMachineCommandConfig[name]
+      if (!config || isArray(config))
+        throw new Error('Expected a transform command')
+      const initialize = (argumentsToSubmit: Record<string, unknown>) =>
+        initializeArguments({
+          ...world.commandBarActor.getSnapshot().context,
+          selectedCommand: {
+            name,
+            groupId: 'modeling',
+            scopes: GLOBAL_COMMAND_SCOPES,
+            useModelingDialog: true,
+            needsReview: true,
+            onSubmit: () => undefined,
+            args: config.args,
+          },
+          argumentsToSubmit,
+        })
+
+      expect(await initialize({})).toMatchObject(defaults)
+      expect(
+        await initialize({ nodeToEdit: ['body', 0], ...edited })
+      ).toMatchObject(edited)
+    }
+  )
 
   async function resolve(
     args: NonNullable<Command['args']>,

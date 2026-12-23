@@ -1,4 +1,5 @@
 import { Switch } from '@headlessui/react'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   ContextMenu,
   ContextMenuDivider,
@@ -11,6 +12,8 @@ import usePlatform from '@src/hooks/usePlatform'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { hotkeyDisplay } from '@src/lib/hotkeys'
 import { LayoutType } from '@src/lib/layout/types'
+import type { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
+import type { OutputOf } from 'plankton'
 import type {
   Action,
   ActionLibrary,
@@ -69,8 +72,10 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 
 type WithoutRootLayout<T> = Omit<T, 'rootLayout'>
 interface LayoutState {
+  paneShortcuts?: ReadonlyMap<string, readonly string[]>
   areaLibrary: AreaLibrary
   actionLibrary: ActionLibrary
+  paneToolbars: OutputOf<typeof layoutPaneToolbarsFacet>
   updateSplitSizes: (props: WithoutRootLayout<IUpdateNodeSizes>) => void
   replaceLayoutNode: (props: WithoutRootLayout<IReplaceLayoutChildNode>) => void
   togglePane: (props: WithoutRootLayout<ITogglePane>) => void
@@ -90,10 +95,12 @@ const missingActionDefinition = {
 
 const nullAreaLibrary: AreaLibrary = {}
 const nullActionLibrary: ActionLibrary = {}
+const noPaneToolbars: LayoutState['paneToolbars'] = new Map()
 
 const LayoutStateContext = createContext<LayoutState>({
   areaLibrary: nullAreaLibrary,
   actionLibrary: nullActionLibrary,
+  paneToolbars: noPaneToolbars,
   updateSplitSizes: () => {},
   replaceLayoutNode: () => {},
   togglePane: () => {},
@@ -104,8 +111,10 @@ const LayoutStateContext = createContext<LayoutState>({
 export const useLayoutState = () => useContext(LayoutStateContext)
 
 interface LayoutRootNodeProps {
+  paneShortcuts?: LayoutState['paneShortcuts']
   areaLibrary?: LayoutState['areaLibrary']
   actionLibrary?: LayoutState['actionLibrary']
+  paneToolbars?: LayoutState['paneToolbars']
   layout: Layout
   getLayout: () => Layout | undefined
   setLayout: (layout: Layout) => void
@@ -123,6 +132,8 @@ export const LayoutRootNode = memo(
   function LayoutRootNode({
     areaLibrary,
     actionLibrary,
+    paneShortcuts,
+    paneToolbars = noPaneToolbars,
     layout,
     getLayout,
     setLayout,
@@ -167,8 +178,10 @@ export const LayoutRootNode = memo(
 
     const providerValue = useMemo(
       () => ({
+        paneShortcuts,
         areaLibrary: areaLibrary || nullAreaLibrary,
         actionLibrary: actionLibrary || nullActionLibrary,
+        paneToolbars,
         updateSplitSizes,
         replaceLayoutNode,
         togglePane,
@@ -181,6 +194,8 @@ export const LayoutRootNode = memo(
         enableContextMenus,
         areaLibrary,
         actionLibrary,
+        paneToolbars,
+        paneShortcuts,
         togglePane,
         showDebugPanel,
         paneOpenBehavior,
@@ -195,9 +210,12 @@ export const LayoutRootNode = memo(
   },
   (oldProps, newProps) =>
     isEqual(oldProps.layout, newProps.layout) &&
+    oldProps.paneShortcuts === newProps.paneShortcuts &&
     oldProps.areaLibrary === newProps.areaLibrary &&
     oldProps.actionLibrary === newProps.actionLibrary &&
+    oldProps.paneToolbars === newProps.paneToolbars &&
     oldProps.enableContextMenus === newProps.enableContextMenus &&
+    oldProps.paneOpenBehavior === newProps.paneOpenBehavior &&
     oldProps.showDebugPanel === newProps.showDebugPanel &&
     isEqual(oldProps.notifications, newProps.notifications) &&
     isEqual(oldProps.artifactGraph, newProps.artifactGraph)
@@ -365,8 +383,13 @@ function SplitLayoutContents({
  * the pane UI buttons and invoke fire-and-forget actions.
  */
 function PaneLayout({ layout }: { layout: PaneLayoutType }) {
-  const { togglePane, areaLibrary, enableContextMenus, replaceLayoutNode } =
-    useLayoutState()
+  const {
+    togglePane,
+    areaLibrary,
+    paneToolbars,
+    enableContextMenus,
+    replaceLayoutNode,
+  } = useLayoutState()
   const paneBarRef = useRef<HTMLUListElement>(null)
   const barBorderWidthProp = `border${orientationToReactCss(sideToOrientation(layout.side))}Width`
   const shouldHide = (l: PaneChild) => {
@@ -382,6 +405,12 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
+  const { controlBar } = layout
+  const Toolbar =
+    controlBar.type === 'contributed'
+      ? paneToolbars.get(controlBar.id)
+      : undefined
+  const actions = controlBar.type === 'standard' ? controlBar.actions : []
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
@@ -389,6 +418,18 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       shouldExpand: checked,
     })
   }
+  const paneButtons = layout.children.map((pane, childIndex) =>
+    shouldHide(pane) ? null : (
+      <PaneButton
+        key={`pane-${pane.id}`}
+        pane={pane}
+        childIndex={childIndex}
+        parentActiveIndices={layout.activeIndices}
+        side={layout.side}
+        onChange={(checked) => onToggleItem(checked, pane.id)}
+      />
+    )
+  )
 
   // Remove any hidden-but-active panes from the layout on mount.
   // The File explorer is hidden in the browser but is a part of the default layout.
@@ -402,34 +443,22 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
     }
   }, [activePanes, layout, replaceLayoutNode])
 
-  return (
-    <div
-      className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
-    >
+  const renderToolbar = () => {
+    if (Toolbar) return <Toolbar>{paneButtons}</Toolbar>
+    return (
       <ul
         ref={paneBarRef}
         className={`flex border-solid b-4 ${sideToTailwindTabDirection(layout.side)}`}
         style={{ [barBorderWidthProp]: '1px' }}
         data-pane-toolbar
       >
-        {layout.children.map((pane, i) =>
-          shouldHide(pane) ? null : (
-            <PaneButton
-              key={`pane-${pane.id}`}
-              pane={pane}
-              childIndex={i}
-              parentActiveIndices={layout.activeIndices}
-              side={layout.side}
-              onChange={(checked) => onToggleItem(checked, pane.id)}
-            />
-          )
-        )}
-        {layout.children.length && layout.actions?.length ? (
+        {paneButtons}
+        {layout.children.length && actions.length ? (
           <hr
             className={`bg-3 border-none ${sideToSplitDirection(layout.side) === 'vertical' ? 'w-[1px] h-full' : 'h-[1px] w-full'}`}
           />
         ) : null}
-        {layout.actions?.map((action) => (
+        {actions.map((action) => (
           <ActionButton key={action.id} action={action} side={layout.side} />
         ))}
         {enableContextMenus ? (
@@ -439,6 +468,14 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
           />
         ) : null}
       </ul>
+    )
+  }
+
+  return (
+    <div
+      className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
+    >
+      {renderToolbar()}
       {activePanes.length === 0 ? (
         <></>
       ) : (
@@ -504,11 +541,12 @@ function PaneButton({
   onChange: (checked: boolean) => void
 }) {
   const platform = usePlatform()
-  const { areaLibrary } = useLayoutState()
+  const { areaLibrary, paneShortcuts } = useLayoutState()
   const buttonBorderWidthProp = `border${sideToReactCss(getOppositeSide(side))}Width`
   const isActiveIndex = parentActiveIndices.indexOf(childIndex) >= 0
   const resolvedAreaType =
     pane.type === LayoutType.Simple ? areaLibrary[pane.areaType] : undefined
+  const shortcut = paneShortcuts?.get(pane.id) ?? resolvedAreaType?.shortcut
   const icon = resolvedAreaType?.icon ?? pane.icon
   useHotkeys(
     resolvedAreaType?.shortcut || '',
@@ -551,9 +589,9 @@ function PaneButton({
         hoverOnly
       >
         <span className="flex-1">{pane.label}</span>
-        {resolvedAreaType?.shortcut ? (
+        {shortcut ? (
           <kbd className="hotkey text-xs capitalize">
-            {hotkeyDisplay(resolvedAreaType.shortcut, platform)}
+            {hotkeyDisplay(shortcut, platform)}
           </kbd>
         ) : null}
       </Tooltip>
@@ -629,9 +667,15 @@ function ResolvedActionButton({
   side: Side
   resolvedAction: ActionTypeDefinition
 }) {
+  useSignals()
   const platform = usePlatform()
   const disabledReason = resolvedAction.useDisabled?.()
   const hidden = resolvedAction.useHidden?.()
+  const label = resolvedAction.label ?? action.label
+  const shortcutLabel = hotkeyDisplay(
+    resolvedAction.shortcutKeystrokes ?? resolvedAction.shortcut,
+    platform
+  )
   useHotkeys(resolvedAction.shortcut || '', () => resolvedAction.execute(), {
     scopes: ['modeling'],
     enabled: !!resolvedAction.shortcut?.length,
@@ -654,8 +698,12 @@ function ResolvedActionButton({
           onClick={() => resolvedAction.execute()}
           data-testid={`${action.id}-pane-button`}
         >
-          <CustomIcon name={action.icon} className="w-5 h-5" aria-hidden />
-          <span className="sr-only">{action.label}</span>
+          <CustomIcon
+            name={resolvedAction.icon ?? action.icon}
+            className="w-5 h-5"
+            aria-hidden
+          />
+          <span className="sr-only">{label}</span>
         </button>
         <Tooltip
           id={`tooltip-${action.id}`}
@@ -670,11 +718,9 @@ function ResolvedActionButton({
           hoverOnly
         >
           <div className="flex items-center gap-4">
-            <span className="flex-1">{action.label}</span>
-            {resolvedAction?.shortcut ? (
-              <kbd className="hotkey text-xs capitalize">
-                {hotkeyDisplay(resolvedAction.shortcut, platform)}
-              </kbd>
+            <span className="flex-1">{label}</span>
+            {shortcutLabel ? (
+              <kbd className="hotkey text-xs capitalize">{shortcutLabel}</kbd>
             ) : null}
           </div>
           {disabledReason !== undefined && (

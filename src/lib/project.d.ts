@@ -100,3 +100,11 @@ export type Project = {
   children: FileEntry[] | null
   readWriteAccess: boolean
 }
+
+/** Metadata expected by legacy project consumers, without file trees or storage
+ * operations. New project sessions adapt to this shape for legacy controllers.
+ */
+export type LegacyProjectMetadata = Pick<
+  Project,
+  'path' | 'name' | 'title' | 'default_file'
+>

@@ -1,11 +1,18 @@
+import {
+  getSelectedSketchTarget,
+  sketchButtonPresentation,
+  sketchButtonHelp,
+} from '@src/lib/sketchButtonPresentation'
+export {
+  getDefaultRecentToolbarItemIds,
+  promoteRecentToolbarItemId,
+  recordRecentToolbarItemId,
+  resolveRecentToolbarItems,
+  getToolbarDropdownDisplay,
+} from '@src/components/Toolbar/presentation'
 import { selectCommand } from '@src/lib/commandUtils'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import { createLiteral } from '@src/lang/create'
-import {
-  getSelectedPlaneId,
-  getSelectedSketchTarget as getSelectedSketchTargetId,
-} from '@src/lang/queryAst'
-import { useApp } from '@src/lib/boot'
+import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import {
   modelingStdLibCommandName,
@@ -13,24 +20,16 @@ import {
   stdLibDocsLink,
   type ModelingStdLibCommandName,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
+import { isLegacySketchEditRequest } from '@src/lang/queryAst'
 import type { Command } from '@src/lib/commandTypes'
 import { commandKey } from '@src/lib/commandUtils'
-import {
-  EXPERIMENTAL_POINT_AND_CLICK_FLAG,
-  LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
-  SKETCH_DEFAULT_PLANE_XY,
-  SKETCH_DEFAULT_PLANE_XZ,
-  SKETCH_DEFAULT_PLANE_YZ,
-  SKETCH_SELECTION_RGB_STR,
-} from '@src/lib/constants'
+import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
 import type { HotkeySequence } from '@src/lib/hotkeys'
 import { selectSketchPlane } from '@src/lib/selectSketchPlane'
-import { getSelectedDefaultPlane } from '@src/lib/selections'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { modelingMachine } from '@src/machines/modelingMachine'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 import { constraintToolMetadata } from '@src/machines/sketchSolve/constraints/constraintMetadata'
 import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type { ConstraintToolName } from '@src/machines/sketchSolve/tools/constraintToolModel'
@@ -38,21 +37,14 @@ import {
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
-import { useMemo } from 'react'
 import type { EventFrom, StateFrom } from 'xstate'
 
-export type ToolbarModeName =
-  | 'modeling'
-  | 'sketching'
-  | 'sketchSolve'
-  | 'onlyCancel'
+export type ToolbarModeName = 'modeling' | 'sketchSolve' | 'onlyCancel'
 
 export const toolbarModeNameToKeymapScope: Record<ToolbarModeName, string> = {
   modeling: MODE_MODELING_KEYMAP_SCOPE,
-  sketching: MODE_SKETCHING_KEYMAP_SCOPE,
   onlyCancel: MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   sketchSolve: MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
 }
@@ -77,8 +69,6 @@ export const modelingMachineStateToToolbarModeName = (
   ) {
     // Gotcha: match on the animating state otherwise you see a different toolbar
     toolbarConfigurationName = 'sketchSolve'
-  } else if (state.matches('Sketch')) {
-    toolbarConfigurationName = 'sketching'
   }
   return toolbarConfigurationName
 }
@@ -86,8 +76,6 @@ export const modelingMachineStateToToolbarModeName = (
 export const isSketchToolbarTransitioning = (
   state: StateFrom<typeof modelingMachine>
 ): boolean =>
-  state.matches('animating to plane') ||
-  state.matches('animating to existing sketch') ||
   state.matches('animating to sketch solve mode') ||
   state.matches('animating to existing sketch solve') ||
   state.matches({ sketchSolveMode: 'exiting' })
@@ -103,6 +91,7 @@ export type ToolbarDropdown = {
 export interface ToolbarItemCallbackProps {
   modelingState: StateFrom<typeof modelingMachine>
   modelingSend: (event: EventFrom<typeof modelingMachine>) => void
+  cursorSketch?: string
   sketchPathId: string | false
   editorHasFocus: boolean | undefined
   isActive: boolean
@@ -116,7 +105,6 @@ export type ToolbarItem = {
   icon?: CustomIconName
   sketchSolveToolName?: string
   iconColor?: string | ((props: ToolbarItemCallbackProps) => string | undefined)
-  alwaysDark?: true
   status: 'available' | 'unavailable' | 'kcl-only' | 'experimental'
   disabled?: (
     state: StateFrom<typeof modelingMachine>,
@@ -138,7 +126,7 @@ export type ToolbarItem = {
       ) => string | undefined)
 }
 
-type ToolbarConfig = Record<ToolbarModeName, ToolbarMode>
+export type ToolbarConfig = Record<ToolbarModeName, ToolbarMode>
 
 export function getToolbarItemDescription(
   item: Pick<ToolbarItem, 'command' | 'description'>,
@@ -163,7 +151,6 @@ function filterExperimentalToolbarConfig(
   return {
     onlyCancel: filterExperimentalToolbarMode(toolbarConfig.onlyCancel),
     modeling: filterExperimentalToolbarMode(toolbarConfig.modeling),
-    sketching: filterExperimentalToolbarMode(toolbarConfig.sketching),
     sketchSolve: filterExperimentalToolbarMode(toolbarConfig.sketchSolve),
   }
 }
@@ -241,159 +228,10 @@ export const isToolbarItemResolvedDropdown = (
   return 'array' in item
 }
 
-type ToolbarDropdownItemIdLike = {
-  id: string
-}
-
-type ToolbarDropdownLike<T extends ToolbarDropdownItemIdLike> = {
-  array: readonly T[]
-  defaultVisibleItemIds?: string[]
-  visibleItemCount?: number
-}
-
-export function getToolbarDropdownDisplay(
-  dropdown: Pick<ToolbarDropdown, 'display'>
-): 'default' | 'recent' {
-  return dropdown.display ?? 'default'
-}
-
 function sortToolbarItemsByTitle<T extends ToolbarItem & { title: string }>(
   items: T[]
 ): T[] {
   return [...items].sort((a, b) => a.title.localeCompare(b.title))
-}
-
-export function getDefaultRecentToolbarItemIds(
-  dropdown: ToolbarDropdownLike<ToolbarDropdownItemIdLike>
-): string[] {
-  const maxItems = dropdown.visibleItemCount ?? 3
-  const fallbackVisibleItemIds = dropdown.array
-    .slice(0, maxItems)
-    .map((item) => item.id)
-  const configuredVisibleItemIds = dropdown.defaultVisibleItemIds ?? []
-
-  return [...configuredVisibleItemIds, ...fallbackVisibleItemIds]
-    .filter(
-      (itemId, index, itemIds) =>
-        dropdown.array.some((item) => item.id === itemId) &&
-        itemIds.indexOf(itemId) === index
-    )
-    .slice(0, maxItems)
-}
-
-export function promoteRecentToolbarItemId(
-  itemId: string,
-  currentItemIds: readonly string[],
-  recentItemIds: readonly string[],
-  dropdown: ToolbarDropdownLike<ToolbarDropdownItemIdLike>
-): string[] {
-  const maxItems = dropdown.visibleItemCount ?? 3
-  const defaultItemIds = getDefaultRecentToolbarItemIds(dropdown)
-  const availableItemIds = dropdown.array.map((item) => item.id)
-  const currentVisibleItemIds = [...currentItemIds]
-    .filter(
-      (nextItemId, index, itemIds) =>
-        availableItemIds.includes(nextItemId) &&
-        itemIds.indexOf(nextItemId) === index
-    )
-    .slice(0, maxItems)
-  const recencyOrder = [
-    itemId,
-    ...recentItemIds,
-    ...defaultItemIds,
-    ...availableItemIds,
-  ].filter(
-    (nextItemId, index, itemIds) =>
-      availableItemIds.includes(nextItemId) &&
-      itemIds.indexOf(nextItemId) === index
-  )
-
-  if (currentVisibleItemIds.includes(itemId)) {
-    return currentVisibleItemIds
-  }
-
-  const remainingVisibleItemIds = currentVisibleItemIds.filter(
-    (currentVisibleItemId) => currentVisibleItemId !== itemId
-  )
-  const leastRecentVisibleItemId = [...remainingVisibleItemIds].sort(
-    (leftItemId, rightItemId) =>
-      recencyOrder.indexOf(rightItemId) - recencyOrder.indexOf(leftItemId)
-  )[0]
-  const nextVisibleItemIds = remainingVisibleItemIds.filter(
-    (currentVisibleItemId) => currentVisibleItemId !== leastRecentVisibleItemId
-  )
-  const fallbackItemIds = [...defaultItemIds, ...availableItemIds].filter(
-    (nextItemId, index, itemIds) =>
-      !nextVisibleItemIds.includes(nextItemId) &&
-      itemIds.indexOf(nextItemId) === index
-  )
-
-  return [itemId, ...nextVisibleItemIds, ...fallbackItemIds].slice(0, maxItems)
-}
-
-export function recordRecentToolbarItemId(
-  itemId: string,
-  currentItemIds: readonly string[],
-  dropdown: ToolbarDropdownLike<ToolbarDropdownItemIdLike>
-): string[] {
-  const availableItemIds = dropdown.array.map((item) => item.id)
-  const defaultItemIds = getDefaultRecentToolbarItemIds(dropdown)
-
-  return [
-    itemId,
-    ...currentItemIds,
-    ...defaultItemIds,
-    ...availableItemIds,
-  ].filter(
-    (nextItemId, index, itemIds) =>
-      availableItemIds.includes(nextItemId) &&
-      itemIds.indexOf(nextItemId) === index
-  )
-}
-
-export function resolveRecentToolbarItems<
-  T extends ToolbarDropdownItemIdLike & { isActive?: boolean },
->(
-  dropdown: ToolbarDropdownLike<T>,
-  visibleItemIds: readonly string[]
-): {
-  visibleItems: T[]
-} {
-  const maxItems = dropdown.visibleItemCount ?? 3
-  const defaultItemIds = getDefaultRecentToolbarItemIds(dropdown)
-  const activeItemId = dropdown.array.find((item) => item.isActive)?.id
-  const resolvedVisibleItemIds = [
-    ...visibleItemIds,
-    ...defaultItemIds,
-    ...dropdown.array.map((item) => item.id),
-  ]
-    .filter(
-      (itemId, index, itemIds) =>
-        dropdown.array.some((item) => item.id === itemId) &&
-        itemIds.indexOf(itemId) === index
-    )
-    .slice(0, maxItems)
-  const nextVisibleItemIds =
-    activeItemId && !resolvedVisibleItemIds.includes(activeItemId)
-      ? promoteRecentToolbarItemId(
-          activeItemId,
-          resolvedVisibleItemIds,
-          [],
-          dropdown
-        )
-      : resolvedVisibleItemIds
-  const uniqueOrderedItemIds = nextVisibleItemIds.filter(
-    (itemId, index, itemIds) =>
-      dropdown.array.some((item) => item.id === itemId) &&
-      itemIds.indexOf(itemId) === index
-  )
-  const finalVisibleItemIds = uniqueOrderedItemIds.slice(0, maxItems)
-  const visibleItems = finalVisibleItemIds
-    .map((itemId) => dropdown.array.find((item) => item.id === itemId))
-    .filter((item): item is T => item !== undefined)
-  return {
-    visibleItems,
-  }
 }
 
 type SketchSolveConstraintState = {
@@ -530,9 +368,9 @@ const sketchSolveConstraintItems: ToolbarItem[] = [
   }),
 ]
 
-type ToolbarCommands = Pick<ReturnType<typeof useApp>['commands'], 'send'>
+type ToolbarCommands = Pick<CommandBarActorType, 'send'>
 
-export function isLegacySketchEditRequest({
+function isLegacySketchEditRequestFromProps({
   editorHasFocus,
   sketchPathId,
   modelingState,
@@ -540,12 +378,10 @@ export function isLegacySketchEditRequest({
   ToolbarItemCallbackProps,
   'editorHasFocus' | 'sketchPathId' | 'modelingState'
 >): boolean {
-  return (
-    Boolean(editorHasFocus && sketchPathId) &&
-    !isSketchBlockSelected(
-      modelingState.context.selectionRanges,
-      modelingState.context.kclManager.artifactGraph
-    )
+  return isLegacySketchEditRequest(
+    editorHasFocus,
+    sketchPathId,
+    modelingState.context.kclManager.artifactGraph
   )
 }
 
@@ -627,13 +463,7 @@ export function buildToolbarConfig(
     },
     modeling: {
       check: (state) =>
-        !(
-          state.matches('Sketch') ||
-          state.matches('Sketch no face') ||
-          state.matches('animating to existing sketch') ||
-          state.matches('animating to plane') ||
-          state.matches('sketchSolveMode')
-        ),
+        !(state.matches('Sketch no face') || state.matches('sketchSolveMode')),
       items: [
         {
           id: 'sketch',
@@ -645,6 +475,13 @@ export function buildToolbarConfig(
               sketchPathId,
               editorHasFocus,
             } = props
+            if (props.cursorSketch) {
+              modelingSend({
+                type: 'Edit sketch solve',
+                data: { artifactId: props.cursorSketch },
+              })
+              return
+            }
             const isSketchBlock = isSketchBlockSelected(
               modelingState.context.selectionRanges,
               modelingState.context.kclManager.artifactGraph
@@ -653,7 +490,7 @@ export function buildToolbarConfig(
               getSelectedSketchTarget(modelingState.context.selectionRanges)
                 ?.id ?? null
 
-            if (isLegacySketchEditRequest(props)) {
+            if (isLegacySketchEditRequestFromProps(props)) {
               return
             }
 
@@ -682,53 +519,47 @@ export function buildToolbarConfig(
           },
           icon: 'sketch',
           iconColor: ({ modelingState }) =>
-            getSelectedSketchIconColor(modelingState.context.selectionRanges),
+            sketchButtonPresentation(
+              false,
+              modelingState.context.selectionRanges
+            ).iconColor,
           status: 'available',
           disabled: (_state, _wasmInstance, props) =>
-            Boolean(props && isLegacySketchEditRequest(props)),
+            Boolean(props && isLegacySketchEditRequestFromProps(props)),
           disabledReason: (_state, props) =>
-            props && isLegacySketchEditRequest(props)
+            props && isLegacySketchEditRequestFromProps(props)
               ? LEGACY_SKETCH_MODE_REMOVED_MESSAGE
               : undefined,
-          title: ({ editorHasFocus, sketchPathId, modelingState }) => {
-            const isSketchBlock = isSketchBlockSelected(
-              modelingState.context.selectionRanges,
-              modelingState.context.kclManager.artifactGraph
-            )
-
-            if ((editorHasFocus && sketchPathId) || isSketchBlock) {
-              return 'Edit Sketch'
-            }
-
-            return 'Start Sketch'
-          },
-          tooltipTitle: ({ editorHasFocus, sketchPathId, modelingState }) => {
-            const isSketchBlock = isSketchBlockSelected(
-              modelingState.context.selectionRanges,
-              modelingState.context.kclManager.artifactGraph
-            )
-
-            if ((editorHasFocus && sketchPathId) || isSketchBlock) {
-              return 'Edit Sketch'
-            }
-
-            const selectedSketchTarget = getSelectedSketchTarget(
+          title: ({
+            cursorSketch,
+            editorHasFocus,
+            sketchPathId,
+            modelingState,
+          }) =>
+            sketchButtonPresentation(
+              Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
+                isSketchBlockSelected(
+                  modelingState.context.selectionRanges,
+                  modelingState.context.kclManager.artifactGraph
+                ),
               modelingState.context.selectionRanges
-            )
-            if (selectedSketchTarget) {
-              return selectedSketchTarget.title
-            }
-
-            return 'Start Sketch'
-          },
+            ).title,
+          tooltipTitle: ({
+            cursorSketch,
+            editorHasFocus,
+            sketchPathId,
+            modelingState,
+          }) =>
+            sketchButtonPresentation(
+              Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
+                isSketchBlockSelected(
+                  modelingState.context.selectionRanges,
+                  modelingState.context.kclManager.artifactGraph
+                ),
+              modelingState.context.selectionRanges
+            ).tooltipTitle,
           showTitle: true,
-          description: 'Start drawing a 2D sketch.',
-          links: [
-            {
-              label: 'KCL docs',
-              url: withSiteBaseURL('/docs/kcl-lang/sketches'),
-            },
-          ],
+          ...sketchButtonHelp,
         },
         'break',
         modelingCommand('Extrude', {
@@ -968,344 +799,6 @@ export function buildToolbarConfig(
               title: 'Note',
             }),
           ]),
-        },
-      ],
-    },
-    sketching: {
-      check: (state) =>
-        state.matches('Sketch') ||
-        state.matches('Sketch no face') ||
-        state.matches('animating to existing sketch') ||
-        state.matches('animating to plane'),
-      items: [
-        {
-          id: 'sketch-exit',
-          onClick: ({ modelingSend }) =>
-            modelingSend({
-              type: 'Cancel',
-            }),
-          icon: 'arrowShortLeft',
-          status: 'available',
-          title: 'Exit Sketch',
-          showTitle: true,
-          description: 'Exit the current sketch.',
-          links: [],
-        },
-        'break',
-        {
-          id: 'polygon',
-          onClick: () => console.error('Polygon not yet implemented'),
-          icon: 'polygon',
-          status: 'kcl-only',
-          title: 'Polygon',
-          showTitle: false,
-          description: 'Draw a polygon with a specified number of sides.',
-          links: [
-            {
-              label: 'KCL docs',
-              url: withSiteBaseURL('/docs/kcl-lang/sketches'),
-            },
-          ],
-        },
-        'break',
-        {
-          id: 'mirror',
-          onClick: () => console.error('Mirror not yet implemented'),
-          icon: 'mirror',
-          status: 'kcl-only',
-          title: 'Mirror',
-          showTitle: false,
-          description: 'Mirror sketch entities about a line or axis.',
-          links: [
-            {
-              label: 'KCL docs',
-              url: withSiteBaseURL(
-                '/docs/kcl-std/functions/std-transform-mirror2d'
-              ),
-            },
-          ],
-        },
-        {
-          id: 'constraints',
-          array: [
-            {
-              id: 'constraint-length',
-              disabled: (state, wasmInstance) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({
-                    type: 'Constrain length',
-                    data: {
-                      selection: state.context.selectionRanges,
-                      // dummy data is okay for checking if the constrain is possible
-                      length: {
-                        valueAst: createLiteral(1, wasmInstance),
-                        valueText: '1',
-                        valueCalculated: '1',
-                      },
-                    },
-                  })
-                ),
-              onClick: () =>
-                selectCommand(commands, {
-                  name: 'Constrain length',
-                  groupId: 'modeling',
-                }),
-              icon: 'dimension',
-              status: 'available',
-              title: 'Length',
-              showTitle: false,
-              description: 'Constrain the length of a straight segment.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-angle',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain angle' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain angle' }),
-              status: 'available',
-              title: 'Angle',
-              showTitle: false,
-              description: 'Constrain the angle between two segments.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-vertical',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Make segment vertical' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Make segment vertical' }),
-              status: 'available',
-              title: 'Vertical',
-              showTitle: false,
-              description:
-                'Constrain a straight segment to be vertical relative to the sketch.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-horizontal',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Make segment horizontal' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Make segment horizontal' }),
-              status: 'available',
-              title: 'Horizontal',
-              showTitle: false,
-              description:
-                'Constrain a straight segment to be horizontal relative to the sketch.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-parallel',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain parallel' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain parallel' }),
-              status: 'available',
-              title: 'Parallel',
-              showTitle: false,
-              description: 'Constrain two segments to be parallel.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-equal-length',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain equal length' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain equal length' }),
-              status: 'available',
-              title: 'Equal',
-              showTitle: false,
-              description:
-                'Constrain two or more segments to have equal length.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-horizontal-distance',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain horizontal distance' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain horizontal distance' }),
-              status: 'available',
-              title: 'Horizontal Distance',
-              showTitle: false,
-              description:
-                'Constrain the horizontal distance between two points.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-vertical-distance',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain vertical distance' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain vertical distance' }),
-              status: 'available',
-              title: 'Vertical Distance',
-              showTitle: false,
-              description:
-                'Constrain the vertical distance between two points.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-absolute-x',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain ABS X' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain ABS X' }),
-              status: 'available',
-              title: 'Absolute X',
-              showTitle: false,
-              description: 'Constrain the x-coordinate of a point.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-absolute-y',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain ABS Y' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain ABS Y' }),
-              status: 'available',
-              title: 'Absolute Y',
-              showTitle: false,
-              description: 'Constrain the y-coordinate of a point.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-perpendicular-distance',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain perpendicular distance' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain perpendicular distance' }),
-              status: 'available',
-              title: 'Perpendicular Distance',
-              showTitle: false,
-              description:
-                'Constrain the perpendicular distance between two segments.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-align-horizontal',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain horizontally align' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain horizontally align' }),
-              status: 'available',
-              title: 'Horizontally Align',
-              showTitle: false,
-              description:
-                'Align the ends of two or more segments horizontally.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-align-vertical',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain vertically align' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain vertically align' }),
-              status: 'available',
-              title: 'Vertically Align',
-              showTitle: false,
-              description: 'Align the ends of two or more segments vertically.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'snap-to-x',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain snap to X' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain snap to X' }),
-              status: 'available',
-              title: 'Snap to X',
-              showTitle: false,
-              description: 'Snap a point to an x-coordinate.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'snap-to-y',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain snap to Y' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain snap to Y' }),
-              status: 'available',
-              title: 'Snap to Y',
-              showTitle: false,
-              description: 'Snap a point to a y-coordinate.',
-              extraInfo: constraintsExtraInfo,
-              links: [],
-            },
-            {
-              id: 'constraint-remove',
-              disabled: (state) =>
-                !(
-                  state.matches({ Sketch: 'SketchIdle' }) &&
-                  state.can({ type: 'Constrain remove constraints' })
-                ),
-              onClick: ({ modelingSend }) =>
-                modelingSend({ type: 'Constrain remove constraints' }),
-              status: 'available',
-              title: 'Remove Constraints',
-              showTitle: false,
-              description: 'Remove all constraints from the segment.',
-              links: [],
-            },
-          ],
         },
       ],
     },
@@ -1600,66 +1093,6 @@ export function buildToolbarConfig(
   return filterExperimentalToolbarConfig(
     toolbarConfig,
     showExperimentalFeatures
-  )
-}
-
-function getSelectedSketchTarget(selectionRanges: Selections): {
-  id: string
-  title: string
-} | null {
-  const defaultPlane = getSelectedDefaultPlane(selectionRanges)
-  if (defaultPlane) {
-    return {
-      id: defaultPlane.id,
-      title: `Start Sketch on ${defaultPlane.name.toUpperCase()}`,
-    }
-  }
-
-  const id = getSelectedSketchTargetId(selectionRanges)
-  if (!id) return null
-
-  return {
-    id,
-    title:
-      getSelectedPlaneId(selectionRanges) === id
-        ? 'Start Sketch on plane'
-        : 'Start Sketch on face',
-  }
-}
-
-function getSelectedSketchIconColor(
-  selectionRanges: Selections
-): string | undefined {
-  const defaultPlane = getSelectedDefaultPlane(selectionRanges)
-  if (defaultPlane) {
-    switch (defaultPlane.name.toLowerCase()) {
-      case 'xy':
-        return SKETCH_DEFAULT_PLANE_XY
-      case 'xz':
-        return SKETCH_DEFAULT_PLANE_XZ
-      case 'yz':
-        return SKETCH_DEFAULT_PLANE_YZ
-    }
-  }
-
-  return getSelectedSketchTargetId(selectionRanges)
-    ? `rgb(${SKETCH_SELECTION_RGB_STR})`
-    : undefined
-}
-
-export const useToolbarConfig = () => {
-  const { commands, userFeatures } = useApp()
-  const showExperimentalFeatures = userFeatures.useHas(
-    EXPERIMENTAL_POINT_AND_CLICK_FLAG,
-    false
-  )
-
-  return useMemo<Record<ToolbarModeName, ToolbarMode>>(
-    () =>
-      buildToolbarConfig(commands, {
-        showExperimentalFeatures,
-      }),
-    [commands, showExperimentalFeatures]
   )
 }
 

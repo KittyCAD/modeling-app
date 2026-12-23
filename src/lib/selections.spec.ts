@@ -6,7 +6,6 @@ import type { Point3d } from '@rust/kcl-lib/bindings/Point3d'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { createEdgeRefObjectExpression } from '@src/lang/modifyAst/edges'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
-import type { KclManager } from '@src/lang/KclManager'
 import type {
   ArtifactGraph,
   Artifact,
@@ -1512,7 +1511,7 @@ profile004 = circle(sketch003, center = [-88.54, 209.41], radius = 42.72)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1565,7 +1564,7 @@ profile004 = circle(sketch003, center = [-88.54, 209.41], radius = 42.72)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1646,7 +1645,7 @@ cube = extrude(cubeRegion, length = 10)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1698,7 +1697,7 @@ cube = extrude(cubeRegion, length = 10)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1953,7 +1952,7 @@ ${extrude}
       enginePrimitives: [],
       artifactGraph: setupResult.artifactGraph,
       engineCommandManager: null as never,
-      kclManager: { ast: setupResult.ast } as KclManager,
+      kclManager: { ast: setupResult.ast },
       wasmInstance: setupResult.instance,
     })
     const after = recast(setupResult.ast, setupResult.instance)
@@ -3071,7 +3070,7 @@ lowerPlane = offsetPlane(XY, offset = -15)
       enginePrimitives: [],
       artifactGraph: world.artifactGraph,
       engineCommandManager: null as never,
-      kclManager: { ast: world.ast } as KclManager,
+      kclManager: { ast: world.ast },
       wasmInstance: world.instance,
     })
 
@@ -3599,6 +3598,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
       codeRef,
       planeId: 'plane-1',
       sketchId: 1,
+      visualEditingDisabled: false,
     } satisfies Extract<Artifact, { type: 'sketchBlock' }>
     const sketchPath = {
       type: 'path',
@@ -3715,7 +3715,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     })
   })
 
-  test('falls back to a primitive selection for a surface boundary edge without face metadata', async () => {
+  test('keeps an indexed viewport edge selection when face metadata is present', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const ast = assertParse('', instance)
     const surfaceSweep = {
@@ -3762,12 +3762,9 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
       }),
     }
 
-    await expect(
+    const pickEdge = (side_faces: string[]) =>
       getEventForQueryEntityTypeWithPoint(
-        {
-          entity_id: 'surface-edge',
-          reference: { type: 'edge', side_faces: [] },
-        },
+        { entity_id: 'surface-edge', reference: { type: 'edge', side_faces } },
         {
           engineCommandManager: engineCommandManager as any,
           kclManager: { ast, artifactGraph } as any,
@@ -3775,19 +3772,22 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
           wasmInstance: instance,
         }
       )
-    ).resolves.toEqual({
-      type: 'Set selection',
-      data: {
-        selectionType: 'enginePrimitiveSelection',
-        selection: {
-          type: 'enginePrimitive',
-          entityId: 'surface-edge',
-          parentEntityId: 'surface-sweep',
-          primitiveIndex: 1,
-          primitiveType: 'edge',
+
+    for (const sideFaces of [[], ['side-face', 'cap-face']]) {
+      await expect(pickEdge(sideFaces)).resolves.toEqual({
+        type: 'Set selection',
+        data: {
+          selectionType: 'enginePrimitiveSelection',
+          selection: {
+            type: 'enginePrimitive',
+            entityId: 'surface-edge',
+            parentEntityId: 'surface-sweep',
+            primitiveIndex: 1,
+            primitiveType: 'edge',
+          },
         },
-      },
-    })
+      })
+    }
   })
 
   test('coalesces face-like selections under face', () => {
@@ -3830,6 +3830,18 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     expect(getSelectionTypeDisplayText({} as any, selection as any)).toBe(
       '1 region, 1 profile'
     )
+  })
+
+  test('counts a region picked from Code through an entity reference', async () => {
+    const { instance } = await buildTheWorldAndNoEngineConnection()
+    expect(
+      getSelectionTypeDisplayText(assertParse('', instance), {
+        graphSelections: [
+          { entityRef: { type: 'region', region_id: 'region-path' } },
+        ],
+        otherSelections: [],
+      })
+    ).toBe('1 region')
   })
 
   test('treats path artifacts with region subtype as region selections', () => {

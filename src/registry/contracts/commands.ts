@@ -1,3 +1,4 @@
+import type { ContextualCommandsService } from '@src/lib/commands/contextual'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
@@ -9,12 +10,12 @@ import type { SnapshotFrom } from 'xstate'
 export { commandKey } from '@src/lib/commandUtils'
 
 export const BASE_COMMAND_SCOPE = 'base'
+export const EDITOR_FOCUSED_COMMAND_SCOPE = 'editor-focused'
 export const CODE_EDITOR_FOCUSED_COMMAND_SCOPE = 'code-editor-focused'
 export const CODE_EDITOR_NOT_FOCUSED_COMMAND_SCOPE = 'code-editor-not-focused'
 export const EDITABLE_FOCUSED_COMMAND_SCOPE = 'editable-focused'
 export const MODELING_DIALOG_FOCUSED_COMMAND_SCOPE = 'modeling-dialog-focused'
 export const MODE_MODELING_COMMAND_SCOPE = 'mode-modeling'
-export const MODE_SKETCHING_COMMAND_SCOPE = 'mode-sketching'
 export const MODE_SKETCH_NO_FACE_COMMAND_SCOPE = 'mode-sketch-no-face'
 export const MODE_SKETCH_SOLVE_COMMAND_SCOPE = 'mode-sketch-solve'
 export const HOME_COMMAND_SCOPE = 'home'
@@ -30,7 +31,6 @@ const COMMAND_PROJECT_EXPLORER_SCOPE_GROUP = 'project-explorer'
 export const GLOBAL_COMMAND_SCOPES = [BASE_COMMAND_SCOPE] as const
 
 export const SKETCH_COMMAND_SCOPES = [
-  MODE_SKETCHING_COMMAND_SCOPE,
   MODE_SKETCH_NO_FACE_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 ] as const
@@ -54,6 +54,12 @@ export type CommandScope = {
 }
 
 export const DEFAULT_COMMAND_SCOPES: readonly CommandScope[] = [
+  {
+    id: EDITOR_FOCUSED_COMMAND_SCOPE,
+    displayName: 'Editor focused',
+    priority: 900,
+    userEditable: false,
+  },
   {
     id: BASE_COMMAND_SCOPE,
     displayName: 'Base',
@@ -92,13 +98,6 @@ export const DEFAULT_COMMAND_SCOPES: readonly CommandScope[] = [
     displayName: 'Modeling mode',
     group: COMMAND_CONTEXT_SCOPE_GROUP,
     priority: 100,
-    userEditable: false,
-  },
-  {
-    id: MODE_SKETCHING_COMMAND_SCOPE,
-    displayName: 'Legacy sketch mode',
-    group: COMMAND_CONTEXT_SCOPE_GROUP,
-    priority: 200,
     userEditable: false,
   },
   {
@@ -299,19 +298,23 @@ function compareActiveScopeOrder(
     : a.scope.localeCompare(b.scope)
 }
 export const commandsContract = contract({
+  contextualCommandsService: service<ContextualCommandsService>(
+    'commands.contextual'
+  ),
   commandScopeService: service<CommandScopeService>('command.scope-service'),
   commandScopesFacet: new Facet<CommandScope, CommandScope[]>(
     'commands.scopes',
     (inputs) => (inputs.length ? combineCommandScopes(inputs) : [])
   ),
   commandSystemService: service<CommandSystemService>('command-system'),
-  commandsFacet: new Facet<Command, readonly Command[]>(
+  commandsFacet: new Facet<Command | undefined, readonly Command[]>(
     'commands',
-    (inputs) => inputs
+    (inputs) => inputs.filter((command) => command !== undefined)
   ),
 })
 
 export const {
+  contextualCommandsService,
   commandScopeService,
   commandScopesFacet,
   commandSystemService,
@@ -344,6 +347,7 @@ function compareCommandScopeDisplayOrder(a: CommandScope, b: CommandScope) {
 }
 
 export const observations = inputs({
+  contextualCommandsService: observeService(contextualCommandsService),
   commandsFacet: observe(commandsFacet),
   commandScopeService: observeService(commandScopeService),
   commandSystemService: observeService(commandSystemService),

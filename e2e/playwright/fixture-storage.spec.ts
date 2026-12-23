@@ -1,9 +1,9 @@
-import { setup } from '@e2e/playwright/test-utils'
+import { setup } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@playwright/test'
 
 test(
   'initializes web fixture storage after an opaque startup document',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ context, page }, testInfo) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))

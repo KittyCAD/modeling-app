@@ -1,7 +1,6 @@
 import { requireSuccess, codeSurface } from '@src/lib/editors/testViews'
 import { matchesEditor } from '@src/lib/editors/matching'
-import { editorViewsFacet } from '@src/lib/editors/registry/contract'
-import '@src/lib/projectSession/next/testFeature'
+import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 import { language } from '@codemirror/language'
 import { Registry, contribute } from 'plankton'
 import { signal } from '@preact/signals-core'
@@ -79,7 +78,7 @@ describe('Markdown extension', () => {
       expect(isolated.get(executorCapabilityFacet)).toEqual([
         markdownExecutorCapability,
       ])
-      expect(isolated.get(editorViewsFacet)).toEqual([
+      expect(isolated.get(workspaceAreasFacet)).toEqual([
         expect.objectContaining({
           matches: '.md',
           id: 'markdown.preview',
@@ -150,6 +149,11 @@ describe('Markdown extension', () => {
     const executor = requireSuccess(
       registry.required(executorsService).acquireExecutor(editor)
     ).executor
+    const slowCapability = registry
+      .get(executorCapabilityFacet)
+      .find((capability) => capability.id === 'slow-analysis')!
+    void executor.run(slowCapability)
+    await executor.run(markdownExecutorCapability)
     try {
       render(<MarkdownPreview executor={executor} />)
       expect(
@@ -183,6 +187,7 @@ describe('Markdown extension', () => {
     const executor = requireSuccess(
       registry.required(executorsService).acquireExecutor(editor)
     ).executor
+    await executor.run(markdownExecutorCapability)
     const { container } = render(<MarkdownPreview executor={executor} />)
     await screen.findByRole('heading', { name: 'Preview' })
     expect(

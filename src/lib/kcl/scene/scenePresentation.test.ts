@@ -1,3 +1,4 @@
+import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
@@ -55,6 +56,10 @@ function setup(presentation: ScenePresentation) {
       connection,
       manager,
       sceneInfra: infra,
+      selection: createSceneSelection(
+        { pick: async () => undefined, present: async () => {} },
+        []
+      ),
       model: createTestKclRuntime(),
       settings,
     },
@@ -70,7 +75,14 @@ function setup(presentation: ScenePresentation) {
     element.remove()
     vi.restoreAllMocks()
   })
-  return { viewport, canvas, camera: infra.camControls, send, settings }
+  return {
+    viewport,
+    canvas,
+    camera: infra.camControls,
+    send,
+    settings,
+    manager,
+  }
 }
 
 function pointer(
@@ -200,3 +212,30 @@ it.each(['local', 'streamed'] as const)(
     expect(touch).toHaveBeenCalledOnce()
   }
 )
+
+it('sends visual edits to the current scene and leaves a released scene alone', () => {
+  const { manager, settings, viewport } = setup('streamed')
+  const grid = vi.spyOn(manager, 'setShowScaleGrid').mockResolvedValue()
+  const color = vi
+    .spyOn(manager, 'setDefaultSystemProperties')
+    .mockResolvedValue()
+  const edges = vi.spyOn(manager, 'setHighlightEdges').mockResolvedValue()
+  const { modeling } = settings.current.peek()
+  modeling.showScaleGrid.user = !modeling.showScaleGrid.current
+  expect(grid).toHaveBeenCalledWith(
+    modeling.showScaleGrid.current,
+    modeling.fixedSizeGrid.current,
+    expect.any(String),
+    expect.any(Function)
+  )
+  modeling.backfaceColor.user = '#123456'
+  expect(color).toHaveBeenCalledWith('#123456', expect.any(Function))
+  modeling.highlightEdges.user = !modeling.highlightEdges.current
+  expect(edges).toHaveBeenCalledWith(
+    modeling.highlightEdges.current,
+    expect.any(Function)
+  )
+  viewport.dispose()
+  modeling.fixedSizeGrid.user = !modeling.fixedSizeGrid.current
+  expect(grid).toHaveBeenCalledOnce()
+})

@@ -213,10 +213,25 @@ export class PlaneRenderer {
     parent.add(this.group)
   }
 
+  /** The scene doesn't update matrices in each frame, and planes scale with zoom. */
+  updateMatrixWorld() {
+    this.group.updateMatrixWorld()
+  }
+
   setDefaultVisibility(visibility: PlaneVisibilityMap) {
     for (const { defaultPlane, group } of this.planes.values()) {
       if (defaultPlane) group.visible = visibility[defaultPlane.key]
     }
+  }
+
+  /** Actual visible geometry in glTF meters, including zoom scaling and labels. */
+  getDrawnBounds() {
+    const bounds = new Box3()
+    this.group.updateWorldMatrix(true, true)
+    this.group.traverseVisible((object) => {
+      if (object instanceof Mesh) bounds.union(new Box3().setFromObject(object))
+    })
+    return bounds
   }
 
   /**

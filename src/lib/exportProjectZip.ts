@@ -1,19 +1,18 @@
-import { browserSaveFile } from '@src/lib/browserSaveFile'
 import {
   EXPORT_TOAST_MESSAGES,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
+import { exportSave } from '@src/lib/exportSave'
 import fsZds from '@src/lib/fs-zds'
 import { toProjectRelativePath, toWebSafePath } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
-import { sanitizeProjectName } from '@src/lib/projectName'
+import { createProjectZipFromEntries } from '@src/lib/projectSession/archive'
+import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import { getProjectTomlContents } from '@src/lib/projectToml'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import JSZip from 'jszip'
 import toast from 'react-hot-toast'
 
 type ProjectZipFile = {
@@ -50,7 +49,14 @@ export async function exportProjectZip({
     return
   }
 
-  await browserSaveFile(archive.blob, archive.fileName, toastId)
+  await exportSave({
+    fileOperations,
+    files: [
+      { name: archive.fileName, contents: new Uint8Array(archive.contents) },
+    ],
+    fileName: archive.fileName,
+    toastId,
+  })
 }
 
 export async function createProjectZipArchive({
@@ -65,7 +71,7 @@ export async function createProjectZipArchive({
   currentFilePath?: string | null
   currentFileContents?: string
   wasmInstance: ModuleType
-}): Promise<{ blob: Blob; fileName: string } | Error> {
+}): Promise<{ contents: ArrayBuffer; fileName: string } | Error> {
   if (!project) {
     return new Error('You need an open project to download a project ZIP.')
   }
@@ -81,21 +87,7 @@ export async function createProjectZipArchive({
     return entries
   }
 
-  const zip = new JSZip()
-  const archiveRoot = sanitizeProjectName(
-    getProjectDisplayName(project),
-    'project'
-  )
-  for (const entry of entries) {
-    const archivePath = `${archiveRoot}/${entry.relativePath}`
-    zip.file(archivePath, entry.data, { binary: true })
-  }
-
-  const blob = await zip.generateAsync({ type: 'blob' })
-  return {
-    blob,
-    fileName: `${archiveRoot}.zip`,
-  }
+  return createProjectZipFromEntries(getProjectDisplayName(project), entries)
 }
 
 export async function collectProjectZipEntries({

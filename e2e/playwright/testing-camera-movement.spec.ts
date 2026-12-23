@@ -1,6 +1,4 @@
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-
-import { getUtils } from '@e2e/playwright/test-utils'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
@@ -9,11 +7,11 @@ test.use({ useTestSettings: true })
 test.describe('Testing Camera Movement', { tag: '@web' }, () => {
   /**
    * hack that we're implemented our own retry instead of using retries built into playwright.
-   * however each of these camera drags can be flaky, because of udp
-   * and so putting them together means only one needs to fail to make this test extra flaky.
+   * however each of these camera drags can be flaky, so putting them together
+   * means only one needs to fail to make this test extra flaky.
    * this way we can retry within the test
    * We could break them out into separate tests, but the longest past of the test is waiting
-   * for the stream to start, so it can be good to bundle related things together.
+   * for the scene to load, so it can be good to bundle related things together.
    */
   const bakeInRetries = async ({
     mouseActions,
@@ -32,11 +30,11 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
   }) => {
     const acceptableCamError = 5
     const setCameraPosition = () =>
-      scene.moveCameraTo(
-        { x: beforePosition[0], y: beforePosition[1], z: beforePosition[2] },
-        undefined,
-        { waitForImageChange: false }
-      )
+      scene.moveCameraTo({
+        x: beforePosition[0],
+        y: beforePosition[1],
+        z: beforePosition[2],
+      })
 
     await test.step('Set up initial camera position', setCameraPosition)
 
@@ -87,14 +85,13 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     page,
     homePage,
     scene,
+    editor: editorFixture,
   }) => {
-    const u = await getUtils(page)
     const camInitialPosition: [number, number, number] = [0, 85, 85]
 
     await homePage.goToModelingScene()
-    await scene.settled()
 
-    await u.closeKclCodePanel()
+    await editorFixture.closePane()
 
     await test.step('Pan', async () => {
       await bakeInRetries({
@@ -111,7 +108,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.keyboard.up('Shift')
           await scene.waitForCameraDrag('end')
         },
-        afterPosition: [19, 85, 85],
+        afterPosition: [12, 85, 85],
         beforePosition: camInitialPosition,
         page,
         scene,
@@ -131,7 +128,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Control')
         },
-        afterPosition: [0, 118, 118],
+        afterPosition: [0, 20.4, 20.4],
         beforePosition: camInitialPosition,
         page,
         scene,
@@ -139,9 +136,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     })
 
     await test.step('Zoom with scrollwheel', async () => {
-      // Wheel zoom scales by pixel ratio; the browser projects use different ratios.
-      const pixelRatio = await page.evaluate(() => window.devicePixelRatio)
-      const expectedDistance = 85 * (1 - 0.5 / pixelRatio)
+      const expectedDistance = 85 * 0.9
       await bakeInRetries({
         mouseActions: async () => {
           const scrollPos = await scene.convertPagePositionToStream(700, 400)
@@ -161,15 +156,13 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     homePage,
     scene,
     cmdBar,
+    editor: editorFixture,
   }) => {
-    const u = await getUtils(page)
     const initialCamPosition: [number, number, number] = [0, 85, 85]
 
     await homePage.goToModelingScene()
-    // this turns on the debug pane setting as well
-    await scene.settled()
 
-    await u.closeKclCodePanel()
+    await editorFixture.closePane()
 
     await test.step('Test orbit with spherical mode', async () => {
       await bakeInRetries({
@@ -231,8 +224,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.waitForTimeout(100)
           await page.mouse.up({ button: 'right' })
         },
-        // afterPosition: [1.14, 9.49, 119.83], // value on macOS
-        afterPosition: [-12.78, 14.54, 118.64], // value on Linux
+        afterPosition: [-11.55, 6.82, 119.46],
         beforePosition: initialCamPosition,
         page,
         scene,
@@ -244,11 +236,8 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     'Right-click opens context menu when not dragged',
     { tag: '@web' },
     async ({ homePage, page }) => {
-      const u = await getUtils(page)
-
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await u.waitForPageLoad()
 
       await test.step(`The menu should not show if we drag the mouse`, async () => {
         await page.mouse.move(900, 200)

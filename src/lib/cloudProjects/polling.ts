@@ -1,3 +1,4 @@
+import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
 import { effect } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
@@ -6,17 +7,19 @@ import type { RouterRegistryService } from '@src/registry/contracts/router'
 import type { ZDSProject } from '@src/lib/projectSession'
 import { PATHS } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
-import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
+import {
+  projectIsVisible,
+  watchProjectUpdates,
+} from '@src/lib/cloudProjects/watchProjectUpdates'
 import {
   activeTextFileSignal,
-  hasPendingActiveTextFileWrite,
   openActiveTextFile,
   clearActiveTextFile,
 } from '@src/lib/activeTextFile'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
 
-/** Polls only while this opening owns the session; dirty buffers delay snapshot adoption. */
+/** Keep the current opening in sync without replacing unsaved local edits. */
 export function watchCloudProject({
   cloud,
   session,
@@ -34,21 +37,11 @@ export function watchCloudProject({
 }) {
   let active = true
   const isCurrent = () => active && session.project.peek() === project
-  const visible = () =>
-    document.visibilityState !== 'hidden' && navigator.onLine
   const canApply = () =>
     isCurrent() &&
-    visible() &&
+    projectIsVisible() &&
     !zookeeperPromptRunningSignal.peek() &&
-    !hasPendingActiveTextFileWrite(project.path) &&
-    [...project.editors.values()].every(
-      (editor) =>
-        !editor.hasUnsavedLocalChanges() &&
-        !editor.writingPromise.peek() &&
-        !project.files.some(
-          (file) => editor.getPendingFileCode(file.path) !== undefined
-        )
-    )
+    projectBuffersAreSaved(project)
   let snapshotGeneration = 0
   let snapshotRefresh = Promise.resolve()
   const refreshSnapshot = async (isSnapshotCurrent: () => boolean) => {
@@ -75,9 +68,20 @@ export function watchCloudProject({
       await openActiveTextFile(fileOperations, text.path)
     }
   }
-  const poller = createProjectPoller({
-    check: async () => {
-      const update = await cloud.checkForUpdates(id, canApply)
+  let deferred = false
+  const updates = watchProjectUpdates({
+    cloud,
+    id,
+    check: async (signal) => {
+      const update = await cloud.checkForUpdates(
+        id,
+        () => {
+          // A newer revision can arrive while a prompt still owns the editor.
+          if (zookeeperPromptRunningSignal.peek()) deferred = true
+          return canApply()
+        },
+        signal
+      )
       if (update.refreshed) {
         const generation = ++snapshotGeneration
         const isSnapshotCurrent = () =>
@@ -88,7 +92,6 @@ export function watchCloudProject({
           .then(() => refreshSnapshot(isSnapshotCurrent))
           .catch(reportRejection)
       }
-      return update.changed
     },
     onError: (error) => {
       if (error instanceof CloudApiError && error.status === 404 && canApply())
@@ -96,32 +99,15 @@ export function watchCloudProject({
       else reportRejection(error)
     },
   })
-  const stopActivity = cloud.subscribeProjectChanges((projectId) => {
-    if (projectId === id) poller.activity()
-  })
-  let wasRunning = zookeeperPromptRunningSignal.peek()
   const stopPrompt = effect(() => {
-    const running = zookeeperPromptRunningSignal.value
-    if (wasRunning && !running) poller.checkNow()
-    wasRunning = running
+    if (!zookeeperPromptRunningSignal.value && deferred) {
+      deferred = false
+      updates.checkNow()
+    }
   })
-  const updateVisibility = () => poller.setEnabled(visible())
-  const focus = () => {
-    if (visible()) poller.checkNow()
-  }
-  document.addEventListener('visibilitychange', updateVisibility)
-  window.addEventListener('online', updateVisibility)
-  window.addEventListener('offline', updateVisibility)
-  window.addEventListener('focus', focus)
-  updateVisibility()
   return () => {
     active = false
-    poller.dispose()
-    stopActivity()
     stopPrompt()
-    document.removeEventListener('visibilitychange', updateVisibility)
-    window.removeEventListener('online', updateVisibility)
-    window.removeEventListener('offline', updateVisibility)
-    window.removeEventListener('focus', focus)
+    updates.dispose()
   }
 }

@@ -1,0 +1,108 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing sketch_block_compatibility_parent_function.kcl
+---
+{
+  "__sketch_1_on": {
+    "type": "Plane",
+    "value": {
+      "artifactId": "[uuid]",
+      "id": "[uuid]",
+      "kind": "Custom",
+      "origin": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "units": "mm"
+      },
+      "xAxis": {
+        "x": 1.0,
+        "y": 0.0,
+        "z": 0.0,
+        "units": null
+      },
+      "yAxis": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0,
+        "units": null
+      },
+      "zAxis": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 1.0,
+        "units": null
+      }
+    }
+  },
+  "line": {
+    "type": "Function"
+  },
+  "parentAfter": {
+    "type": "Number",
+    "value": 999.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "profile": {
+    "type": "Object",
+    "value": {
+      "edge": {
+        "type": "Object",
+        "value": {
+          "end": {
+            "type": "Object",
+            "value": {
+              "at": {
+                "type": "HomArray",
+                "value": [
+                  {
+                    "type": "Number",
+                    "value": 5.0,
+                    "ty": {
+                      "type": "Known",
+                      "value": {
+                        "type": "Length",
+                        "value": "mm"
+                      }
+                    }
+                  },
+                  {
+                    "type": "Number",
+                    "value": 0.0,
+                    "ty": {
+                      "type": "Known",
+                      "value": {
+                        "type": "Length",
+                        "value": "mm"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "constrainable": false
+          },
+          "marker": {
+            "type": "Number",
+            "value": 999.0,
+            "ty": {
+              "type": "Default",
+              "value": {
+                "len": "mm",
+                "angle": "degrees"
+              }
+            }
+          }
+        },
+        "constrainable": false
+      }
+    },
+    "constrainable": false
+  }
+}

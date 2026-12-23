@@ -253,7 +253,7 @@ impl ProgramMemory {
 
     /// The number of environments currently retaining bindings. A test-only
     /// observable for memory reclamation.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "lsp-test-util"))]
     pub(crate) fn envs_with_bindings(&self) -> usize {
         match &self.backend {
             ProgramMemoryBackend::Arena(memory) => memory.envs_with_bindings(),
@@ -387,6 +387,18 @@ impl Stack {
     pub fn add(&mut self, key: String, value: KclValue, source_range: SourceRange) -> Result<(), KclError> {
         match &mut self.backend {
             StackBackend::Arena(stack) => stack.add(key, value, source_range),
+        }
+    }
+
+    pub(crate) fn add_to_caller(&mut self, key: String, value: KclValue, range: SourceRange) -> Result<(), KclError> {
+        match &mut self.backend {
+            StackBackend::Arena(stack) => stack.add_to_caller(key, value, range),
+        }
+    }
+
+    pub(crate) fn has_lexical_binding(&self, name: &str) -> Result<bool, KclError> {
+        match &self.backend {
+            StackBackend::Arena(stack) => stack.has_lexical_binding(name),
         }
     }
 

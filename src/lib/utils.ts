@@ -1,4 +1,4 @@
-import type { CallExpressionKw, SourceRange } from '@src/lang/wasm'
+import type { SourceRange } from '@src/lang/wasm'
 import type { BaseUnit, RgbaColor } from '@src/lib/settings/settingsTypes'
 import type { AsyncFn } from '@src/lib/types'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -43,30 +43,11 @@ function isInputElement(
 }
 
 /**
- * Get all labels for a keyword call expression.
- */
-export function allLabels(callExpression: CallExpressionKw): string[] {
-  return callExpression.arguments
-    .map((a) => a.label?.name)
-    .filter((a) => a !== undefined)
-}
-
-/**
  * A safer type guard for arrays since the built-in Array.isArray() asserts `any[]`.
  */
 export function isArray(val: unknown): val is readonly unknown[] {
   // eslint-disable-next-line no-restricted-syntax
   return Array.isArray(val)
-}
-
-export function areArraysEqual<T>(a: T[], b: T[]): boolean {
-  if (a.length !== b.length) return false
-  const set1 = new Set(a)
-  return b.every((element) => set1.has(element))
-}
-
-export type SafeArray<T> = Omit<Array<T>, number> & {
-  [index: number]: T | undefined
 }
 
 /**
@@ -143,7 +124,7 @@ export function getAngle(a: [number, number], b: [number, number]): number {
  * @param angle The angle in degrees to be normalized.
  * @returns The normalized angle in the range [-180, 180].
  */
-export function normaliseAngle(angle: number): number {
+function normaliseAngle(angle: number): number {
   const result = ((angle % 360) + 360) % 360
   return result > 180 ? result - 360 : result
 }
@@ -256,8 +237,8 @@ export function toSync<F extends AsyncFn<F>>(
 }
 
 export function getNormalisedCoordinates(
-  e: PointerEvent | React.MouseEvent<HTMLDivElement, MouseEvent>,
-  elVideo: HTMLVideoElement,
+  e: Pick<MouseEvent, 'clientX' | 'clientY'>,
+  elVideo: Pick<HTMLElement, 'getBoundingClientRect'>,
   streamDimensions: {
     width: number
     height: number
@@ -651,7 +632,7 @@ export async function engineStreamZoomToFit({
   engineCommandManager,
   padding,
 }: {
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
   padding: number
 }) {
   // It makes sense to also call zoom to fit here, when a new file is
@@ -759,16 +740,16 @@ export function hasProperty<K extends string>(
 
 /**
  * Type guard to check if a value is a Record with string keys.
- * More strict than a simple object check - excludes arrays and ensures
- * the object has Object.prototype as its prototype.
+ * More strict than a simple object check - excludes arrays and class
+ * instances. Accepts plain objects and null-prototype dictionaries
+ * (for example tables returned by smol-toml >= 1.9).
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !isArray(value) &&
-    Object.getPrototypeOf(value) === Object.prototype
-  )
+  if (typeof value !== 'object' || value === null || isArray(value)) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
 }
 
 export function hexToRgba(hex: string): RgbaColor | null {

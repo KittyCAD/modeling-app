@@ -1,0 +1,13 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_duplicate_receiver.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn save(@code: Block, second?: Block) {
+  return code
+}
+saved = save() {
+}
+save(saved) {
+}

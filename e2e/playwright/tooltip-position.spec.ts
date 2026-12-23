@@ -2,7 +2,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'Tooltip popovers stay anchored when native CSS anchor positioning is unavailable',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ page }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
@@ -30,20 +30,16 @@ test(
         '[role="tooltip"][popover] { position-anchor: none !important; }',
     })
 
-    const helpButton = page.getByRole('button', {
-      name: 'Help and resources',
-    })
-    await expect(helpButton).toBeVisible()
+    const accountButton = page.getByTestId('user-sidebar-toggle')
+    await expect(accountButton).toBeVisible()
 
-    await helpButton.hover()
+    await accountButton.hover()
 
-    const tooltip = page
-      .getByRole('tooltip')
-      .filter({ hasText: 'Help and resources' })
+    const tooltip = page.getByRole('tooltip').filter({ hasText: 'User menu' })
     await expect(tooltip).toBeVisible()
 
     const boxes = await Promise.all([
-      helpButton.boundingBox(),
+      accountButton.boundingBox(),
       tooltip.boundingBox(),
     ])
     const [triggerBox, tooltipBox] = boxes
@@ -58,7 +54,7 @@ test(
       )
     ).toBeLessThanOrEqual(2)
     expect(
-      Math.abs(tooltipBox.y + tooltipBox.height - triggerBox.y)
+      Math.abs(tooltipBox.y - (triggerBox.y + triggerBox.height))
     ).toBeLessThanOrEqual(2)
   }
 )

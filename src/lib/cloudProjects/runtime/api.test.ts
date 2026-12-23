@@ -7,6 +7,8 @@ import {
 import {
   type CloudApiError,
   createRemoteProject,
+  createRemoteProjectLibrary,
+  deleteRemoteProjectLibrary,
   downloadRemoteProjectArchive,
   getRemoteProject,
   getRemoteProjectVersion,
@@ -116,6 +118,76 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
     }
   )
 
+  test('deletes a library using its encoded revision and surfaces conflicts', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json({ message: 'Library is not empty' }, { status: 409 })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    const config = {
+      enabled: true,
+      token: 'account-token',
+      baseUrl: 'https://api.test',
+    }
+    const revision = 'revision +/&'
+    await deleteRemoteProjectLibrary(config, 'library', revision)
+    const [url, init] = fetchMock.mock.calls[0]
+    const parsed = new URL(String(url))
+    expect(parsed.origin + parsed.pathname).toBe(
+      'https://api.test/user/project-libraries/library'
+    )
+    expect(parsed.searchParams.get('expected_revision')).toBe(revision)
+    expect(init?.method).toBe('DELETE')
+    expect(new Headers(init?.headers).get('Authorization')).toBe(
+      'Bearer account-token'
+    )
+    await expect(
+      deleteRemoteProjectLibrary(config, 'library', revision)
+    ).rejects.toMatchObject({ status: 409 })
+  })
+
+  test('creates a cloud library with explicit ownership and the current credentials', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({ id: 'library', name: 'Designs', source: 'zds' })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await createRemoteProjectLibrary(
+      { enabled: true, token: 'account-token', baseUrl: 'https://api.test' },
+      ' Designs ',
+      'organization'
+    )
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://api.test/user/project-libraries')
+    expect(init?.method).toBe('POST')
+    expect(new Headers(init?.headers).get('Authorization')).toBe(
+      'Bearer account-token'
+    )
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: 'Designs',
+      scope: 'organization',
+      source: 'zds',
+    })
+  })
+
+  test('includes the selected cloud library when creating a project', async () => {
+    let body: Record<string, unknown> | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_input, init) => {
+        body = await uploadBodyFromRequest(init)
+        return projectResponse('project-created', 'rev-1')
+      })
+    )
+    await createRemoteProject(
+      { enabled: true, baseUrl: 'https://api.test' },
+      '/projects/bracket',
+      projectFiles(),
+      { libraryId: 'library-id' }
+    )
+    expect(body?.library_id).toBe('library-id')
+  })
   test.each([
     ['create', 'file count'],
     ['update', 'file count'],
@@ -183,7 +255,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
         },
         '/projects/bracket',
         projectFiles(),
-        publicationMetadata
+        { publicationMetadata }
       )
 
       expect(uploadedBody).toEqual({
@@ -336,6 +408,34 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
 })
 
 describe('cloud thumbnail HTTP contract (mocked fetch)', () => {
+  test('reads the new thumbnail after a project revision changes', async () => {
+    let storedThumbnail = new Uint8Array([1])
+    let cachedThumbnail: typeof storedThumbnail | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_url, init) => {
+        if (!cachedThumbnail || init?.cache === 'reload') {
+          cachedThumbnail = storedThumbnail
+        }
+        return new Response(cachedThumbnail, {
+          headers: {
+            'content-type': 'image/png',
+            'cache-control': 'private, max-age=60, stale-while-revalidate=600',
+          },
+        })
+      })
+    )
+    const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
+    const project = { id: 'project', revision: '1' }
+    await expect(getRemoteProjectThumbnailUrl(config, project)).resolves.toBe(
+      'data:image/png;base64,AQ=='
+    )
+    storedThumbnail = new Uint8Array([2])
+    await expect(
+      getRemoteProjectThumbnailUrl(config, { ...project, revision: '2' })
+    ).resolves.toBe('data:image/png;base64,Ag==')
+  })
+
   test('fetches protected Zoo thumbnail URLs with cloud auth', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(new Uint8Array([1, 2, 3]), {
@@ -420,13 +520,7 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
         Response.json({ items: inventory.slice(100), next_page: null })
       )
     vi.stubGlobal('fetch', fetchMock)
-    const beforeRequest = vi.fn(async () =>
-      expect(fetchMock).not.toHaveBeenCalled()
-    )
-    await expect(listRemoteProjects(config, beforeRequest)).resolves.toEqual(
-      inventory
-    )
-    expect(beforeRequest).toHaveBeenCalledOnce()
+    await expect(listRemoteProjects(config)).resolves.toEqual(inventory)
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://example.test/user/projects',
       'https://example.test/user/projects?page_token=remaining',
@@ -439,7 +533,7 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
     ).toBe('Bearer test-token')
   })
 
-  test('does not publish a partial inventory when a later page fails', async () => {
+  test('reports a ready page and rejects the inventory when a later page fails', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -451,9 +545,11 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
           Response.json({ message: 'Unavailable' }, { status: 503 })
         )
     )
-    await expect(listRemoteProjects(config)).rejects.toMatchObject({
+    const onPage = vi.fn()
+    await expect(listRemoteProjects(config, { onPage })).rejects.toMatchObject({
       status: 503,
     })
+    expect(onPage).toHaveBeenCalledExactlyOnceWith([{ id: 'one' }])
   })
 
   test.each(['success', 'failure'] as const)(

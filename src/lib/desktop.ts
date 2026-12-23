@@ -1,3 +1,6 @@
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import toast from 'react-hot-toast'
+import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
@@ -5,7 +8,11 @@ import { users } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
-import env, { getEnvironmentNameFromEnv } from '@src/env'
+import env, {
+  getEnvironmentNameFromEnv,
+  normalizeApiSubdomainOverride,
+  saveBrowserApiSubdomain,
+} from '@src/env'
 import { newKclFile } from '@src/lang/project'
 import {
   defaultAppSettings,
@@ -20,6 +27,7 @@ import {
   ENVIRONMENT_FILE_NAME,
   PROJECT_ENTRYPOINT,
   PROJECT_FOLDER,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
   SETTINGS_FILE_NAME,
@@ -43,13 +51,16 @@ import {
 import { isDesktop } from '@src/lib/isDesktop'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
+import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
   getDefaultDirectoryProjectLibraryPath,
   isProjectLibrarySettings,
+  shouldHideEmptyProject,
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
+  getProjectDefaultFileFromProjectTomlContents,
   getProjectIdFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   preserveProjectTomlMetadataInProjectSettingsContents,
@@ -134,6 +145,7 @@ async function readProjectTomlMetadata(
     const projectToml = await readTextFile(fileOperations, projectTomlPath)
     const environmentName = getEnvironmentNameFromEnv(env())
     return {
+      defaultFile: getProjectDefaultFileFromProjectTomlContents(projectToml),
       title: getProjectTitleFromProjectTomlContents(projectToml),
       projectId: getProjectIdFromProjectTomlContents(projectToml),
       cloudProjectId: getCloudProjectIdFromProjectTomlContents(
@@ -143,6 +155,7 @@ async function readProjectTomlMetadata(
     }
   } catch {
     return {
+      defaultFile: undefined,
       title: undefined,
       projectId: undefined,
       cloudProjectId: undefined,
@@ -445,11 +458,7 @@ export async function listProjects(
       wasmInstance
     )
 
-    if (
-      project.kcl_file_count === 0 &&
-      project.readWriteAccess &&
-      canReadWriteProjectDirectory
-    ) {
+    if (shouldHideEmptyProject(project, canReadWriteProjectDirectory)) {
       continue
     }
 
@@ -535,8 +544,11 @@ const collectAllFilesRecursiveFrom = async (
     }
     const isEDir = eStats.kind === 'directory'
     const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
-
-    if (isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)) {
+    const isArtifacts = relativePath.startsWith(PROJECT_ARTIFACTS_DIRECTORY)
+    if (
+      !(showAllFiles && isArtifacts) &&
+      isPathIgnoredByGitignore(gitignoreStack, relativePath, isEDir)
+    ) {
       continue
     }
 
@@ -592,62 +604,54 @@ export async function getDefaultKclFileForDir(
 
   const defaultFilePath = fsZds.join(projectDir, PROJECT_ENTRYPOINT)
   try {
-    await fileOperations.stat(defaultFilePath)
+    if ((await fileOperations.stat(defaultFilePath)).kind === 'file') {
+      return defaultFilePath
+    }
   } catch (e) {
-    if (isPathNotFoundError(e)) {
-      // Find a kcl file in the directory.
-      if (file.children) {
-        for (const entry of file.children) {
-          if (entry.children === null && entry.name.endsWith('.kcl')) {
-            return fsZds.join(projectDir, entry.name)
-          } else if ((entry.children?.length ?? 0) > 0) {
-            // Recursively find a kcl file in the directory.
-            return getDefaultKclFileForDir(
-              fileOperations,
-              entry.path,
-              entry,
-              wasmInstance,
-              createMissingEntrypoint
-            )
-          }
-        }
-        if (!createMissingEntrypoint) return defaultFilePath
-        // If we didn't find a kcl file, create one.
-        const configuration = await readAppSettingsFile(
-          fileOperations,
-          wasmInstance
-        )
-        if (err(configuration)) {
-          return Promise.reject(configuration)
-        }
-        const codeToWrite = newKclFile(
-          undefined,
-          configuration?.settings?.modeling?.base_unit ??
-            DEFAULT_DEFAULT_LENGTH_UNIT,
-          wasmInstance
-        )
-        if (err(codeToWrite)) {
-          return Promise.reject(codeToWrite)
-        }
-        try {
-          // Discovery can race an import populating a new project directory.
-          // Only create a missing default file; never replace newly added code.
-          await fileOperations.createFile(defaultFilePath, codeToWrite)
-        } catch (error: unknown) {
-          if (!(error instanceof FileAlreadyExists)) {
-            return Promise.reject(error)
-          }
-        }
-        return defaultFilePath
-      }
+    if (!isPathNotFoundError(e)) return Promise.reject(e)
+  }
+
+  if (!file.children) return file.name
+
+  const existingFile = findFirstKclFile(file)
+  if (existingFile) return existingFile
+  if (!createMissingEntrypoint) return defaultFilePath
+
+  const configuration = await readAppSettingsFile(fileOperations, wasmInstance)
+  if (err(configuration)) return Promise.reject(configuration)
+  const codeToWrite = newKclFile(
+    undefined,
+    configuration?.settings?.modeling?.base_unit ?? DEFAULT_DEFAULT_LENGTH_UNIT,
+    wasmInstance
+  )
+  if (err(codeToWrite)) return Promise.reject(codeToWrite)
+  try {
+    // Only create at the project root, and never replace a newly added file.
+    await fileOperations.createFile(defaultFilePath, codeToWrite)
+  } catch (error: unknown) {
+    if (
+      !(error instanceof FileAlreadyExists) ||
+      (await fileOperations.stat(defaultFilePath)).kind !== 'file'
+    ) {
+      return Promise.reject(error)
     }
   }
-
-  if (!file.children) {
-    return file.name
-  }
-
   return defaultFilePath
+}
+
+function findFirstKclFile(directory: FileEntry): string | undefined {
+  const files = (directory.children ?? []).filter(
+    (entry) => entry.children === null && entry.name.endsWith('.kcl')
+  )
+  const directFile =
+    files.find((entry) => entry.name === PROJECT_ENTRYPOINT) ?? files[0]
+  if (directFile) return directFile.path
+
+  for (const entry of directory.children ?? []) {
+    if (!entry.children?.length) continue
+    const nestedFile = findFirstKclFile(entry)
+    if (nestedFile) return nestedFile
+  }
 }
 
 const kclFileCount = (file: FileEntry) => {
@@ -730,21 +734,33 @@ export async function getProjectInfo(
     gitignoreStack
   )
 
+  const { defaultFile: configuredDefault, ...projectTomlMetadata } =
+    canReadWriteProjectPath
+      ? await readProjectTomlMetadata(fileOperations, projectPath)
+      : {}
+
   // If the projectPath does not have read write permissions, the default_file is empty string
   let default_file = ''
   if (canReadWriteProjectPath) {
-    // Create the default main.kcl file only if the project path has read write permissions
-    default_file = await getDefaultKclFileForDir(
-      fileOperations,
-      projectPath,
-      walked,
-      wasmInstance,
-      !options.readOnly && options.createMissingEntrypoint
-    )
+    if (configuredDefault) {
+      const configuredPath = fsZds.resolve(projectPath, configuredDefault)
+      if (getRelativePathIfContained(projectPath, configuredPath)) {
+        const configuredStat = await fileOperations
+          .stat(configuredPath)
+          .catch(() => undefined)
+        if (configuredStat?.kind === 'file') default_file = configuredPath
+      }
+    }
+    if (!default_file) {
+      default_file = await getDefaultKclFileForDir(
+        fileOperations,
+        projectPath,
+        walked,
+        wasmInstance,
+        !options.readOnly && options.createMissingEntrypoint === true
+      )
+    }
   }
-  const projectTomlMetadata = canReadWriteProjectPath
-    ? await readProjectTomlMetadata(fileOperations, projectPath)
-    : { title: undefined, projectId: undefined, cloudProjectId: undefined }
 
   const project = {
     ...walked,
@@ -769,8 +785,10 @@ export async function getProjectInfo(
 export async function overwriteProjectTomlWithNewSettings(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  tomlStr: string
+  tomlStr: string,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const projectSettingsFilePath = await getProjectSettingsFilePath(projectPath)
   if (err(tomlStr)) {
     return Promise.reject(tomlStr)
@@ -793,7 +811,11 @@ export async function overwriteProjectTomlWithNewSettings(
       return Promise.reject(error)
     }
   }
+  signal?.throwIfAborted()
   await ensureDirectory(fileOperations, projectPath)
+  // No await between this check and submitting the write. Already submitted
+  // filesystem writes can finish, but a closed session cannot start a new one.
+  signal?.throwIfAborted()
   return fileOperations.writeFile(projectSettingsFilePath, projectToml)
 }
 
@@ -1045,11 +1067,14 @@ const readPersistedAppSettingsFile = async (
       }
       return mergedConfig
     }
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (_e: unknown) {
-    console.log('creating default app settings')
+  } catch (error: unknown) {
+    if (!isPathNotFoundError(error)) {
+      toast.error(
+        `Could not load ${SETTINGS_FILE_NAME}. Using defaults.\n${String(error)}`,
+        { id: 'app-settings-load-error' }
+      )
+    }
 
-    // The file doesn't exist, create a new one.
     const defaultAppConfig = defaultAppSettings(wasmInstance)
     if (err(defaultAppConfig)) {
       return Promise.reject(defaultAppConfig)
@@ -1144,6 +1169,38 @@ export const writeEnvironmentConfigurationKittycadWebSocketUrl = async (
   })
 }
 
+export const writeEnvironmentConfigurationApiSubdomain = async (
+  fileOperations: FileOperationsRegistryService,
+  environmentName: string,
+  apiSubdomain: string
+) => {
+  apiSubdomain = apiSubdomain.trim()
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    apiSubdomain,
+  })
+}
+
+export async function applyApiSubdomainOverride(
+  fileOperations: FileOperationsRegistryService,
+  value: string
+) {
+  if (window.electron) {
+    const domain = env().VITE_ZOO_BASE_DOMAIN
+    if (!domain) return new Error('No API environment is selected.')
+    const subdomain = normalizeApiSubdomainOverride(value, domain)
+    if (subdomain instanceof Error) return subdomain
+    await writeEnvironmentConfigurationApiSubdomain(
+      fileOperations,
+      domain,
+      subdomain
+    )
+  } else {
+    const error = saveBrowserApiSubdomain(value)
+    if (error) return error
+  }
+  window.location.reload()
+}
+
 export const getEnvironmentConfigurationObject = async (
   fileOperations: FileOperationsRegistryService,
   environmentName: string
@@ -1188,6 +1245,20 @@ export const readEnvironmentConfigurationKittycadWebSocketUrl = async (
     return ''
   }
   return environmentConfiguration.kittycadWebSocketUrl.trim()
+}
+
+export const readEnvironmentConfigurationApiSubdomain = async (
+  fileOperations: FileOperationsRegistryService,
+  environmentName: string
+) => {
+  const environmentConfiguration = await readEnvironmentConfigurationFile(
+    fileOperations,
+    environmentName
+  )
+  const value = environmentConfiguration?.apiSubdomain
+  if (typeof value !== 'string') return ''
+  const subdomain = normalizeApiSubdomainOverride(value, environmentName)
+  return typeof subdomain === 'string' ? subdomain : ''
 }
 
 export const writeEnvironmentConfigurationZookeeperWebSocketUrl = async (
@@ -1340,18 +1411,25 @@ export const writeProjectThumbnailFile = async (
   fileOperations: FileOperationsRegistryService,
   pngBytes: Uint8Array,
   projectDirectoryPath: string
-) => {
-  const filePath = fsZds.join(projectDirectoryPath, PROJECT_IMAGE_NAME)
-
-  // Configure Git to ignore the generated thumbnail
-  const gitignorePath = fsZds.join(projectDirectoryPath, '.gitignore')
+): Promise<void> => {
+  const directory = fsZds.join(
+    projectDirectoryPath,
+    PROJECT_ARTIFACTS_DIRECTORY
+  )
+  const filePath = fsZds.join(directory, PROJECT_IMAGE_NAME)
+  await assertProjectPathWithoutSymlinks(
+    fileOperations,
+    projectDirectoryPath,
+    filePath
+  )
+  await ensureDirectory(fileOperations, directory)
   try {
-    await fileOperations.stat(gitignorePath)
-  } catch {
-    await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
+    await fileOperations.createFile(fsZds.join(directory, '.gitignore'), '*\n')
+  } catch (error) {
+    if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
   }
-
-  return fileOperations.writeFile(filePath, pngBytes)
+  await fileOperations.writeFile(filePath, pngBytes)
+  markProjectThumbnailWritten(projectDirectoryPath)
 }
 
 export function getPathFilenameInVariableCase(targetPath: string) {

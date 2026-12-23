@@ -317,7 +317,8 @@ description: Artifact commands counterdrilled-weldment.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2"
       }
     },
     {

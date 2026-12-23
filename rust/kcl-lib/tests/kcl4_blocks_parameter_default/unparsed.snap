@@ -1,0 +1,10 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_parameter_default.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+type Code = Block
+fn read(body?: Code = 1) {
+  return body
+}

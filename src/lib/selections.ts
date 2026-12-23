@@ -1,3 +1,5 @@
+import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
+export { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import type { SelectionRange } from '@codemirror/state'
 import { EditorSelection } from '@codemirror/state'
 import type {
@@ -18,12 +20,9 @@ import {
   EXTRA_SEGMENT_HANDLE,
   SEGMENT_BLUE,
   SEGMENT_BODIES_PLUS_PROFILE_START,
-  getParentGroup,
 } from '@src/clientSideScene/sceneConstants'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type { OnClickCallbackArgs } from '@src/clientSideScene/sceneInfra'
-import { AXIS_GROUP, X_AXIS } from '@src/clientSideScene/sceneUtils'
 import { showSketchOnImportToast } from '@src/components/SketchOnImportToast'
 import type { KclManager } from '@src/lang/KclManager'
 import {
@@ -70,6 +69,7 @@ import {
   getArtifactOfTypes,
   getCapCodeRef,
   getCodeRefsByArtifactId,
+  getGdtAnnotationsFromRange,
   getOriginalSegmentArtifact,
   getSegmentArtifactForEdgeCut,
   getPatternArtifactForCopyId,
@@ -80,7 +80,6 @@ import {
   getSweepFromSuspectedSweepSurface,
   getWallCodeRef,
 } from '@src/lang/std/artifactGraph'
-import type { PathToNodeMap } from '@src/lang/util'
 import {
   findKwArg,
   isCursorInSketchCommandRange,
@@ -113,7 +112,6 @@ import {
 } from '@src/lib/primitiveBodySelection'
 import { err, isErr } from '@src/lib/trap'
 import {
-  getNormalisedCoordinates,
   isArray,
   isNonNullable,
   isOverlap,
@@ -138,6 +136,7 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { getParentEntityIdForEntity } from '@src/lib/engineConnection/utils'
 import toast from 'react-hot-toast'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export const X_AXIS_UUID = 'ad792545-7fd3-482a-a602-a93924e3055b'
@@ -171,31 +170,13 @@ type NormalizableVertexReference = Partial<
   faces?: unknown
 }
 
-async function getParentEntityIdForEntity(
-  entityId: string,
-  engineCommandManager: ConnectionManager
-): Promise<string | undefined> {
-  const parentResponse = await engineCommandManager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd_id: uuidv4(),
-    cmd: {
-      type: 'entity_get_parent_id',
-      entity_id: entityId,
-    },
-  })
-  if (!isModelingResponse(parentResponse)) return undefined
-  const parentIdResponse = parentResponse.resp.data.modeling_response
-  if (parentIdResponse.type !== 'entity_get_parent_id') return undefined
-  return parentIdResponse.data.entity_id
-}
-
 /**
  * Walk the engine parent chain and artifact graph until we find a sweep (or composite solid)
  * that `getBodySelectionFromPrimitiveParentEntityId` can use for edgeId codemods.
  */
 async function resolveSweepParentEntityIdForEdge(
   entityId: string,
-  engineCommandManager: ConnectionManager,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   artifactGraph: ArtifactGraph
 ): Promise<string | undefined> {
   if (!entityId) return undefined
@@ -268,7 +249,7 @@ async function resolveSweepParentEntityIdForEdge(
 
 async function getResolvableIntersectionInfoForRegion(
   regionId: ArtifactId,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<RegionGetResolvableIntersectionInfo | null> {
   const response = await engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
@@ -288,7 +269,7 @@ async function getResolvableIntersectionInfoForRegion(
 
 async function getRegionQueryPointForRegion(
   regionId: ArtifactId,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<Point2d | null> {
   const response = await engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
@@ -323,7 +304,7 @@ function getSketchIdForRegionInfo(
 async function getSketchIdForEngineRegionEntity(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<ArtifactId | null> {
   const parentEntityId = await getParentEntityIdForEntity(
     regionEntityId,
@@ -342,7 +323,7 @@ export async function getEngineRegionSelectionFromPoint(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
   ast: Node<Program>,
-  engineCommandManager: ConnectionManager,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   wasmInstance: ModuleType
 ): Promise<EngineRegionSelection | null> {
   const queryPointMm = await getRegionQueryPointForRegion(
@@ -379,7 +360,7 @@ export async function getEngineRegionSelectionFromPoint(
 async function getEngineRegionSelectionFromSegments(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<EngineRegionSelection | null> {
   const regionInfo = await getResolvableIntersectionInfoForRegion(
     regionEntityId,
@@ -401,7 +382,7 @@ async function getEngineRegionSelectionFromSegments(
 /** Engine `entity_get_primitive_index` + parent id; used when the artifact graph cannot resolve edge code refs (e.g. shell inner edges). */
 export async function getPrimitiveSelectionForEntity(
   entityId: string,
-  engineCommandManager: ConnectionManager,
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
   artifactGraph: ArtifactGraph
 ): Promise<EnginePrimitiveSelection | null> {
   const websocketResponse = await engineCommandManager.sendSceneCommand({
@@ -520,9 +501,9 @@ function recastExpr(expr: Expr, wasmInstance: ModuleType) {
 type SelectionExpressionBuilderContext = {
   primitiveSelection: ReferenceablePrimitiveSelection
   artifactGraph: ArtifactGraph
-  kclManager: KclManager
+  kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
-  engineCommandManager: ConnectionManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 }
 
 type SelectionExpressionValidationContext =
@@ -1055,7 +1036,7 @@ function createExpressionReferences({
   label: string
   selection: Selection
   artifactGraph: ArtifactGraph
-  kclManager: KclManager
+  kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
   options?: Parameters<typeof getVariableExprsFromSelection>[5]
 }): SelectionReference[] {
@@ -1146,8 +1127,8 @@ export async function getSelectionReferences({
   defaultPlaneSelections: DefaultPlaneSelection[]
   enginePrimitives: EnginePrimitiveSelection[]
   artifactGraph: ArtifactGraph
-  engineCommandManager: ConnectionManager
-  kclManager: KclManager
+  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
+  kclManager: Pick<KclManager, 'ast'>
   wasmInstance: ModuleType
 }): Promise<SelectionReference[]> {
   const references: SelectionReference[] = defaultPlaneSelections.map(
@@ -2065,88 +2046,6 @@ export async function getEventForQueryEntityTypeWithPoint(
   }
 }
 
-export function getEventForSegmentSelection(
-  obj: Object3D,
-  ast: Node<Program>,
-  artifactGraph: ArtifactGraph,
-  wasmInstance: ModuleType
-): ModelingMachineEvent | null {
-  const group = getParentGroup(obj, SEGMENT_BODIES_PLUS_PROFILE_START)
-  const axisGroup = getParentGroup(obj, [AXIS_GROUP])
-  if (!group && !axisGroup) return null
-  if (axisGroup?.userData.type === AXIS_GROUP) {
-    return {
-      type: 'Set selection',
-      data: {
-        selectionType: 'axisSelection',
-        selection: obj?.userData?.type === X_AXIS ? 'x-axis' : 'y-axis',
-      },
-    }
-  }
-  // id does not match up with the artifact graph when in sketch mode, because mock executions
-  // do not update the artifact graph, therefore we match up the pathToNode instead
-  // we can reliably use `type === 'segment'` since it's in sketch mode and we're concerned with segments
-  const segWithMatchingPathToNode__Id = [...artifactGraph].find((entry) => {
-    return (
-      entry[1].type === 'segment' &&
-      JSON.stringify(entry[1].codeRef.pathToNode) ===
-        JSON.stringify(group?.userData?.pathToNode)
-    )
-  })?.[0]
-
-  const id = segWithMatchingPathToNode__Id
-
-  if (!id && group) {
-    const node = getNodeFromPath<Expr>(
-      ast,
-      group.userData.pathToNode,
-      wasmInstance
-    )
-    if (err(node)) return null
-    return {
-      type: 'Set selection',
-      data: {
-        selectionType: 'singleCodeCursor',
-        selection: {
-          codeRef: {
-            range: topLevelRange(node.node.start, node.node.end),
-            pathToNode: group.userData.pathToNode,
-          },
-        },
-      },
-    }
-  }
-  if (!id || !group) return null
-  const artifact = artifactGraph.get(id)
-  if (!artifact) return null
-  const node = getNodeFromPath<Expr>(
-    ast,
-    group.userData.pathToNode,
-    wasmInstance
-  )
-  if (err(node)) return null
-  const entityRef = artifactToEntityRef(
-    artifact.type,
-    artifact.id,
-    artifact.type === 'segment'
-      ? (artifact as { pathId: string }).pathId
-      : undefined
-  )
-  return {
-    type: 'Set selection',
-    data: {
-      selectionType: 'singleCodeCursor',
-      selection: {
-        entityRef,
-        codeRef: {
-          pathToNode: group?.userData?.pathToNode,
-          range: [node.node.start, node.node.end, 0],
-        },
-      },
-    },
-  }
-}
-
 export function handleSelectionBatch({
   selections,
   artifactGraph,
@@ -2300,40 +2199,14 @@ type SelectionToEngine = {
   range: SourceRange
 }
 
-export function processCodeMirrorRanges({
-  codeMirrorRanges,
-  selectionRanges,
-  isShiftDown,
-  ast,
-  artifactGraph,
-  artifactIndex,
-  systemDeps,
-}: {
-  codeMirrorRanges: readonly SelectionRange[]
-  selectionRanges: Selections
-  isShiftDown: boolean
-  ast: Node<Program>
-  artifactGraph: ArtifactGraph
+/** Resolve source ranges to typed operations as well as engine entities. Some
+ * profiles have no EntityReference, but can still seed a modeling command. */
+export function selectionFromCodeRanges(
+  codeMirrorRanges: readonly Pick<SelectionRange, 'from' | 'to'>[],
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
   artifactIndex: ArtifactIndex
-  systemDeps: {
-    sceneEntitiesManager: SceneEntities
-    engineCommandManager: ConnectionManager
-    wasmInstance: ModuleType
-  }
-}): null | {
-  modelingEvent: ModelingMachineEvent
-  engineEvents: WebSocketRequest[]
-} {
-  const isChange =
-    codeMirrorRanges.length !== selectionRanges?.graphSelections?.length ||
-    codeMirrorRanges.some(({ from, to }, i) => {
-      return (
-        from !== selectionRanges.graphSelections[i]?.codeRef?.range[0] ||
-        to !== selectionRanges.graphSelections[i]?.codeRef?.range[1]
-      )
-    })
-
-  if (!isChange) return null
+) {
   const codeBasedSelections: Array<{ codeRef: CodeRef; artifact?: Artifact }> =
     codeMirrorRanges.map(({ from, to }) => {
       const pathToNode = getNodePathFromSourceRange(
@@ -2391,6 +2264,45 @@ export function processCodeMirrorRanges({
     }
   }
 
+  return { codeBasedSelections, idBasedSelections, graphSelections }
+}
+
+export function processCodeMirrorRanges({
+  codeMirrorRanges,
+  selectionRanges,
+  isShiftDown,
+  ast,
+  artifactGraph,
+  artifactIndex,
+  systemDeps,
+}: {
+  codeMirrorRanges: readonly SelectionRange[]
+  selectionRanges: Selections
+  isShiftDown: boolean
+  ast: Node<Program>
+  artifactGraph: ArtifactGraph
+  artifactIndex: ArtifactIndex
+  systemDeps: {
+    sceneEntitiesManager: SceneEntities
+    engineCommandManager: ConnectionManager
+    wasmInstance: ModuleType
+  }
+}): null | {
+  modelingEvent: ModelingMachineEvent
+  engineEvents: WebSocketRequest[]
+} {
+  const isChange =
+    codeMirrorRanges.length !== selectionRanges?.graphSelections?.length ||
+    codeMirrorRanges.some(({ from, to }, i) => {
+      return (
+        from !== selectionRanges.graphSelections[i]?.codeRef?.range[0] ||
+        to !== selectionRanges.graphSelections[i]?.codeRef?.range[1]
+      )
+    })
+
+  if (!isChange) return null
+  const { codeBasedSelections, idBasedSelections, graphSelections } =
+    selectionFromCodeRanges(codeMirrorRanges, ast, artifactGraph, artifactIndex)
   if (!selectionRanges) return null
   updateSceneObjectColors(codeBasedSelections, ast, systemDeps)
   return {
@@ -2561,14 +2473,6 @@ function getEngineEntityIdForSelection(
   return resolveToCodeRef(selection, artifactGraph)?.artifact?.id
 }
 
-function getQueryEntityTypeWithPointData(
-  res: unknown
-): QueryEntityTypeWithPoint | undefined {
-  if (!isModelingResponse(res)) return undefined
-  const mr = res.resp.data.modeling_response
-  return mr.type === 'query_entity_type_with_point' ? mr.data : undefined
-}
-
 type QueryEntityTypeWithPointEvent =
   | (QueryEntityTypeWithPoint & { entity_id?: string })
   | { data: QueryEntityTypeWithPoint & { entity_id?: string } }
@@ -2725,6 +2629,12 @@ export function getSelectionCountByType(
           break
         }
         case 'region':
+          incrementOrInitializeSelectionType(
+            inlineArtifact?.type === 'path' &&
+              inlineArtifact.subType === 'region'
+              ? 'pathRegion'
+              : 'engineRegion'
+          )
           break
       }
     } else if (inlineArtifact?.type === 'helix') {
@@ -2900,7 +2810,8 @@ function findOverlappingArtifactsFromIndex(
 
   for (let i = 0; i < index.length; i++) {
     const { range, entry } = index[i]
-    if (isOverlap(range, selectionRange)) {
+    // Ranges in different files can share byte offsets.
+    if (range[2] === selectionRange[2] && isOverlap(range, selectionRange)) {
       results.push(entry)
     }
   }
@@ -2936,6 +2847,16 @@ function getBestCandidates(
   )
   if (sketchBlock) {
     return [sketchBlock]
+  }
+
+  // A gdt call can make several annotations, such as one per face, and a
+  // frame plane that would otherwise be picked below.
+  const overlappingAnnotations = entries.filter(
+    (entry) =>
+      entry.artifact.type === 'gdtAnnotation' && !entry.artifact.consumed
+  )
+  if (overlappingAnnotations.length) {
+    return overlappingAnnotations
   }
 
   for (const entry of entries) {
@@ -3021,6 +2942,25 @@ export function codeToIdSelections(
       }
 
       const resolved = resolveToCodeRef(selection, artifactGraph)
+      // A gdt call can make several annotations with the call's range, and
+      // the range lookup returns one of them. Select them all from code, like
+      // the feature tree does.
+      if (
+        resolved?.artifact?.type === 'gdtAnnotation' &&
+        !selection.artifact &&
+        !selection.entityRef
+      ) {
+        // A later delete() can consume them all. Keep the selected range then.
+        const annotations = getGdtAnnotationsFromRange(
+          resolved.codeRef.range,
+          artifactGraph
+        )
+        return annotations.length
+          ? annotations.map((annotation) =>
+              createSelectionToEngine(selection, annotation.id)
+            )
+          : [createSelectionToEngine(selection)]
+      }
       if (resolved?.artifact?.id) {
         const selectionWithArtifact = {
           ...selection,
@@ -3065,198 +3005,11 @@ export async function sendQueryEntityTypeWithPoint(
     engineCommandManager: ConnectionManager
   }
 ) {
-  const { x, y } = getNormalisedCoordinates(
+  return sendQueryEntityTypeWithPointFromSceneClick(
     e,
     videoRef,
-    systemDeps.engineCommandManager.streamDimensions
+    systemDeps.engineCommandManager
   )
-  let res = await systemDeps.engineCommandManager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd: {
-      type: 'query_entity_type_with_point',
-      selected_at_window: { x, y },
-      selection_type: 'add',
-    },
-    cmd_id: uuidv4(),
-  })
-  if (!res) {
-    console.warn('No response')
-    return undefined
-  }
-
-  if (isArray(res)) {
-    res = res[0]
-  }
-  return getQueryEntityTypeWithPointData(res)
-}
-
-/** Query entity at point using scene element for coordinates (e.g. renderer.domElement). Used when handling double-click from scene onClick. */
-export async function sendQueryEntityTypeWithPointFromSceneClick(
-  mouseEvent: MouseEvent,
-  elementForRect: { getBoundingClientRect(): DOMRect },
-  engineCommandManager: ConnectionManager
-) {
-  const { x, y } = getNormalisedCoordinates(
-    mouseEvent as PointerEvent,
-    elementForRect as HTMLVideoElement,
-    engineCommandManager.streamDimensions
-  )
-  let res = await engineCommandManager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd: {
-      type: 'query_entity_type_with_point',
-      selected_at_window: { x, y },
-      selection_type: 'add',
-    },
-    cmd_id: uuidv4(),
-  })
-  if (!res) return undefined
-  if (isArray(res)) res = res[0]
-  return getQueryEntityTypeWithPointData(res)
-}
-
-/** Handle double-click in scene (onClick path): query entity, set selection, send Enter sketch. Call when args.mouseEvent.detail === 2 in idle. */
-export async function tryEnterSketchOnDoubleClickFromScene(
-  args: OnClickCallbackArgs,
-  elementForRect: { getBoundingClientRect(): DOMRect },
-  deps: {
-    engineCommandManager: ConnectionManager
-    kclManager: { artifactGraph: ArtifactGraph }
-    sceneInfra: SceneInfra
-  }
-): Promise<void> {
-  if (args?.mouseEvent?.detail !== 2 || args.mouseEvent.which !== 1) return
-  if (deps.sceneInfra.camControls.wasDragging === true) return
-
-  const result = await sendQueryEntityTypeWithPointFromSceneClick(
-    args.mouseEvent,
-    elementForRect,
-    deps.engineCommandManager
-  )
-  if (!result) return
-
-  let entityId: string | undefined = (result as { entity_id?: string })
-    .entity_id
-  if (!entityId && (result as { reference?: unknown }).reference) {
-    const entityRef = normalizeEntityReference(
-      (result as { reference: unknown }).reference
-    )
-    if (entityRef) {
-      if (entityRef.type === 'plane') entityId = entityRef.plane_id
-      else if (entityRef.type === 'face') entityId = entityRef.face_id
-      else if (entityRef.type === 'solid2d') entityId = entityRef.solid2d_id
-      else if (entityRef.type === 'solid3d') entityId = entityRef.solid3d_id
-      else if (entityRef.type === 'solid2d_edge') entityId = entityRef.edge_id
-      else if (entityRef.type === 'segment') entityId = entityRef.segment_id
-      else if (entityRef.type === 'region') entityId = entityRef.region_id
-      else if (entityRef.type === 'edge' && entityRef.side_faces.length > 0)
-        entityId = entityRef.side_faces[0]
-      else if (entityRef.type === 'vertex' && entityRef.side_faces.length > 0)
-        entityId = entityRef.side_faces[0]
-    }
-  }
-  if (!entityId) return
-
-  const artifactResult = getArtifactOfTypes(
-    { key: entityId, types: ['path', 'solid2d', 'segment', 'helix'] },
-    deps.kclManager.artifactGraph
-  )
-  if (err(artifactResult)) return
-
-  const artifact = artifactResult
-  let entityRef: EntityReference | undefined = artifactToEntityRef(
-    artifact.type,
-    entityId,
-    artifact.type === 'segment'
-      ? (artifact as { pathId: string }).pathId
-      : undefined
-  )
-  if (!entityRef) {
-    if (artifact.type === 'path')
-      entityRef = { type: 'solid2d', solid2d_id: artifact.id }
-  }
-  if (!entityRef) return
-
-  const codeRef = getCodeRefsByArtifactId(
-    entityId,
-    deps.kclManager.artifactGraph
-  )?.[0]
-  deps.sceneInfra.modelingSend({
-    type: 'Set selection',
-    data: {
-      selectionType: 'singleCodeCursor',
-      selection: { entityRef, codeRef },
-    },
-  })
-  deps.sceneInfra.modelingSend({ type: 'Enter sketch' })
-}
-
-export function updateSelections(
-  pathToNodeMap: PathToNodeMap,
-  prevSelectionRanges: Selections,
-  ast: Program | Error,
-  artifactGraph: ArtifactGraph,
-  wasmInstance: ModuleType
-): Selections | Error {
-  if (err(ast)) return ast
-
-  const newSelections = Object.entries(pathToNodeMap)
-    .map(([index, pathToNode]): Selection | undefined => {
-      const previousV2 = prevSelectionRanges.graphSelections[Number(index)]
-      const previousResolved =
-        previousV2 != null ? resolveToCodeRef(previousV2, artifactGraph) : null
-      const nodeMeta = getNodeFromPath<Expr>(ast, pathToNode, wasmInstance)
-      if (err(nodeMeta)) return undefined
-      const node = nodeMeta.node
-      let artifact: Artifact | null = null
-      let artifactId: string | undefined
-      for (const [id, a] of artifactGraph) {
-        if (previousResolved?.artifact?.type === a.type) {
-          const codeRefs = getCodeRefsByArtifactId(id, artifactGraph)
-          if (!codeRefs) continue
-          if (
-            JSON.stringify(codeRefs[0].pathToNode) ===
-            JSON.stringify(pathToNode)
-          ) {
-            artifact = a
-            artifactId = id
-            break
-          }
-        }
-      }
-      if (!artifact || artifactId == null) return undefined
-      const codeRef = {
-        range: topLevelRange(node.start, node.end),
-        pathToNode: pathToNode,
-      }
-      const pathId =
-        artifact.type === 'segment'
-          ? (artifact as { pathId: string }).pathId
-          : undefined
-      const entityRef = artifactToEntityRef(artifact.type, artifactId, pathId)
-      return { entityRef, codeRef }
-    })
-    .filter((x?: Selection) => x !== undefined)
-
-  const pathToNodeBasedSelections: Selection[] = []
-  for (const pathToNode of Object.values(pathToNodeMap)) {
-    const node = getNodeFromPath<Expr>(ast, pathToNode, wasmInstance)
-    if (err(node)) return node
-    pathToNodeBasedSelections.push({
-      codeRef: {
-        range: topLevelRange(node.node.start, node.node.end),
-        pathToNode: pathToNode,
-      },
-    })
-  }
-
-  return {
-    graphSelections:
-      newSelections.length >= pathToNodeBasedSelections.length
-        ? newSelections
-        : pathToNodeBasedSelections,
-    otherSelections: prevSelectionRanges.otherSelections,
-  }
 }
 
 const semanticEntityNames: {
@@ -3460,23 +3213,6 @@ export async function getPlaneDataFromSketchBlock(
   return null
 }
 
-export function selectDefaultSketchPlane(
-  defaultPlaneId: string,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    rustContext: RustContext
-  }
-): Error | boolean {
-  const { sceneInfra } = systemDeps
-  const result = getDefaultSketchPlaneData(defaultPlaneId, systemDeps)
-  if (err(result) || result === false) return result
-  sceneInfra.modelingSend({
-    type: 'Select sketch plane',
-    data: result,
-  })
-  return true
-}
-
 // Uses the executed sketch `on` plane so editing an offset-plane sketch is
 // independent of camera-facing scene data.
 export function getStableOffsetPlaneData(
@@ -3487,7 +3223,7 @@ export function getStableOffsetPlaneData(
     sketchBlock?: Extract<Artifact, { type: 'sketchBlock' }>
   }
 ): Error | false | OffsetPlane {
-  if (artifact?.type !== 'plane') {
+  if (artifact?.type !== 'plane' && artifact?.type !== 'planeOfFace') {
     return false
   }
 
@@ -3589,29 +3325,6 @@ export async function getOffsetSketchPlaneData(
   }
 }
 
-export async function selectOffsetSketchPlane(
-  artifact: Artifact | undefined,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    sceneEntitiesManager: SceneEntities
-  }
-): Promise<Error | boolean> {
-  const { sceneInfra } = systemDeps
-  const result = await getOffsetSketchPlaneData(artifact, systemDeps)
-  if (isErr(result) || result === false) return result
-
-  try {
-    sceneInfra.modelingSend({
-      type: 'Select sketch plane',
-      data: result,
-    })
-  } catch (err) {
-    console.error(err)
-    return false
-  }
-  return true
-}
-
 function getSweepForFace(
   faceId: ArtifactId,
   artifactGraph: ArtifactGraph,
@@ -3673,20 +3386,14 @@ export async function selectionBodyFace(
   }
 ): Promise<ExtrudeFacePlane | undefined> {
   const { sceneInfra } = systemDeps
-  const defaultSketchPlaneSelected = selectDefaultSketchPlane(
-    planeOrFaceId,
-    systemDeps
-  )
-  if (!isErr(defaultSketchPlaneSelected) && defaultSketchPlaneSelected) {
+  const defaultPlaneData = getDefaultSketchPlaneData(planeOrFaceId, systemDeps)
+  if (!isErr(defaultPlaneData) && defaultPlaneData) {
     return
   }
 
   const artifact = artifactGraph.get(planeOrFaceId)
-  const offsetPlaneSelected = await selectOffsetSketchPlane(
-    artifact,
-    systemDeps
-  )
-  if (!isErr(offsetPlaneSelected) && offsetPlaneSelected) {
+  const offsetPlaneData = await getOffsetSketchPlaneData(artifact, systemDeps)
+  if (!isErr(offsetPlaneData) && offsetPlaneData) {
     return
   }
 

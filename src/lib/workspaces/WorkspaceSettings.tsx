@@ -1,0 +1,290 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { useState } from 'react'
+import { reportRejection } from '@src/lib/trap'
+import type { Workspace } from '@src/lib/workspaces/layout'
+import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
+import { saveWorkspace } from '@src/lib/workspaces/library'
+import type { SettingComponentProps } from '@src/lib/settings/settingsTypes'
+import {
+  workspaceTabsService,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
+
+const button =
+  'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4/50 bg-2 px-2 text-xs text-default enabled:hover:bg-3 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
+const field = 'studio-field m-0 w-full border px-2 py-1.5 text-sm'
+
+export function WorkspaceSettings(
+  props: SettingComponentProps<readonly Workspace[]>
+) {
+  useSignals()
+  const selection =
+    props.registry.optional(workspaceTabsService)?.selection.value
+  if (selection?.arrangement.arranging.value)
+    return <p>Submit or cancel your arrangement before editing Workspaces.</p>
+  return (
+    <WorkspaceManager
+      key={JSON.stringify([selection?.tabId, selection?.workspace.id])}
+      selection={selection}
+      definitions={props.value}
+      updateValue={props.updateValue}
+      presets={props.registry
+        .get(workspaceDefinitionsFacet)
+        .map((candidate) => candidate.workspace)
+        .filter((workspace) => !workspace.id.startsWith('user.'))}
+    />
+  )
+}
+
+function WorkspaceManager({
+  definitions,
+  updateValue,
+  selection,
+  presets,
+}: {
+  definitions: readonly Workspace[]
+  updateValue: (definitions: readonly Workspace[]) => void
+  selection?: ActiveWorkspace
+  presets: readonly Workspace[]
+}) {
+  useSignals()
+  const current = selection?.arrangement
+  const share = selection?.share
+  const [editingId, edit] = useState<string>()
+  const editing = definitions.find((w) => w.id === editingId)
+  const workspace = definitions.find((w) => w.id === selection?.workspace.id)
+  const [browse, setBrowse] = useState(
+    !!selection?.workspace.scopes?.includes('file')
+  )
+  const [label, setLabel] = useState('')
+  const [rule, setRule] = useState('any')
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+  const [confirm, setConfirm] = useState<string>()
+  function begin(item?: Workspace) {
+    edit(item?.id)
+    setBrowse(!!(item ?? selection?.workspace)?.scopes?.includes('file'))
+    setLabel(item?.label ?? '')
+    const first = item?.fileRules?.[0]
+    setRule(first?.kind ?? 'any')
+    setValue(
+      first?.kind === 'language'
+        ? first.id
+        : first?.kind === 'extension'
+          ? first.extension
+          : (first?.path ?? '')
+    )
+    setError('')
+    setConfirm(undefined)
+  }
+  const scope = editing?.defaultScope ?? selection?.workspace.defaultScope
+  const [saving, setSaving] = useState(false)
+  function save(shared = false) {
+    const name = label.trim()
+    if (!scope) return
+    const source =
+      editing ??
+      (current && { layout: current.get(), statusBar: current.statusBar.value })
+    if (!source) return
+    const item: Workspace = {
+      id: editing?.id ?? 'user.' + scope + '.' + crypto.randomUUID(),
+      label: name,
+      defaultScope: scope,
+      scopes:
+        browse && scope !== 'file'
+          ? scope === 'global'
+            ? ['global', 'project', 'file']
+            : ['project', 'file']
+          : undefined,
+      defaultVersion: editing?.defaultVersion ?? 1,
+      layout: source.layout,
+      statusBar: source.statusBar,
+      fileRules:
+        scope !== 'file' || rule === 'any'
+          ? undefined
+          : rule === 'extension'
+            ? [{ kind: 'extension', extension: value.trim() }]
+            : rule === 'language'
+              ? [{ kind: 'language', id: value.trim() }]
+              : [{ kind: 'path', path: value.trim() }],
+    }
+    const next = saveWorkspace(definitions, item, presets)
+    if (next instanceof Error) {
+      setError(next.message)
+      return
+    }
+    if (shared && share) {
+      setSaving(true)
+      void share(item)
+        .then((id) => {
+          if (id instanceof Error) setError(id.message)
+          else if (id) begin()
+        })
+        .catch((err: unknown) =>
+          setError(
+            err instanceof Error ? err.message : 'Could not save Workspace'
+          )
+        )
+        .finally(() => setSaving(false))
+      return
+    }
+    updateValue(next)
+    if (!editing && selection)
+      void Promise.resolve(selection.select(item.id)).catch(reportRejection)
+    begin()
+  }
+  return (
+    <>
+      {current && selection && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto truncate font-medium">
+            {selection.workspace.label}
+          </span>
+          {workspace && (
+            <button
+              className={button}
+              onClick={() => {
+                updateValue(
+                  definitions.map((w) =>
+                    w.id !== workspace.id
+                      ? w
+                      : {
+                          ...w,
+                          layout: current.get(),
+                          statusBar: current.statusBar.value,
+                        }
+                  )
+                )
+              }}
+            >
+              Update default
+            </button>
+          )}
+        </div>
+      )}
+      {(editing || current) && (
+        <form
+          className="flex flex-col gap-2 border-t b-4 pt-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <label htmlFor="workspace-label" className="font-medium">
+            {editing
+              ? 'Edit Workspace'
+              : 'Save current layout as a new Workspace'}
+          </label>
+          <input
+            id="workspace-label"
+            placeholder="Workspace name"
+            className={field}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={80}
+          />
+          {scope && scope !== 'file' && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={browse}
+                onChange={(event) => setBrowse(event.target.checked)}
+              />
+              Keep this Workspace when selecting projects and files
+            </label>
+          )}
+          {scope === 'file' && (
+            <div className="flex gap-2">
+              <select
+                className={field}
+                aria-label="Available for"
+                value={rule}
+                onChange={(e) => {
+                  setRule(e.target.value)
+                  setValue('')
+                }}
+              >
+                <option value="any">Any file</option>
+                <option value="language">Language</option>
+                <option value="extension">File extension</option>
+                <option value="path">Project-relative path</option>
+              </select>
+              {rule !== 'any' && (
+                <input
+                  className={field}
+                  aria-label="File rule"
+                  placeholder={
+                    rule === 'language'
+                      ? 'kcl'
+                      : rule === 'extension'
+                        ? '.kcl'
+                        : 'parts/main.kcl'
+                  }
+                  required
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                />
+              )}
+            </div>
+          )}
+          {error && <span role="alert">{error}</span>}
+          <div className="flex justify-end gap-2">
+            {editing && (
+              <button type="button" className={button} onClick={() => begin()}>
+                Cancel
+              </button>
+            )}
+            {share && !editing && (
+              <button
+                type="button"
+                className={button}
+                disabled={saving}
+                onClick={() => save(true)}
+              >
+                Save to Project
+              </button>
+            )}
+            <button
+              disabled={saving}
+              type="submit"
+              className={button + ' !bg-3 enabled:hover:brightness-110'}
+            >
+              {editing ? 'Save changes' : 'Create Workspace'}
+            </button>
+          </div>
+        </form>
+      )}
+      {definitions.length > 0 && (
+        <div className="flex max-h-48 flex-col gap-2 overflow-auto border-t b-4 pt-3">
+          <strong>My Workspaces</strong>
+          {definitions.map((w) => (
+            <div key={w.id} className="flex items-center gap-2">
+              <span className="mr-auto truncate" title={w.label}>
+                {w.label}
+              </span>
+              <span className="text-xs text-2">{w.defaultScope}</span>
+              <button className={button} onClick={() => begin(w)}>
+                Edit
+              </button>
+              <button
+                className={button}
+                onClick={() => {
+                  if (confirm === w.id) {
+                    updateValue(definitions.filter((item) => item.id !== w.id))
+                    begin()
+                  } else setConfirm(w.id)
+                }}
+              >
+                {confirm === w.id ? 'Confirm delete' : 'Delete'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {current?.problem.value && <p role="status">{current.problem.value}</p>}
+      {!current && !definitions.length && (
+        <p>Open a Workspace to save its layout.</p>
+      )}
+    </>
+  )
+}

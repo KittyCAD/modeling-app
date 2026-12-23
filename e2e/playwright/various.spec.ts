@@ -1,92 +1,64 @@
+import { join } from 'node:path'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
+import { doExport } from '@e2e/playwright/lib/exportSupport'
 import {
-  doExport,
   expectKeybindingsSettingsVisible,
-  getUtils,
-} from '@e2e/playwright/test-utils'
+  openUserSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
-test(
-  'Units menu',
-  { tag: ['@desktop', '@localRenderer'] },
-  async ({ page, homePage, scene }) => {
-    await page.setBodyDimensions({ width: 1200, height: 500 })
-    await scene.waitForExecutionDoneAfter(() => homePage.goToModelingScene())
+test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
+  await page.setBodyDimensions({ width: 1200, height: 500 })
+  await homePage.goToModelingScene()
 
-    const unitsMenuButton = page.getByTestId('units-menu')
-    await expect(unitsMenuButton).toBeVisible()
-    await expect(unitsMenuButton).toContainText('in')
+  const unitsMenuButton = page.getByTestId('units-menu')
+  await expect(unitsMenuButton).toBeVisible()
+  await expect(unitsMenuButton).toContainText('in')
 
-    await unitsMenuButton.click()
-    const millimetersButton = page.getByRole('button', { name: 'Millimeters' })
+  await unitsMenuButton.click()
+  const millimetersButton = page.getByRole('button', { name: 'Millimeters' })
 
-    await expect(millimetersButton).toBeVisible()
-    const toastMessage = page.getByText('Updated per-file units to mm.')
-    await scene.waitForExecutionDoneAfter(async () => {
-      await millimetersButton.click()
-      await expect(toastMessage).toBeVisible()
-    })
+  await expect(millimetersButton).toBeVisible()
+  const toastMessage = page.getByText('Updated per-file units to mm.')
+  await scene.waitForExecutionDoneAfter(async () => {
+    await millimetersButton.click()
+    await expect(toastMessage).toBeVisible()
+  })
 
-    // Verify that the popover has closed
-    await expect(millimetersButton).not.toBeAttached()
+  // Verify that the popover has closed
+  await expect(millimetersButton).not.toBeAttached()
 
-    // Verify that the button label has updated
-    await expect(unitsMenuButton).toContainText('mm')
-  }
-)
+  // Verify that the button label has updated
+  await expect(unitsMenuButton).toContainText('mm')
+})
 
 test(
   'Successful export shows a success toast',
-  { tag: ['@desktop', '@skipLocalEngine', '@localRenderer'] },
-  async ({ page, homePage, cmdBar, tronApp }, testInfo) => {
+  { tag: '@desktop' },
+  async (
+    { page, homePage, cmdBar, tronApp, scene, folderSetupFn },
+    testInfo
+  ) => {
     // FYI this test doesn't work with only engine running locally
     // And you will need to have the KittyCAD CLI installed
-    const u = await getUtils(page)
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `topAng = 25
-bottomAng = 35
-baseLen = 3.5
-baseHeight = 1
-totalHeightHalf = 2
-armThick = 0.5
-totalLen = 9.5
-part001 = startSketchOn(-XZ)
-|> startProfile(at = [0, 0])
-|> yLine(length = baseHeight)
-|> xLine(length = baseLen)
-|> angledLine(
-      angle = topAng,
-      endAbsoluteY = totalHeightHalf,
-      tag = $seg04,
-   )
-|> xLine(endAbsolute = totalLen, tag = $seg03)
-|> yLine(length = -armThick, tag = $seg01)
-|> angledLineThatIntersects(angle = turns::HALF_TURN, offset = -armThick, intersectTag = seg04)
-|> angledLine(angle = segAng(seg04) + 180, endAbsoluteY = turns::ZERO)
-|> angledLine(
-      angle = -bottomAng,
-      endAbsoluteY = -totalHeightHalf - armThick,
-      tag = $seg02,
-   )
-|> xLine(endAbsolute = segEndX(seg03) + 0)
-|> yLine(length = -segLen(seg01))
-|> angledLineThatIntersects(angle = turns::HALF_TURN, offset = -armThick, intersectTag = seg02)
-|> angledLine(angle = segAng(seg02) + 180, endAbsoluteY = -baseHeight)
-|> xLine(endAbsolute = turns::ZERO)
-|> close()
-|> extrude(length = 4)`
+
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'export-example')
+      await mkdir(root, { recursive: true })
+      await writeFile(
+        join(root, 'main.kcl'),
+        `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region001 = region(segments = [profile.circle001])
+body001 = extrude(region001, length = 4mm)`
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
-
-    await homePage.goToModelingScene()
-    await u.openDebugPanel()
-    await u.expectCmdLog('[data-message-type="execution-done"]')
-    await u.waitForCmdReceive('extrude')
-    await page.waitForTimeout(1000)
-    await u.clearAndCloseDebugPanel()
+    await homePage.openProject('export-example')
+    await scene.settled()
 
     if (!tronApp) throwTronAppMissing()
 
@@ -106,7 +78,7 @@ part001 = startSketchOn(-XZ)
 
 test(
   'Paste should not work unless an input is focused',
-  { tag: ['@desktop', '@localRenderer'] },
+  { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
@@ -149,45 +121,39 @@ test(
 )
 
 test(
-  'Keyboard shortcuts can be viewed through the help menu',
-  { tag: ['@desktop', '@localRenderer'] },
+  'Keyboard shortcuts can be viewed through the account menu',
+  { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.createAndGoToProject()
 
-    await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
-    await page
-      .getByRole('button', { name: 'Start Sketch' })
-      .waitFor({ state: 'visible' })
-
-    // Open the help menu
-    await page.getByRole('button', { name: 'Help and resources' }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
 
     // Open the keyboard shortcuts
     await page.getByRole('button', { name: 'Keyboard Shortcuts' }).click()
 
     // Verify the URL and that you can see a list of shortcuts
-    await expect.poll(() => page.url()).toContain('?tab=keybindings')
+    await expect
+      .poll(() =>
+        new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('tab')
+      )
+      .toBe('keybindings')
     await expectKeybindingsSettingsVisible(page)
   }
 )
 
 test(
   'Delete key does not navigate back',
-  { tag: ['@desktop', '@localRenderer'] },
+  { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
 
     await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
 
-    const settingsButton = page.getByRole('link', {
-      name: 'Settings',
-      exact: false,
-    })
     const settingsCloseButton = page.getByTestId('settings-close-button')
 
-    await settingsButton.click()
+    await openUserSettings(page)
     await expect.poll(() => page.url()).toContain('/settings')
 
     // Make sure that delete doesn't go back from settings
