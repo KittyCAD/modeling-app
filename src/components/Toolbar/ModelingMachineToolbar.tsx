@@ -186,7 +186,8 @@ export function ModelingMachineToolbar(
       isSketchSolveSnapshot(snapshot) &&
       canBreakMirrorSelection(
         snapshot.context.selectedIds,
-        snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
+        snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ??
+          []
       )
   )
   const symmetricToolPrompt = useSelector(
