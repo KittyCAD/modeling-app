@@ -106,6 +106,7 @@ import { contribute, factory, Registry, provide, slot } from 'plankton'
 import step from '@src/lib/step/registry'
 import editorsExtension from '@src/lib/editors/registry'
 import executorsExtension from '@src/lib/executors/registry'
+import imageExtension from '@src/lib/image/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import {
   editorsService,
@@ -902,6 +903,36 @@ describe('project screen', () => {
       await screen.findByRole('button', { name: 'Expand ' + label })
     ).toBeVisible()
   })
+
+  it.each(['click', 'dblClick'] as const)(
+    'keeps the active PNG in Image without opening Text Editor on %s',
+    async (action) => {
+      await services.replace(menuEntries, [imageExtension])
+      const path = '/projects/Bracket/part.png'
+      const session = openProject('Bracket', [
+        { name: 'part.png', path, children: null },
+      ])
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor(path, {
+          bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+        })
+      )
+      requireSuccess(editors.createAreaGroup(editor))
+      await renderFilesPane(
+        session,
+        undefined,
+        '/local/%2Fprojects%2FBracket?file=part.png'
+      )
+      const user = userEvent.setup()
+      const image = await screen.findByRole('region', { name: 'Image' })
+      await user[action](
+        await screen.findByRole('treeitem', { name: 'part.png' })
+      )
+      expect(image).toBeVisible()
+      expect(screen.queryByRole('region', { name: 'Text Editor' })).toBeNull()
+    }
+  )
 
   it('follows a rename while locked and offers unlock when the file disappears', async () => {
     const root = '/projects/Bracket'
