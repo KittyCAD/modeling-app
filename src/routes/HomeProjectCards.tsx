@@ -248,7 +248,7 @@ export function ProjectCardList({
     link.scrollIntoView({ block: 'center' })
   }, [focusProjectId, projects])
   return (
-    <ul ref={list} data-project-cards className={className}>
+    <ul ref={list} data-project-cards={density} className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)

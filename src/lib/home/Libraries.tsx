@@ -64,6 +64,26 @@ import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 import { librarySearch } from '@src/lib/home/librarySearch'
 import { useProjectLibraryDrag } from '@src/lib/home/useProjectLibraryDrag'
 
+const projectViews = [
+  {
+    id: 'list',
+    label: 'List view',
+    icon: <path d="M2 3h1M2 8h1M2 13h1M6 3h8M6 8h8M6 13h8" />,
+  },
+  {
+    id: 'tiles',
+    label: 'Tile view',
+    icon: (
+      <>
+        <rect x="2" y="2" width="4.5" height="4.5" rx="0.75" />
+        <rect x="9.5" y="2" width="4.5" height="4.5" rx="0.75" />
+        <rect x="2" y="9.5" width="4.5" height="4.5" rx="0.75" />
+        <rect x="9.5" y="9.5" width="4.5" height="4.5" rx="0.75" />
+      </>
+    ),
+  },
+] as const
+
 export default function Libraries() {
   useSignals()
   const app = useApp()
@@ -179,6 +199,7 @@ export default function Libraries() {
     platform()
   )
 
+  const [view, setView] = useState<'list' | 'tiles'>('list')
   const [localSort, setLocalSort] = useState('modified:desc')
   const librariesSettingsHref = userSettingHref(location, 'libraries')
   const searchParams = new URLSearchParams(location.search)
@@ -251,11 +272,42 @@ export default function Libraries() {
     }
   }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
 
+  const viewControls = (
+    <div role="group" aria-label="Project view" className={styles.view}>
+      {projectViews.map(({ id, label, icon }) => (
+        <ActionButton
+          key={id}
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label={label}
+          title={label}
+          aria-pressed={view === id}
+          onClick={() => setView(id)}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          >
+            {icon}
+          </svg>
+        </ActionButton>
+      ))}
+    </div>
+  )
+
   return (
     <div className={styles.frame}>
       <div className={styles.libraries}>
         <HomeHeader
           compact
+          viewControls={viewControls}
           onCreateProject={openCreateProjectCommand}
           librariesSettingsHref={librariesSettingsHref}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
@@ -297,7 +349,9 @@ export default function Libraries() {
           }
         />
         <div
+          key={libraryId}
           data-library-list
+          data-project-view={view}
           className={`home-project-list min-h-0 ${
             selectedProjectLibrary &&
             projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)

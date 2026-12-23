@@ -43,6 +43,37 @@
   @apply grid grid-cols-1 gap-1;
 }
 
+.view {
+  @apply flex rounded-md bg-2;
+}
+
+.view button[aria-pressed="true"] {
+  @apply bg-3 text-default;
+}
+
+.view button[aria-pressed="false"]:hover {
+  @apply bg-transparent text-default;
+}
+
+.libraries [data-project-view="tiles"] [data-project-cards] {
+  --tile-width: 13.5rem;
+  grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, var(--tile-width)), 1fr)
+    );
+  gap: 0.625rem;
+}
+
+.libraries [data-project-view="tiles"] [data-project-cards="compact"] {
+  --tile-width: 11.5rem;
+}
+
+@container designArea (width >= 66rem) {
+  .libraries [data-project-view="tiles"] [data-project-cards="compact"] {
+    --tile-width: 10rem;
+  }
+}
+
 @container designArea (width < 28rem) {
   .libraries [data-library-create] {
     width: var(--button-height);

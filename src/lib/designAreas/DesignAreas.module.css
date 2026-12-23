@@ -370,6 +370,38 @@
   }
 }
 
+:where([data-project-view="tiles"]) .entry {
+  @apply outline outline-1 -outline-offset-1 outline-color-4/50 hover:bg-2/50;
+}
+
+[data-project-view="tiles"] .row.libraryRow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: 100%;
+  gap: 0.375rem;
+  padding: 0.25rem 0.25rem 0.5rem;
+}
+
+[data-project-view="tiles"] .libraryRow .thumbnail {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  max-height: 11rem;
+}
+
+[data-project-view="tiles"] .libraryRow :is(.projectSummary, .projectEnd) {
+  padding-inline: 0.25rem;
+}
+
+[data-project-view="tiles"] .libraryRow .projectSummary {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.125rem;
+}
+
 .projectEntry {
   overflow: clip;
 }
