@@ -980,59 +980,78 @@ describe('project screen', () => {
     expect(editor.contents.peek()).toBe('draft')
   })
 
-  it('follows a Markdown link in the same tab and saved cloud revision', async () => {
-    await services.replace(menuEntries, [executorsExtension])
-    const root = '/projects/Bracket'
-    const { contents, metadata } = createSession(
-      'Bracket',
-      ['guide.md', 'part one.kcl'].map((name) => ({
-        name,
-        path: root + '/' + name,
-        children: null,
-      }))
-    ).project.peek()
-    const session = services.required(projectSessionService).openProject({
-      contents,
-      metadata,
-      version: {
-        origin: { type: 'cloud', projectId: 'bracket' },
-        versionId: 'v1',
-        label: 'One',
-        caseSensitive: true,
-        signal: new AbortController().signal,
-      },
-    })
-    const editors = services.required(editorsService)
-    // This fixture bypasses the project loader that prepares the target editor.
-    const part = requireSuccess(editors.openEditor(root + '/part one.kcl', ''))
-    requireSuccess(editors.createAreaGroup(part))
-    const editor = requireSuccess(
-      editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
-    )
-    requireSuccess(editors.createAreaGroup(editor))
-    await renderFilesPane(
-      session,
-      undefined,
-      '/project/bracket?version=v1&file=guide.md&workspace=code'
-    )
-    const tabs = services.required(workspaceTabsService)
-    const selection = tabs.selection.peek()
-    if (!selection) throw new Error('Missing workspace selection')
-    act(() =>
-      selection.arrangement.set(area('preview', 'file', 'markdown.preview'))
-    )
-    fireEvent.click(await screen.findByRole('link', { name: 'Part' }))
-    const router = services.required(routerService)
-    await waitFor(() =>
-      expect(selectionEntry(router.selection.peek()).search).toBe(
-        '?version=v1&file=part+one.kcl&workspace=code'
+  it.each(['working copy', 'saved revision'])(
+    'preserves layout undo through a Markdown link and Back in a cloud %s',
+    async (kind) => {
+      await services.replace(menuEntries, [executorsExtension])
+      const root = '/projects/Bracket'
+      const { contents, metadata } = createSession(
+        'Bracket',
+        ['guide.md', 'part one.kcl'].map((name) => ({
+          name,
+          path: root + '/' + name,
+          children: null,
+        }))
+      ).project.peek()
+      const origin = { type: 'cloud', projectId: 'bracket' } as const
+      const revision = kind === 'saved revision'
+      const session = services.required(projectSessionService).openProject(
+        revision
+          ? {
+              contents,
+              metadata,
+              version: {
+                origin,
+                versionId: 'v1',
+                label: 'One',
+                caseSensitive: true,
+                signal: new AbortController().signal,
+              },
+            }
+          : { contents, metadata, storage: origin }
       )
-    )
-    expect(selectionEntry(router.selection.peek()).pathname).toBe(
-      '/project/bracket'
-    )
-    expect(tabs.activeId.peek()).toBe(selection.tabId)
-  })
+      const prefix = revision ? '?version=v1&' : '?'
+      const editors = services.required(editorsService)
+      // This fixture bypasses the project loader that prepares the target editor.
+      const part = requireSuccess(
+        editors.openEditor(root + '/part one.kcl', '')
+      )
+      requireSuccess(editors.createAreaGroup(part))
+      const editor = requireSuccess(
+        editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
+      )
+      requireSuccess(editors.createAreaGroup(editor))
+      await renderFilesPane(
+        session,
+        undefined,
+        '/project/bracket' + prefix + 'file=guide.md&workspace=code'
+      )
+      const tabs = services.required(workspaceTabsService)
+      const selection = tabs.selection.peek()
+      if (!selection) throw new Error('Missing workspace selection')
+      act(() =>
+        selection.arrangement.set(area('preview', 'file', 'markdown.preview'))
+      )
+      expect(selection.arrangement.canUndo()).toBe(true)
+      fireEvent.click(await screen.findByRole('link', { name: 'Part' }))
+      const router = services.required(routerService)
+      await waitFor(() =>
+        expect(selectionEntry(router.selection.peek()).search).toBe(
+          prefix + 'file=part+one.kcl&workspace=code'
+        )
+      )
+      expect(selectionEntry(router.selection.peek()).pathname).toBe(
+        '/project/bracket'
+      )
+      expect(tabs.activeId.peek()).toBe(selection.tabId)
+      await act(() => router.navigate(-1))
+      await screen.findByRole('link', { name: 'Part' })
+      expect(tabs.activeId.peek()).toBe(selection.tabId)
+      expect(tabs.selection.peek()?.arrangement.canUndo()).toBe(true)
+      await act(async () => selection.arrangement.undo())
+      expect(screen.queryByRole('link', { name: 'Part' })).toBeNull()
+    }
+  )
 
   it.each(['local', 'cloud'])(
     'opens a nested %s file in a new window without navigating the current tab',
