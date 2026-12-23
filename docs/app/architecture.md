@@ -170,13 +170,104 @@ Navigation resolves a destination. A Tab holds its project opening until the Tab
 
 An Editor owns the text, undo history and document capabilities. Two Tabs showing the same file in one opening share that Editor. Each Tab keeps its own Workspace selection and live layout. A Workspace definition supplies matching rules and the initial layout.
 
-An Area consumes the most specific context it needs. In a File Tab, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
+An Area consumes the most specific context it needs. In a Project Tab with a selected file, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
 
 Arrange mode edits a draft of the current Workspace. Submit applies the draft and Cancel restores the previous arrangement. Undoing a layout change leaves the Editor's undo history alone.
 
 An Area companion is a status bar item linked to a specific Area by its placement ID, type and scope. Moving the Area keeps that link. Removing the Area or changing its type removes the link in the same undo step. A companion can read its bound resource even when the Area is collapsed.
 
 See [Workspace authoring](../../src/lib/workspaces/README.md) for placement and persistence rules and [Author an Area](authoring-areas.md) for the contribution contract.
+
+### Tab scopes and addresses
+
+A Tab scope supplies the context shared by its Areas. Workspaces contributes Global and Project Session contributes Project through `tabScopeFacet`. Changing a Workspace or focusing a locked Area leaves that context intact.
+
+An address format contributes to `scopeAddressFacet` using the scope owner's token. Workspaces publishes `/`. Project Session publishes `/local/:path` and Cloud Projects publishes `/project/:id`. Both project formats select the existing Project scope. Files, versions and Settings remain query values.
+
+For example, an extension can supply a read-only alias for a known cloud project. The loader receives the project ID and the committed visit publishes its canonical cloud address.
+
+```ts
+contribute(scopeAddressFacet, () =>
+  scopeAddress(projectScope, '/example', {
+    read: (name) => name === 'demo' ? { type: 'cloud', projectId: demoId } : undefined,
+  })
+)
+```
+
+The address reader receives one decoded segment. A writer returns an unescaped segment for contexts it owns. Prefixes must be unique. Removing the scope disables formats contributed against its token.
+
+### Resource selection within a scope
+
+The pathname selects a Tab scope. Within Global, `/?library=team` selects a library and `/?job=<id>` selects a Manufacturing job. Within Project, `?file=main.kcl` selects a file. Changing the Workspace keeps the Tab's resource. A locked Area can show a different file without changing that selection.
+
+Register a global resource through `navigationFacet` using `globalNavigation`. Its owner supplies the query key, interprets the ID and chooses the initial Workspace. Use the same contribution to publish links. The shell refuses conflicting selections and never passes a repeated ID to the resource owner as a usable ID. Manufacturing keeps its address reader installed while the plugin is disabled so a job bookmark can explain why the job is unavailable.
+
+The library browser and header read the selected Tab. The cloud catalog can inspect the requested library before the browser mounts. Old `/library/:id` bookmarks are converted on entry.
+
+## Share feature state in a URL
+
+A feature opts in by contributing to `urlPersistenceFacet` from
+`src/lib/navigation/registry/persistence.ts`. For example, a feature with a
+`Signal<'open' | 'all'>` can share a filter as `?ui.issues=open`.
+
+```ts
+contribute(urlPersistenceFacet, () => ({
+  kind: 'field',
+  key: 'issues',
+  publish: () => filter.value === 'open' ? 'open' : undefined,
+  restore: (value) => {
+    filter.value = value === 'open' ? 'open' : 'all'
+  },
+}))
+```
+
+Choose a unique key and publish only public, shareable data. The boundary
+reads the address at startup. Back and Forward restore a saved visit when
+selection commits. An absent or repeated field arrives as `undefined`.
+Signal changes replace the current entry without running a loader or adding a
+Back step. Removing a contribution removes its field from the address.
+
+Use an entry field when the value belongs to one navigation visit. For
+example, `settingsPersistence` publishes `?settings=user#workspaces` over the
+existing resource. Its history metadata lets Close return to the previous
+visit. A pasted URL opens directly and closes in place.
+The feature owns its section and the browser boundary owns history writes.
+Changing sections replaces the same visit.
+
+## Handle a one-time instruction in a link
+
+Use `launchFacet` from `src/lib/navigation/registry/launch.ts` for an instruction
+such as `?revealIssue=123`. Export one stable descriptor from the feature and
+use that same object in its registration and consumer.
+
+```ts
+export const revealIssue = {
+  keys: ['revealIssue'],
+  order: 50,
+  matches: (params) => params.has('revealIssue'),
+  decode: (params) => params.get('revealIssue'),
+} satisfies LaunchInstruction
+
+export default contribute(launchFacet, () => revealIssue)
+```
+
+In the feature's mounted consumer, wait for the required state before claiming
+the instruction. Keep matching and decoding pure. Only the consumer that
+successfully claims the instruction should perform the action.
+
+```ts
+const launch = useLaunchRequest(revealIssue)
+useEffect(() => {
+  if (!ready || !launch) return
+  if (launch.consume() && launch.request) reveal(launch.request)
+}, [ready, launch, reveal])
+```
+
+Navigation omits all matched instructions from published links and history.
+The lowest order runs first. Consuming it replaces the current entry and
+leaves the next instruction available. This lets an import open its project
+before Zookeeper receives a prompt. Commands dispatch from the shell. A
+conversation pane only claims the prompt that prefills its input.
 
 ## Execution and saving
 
