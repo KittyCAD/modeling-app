@@ -195,6 +195,19 @@ it.each([
     let checking = false
     const request = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname
+      if (
+        base === 'changed after preflight' &&
+        summary.current_version_id === 'job-save' &&
+        init?.method === 'POST' &&
+        path.endsWith('/versions')
+      )
+        return Response.json(
+          {
+            error_code: 'factory_revision_conflict',
+            message: 'Version conflict',
+          },
+          { status: 409 }
+        )
       if (path === '/user/projects/' + cloudProjectId)
         return Response.json({
           id: cloudProjectId,
@@ -209,17 +222,8 @@ it.each([
             },
           ],
         })
-      if (path.endsWith('/versions') && init?.method === 'POST') {
-        if (base === 'changed after preflight')
-          return Response.json(
-            {
-              error_code: 'factory_revision_conflict',
-              message: 'Version conflict',
-            },
-            { status: 409 }
-          )
+      if (path.endsWith('/versions') && init?.method === 'POST')
         return Response.json({ id: jobId, status: 'quoting' })
-      }
       if (path.endsWith('/factory/jobs'))
         return Response.json({ items: [summary] })
       if (
@@ -391,27 +395,95 @@ it.each([
     checking = true
     if (base === 'superseded') summary.current_version_id = 'coworker-revision'
     if (base === 'in production') summary.status = 'in_production'
+    const posts = () =>
+      request.mock.calls.filter(([, init]) => init?.method === 'POST')
     const reviewed = account.draft.peek().order
     fireEvent.click(submit)
-    if (base === 'changed after preflight') {
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        /job has changed.*copy.*reopen.*latest.*reapply/i
-      )
+    if (base === 'superseded' || base === 'changed after preflight') {
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Someone else has updated this job.')
+      expect(alert).toHaveTextContent(/Your revision wasn’t submitted.*Copy/)
+      expect(alert).toHaveFocus()
+      expect(
+        screen.getByRole('button', { name: 'Submit revision' })
+      ).toBeDisabled()
       expect(account.draft.peek().order).toBe(reviewed)
       expect(account.uncertain.peek()).toBe(false)
-      const posts = request.mock.calls.filter(
-        ([, init]) => init?.method === 'POST'
-      )
-      expect(await submittedParts(posts)).toMatchObject({
+      const openLatest = 'Discard and open latest revision'
+      if (base === 'superseded') {
+        clickButton('Keep editing')
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Edit pin.kcl' })
+        )
+        expect(screen.getByLabelText('Quantity')).toHaveValue(3)
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Someone else has updated this job.'
+        )
+        expect(screen.getByRole('button', { name: openLatest })).toBeEnabled()
+        fillField('Quantity', '4')
+        clickButton('Update Part')
+        clickButton('Update job for review')
+        expect(
+          await screen.findByRole('button', { name: 'Submit revision' })
+        ).toBeDisabled()
+        expect(posts()).toHaveLength(0)
+        return
+      }
+
+      clickButton(openLatest)
+      clickButton('Go back', within(await screen.findByRole('dialog')))
+      expect(account.draft.peek().order).toBe(reviewed)
+
+      // An out-of-date read after the conflict must not replace the draft.
+      clickButton(openLatest)
+      clickButton('Discard revision')
+      expect(
+        await screen.findByText(/Couldn’t open the latest revision/)
+      ).toBeVisible()
+      await waitFor(() => expect(alert).toHaveFocus())
+      expect(account.draft.peek().order).toBe(reviewed)
+      expect(screen.getByRole('button', { name: 'Keep editing' })).toBeEnabled()
+
+      summary.current_version_id = 'coworker-revision'
+      clickButton(openLatest)
+      clickButton('Discard revision')
+      expect(
+        await screen.findByRole('button', { name: 'Edit plate.kcl' })
+      ).toBeEnabled()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(account.draft.peek()).toMatchObject({
+        jobId,
+        jobVersionId: 'coworker-revision',
+        parts: [
+          { entry: 'plate.kcl', project: { version: 'coworker-model' } },
+          { entry: 'pin.kcl', specs: { quantity: '1' } },
+        ],
+      })
+      expect(await submittedParts(posts())).toMatchObject({
         expected_version_id: 'job-save',
+      })
+
+      // Only a deliberate submission uses the new base and the coworker's model.
+      clickButton('Edit pin.kcl')
+      fillField('Quantity', '3')
+      clickButton('Update Part')
+      clickButton('Update job for review')
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Submit revision' })
+      )
+      await waitFor(() => expect(posts()).toHaveLength(2))
+      expect(await submittedParts(posts().slice(1))).toMatchObject({
+        expected_version_id: 'coworker-revision',
+        parts: [
+          { path: entry, project_version_id: 'coworker-model' },
+          { path: 'pin.kcl', quantity: 3 },
+        ],
       })
       return
     }
     if (base !== 'current') {
       const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent(
-        base === 'superseded' ? /job has changed/i : /could not verify/i
-      )
+      expect(alert).toHaveTextContent(/could not verify/i)
       expect(
         request.mock.calls.some(([, init]) => init?.method === 'POST')
       ).toBe(false)
@@ -424,10 +496,7 @@ it.each([
     await waitFor(() => expect(account.draft.peek()).toEqual({}))
     expect(screen.queryByText('Job revised')).toBeNull()
     expect(navigate).not.toHaveBeenCalled()
-    const posts = request.mock.calls.filter(
-      ([, init]) => init?.method === 'POST'
-    )
-    const body = await submittedParts(posts)
+    const body = await submittedParts(posts())
     expect(body).not.toHaveProperty('shipping_address_revision_id')
     expect(body).toMatchObject({
       expected_version_id: 'job-save',

@@ -263,7 +263,6 @@ type Shipping = Committed & {
 
 // During review the order owns the parts, including any acknowledged cloud versions.
 type Review = Committed & {
-  rejection?: Error
   shipping?: never
   order: ReviewedOrder
   parts?: never
@@ -278,6 +277,8 @@ type Receipt = Committed & {
 
 export type FactoryDraft = Readonly<
   Request & {
+    // A stale base stays stale while the user inspects or edits their draft.
+    rejection?: Error | 'stale'
     submittedParts?: readonly DraftPart[]
     opening?: OpenProjectSession
     copiedFrom?: { tabId: string; signal: AbortSignal }
@@ -514,6 +515,7 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
   return {
     ...request,
     submittedParts: draft.submittedParts,
+    rejection: draft.rejection === 'stale' ? 'stale' : undefined,
     opening,
     copiedFrom,
     // Pin an implicit default too. A later catalog refresh may change it.
@@ -528,7 +530,7 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
           }
         : delivery,
     order,
-  }
+  } satisfies FactoryDraft
 }
 
 // Sibling reads replace the draft but preserve the active edit.

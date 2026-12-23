@@ -48,6 +48,7 @@ import {
 } from '@src/lib/manufacturing/part'
 import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { createRevisionModels } from '@src/lib/manufacturing/revisionModels'
+import { RevisionConflict } from '@src/lib/manufacturing/RevisionConflict'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
 import type {
   AddressSuggestion,
@@ -343,8 +344,10 @@ export function JobForm({
     )
       return issue
   }
+  const stale = draft.rejection === 'stale'
   const error =
-    visibleError() || (draft.order && !pending ? (draft.rejection ?? '') : '')
+    visibleError() ||
+    (draft.order && !pending && !stale ? (draft.rejection ?? '') : '')
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
   const submission = account.submission(app, draft, binding?.opening)
   const addingParts = !draft.shipping && !order
@@ -506,6 +509,13 @@ export function JobForm({
 
   return (
     <div className={styles.sections}>
+      {stale && (
+        <RevisionConflict
+          account={account}
+          draft={draft}
+          onEdit={() => showStep(false)}
+        />
+      )}
       <QuoteProject
         account={account}
         binding={binding}
@@ -715,21 +725,23 @@ export function JobForm({
           </p>
           <div className={order.jobId ? styles.actions : styles.stepActions}>
             {discardRevision}
-            <ActionButton
-              Element="button"
-              type="button"
-              variant="secondary"
-              disabled={pending}
-              onClick={() => showStep(!order.jobId)}
-            >
-              {order.jobId ? 'Edit part details' : 'Back'}
-            </ActionButton>
+            {!stale && (
+              <ActionButton
+                Element="button"
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                onClick={() => showStep(!order.jobId)}
+              >
+                {order.jobId ? 'Edit part details' : 'Back'}
+              </ActionButton>
+            )}
             <ActionButton
               Element="button"
               type="button"
               variant="primary"
               aria-live="polite"
-              disabled={pending || drawingPending}
+              disabled={stale || pending || drawingPending}
               onClick={() => {
                 if (targetId && needsOpen) {
                   void openCloudProject(targetId)

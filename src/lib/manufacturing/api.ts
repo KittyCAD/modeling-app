@@ -223,10 +223,8 @@ export type Outcome =
       submittedFile?: string
     }
   | { kind: 'rejected'; message: string; revision?: string }
+  | { kind: 'stale' }
   | { kind: 'uncertain' }
-
-export const staleRevisionMessage =
-  'This job has changed. Copy your edits before discarding this revision. Reopen the latest version in Manufacturing and reapply your edits.'
 
 // Only immutable cloud references go over the wire. A revision may keep
 // drawings from an earlier version after the customer explicitly accepts them.
@@ -285,7 +283,8 @@ function prepareJob({
     })
   }
   if (jobId) {
-    if (!jobVersionId) return new Error(staleRevisionMessage)
+    if (!jobVersionId)
+      return new Error('Reopen the job to start from its latest revision.')
     return { projectId, parts, jobId, jobVersionId }
   }
   if (!delivery || !completeAddress(delivery)) return invalid
@@ -382,7 +381,7 @@ export async function submitJob(
         error.status === 409 &&
         error.error_code === 'factory_revision_conflict'
       )
-        return { kind: 'rejected', message: staleRevisionMessage }
+        return { kind: 'stale' }
       return {
         kind: 'rejected',
         message: error.message || 'Check the job details and try again.',

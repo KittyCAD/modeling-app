@@ -12,7 +12,6 @@ import {
   loadCatalog,
   type Order,
   type Outcome,
-  staleRevisionMessage,
   submitJob,
 } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
@@ -246,26 +245,28 @@ export function createFactoryAccount(
           // A revision replaces the entire parts list. Check the draft's base
           // right before posting. Only the API can guard against concurrent writes.
           const base = draft.peek()
+          if (base.rejection === 'stale') return { kind: 'stale' }
           const latest = await detail(order.jobId, signal).catch(
             () => undefined
           )
           const submitted = latest?.job?.id && revisionFor(latest)
-          if (!submitted || signal.aborted)
-            return {
-              kind: 'rejected',
-              message:
-                'Could not verify the latest job revision. Nothing was submitted. Try again.',
-            }
           if (
+            !submitted ||
+            signal.aborted ||
             draft.peek() !== base ||
             base.order !== order ||
             base.jobId !== order.jobId ||
             base.jobVersionId !== order.jobVersionId ||
             submitted.jobId !== order.jobId ||
-            submitted.parts[0].project.id !== order.parts[0]?.project?.id ||
-            submitted.jobVersionId !== base.jobVersionId
+            submitted.parts[0].project.id !== order.parts[0]?.project?.id
           )
-            return { kind: 'rejected', message: staleRevisionMessage }
+            return {
+              kind: 'rejected',
+              message:
+                'Could not verify the latest job revision. Nothing was submitted. Try again.',
+            }
+          if (submitted.jobVersionId !== base.jobVersionId)
+            return { kind: 'stale' }
           if (sameRevisionParts(submitted.parts, order.parts))
             return {
               kind: 'rejected',

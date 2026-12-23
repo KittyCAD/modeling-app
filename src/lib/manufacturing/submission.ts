@@ -388,6 +388,10 @@ export function createSubmission(
       )
         return { openCopy: id }
     }
+    if (result.kind === 'stale') {
+      state.value = { ...base, rejection: 'stale' }
+      return
+    }
     if (result.kind === 'rejected') {
       // Keep the server's response available even if the submitting pane closed.
       const rejection = new Error(result.message)
