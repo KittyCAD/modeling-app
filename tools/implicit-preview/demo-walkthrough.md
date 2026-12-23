@@ -55,7 +55,14 @@ In a second terminal at the modeling-app root run
 node tools/implicit-preview/serve-gallery.mjs
 ```
 
-Expect 95 KCL files including imported parts. In one Chrome tab in a fresh
+Set `ZDS_GALLERY_ENGINE_DIR` if the Engine checkout is outside `../engine`.
+Set `ZDS_GALLERY_G_WAGON_DIR` to a local G-Wagon KCL archive to include
+its entry point and imported parts. For a large assembly that exceeds the
+default execution or handoff deadline, set `ZDS_GALLERY_EXECUTION_TIMEOUT_MS`
+for that gallery.
+
+Expect 95 KCL files including imported parts before adding the optional
+G-Wagon archive. In one Chrome tab in a fresh
 profile, open http://127.0.0.1:15289/demo. The engine accepts one connected
 editor at a time. The gallery launcher uses browser-local project storage,
 enables implicit execution, builds progressive meshes and requests CAD selection data.

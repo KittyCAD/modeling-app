@@ -7,13 +7,15 @@ import { MeasurementStatusBarItemView } from '@src/registry/extensions/engineSce
 import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
+import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import toast from 'react-hot-toast'
 
 export function ScreenshotItem({ context }: { context: ModelingViewContext }) {
@@ -177,6 +179,7 @@ export function GeometryModeItem({
 
 export function FirstFrameItem({ context }: { context: ModelingViewContext }) {
   useSignals()
+  const tooltipId = useId()
   const run = context.session.resource.value?.localHost?.firstFrame?.value
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
@@ -188,21 +191,26 @@ export function FirstFrameItem({ context }: { context: ModelingViewContext }) {
   }, [run])
   if (!run) return null
   const elapsed = Math.max(0, now - run.started)
-  const seconds = (run.elapsedMs ?? elapsed) / 1000
+  const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`
+  const firstFrameLabel = run.elapsedMs == null ? 'Rendering' : 'First frame'
+  const handoffPending = run.nativeHandoffMs === null
+  const handoffLabel = handoffPending ? 'Waiting for B-rep' : 'B-rep handoff'
+  /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Timing details open on focus as well as hover. */
   return (
-    <>
+    <div
+      className="flex items-center"
+      tabIndex={0}
+      aria-describedby={tooltipId}
+    >
       <span
         data-testid="first-frame-time"
         className={
           defaultStatusBarItemClassNames + ' tabular-nums whitespace-nowrap'
         }
-        title="KCL start to the first frame of the whole model, including export, transfer and rendering. Partial marks the earliest in-progress geometry. Excludes connection setup, later refinement and native handoff."
       >
         {run.mode === 'implicit' ? 'Implicit' : 'B-rep'} ·{' '}
-        {run.partialMs != null &&
-          `Partial ${(run.partialMs / 1000).toFixed(2)} s · `}
-        {run.elapsedMs == null ? 'Rendering' : 'First frame'}{' '}
-        {seconds.toFixed(2)} s
+        {run.partialMs != null && `Partial ${seconds(run.partialMs)} · `}
+        {firstFrameLabel} {seconds(run.elapsedMs ?? elapsed)}
       </span>
       {run.nativeHandoffMs !== undefined && (
         <span
@@ -210,14 +218,49 @@ export function FirstFrameItem({ context }: { context: ModelingViewContext }) {
           className={
             defaultStatusBarItemClassNames + ' tabular-nums whitespace-nowrap'
           }
-          title="Time from the start of implicit KCL execution until the editable native B-rep takes over."
         >
-          {run.nativeHandoffMs === null ? 'Waiting for B-rep' : 'B-rep handoff'}{' '}
-          {((run.nativeHandoffMs ?? elapsed) / 1000).toFixed(2)} s
+          {handoffLabel} {seconds(run.nativeHandoffMs ?? elapsed)}
         </span>
       )}
-    </>
+      <Tooltip id={tooltipId} position="top-right" keepInViewport>
+        <dl className="grid grid-cols-[auto_auto] gap-x-4 text-left tabular-nums">
+          <dt className="col-span-2 font-medium">Time from KCL start</dt>
+          {run.partialMs != null && (
+            <>
+              <dt>Partial B-rep</dt>
+              <dd className="text-right">{seconds(run.partialMs)}</dd>
+            </>
+          )}
+          <dt>{firstFrameLabel}</dt>
+          <dd className="text-right">{seconds(run.elapsedMs ?? elapsed)}</dd>
+          {run.meshRefinements?.map(({ detail, elapsedMs }) => (
+            <Fragment key={detail}>
+              <dt>{detail}-cell mesh</dt>
+              <dd className="text-right">{seconds(elapsedMs)}</dd>
+            </Fragment>
+          ))}
+          {run.nativeHandoffMs !== undefined && (
+            <>
+              <dt className="flex items-center gap-1">
+                B-rep handoff
+                {handoffPending && (
+                  <CustomIcon
+                    name="loading"
+                    aria-label="B-rep handoff in progress"
+                    className="size-4 motion-safe:animate-spin"
+                  />
+                )}
+              </dt>
+              <dd className="text-right">
+                {seconds(run.nativeHandoffMs ?? elapsed)}
+              </dd>
+            </>
+          )}
+        </dl>
+      </Tooltip>
+    </div>
   )
+  /* eslint-enable jsx-a11y/no-noninteractive-tabindex */
 }
 
 export function ExecutionItem({ context }: { context: ModelingViewContext }) {

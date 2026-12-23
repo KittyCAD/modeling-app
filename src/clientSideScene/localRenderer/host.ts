@@ -13,6 +13,8 @@ export type FirstFrameTiming = {
   started: number
   partialMs?: number
   elapsedMs?: number
+  /** Presented mesh refinements, timed from the same execution start. */
+  meshRefinements?: ReadonlyArray<{ detail: number; elapsedMs: number }>
   /** Time from execution start to editable native handoff. Null while replaying. */
   nativeHandoffMs?: number | null
 }

@@ -90,6 +90,7 @@ it('keeps the field scene active until a ready native scene is promoted with the
     mode: 'implicit',
     started: performance.now() - 2100,
     elapsedMs: 2100,
+    meshRefinements: [{ detail: 64, elapsedMs: 2200 }],
     nativeHandoffMs: null,
   }
   const promotedTiming = signal(null)

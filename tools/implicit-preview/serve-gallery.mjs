@@ -7,6 +7,7 @@ const port = Number(process.env.ZDS_GALLERY_PORT ?? 15289),
 const progressive = process.env.ZDS_GALLERY_PROGRESSIVE !== '0'
 const nativePort = Number(process.env.ZDS_GALLERY_BACKGROUND_ENGINE_PORT ?? 0)
 const editableNative = process.env.ZDS_GALLERY_EDITABLE_NATIVE === '1'
+const executionTimeout = Number(process.env.ZDS_GALLERY_EXECUTION_TIMEOUT_MS ?? 0)
 if (
   ![port, engine].every(
     (value) => Number.isInteger(value) && value > 0 && value <= 65535
@@ -27,6 +28,13 @@ if (
 }
 if (editableNative && nativePort === 0)
   throw Error('Editable native handoff requires a background Engine port')
+if (
+  !Number.isInteger(executionTimeout) ||
+  executionTimeout < 0 ||
+  executionTimeout > 2_147_483_647
+) {
+  throw Error('Invalid gallery execution timeout')
+}
 const origin = `http://127.0.0.1:${port}`
 Object.assign(process.env, {
   VITE_ZOO_API_TOKEN: 'localhost',
@@ -49,6 +57,18 @@ const server = await createServer({
       name: 'local-demo',
       enforce: 'pre',
       transform(code, id) {
+        if (executionTimeout > 0 && id.endsWith('/kcl/modeling/session.ts')) {
+          return code.replace(
+            /('KCL execution timed out\. Return to this view to reconnect\.'[\s\S]*?)(60_000)/,
+            (_, timeoutHandler) => timeoutHandler + executionTimeout
+          )
+        }
+        if (executionTimeout > 0 && id.endsWith('/kcl/scene/open.ts')) {
+          return code.replaceAll(
+            'AbortSignal.timeout(45_000)',
+            `AbortSignal.timeout(${executionTimeout})`
+          )
+        }
         // This demo has a geometry server only. Use the browser's directory
         // library for both the seeded gallery and projects created from Home.
         if (id.endsWith('/cloudProjects/registry/index.ts')) {
@@ -141,6 +161,8 @@ const server = await createServer({
       this.requestImplicitSelection()
       const isCurrentModel = () => isCurrent() && this.implicitModel === model
       const presented = []
+      const timer = this.host.firstFrame
+      const started = timer?.peek()?.started
       const waitForFrame = async (detail) => {
         if (!(await model.firstDraw.promise) || !isCurrentModel()) return false
         // Let the current mesh finish drawing and reach a browser paint
@@ -150,6 +172,16 @@ const server = await createServer({
         if (!isCurrentModel()) return false
         presented.push(detail)
         this.container.dataset.implicitMeshFrames = presented.join(',')
+        const timing = timer?.peek()
+        if (detail !== 32 && timer && timing?.mode === 'implicit' && timing.started === started) {
+          timer.value = {
+            ...timing,
+            meshRefinements: [
+              ...(timing.meshRefinements ?? []),
+              { detail, elapsedMs: performance.now() - timing.started },
+            ],
+          }
+        }
         return true
       }
       if (!(await waitForFrame(32))) return

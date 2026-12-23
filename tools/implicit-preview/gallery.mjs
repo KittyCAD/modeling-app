@@ -2,7 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const samples = 'public/kcl-samples'
-const fixtures = '../engine/assets/tests/api/kcl/implicit'
+const fixtures = path.join(
+  process.env.ZDS_GALLERY_ENGINE_DIR ?? '../engine',
+  'assets/tests/api/kcl/implicit'
+)
 const corpus = '../kcl-corpus/corpus/zoo-public-projects'
 const read = (file) => fs.readFileSync(file, 'utf8')
 
@@ -97,6 +100,8 @@ export function gallery() {
   })) {
     files.set(name, read(source))
   }
+  const gWagonDir = process.env.ZDS_GALLERY_G_WAGON_DIR
+  if (gWagonDir) assembly(gWagonDir, '11 G-Wagon/01-g-wagon.kcl')
   const projects = {
     'bc85c8c8-695b-46aa-9476-299b0cb424e4': '03 Tractor/01-tractor.kcl',
     '726bac14-2a66-4269-aac3-5ee5ced836e7': '04 Machinery/field-cannon.kcl',

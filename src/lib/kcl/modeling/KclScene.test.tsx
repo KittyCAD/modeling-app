@@ -480,13 +480,26 @@ it('labels first frame by the execution that drew it and resets for a new run', 
         mode: 'implicit',
         started: performance.now(),
         elapsedMs: 1234,
+        meshRefinements: [
+          { detail: 64, elapsedMs: 1410 },
+          { detail: 256, elapsedMs: 1910 },
+        ],
         nativeHandoffMs: null,
       }
     })
     expect(timer).toHaveTextContent('Implicit · First frame 1.23 s')
+    expect(
+      screen.getByText('64-cell mesh').nextElementSibling
+    ).toHaveTextContent('1.41 s')
+    expect(
+      screen.getByText('256-cell mesh').nextElementSibling
+    ).toHaveTextContent('1.91 s')
     expect(screen.getByTestId('native-handoff-time')).toHaveTextContent(
       'Waiting for B-rep'
     )
+    expect(
+      screen.getByLabelText('B-rep handoff in progress')
+    ).toBeInTheDocument()
     await act(async () => {
       const run = firstFrame.peek()
       if (run) firstFrame.value = { ...run, nativeHandoffMs: 2780 }
@@ -495,11 +508,16 @@ it('labels first frame by the execution that drew it and resets for a new run', 
     expect(screen.getByTestId('native-handoff-time')).toHaveTextContent(
       'B-rep handoff 2.78 s'
     )
+    expect(screen.queryByLabelText('B-rep handoff in progress')).toBeNull()
+    expect(
+      screen.getByText('B-rep handoff').nextElementSibling
+    ).toHaveTextContent('2.78 s')
     await act(async () => {
       firstFrame.value = { mode: 'brep', started: performance.now() }
     })
     expect(timer).toHaveTextContent('B-rep · Rendering')
     expect(screen.queryByTestId('native-handoff-time')).toBeNull()
+    expect(screen.queryByText('64-cell mesh')).toBeNull()
     await act(async () => {
       firstFrame.value = {
         mode: 'brep',
