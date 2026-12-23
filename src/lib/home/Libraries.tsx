@@ -511,7 +511,7 @@ function ProjectLibraryOverview({
         className="border-t b-4 pt-3 first-of-type:border-t-0"
       >
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-2xl font-bold">{title}</h2>
+          <h2 className="ps-1 text-2xl font-bold">{title}</h2>
           {actions && (
             <div
               data-library-actions

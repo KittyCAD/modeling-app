@@ -151,7 +151,7 @@
   }
 
   .libraries [data-library-summary] > a:first-child > div {
-    @apply h-6 w-6 bg-transparent text-2;
+    @apply h-6 w-6 justify-start bg-transparent text-2;
   }
 
   .libraries [data-library-summary] > a:first-child span {

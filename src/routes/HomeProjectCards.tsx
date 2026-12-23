@@ -97,10 +97,10 @@ export function ProjectLibraryPreviewRow({
   const isActiveDropTarget =
     projectLibraryDrag?.isLibraryDragOver(library) ?? false
   const descriptionMarkdown = library.presentation?.descriptionMarkdown
-  const sectionClassName = `flex flex-col gap-3 rounded-sm border py-2 ${
+  const sectionClassName = `flex flex-col gap-3 rounded-sm py-2 ${
     isActiveDropTarget
-      ? 'border-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
-      : 'border-transparent'
+      ? 'outline outline-1 outline-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
+      : ''
   }`
 
   return (
@@ -112,7 +112,7 @@ export function ProjectLibraryPreviewRow({
     >
       <div
         data-library-summary
-        className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
+        className="group flex items-center gap-3 rounded-sm p-1 hover:outline hover:outline-1 hover:outline-primary/30 hover:bg-primary/5"
       >
         <Link
           to={libraryRoute}
@@ -173,7 +173,7 @@ export function ProjectLibraryPreviewRow({
           as="div"
           text={descriptionMarkdown}
           allowImages={false}
-          className="overflow-x-auto break-words text-xs text-2 [&_p+p]:mt-2"
+          className="overflow-x-auto break-words px-1 text-xs text-2 [&_p+p]:mt-2"
         />
       )}
       {previewProjects.length > 0 ? (
@@ -197,7 +197,7 @@ export function ProjectLibraryPreviewRow({
         </p>
       )}
       {previewCount && (
-        <p className="m-0 text-xs text-2">
+        <p className="m-0 px-1 text-xs text-2">
           {previewCount} &middot;{' '}
           <Link
             to={libraryRoute}
