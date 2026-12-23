@@ -1,5 +1,7 @@
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import {
   HomePreviewContext,
+  HomePreviewCaptureContext,
   HomePreviewDesignActionContext,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import { ActionButton } from '@src/components/ActionButton'
@@ -91,6 +93,25 @@ export function KclScene({
     useContext(HomePreviewContext) ||
     (context.preview?.value && interaction?.id !== 'kcl.sketch')
   const BehaviorView = behavior?.Component
+  const capture = useContext(HomePreviewCaptureContext)
+  const visible = useAreaVisibility()
+  useLayoutEffect(() => {
+    const target = viewport.current
+    if (
+      !capture ||
+      !visible ||
+      !target ||
+      !resource ||
+      workspaceRole === 'additional' ||
+      capture.editorId !== context.executor.editor.id
+    )
+      return
+    const source = { target, capture: () => resource.captureScreenshot() }
+    capture.source.value = source
+    return () => {
+      if (capture.source.peek() === source) capture.source.value = undefined
+    }
+  }, [capture, visible, resource, context, workspaceRole])
   const openDesign = useContext(HomePreviewDesignActionContext)
   useEffect(() => {
     if (viewport.current && behavior && !preview)

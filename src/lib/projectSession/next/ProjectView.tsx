@@ -2,12 +2,15 @@ import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import {
   HomePreviewContext,
+  HomePreviewCaptureContext,
+  type PreviewCapture,
   HomePreviewDesignActionContext,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
+import { signal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
@@ -18,7 +21,7 @@ import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -46,6 +49,15 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const homePreview = selected.workspace?.id === 'home.preview'
+  const previewEditor = homePreview ? active?.editor.id : undefined
+  const previewCapture = useMemo(
+    () =>
+      previewEditor && {
+        editorId: previewEditor,
+        source: signal<PreviewCapture>(),
+      },
+    [previewEditor]
+  )
   const workspaceSelection = selected.tabs?.selection
   const openDesign =
     homePreview &&
@@ -86,32 +98,34 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <HomePreviewContext.Provider value={selected.preview}>
-        <ProjectConversationProvider
-          tabId={selected.tabId}
-          opening={session}
-          inputs={inputs.conversation}
-          active={activeChatView}
-        >
-          <main
-            aria-label="Editor views"
-            className="isolate flex min-h-0 flex-1 flex-col"
+        <HomePreviewCaptureContext.Provider value={previewCapture}>
+          <ProjectConversationProvider
+            tabId={selected.tabId}
+            opening={session}
+            inputs={inputs.conversation}
+            active={activeChatView}
           >
-            <HomePreviewDesignActionContext.Provider value={openDesign}>
-              <ProjectLayout
-                key={selected.tabId}
-                selected={selected}
-                active={active}
-                editors={editors}
-                settings={settings}
-                opening={session}
-                visibility={inputs.visibility.value}
-                areas={inputs.areas.value}
-                companions={inputs.companions.value}
-                definitions={inputs.definitions.value}
-              />
-            </HomePreviewDesignActionContext.Provider>
-          </main>
-        </ProjectConversationProvider>
+            <main
+              aria-label="Editor views"
+              className="isolate flex min-h-0 flex-1 flex-col"
+            >
+              <HomePreviewDesignActionContext.Provider value={openDesign}>
+                <ProjectLayout
+                  key={selected.tabId}
+                  selected={selected}
+                  active={active}
+                  editors={editors}
+                  settings={settings}
+                  opening={session}
+                  visibility={inputs.visibility.value}
+                  areas={inputs.areas.value}
+                  companions={inputs.companions.value}
+                  definitions={inputs.definitions.value}
+                />
+              </HomePreviewDesignActionContext.Provider>
+            </main>
+          </ProjectConversationProvider>
+        </HomePreviewCaptureContext.Provider>
       </HomePreviewContext.Provider>
     </div>
   )
