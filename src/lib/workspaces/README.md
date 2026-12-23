@@ -226,6 +226,10 @@ Finish or stop work and resolve queued messages before starting another chat.
 
 Chats expands Zookeeper if needed or adds it if missing. Use **Back** beside **Arrange** to reverse either layout change.
 
+When you open **Chats**, Studio loads history until it finds 10 saved
+conversations or runs out of history for your projects. New drafts don't
+count toward the 10.
+
 Move **Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
 On Home, opening a chat switches the preview in place. In Modeling it focuses

@@ -24,10 +24,15 @@ import {
   filterChats,
   type RecentChat,
 } from '@src/lib/zookeeper/recentChats'
-import { zookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
+import {
+  type ZookeeperHomeService,
+  zookeeperHomeService,
+} from '@src/lib/zookeeper/registry/contract'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import chatStyles from './RecentChats.module.css'
+
+const INITIAL_CHAT_COUNT = 10
 
 const statusLabels = {
   working: 'Working',
@@ -209,6 +214,15 @@ function ProjectGroup({
   )
 }
 
+function loadMoreChats(history: NonNullable<ZookeeperHomeService['history']>) {
+  void history
+    .loadMore()
+    .then((error) => {
+      if (error) reportRejection(error)
+    })
+    .catch(reportRejection)
+}
+
 export function RecentChats() {
   useSignals()
   const { registry } = useApp()
@@ -247,7 +261,23 @@ export function RecentChats() {
   }, [])
   const chats = inbox.rows.value
   const hasMore = history?.hasMore.value ?? false
-  const empty = !chats.length && !hasMore && !history?.loading.value
+  const failed = history?.failed.value
+  // A page can contain only blank prompts or chats outside this library.
+  const savedCount = chats.filter((chat) => chat.id).length
+  const projectHistory =
+    history && !failed && savedCount < INITIAL_CHAT_COUNT
+      ? history.projectHistory.value
+      : undefined
+  const loadRecent =
+    hasMore && !history?.loading.value && projectHistory === 'unloaded'
+  useEffect(() => {
+    if (history && loadRecent) loadMoreChats(history)
+  }, [history, loadRecent, chats])
+  const loading =
+    history?.loading.value ||
+    loadRecent ||
+    (!chats.length && projectHistory === 'pending')
+  const empty = !chats.length && !hasMore && !loading
   const matches = filterChats(chats, query)
   // Keep the current search intact. The next edit filters the draft normally.
   const pinned =
@@ -354,29 +384,26 @@ export function RecentChats() {
                   </ProjectGroup>
                 ))
               : rows.map(renderChat)}
-            {!rows.length && (chats.length > 0 || !hasMore) && (
+            {!rows.length && (chats.length > 0 || loading) && (
               <li>
                 <p role="status" className="p-2 text-xs text-2">
                   {chats.length ? 'No matching chats' : 'Loading…'}
                 </p>
               </li>
             )}
-            {(!chats.length || !searching) && history && hasMore && (
+            {(chats.length ? !searching : !loading) && history && hasMore && (
               <li>
                 <button
                   type="button"
-                  disabled={history.loading.value}
+                  disabled={loading}
                   className="m-0 w-full rounded border-0 bg-transparent p-2 text-sm text-2 hover:bg-3"
-                  onClick={() =>
-                    void history
-                      .loadMore()
-                      .then((error) => {
-                        if (error) reportRejection(error)
-                      })
-                      .catch(reportRejection)
-                  }
+                  onClick={() => loadMoreChats(history)}
                 >
-                  {history.loading.value ? 'Loading…' : 'Load older chats'}
+                  {loading
+                    ? 'Loading…'
+                    : failed
+                      ? 'Retry loading chats'
+                      : 'Load older chats'}
                 </button>
               </li>
             )}
