@@ -1060,7 +1060,9 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
   test(
     'Rename a project from another library',
     { tag: '@web' },
-    async ({ page, homePage, cmdBar, fs, folderSetupFn }) => {
+    async ({ context, page, homePage, cmdBar, fs, folderSetupFn }) => {
+      // The overview and rename picker also include the signed-in user's projects.
+      await mockCloudStorage(context, { startEmpty: true, mockModeling: false })
       const libraries: ProjectLibrarySetting[] = []
       await folderSetupFn(async (dir) => {
         libraries.push(
@@ -1085,19 +1087,17 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         }
       })
       await homePage.projectsLoaded()
-      await page.evaluate((libraries) => {
-        window.app.settings.actor.send({
-          type: 'set.app.libraries',
-          data: { level: 'user', value: libraries },
-        })
-      }, libraries)
+      await selectProjectLibraries(page, libraries)
       await homePage.goToHomePageFromModeling()
       await expect(
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
-      await expect(
-        homePage.projectCardTitle.filter({ hasText: 'Bracket' })
-      ).toHaveCount(2)
+      const projectTitle = (library: string, name: string) =>
+        page
+          .getByRole('region', { name: `${library} library`, exact: true })
+          .getByRole('heading', { name, exact: true })
+      await expect(projectTitle('Local Projects', 'Bracket')).toBeVisible()
+      await expect(projectTitle('Client Projects', 'Bracket')).toBeVisible()
 
       await page.getByRole('button', { name: 'Commands' }).click()
       await page.getByRole('option', { name: 'rename project' }).click()
@@ -1118,14 +1118,9 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(
-        page.getByRole('heading', {
-          name: 'Updated Client Bracket',
-          exact: true,
-        })
+        projectTitle('Client Projects', 'Updated Client Bracket')
       ).toBeVisible()
-      await expect(
-        page.getByRole('heading', { name: 'Bracket', exact: true })
-      ).toBeVisible()
+      await expect(projectTitle('Local Projects', 'Bracket')).toBeVisible()
       const originalProjectToml = await fs.readFile(
         await fs.join(libraries[0].path, 'bracket', 'project.toml')
       )

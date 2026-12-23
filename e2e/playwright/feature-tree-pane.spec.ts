@@ -1,3 +1,4 @@
+import { waitForWebKitBillingToSettle } from '@e2e/playwright/lib/appSetup'
 import { paneRegion, openPane } from '@e2e/playwright/lib/paneSupport'
 import { getPixelRGBs } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -70,11 +71,11 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
   test(
     'Feature Tree follows the duplicate when the original Modeling Area is locked',
     { tag: ['@browsers', '@default-workspace'] },
-    async ({ page, fs, folderSetupFn, toolbar, modelingDialog }) => {
+    async ({ page, fs, folderSetupFn, homePage, toolbar, modelingDialog }) => {
       await page.setViewportSize({ width: 1600, height: 900 })
-      let project = ''
+      await waitForWebKitBillingToSettle(page)
       await folderSetupFn(async (dir) => {
-        project = await fs.join(dir, 'split-modeling')
+        const project = await fs.join(dir, 'split-modeling')
         await fs.mkdir(project, { recursive: true })
         for (const [file, body] of [
           ['main.kcl', 'assemblyBody'],
@@ -92,7 +93,7 @@ ${body} = extrude(disk, length = 5mm)`
           )
         }
       })
-      await page.goto(`/local/${encodeURIComponent(project)}?file=main.kcl`)
+      await homePage.openProject('split-modeling')
       const tree = toolbar.featureTreePane
       const assembly = tree.getByRole('button', { name: /assemblyBody/ })
       const hub = tree.getByRole('button', { name: /wheelHub/ })
