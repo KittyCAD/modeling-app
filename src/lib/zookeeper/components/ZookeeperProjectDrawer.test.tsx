@@ -98,11 +98,6 @@ it.each([
         activeId={signal(undefined)}
         currentProject={currentProject}
         projectModificationTimes={signal(new Map())}
-        history={{
-          hasMore: signal(false),
-          loading: signal(false),
-          loadMore: vi.fn(),
-        }}
         home={home}
         open={open}
         openProject={vi.fn()}
@@ -152,6 +147,16 @@ it.each([
   }
 )
 
+function chatHistory(hasMore: boolean, loadMore = vi.fn()) {
+  return {
+    hasMore: signal(hasMore),
+    loading: signal(false),
+    loadMore,
+    discovering: signal(false),
+    observeProjects: vi.fn(() => vi.fn()),
+  }
+}
+
 function drawerHome(
   conversationsFor: ZookeeperHomeService['conversationsFor']
 ): ZookeeperHomeService {
@@ -186,11 +191,6 @@ it('opens saved chats from the sidebar without an active project', () => {
       activeId={signal(undefined)}
       currentProject={signal(undefined)}
       projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(false),
-        loading: signal(false),
-        loadMore: vi.fn(),
-      }}
       home={drawerHome(() => [summary('saved', 'Saved prompt')])}
       open={signal(false)}
       openProject={openProject}
@@ -226,12 +226,7 @@ it('expands only the loaded chats with the project row’s More button', () => {
       activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(true),
-        loading: signal(false),
-        loadMore,
-      }}
-      home={home}
+      home={{ ...home, history: chatHistory(true, loadMore) }}
       open={signal(false)}
       openProject={vi.fn()}
       selectedKey={signal(undefined)}
@@ -284,10 +279,12 @@ it('shows project More at the bottom only when another project has conversations
       activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
-      history={{ hasMore: signal(false), loading: signal(false), loadMore }}
-      home={drawerHome(({ id }) =>
-        id.startsWith('project-') ? [summary(id, 'Project chat')] : []
-      )}
+      home={{
+        ...drawerHome(({ id }) =>
+          id.startsWith('project-') ? [summary(id, 'Project chat')] : []
+        ),
+        history: chatHistory(false, loadMore),
+      }}
       open={signal(false)}
       openProject={vi.fn()}
       selectedKey={signal(undefined)}
@@ -338,11 +335,13 @@ it('loads older chats even when their project has no drawer row yet', async () =
       activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
-      history={{ hasMore, loading, loadMore }}
-      home={drawerHome(({ id }) => {
-        if (id === entry.id) return [summary('bracket-chat', 'Bracket chat')]
-        return olderChat.value ? [summary('older-chat', 'Older chat')] : []
-      })}
+      home={{
+        ...drawerHome(({ id }) => {
+          if (id === entry.id) return [summary('bracket-chat', 'Bracket chat')]
+          return olderChat.value ? [summary('older-chat', 'Older chat')] : []
+        }),
+        history: { ...chatHistory(true), hasMore, loading, loadMore },
+      }}
       open={signal(false)}
       openProject={vi.fn()}
       selectedKey={signal(undefined)}
@@ -377,7 +376,11 @@ it('remembers hidden projects and keeps the chat pane available', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([entry, historyProject]))
   const open = signal(true)
+  const discovery = chatHistory(true)
+  const stop = vi.fn()
+  discovery.observeProjects.mockReturnValueOnce(stop)
   const home: ZookeeperHomeService = {
+    history: discovery,
     conversationsFor: (project) =>
       project.id === historyProject.id
         ? [
@@ -408,11 +411,6 @@ it('remembers hidden projects and keeps the chat pane available', () => {
       activeId={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(true),
-        loading: signal(false),
-        loadMore: vi.fn(),
-      }}
       home={home}
       open={open}
       openProject={vi.fn()}
@@ -430,6 +428,7 @@ it('remembers hidden projects and keeps the chat pane available', () => {
 
   const hide = screen.getByRole('button', { name: 'Hide project chats' })
   fireEvent.click(hide)
+  expect(stop).toHaveBeenCalledOnce()
   expect(hide).toHaveAttribute('aria-expanded', 'false')
   expect(history()).not.toBeInTheDocument()
   expect(loadOlder()).not.toBeInTheDocument()
@@ -444,6 +443,7 @@ it('remembers hidden projects and keeps the chat pane available', () => {
   expect(loadOlder()).not.toBeInTheDocument()
   const show = screen.getByRole('button', { name: 'Show project chats' })
   fireEvent.click(show)
+  expect(discovery.observeProjects).toHaveBeenCalledTimes(2)
   expect(show).toHaveAttribute('aria-expanded', 'true')
   expect(history()).toBeVisible()
   expect(loadOlder()).toBeVisible()
