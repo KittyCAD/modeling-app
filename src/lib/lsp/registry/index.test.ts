@@ -1,3 +1,4 @@
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
@@ -403,3 +404,36 @@ it('starts a real JSON server only for JSON and clears its diagnostics after an 
     await registry.dispose()
   }
 }, 15000)
+
+it('publishes versioned warnings before Code is bound and withdraws them on edits and disconnect', async () => {
+  const { registry, editors, workers } = await setup()
+  try {
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ext'))
+    const client = server()
+    workers[0].publish({ ...client, requireDiagnosticVersion: true })
+    await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(1))
+    const warning = { ...issue, severity: 2 }
+    client.notify(1, [warning])
+    const group = requireSuccess(editors.createAreaGroup(editor))
+    const read = () =>
+      registry
+        .get(diagnosticSources)
+        .flatMap((source) =>
+          source.kind === 'language' ? source.read(group) : []
+        )
+    expect(read()).toMatchObject([
+      { severity: 'warning', message: issue.message },
+    ])
+    editor.dispatch({ changes: { from: 3, insert: 'rude' } })
+    expect(read()).toEqual([])
+    await vi.waitFor(() => expect(client.messages('didChange')).toHaveLength(1))
+    client.notify(1, [warning])
+    expect(read()).toEqual([])
+    client.notify(2, [warning])
+    expect(read()).toHaveLength(1)
+    workers[0].publish(undefined)
+    expect(read()).toEqual([])
+  } finally {
+    await registry.dispose()
+  }
+})

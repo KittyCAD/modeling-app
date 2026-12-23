@@ -1,3 +1,5 @@
+import { EditorProblems } from '@src/lib/editorProblems/EditorProblems'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { ActionButton } from '@src/components/ActionButton'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import fsZds from '@src/lib/fs-zds'
@@ -102,6 +104,7 @@ function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
 }
 
 type Host = {
+  reports?: WorkspaceShellInputs['reports']
   tabs?: Tabs
   selection?: WorkspaceSelection
   context: AreaContext
@@ -149,9 +152,11 @@ function AreaContent({
   const projectReadOnly =
     context.scope !== 'global' &&
     !context.opening.project.value.metadata.readWriteAccess
+  const hasProblemIndicator =
+    !!host.reports && !!arrangement && layout.scope === 'file'
   const presentation = useMemo(
-    () => ({ config, projectReadOnly }),
-    [config, projectReadOnly]
+    () => ({ config, projectReadOnly, hasProblemIndicator }),
+    [config, projectReadOnly, hasProblemIndicator]
   )
   return (
     <AreaPresentationContext.Provider value={presentation}>
@@ -308,24 +313,31 @@ function AreaIndicator({
   host: TreeHost
   layout: LayoutLeaf
 }) {
+  useSignals()
+  const { arrangement, reports, areas } = host
   const context = host.contextFor(layout)
   if (
-    host.arrangement?.arranging.value ||
+    !reports ||
+    !arrangement ||
+    arrangement.arranging.value ||
     layout.scope !== 'file' ||
     context.scope === 'global' ||
-    host.duplicates.has(layout.id)
+    !context.active ||
+    host.duplicates.has(layout.id) ||
+    !hasArea(layout, areas)
   )
     return null
-  const instance = context.active
-  const area = host.areas.find((a) => a.id === layout.areaId)
-  if (!instance || area?.scope !== 'file' || !area.Indicator) return null
   return (
-    <area.Indicator
-      instance={instance}
-      reveal={() => {
-        if (layout.collapsed)
-          host.change(layout.id, () => ({ ...layout, collapsed: false }))
+    <EditorProblems
+      workspace={{
+        arrangement,
+        areas,
+        active: context.active,
+        opening: context.opening,
       }}
+      editors={context.editors}
+      reports={reports}
+      compact={layout}
     />
   )
 }
@@ -951,6 +963,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 }
 
 export function WorkspaceHost({
+  reports,
   tabs,
   layout,
   context,
@@ -1136,6 +1149,7 @@ export function WorkspaceHost({
     },
   }
   const host: TreeHost = {
+    reports,
     selection,
     context,
     contextFor,

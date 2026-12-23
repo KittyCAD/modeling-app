@@ -6,10 +6,7 @@ import {
   composerLauncher,
   homeComposerHandoff,
 } from '@src/lib/zookeeper/registry/composer'
-import {
-  homeComposerArea,
-  zookeeperArea,
-} from '@src/lib/zookeeper/registry/area'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { useSignals } from '@preact/signals-react/runtime'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { observations as billingInputs } from '@src/lib/billing/registry/contract'
@@ -61,7 +58,6 @@ const zookeeperCredits = defineFactory({
 const zookeeper = [
   zookeeperRuntimeRegistryItem,
   zookeeperCredits,
-  contribute(workspaceAreasFacet, () => zookeeperArea),
   contribute(workspaceAreasFacet, () => homeComposerArea),
   composerDrafts,
   recentChatsArea,

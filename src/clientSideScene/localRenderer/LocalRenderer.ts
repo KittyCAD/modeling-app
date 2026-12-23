@@ -2311,7 +2311,11 @@ export class LocalRenderer {
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
     this.clearHover()
-    this.showNativePreviewNotice('Model couldn’t be updated')
+    this.showNativePreviewNotice(
+      this.executionPreviewModel
+        ? 'Preview only · model update failed'
+        : 'Model couldn’t be updated'
+    )
     this.nativePreviewNotice?.setAttribute('role', 'status')
     this.invalidateBaseRender()
     this.settle()

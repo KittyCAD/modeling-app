@@ -82,6 +82,7 @@ export function WorkspaceShell({
           areas: inputs.areas.value,
           companions: inputs.companions.value,
           opening: session,
+          active,
           editor: active?.editor,
         }
       : undefined

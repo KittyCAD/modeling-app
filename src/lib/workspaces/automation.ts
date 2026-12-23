@@ -26,7 +26,14 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
->
+> & { canReuse?: (placementId: string) => boolean }
+
+function matchesPlacement(
+  area: AvailableArea,
+  item: { areaId: string; id: string }
+) {
+  return item.areaId === area.id && (area.canReuse?.(item.id) ?? true)
+}
 
 /** Workspace commands and Area actions must agree on what this opening can use. */
 export function workspaceCommandAreas({
@@ -147,7 +154,12 @@ export function openAndRevealArea(
       : openLayout(root, area, sibling?.id, sibling ? 'below' : undefined)
   if (opened instanceof Error) return opened
   const target = leaves(opened).find(
-    (item) => item.areaId === area.id && !item.collapsed
+    // A new placement has no file binding until the caller receives its id.
+    (item) =>
+      !item.collapsed &&
+      item.areaId === area.id &&
+      (!items.some((previous) => previous.id === item.id) ||
+        matchesPlacement(area, item))
   )
   if (!target) return new Error('Could not open ' + area.label)
   if (opened !== root) arrangement.set(opened)
@@ -187,9 +199,9 @@ export function openLayout(
   edge?: Edge
 ) {
   const items = leaves(root)
-  const visible = items.find((a) => a.areaId === choice.id && !a.collapsed)
+  const visible = items.find((a) => matchesPlacement(choice, a) && !a.collapsed)
   if (visible) return root
-  const collapsed = items.find((a) => a.areaId === choice.id)
+  const collapsed = items.find((a) => matchesPlacement(choice, a))
   if (collapsed)
     return updateLayout(root, collapsed.id, () => ({
       ...collapsed,

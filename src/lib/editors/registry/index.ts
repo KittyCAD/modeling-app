@@ -1,3 +1,4 @@
+import { waitForCodeView } from '@src/lib/editors/waitForCodeView'
 import {
   readEditorText,
   rememberLineEndings,
@@ -13,7 +14,7 @@ import {
   type Signal,
   signal,
 } from '@preact/signals-core'
-import { CodeArea, CodeErrorIndicator } from '@src/lib/editors/CodeMirrorView'
+import { CodeArea } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
 import {
   createEditorClassification,
@@ -45,7 +46,7 @@ import {
   observations as nextProjectSessionObservations,
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
 import {
   factory as defineFactory,
@@ -414,7 +415,39 @@ const extension: Factory = defineFactory({
           { className: 'm-auto p-4 text-center text-sm text-2' },
           'Select a file to edit its code.'
         ),
-      Indicator: CodeErrorIndicator,
+      fixer: {
+        priority: 0,
+        available: (_, group) => !group.editor.readOnly.value,
+        fix({ group, problems, signal }) {
+          const doc = group.editor.state.doc
+          const first = problems[0]
+          const binding = service.observeBinding?.(group, 'editors.code')
+          const text = group.editor.contents.peek()
+          void waitForCodeView(
+            service,
+            group,
+            signal,
+            () =>
+              group.editor.contents.value === text &&
+              binding?.value?.type !== 'error'
+          )
+            .then((view) => {
+              if (
+                signal.aborted ||
+                !view?.dom.isConnected ||
+                !view.state.doc.eq(doc)
+              )
+                return
+              view.dispatch({
+                selection: { anchor: first.from, head: first.to },
+                scrollIntoView: true,
+              })
+              view.focus()
+            })
+            .catch(reportRejection)
+          return undefined
+        },
+      },
       icon: 'code',
       zookeeper: {
         placement: 'right',

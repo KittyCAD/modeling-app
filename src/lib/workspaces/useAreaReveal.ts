@@ -1,16 +1,22 @@
-import { useLayoutEffect } from 'react'
-import toast from 'react-hot-toast'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import {
-  openAndRevealArea,
   type AvailableArea,
+  openAndRevealArea,
 } from '@src/lib/workspaces/automation'
-import { revealDefaultArea, type Arrangement } from '@src/lib/workspaces/layout'
+import {
+  type Arrangement,
+  leaves,
+  revealDefaultArea,
+} from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { useLayoutEffect } from 'react'
+import toast from 'react-hot-toast'
 
 /** Editors select the file first. Workspace owns placement and focus for
  * both editor requests and requests carried by navigation. */
@@ -55,12 +61,27 @@ export function useAreaReveal(
 // A preset's preferred neighbor may have become too small after resizing.
 export function revealEditorArea(
   arrangement: Arrangement,
-  area: AvailableArea
+  choice: AvailableArea,
+  opening?: OpenProjectSession,
+  pinned?: EditorAreaGroup
 ) {
+  // A locked pane stays on its own file when a problem in another file is revealed.
+  const area =
+    opening && choice.scope === 'file'
+      ? {
+          ...choice,
+          canReuse: (id: string) =>
+            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
+        }
+      : choice
   const below = arrangement.definition.areas?.[area.id]?.preferBelow
-  if (below) {
-    const stacked = openAndRevealArea(arrangement, area, { below })
-    if (!isErr(stacked)) return stacked
+  const stacked = below && openAndRevealArea(arrangement, area, { below })
+  const target =
+    stacked && !isErr(stacked) ? stacked : openAndRevealArea(arrangement, area)
+  // A fixer opened from a locked Area must follow that file, even if the active tab differs.
+  if (opening && pinned && choice.scope === 'file' && !isErr(target)) {
+    const item = leaves(arrangement.get()).find((item) => item.id === target)
+    if (item) arrangement.fileLocks.lock(item, opening, pinned)
   }
-  return openAndRevealArea(arrangement, area)
+  return target
 }

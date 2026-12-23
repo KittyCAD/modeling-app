@@ -28,6 +28,7 @@ export function ProjectLayout({
   opening,
   visibility,
   areas,
+  reports,
   companions,
   definitions,
   active,
@@ -37,6 +38,7 @@ export function ProjectLayout({
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
   visibility?: WorkspaceShellInputs['visibility']['value']
+  reports?: WorkspaceShellInputs['reports']
   companions?: WorkspaceShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
@@ -103,6 +105,7 @@ export function ProjectLayout({
       <WorkspaceHost
         key={workspace?.id}
         layout={layout}
+        reports={reports}
         companions={companions}
         arrangement={arrangement}
         areas={workspaceAreas(areas, workspace)}
