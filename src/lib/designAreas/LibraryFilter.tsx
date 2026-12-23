@@ -1,14 +1,11 @@
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { Popover, Portal } from '@headlessui/react'
 import { useId } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { useApp } from '@src/lib/boot'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-import { libraryView } from '@src/lib/workspaces/presets'
-import { routerService } from '@src/registry/contracts/router'
 
 export function LibraryFilter({
   libraries,
@@ -87,13 +84,10 @@ export function LibraryFilter({
               type="button"
               className="menuButton m-0 w-full px-2 py-1.5 hover:!bg-3 focus-visible:!bg-3"
               onClick={() => {
-                void Promise.resolve(
-                  registry
-                    .required(routerService)
-                    .navigate(PATHS.HOME + '?workspace=' + libraryView.id, {
-                      state: workspaceTabHistory('home:' + crypto.randomUUID()),
-                    })
-                ).catch(reportRejection)
+                void registry
+                  .required(workspaceTabsService)
+                  .openLibraries()
+                  .catch(reportRejection)
               }}
             >
               Manage Libraries...

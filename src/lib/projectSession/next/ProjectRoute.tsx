@@ -1,3 +1,4 @@
+import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
 import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
@@ -10,7 +11,12 @@ export function ProjectRoute({ inputs }: { inputs: ProjectShellInputs }) {
   useSignals()
   useQueryParamEffects()
   const session = inputs.session.value
-  if (session) return <ProjectView inputs={inputs} session={session} />
+  if (session)
+    return (
+      <ArrangeBarProvider>
+        <ProjectView inputs={inputs} session={session} />
+      </ArrangeBarProvider>
+    )
 
   // Home's loader closes the session before the router commits its destination.
   // Keep chrome visible during that gap without rendering disposed project views.

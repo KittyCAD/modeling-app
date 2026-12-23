@@ -1,3 +1,6 @@
+import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
+import { HomePreviewDesignActionContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
@@ -97,6 +100,7 @@ import * as desktop from '@src/lib/isDesktop'
 import { computed, signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
+import executorsExtension from '@src/lib/executors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -989,6 +993,55 @@ describe('project screen', () => {
     await user.click(await screen.findByRole('treeitem', { name: 'notes.txt' }))
     expect(await screen.findByRole('region', { name: 'Code' })).toBeVisible()
     expect(editor.contents.peek()).toBe('draft')
+  })
+
+  it('follows a Markdown link in the same tab and saved cloud revision', async () => {
+    await services.replace(menuEntries, [executorsExtension])
+    const root = '/projects/Bracket'
+    const { contents, metadata } = createSession(
+      'Bracket',
+      ['guide.md', 'part one.kcl'].map((name) => ({
+        name,
+        path: root + '/' + name,
+        children: null,
+      }))
+    ).project.peek()
+    const session = services.required(projectSessionService).openProject({
+      contents,
+      metadata,
+      version: {
+        origin: { type: 'cloud', projectId: 'bracket' },
+        versionId: 'v1',
+        label: 'One',
+        caseSensitive: true,
+        signal: new AbortController().signal,
+      },
+    })
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
+    )
+    requireSuccess(editors.createAreaGroup(editor))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/project/bracket?version=v1&file=guide.md&workspace=code'
+    )
+    const tabs = services.required(workspaceTabsService)
+    const selection = tabs.selection.peek()
+    if (!selection) throw new Error('Missing workspace selection')
+    act(() =>
+      selection.arrangement.set(area('preview', 'file', 'markdown.preview'))
+    )
+    fireEvent.click(await screen.findByRole('link', { name: 'Part' }))
+    const router = services.required(routerService)
+    await waitFor(() =>
+      expect(router.location.peek().search).toBe(
+        '?version=v1&file=part+one.kcl&workspace=code'
+      )
+    )
+    expect(router.location.peek().pathname).toBe('/project/bracket')
+    expect(tabs.activeId.peek()).toBe(selection.tabId)
   })
 
   it.each(['local', 'cloud'])(
@@ -3345,6 +3398,71 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
+  it('records Open in Design and follows the current file when returning to the preview', async ({
+    onTestFinished,
+  }) => {
+    function Scene() {
+      const open = useContext(HomePreviewDesignActionContext)
+      return open ? <button onClick={open}>Open in Design</button> : null
+    }
+    await services.replace(menuEntries, [
+      workspaces,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'kcl.modeling',
+        label: 'Modeling',
+        scope: 'file' as const,
+        matches: '.kcl' as const,
+        bind: () => Scene,
+      })),
+    ])
+    const files = ['main.kcl', 'part.kcl'].map((name) => ({
+      name,
+      path: '/projects/Bracket/' + name,
+      children: null,
+    }))
+    const session = openProject('Bracket', files)
+    const editors = services.required(editorsService)
+    for (const file of files) {
+      const editor = requireSuccess(editors.openEditor(file.path, 'width = 4'))
+      requireSuccess(editors.createAreaGroup(editor))
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/local/:path',
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectView inputs={inputs()} session={session} />
+            </>
+          ),
+        },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=home.preview',
+        ],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const { selection } = services.required(workspaceTabsService)
+    const button = await screen.findByRole('button', { name: 'Open in Design' })
+    const preview = selection.peek()!
+    fireEvent.click(button)
+    await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
+    const design = selection.peek()!
+    await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
+    await act(async () => design.openFile?.(files[1].path))
+    await act(async () => design.arrangement.undo())
+    expect(selection.peek()?.arrangement).toBe(preview.arrangement)
+    expect(router.state.location.search).toContain('file=part.kcl')
+    await waitFor(() => expect(preview.arrangement.canRedo()).toBe(true))
+    await act(async () => preview.arrangement.redo())
+    expect(selection.peek()?.arrangement).toBe(design.arrangement)
+    expect(router.state.location.search).toContain('file=part.kcl')
+  })
+
   it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
@@ -3361,7 +3479,9 @@ describe('project screen', () => {
           element: (
             <>
               <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
+              <ArrangeBarProvider>
+                <ProjectView inputs={inputs()} session={session} />
+              </ArrangeBarProvider>
             </>
           ),
         },
@@ -3386,11 +3506,15 @@ describe('project screen', () => {
     expect(
       toolbar.getByRole('button', { name: 'Workspace options' })
     ).toBeVisible()
-    const arrange = toolbar.getByRole('button', { name: 'Arrange' })
-    fireEvent.click(arrange)
-    expect(arrange).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(arrange)
-    expect(arrange).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(toolbar.getByRole('button', { name: 'Arrange' }))
+    const arranging = within(
+      toolbar.getByRole('toolbar', { name: 'Arrange layout' })
+    )
+    expect(
+      toolbar.queryByRole('button', { name: 'Workspace options' })
+    ).toBeNull()
+    fireEvent.click(arranging.getByRole('button', { name: 'Done' }))
+    expect(toolbar.getByRole('button', { name: 'Arrange' })).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Expand Libraries' }))
     const libraries = await screen.findByRole('region', { name: 'Libraries' })
@@ -3420,6 +3544,17 @@ describe('project screen', () => {
     ).toBeVisible()
     expect(router.state.location.search).toContain('file=main.kcl')
     expect(tabs.activeId.peek()).toBe(tabId)
+    const back = toolbar.getByRole('button', { name: 'Back' })
+    await waitFor(() => expect(back).toBeEnabled())
+    fireEvent.click(back)
+    expect(await screen.findByPlaceholderText('Design')).toBeVisible()
+    expect(editor.contents.peek()).toBe('width = 6')
+    const forward = toolbar.getByRole('button', { name: 'Forward' })
+    await waitFor(() => expect(forward).toBeEnabled())
+    fireEvent.click(forward)
+    expect(await screen.findByPlaceholderText('Interface')).toBeVisible()
+    expect(tabs.activeId.peek()).toBe(tabId)
+    expect(editor.contents.peek()).toBe('width = 6')
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
     expect(await screen.findByPlaceholderText('Design')).toBeVisible()
