@@ -1,11 +1,11 @@
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Registry, contribute, provide, slot } from 'plankton'
 import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsFacet,
@@ -35,7 +35,7 @@ it('falls back to Libraries when the Home composer is unavailable', async () => 
     composer,
     provide(routerService, router),
   ])
-  const disconnect = homeWorkspaceFor(registry).connect()
+  const disconnect = globalWorkspaceFor(registry).connect()
   const { selection } = registry.required(workspaceTabsService)
   const libraries = selection.value
   expect(libraries?.workspace.id).toBe('home.library')
@@ -77,7 +77,7 @@ it('edits the active Home layout through Settings without mounting a header or a
       layout: area('home.libraries', 'global'),
     },
   ]
-  const disconnect = homeWorkspaceFor(registry).connect()
+  const disconnect = globalWorkspaceFor(registry).connect()
   const tabs = registry.required(workspaceTabsService)
   const current = tabs.selection.value
   if (!current) throw new Error('Home did not select a Workspace')
@@ -140,7 +140,7 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
   const router = createRouterRegistryService()
   router.setLocation({ ...router.getLocation(), pathname: '/home' })
   await registry.configure([workspaces, provide(routerService, router)])
-  const disconnect = homeWorkspaceFor(registry).connect()
+  const disconnect = globalWorkspaceFor(registry).connect()
   const arrange = () =>
     registry
       .get(commandsFacet)
@@ -232,8 +232,8 @@ it('waits for a compatible contribution on the destination tab and consumes its 
     search: '?workspace=home',
     state,
   })
-  const controller = homeWorkspaceFor(registry)
-  const view = render(<HomeWorkspace controller={controller} header={null} />)
+  const controller = globalWorkspaceFor(registry)
+  const view = render(<GlobalWorkspace controller={controller} />)
   const late = contribute(workspaceAreasFacet, () => ({
     scope: 'project' as const,
     id: 'late',

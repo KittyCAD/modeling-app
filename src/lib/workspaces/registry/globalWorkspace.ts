@@ -1,7 +1,7 @@
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'
-import { createHomeWorkspace } from '@src/lib/home/workspace'
+import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import {
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
@@ -10,8 +10,8 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import { userFeaturesService } from '@src/registry/contracts/userFeatures'
 
-export function homeWorkspaceFor(registry: Registry) {
-  return createHomeWorkspace({
+export function globalWorkspaceFor(registry: Registry) {
+  return createGlobalWorkspace({
     tabs: computed(() => registry.required(workspaceTabsService)),
     router: computed(() => registry.required(routerService)),
     definitions: registry.observe(workspaceDefinitionsFacet),

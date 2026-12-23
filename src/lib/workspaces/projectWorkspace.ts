@@ -22,7 +22,7 @@ import { computed, effect, untracked } from '@preact/signals-core'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
   workspaceHistory,
@@ -36,7 +36,7 @@ import { reportRejection } from '@src/lib/trap'
 /** History identifies a Tab locally. A pasted URL selects its resource without carrying that identity. */
 export function createProjectWorkspace(
   inputs: Pick<
-    ProjectShellInputs,
+    WorkspaceShellInputs,
     | 'router'
     | 'tabs'
     | 'projects'
@@ -178,19 +178,19 @@ export function createProjectWorkspace(
       !!locked
     )
     // Home and Interface already have file-scoped choices in the preview.
-    const globals =
-      workspace?.id === 'home.preview'
-        ? inputs.definitions.value.filter(
-            (candidate) =>
-              matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
-              !options.some(
-                (item) =>
-                  item.id === candidate.workspace.id ||
-                  item.globalId === candidate.workspace.id
-              ) &&
-              candidate.workspace.id !== 'api'
-          )
-        : []
+    const preview = workspace?.id === 'home.preview'
+    const globals = preview
+      ? inputs.definitions.value.filter(
+          (candidate) =>
+            matchesWorkspace(candidate, { tab: { scope: 'global' } }) &&
+            !options.some(
+              (item) =>
+                item.id === candidate.workspace.id ||
+                item.globalId === candidate.workspace.id
+            ) &&
+            candidate.workspace.id !== 'api'
+        )
+      : []
     const definition = workspace === newProjectHome ? homePreview : workspace
     const namespace = definition?.id.startsWith('shared.')
       ? projectKey(opening)
@@ -332,6 +332,7 @@ export function createProjectWorkspace(
       navigate,
       synchronize,
       selection: {
+        preview,
         tabs,
         tabId,
         view,

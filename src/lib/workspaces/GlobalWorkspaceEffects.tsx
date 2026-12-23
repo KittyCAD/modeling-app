@@ -1,9 +1,5 @@
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { HomeWorkspaceHeader } from '@src/lib/home/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMenuListener } from '@src/hooks/useMenu'
-import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -14,18 +10,16 @@ import type { WebContentSendPayload } from '@src/menu/channels'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
-import { useNavigate } from 'react-router-dom'
+import { routerService } from '@src/registry/contracts/router'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
-const Home = () => {
+export function GlobalWorkspaceEffects() {
   useSignals()
   const app = useApp()
   const { auth, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
   const settingsActor = settings.actor
-  useQueryParamEffects()
   useEffect(() => {
     if (!keymap) {
       return
@@ -35,7 +29,7 @@ const Home = () => {
       keymap.removeScope(HOME_COMMAND_SCOPE)
     }
   }, [keymap])
-  const navigate = useNavigate()
+  const { navigate } = registry.required(routerService)
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const session = registry.required(projectSession)
   const {
@@ -44,7 +38,6 @@ const Home = () => {
     openImportProjectCommand,
   } = useHomeLibraries()
   const selectedProjectLibraryId = selectedProjectLibrary?.id
-  const home = useMemo(() => homeWorkspaceFor(registry), [registry])
   useEffect(() => {
     session.setCurrentProjectLibraryId(selectedProjectLibraryId)
     return () => {
@@ -156,15 +149,9 @@ const Home = () => {
   })
   return (
     <div
-      className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden"
+      className="contents"
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
-    >
-      <HomeWorkspace
-        controller={home}
-        header={<HomeWorkspaceHeader registry={registry} home={home} />}
-      />
-    </div>
+    />
   )
 }
-export default Home
