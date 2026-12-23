@@ -3307,7 +3307,7 @@ describe('project screen', () => {
     }
 
     await add()
-    expect(homes().map((tab) => tab.getAttribute('href'))).toEqual([home, home])
+    expect(homes().map((tab) => tab.getAttribute('href'))).toEqual(['/', '/'])
     await select(0)
     const previousEntry = router.entry.key
     await select(1)
