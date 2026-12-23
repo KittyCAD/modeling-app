@@ -466,6 +466,36 @@ it.each(['ctrlKey', 'metaKey'])(
   }
 )
 
+it('labels a return to the open project and updates when only an independent tab remains', async () => {
+  const tab = {
+    scope: 'file',
+    href: '/local/%2Fbearing?file=hub.kcl&workspace=modeling',
+  }
+  const independent = { ...tab, id: 'file-tab:hub' }
+  const items = signal([independent, { ...tab, id: 'project-tab:bearing' }])
+  const openProject = vi.fn()
+  workspaceTabs.mockReturnValue({
+    ...tabStore,
+    activeId: signal('home'),
+    items,
+    openProject,
+  })
+  render(
+    <MemoryRouter>
+      <Projects />
+    </MemoryRouter>
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /Bearing/ }))
+  await user.click(screen.getByRole('button', { name: 'Switch to tab' }))
+  expect(openProject).toHaveBeenCalledWith(entries[0])
+
+  await act(async () => {
+    items.value = [independent]
+  })
+  expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
+})
+
 it('delegates both the button and double-click to the workspace', async () => {
   const openProject = vi.fn()
   workspaceTabs.mockReturnValue({

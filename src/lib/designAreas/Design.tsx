@@ -20,6 +20,7 @@ import {
   headerMenuPanelClassName,
 } from '@src/lib/appHeader/HeaderMenu'
 import { PATHS } from '@src/lib/routePaths'
+import { findOpenProjectTab } from '@src/lib/workspaces/tabActions'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
@@ -598,7 +599,9 @@ function ProjectRow({
               title={openDisabledReason}
               onClick={handleOpen}
             >
-              Open in new tab
+              {tabs && href && findOpenProjectTab(tabs.items.value, href)
+                ? 'Switch to tab'
+                : 'Open in new tab'}
             </ActionButton>
           </span>
         </div>
