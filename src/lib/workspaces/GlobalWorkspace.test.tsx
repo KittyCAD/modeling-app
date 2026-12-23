@@ -19,6 +19,7 @@ import home from '@src/lib/home/registry'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { isDesignDraft, historyForTab } from '@src/lib/workspaces/tabs'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   type AreaContribution,
@@ -142,6 +143,40 @@ it('isolates the draft tab and releases it when switching to another workspace',
     expect.objectContaining({ areaId: 'zookeeper.recent', collapsed: true })
   )
   expect(localStorage.getItem('zds.workspace.design')).toBeNull()
+})
+
+it('returns to the same chat draft through layout history without claiming a different tab', async () => {
+  const { router } = await setup()
+  const tabs = registry.required(workspaceTabsService)
+  const href = '/home?workspace=design'
+  const state = { workspaceTabId: 'home:draft', designDraft: true }
+  await act(() => router.navigate(href, { state }))
+  const draft = tabs.selection.peek()!.arrangement
+  await act(async () => {
+    void switchWorkspace(tabs.selection, 'home.dashboard')
+  })
+  const home = tabs.selection.peek()!.arrangement
+  await vi.waitFor(() => expect(home.canUndo()).toBe(true))
+  await act(async () => home.undo())
+  expect(tabs.selection.peek()?.arrangement).toBe(draft)
+  expect(router.entry.state).toMatchObject(state)
+  await vi.waitFor(() => expect(draft.canRedo()).toBe(true))
+  await act(async () => draft.redo())
+  expect(tabs.selection.peek()?.arrangement).toBe(home)
+  await vi.waitFor(() => expect(home.canUndo()).toBe(true))
+
+  await act(() =>
+    router.navigate(href, {
+      state: { ...state, workspaceTabId: 'home:other' },
+    })
+  )
+  await act(() =>
+    router.navigate('/home', {
+      state: { workspaceTabId: state.workspaceTabId },
+    })
+  )
+  expect(tabs.selection.peek()?.arrangement).toBe(home)
+  expect(home.canUndo()).toBe(false)
 })
 
 it('keeps Recent Chats reachable without replacing the Home prompt', async () => {

@@ -963,6 +963,13 @@ description: Operations executed clock.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -1555,6 +1562,13 @@ description: Operations executed clock.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }

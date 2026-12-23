@@ -821,6 +821,30 @@ test(
 )
 
 test(
+  'Escape closes the attachment preview and returns focus to the draft attachment',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Attach files' }).click(),
+    ])
+    await chooser.setFiles({
+      name: 'plate.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Plate width 26 mm'),
+    })
+    const trigger = page.getByRole('button', { name: 'file plate.txt' })
+    await trigger.click()
+    const preview = page.getByRole('dialog', { name: 'Text preview' })
+    await expect(preview).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(preview).toBeHidden()
+    await expect(trigger).toBeFocused()
+  }
+)
+
+test(
   'the paperclip stays inside the prompt as attachments wrap',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {

@@ -144,12 +144,14 @@ export function createTabActions(
     })
   }
 
-  // A project request resumes its working tab, never a revision or independent file.
-  function activateOpenProject(entry: RecentProject) {
+  // Opening can resume any working Tab. Selection must also preserve the
+  // requested Workspace, even when another Tab already owns the opening.
+  function activateOpenProject(entry: RecentProject, workspace?: string) {
     const destination = recentProjectRef(entry)
     if (!destination) return
     const open = store.items.peek().find((tab) => {
       if (tab.scope === 'global' || !isReusableProjectTab(tab)) return false
+      if (workspace && workspaceIdForTab(tab) !== workspace) return false
       const project = tab.opening.project.peek()
       if (project.version) return false
       const origin = projectOrigin(project)
@@ -245,7 +247,7 @@ export function createTabActions(
       const tab = store.items
         .peek()
         .find((item) => item.id === store.activeId.peek())
-      const activated = activateOpenProject(entry)
+      const activated = activateOpenProject(entry, contributedWorkspace)
       if (activated) return activated
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
@@ -257,7 +259,9 @@ export function createTabActions(
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
       const href = recentProjectHref(entry, destination, true)
-      if (href) await (activateOpenProject(entry) ?? leaveTabs([tab], href))
+      if (href)
+        await (activateOpenProject(entry, destination) ??
+          leaveTabs([tab], href))
     },
     // A separate Libraries tab keeps the originating search and layout intact.
     openLibraries: async (focus?: { libraryId: string; projectId: string }) => {

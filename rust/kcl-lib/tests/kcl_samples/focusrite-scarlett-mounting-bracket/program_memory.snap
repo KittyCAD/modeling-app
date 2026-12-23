@@ -179,10 +179,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5344,
-            "end": 5349,
+            "commentStart": 5416,
+            "end": 5421,
             "moduleId": 0,
-            "start": 5344,
+            "start": 5416,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -193,10 +193,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5415,
-            "end": 5420,
+            "commentStart": 5487,
+            "end": 5492,
             "moduleId": 0,
-            "start": 5415,
+            "start": 5487,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -207,10 +207,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5486,
-            "end": 5491,
+            "commentStart": 5558,
+            "end": 5563,
             "moduleId": 0,
-            "start": 5486,
+            "start": 5558,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -221,10 +221,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5557,
-            "end": 5562,
+            "commentStart": 5629,
+            "end": 5634,
             "moduleId": 0,
-            "start": 5557,
+            "start": 5629,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -246,10 +246,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               0.0
             ],
             "tag": {
-              "commentStart": 5344,
-              "end": 5349,
+              "commentStart": 5416,
+              "end": 5421,
               "moduleId": 0,
-              "start": 5344,
+              "start": 5416,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -270,10 +270,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               4.0
             ],
             "tag": {
-              "commentStart": 5415,
-              "end": 5420,
+              "commentStart": 5487,
+              "end": 5492,
               "moduleId": 0,
-              "start": 5415,
+              "start": 5487,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -294,10 +294,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               4.0
             ],
             "tag": {
-              "commentStart": 5486,
-              "end": 5491,
+              "commentStart": 5558,
+              "end": 5563,
               "moduleId": 0,
-              "start": 5486,
+              "start": 5558,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -318,10 +318,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               0.0
             ],
             "tag": {
-              "commentStart": 5557,
-              "end": 5562,
+              "commentStart": 5629,
+              "end": 5634,
               "moduleId": 0,
-              "start": 5557,
+              "start": 5629,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -943,10 +943,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 5344,
-                    "end": 5349,
+                    "commentStart": 5416,
+                    "end": 5421,
                     "moduleId": 0,
-                    "start": 5344,
+                    "start": 5416,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -967,10 +967,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     4.0
                   ],
                   "tag": {
-                    "commentStart": 5415,
-                    "end": 5420,
+                    "commentStart": 5487,
+                    "end": 5492,
                     "moduleId": 0,
-                    "start": 5415,
+                    "start": 5487,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -991,10 +991,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     4.0
                   ],
                   "tag": {
-                    "commentStart": 5486,
-                    "end": 5491,
+                    "commentStart": 5558,
+                    "end": 5563,
                     "moduleId": 0,
-                    "start": 5486,
+                    "start": 5558,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -1015,10 +1015,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 5557,
-                    "end": 5562,
+                    "commentStart": 5629,
+                    "end": 5634,
                     "moduleId": 0,
-                    "start": 5557,
+                    "start": 5629,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -3564,10 +3564,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4817,
-            "end": 4822,
+            "commentStart": 4889,
+            "end": 4894,
             "moduleId": 0,
-            "start": 4817,
+            "start": 4889,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3578,10 +3578,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4890,
-            "end": 4895,
+            "commentStart": 4962,
+            "end": 4967,
             "moduleId": 0,
-            "start": 4890,
+            "start": 4962,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -3592,10 +3592,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4963,
-            "end": 4968,
+            "commentStart": 5035,
+            "end": 5040,
             "moduleId": 0,
-            "start": 4963,
+            "start": 5035,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3617,10 +3617,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               0.0
             ],
             "tag": {
-              "commentStart": 4817,
-              "end": 4822,
+              "commentStart": 4889,
+              "end": 4894,
               "moduleId": 0,
-              "start": 4817,
+              "start": 4889,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3641,10 +3641,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               4.0
             ],
             "tag": {
-              "commentStart": 4890,
-              "end": 4895,
+              "commentStart": 4962,
+              "end": 4967,
               "moduleId": 0,
-              "start": 4890,
+              "start": 4962,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -3665,10 +3665,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               0.0
             ],
             "tag": {
-              "commentStart": 4963,
-              "end": 4968,
+              "commentStart": 5035,
+              "end": 5040,
               "moduleId": 0,
-              "start": 4963,
+              "start": 5035,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -4158,10 +4158,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 4817,
-                    "end": 4822,
+                    "commentStart": 4889,
+                    "end": 4894,
                     "moduleId": 0,
-                    "start": 4817,
+                    "start": 4889,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -4182,10 +4182,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     4.0
                   ],
                   "tag": {
-                    "commentStart": 4890,
-                    "end": 4895,
+                    "commentStart": 4962,
+                    "end": 4967,
                     "moduleId": 0,
-                    "start": 4890,
+                    "start": 4962,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -4206,10 +4206,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 4963,
-                    "end": 4968,
+                    "commentStart": 5035,
+                    "end": 5040,
                     "moduleId": 0,
-                    "start": 4963,
+                    "start": 5035,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -4322,10 +4322,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3427,
-                "end": 3432,
+                "commentStart": 3475,
+                "end": 3480,
                 "moduleId": 0,
-                "start": 3427,
+                "start": 3475,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -4336,10 +4336,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3512,
-                "end": 3517,
+                "commentStart": 3560,
+                "end": 3565,
                 "moduleId": 0,
-                "start": 3512,
+                "start": 3560,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -4350,10 +4350,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3597,
-                "end": 3602,
+                "commentStart": 3645,
+                "end": 3650,
                 "moduleId": 0,
-                "start": 3597,
+                "start": 3645,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -4364,10 +4364,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3682,
-                "end": 3687,
+                "commentStart": 3730,
+                "end": 3735,
                 "moduleId": 0,
-                "start": 3682,
+                "start": 3730,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -4378,10 +4378,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3923,
-                "end": 3935,
+                "commentStart": 3971,
+                "end": 3983,
                 "moduleId": 0,
-                "start": 3923,
+                "start": 3971,
                 "type": "TagDeclarator",
                 "value": "mountingHole"
               },
@@ -4403,10 +4403,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   44.0
                 ],
                 "tag": {
-                  "commentStart": 3427,
-                  "end": 3432,
+                  "commentStart": 3475,
+                  "end": 3480,
                   "moduleId": 0,
-                  "start": 3427,
+                  "start": 3475,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -4427,10 +4427,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   35.666666667
                 ],
                 "tag": {
-                  "commentStart": 3512,
-                  "end": 3517,
+                  "commentStart": 3560,
+                  "end": 3565,
                   "moduleId": 0,
-                  "start": 3512,
+                  "start": 3560,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -4451,10 +4451,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   19.0
                 ],
                 "tag": {
-                  "commentStart": 3597,
-                  "end": 3602,
+                  "commentStart": 3645,
+                  "end": 3650,
                   "moduleId": 0,
-                  "start": 3597,
+                  "start": 3645,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -4475,10 +4475,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   10.666666667
                 ],
                 "tag": {
-                  "commentStart": 3682,
-                  "end": 3687,
+                  "commentStart": 3730,
+                  "end": 3735,
                   "moduleId": 0,
-                  "start": 3682,
+                  "start": 3730,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -4505,10 +4505,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                 ],
                 "radius": 2.5,
                 "tag": {
-                  "commentStart": 3923,
-                  "end": 3935,
+                  "commentStart": 3971,
+                  "end": 3983,
                   "moduleId": 0,
-                  "start": 3923,
+                  "start": 3971,
                   "type": "TagDeclarator",
                   "value": "mountingHole"
                 },
@@ -4614,10 +4614,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3427,
-                "end": 3432,
+                "commentStart": 3475,
+                "end": 3480,
                 "moduleId": 0,
-                "start": 3427,
+                "start": 3475,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -4628,10 +4628,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3512,
-                "end": 3517,
+                "commentStart": 3560,
+                "end": 3565,
                 "moduleId": 0,
-                "start": 3512,
+                "start": 3560,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -4642,10 +4642,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3597,
-                "end": 3602,
+                "commentStart": 3645,
+                "end": 3650,
                 "moduleId": 0,
-                "start": 3597,
+                "start": 3645,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -4656,10 +4656,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3682,
-                "end": 3687,
+                "commentStart": 3730,
+                "end": 3735,
                 "moduleId": 0,
-                "start": 3682,
+                "start": 3730,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -4670,10 +4670,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3923,
-                "end": 3935,
+                "commentStart": 3971,
+                "end": 3983,
                 "moduleId": 0,
-                "start": 3923,
+                "start": 3971,
                 "type": "TagDeclarator",
                 "value": "mountingHole"
               },
@@ -4695,10 +4695,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   44.0
                 ],
                 "tag": {
-                  "commentStart": 3427,
-                  "end": 3432,
+                  "commentStart": 3475,
+                  "end": 3480,
                   "moduleId": 0,
-                  "start": 3427,
+                  "start": 3475,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -4719,10 +4719,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   35.666666667
                 ],
                 "tag": {
-                  "commentStart": 3512,
-                  "end": 3517,
+                  "commentStart": 3560,
+                  "end": 3565,
                   "moduleId": 0,
-                  "start": 3512,
+                  "start": 3560,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -4743,10 +4743,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   19.0
                 ],
                 "tag": {
-                  "commentStart": 3597,
-                  "end": 3602,
+                  "commentStart": 3645,
+                  "end": 3650,
                   "moduleId": 0,
-                  "start": 3597,
+                  "start": 3645,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -4767,10 +4767,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   10.666666667
                 ],
                 "tag": {
-                  "commentStart": 3682,
-                  "end": 3687,
+                  "commentStart": 3730,
+                  "end": 3735,
                   "moduleId": 0,
-                  "start": 3682,
+                  "start": 3730,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -4797,10 +4797,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                 ],
                 "radius": 2.5,
                 "tag": {
-                  "commentStart": 3923,
-                  "end": 3935,
+                  "commentStart": 3971,
+                  "end": 3983,
                   "moduleId": 0,
-                  "start": 3923,
+                  "start": 3971,
                   "type": "TagDeclarator",
                   "value": "mountingHole"
                 },
@@ -4908,10 +4908,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3427,
-            "end": 3432,
+            "commentStart": 3475,
+            "end": 3480,
             "moduleId": 0,
-            "start": 3427,
+            "start": 3475,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -4922,10 +4922,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3512,
-            "end": 3517,
+            "commentStart": 3560,
+            "end": 3565,
             "moduleId": 0,
-            "start": 3512,
+            "start": 3560,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -4936,10 +4936,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3597,
-            "end": 3602,
+            "commentStart": 3645,
+            "end": 3650,
             "moduleId": 0,
-            "start": 3597,
+            "start": 3645,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -4950,10 +4950,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3682,
-            "end": 3687,
+            "commentStart": 3730,
+            "end": 3735,
             "moduleId": 0,
-            "start": 3682,
+            "start": 3730,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -4964,10 +4964,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3923,
-            "end": 3935,
+            "commentStart": 3971,
+            "end": 3983,
             "moduleId": 0,
-            "start": 3923,
+            "start": 3971,
             "type": "TagDeclarator",
             "value": "mountingHole"
           },
@@ -4989,10 +4989,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               44.0
             ],
             "tag": {
-              "commentStart": 3427,
-              "end": 3432,
+              "commentStart": 3475,
+              "end": 3480,
               "moduleId": 0,
-              "start": 3427,
+              "start": 3475,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5013,10 +5013,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               35.666666667
             ],
             "tag": {
-              "commentStart": 3512,
-              "end": 3517,
+              "commentStart": 3560,
+              "end": 3565,
               "moduleId": 0,
-              "start": 3512,
+              "start": 3560,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -5037,10 +5037,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               19.0
             ],
             "tag": {
-              "commentStart": 3597,
-              "end": 3602,
+              "commentStart": 3645,
+              "end": 3650,
               "moduleId": 0,
-              "start": 3597,
+              "start": 3645,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5061,10 +5061,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               10.666666667
             ],
             "tag": {
-              "commentStart": 3682,
-              "end": 3687,
+              "commentStart": 3730,
+              "end": 3735,
               "moduleId": 0,
-              "start": 3682,
+              "start": 3730,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -5091,10 +5091,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             ],
             "radius": 2.5,
             "tag": {
-              "commentStart": 3923,
-              "end": 3935,
+              "commentStart": 3971,
+              "end": 3983,
               "moduleId": 0,
-              "start": 3923,
+              "start": 3971,
               "type": "TagDeclarator",
               "value": "mountingHole"
             },
@@ -5202,10 +5202,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             44.0
           ],
           "tag": {
-            "commentStart": 3427,
-            "end": 3432,
+            "commentStart": 3475,
+            "end": 3480,
             "moduleId": 0,
-            "start": 3427,
+            "start": 3475,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5226,10 +5226,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             35.666666667
           ],
           "tag": {
-            "commentStart": 3512,
-            "end": 3517,
+            "commentStart": 3560,
+            "end": 3565,
             "moduleId": 0,
-            "start": 3512,
+            "start": 3560,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -5250,10 +5250,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             19.0
           ],
           "tag": {
-            "commentStart": 3597,
-            "end": 3602,
+            "commentStart": 3645,
+            "end": 3650,
             "moduleId": 0,
-            "start": 3597,
+            "start": 3645,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5274,10 +5274,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             10.666666667
           ],
           "tag": {
-            "commentStart": 3682,
-            "end": 3687,
+            "commentStart": 3730,
+            "end": 3735,
             "moduleId": 0,
-            "start": 3682,
+            "start": 3730,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -5304,10 +5304,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           ],
           "radius": 2.5,
           "tag": {
-            "commentStart": 3923,
-            "end": 3935,
+            "commentStart": 3971,
+            "end": 3983,
             "moduleId": 0,
-            "start": 3923,
+            "start": 3971,
             "type": "TagDeclarator",
             "value": "mountingHole"
           },
@@ -5928,10 +5928,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     44.0
                   ],
                   "tag": {
-                    "commentStart": 3427,
-                    "end": 3432,
+                    "commentStart": 3475,
+                    "end": 3480,
                     "moduleId": 0,
-                    "start": 3427,
+                    "start": 3475,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -5952,10 +5952,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     35.666666667
                   ],
                   "tag": {
-                    "commentStart": 3512,
-                    "end": 3517,
+                    "commentStart": 3560,
+                    "end": 3565,
                     "moduleId": 0,
-                    "start": 3512,
+                    "start": 3560,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -5976,10 +5976,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     19.0
                   ],
                   "tag": {
-                    "commentStart": 3597,
-                    "end": 3602,
+                    "commentStart": 3645,
+                    "end": 3650,
                     "moduleId": 0,
-                    "start": 3597,
+                    "start": 3645,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -6000,10 +6000,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     10.666666667
                   ],
                   "tag": {
-                    "commentStart": 3682,
-                    "end": 3687,
+                    "commentStart": 3730,
+                    "end": 3735,
                     "moduleId": 0,
-                    "start": 3682,
+                    "start": 3730,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -6047,10 +6047,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   ],
                   "radius": 2.5,
                   "tag": {
-                    "commentStart": 3923,
-                    "end": 3935,
+                    "commentStart": 3971,
+                    "end": 3983,
                     "moduleId": 0,
-                    "start": 3923,
+                    "start": 3971,
                     "type": "TagDeclarator",
                     "value": "mountingHole"
                   },
@@ -6508,10 +6508,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2214,
-                "end": 2219,
+                "commentStart": 2238,
+                "end": 2243,
                 "moduleId": 0,
-                "start": 2214,
+                "start": 2238,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -6522,10 +6522,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2297,
-                "end": 2302,
+                "commentStart": 2321,
+                "end": 2326,
                 "moduleId": 0,
-                "start": 2297,
+                "start": 2321,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -6536,10 +6536,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2380,
-                "end": 2385,
+                "commentStart": 2404,
+                "end": 2409,
                 "moduleId": 0,
-                "start": 2380,
+                "start": 2404,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -6550,10 +6550,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2463,
-                "end": 2468,
+                "commentStart": 2487,
+                "end": 2492,
                 "moduleId": 0,
-                "start": 2463,
+                "start": 2487,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -6564,10 +6564,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2702,
-                "end": 2714,
+                "commentStart": 2726,
+                "end": 2738,
                 "moduleId": 0,
-                "start": 2702,
+                "start": 2726,
                 "type": "TagDeclarator",
                 "value": "mountingHole"
               },
@@ -6589,10 +6589,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   44.0
                 ],
                 "tag": {
-                  "commentStart": 2214,
-                  "end": 2219,
+                  "commentStart": 2238,
+                  "end": 2243,
                   "moduleId": 0,
-                  "start": 2214,
+                  "start": 2238,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -6613,10 +6613,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   35.666666667
                 ],
                 "tag": {
-                  "commentStart": 2297,
-                  "end": 2302,
+                  "commentStart": 2321,
+                  "end": 2326,
                   "moduleId": 0,
-                  "start": 2297,
+                  "start": 2321,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -6637,10 +6637,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   19.0
                 ],
                 "tag": {
-                  "commentStart": 2380,
-                  "end": 2385,
+                  "commentStart": 2404,
+                  "end": 2409,
                   "moduleId": 0,
-                  "start": 2380,
+                  "start": 2404,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -6661,10 +6661,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   10.666666667
                 ],
                 "tag": {
-                  "commentStart": 2463,
-                  "end": 2468,
+                  "commentStart": 2487,
+                  "end": 2492,
                   "moduleId": 0,
-                  "start": 2463,
+                  "start": 2487,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -6691,10 +6691,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                 ],
                 "radius": 2.5,
                 "tag": {
-                  "commentStart": 2702,
-                  "end": 2714,
+                  "commentStart": 2726,
+                  "end": 2738,
                   "moduleId": 0,
-                  "start": 2702,
+                  "start": 2726,
                   "type": "TagDeclarator",
                   "value": "mountingHole"
                 },
@@ -6800,10 +6800,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2214,
-                "end": 2219,
+                "commentStart": 2238,
+                "end": 2243,
                 "moduleId": 0,
-                "start": 2214,
+                "start": 2238,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -6814,10 +6814,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2297,
-                "end": 2302,
+                "commentStart": 2321,
+                "end": 2326,
                 "moduleId": 0,
-                "start": 2297,
+                "start": 2321,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -6828,10 +6828,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2380,
-                "end": 2385,
+                "commentStart": 2404,
+                "end": 2409,
                 "moduleId": 0,
-                "start": 2380,
+                "start": 2404,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -6842,10 +6842,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2463,
-                "end": 2468,
+                "commentStart": 2487,
+                "end": 2492,
                 "moduleId": 0,
-                "start": 2463,
+                "start": 2487,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -6856,10 +6856,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 2702,
-                "end": 2714,
+                "commentStart": 2726,
+                "end": 2738,
                 "moduleId": 0,
-                "start": 2702,
+                "start": 2726,
                 "type": "TagDeclarator",
                 "value": "mountingHole"
               },
@@ -6881,10 +6881,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   44.0
                 ],
                 "tag": {
-                  "commentStart": 2214,
-                  "end": 2219,
+                  "commentStart": 2238,
+                  "end": 2243,
                   "moduleId": 0,
-                  "start": 2214,
+                  "start": 2238,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -6905,10 +6905,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   35.666666667
                 ],
                 "tag": {
-                  "commentStart": 2297,
-                  "end": 2302,
+                  "commentStart": 2321,
+                  "end": 2326,
                   "moduleId": 0,
-                  "start": 2297,
+                  "start": 2321,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -6929,10 +6929,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   19.0
                 ],
                 "tag": {
-                  "commentStart": 2380,
-                  "end": 2385,
+                  "commentStart": 2404,
+                  "end": 2409,
                   "moduleId": 0,
-                  "start": 2380,
+                  "start": 2404,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -6953,10 +6953,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   10.666666667
                 ],
                 "tag": {
-                  "commentStart": 2463,
-                  "end": 2468,
+                  "commentStart": 2487,
+                  "end": 2492,
                   "moduleId": 0,
-                  "start": 2463,
+                  "start": 2487,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -6983,10 +6983,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                 ],
                 "radius": 2.5,
                 "tag": {
-                  "commentStart": 2702,
-                  "end": 2714,
+                  "commentStart": 2726,
+                  "end": 2738,
                   "moduleId": 0,
-                  "start": 2702,
+                  "start": 2726,
                   "type": "TagDeclarator",
                   "value": "mountingHole"
                 },
@@ -7094,10 +7094,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2214,
-            "end": 2219,
+            "commentStart": 2238,
+            "end": 2243,
             "moduleId": 0,
-            "start": 2214,
+            "start": 2238,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -7108,10 +7108,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2297,
-            "end": 2302,
+            "commentStart": 2321,
+            "end": 2326,
             "moduleId": 0,
-            "start": 2297,
+            "start": 2321,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -7122,10 +7122,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2380,
-            "end": 2385,
+            "commentStart": 2404,
+            "end": 2409,
             "moduleId": 0,
-            "start": 2380,
+            "start": 2404,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -7136,10 +7136,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2463,
-            "end": 2468,
+            "commentStart": 2487,
+            "end": 2492,
             "moduleId": 0,
-            "start": 2463,
+            "start": 2487,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -7150,10 +7150,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2702,
-            "end": 2714,
+            "commentStart": 2726,
+            "end": 2738,
             "moduleId": 0,
-            "start": 2702,
+            "start": 2726,
             "type": "TagDeclarator",
             "value": "mountingHole"
           },
@@ -7175,10 +7175,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               44.0
             ],
             "tag": {
-              "commentStart": 2214,
-              "end": 2219,
+              "commentStart": 2238,
+              "end": 2243,
               "moduleId": 0,
-              "start": 2214,
+              "start": 2238,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -7199,10 +7199,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               35.666666667
             ],
             "tag": {
-              "commentStart": 2297,
-              "end": 2302,
+              "commentStart": 2321,
+              "end": 2326,
               "moduleId": 0,
-              "start": 2297,
+              "start": 2321,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -7223,10 +7223,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               19.0
             ],
             "tag": {
-              "commentStart": 2380,
-              "end": 2385,
+              "commentStart": 2404,
+              "end": 2409,
               "moduleId": 0,
-              "start": 2380,
+              "start": 2404,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -7247,10 +7247,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
               10.666666667
             ],
             "tag": {
-              "commentStart": 2463,
-              "end": 2468,
+              "commentStart": 2487,
+              "end": 2492,
               "moduleId": 0,
-              "start": 2463,
+              "start": 2487,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -7277,10 +7277,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             ],
             "radius": 2.5,
             "tag": {
-              "commentStart": 2702,
-              "end": 2714,
+              "commentStart": 2726,
+              "end": 2738,
               "moduleId": 0,
-              "start": 2702,
+              "start": 2726,
               "type": "TagDeclarator",
               "value": "mountingHole"
             },
@@ -7388,10 +7388,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             44.0
           ],
           "tag": {
-            "commentStart": 2214,
-            "end": 2219,
+            "commentStart": 2238,
+            "end": 2243,
             "moduleId": 0,
-            "start": 2214,
+            "start": 2238,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -7412,10 +7412,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             35.666666667
           ],
           "tag": {
-            "commentStart": 2297,
-            "end": 2302,
+            "commentStart": 2321,
+            "end": 2326,
             "moduleId": 0,
-            "start": 2297,
+            "start": 2321,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -7436,10 +7436,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             19.0
           ],
           "tag": {
-            "commentStart": 2380,
-            "end": 2385,
+            "commentStart": 2404,
+            "end": 2409,
             "moduleId": 0,
-            "start": 2380,
+            "start": 2404,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -7460,10 +7460,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
             10.666666667
           ],
           "tag": {
-            "commentStart": 2463,
-            "end": 2468,
+            "commentStart": 2487,
+            "end": 2492,
             "moduleId": 0,
-            "start": 2463,
+            "start": 2487,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -7490,10 +7490,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
           ],
           "radius": 2.5,
           "tag": {
-            "commentStart": 2702,
-            "end": 2714,
+            "commentStart": 2726,
+            "end": 2738,
             "moduleId": 0,
-            "start": 2702,
+            "start": 2726,
             "type": "TagDeclarator",
             "value": "mountingHole"
           },
@@ -8114,10 +8114,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     44.0
                   ],
                   "tag": {
-                    "commentStart": 2214,
-                    "end": 2219,
+                    "commentStart": 2238,
+                    "end": 2243,
                     "moduleId": 0,
-                    "start": 2214,
+                    "start": 2238,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -8138,10 +8138,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     35.666666667
                   ],
                   "tag": {
-                    "commentStart": 2297,
-                    "end": 2302,
+                    "commentStart": 2321,
+                    "end": 2326,
                     "moduleId": 0,
-                    "start": 2297,
+                    "start": 2321,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -8162,10 +8162,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     19.0
                   ],
                   "tag": {
-                    "commentStart": 2380,
-                    "end": 2385,
+                    "commentStart": 2404,
+                    "end": 2409,
                     "moduleId": 0,
-                    "start": 2380,
+                    "start": 2404,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -8186,10 +8186,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                     10.666666667
                   ],
                   "tag": {
-                    "commentStart": 2463,
-                    "end": 2468,
+                    "commentStart": 2487,
+                    "end": 2492,
                     "moduleId": 0,
-                    "start": 2463,
+                    "start": 2487,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -8233,10 +8233,10 @@ description: Variables in memory after executing focusrite-scarlett-mounting-bra
                   ],
                   "radius": 2.5,
                   "tag": {
-                    "commentStart": 2702,
-                    "end": 2714,
+                    "commentStart": 2726,
+                    "end": 2738,
                     "moduleId": 0,
-                    "start": 2702,
+                    "start": 2726,
                     "type": "TagDeclarator",
                     "value": "mountingHole"
                   },

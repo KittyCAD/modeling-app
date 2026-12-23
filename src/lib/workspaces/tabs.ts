@@ -197,6 +197,11 @@ export function isReusableProjectTab(
 export type ActiveWorkspace = WorkspaceManagement & {
   entryKey?: string
   tabId: string
+  /** A route can distinguish arrangements that share a picker ID. */
+  returnTo?: {
+    available: () => boolean
+    select: () => void | Promise<void>
+  }
   projectHref?: (workspace?: string) => string
   openFile?: OpenWorkspaceFile
   workspace: Workspace

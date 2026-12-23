@@ -1,5 +1,5 @@
 import { Logo } from '@src/components/Logo'
-import Tooltip from '@src/components/Tooltip'
+import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
 import { PATHS } from '@src/lib/paths'
 import { Link } from '@src/lib/navigation/NavigationView'
 
@@ -20,14 +20,7 @@ export function AppLogoLink() {
           className="h-4 w-auto text-default"
         />
       </Link>
-      <Tooltip
-        position="bottom-left"
-        hoverDelayMs={450}
-        wrapperClassName="!py-1"
-        contentClassName="!rounded-[5px] !px-1.5 !py-0.5 text-xs !filter-none"
-      >
-        Go home
-      </Tooltip>
+      <HeaderTooltip position="bottom-left">Go home</HeaderTooltip>
     </div>
   )
 }

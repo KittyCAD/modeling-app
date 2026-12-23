@@ -3,7 +3,7 @@
 // Categories: Robotics & Automation; Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 tol = 0.001
 
@@ -501,6 +501,7 @@ region001 = region(segments = [sketch001.line1, sketch001.arc2])
 angleBracket = extrude(region001, length = 40, tagEnd = $capEnd001)
   |> fillet(
        radius = 8,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.line4, capEnd001]
@@ -884,6 +885,6 @@ hide([
        instances = 3,
        axis = [0, 0, 1],
        center = [0, 0, 0],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = true,
      )

@@ -2645,13 +2645,6 @@ description: Operations executed walkie-talkie.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -15777,13 +15770,6 @@ description: Operations executed walkie-talkie.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -17569,13 +17555,6 @@ description: Operations executed walkie-talkie.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -19083,13 +19062,6 @@ description: Operations executed walkie-talkie.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -20595,13 +20567,6 @@ description: Operations executed walkie-talkie.kcl
                 "angle": "degrees"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }
@@ -22189,13 +22154,6 @@ description: Operations executed walkie-talkie.kcl
                 "angle": "degrees"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }
@@ -24256,13 +24214,6 @@ description: Operations executed walkie-talkie.kcl
                 "angle": "degrees"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }
