@@ -1,15 +1,19 @@
-import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import {
+  scopeAddresses,
+  scopeAddressFacet,
+} from '@src/lib/workspaces/registry/scopeAddresses'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
 import { ActionButton } from '@src/components/ActionButton'
-import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
 import { MachineApiController } from '@src/components/MachineApiController'
 import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { TestLayout } from '@src/lib/layout/TestLayout'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
 import {
   baseLoader,
@@ -18,162 +22,99 @@ import {
   projectLoader,
   localLoader,
 } from '@src/lib/routeLoaders'
-import Home from '@src/routes/Home'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import { GlobalWorkspaceEffects } from '@src/lib/workspaces/GlobalWorkspaceEffects'
 import { Settings } from '@src/routes/Settings'
-import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
+import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import SignIn from '@src/routes/SignIn'
-import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import { useMemo } from 'react'
-import {
-  Outlet,
-  RouterProvider,
-  createBrowserRouter,
-  createHashRouter,
-} from 'react-router-dom'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { createBrowserBoundary } from '@src/lib/navigation/reactRouterAdapter'
+import { browserNavigationService } from '@src/lib/navigation/registry/contract'
+import { useMemo, useLayoutEffect } from 'react'
+import { NavigationView } from '@src/lib/navigation/NavigationView'
 
-const createRouter = isDesktop() ? createHashRouter : createBrowserRouter
-
-/**
- * All routes in the app, used in src/lib/index.tsx
- * @returns RouterProvider
- */
 export const Router = () => {
   useSignals()
   const app = useApp()
-  const router = useMemo(
+  const boundary = useMemo(
     () =>
-      createRouter([
-        {
-          id: PATHS.INDEX,
-          element: <RootLayout />,
-          // Gotcha: declaring errorElement on the root will unmount the element causing our forever React components to unmount.
-          // Leave errorElement on the child components, this allows for the entire react context on error pages as well.
-          children: [
-            {
-              path: PATHS.INDEX,
-              errorElement: <ErrorPage />,
-              loader: baseLoader({ app }),
-            },
-            ...createProjectShellRoutes({
-              inputs: projectShellInputs(app.registry),
-              project: projectLoader({ app }),
-              local: localLoader({ app }),
-            }),
-            {
-              path: '/file/:id/*',
-              loader: redirectFileBookmark({ app }),
-              errorElement: <ErrorPage />,
-            },
-            {
-              path: PATHS.HOME,
-              errorElement: <ErrorPage />,
-              element: (
-                <>
-                  <Outlet />
-                  <Home />
-                  <CommandBar />
-                </>
-              ),
-              id: PATHS.HOME,
+      createBrowserBoundary(
+        [
+          {
+            path: PATHS.INDEX,
+            loader: baseLoader({ app }),
+          },
+          ...createWorkspaceRoutes({
+            inputs: workspaceShellInputs(app.registry),
+            global: {
+              controller: globalWorkspaceFor(app.registry),
               loader: homeLoader({ app }),
-              children: [
-                {
-                  index: true,
-                  element: <></>,
-                  id: PATHS.HOME + 'SETTINGS',
-                },
-                {
-                  path: makeUrlPathRelative(PATHS.SETTINGS),
-                  element: <Settings />,
-                },
-                {
-                  id: PATHS.HOME + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
+              settings: <Settings />,
+              effects: <GlobalWorkspaceEffects />,
             },
-            {
-              path: PATHS.LIBRARY + '/:libraryId',
-              errorElement: <ErrorPage />,
-              element: (
-                <>
-                  <Outlet />
-                  <Home />
-                  <CommandBar />
-                </>
-              ),
-              id: PATHS.LIBRARY,
-              loader: homeLoader({ app }),
-              children: [
+            project: projectLoader({ app }),
+            local: localLoader({ app }),
+          }),
+          {
+            path: '/file/:id/*',
+            loader: redirectFileBookmark({ app }),
+          },
+          {
+            path: PATHS.SIGN_IN,
+            element: <SignIn />,
+          },
+          ...(IS_STAGING_OR_DEBUG
+            ? [
                 {
-                  index: true,
-                  element: <></>,
-                  id: PATHS.LIBRARY + 'INDEX',
-                },
-                {
-                  path: makeUrlPathRelative(PATHS.SETTINGS),
-                  element: <Settings />,
-                },
-                {
-                  id: PATHS.LIBRARY + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              path: PATHS.SIGN_IN,
-              errorElement: <ErrorPage />,
-              element: <SignIn />,
-            },
-            ...(IS_STAGING_OR_DEBUG
-              ? [
-                  {
-                    path: '/error-page-test',
-                    errorElement: <ErrorPage />,
-                    loader: () => {
-                      // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-                      throw new Error('Manual ErrorPage test')
-                    },
-                    element: <></>,
+                  path: '/error-page-test',
+                  loader: () => {
+                    // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+                    throw new Error('Manual ErrorPage test')
                   },
-                  {
-                    path: '/layout',
-                    errorElement: <ErrorPage />,
-                    element: <TestLayout />,
-                  },
-                ]
-              : []),
-            {
-              path: '*',
-              element: (
-                <main className="flex h-screen flex-col items-center justify-center gap-4">
-                  <h1 className="text-4xl font-bold">Page not found</h1>
-                  <ActionButton Element="link" to={PATHS.HOME}>
-                    Go Home
-                  </ActionButton>
-                </main>
-              ),
-            },
-          ],
-        },
-      ]),
+                  element: <></>,
+                },
+                {
+                  path: '/layout',
+                  element: <TestLayout />,
+                },
+              ]
+            : []),
+          {
+            path: '*',
+            element: (
+              <main className="flex h-screen flex-col items-center justify-center gap-4">
+                <h1 className="text-4xl font-bold">Page not found</h1>
+                <ActionButton Element="link" to={PATHS.HOME}>
+                  Go Home
+                </ActionButton>
+              </main>
+            ),
+          },
+        ],
+        window,
+        isDesktop(),
+        app.registry.observe(urlPersistenceFacet),
+        scopeAddresses(
+          app.registry.observe(tabScopeFacet),
+          app.registry.observe(scopeAddressFacet)
+        ),
+        app.registry.observe(launchFacet)
+      ),
     [app]
+  )
+  useLayoutEffect(
+    () => app.registry.required(browserNavigationService).mount(boundary),
+    [app, boundary]
   )
   return (
     <NetworkStatusProvider engineCommandManager={app.engineCommandManager}>
       <MachineApiController />
-      <RouterProvider router={router} />
+      <NavigationView
+        navigation={boundary.navigation}
+        layout={(view) => <RootLayout>{view}</RootLayout>}
+        renderError={(error) => <ErrorPage error={error} />}
+      />
     </NetworkStatusProvider>
   )
 }

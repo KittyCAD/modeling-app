@@ -1,19 +1,20 @@
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Registry, contribute, provide, slot } from 'plankton'
 import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsFacet,
   settingsService,
 } from '@src/registry/contracts/settings'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   workspaceAreasFacet,
@@ -23,19 +24,88 @@ import { area, homePreview } from '@src/lib/workspaces/presets'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 
+import { testNavigation } from '@src/test-setup/navigation'
+import { redirect } from '@src/lib/navigation/navigation'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { commandLaunch } from '@src/lib/commandBar/registry/launch'
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
+
 afterEach(cleanup)
+
+it('returns to Home after a sample import without replaying the command or prompt', async () => {
+  await using registry = new Registry()
+  const service = createNavigationService()
+  await registry.configure([
+    workspaces,
+    provide(routerService, service),
+    contribute(launchFacet, () => commandLaunch),
+    contribute(launchFacet, () => promptLaunch),
+  ])
+  const search =
+    '?cmd=add-kcl-file-to-project&groupId=application&source=kcl-samples&sample=cube&projectName=browser&ttc-prompt=hello&sort_by=name'
+  service.commit({
+    ...selectionEntry(service.selection.peek()),
+    pathname: '/home',
+    search,
+  })
+  const stop = globalWorkspaceFor(registry).connect()
+  try {
+    const tabs = registry.required(workspaceTabsService)
+    const home = tabs.items.peek()[0]
+    expect(selectionEntry(service.selection.peek()).search).toBe(search)
+    tabs.visitHome('/home', 'home:other')
+    await tabs.selectTab(home)
+    expect(selectionEntry(service.selection.peek()).search).toBe(
+      '?sort_by=name'
+    )
+  } finally {
+    stop()
+  }
+})
+
+it.each([true, false])(
+  'closes the outgoing tab only if its neighbor commits (redirect: %s)',
+  async (redirected) => {
+    await using registry = new Registry()
+    const service = createNavigationService()
+    await registry.configure([workspaces, provide(routerService, service)])
+    const router = testNavigation(
+      [
+        {
+          path: '/neighbor',
+          loader: () => (redirected ? redirect('/home') : null),
+        },
+        { path: '/home' },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    onTestFinished(() => router.dispose())
+    onTestFinished(service.connect(router.navigate))
+    const tabs = registry.required(workspaceTabsService)
+    tabs.visitHome('/neighbor', 'home:neighbor')
+    tabs.visitHome('/home', 'home:outgoing')
+    await tabs.closeTab('home:outgoing')
+    expect(router.entry.pathname).toBe(redirected ? '/home' : '/neighbor')
+    expect(tabs.items.peek().some((tab) => tab.id === 'home:outgoing')).toBe(
+      redirected
+    )
+  }
+)
 
 it('falls back to Libraries when the Home composer is unavailable', async () => {
   await using registry = new Registry()
-  const router = createRouterRegistryService()
-  router.setLocation({ ...router.getLocation(), pathname: '/home' })
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
+    pathname: '/home',
+  })
   const composer = slot([])
   await registry.configure([
     workspaces,
     composer,
     provide(routerService, router),
   ])
-  const disconnect = homeWorkspaceFor(registry).connect()
+  const disconnect = globalWorkspaceFor(registry).connect()
   const { selection } = registry.required(workspaceTabsService)
   const libraries = selection.value
   expect(libraries?.workspace.id).toBe('home.library')
@@ -52,10 +122,10 @@ it('falls back to Libraries when the Home composer is unavailable', async () => 
 it('edits the active Home layout through Settings without mounting a header or an Area', async () => {
   const registry = new Registry()
   const settings = createTestSettings()
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const id = 'user.global.reading'
-  router.setLocation({
-    ...router.getLocation(),
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     pathname: '/home',
     search: '?workspace=' + id,
   })
@@ -77,7 +147,7 @@ it('edits the active Home layout through Settings without mounting a header or a
       layout: area('home.libraries', 'global'),
     },
   ]
-  const disconnect = homeWorkspaceFor(registry).connect()
+  const disconnect = globalWorkspaceFor(registry).connect()
   const tabs = registry.required(workspaceTabsService)
   const current = tabs.selection.value
   if (!current) throw new Error('Home did not select a Workspace')
@@ -120,7 +190,7 @@ it('edits the active Home layout through Settings without mounting a header or a
       id,
       label: 'Browsing',
       layout: revised,
-      scopes: ['global', 'project', 'file'],
+      scopes: ['global', 'project'],
     },
   ])
   expect(tabs.selection.value?.arrangement).toBe(current.arrangement)
@@ -137,10 +207,13 @@ it('edits the active Home layout through Settings without mounting a header or a
 
 it('offers Arrange immediately after returning Home, before any Area reads the selection', async () => {
   await using registry = new Registry()
-  const router = createRouterRegistryService()
-  router.setLocation({ ...router.getLocation(), pathname: '/home' })
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
+    pathname: '/home',
+  })
   await registry.configure([workspaces, provide(routerService, router)])
-  const disconnect = homeWorkspaceFor(registry).connect()
+  const disconnect = globalWorkspaceFor(registry).connect()
   const arrange = () =>
     registry
       .get(commandsFacet)
@@ -154,8 +227,8 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
       .selection.peek()
       ?.arrangement.arranging.peek()
   ).toBe(true)
-  router.setLocation({
-    ...router.getLocation(),
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     key: 'api',
     search: '?workspace=api',
   })
@@ -166,7 +239,7 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
 
 it('only carries an Area to the selected destination once, even if the URL gains a file', async () => {
   await using registry = new Registry()
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   await registry.configure([workspaces, provide(routerService, router)])
   const tabs = registry.required(workspaceTabsService)
   const target = tabs.requestArea(
@@ -175,7 +248,7 @@ it('only carries an Area to the selected destination once, even if the URL gains
     { keepVisibleIn: 'home.preview' }
   )
   const route = {
-    ...router.getLocation(),
+    ...selectionEntry(router.selection.peek()),
     pathname: '/project/one',
     search: '?workspace=home.preview&file=main.kcl',
     state: { workspaceTabId: 'home', revealArea: target },
@@ -189,24 +262,24 @@ it('only carries an Area to the selected destination once, even if the URL gains
     select: () => {},
     options: [homePreview],
   }))
-  router.setLocation({ ...route, pathname: '/project/two' })
+  router.commit({ ...route, pathname: '/project/two' })
   expect(tabs.areaRequest(arrangement)).toBeUndefined()
-  router.setLocation(route)
+  router.commit(route)
   const stale = tabs.areaRequest(arrangement)
-  router.setLocation({
+  router.commit({
     ...route,
     state: { ...route.state, workspaceTabId: 'other' },
   })
   expect(stale?.consume()).toBe(false)
   expect(tabs.areaRequest(arrangement)).toBeUndefined()
-  router.setLocation(route)
+  router.commit(route)
   expect(tabs.areaRequest(arrangement)?.consume()).toBe(true)
   expect(tabs.areaRequest(arrangement)).toBeUndefined()
 })
 
 it('waits for a compatible contribution on the destination tab and consumes its request once', async () => {
   await using registry = new Registry()
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const extra = slot([])
   const welcome = contribute(workspaceAreasFacet, () => ({
     id: 'home.libraries',
@@ -226,14 +299,14 @@ it('waits for a compatible contribution on the destination tab and consumes its 
   const href = '/home?workspace=home'
   const request = tabs.requestArea(href, 'late')
   const state = { workspaceTabId: 'home:requested', revealArea: request }
-  router.setLocation({
-    ...router.getLocation(),
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     pathname: '/home',
     search: '?workspace=home',
     state,
   })
-  const controller = homeWorkspaceFor(registry)
-  const view = render(<HomeWorkspace controller={controller} header={null} />)
+  const controller = globalWorkspaceFor(registry)
+  const view = render(<GlobalWorkspace controller={controller} />)
   const late = contribute(workspaceAreasFacet, () => ({
     scope: 'project' as const,
     id: 'late',

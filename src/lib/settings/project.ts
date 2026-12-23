@@ -26,6 +26,28 @@ export interface PreparedProjectSettings {
   applyToSession: (sessionLifetime: AbortSignal) => Error | undefined
 }
 
+// A loader can switch projects while the outgoing field still has focus.
+// Drain its edits through the owning actor before replacing project settings.
+const pendingEdits = new WeakMap<ProjectSettingsTarget, Set<() => void>>()
+
+export function trackProjectEdit(
+  project: ProjectSettingsTarget,
+  flush: () => void
+) {
+  let edits = pendingEdits.get(project)
+  if (!edits) {
+    edits = new Set()
+    pendingEdits.set(project, edits)
+  }
+  edits.add(flush)
+  return () => edits.delete(flush)
+}
+
+function flushProjectEdits(actor: SettingsActorType) {
+  const project = actor.getSnapshot().context.currentProject
+  if (project) pendingEdits.get(project)?.forEach((flush) => flush())
+}
+
 /** Read the next project's settings without changing those used by the currently displayed project. */
 export async function prepareProjectSettings(
   actor: SettingsActorType,
@@ -34,6 +56,7 @@ export async function prepareProjectSettings(
   signal: AbortSignal
 ): Promise<PreparedProjectSettings> {
   signal.throwIfAborted()
+  flushProjectEdits(actor)
   let settings: SettingsType
   for (;;) {
     await waitFor(actor, (state) => state.matches('idle'), { signal })
@@ -44,6 +67,7 @@ export async function prepareProjectSettings(
     if (!beforeRead.matches('idle')) continue
     const loaded = await load()
     signal.throwIfAborted()
+    flushProjectEdits(actor)
     // A save may start and finish during the read. Waiting for idle afterward
     // would still leave the old file contents in `loaded`; read again instead.
     if (actor.getSnapshot() !== beforeRead) continue

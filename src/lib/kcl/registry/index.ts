@@ -1,5 +1,10 @@
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
-import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
+import { observe } from '@src/registry/inputs'
+import { withScenePreview } from '@src/lib/viewer/registry/inspection'
+import {
+  sceneSourcesFacet,
+  type SceneSource,
+} from '@src/lib/viewer/registry/contract'
 import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { lazy } from 'react'
@@ -33,6 +38,8 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
 import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
+import { observeService } from '@src/registry/inputs'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
@@ -84,7 +91,7 @@ import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
-import { modelingPreview } from '@src/lib/kcl/modeling/preview'
+import { modelingPreview, hasPreviewTools } from '@src/lib/kcl/modeling/preview'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
@@ -108,6 +115,7 @@ export const kclEditorsExtension = factory({
     namedViews: namedViewsArea,
     modelExportActions: modelingViewActions,
     openScene: sceneFactory,
+    sceneSources: observe(sceneSourcesFacet),
     camera: cameraCommands,
     render: renderCommands,
     bindGeometry: kclGeometryExtension,
@@ -120,6 +128,7 @@ export const kclEditorsExtension = factory({
     wasmInput: wasmInputs,
     executorsInput: executorInputs,
     editorsInput: editorInputs,
+    visibility: observeService(workspaceVisibilityService),
     filesInput,
     modelingInput,
   },
@@ -128,6 +137,7 @@ export const kclEditorsExtension = factory({
     namedViews,
     modelExportActions,
     openScene,
+    sceneSources,
     camera,
     render,
     bindGeometry,
@@ -140,6 +150,7 @@ export const kclEditorsExtension = factory({
     wasmInput,
     executorsInput,
     editorsInput,
+    visibility,
     filesInput,
     modelingInput,
   }) => {
@@ -201,7 +212,10 @@ export const kclEditorsExtension = factory({
       if (isErr(result)) reportRejection(result)
     }
     const bodies = createBodiesArea()
-    const featureTree = createFeatureTreeArea(openModeling)
+    const featureTree = createFeatureTreeArea(
+      openModeling,
+      computed(() => visibility.current.value?.isOpen('kcl.modeling') ?? false)
+    )
     const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
@@ -327,6 +341,7 @@ export const kclEditorsExtension = factory({
           editor,
           view: instance,
           preview: context.preview,
+          previewTools: computed(() => hasPreviewTools(host.config?.value)),
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),
@@ -355,6 +370,9 @@ export const kclEditorsExtension = factory({
           execution: featureExecution.state,
           fileOperations: context.fileOperations,
           revealSource,
+          activateCommands: computed(
+            () => behavior.presentation.value?.activateCommands
+          ),
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )
@@ -467,6 +485,12 @@ export const kclEditorsExtension = factory({
       priority: 1000,
       Component: KclScene,
     })
+    const modeling = withScenePreview(modelingView, sceneSources)
+    const sceneSource: SceneSource = {
+      id: 'kcl',
+      matches: ({ languageId }) => languageId === 'kcl',
+      open: (host) => openScene(host, execution.capability),
+    }
     return {
       dispose: handoffs.dispose,
       items: [
@@ -477,12 +501,8 @@ export const kclEditorsExtension = factory({
           () => streamedSketchPresentation
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
-        contribute(sceneSourcesFacet, () => ({
-          id: 'kcl',
-          matches: ({ languageId }) => languageId === 'kcl',
-          open: (host) => openScene(host, execution.capability),
-        })),
-        contribute(workspaceAreasFacet, () => modelingView),
+        contribute(sceneSourcesFacet, () => sceneSource),
+        contribute(workspaceAreasFacet, () => modeling),
         contribute(workspaceAreasFacet, () => namedViews.contribution),
         contribute(workspaceAreasFacet, () => debug.contribution),
         contribute(workspaceAreasFacet, () => variablesView),

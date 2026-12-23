@@ -2672,6 +2672,13 @@ description: Operations executed propeller.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {

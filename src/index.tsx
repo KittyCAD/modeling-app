@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { AppToaster } from '@src/components/AppToaster'
 import { OpenInDesktopApp } from '@src/components/OpenInDesktopApp'
 import {
+  getDesktopHandoffUrl,
   readDesktopHandoffTheme,
   shouldShowDesktopHandoff,
 } from '@src/lib/browserHandoff'
@@ -21,7 +22,8 @@ if (!container) {
   console.error('Unable to mount Design Studio: root element is missing.')
 } else {
   const root = createRoot(container)
-  if (shouldShowDesktopHandoff(location.search, isDesktop())) {
+  const entry = new URL(location.href)
+  if (shouldShowDesktopHandoff(entry.search, isDesktop())) {
     let theme = Themes.System
     const applyTheme = () => setThemeClass(getResolvedTheme(theme))
     const onSystemThemeChange = () => {
@@ -38,8 +40,9 @@ if (!container) {
     root.render(
       <>
         <OpenInDesktopApp
+          desktopUrl={getDesktopHandoffUrl(entry)}
           onContinue={() => {
-            const next = new URL(location.href)
+            const next = new URL(entry)
             next.searchParams.delete(ASK_TO_OPEN_QUERY_PARAM)
             // Load the full app only in the destination document, after the
             // choice. Failed network navigation remains browser-owned.

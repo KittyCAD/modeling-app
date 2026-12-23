@@ -74,6 +74,8 @@ export function createEditorSave(
         if (!disposed && attached.has(editor)) entry.error.value = error
         return error
       }
+      if (editor.binary)
+        return Promise.resolve(new Error('Binary files are read-only.'))
       const src = editor.src.peek()
       if (!src && nameEditor)
         return nameEditor(editor).then((result) => {

@@ -3,7 +3,7 @@ import { createProjectLibraries } from '@src/lib/projectLibraries/service'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import { projectLibrariesService } from '@src/registry/contracts/projectLibraries'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
 

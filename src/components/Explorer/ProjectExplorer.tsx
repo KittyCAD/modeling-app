@@ -66,7 +66,7 @@ import {
   type ProjectExplorerRowContextMenuItemContext,
   projectExplorerRowContextMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { PROJECT_EXPLORER_COMMAND_IDS } from '@src/registry/extensions/keymap/defaultKeymap'
 import type { FocusEvent as ReactFocusEvent } from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'

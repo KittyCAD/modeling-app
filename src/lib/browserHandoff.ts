@@ -1,10 +1,6 @@
 import { parse } from 'smol-toml'
 import { getAppFolderName } from '@src/lib/appFolderName'
-import {
-  ASK_TO_OPEN_QUERY_PARAM,
-  SETTINGS_FILE_NAME,
-  ZOO_STUDIO_PROTOCOL,
-} from '@src/lib/constants'
+import { ASK_TO_OPEN_QUERY_PARAM, SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { resolveOPFSHandle } from '@src/lib/fs-zds/opfsHandle'
 import { webSafeJoin } from '@src/lib/pathUtils'
 import { Themes } from '@src/lib/theme'
@@ -15,9 +11,7 @@ export function shouldShowDesktopHandoff(search: string, desktop: boolean) {
   return !desktop && new URLSearchParams(search).has(ASK_TO_OPEN_QUERY_PARAM)
 }
 
-export function getDesktopHandoffUrl(url: URL) {
-  return `${ZOO_STUDIO_PROTOCOL}://${url.pathname.replace('/', '')}${url.search}${url.hash}`
-}
+export { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 
 /** Preview only the persisted appearance; Rust still owns settings validation. */
 export async function readDesktopHandoffTheme(): Promise<Themes | undefined> {

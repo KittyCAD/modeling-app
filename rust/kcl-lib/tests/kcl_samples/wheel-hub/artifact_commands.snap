@@ -1366,7 +1366,8 @@ description: Artifact commands wheel-hub.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2"
       }
     },
     {
@@ -1393,7 +1394,9 @@ description: Artifact commands wheel-hub.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -1446,8 +1449,8 @@ description: Artifact commands wheel-hub.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -68.12142857143047,
-          "y": 0.00000000000013072866084476149,
+          "x": -68.12142857142857,
+          "y": -0.00000000000000034220855450097365,
           "z": 0.0
         }
       }
@@ -1468,8 +1471,8 @@ description: Artifact commands wheel-hub.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -62.63571428070372,
-            "y": 9.501535865907604,
+            "x": -62.635714285714286,
+            "y": 9.501535858663557,
             "z": 0.0
           },
           "relative": false
@@ -1485,8 +1488,8 @@ description: Artifact commands wheel-hub.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -51.664285719296224,
-            "y": 9.501535865907567,
+            "x": -51.664285714285704,
+            "y": 9.501535858663557,
             "z": 0.0
           },
           "relative": false
@@ -1502,8 +1505,8 @@ description: Artifact commands wheel-hub.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -46.17857142856973,
-            "y": -0.0000000000000613195148862722,
+            "x": -46.17857142857143,
+            "y": -0.00000000000000008521429125360875,
             "z": 0.0
           },
           "relative": false
@@ -1519,8 +1522,8 @@ description: Artifact commands wheel-hub.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -51.66428571929636,
-            "y": -9.501535865907623,
+            "x": -51.664285714285704,
+            "y": -9.501535858663555,
             "z": 0.0
           },
           "relative": false
@@ -1536,8 +1539,8 @@ description: Artifact commands wheel-hub.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -62.63571428070387,
-            "y": -9.501535865907545,
+            "x": -62.635714285714286,
+            "y": -9.501535858663555,
             "z": 0.0
           },
           "relative": false
@@ -1553,8 +1556,8 @@ description: Artifact commands wheel-hub.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -68.12142857143046,
-            "y": 0.00000000000010318775361290309,
+            "x": -68.12142857142857,
+            "y": -0.00000000000000031022960742137057,
             "z": 0.0
           },
           "relative": false

@@ -18,7 +18,7 @@ it('stores personal Workspace definitions alongside existing layout preferences 
     label: 'Reading',
     defaultScope: 'global' as const,
     defaultVersion: 1,
-    scopes: ['global', 'project', 'file'] as const,
+    scopes: ['global', 'project'] as const,
     layout: area('files', 'project'),
   }
   const text = serializeConfiguration(

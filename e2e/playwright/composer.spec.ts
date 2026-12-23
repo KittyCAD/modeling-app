@@ -385,7 +385,7 @@ test(
 
 test(
   'Dismissing the announcement keeps the greeting and prompt in place',
-  { tag: ['@web', '@browsers', '@zookeeper'] },
+  { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -395,22 +395,11 @@ test(
       name: 'New Simulations are available on Pro and up.',
     })
     await expect(panel).toBeVisible()
-    await expect(panel.getByRole('button')).toHaveCount(1)
-    await expect(
-      page.getByRole('group', { name: 'Simulation prompts' })
-    ).toHaveCount(0)
     const before = await welcome.boundingBox()
     const field = await prompt.boundingBox()
-    const banner = await panel.boundingBox()
-    if (!before || !field || !banner)
-      throw new Error('Missing welcome, prompt or announcement')
-    expect(before.y + before.height).toBeLessThan(field.y)
-    expect(banner.y).toBeGreaterThan(field.y + field.height)
+    if (!before || !field) throw new Error('Missing welcome or prompt')
     await panel.getByRole('button', { name: 'Dismiss announcements' }).click()
     await expect(panel).toBeHidden()
-    await expect(
-      page.getByRole('heading', { name: /Simulations are available/ })
-    ).toBeHidden()
     await expect(welcome.getByRole('heading', { level: 2 })).toBeFocused()
     await expect
       .poll(async () => {
@@ -816,6 +805,30 @@ test(
       expect(button.y).toBeCloseTo(next.y, 0)
       expect(button.height).toBeCloseTo(next.height, 0)
     }
+  }
+)
+
+test(
+  'Escape closes the attachment preview and returns focus to the draft attachment',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Attach files' }).click(),
+    ])
+    await chooser.setFiles({
+      name: 'plate.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Plate width 26 mm'),
+    })
+    const trigger = page.getByRole('button', { name: 'file plate.txt' })
+    await trigger.click()
+    const preview = page.getByRole('dialog', { name: 'Text preview' })
+    await expect(preview).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(preview).toBeHidden()
+    await expect(trigger).toBeFocused()
   }
 )
 

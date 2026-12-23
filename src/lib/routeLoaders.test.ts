@@ -8,6 +8,8 @@ import * as environmentModule from '@src/env'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { testNavigation } from '@src/test-setup/navigation'
+import { readSettingsSection } from '@src/lib/settings/navigation'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -16,11 +18,16 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
-import { readProject } from '@src/lib/projectSession/next/utils'
+import {
+  getProjectContents,
+  readProject,
+} from '@src/lib/projectSession/next/utils'
 import projectSessionExtension, {
   createProjectSessionExtension,
 } from '@src/lib/projectSession/registry'
+import { openProject } from '@src/lib/projectSession/registry/openProject'
 import {
+  baseLoader,
   redirectFileBookmark,
   localLoader,
   projectLoader,
@@ -82,6 +89,7 @@ vi.mock('@src/lib/settings/settingsUtils', () => ({
   ),
 }))
 vi.mock('@src/lib/projectSession/next/utils', () => ({
+  getProjectContents: vi.fn(),
   readProject: vi.fn(),
 }))
 const prepareSettings = vi.fn(
@@ -89,6 +97,33 @@ const prepareSettings = vi.fn(
     applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
   })
 )
+it.each([
+  '/?settings=user#workspaces',
+  '/file/cloud%3Aapi-id/settings?tab=user#workspaces',
+])('keeps the requested Settings field when normalizing %s', async (link) => {
+  const app = new App(App.getDefaultSystems())
+  const router = testNavigation(
+    [
+      { path: '/', loader: baseLoader({ app }) },
+      { path: '/file/:id/*', loader: redirectFileBookmark({ app }) },
+      { path: '/home' },
+      { path: '/project/:id' },
+      { path: '*' },
+    ],
+    { initialEntries: [link] }
+  )
+  onTestFinished(() => router.dispose())
+  await vi.waitFor(() =>
+    expect(router.navigation.presentation.peek()?.entry.search).toBe(
+      '?settings=user'
+    )
+  )
+  expect(readSettingsSection(router.entry)).toEqual({
+    tab: 'user',
+    target: 'workspaces',
+  })
+})
+
 describe('redirectFileBookmark legacy web bookmarks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -101,7 +136,7 @@ describe('redirectFileBookmark legacy web bookmarks', () => {
         `https://app.zoo.dev/file/${encodeURIComponent(id)}`
       )
 
-      // React Router decodes the :id segment before calling the loader.
+      // Navigation decodes the :id segment before calling the loader.
       const result = await redirectFileBookmark({
         app,
       })({
@@ -109,8 +144,6 @@ describe('redirectFileBookmark legacy web bookmarks', () => {
         params: {
           id,
         },
-        context: undefined,
-        unstable_pattern: '/file/:id/*',
       })
       expect(result).toBeInstanceOf(Response)
       if (!(result instanceof Response)) {
@@ -140,8 +173,6 @@ describe('redirectFileBookmark legacy web bookmarks', () => {
         'https://app.zoo.dev/file/example/settings?tab=user'
       ),
       params: { id, '*': 'settings' },
-      context: undefined,
-      unstable_pattern: '/file/:id/*',
     })
     expect(result).toBeInstanceOf(Response)
     expect((result as Response).headers.get('Location')).toBe(destination)
@@ -206,14 +237,83 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
+  it.each([
+    { kind: 'entrypoint' },
+    { kind: 'file', path: 'main.kcl' },
+  ] as const)(
+    'finds an externally added main.kcl on a retained local $kind opening',
+    async (target) => {
+      const { app, data, sessions, editors } = await setup()
+      const { path } = data.contents
+      const file = (name: string) => ({
+        name,
+        path: path + '/' + name,
+        children: null,
+      })
+      data.contents.children = [file('part.kcl')]
+      const retained = sessions.openProject(data)
+      const release = sessions.retain(retained)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      sessions.suspend()
+      vi.mocked(getProjectContents).mockResolvedValueOnce({
+        ...data.contents,
+        children: [file('main.kcl'), file('part.kcl')],
+      })
+      const result = await openProject(app, {
+        source: { type: 'local', path },
+        target,
+        signal: new AbortController().signal,
+      })
+      expect(result).toBe(retained)
+      expect(
+        editors.editors.peek().map((editor) => editor.src.peek())
+      ).toContain(path + '/main.kcl')
+    }
+  )
+  it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
+    const { app, data, sessions } = await setup()
+    const retained = sessions.openProject(data)
+    const release = sessions.retain(retained)
+    if (release instanceof Error) throw release
+    sessions.suspend()
+    const newer = {
+      ...data.contents,
+      children: [
+        {
+          name: 'new.kcl',
+          path: data.contents.path + '/new.kcl',
+          children: null,
+        },
+      ],
+    }
+    vi.mocked(getProjectContents).mockImplementationOnce(async () => {
+      sessions.updateProject(retained, { ...data, contents: newer })
+      return data.contents
+    })
+    prepareSettings.mockImplementationOnce(async () => {
+      sessions.updateMetadata(retained, { title: 'Renamed while opening' })
+      return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
+    })
+    const result = await openProject(app, {
+      source: { type: 'local', path: data.contents.path },
+      target: { kind: 'project' },
+      signal: new AbortController().signal,
+    })
+    expect(result).toBe(retained)
+    expect(sessions.currentSession.peek()).toBe(retained)
+    expect(retained.project.peek().contents).toBe(newer)
+    expect(retained.project.peek().metadata.title).toBe('Renamed while opening')
+    expect(readProject).not.toHaveBeenCalled()
+    release()
+  })
+
   it('never opens a writable directory for an unsupported revision link', async () => {
     const { app, openProject } = await setup()
     await expect(
       localLoader({ app })({
         request: new Request('https://app.zoo.dev/local/test?version=abc'),
         params: { path: 'test' },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
     ).rejects.toThrow('Local project versions are unavailable')
     expect(openProject).not.toHaveBeenCalled()
@@ -241,8 +341,6 @@ describe('local directory loader', () => {
         signal: navigation.signal,
       }),
       params: { path: data.contents.path },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     await vi.waitFor(() => expect(prepareSettings).toHaveBeenCalled())
     expect(sessions.currentSession.value).toBe(previous)
@@ -264,8 +362,6 @@ describe('local directory loader', () => {
       params: {
         path: data.contents.path,
       },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     expect(result).toBe(openProject.mock.results[0].value)
     expect(openProject).toHaveBeenCalledExactlyOnceWith(data, { reuse: true })
@@ -309,8 +405,6 @@ describe('local directory loader', () => {
         'https://app.zoo.dev/local/test?file=../outside.kcl'
       ),
       params: { path: data.contents.path },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     await expect(loading).rejects.toThrow(
       'Expected a project-relative file path'
@@ -376,8 +470,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
       const editor = editors.editors.peek()[0]
       expect(editors.editors.peek()).toHaveLength(1)
@@ -416,8 +508,6 @@ describe('local directory loader', () => {
       params: {
         path: data.contents.path,
       },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     expect(editors.editors.peek().map((editor) => editor.src.peek())).toEqual([
       `${data.contents.path}/nested/part.kcl`,
@@ -459,8 +549,6 @@ describe('local directory loader', () => {
           params: {
             path: data.contents.path,
           },
-          context: undefined,
-          unstable_pattern: '/local/:path',
         })
       ).rejects.toBeInstanceOf(Error)
       expect(editors.editors.peek()).toEqual([])
@@ -482,8 +570,6 @@ describe('local directory loader', () => {
       params: {
         path,
       },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     expect(readProject).toHaveBeenCalledWith(
       operations,
@@ -504,8 +590,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
       // Wait until discovery has actually started, after ownership lookup.
       await vi.waitFor(() => expect(readProject).toHaveBeenCalledOnce())
@@ -541,8 +625,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
     ).rejects.toBe(failure)
     expect(openProject).not.toHaveBeenCalled()
@@ -565,8 +647,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
     ).rejects.toMatchObject({
       name: 'AbortError',
@@ -591,8 +671,6 @@ describe('cloud project loader', () => {
           params: {
             id,
           },
-          context: undefined,
-          unstable_pattern: '/project/:id',
         })
       ).rejects.toThrow('Expected a cloud project API ID')
       expect(vi.spyOn(app.registry, 'required')).not.toHaveBeenCalled()
@@ -664,15 +742,14 @@ describe('cloud project loader', () => {
     ) => {
       const project = { kind: 'cloud' as const, id: 'api-id', versionId }
       const binding = {
-        scope: 'file' as const,
-        file: { project, path },
+        scope: 'project' as const,
+        project,
+        file: path,
       }
       const href = projectWorkspaceHref(binding, 'code')
       await projectLoader({ app })({
         request: new Request(new URL(href, 'https://app.zoo.dev'), { signal }),
         params: { id: project.id },
-        context: undefined,
-        unstable_pattern: '/project/:id',
       })
       const session = projects.currentSession.peek()!
       tabs.visitProject(binding, session, projects.retain)
@@ -691,6 +768,29 @@ describe('cloud project loader', () => {
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('does not reactivate a retained revision that expires during settings preparation', async () => {
+    const { app, registry, projects, loadTab, account, readFile } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    await loadTab('old')
+    const live = await loadTab()
+    const prepared =
+      Promise.withResolvers<Awaited<ReturnType<typeof prepareSettings>>>()
+    const applyToSession = vi.fn((_lifetime: AbortSignal) => undefined)
+    prepareSettings.mockReturnValueOnce(prepared.promise)
+    const pending = openProject(app, {
+      source: { type: 'cloud', projectId: 'api-id', versionId: 'old' },
+      target: { kind: 'file', path: 'notes.md' },
+      signal: new AbortController().signal,
+    })
+    account.abort()
+    prepared.resolve({ applyToSession })
+    await expect(pending).resolves.toBe('superseded')
+    expect(applyToSession).not.toHaveBeenCalled()
+    expect(projects.currentSession.peek()).toBe(live)
+    expect(readFile).not.toHaveBeenCalledWith('/snapshots/old/notes.md')
+  })
 
   it('drops a retained snapshot when its owner expires and loads the next account afresh', async () => {
     const { registry, loadTab, account, snapshot, cloud, projects } =
@@ -762,8 +862,6 @@ describe('cloud project loader', () => {
         await projectLoader({ app })({
           request: new Request('https://app.zoo.dev/project/api-id'),
           params: { id: 'api-id' },
-          context: undefined,
-          unstable_pattern: '/project/:id',
         })
         expect(cloud.openProject).toHaveBeenCalledWith('api-id')
         const session = registry
@@ -814,8 +912,6 @@ describe('cloud project loader', () => {
               signal: controller.signal,
             }),
             params: { id: 'api-id' },
-            context: undefined,
-            unstable_pattern: '/project/:id',
           })
         ).rejects.toBeInstanceOf(Error)
         expect(projects.currentSession.peek()).toBe(previous)
@@ -847,8 +943,6 @@ describe('cloud project loader', () => {
       const result = await projectLoader({ app })({
         request: new Request(url),
         params: { id: 'remote-123' },
-        context: undefined,
-        unstable_pattern: '/project/:id',
       })
       const redirectTo = (result as Response).headers.get('Location')!
       const location = new URL(redirectTo, url)

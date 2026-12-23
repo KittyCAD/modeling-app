@@ -1,4 +1,5 @@
-import type { To, NavigateOptions } from 'react-router-dom'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import type { Destination, NavigationOptions } from '@src/lib/navigation/entry'
 import { render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Registry, provide, slot } from 'plankton'
@@ -9,7 +10,7 @@ import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { contribute } from 'plankton'
 import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import home from '@src/lib/home/registry'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { areaChoices } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
@@ -18,8 +19,8 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { historyForTab } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
@@ -31,7 +32,7 @@ it('offers both global Areas wherever the providers are installed', async () => 
   const providers = slot([projects, home])
   const areas = registry.observe(workspaceAreasFacet)
   const choices = () =>
-    areaChoices(areas.value, 'file', []).choices.map(({ id }) => id)
+    areaChoices(areas.value, 'project', []).choices.map(({ id }) => id)
   await registry.configure([providers])
   expect(choices()).toEqual(['cad', 'home.welcome', 'home.libraries'])
   await registry.replace(providers, [])
@@ -43,18 +44,18 @@ it('offers both global Areas wherever the providers are installed', async () => 
 it('opens Manage Libraries in a fresh active tab and returns to the original Home layout and search', async () => {
   registry = new Registry()
   onTestFinished(() => registry.dispose())
-  const router = createRouterRegistryService()
-  router.setLocation({
-    ...router.getLocation(),
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
     pathname: '/home',
     key: 'original',
   })
   let entry = 0
-  router.setNavigate((to: To | number, options?: NavigateOptions) => {
+  router.connect((to: Destination | number, options?: NavigationOptions) => {
     if (typeof to !== 'string') throw new Error('Expected a tab URL')
     const { pathname, search } = new URL(to, 'https://app.zoo.dev')
-    router.setLocation({
-      ...router.getLocation(),
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
       pathname,
       search,
       key: String(++entry),
@@ -68,7 +69,7 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
     projects,
     provide(routerService, router),
   ])
-  const controller = homeWorkspaceFor(registry)
+  const controller = globalWorkspaceFor(registry)
   const disconnect = controller.connect()
   onTestFinished(disconnect)
   const tabs = registry.required(workspaceTabsService)

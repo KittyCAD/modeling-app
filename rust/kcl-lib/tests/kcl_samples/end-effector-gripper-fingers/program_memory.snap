@@ -1171,10 +1171,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26266,
-                "end": 26271,
+                "commentStart": 26295,
+                "end": 26300,
                 "moduleId": 0,
-                "start": 26266,
+                "start": 26295,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -1185,10 +1185,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26349,
-                "end": 26354,
+                "commentStart": 26378,
+                "end": 26383,
                 "moduleId": 0,
-                "start": 26349,
+                "start": 26378,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -1199,10 +1199,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26471,
-                "end": 26476,
+                "commentStart": 26500,
+                "end": 26505,
                 "moduleId": 0,
-                "start": 26471,
+                "start": 26500,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -1213,10 +1213,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26591,
-                "end": 26596,
+                "commentStart": 26620,
+                "end": 26625,
                 "moduleId": 0,
-                "start": 26591,
+                "start": 26620,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -1227,10 +1227,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26708,
-                "end": 26713,
+                "commentStart": 26737,
+                "end": 26742,
                 "moduleId": 0,
-                "start": 26708,
+                "start": 26737,
                 "type": "TagDeclarator",
                 "value": "line5"
               },
@@ -1241,10 +1241,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26826,
-                "end": 26831,
+                "commentStart": 26855,
+                "end": 26860,
                 "moduleId": 0,
-                "start": 26826,
+                "start": 26855,
                 "type": "TagDeclarator",
                 "value": "line6"
               },
@@ -1255,10 +1255,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26946,
-                "end": 26951,
+                "commentStart": 26975,
+                "end": 26980,
                 "moduleId": 0,
-                "start": 26946,
+                "start": 26975,
                 "type": "TagDeclarator",
                 "value": "line7"
               },
@@ -1269,10 +1269,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27066,
-                "end": 27071,
+                "commentStart": 27095,
+                "end": 27100,
                 "moduleId": 0,
-                "start": 27066,
+                "start": 27095,
                 "type": "TagDeclarator",
                 "value": "line8"
               },
@@ -1294,10 +1294,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   140.5
                 ],
                 "tag": {
-                  "commentStart": 26266,
-                  "end": 26271,
+                  "commentStart": 26295,
+                  "end": 26300,
                   "moduleId": 0,
-                  "start": 26266,
+                  "start": 26295,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -1318,10 +1318,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26349,
-                  "end": 26354,
+                  "commentStart": 26378,
+                  "end": 26383,
                   "moduleId": 0,
-                  "start": 26349,
+                  "start": 26378,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -1342,10 +1342,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26471,
-                  "end": 26476,
+                  "commentStart": 26500,
+                  "end": 26505,
                   "moduleId": 0,
-                  "start": 26471,
+                  "start": 26500,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -1366,10 +1366,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   144.0
                 ],
                 "tag": {
-                  "commentStart": 26591,
-                  "end": 26596,
+                  "commentStart": 26620,
+                  "end": 26625,
                   "moduleId": 0,
-                  "start": 26591,
+                  "start": 26620,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -1390,10 +1390,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   144.0
                 ],
                 "tag": {
-                  "commentStart": 26708,
-                  "end": 26713,
+                  "commentStart": 26737,
+                  "end": 26742,
                   "moduleId": 0,
-                  "start": 26708,
+                  "start": 26737,
                   "type": "TagDeclarator",
                   "value": "line5"
                 },
@@ -1414,10 +1414,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26826,
-                  "end": 26831,
+                  "commentStart": 26855,
+                  "end": 26860,
                   "moduleId": 0,
-                  "start": 26826,
+                  "start": 26855,
                   "type": "TagDeclarator",
                   "value": "line6"
                 },
@@ -1438,10 +1438,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26946,
-                  "end": 26951,
+                  "commentStart": 26975,
+                  "end": 26980,
                   "moduleId": 0,
-                  "start": 26946,
+                  "start": 26975,
                   "type": "TagDeclarator",
                   "value": "line7"
                 },
@@ -1462,10 +1462,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   140.5
                 ],
                 "tag": {
-                  "commentStart": 27066,
-                  "end": 27071,
+                  "commentStart": 27095,
+                  "end": 27100,
                   "moduleId": 0,
-                  "start": 27066,
+                  "start": 27095,
                   "type": "TagDeclarator",
                   "value": "line8"
                 },
@@ -1583,10 +1583,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26266,
-                "end": 26271,
+                "commentStart": 26295,
+                "end": 26300,
                 "moduleId": 0,
-                "start": 26266,
+                "start": 26295,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -1597,10 +1597,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26349,
-                "end": 26354,
+                "commentStart": 26378,
+                "end": 26383,
                 "moduleId": 0,
-                "start": 26349,
+                "start": 26378,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -1611,10 +1611,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26471,
-                "end": 26476,
+                "commentStart": 26500,
+                "end": 26505,
                 "moduleId": 0,
-                "start": 26471,
+                "start": 26500,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -1625,10 +1625,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26591,
-                "end": 26596,
+                "commentStart": 26620,
+                "end": 26625,
                 "moduleId": 0,
-                "start": 26591,
+                "start": 26620,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -1639,10 +1639,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26708,
-                "end": 26713,
+                "commentStart": 26737,
+                "end": 26742,
                 "moduleId": 0,
-                "start": 26708,
+                "start": 26737,
                 "type": "TagDeclarator",
                 "value": "line5"
               },
@@ -1653,10 +1653,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26826,
-                "end": 26831,
+                "commentStart": 26855,
+                "end": 26860,
                 "moduleId": 0,
-                "start": 26826,
+                "start": 26855,
                 "type": "TagDeclarator",
                 "value": "line6"
               },
@@ -1667,10 +1667,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 26946,
-                "end": 26951,
+                "commentStart": 26975,
+                "end": 26980,
                 "moduleId": 0,
-                "start": 26946,
+                "start": 26975,
                 "type": "TagDeclarator",
                 "value": "line7"
               },
@@ -1681,10 +1681,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27066,
-                "end": 27071,
+                "commentStart": 27095,
+                "end": 27100,
                 "moduleId": 0,
-                "start": 27066,
+                "start": 27095,
                 "type": "TagDeclarator",
                 "value": "line8"
               },
@@ -1706,10 +1706,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   140.5
                 ],
                 "tag": {
-                  "commentStart": 26266,
-                  "end": 26271,
+                  "commentStart": 26295,
+                  "end": 26300,
                   "moduleId": 0,
-                  "start": 26266,
+                  "start": 26295,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -1730,10 +1730,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26349,
-                  "end": 26354,
+                  "commentStart": 26378,
+                  "end": 26383,
                   "moduleId": 0,
-                  "start": 26349,
+                  "start": 26378,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -1754,10 +1754,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26471,
-                  "end": 26476,
+                  "commentStart": 26500,
+                  "end": 26505,
                   "moduleId": 0,
-                  "start": 26471,
+                  "start": 26500,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -1778,10 +1778,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   144.0
                 ],
                 "tag": {
-                  "commentStart": 26591,
-                  "end": 26596,
+                  "commentStart": 26620,
+                  "end": 26625,
                   "moduleId": 0,
-                  "start": 26591,
+                  "start": 26620,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -1802,10 +1802,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   144.0
                 ],
                 "tag": {
-                  "commentStart": 26708,
-                  "end": 26713,
+                  "commentStart": 26737,
+                  "end": 26742,
                   "moduleId": 0,
-                  "start": 26708,
+                  "start": 26737,
                   "type": "TagDeclarator",
                   "value": "line5"
                 },
@@ -1826,10 +1826,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26826,
-                  "end": 26831,
+                  "commentStart": 26855,
+                  "end": 26860,
                   "moduleId": 0,
-                  "start": 26826,
+                  "start": 26855,
                   "type": "TagDeclarator",
                   "value": "line6"
                 },
@@ -1850,10 +1850,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   145.5
                 ],
                 "tag": {
-                  "commentStart": 26946,
-                  "end": 26951,
+                  "commentStart": 26975,
+                  "end": 26980,
                   "moduleId": 0,
-                  "start": 26946,
+                  "start": 26975,
                   "type": "TagDeclarator",
                   "value": "line7"
                 },
@@ -1874,10 +1874,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   140.5
                 ],
                 "tag": {
-                  "commentStart": 27066,
-                  "end": 27071,
+                  "commentStart": 27095,
+                  "end": 27100,
                   "moduleId": 0,
-                  "start": 27066,
+                  "start": 27095,
                   "type": "TagDeclarator",
                   "value": "line8"
                 },
@@ -2000,10 +2000,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 18553,
-                "end": 18560,
+                "commentStart": 18582,
+                "end": 18589,
                 "moduleId": 0,
-                "start": 18553,
+                "start": 18582,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -2031,10 +2031,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 4.5,
                 "tag": {
-                  "commentStart": 18553,
-                  "end": 18560,
+                  "commentStart": 18582,
+                  "end": 18589,
                   "moduleId": 0,
-                  "start": 18553,
+                  "start": 18582,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -2121,10 +2121,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 18680,
-                "end": 18687,
+                "commentStart": 18709,
+                "end": 18716,
                 "moduleId": 0,
-                "start": 18680,
+                "start": 18709,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -2152,10 +2152,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 4.5,
                 "tag": {
-                  "commentStart": 18680,
-                  "end": 18687,
+                  "commentStart": 18709,
+                  "end": 18716,
                   "moduleId": 0,
-                  "start": 18680,
+                  "start": 18709,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -2242,10 +2242,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 18874,
-                "end": 18881,
+                "commentStart": 18903,
+                "end": 18910,
                 "moduleId": 0,
-                "start": 18874,
+                "start": 18903,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -2273,10 +2273,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 4.5,
                 "tag": {
-                  "commentStart": 18874,
-                  "end": 18881,
+                  "commentStart": 18903,
+                  "end": 18910,
                   "moduleId": 0,
-                  "start": 18874,
+                  "start": 18903,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -2363,10 +2363,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 18999,
-                "end": 19006,
+                "commentStart": 19028,
+                "end": 19035,
                 "moduleId": 0,
-                "start": 18999,
+                "start": 19028,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -2394,10 +2394,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 4.5,
                 "tag": {
-                  "commentStart": 18999,
-                  "end": 19006,
+                  "commentStart": 19028,
+                  "end": 19035,
                   "moduleId": 0,
-                  "start": 18999,
+                  "start": 19028,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -2576,10 +2576,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 24862,
-            "end": 24869,
+            "commentStart": 24891,
+            "end": 24898,
             "moduleId": 0,
-            "start": 24862,
+            "start": 24891,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -2607,10 +2607,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 35.0,
             "tag": {
-              "commentStart": 24862,
-              "end": 24869,
+              "commentStart": 24891,
+              "end": 24898,
               "moduleId": 0,
-              "start": 24862,
+              "start": 24891,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -2700,10 +2700,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 24536,
-            "end": 24543,
+            "commentStart": 24565,
+            "end": 24572,
             "moduleId": 0,
-            "start": 24536,
+            "start": 24565,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -2731,10 +2731,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 150.0,
             "tag": {
-              "commentStart": 24536,
-              "end": 24543,
+              "commentStart": 24565,
+              "end": 24572,
               "moduleId": 0,
-              "start": 24536,
+              "start": 24565,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -2824,10 +2824,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21518,
-            "end": 21523,
+            "commentStart": 21547,
+            "end": 21552,
             "moduleId": 0,
-            "start": 21518,
+            "start": 21547,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2838,10 +2838,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21612,
-            "end": 21616,
+            "commentStart": 21641,
+            "end": 21645,
             "moduleId": 0,
-            "start": 21612,
+            "start": 21641,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -2852,10 +2852,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21787,
-            "end": 21792,
+            "commentStart": 21816,
+            "end": 21821,
             "moduleId": 0,
-            "start": 21787,
+            "start": 21816,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2866,10 +2866,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21930,
-            "end": 21934,
+            "commentStart": 21959,
+            "end": 21963,
             "moduleId": 0,
-            "start": 21930,
+            "start": 21959,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -2880,10 +2880,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22128,
-            "end": 22133,
+            "commentStart": 22157,
+            "end": 22162,
             "moduleId": 0,
-            "start": 22128,
+            "start": 22157,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -2894,10 +2894,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22279,
-            "end": 22283,
+            "commentStart": 22308,
+            "end": 22312,
             "moduleId": 0,
-            "start": 22279,
+            "start": 22308,
             "type": "TagDeclarator",
             "value": "arc6"
           },
@@ -2908,10 +2908,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22515,
-            "end": 22520,
+            "commentStart": 22544,
+            "end": 22549,
             "moduleId": 0,
-            "start": 22515,
+            "start": 22544,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -2922,10 +2922,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22718,
-            "end": 22723,
+            "commentStart": 22747,
+            "end": 22752,
             "moduleId": 0,
-            "start": 22718,
+            "start": 22747,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -2936,10 +2936,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22922,
-            "end": 22927,
+            "commentStart": 22951,
+            "end": 22956,
             "moduleId": 0,
-            "start": 22922,
+            "start": 22951,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -2950,10 +2950,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23106,
-            "end": 23111,
+            "commentStart": 23135,
+            "end": 23140,
             "moduleId": 0,
-            "start": 23106,
+            "start": 23135,
             "type": "TagDeclarator",
             "value": "arc10"
           },
@@ -2964,10 +2964,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23306,
-            "end": 23312,
+            "commentStart": 23335,
+            "end": 23341,
             "moduleId": 0,
-            "start": 23306,
+            "start": 23335,
             "type": "TagDeclarator",
             "value": "line11"
           },
@@ -2978,10 +2978,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23462,
-            "end": 23467,
+            "commentStart": 23491,
+            "end": 23496,
             "moduleId": 0,
-            "start": 23462,
+            "start": 23491,
             "type": "TagDeclarator",
             "value": "arc12"
           },
@@ -2992,10 +2992,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23661,
-            "end": 23667,
+            "commentStart": 23690,
+            "end": 23696,
             "moduleId": 0,
-            "start": 23661,
+            "start": 23690,
             "type": "TagDeclarator",
             "value": "line13"
           },
@@ -3006,10 +3006,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23809,
-            "end": 23814,
+            "commentStart": 23838,
+            "end": 23843,
             "moduleId": 0,
-            "start": 23809,
+            "start": 23838,
             "type": "TagDeclarator",
             "value": "arc14"
           },
@@ -3020,10 +3020,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23984,
-            "end": 23990,
+            "commentStart": 24013,
+            "end": 24019,
             "moduleId": 0,
-            "start": 23984,
+            "start": 24013,
             "type": "TagDeclarator",
             "value": "line15"
           },
@@ -3034,10 +3034,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 24119,
-            "end": 24125,
+            "commentStart": 24148,
+            "end": 24154,
             "moduleId": 0,
-            "start": 24119,
+            "start": 24148,
             "type": "TagDeclarator",
             "value": "line16"
           },
@@ -3059,10 +3059,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               12.0
             ],
             "tag": {
-              "commentStart": 21518,
-              "end": 21523,
+              "commentStart": 21547,
+              "end": 21552,
               "moduleId": 0,
-              "start": 21518,
+              "start": 21547,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3089,10 +3089,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 6.75,
             "tag": {
-              "commentStart": 21612,
-              "end": 21616,
+              "commentStart": 21641,
+              "end": 21645,
               "moduleId": 0,
-              "start": 21612,
+              "start": 21641,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -3113,10 +3113,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               8.624999999802961
             ],
             "tag": {
-              "commentStart": 21787,
-              "end": 21792,
+              "commentStart": 21816,
+              "end": 21821,
               "moduleId": 0,
-              "start": 21787,
+              "start": 21816,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3143,10 +3143,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 6.750000000394078,
             "tag": {
-              "commentStart": 21930,
-              "end": 21934,
+              "commentStart": 21959,
+              "end": 21963,
               "moduleId": 0,
-              "start": 21930,
+              "start": 21959,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -3167,10 +3167,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -3.3211524230000005
             ],
             "tag": {
-              "commentStart": 22128,
-              "end": 22133,
+              "commentStart": 22157,
+              "end": 22162,
               "moduleId": 0,
-              "start": 22128,
+              "start": 22157,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -3197,10 +3197,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 6.750000000394075,
             "tag": {
-              "commentStart": 22279,
-              "end": 22283,
+              "commentStart": 22308,
+              "end": 22312,
               "moduleId": 0,
-              "start": 22279,
+              "start": 22308,
               "type": "TagDeclarator",
               "value": "arc6"
             },
@@ -3221,10 +3221,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -11.892304845394076
             ],
             "tag": {
-              "commentStart": 22515,
-              "end": 22520,
+              "commentStart": 22544,
+              "end": 22549,
               "moduleId": 0,
-              "start": 22515,
+              "start": 22544,
               "type": "TagDeclarator",
               "value": "line7"
             },
@@ -3245,10 +3245,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -11.892304845
             ],
             "tag": {
-              "commentStart": 22718,
-              "end": 22723,
+              "commentStart": 22747,
+              "end": 22752,
               "moduleId": 0,
-              "start": 22718,
+              "start": 22747,
               "type": "TagDeclarator",
               "value": "line8"
             },
@@ -3269,10 +3269,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -8.892304845
             ],
             "tag": {
-              "commentStart": 22922,
-              "end": 22927,
+              "commentStart": 22951,
+              "end": 22956,
               "moduleId": 0,
-              "start": 22922,
+              "start": 22951,
               "type": "TagDeclarator",
               "value": "line9"
             },
@@ -3299,10 +3299,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 3.75,
             "tag": {
-              "commentStart": 23106,
-              "end": 23111,
+              "commentStart": 23135,
+              "end": 23140,
               "moduleId": 0,
-              "start": 23106,
+              "start": 23135,
               "type": "TagDeclarator",
               "value": "arc10"
             },
@@ -3323,10 +3323,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -7.017304845082987
             ],
             "tag": {
-              "commentStart": 23306,
-              "end": 23312,
+              "commentStart": 23335,
+              "end": 23341,
               "moduleId": 0,
-              "start": 23306,
+              "start": 23335,
               "type": "TagDeclarator",
               "value": "line11"
             },
@@ -3353,10 +3353,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 3.7499999998340314,
             "tag": {
-              "commentStart": 23462,
-              "end": 23467,
+              "commentStart": 23491,
+              "end": 23496,
               "moduleId": 0,
-              "start": 23462,
+              "start": 23491,
               "type": "TagDeclarator",
               "value": "arc12"
             },
@@ -3377,10 +3377,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               1.928847577000001
             ],
             "tag": {
-              "commentStart": 23661,
-              "end": 23667,
+              "commentStart": 23690,
+              "end": 23696,
               "moduleId": 0,
-              "start": 23661,
+              "start": 23690,
               "type": "TagDeclarator",
               "value": "line13"
             },
@@ -3407,10 +3407,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 3.7499999998340283,
             "tag": {
-              "commentStart": 23809,
-              "end": 23814,
+              "commentStart": 23838,
+              "end": 23843,
               "moduleId": 0,
-              "start": 23809,
+              "start": 23838,
               "type": "TagDeclarator",
               "value": "arc14"
             },
@@ -3431,10 +3431,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               8.999999999834028
             ],
             "tag": {
-              "commentStart": 23984,
-              "end": 23990,
+              "commentStart": 24013,
+              "end": 24019,
               "moduleId": 0,
-              "start": 23984,
+              "start": 24013,
               "type": "TagDeclarator",
               "value": "line15"
             },
@@ -3455,10 +3455,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               9.0
             ],
             "tag": {
-              "commentStart": 24119,
-              "end": 24125,
+              "commentStart": 24148,
+              "end": 24154,
               "moduleId": 0,
-              "start": 24119,
+              "start": 24148,
               "type": "TagDeclarator",
               "value": "line16"
             },
@@ -3608,10 +3608,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21518,
-            "end": 21523,
+            "commentStart": 21547,
+            "end": 21552,
             "moduleId": 0,
-            "start": 21518,
+            "start": 21547,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3622,10 +3622,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21612,
-            "end": 21616,
+            "commentStart": 21641,
+            "end": 21645,
             "moduleId": 0,
-            "start": 21612,
+            "start": 21641,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -3636,10 +3636,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21787,
-            "end": 21792,
+            "commentStart": 21816,
+            "end": 21821,
             "moduleId": 0,
-            "start": 21787,
+            "start": 21816,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3650,10 +3650,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 21930,
-            "end": 21934,
+            "commentStart": 21959,
+            "end": 21963,
             "moduleId": 0,
-            "start": 21930,
+            "start": 21959,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -3664,10 +3664,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22128,
-            "end": 22133,
+            "commentStart": 22157,
+            "end": 22162,
             "moduleId": 0,
-            "start": 22128,
+            "start": 22157,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -3678,10 +3678,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22279,
-            "end": 22283,
+            "commentStart": 22308,
+            "end": 22312,
             "moduleId": 0,
-            "start": 22279,
+            "start": 22308,
             "type": "TagDeclarator",
             "value": "arc6"
           },
@@ -3692,10 +3692,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22515,
-            "end": 22520,
+            "commentStart": 22544,
+            "end": 22549,
             "moduleId": 0,
-            "start": 22515,
+            "start": 22544,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -3706,10 +3706,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22718,
-            "end": 22723,
+            "commentStart": 22747,
+            "end": 22752,
             "moduleId": 0,
-            "start": 22718,
+            "start": 22747,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -3720,10 +3720,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 22922,
-            "end": 22927,
+            "commentStart": 22951,
+            "end": 22956,
             "moduleId": 0,
-            "start": 22922,
+            "start": 22951,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -3734,10 +3734,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23106,
-            "end": 23111,
+            "commentStart": 23135,
+            "end": 23140,
             "moduleId": 0,
-            "start": 23106,
+            "start": 23135,
             "type": "TagDeclarator",
             "value": "arc10"
           },
@@ -3748,10 +3748,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23306,
-            "end": 23312,
+            "commentStart": 23335,
+            "end": 23341,
             "moduleId": 0,
-            "start": 23306,
+            "start": 23335,
             "type": "TagDeclarator",
             "value": "line11"
           },
@@ -3762,10 +3762,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23462,
-            "end": 23467,
+            "commentStart": 23491,
+            "end": 23496,
             "moduleId": 0,
-            "start": 23462,
+            "start": 23491,
             "type": "TagDeclarator",
             "value": "arc12"
           },
@@ -3776,10 +3776,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23661,
-            "end": 23667,
+            "commentStart": 23690,
+            "end": 23696,
             "moduleId": 0,
-            "start": 23661,
+            "start": 23690,
             "type": "TagDeclarator",
             "value": "line13"
           },
@@ -3790,10 +3790,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23809,
-            "end": 23814,
+            "commentStart": 23838,
+            "end": 23843,
             "moduleId": 0,
-            "start": 23809,
+            "start": 23838,
             "type": "TagDeclarator",
             "value": "arc14"
           },
@@ -3804,10 +3804,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 23984,
-            "end": 23990,
+            "commentStart": 24013,
+            "end": 24019,
             "moduleId": 0,
-            "start": 23984,
+            "start": 24013,
             "type": "TagDeclarator",
             "value": "line15"
           },
@@ -3818,10 +3818,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 24119,
-            "end": 24125,
+            "commentStart": 24148,
+            "end": 24154,
             "moduleId": 0,
-            "start": 24119,
+            "start": 24148,
             "type": "TagDeclarator",
             "value": "line16"
           },
@@ -3843,10 +3843,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               12.0
             ],
             "tag": {
-              "commentStart": 21518,
-              "end": 21523,
+              "commentStart": 21547,
+              "end": 21552,
               "moduleId": 0,
-              "start": 21518,
+              "start": 21547,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -3873,10 +3873,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 6.75,
             "tag": {
-              "commentStart": 21612,
-              "end": 21616,
+              "commentStart": 21641,
+              "end": 21645,
               "moduleId": 0,
-              "start": 21612,
+              "start": 21641,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -3897,10 +3897,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               8.624999999802961
             ],
             "tag": {
-              "commentStart": 21787,
-              "end": 21792,
+              "commentStart": 21816,
+              "end": 21821,
               "moduleId": 0,
-              "start": 21787,
+              "start": 21816,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -3927,10 +3927,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 6.750000000394078,
             "tag": {
-              "commentStart": 21930,
-              "end": 21934,
+              "commentStart": 21959,
+              "end": 21963,
               "moduleId": 0,
-              "start": 21930,
+              "start": 21959,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -3951,10 +3951,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -3.3211524230000005
             ],
             "tag": {
-              "commentStart": 22128,
-              "end": 22133,
+              "commentStart": 22157,
+              "end": 22162,
               "moduleId": 0,
-              "start": 22128,
+              "start": 22157,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -3981,10 +3981,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 6.750000000394075,
             "tag": {
-              "commentStart": 22279,
-              "end": 22283,
+              "commentStart": 22308,
+              "end": 22312,
               "moduleId": 0,
-              "start": 22279,
+              "start": 22308,
               "type": "TagDeclarator",
               "value": "arc6"
             },
@@ -4005,10 +4005,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -11.892304845394076
             ],
             "tag": {
-              "commentStart": 22515,
-              "end": 22520,
+              "commentStart": 22544,
+              "end": 22549,
               "moduleId": 0,
-              "start": 22515,
+              "start": 22544,
               "type": "TagDeclarator",
               "value": "line7"
             },
@@ -4029,10 +4029,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -11.892304845
             ],
             "tag": {
-              "commentStart": 22718,
-              "end": 22723,
+              "commentStart": 22747,
+              "end": 22752,
               "moduleId": 0,
-              "start": 22718,
+              "start": 22747,
               "type": "TagDeclarator",
               "value": "line8"
             },
@@ -4053,10 +4053,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -8.892304845
             ],
             "tag": {
-              "commentStart": 22922,
-              "end": 22927,
+              "commentStart": 22951,
+              "end": 22956,
               "moduleId": 0,
-              "start": 22922,
+              "start": 22951,
               "type": "TagDeclarator",
               "value": "line9"
             },
@@ -4083,10 +4083,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 3.75,
             "tag": {
-              "commentStart": 23106,
-              "end": 23111,
+              "commentStart": 23135,
+              "end": 23140,
               "moduleId": 0,
-              "start": 23106,
+              "start": 23135,
               "type": "TagDeclarator",
               "value": "arc10"
             },
@@ -4107,10 +4107,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               -7.017304845082987
             ],
             "tag": {
-              "commentStart": 23306,
-              "end": 23312,
+              "commentStart": 23335,
+              "end": 23341,
               "moduleId": 0,
-              "start": 23306,
+              "start": 23335,
               "type": "TagDeclarator",
               "value": "line11"
             },
@@ -4137,10 +4137,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 3.7499999998340314,
             "tag": {
-              "commentStart": 23462,
-              "end": 23467,
+              "commentStart": 23491,
+              "end": 23496,
               "moduleId": 0,
-              "start": 23462,
+              "start": 23491,
               "type": "TagDeclarator",
               "value": "arc12"
             },
@@ -4161,10 +4161,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               1.928847577000001
             ],
             "tag": {
-              "commentStart": 23661,
-              "end": 23667,
+              "commentStart": 23690,
+              "end": 23696,
               "moduleId": 0,
-              "start": 23661,
+              "start": 23690,
               "type": "TagDeclarator",
               "value": "line13"
             },
@@ -4191,10 +4191,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 3.7499999998340283,
             "tag": {
-              "commentStart": 23809,
-              "end": 23814,
+              "commentStart": 23838,
+              "end": 23843,
               "moduleId": 0,
-              "start": 23809,
+              "start": 23838,
               "type": "TagDeclarator",
               "value": "arc14"
             },
@@ -4215,10 +4215,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               8.999999999834028
             ],
             "tag": {
-              "commentStart": 23984,
-              "end": 23990,
+              "commentStart": 24013,
+              "end": 24019,
               "moduleId": 0,
-              "start": 23984,
+              "start": 24013,
               "type": "TagDeclarator",
               "value": "line15"
             },
@@ -4239,10 +4239,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               9.0
             ],
             "tag": {
-              "commentStart": 24119,
-              "end": 24125,
+              "commentStart": 24148,
+              "end": 24154,
               "moduleId": 0,
-              "start": 24119,
+              "start": 24148,
               "type": "TagDeclarator",
               "value": "line16"
             },
@@ -4427,10 +4427,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27625,
-                "end": 27630,
+                "commentStart": 27654,
+                "end": 27659,
                 "moduleId": 0,
-                "start": 27625,
+                "start": 27654,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -4441,10 +4441,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27721,
-                "end": 27726,
+                "commentStart": 27750,
+                "end": 27755,
                 "moduleId": 0,
-                "start": 27721,
+                "start": 27750,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -4455,10 +4455,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27859,
-                "end": 27864,
+                "commentStart": 27888,
+                "end": 27893,
                 "moduleId": 0,
-                "start": 27859,
+                "start": 27888,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -4469,10 +4469,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27997,
-                "end": 28002,
+                "commentStart": 28026,
+                "end": 28031,
                 "moduleId": 0,
-                "start": 27997,
+                "start": 28026,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -4483,10 +4483,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28135,
-                "end": 28140,
+                "commentStart": 28164,
+                "end": 28169,
                 "moduleId": 0,
-                "start": 28135,
+                "start": 28164,
                 "type": "TagDeclarator",
                 "value": "line5"
               },
@@ -4497,10 +4497,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28272,
-                "end": 28277,
+                "commentStart": 28301,
+                "end": 28306,
                 "moduleId": 0,
-                "start": 28272,
+                "start": 28301,
                 "type": "TagDeclarator",
                 "value": "line6"
               },
@@ -4511,10 +4511,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28408,
-                "end": 28413,
+                "commentStart": 28437,
+                "end": 28442,
                 "moduleId": 0,
-                "start": 28408,
+                "start": 28437,
                 "type": "TagDeclarator",
                 "value": "line7"
               },
@@ -4525,10 +4525,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28544,
-                "end": 28549,
+                "commentStart": 28573,
+                "end": 28578,
                 "moduleId": 0,
-                "start": 28544,
+                "start": 28573,
                 "type": "TagDeclarator",
                 "value": "line8"
               },
@@ -4539,10 +4539,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28680,
-                "end": 28685,
+                "commentStart": 28709,
+                "end": 28714,
                 "moduleId": 0,
-                "start": 28680,
+                "start": 28709,
                 "type": "TagDeclarator",
                 "value": "line9"
               },
@@ -4553,10 +4553,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28814,
-                "end": 28820,
+                "commentStart": 28843,
+                "end": 28849,
                 "moduleId": 0,
-                "start": 28814,
+                "start": 28843,
                 "type": "TagDeclarator",
                 "value": "line10"
               },
@@ -4567,10 +4567,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28949,
-                "end": 28955,
+                "commentStart": 28978,
+                "end": 28984,
                 "moduleId": 0,
-                "start": 28949,
+                "start": 28978,
                 "type": "TagDeclarator",
                 "value": "line11"
               },
@@ -4581,10 +4581,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29086,
-                "end": 29092,
+                "commentStart": 29115,
+                "end": 29121,
                 "moduleId": 0,
-                "start": 29086,
+                "start": 29115,
                 "type": "TagDeclarator",
                 "value": "line12"
               },
@@ -4595,10 +4595,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29223,
-                "end": 29229,
+                "commentStart": 29252,
+                "end": 29258,
                 "moduleId": 0,
-                "start": 29223,
+                "start": 29252,
                 "type": "TagDeclarator",
                 "value": "line13"
               },
@@ -4609,10 +4609,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29360,
-                "end": 29366,
+                "commentStart": 29389,
+                "end": 29395,
                 "moduleId": 0,
-                "start": 29360,
+                "start": 29389,
                 "type": "TagDeclarator",
                 "value": "line14"
               },
@@ -4623,10 +4623,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29498,
-                "end": 29504,
+                "commentStart": 29527,
+                "end": 29533,
                 "moduleId": 0,
-                "start": 29498,
+                "start": 29527,
                 "type": "TagDeclarator",
                 "value": "line15"
               },
@@ -4637,10 +4637,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29637,
-                "end": 29643,
+                "commentStart": 29666,
+                "end": 29672,
                 "moduleId": 0,
-                "start": 29637,
+                "start": 29666,
                 "type": "TagDeclarator",
                 "value": "line16"
               },
@@ -4651,10 +4651,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29776,
-                "end": 29782,
+                "commentStart": 29805,
+                "end": 29811,
                 "moduleId": 0,
-                "start": 29776,
+                "start": 29805,
                 "type": "TagDeclarator",
                 "value": "line17"
               },
@@ -4665,10 +4665,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29915,
-                "end": 29921,
+                "commentStart": 29944,
+                "end": 29950,
                 "moduleId": 0,
-                "start": 29915,
+                "start": 29944,
                 "type": "TagDeclarator",
                 "value": "line18"
               },
@@ -4690,10 +4690,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 27625,
-                  "end": 27630,
+                  "commentStart": 27654,
+                  "end": 27659,
                   "moduleId": 0,
-                  "start": 27625,
+                  "start": 27654,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -4714,10 +4714,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 27721,
-                  "end": 27726,
+                  "commentStart": 27750,
+                  "end": 27755,
                   "moduleId": 0,
-                  "start": 27721,
+                  "start": 27750,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -4738,10 +4738,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 27859,
-                  "end": 27864,
+                  "commentStart": 27888,
+                  "end": 27893,
                   "moduleId": 0,
-                  "start": 27859,
+                  "start": 27888,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -4762,10 +4762,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 27997,
-                  "end": 28002,
+                  "commentStart": 28026,
+                  "end": 28031,
                   "moduleId": 0,
-                  "start": 27997,
+                  "start": 28026,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -4786,10 +4786,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 28135,
-                  "end": 28140,
+                  "commentStart": 28164,
+                  "end": 28169,
                   "moduleId": 0,
-                  "start": 28135,
+                  "start": 28164,
                   "type": "TagDeclarator",
                   "value": "line5"
                 },
@@ -4810,10 +4810,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 28272,
-                  "end": 28277,
+                  "commentStart": 28301,
+                  "end": 28306,
                   "moduleId": 0,
-                  "start": 28272,
+                  "start": 28301,
                   "type": "TagDeclarator",
                   "value": "line6"
                 },
@@ -4834,10 +4834,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 28408,
-                  "end": 28413,
+                  "commentStart": 28437,
+                  "end": 28442,
                   "moduleId": 0,
-                  "start": 28408,
+                  "start": 28437,
                   "type": "TagDeclarator",
                   "value": "line7"
                 },
@@ -4858,10 +4858,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 28544,
-                  "end": 28549,
+                  "commentStart": 28573,
+                  "end": 28578,
                   "moduleId": 0,
-                  "start": 28544,
+                  "start": 28573,
                   "type": "TagDeclarator",
                   "value": "line8"
                 },
@@ -4882,10 +4882,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   203.941545093
                 ],
                 "tag": {
-                  "commentStart": 28680,
-                  "end": 28685,
+                  "commentStart": 28709,
+                  "end": 28714,
                   "moduleId": 0,
-                  "start": 28680,
+                  "start": 28709,
                   "type": "TagDeclarator",
                   "value": "line9"
                 },
@@ -4906,10 +4906,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   203.941545093
                 ],
                 "tag": {
-                  "commentStart": 28814,
-                  "end": 28820,
+                  "commentStart": 28843,
+                  "end": 28849,
                   "moduleId": 0,
-                  "start": 28814,
+                  "start": 28843,
                   "type": "TagDeclarator",
                   "value": "line10"
                 },
@@ -4930,10 +4930,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   203.941545093
                 ],
                 "tag": {
-                  "commentStart": 28949,
-                  "end": 28955,
+                  "commentStart": 28978,
+                  "end": 28984,
                   "moduleId": 0,
-                  "start": 28949,
+                  "start": 28978,
                   "type": "TagDeclarator",
                   "value": "line11"
                 },
@@ -4954,10 +4954,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 29086,
-                  "end": 29092,
+                  "commentStart": 29115,
+                  "end": 29121,
                   "moduleId": 0,
-                  "start": 29086,
+                  "start": 29115,
                   "type": "TagDeclarator",
                   "value": "line12"
                 },
@@ -4978,10 +4978,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 29223,
-                  "end": 29229,
+                  "commentStart": 29252,
+                  "end": 29258,
                   "moduleId": 0,
-                  "start": 29223,
+                  "start": 29252,
                   "type": "TagDeclarator",
                   "value": "line13"
                 },
@@ -5002,10 +5002,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 29360,
-                  "end": 29366,
+                  "commentStart": 29389,
+                  "end": 29395,
                   "moduleId": 0,
-                  "start": 29360,
+                  "start": 29389,
                   "type": "TagDeclarator",
                   "value": "line14"
                 },
@@ -5026,10 +5026,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 29498,
-                  "end": 29504,
+                  "commentStart": 29527,
+                  "end": 29533,
                   "moduleId": 0,
-                  "start": 29498,
+                  "start": 29527,
                   "type": "TagDeclarator",
                   "value": "line15"
                 },
@@ -5050,10 +5050,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 29637,
-                  "end": 29643,
+                  "commentStart": 29666,
+                  "end": 29672,
                   "moduleId": 0,
-                  "start": 29637,
+                  "start": 29666,
                   "type": "TagDeclarator",
                   "value": "line16"
                 },
@@ -5074,10 +5074,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 29776,
-                  "end": 29782,
+                  "commentStart": 29805,
+                  "end": 29811,
                   "moduleId": 0,
-                  "start": 29776,
+                  "start": 29805,
                   "type": "TagDeclarator",
                   "value": "line17"
                 },
@@ -5098,10 +5098,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 29915,
-                  "end": 29921,
+                  "commentStart": 29944,
+                  "end": 29950,
                   "moduleId": 0,
-                  "start": 29915,
+                  "start": 29944,
                   "type": "TagDeclarator",
                   "value": "line18"
                 },
@@ -5259,10 +5259,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27625,
-                "end": 27630,
+                "commentStart": 27654,
+                "end": 27659,
                 "moduleId": 0,
-                "start": 27625,
+                "start": 27654,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -5273,10 +5273,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27721,
-                "end": 27726,
+                "commentStart": 27750,
+                "end": 27755,
                 "moduleId": 0,
-                "start": 27721,
+                "start": 27750,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -5287,10 +5287,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27859,
-                "end": 27864,
+                "commentStart": 27888,
+                "end": 27893,
                 "moduleId": 0,
-                "start": 27859,
+                "start": 27888,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -5301,10 +5301,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 27997,
-                "end": 28002,
+                "commentStart": 28026,
+                "end": 28031,
                 "moduleId": 0,
-                "start": 27997,
+                "start": 28026,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -5315,10 +5315,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28135,
-                "end": 28140,
+                "commentStart": 28164,
+                "end": 28169,
                 "moduleId": 0,
-                "start": 28135,
+                "start": 28164,
                 "type": "TagDeclarator",
                 "value": "line5"
               },
@@ -5329,10 +5329,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28272,
-                "end": 28277,
+                "commentStart": 28301,
+                "end": 28306,
                 "moduleId": 0,
-                "start": 28272,
+                "start": 28301,
                 "type": "TagDeclarator",
                 "value": "line6"
               },
@@ -5343,10 +5343,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28408,
-                "end": 28413,
+                "commentStart": 28437,
+                "end": 28442,
                 "moduleId": 0,
-                "start": 28408,
+                "start": 28437,
                 "type": "TagDeclarator",
                 "value": "line7"
               },
@@ -5357,10 +5357,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28544,
-                "end": 28549,
+                "commentStart": 28573,
+                "end": 28578,
                 "moduleId": 0,
-                "start": 28544,
+                "start": 28573,
                 "type": "TagDeclarator",
                 "value": "line8"
               },
@@ -5371,10 +5371,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28680,
-                "end": 28685,
+                "commentStart": 28709,
+                "end": 28714,
                 "moduleId": 0,
-                "start": 28680,
+                "start": 28709,
                 "type": "TagDeclarator",
                 "value": "line9"
               },
@@ -5385,10 +5385,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28814,
-                "end": 28820,
+                "commentStart": 28843,
+                "end": 28849,
                 "moduleId": 0,
-                "start": 28814,
+                "start": 28843,
                 "type": "TagDeclarator",
                 "value": "line10"
               },
@@ -5399,10 +5399,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 28949,
-                "end": 28955,
+                "commentStart": 28978,
+                "end": 28984,
                 "moduleId": 0,
-                "start": 28949,
+                "start": 28978,
                 "type": "TagDeclarator",
                 "value": "line11"
               },
@@ -5413,10 +5413,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29086,
-                "end": 29092,
+                "commentStart": 29115,
+                "end": 29121,
                 "moduleId": 0,
-                "start": 29086,
+                "start": 29115,
                 "type": "TagDeclarator",
                 "value": "line12"
               },
@@ -5427,10 +5427,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29223,
-                "end": 29229,
+                "commentStart": 29252,
+                "end": 29258,
                 "moduleId": 0,
-                "start": 29223,
+                "start": 29252,
                 "type": "TagDeclarator",
                 "value": "line13"
               },
@@ -5441,10 +5441,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29360,
-                "end": 29366,
+                "commentStart": 29389,
+                "end": 29395,
                 "moduleId": 0,
-                "start": 29360,
+                "start": 29389,
                 "type": "TagDeclarator",
                 "value": "line14"
               },
@@ -5455,10 +5455,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29498,
-                "end": 29504,
+                "commentStart": 29527,
+                "end": 29533,
                 "moduleId": 0,
-                "start": 29498,
+                "start": 29527,
                 "type": "TagDeclarator",
                 "value": "line15"
               },
@@ -5469,10 +5469,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29637,
-                "end": 29643,
+                "commentStart": 29666,
+                "end": 29672,
                 "moduleId": 0,
-                "start": 29637,
+                "start": 29666,
                 "type": "TagDeclarator",
                 "value": "line16"
               },
@@ -5483,10 +5483,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29776,
-                "end": 29782,
+                "commentStart": 29805,
+                "end": 29811,
                 "moduleId": 0,
-                "start": 29776,
+                "start": 29805,
                 "type": "TagDeclarator",
                 "value": "line17"
               },
@@ -5497,10 +5497,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 29915,
-                "end": 29921,
+                "commentStart": 29944,
+                "end": 29950,
                 "moduleId": 0,
-                "start": 29915,
+                "start": 29944,
                 "type": "TagDeclarator",
                 "value": "line18"
               },
@@ -5522,10 +5522,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 27625,
-                  "end": 27630,
+                  "commentStart": 27654,
+                  "end": 27659,
                   "moduleId": 0,
-                  "start": 27625,
+                  "start": 27654,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -5546,10 +5546,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 27721,
-                  "end": 27726,
+                  "commentStart": 27750,
+                  "end": 27755,
                   "moduleId": 0,
-                  "start": 27721,
+                  "start": 27750,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
@@ -5570,10 +5570,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 27859,
-                  "end": 27864,
+                  "commentStart": 27888,
+                  "end": 27893,
                   "moduleId": 0,
-                  "start": 27859,
+                  "start": 27888,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -5594,10 +5594,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 27997,
-                  "end": 28002,
+                  "commentStart": 28026,
+                  "end": 28031,
                   "moduleId": 0,
-                  "start": 27997,
+                  "start": 28026,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
@@ -5618,10 +5618,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 28135,
-                  "end": 28140,
+                  "commentStart": 28164,
+                  "end": 28169,
                   "moduleId": 0,
-                  "start": 28135,
+                  "start": 28164,
                   "type": "TagDeclarator",
                   "value": "line5"
                 },
@@ -5642,10 +5642,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 28272,
-                  "end": 28277,
+                  "commentStart": 28301,
+                  "end": 28306,
                   "moduleId": 0,
-                  "start": 28272,
+                  "start": 28301,
                   "type": "TagDeclarator",
                   "value": "line6"
                 },
@@ -5666,10 +5666,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 28408,
-                  "end": 28413,
+                  "commentStart": 28437,
+                  "end": 28442,
                   "moduleId": 0,
-                  "start": 28408,
+                  "start": 28437,
                   "type": "TagDeclarator",
                   "value": "line7"
                 },
@@ -5690,10 +5690,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 28544,
-                  "end": 28549,
+                  "commentStart": 28573,
+                  "end": 28578,
                   "moduleId": 0,
-                  "start": 28544,
+                  "start": 28573,
                   "type": "TagDeclarator",
                   "value": "line8"
                 },
@@ -5714,10 +5714,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   203.941545093
                 ],
                 "tag": {
-                  "commentStart": 28680,
-                  "end": 28685,
+                  "commentStart": 28709,
+                  "end": 28714,
                   "moduleId": 0,
-                  "start": 28680,
+                  "start": 28709,
                   "type": "TagDeclarator",
                   "value": "line9"
                 },
@@ -5738,10 +5738,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   203.941545093
                 ],
                 "tag": {
-                  "commentStart": 28814,
-                  "end": 28820,
+                  "commentStart": 28843,
+                  "end": 28849,
                   "moduleId": 0,
-                  "start": 28814,
+                  "start": 28843,
                   "type": "TagDeclarator",
                   "value": "line10"
                 },
@@ -5762,10 +5762,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   203.941545093
                 ],
                 "tag": {
-                  "commentStart": 28949,
-                  "end": 28955,
+                  "commentStart": 28978,
+                  "end": 28984,
                   "moduleId": 0,
-                  "start": 28949,
+                  "start": 28978,
                   "type": "TagDeclarator",
                   "value": "line11"
                 },
@@ -5786,10 +5786,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 29086,
-                  "end": 29092,
+                  "commentStart": 29115,
+                  "end": 29121,
                   "moduleId": 0,
-                  "start": 29086,
+                  "start": 29115,
                   "type": "TagDeclarator",
                   "value": "line12"
                 },
@@ -5810,10 +5810,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   208.941545093
                 ],
                 "tag": {
-                  "commentStart": 29223,
-                  "end": 29229,
+                  "commentStart": 29252,
+                  "end": 29258,
                   "moduleId": 0,
-                  "start": 29223,
+                  "start": 29252,
                   "type": "TagDeclarator",
                   "value": "line13"
                 },
@@ -5834,10 +5834,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 29360,
-                  "end": 29366,
+                  "commentStart": 29389,
+                  "end": 29395,
                   "moduleId": 0,
-                  "start": 29360,
+                  "start": 29389,
                   "type": "TagDeclarator",
                   "value": "line14"
                 },
@@ -5858,10 +5858,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 29498,
-                  "end": 29504,
+                  "commentStart": 29527,
+                  "end": 29533,
                   "moduleId": 0,
-                  "start": 29498,
+                  "start": 29527,
                   "type": "TagDeclarator",
                   "value": "line15"
                 },
@@ -5882,10 +5882,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 29637,
-                  "end": 29643,
+                  "commentStart": 29666,
+                  "end": 29672,
                   "moduleId": 0,
-                  "start": 29637,
+                  "start": 29666,
                   "type": "TagDeclarator",
                   "value": "line16"
                 },
@@ -5906,10 +5906,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   212.941545093
                 ],
                 "tag": {
-                  "commentStart": 29776,
-                  "end": 29782,
+                  "commentStart": 29805,
+                  "end": 29811,
                   "moduleId": 0,
-                  "start": 29776,
+                  "start": 29805,
                   "type": "TagDeclarator",
                   "value": "line17"
                 },
@@ -5930,10 +5930,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   207.941545093
                 ],
                 "tag": {
-                  "commentStart": 29915,
-                  "end": 29921,
+                  "commentStart": 29944,
+                  "end": 29950,
                   "moduleId": 0,
-                  "start": 29915,
+                  "start": 29944,
                   "type": "TagDeclarator",
                   "value": "line18"
                 },
@@ -6232,10 +6232,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 18553,
-                    "end": 18560,
+                    "commentStart": 18582,
+                    "end": 18589,
                     "moduleId": 0,
-                    "start": 18553,
+                    "start": 18582,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -6462,10 +6462,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 18680,
-                    "end": 18687,
+                    "commentStart": 18709,
+                    "end": 18716,
                     "moduleId": 0,
-                    "start": 18680,
+                    "start": 18709,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -6692,10 +6692,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 18874,
-                    "end": 18881,
+                    "commentStart": 18903,
+                    "end": 18910,
                     "moduleId": 0,
-                    "start": 18874,
+                    "start": 18903,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -6922,10 +6922,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 18999,
-                    "end": 19006,
+                    "commentStart": 19028,
+                    "end": 19035,
                     "moduleId": 0,
-                    "start": 18999,
+                    "start": 19028,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -7021,10 +7021,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 18553,
-            "end": 18560,
+            "commentStart": 18582,
+            "end": 18589,
             "moduleId": 0,
-            "start": 18553,
+            "start": 18582,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -7114,10 +7114,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 18680,
-            "end": 18687,
+            "commentStart": 18709,
+            "end": 18716,
             "moduleId": 0,
-            "start": 18680,
+            "start": 18709,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -7207,10 +7207,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 18874,
-            "end": 18881,
+            "commentStart": 18903,
+            "end": 18910,
             "moduleId": 0,
-            "start": 18874,
+            "start": 18903,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -7300,10 +7300,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 18999,
-            "end": 19006,
+            "commentStart": 19028,
+            "end": 19035,
             "moduleId": 0,
-            "start": 18999,
+            "start": 19028,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -8109,10 +8109,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 19548,
-                "end": 19553,
+                "commentStart": 19577,
+                "end": 19582,
                 "moduleId": 0,
-                "start": 19548,
+                "start": 19577,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -8123,10 +8123,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 19712,
-                "end": 19716,
+                "commentStart": 19741,
+                "end": 19745,
                 "moduleId": 0,
-                "start": 19712,
+                "start": 19741,
                 "type": "TagDeclarator",
                 "value": "arc2"
               },
@@ -8137,10 +8137,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 19986,
-                "end": 19991,
+                "commentStart": 20015,
+                "end": 20020,
                 "moduleId": 0,
-                "start": 19986,
+                "start": 20015,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -8151,10 +8151,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 20188,
-                "end": 20192,
+                "commentStart": 20217,
+                "end": 20221,
                 "moduleId": 0,
-                "start": 20188,
+                "start": 20217,
                 "type": "TagDeclarator",
                 "value": "arc4"
               },
@@ -8176,10 +8176,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   136.619053906
                 ],
                 "tag": {
-                  "commentStart": 19548,
-                  "end": 19553,
+                  "commentStart": 19577,
+                  "end": 19582,
                   "moduleId": 0,
-                  "start": 19548,
+                  "start": 19577,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -8206,10 +8206,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 7.999999999765708,
                 "tag": {
-                  "commentStart": 19712,
-                  "end": 19716,
+                  "commentStart": 19741,
+                  "end": 19745,
                   "moduleId": 0,
-                  "start": 19712,
+                  "start": 19741,
                   "type": "TagDeclarator",
                   "value": "arc2"
                 },
@@ -8230,10 +8230,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   206.8224911861786
                 ],
                 "tag": {
-                  "commentStart": 19986,
-                  "end": 19991,
+                  "commentStart": 20015,
+                  "end": 20020,
                   "moduleId": 0,
-                  "start": 19986,
+                  "start": 20015,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -8260,10 +8260,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 7.999999999765712,
                 "tag": {
-                  "commentStart": 20188,
-                  "end": 20192,
+                  "commentStart": 20217,
+                  "end": 20221,
                   "moduleId": 0,
-                  "start": 20188,
+                  "start": 20217,
                   "type": "TagDeclarator",
                   "value": "arc4"
                 },
@@ -8365,10 +8365,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 19548,
-                "end": 19553,
+                "commentStart": 19577,
+                "end": 19582,
                 "moduleId": 0,
-                "start": 19548,
+                "start": 19577,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -8379,10 +8379,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 19712,
-                "end": 19716,
+                "commentStart": 19741,
+                "end": 19745,
                 "moduleId": 0,
-                "start": 19712,
+                "start": 19741,
                 "type": "TagDeclarator",
                 "value": "arc2"
               },
@@ -8393,10 +8393,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 19986,
-                "end": 19991,
+                "commentStart": 20015,
+                "end": 20020,
                 "moduleId": 0,
-                "start": 19986,
+                "start": 20015,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -8407,10 +8407,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 20188,
-                "end": 20192,
+                "commentStart": 20217,
+                "end": 20221,
                 "moduleId": 0,
-                "start": 20188,
+                "start": 20217,
                 "type": "TagDeclarator",
                 "value": "arc4"
               },
@@ -8432,10 +8432,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   136.619053906
                 ],
                 "tag": {
-                  "commentStart": 19548,
-                  "end": 19553,
+                  "commentStart": 19577,
+                  "end": 19582,
                   "moduleId": 0,
-                  "start": 19548,
+                  "start": 19577,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -8462,10 +8462,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 7.999999999765708,
                 "tag": {
-                  "commentStart": 19712,
-                  "end": 19716,
+                  "commentStart": 19741,
+                  "end": 19745,
                   "moduleId": 0,
-                  "start": 19712,
+                  "start": 19741,
                   "type": "TagDeclarator",
                   "value": "arc2"
                 },
@@ -8486,10 +8486,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   206.8224911861786
                 ],
                 "tag": {
-                  "commentStart": 19986,
-                  "end": 19991,
+                  "commentStart": 20015,
+                  "end": 20020,
                   "moduleId": 0,
-                  "start": 19986,
+                  "start": 20015,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
@@ -8516,10 +8516,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                 ],
                 "radius": 7.999999999765712,
                 "tag": {
-                  "commentStart": 20188,
-                  "end": 20192,
+                  "commentStart": 20217,
+                  "end": 20221,
                   "moduleId": 0,
-                  "start": 20188,
+                  "start": 20217,
                   "type": "TagDeclarator",
                   "value": "arc4"
                 },
@@ -8623,10 +8623,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 19548,
-            "end": 19553,
+            "commentStart": 19577,
+            "end": 19582,
             "moduleId": 0,
-            "start": 19548,
+            "start": 19577,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -8637,10 +8637,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 19712,
-            "end": 19716,
+            "commentStart": 19741,
+            "end": 19745,
             "moduleId": 0,
-            "start": 19712,
+            "start": 19741,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -8651,10 +8651,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 19986,
-            "end": 19991,
+            "commentStart": 20015,
+            "end": 20020,
             "moduleId": 0,
-            "start": 19986,
+            "start": 20015,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -8665,10 +8665,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 20188,
-            "end": 20192,
+            "commentStart": 20217,
+            "end": 20221,
             "moduleId": 0,
-            "start": 20188,
+            "start": 20217,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -8690,10 +8690,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               136.619053906
             ],
             "tag": {
-              "commentStart": 19548,
-              "end": 19553,
+              "commentStart": 19577,
+              "end": 19582,
               "moduleId": 0,
-              "start": 19548,
+              "start": 19577,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -8720,10 +8720,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 7.999999999765708,
             "tag": {
-              "commentStart": 19712,
-              "end": 19716,
+              "commentStart": 19741,
+              "end": 19745,
               "moduleId": 0,
-              "start": 19712,
+              "start": 19741,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -8744,10 +8744,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
               206.8224911861786
             ],
             "tag": {
-              "commentStart": 19986,
-              "end": 19991,
+              "commentStart": 20015,
+              "end": 20020,
               "moduleId": 0,
-              "start": 19986,
+              "start": 20015,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -8774,10 +8774,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 7.999999999765712,
             "tag": {
-              "commentStart": 20188,
-              "end": 20192,
+              "commentStart": 20217,
+              "end": 20221,
               "moduleId": 0,
-              "start": 20188,
+              "start": 20217,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -8879,10 +8879,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 20464,
-            "end": 20470,
+            "commentStart": 20493,
+            "end": 20499,
             "moduleId": 0,
-            "start": 20464,
+            "start": 20493,
             "type": "TagDeclarator",
             "value": "hole01"
           },
@@ -8910,10 +8910,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 4.5,
             "tag": {
-              "commentStart": 20464,
-              "end": 20470,
+              "commentStart": 20493,
+              "end": 20499,
               "moduleId": 0,
-              "start": 20464,
+              "start": 20493,
               "type": "TagDeclarator",
               "value": "hole01"
             },
@@ -9007,10 +9007,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 20547,
-            "end": 20553,
+            "commentStart": 20576,
+            "end": 20582,
             "moduleId": 0,
-            "start": 20547,
+            "start": 20576,
             "type": "TagDeclarator",
             "value": "hole02"
           },
@@ -9038,10 +9038,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 4.5,
             "tag": {
-              "commentStart": 20547,
-              "end": 20553,
+              "commentStart": 20576,
+              "end": 20582,
               "moduleId": 0,
-              "start": 20547,
+              "start": 20576,
               "type": "TagDeclarator",
               "value": "hole02"
             },
@@ -9143,10 +9143,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 20464,
-            "end": 20470,
+            "commentStart": 20493,
+            "end": 20499,
             "moduleId": 0,
-            "start": 20464,
+            "start": 20493,
             "type": "TagDeclarator",
             "value": "hole01"
           },
@@ -9243,10 +9243,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 20547,
-            "end": 20553,
+            "commentStart": 20576,
+            "end": 20582,
             "moduleId": 0,
-            "start": 20547,
+            "start": 20576,
             "type": "TagDeclarator",
             "value": "hole02"
           },
@@ -9605,10 +9605,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 20464,
-                    "end": 20470,
+                    "commentStart": 20493,
+                    "end": 20499,
                     "moduleId": 0,
-                    "start": 20464,
+                    "start": 20493,
                     "type": "TagDeclarator",
                     "value": "hole01"
                   },
@@ -9652,10 +9652,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 20547,
-                    "end": 20553,
+                    "commentStart": 20576,
+                    "end": 20582,
                     "moduleId": 0,
-                    "start": 20547,
+                    "start": 20576,
                     "type": "TagDeclarator",
                     "value": "hole02"
                   },
@@ -10366,10 +10366,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 25187,
-            "end": 25194,
+            "commentStart": 25216,
+            "end": 25223,
             "moduleId": 0,
-            "start": 25187,
+            "start": 25216,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -10397,10 +10397,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 4.5,
             "tag": {
-              "commentStart": 25187,
-              "end": 25194,
+              "commentStart": 25216,
+              "end": 25223,
               "moduleId": 0,
-              "start": 25187,
+              "start": 25216,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -10490,10 +10490,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 25517,
-            "end": 25524,
+            "commentStart": 25546,
+            "end": 25553,
             "moduleId": 0,
-            "start": 25517,
+            "start": 25546,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -10521,10 +10521,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             ],
             "radius": 4.5,
             "tag": {
-              "commentStart": 25517,
-              "end": 25524,
+              "commentStart": 25546,
+              "end": 25553,
               "moduleId": 0,
-              "start": 25517,
+              "start": 25546,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -10918,10 +10918,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             136.619053906
           ],
           "tag": {
-            "commentStart": 19548,
-            "end": 19553,
+            "commentStart": 19577,
+            "end": 19582,
             "moduleId": 0,
-            "start": 19548,
+            "start": 19577,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -10948,10 +10948,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 7.999999999765708,
           "tag": {
-            "commentStart": 19712,
-            "end": 19716,
+            "commentStart": 19741,
+            "end": 19745,
             "moduleId": 0,
-            "start": 19712,
+            "start": 19741,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -10972,10 +10972,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             206.8224911861786
           ],
           "tag": {
-            "commentStart": 19986,
-            "end": 19991,
+            "commentStart": 20015,
+            "end": 20020,
             "moduleId": 0,
-            "start": 19986,
+            "start": 20015,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -11002,10 +11002,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 7.999999999765712,
           "tag": {
-            "commentStart": 20188,
-            "end": 20192,
+            "commentStart": 20217,
+            "end": 20221,
             "moduleId": 0,
-            "start": 20188,
+            "start": 20217,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -11104,10 +11104,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             12.0
           ],
           "tag": {
-            "commentStart": 21518,
-            "end": 21523,
+            "commentStart": 21547,
+            "end": 21552,
             "moduleId": 0,
-            "start": 21518,
+            "start": 21547,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -11134,10 +11134,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 6.75,
           "tag": {
-            "commentStart": 21612,
-            "end": 21616,
+            "commentStart": 21641,
+            "end": 21645,
             "moduleId": 0,
-            "start": 21612,
+            "start": 21641,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -11158,10 +11158,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             8.624999999802961
           ],
           "tag": {
-            "commentStart": 21787,
-            "end": 21792,
+            "commentStart": 21816,
+            "end": 21821,
             "moduleId": 0,
-            "start": 21787,
+            "start": 21816,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -11188,10 +11188,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 6.750000000394078,
           "tag": {
-            "commentStart": 21930,
-            "end": 21934,
+            "commentStart": 21959,
+            "end": 21963,
             "moduleId": 0,
-            "start": 21930,
+            "start": 21959,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -11212,10 +11212,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             -3.3211524230000005
           ],
           "tag": {
-            "commentStart": 22128,
-            "end": 22133,
+            "commentStart": 22157,
+            "end": 22162,
             "moduleId": 0,
-            "start": 22128,
+            "start": 22157,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -11242,10 +11242,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 6.750000000394075,
           "tag": {
-            "commentStart": 22279,
-            "end": 22283,
+            "commentStart": 22308,
+            "end": 22312,
             "moduleId": 0,
-            "start": 22279,
+            "start": 22308,
             "type": "TagDeclarator",
             "value": "arc6"
           },
@@ -11266,10 +11266,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             -11.892304845394076
           ],
           "tag": {
-            "commentStart": 22515,
-            "end": 22520,
+            "commentStart": 22544,
+            "end": 22549,
             "moduleId": 0,
-            "start": 22515,
+            "start": 22544,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -11290,10 +11290,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             -11.892304845
           ],
           "tag": {
-            "commentStart": 22718,
-            "end": 22723,
+            "commentStart": 22747,
+            "end": 22752,
             "moduleId": 0,
-            "start": 22718,
+            "start": 22747,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -11314,10 +11314,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             -8.892304845
           ],
           "tag": {
-            "commentStart": 22922,
-            "end": 22927,
+            "commentStart": 22951,
+            "end": 22956,
             "moduleId": 0,
-            "start": 22922,
+            "start": 22951,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -11344,10 +11344,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 3.75,
           "tag": {
-            "commentStart": 23106,
-            "end": 23111,
+            "commentStart": 23135,
+            "end": 23140,
             "moduleId": 0,
-            "start": 23106,
+            "start": 23135,
             "type": "TagDeclarator",
             "value": "arc10"
           },
@@ -11368,10 +11368,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             -7.017304845082987
           ],
           "tag": {
-            "commentStart": 23306,
-            "end": 23312,
+            "commentStart": 23335,
+            "end": 23341,
             "moduleId": 0,
-            "start": 23306,
+            "start": 23335,
             "type": "TagDeclarator",
             "value": "line11"
           },
@@ -11398,10 +11398,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 3.7499999998340314,
           "tag": {
-            "commentStart": 23462,
-            "end": 23467,
+            "commentStart": 23491,
+            "end": 23496,
             "moduleId": 0,
-            "start": 23462,
+            "start": 23491,
             "type": "TagDeclarator",
             "value": "arc12"
           },
@@ -11422,10 +11422,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             1.928847577000001
           ],
           "tag": {
-            "commentStart": 23661,
-            "end": 23667,
+            "commentStart": 23690,
+            "end": 23696,
             "moduleId": 0,
-            "start": 23661,
+            "start": 23690,
             "type": "TagDeclarator",
             "value": "line13"
           },
@@ -11452,10 +11452,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 3.7499999998340283,
           "tag": {
-            "commentStart": 23809,
-            "end": 23814,
+            "commentStart": 23838,
+            "end": 23843,
             "moduleId": 0,
-            "start": 23809,
+            "start": 23838,
             "type": "TagDeclarator",
             "value": "arc14"
           },
@@ -11476,10 +11476,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             8.999999999834028
           ],
           "tag": {
-            "commentStart": 23984,
-            "end": 23990,
+            "commentStart": 24013,
+            "end": 24019,
             "moduleId": 0,
-            "start": 23984,
+            "start": 24013,
             "type": "TagDeclarator",
             "value": "line15"
           },
@@ -11500,10 +11500,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             9.0
           ],
           "tag": {
-            "commentStart": 24119,
-            "end": 24125,
+            "commentStart": 24148,
+            "end": 24154,
             "moduleId": 0,
-            "start": 24119,
+            "start": 24148,
             "type": "TagDeclarator",
             "value": "line16"
           },
@@ -11656,10 +11656,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 150.0,
           "tag": {
-            "commentStart": 24536,
-            "end": 24543,
+            "commentStart": 24565,
+            "end": 24572,
             "moduleId": 0,
-            "start": 24536,
+            "start": 24565,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -11752,10 +11752,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 35.0,
           "tag": {
-            "commentStart": 24862,
-            "end": 24869,
+            "commentStart": 24891,
+            "end": 24898,
             "moduleId": 0,
-            "start": 24862,
+            "start": 24891,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -11848,10 +11848,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 25187,
-            "end": 25194,
+            "commentStart": 25216,
+            "end": 25223,
             "moduleId": 0,
-            "start": 25187,
+            "start": 25216,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -11944,10 +11944,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
           ],
           "radius": 4.5,
           "tag": {
-            "commentStart": 25517,
-            "end": 25524,
+            "commentStart": 25546,
+            "end": 25553,
             "moduleId": 0,
-            "start": 25517,
+            "start": 25546,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -12034,10 +12034,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             140.5
           ],
           "tag": {
-            "commentStart": 26266,
-            "end": 26271,
+            "commentStart": 26295,
+            "end": 26300,
             "moduleId": 0,
-            "start": 26266,
+            "start": 26295,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -12058,10 +12058,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             145.5
           ],
           "tag": {
-            "commentStart": 26349,
-            "end": 26354,
+            "commentStart": 26378,
+            "end": 26383,
             "moduleId": 0,
-            "start": 26349,
+            "start": 26378,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -12082,10 +12082,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             145.5
           ],
           "tag": {
-            "commentStart": 26471,
-            "end": 26476,
+            "commentStart": 26500,
+            "end": 26505,
             "moduleId": 0,
-            "start": 26471,
+            "start": 26500,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -12106,10 +12106,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             144.0
           ],
           "tag": {
-            "commentStart": 26591,
-            "end": 26596,
+            "commentStart": 26620,
+            "end": 26625,
             "moduleId": 0,
-            "start": 26591,
+            "start": 26620,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -12130,10 +12130,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             144.0
           ],
           "tag": {
-            "commentStart": 26708,
-            "end": 26713,
+            "commentStart": 26737,
+            "end": 26742,
             "moduleId": 0,
-            "start": 26708,
+            "start": 26737,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -12154,10 +12154,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             145.5
           ],
           "tag": {
-            "commentStart": 26826,
-            "end": 26831,
+            "commentStart": 26855,
+            "end": 26860,
             "moduleId": 0,
-            "start": 26826,
+            "start": 26855,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -12178,10 +12178,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             145.5
           ],
           "tag": {
-            "commentStart": 26946,
-            "end": 26951,
+            "commentStart": 26975,
+            "end": 26980,
             "moduleId": 0,
-            "start": 26946,
+            "start": 26975,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -12202,10 +12202,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             140.5
           ],
           "tag": {
-            "commentStart": 27066,
-            "end": 27071,
+            "commentStart": 27095,
+            "end": 27100,
             "moduleId": 0,
-            "start": 27066,
+            "start": 27095,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -12320,10 +12320,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 27625,
-            "end": 27630,
+            "commentStart": 27654,
+            "end": 27659,
             "moduleId": 0,
-            "start": 27625,
+            "start": 27654,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -12344,10 +12344,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 27721,
-            "end": 27726,
+            "commentStart": 27750,
+            "end": 27755,
             "moduleId": 0,
-            "start": 27721,
+            "start": 27750,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -12368,10 +12368,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             212.941545093
           ],
           "tag": {
-            "commentStart": 27859,
-            "end": 27864,
+            "commentStart": 27888,
+            "end": 27893,
             "moduleId": 0,
-            "start": 27859,
+            "start": 27888,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -12392,10 +12392,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             212.941545093
           ],
           "tag": {
-            "commentStart": 27997,
-            "end": 28002,
+            "commentStart": 28026,
+            "end": 28031,
             "moduleId": 0,
-            "start": 27997,
+            "start": 28026,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -12416,10 +12416,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 28135,
-            "end": 28140,
+            "commentStart": 28164,
+            "end": 28169,
             "moduleId": 0,
-            "start": 28135,
+            "start": 28164,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -12440,10 +12440,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 28272,
-            "end": 28277,
+            "commentStart": 28301,
+            "end": 28306,
             "moduleId": 0,
-            "start": 28272,
+            "start": 28301,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -12464,10 +12464,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             208.941545093
           ],
           "tag": {
-            "commentStart": 28408,
-            "end": 28413,
+            "commentStart": 28437,
+            "end": 28442,
             "moduleId": 0,
-            "start": 28408,
+            "start": 28437,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -12488,10 +12488,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             208.941545093
           ],
           "tag": {
-            "commentStart": 28544,
-            "end": 28549,
+            "commentStart": 28573,
+            "end": 28578,
             "moduleId": 0,
-            "start": 28544,
+            "start": 28573,
             "type": "TagDeclarator",
             "value": "line8"
           },
@@ -12512,10 +12512,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             203.941545093
           ],
           "tag": {
-            "commentStart": 28680,
-            "end": 28685,
+            "commentStart": 28709,
+            "end": 28714,
             "moduleId": 0,
-            "start": 28680,
+            "start": 28709,
             "type": "TagDeclarator",
             "value": "line9"
           },
@@ -12536,10 +12536,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             203.941545093
           ],
           "tag": {
-            "commentStart": 28814,
-            "end": 28820,
+            "commentStart": 28843,
+            "end": 28849,
             "moduleId": 0,
-            "start": 28814,
+            "start": 28843,
             "type": "TagDeclarator",
             "value": "line10"
           },
@@ -12560,10 +12560,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             203.941545093
           ],
           "tag": {
-            "commentStart": 28949,
-            "end": 28955,
+            "commentStart": 28978,
+            "end": 28984,
             "moduleId": 0,
-            "start": 28949,
+            "start": 28978,
             "type": "TagDeclarator",
             "value": "line11"
           },
@@ -12584,10 +12584,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             208.941545093
           ],
           "tag": {
-            "commentStart": 29086,
-            "end": 29092,
+            "commentStart": 29115,
+            "end": 29121,
             "moduleId": 0,
-            "start": 29086,
+            "start": 29115,
             "type": "TagDeclarator",
             "value": "line12"
           },
@@ -12608,10 +12608,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             208.941545093
           ],
           "tag": {
-            "commentStart": 29223,
-            "end": 29229,
+            "commentStart": 29252,
+            "end": 29258,
             "moduleId": 0,
-            "start": 29223,
+            "start": 29252,
             "type": "TagDeclarator",
             "value": "line13"
           },
@@ -12632,10 +12632,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 29360,
-            "end": 29366,
+            "commentStart": 29389,
+            "end": 29395,
             "moduleId": 0,
-            "start": 29360,
+            "start": 29389,
             "type": "TagDeclarator",
             "value": "line14"
           },
@@ -12656,10 +12656,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 29498,
-            "end": 29504,
+            "commentStart": 29527,
+            "end": 29533,
             "moduleId": 0,
-            "start": 29498,
+            "start": 29527,
             "type": "TagDeclarator",
             "value": "line15"
           },
@@ -12680,10 +12680,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             212.941545093
           ],
           "tag": {
-            "commentStart": 29637,
-            "end": 29643,
+            "commentStart": 29666,
+            "end": 29672,
             "moduleId": 0,
-            "start": 29637,
+            "start": 29666,
             "type": "TagDeclarator",
             "value": "line16"
           },
@@ -12704,10 +12704,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             212.941545093
           ],
           "tag": {
-            "commentStart": 29776,
-            "end": 29782,
+            "commentStart": 29805,
+            "end": 29811,
             "moduleId": 0,
-            "start": 29776,
+            "start": 29805,
             "type": "TagDeclarator",
             "value": "line17"
           },
@@ -12728,10 +12728,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
             207.941545093
           ],
           "tag": {
-            "commentStart": 29915,
-            "end": 29921,
+            "commentStart": 29944,
+            "end": 29950,
             "moduleId": 0,
-            "start": 29915,
+            "start": 29944,
             "type": "TagDeclarator",
             "value": "line18"
           },
@@ -17920,10 +17920,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     136.619053906
                   ],
                   "tag": {
-                    "commentStart": 19548,
-                    "end": 19553,
+                    "commentStart": 19577,
+                    "end": 19582,
                     "moduleId": 0,
-                    "start": 19548,
+                    "start": 19577,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -17950,10 +17950,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 7.999999999765708,
                   "tag": {
-                    "commentStart": 19712,
-                    "end": 19716,
+                    "commentStart": 19741,
+                    "end": 19745,
                     "moduleId": 0,
-                    "start": 19712,
+                    "start": 19741,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
@@ -17974,10 +17974,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     206.8224911861786
                   ],
                   "tag": {
-                    "commentStart": 19986,
-                    "end": 19991,
+                    "commentStart": 20015,
+                    "end": 20020,
                     "moduleId": 0,
-                    "start": 19986,
+                    "start": 20015,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -18004,10 +18004,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 7.999999999765712,
                   "tag": {
-                    "commentStart": 20188,
-                    "end": 20192,
+                    "commentStart": 20217,
+                    "end": 20221,
                     "moduleId": 0,
-                    "start": 20188,
+                    "start": 20217,
                     "type": "TagDeclarator",
                     "value": "arc4"
                   },
@@ -20382,10 +20382,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     12.0
                   ],
                   "tag": {
-                    "commentStart": 21518,
-                    "end": 21523,
+                    "commentStart": 21547,
+                    "end": 21552,
                     "moduleId": 0,
-                    "start": 21518,
+                    "start": 21547,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -20412,10 +20412,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 6.75,
                   "tag": {
-                    "commentStart": 21612,
-                    "end": 21616,
+                    "commentStart": 21641,
+                    "end": 21645,
                     "moduleId": 0,
-                    "start": 21612,
+                    "start": 21641,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
@@ -20436,10 +20436,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     8.624999999802961
                   ],
                   "tag": {
-                    "commentStart": 21787,
-                    "end": 21792,
+                    "commentStart": 21816,
+                    "end": 21821,
                     "moduleId": 0,
-                    "start": 21787,
+                    "start": 21816,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -20466,10 +20466,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 6.750000000394078,
                   "tag": {
-                    "commentStart": 21930,
-                    "end": 21934,
+                    "commentStart": 21959,
+                    "end": 21963,
                     "moduleId": 0,
-                    "start": 21930,
+                    "start": 21959,
                     "type": "TagDeclarator",
                     "value": "arc4"
                   },
@@ -20490,10 +20490,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     -3.3211524230000005
                   ],
                   "tag": {
-                    "commentStart": 22128,
-                    "end": 22133,
+                    "commentStart": 22157,
+                    "end": 22162,
                     "moduleId": 0,
-                    "start": 22128,
+                    "start": 22157,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -20520,10 +20520,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 6.750000000394075,
                   "tag": {
-                    "commentStart": 22279,
-                    "end": 22283,
+                    "commentStart": 22308,
+                    "end": 22312,
                     "moduleId": 0,
-                    "start": 22279,
+                    "start": 22308,
                     "type": "TagDeclarator",
                     "value": "arc6"
                   },
@@ -20544,10 +20544,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     -11.892304845394076
                   ],
                   "tag": {
-                    "commentStart": 22515,
-                    "end": 22520,
+                    "commentStart": 22544,
+                    "end": 22549,
                     "moduleId": 0,
-                    "start": 22515,
+                    "start": 22544,
                     "type": "TagDeclarator",
                     "value": "line7"
                   },
@@ -20568,10 +20568,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     -11.892304845
                   ],
                   "tag": {
-                    "commentStart": 22718,
-                    "end": 22723,
+                    "commentStart": 22747,
+                    "end": 22752,
                     "moduleId": 0,
-                    "start": 22718,
+                    "start": 22747,
                     "type": "TagDeclarator",
                     "value": "line8"
                   },
@@ -20592,10 +20592,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     -8.892304845
                   ],
                   "tag": {
-                    "commentStart": 22922,
-                    "end": 22927,
+                    "commentStart": 22951,
+                    "end": 22956,
                     "moduleId": 0,
-                    "start": 22922,
+                    "start": 22951,
                     "type": "TagDeclarator",
                     "value": "line9"
                   },
@@ -20622,10 +20622,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 3.75,
                   "tag": {
-                    "commentStart": 23106,
-                    "end": 23111,
+                    "commentStart": 23135,
+                    "end": 23140,
                     "moduleId": 0,
-                    "start": 23106,
+                    "start": 23135,
                     "type": "TagDeclarator",
                     "value": "arc10"
                   },
@@ -20646,10 +20646,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     -7.017304845082987
                   ],
                   "tag": {
-                    "commentStart": 23306,
-                    "end": 23312,
+                    "commentStart": 23335,
+                    "end": 23341,
                     "moduleId": 0,
-                    "start": 23306,
+                    "start": 23335,
                     "type": "TagDeclarator",
                     "value": "line11"
                   },
@@ -20676,10 +20676,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 3.7499999998340314,
                   "tag": {
-                    "commentStart": 23462,
-                    "end": 23467,
+                    "commentStart": 23491,
+                    "end": 23496,
                     "moduleId": 0,
-                    "start": 23462,
+                    "start": 23491,
                     "type": "TagDeclarator",
                     "value": "arc12"
                   },
@@ -20700,10 +20700,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     1.928847577000001
                   ],
                   "tag": {
-                    "commentStart": 23661,
-                    "end": 23667,
+                    "commentStart": 23690,
+                    "end": 23696,
                     "moduleId": 0,
-                    "start": 23661,
+                    "start": 23690,
                     "type": "TagDeclarator",
                     "value": "line13"
                   },
@@ -20730,10 +20730,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 3.7499999998340283,
                   "tag": {
-                    "commentStart": 23809,
-                    "end": 23814,
+                    "commentStart": 23838,
+                    "end": 23843,
                     "moduleId": 0,
-                    "start": 23809,
+                    "start": 23838,
                     "type": "TagDeclarator",
                     "value": "arc14"
                   },
@@ -20754,10 +20754,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     8.999999999834028
                   ],
                   "tag": {
-                    "commentStart": 23984,
-                    "end": 23990,
+                    "commentStart": 24013,
+                    "end": 24019,
                     "moduleId": 0,
-                    "start": 23984,
+                    "start": 24013,
                     "type": "TagDeclarator",
                     "value": "line15"
                   },
@@ -20778,10 +20778,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     9.0
                   ],
                   "tag": {
-                    "commentStart": 24119,
-                    "end": 24125,
+                    "commentStart": 24148,
+                    "end": 24154,
                     "moduleId": 0,
-                    "start": 24119,
+                    "start": 24148,
                     "type": "TagDeclarator",
                     "value": "line16"
                   },
@@ -21074,10 +21074,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 150.0,
                   "tag": {
-                    "commentStart": 24536,
-                    "end": 24543,
+                    "commentStart": 24565,
+                    "end": 24572,
                     "moduleId": 0,
-                    "start": 24536,
+                    "start": 24565,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -21310,10 +21310,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 35.0,
                   "tag": {
-                    "commentStart": 24862,
-                    "end": 24869,
+                    "commentStart": 24891,
+                    "end": 24898,
                     "moduleId": 0,
-                    "start": 24862,
+                    "start": 24891,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -21546,10 +21546,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 25187,
-                    "end": 25194,
+                    "commentStart": 25216,
+                    "end": 25223,
                     "moduleId": 0,
-                    "start": 25187,
+                    "start": 25216,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -21782,10 +21782,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                   ],
                   "radius": 4.5,
                   "tag": {
-                    "commentStart": 25517,
-                    "end": 25524,
+                    "commentStart": 25546,
+                    "end": 25553,
                     "moduleId": 0,
-                    "start": 25517,
+                    "start": 25546,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -22908,10 +22908,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     140.5
                   ],
                   "tag": {
-                    "commentStart": 26266,
-                    "end": 26271,
+                    "commentStart": 26295,
+                    "end": 26300,
                     "moduleId": 0,
-                    "start": 26266,
+                    "start": 26295,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -22932,10 +22932,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     145.5
                   ],
                   "tag": {
-                    "commentStart": 26349,
-                    "end": 26354,
+                    "commentStart": 26378,
+                    "end": 26383,
                     "moduleId": 0,
-                    "start": 26349,
+                    "start": 26378,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -22956,10 +22956,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     145.5
                   ],
                   "tag": {
-                    "commentStart": 26471,
-                    "end": 26476,
+                    "commentStart": 26500,
+                    "end": 26505,
                     "moduleId": 0,
-                    "start": 26471,
+                    "start": 26500,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -22980,10 +22980,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     144.0
                   ],
                   "tag": {
-                    "commentStart": 26591,
-                    "end": 26596,
+                    "commentStart": 26620,
+                    "end": 26625,
                     "moduleId": 0,
-                    "start": 26591,
+                    "start": 26620,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -23004,10 +23004,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     144.0
                   ],
                   "tag": {
-                    "commentStart": 26708,
-                    "end": 26713,
+                    "commentStart": 26737,
+                    "end": 26742,
                     "moduleId": 0,
-                    "start": 26708,
+                    "start": 26737,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -23028,10 +23028,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     145.5
                   ],
                   "tag": {
-                    "commentStart": 26826,
-                    "end": 26831,
+                    "commentStart": 26855,
+                    "end": 26860,
                     "moduleId": 0,
-                    "start": 26826,
+                    "start": 26855,
                     "type": "TagDeclarator",
                     "value": "line6"
                   },
@@ -23052,10 +23052,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     145.5
                   ],
                   "tag": {
-                    "commentStart": 26946,
-                    "end": 26951,
+                    "commentStart": 26975,
+                    "end": 26980,
                     "moduleId": 0,
-                    "start": 26946,
+                    "start": 26975,
                     "type": "TagDeclarator",
                     "value": "line7"
                   },
@@ -23076,10 +23076,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     140.5
                   ],
                   "tag": {
-                    "commentStart": 27066,
-                    "end": 27071,
+                    "commentStart": 27095,
+                    "end": 27100,
                     "moduleId": 0,
-                    "start": 27066,
+                    "start": 27095,
                     "type": "TagDeclarator",
                     "value": "line8"
                   },
@@ -25510,10 +25510,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 27625,
-                    "end": 27630,
+                    "commentStart": 27654,
+                    "end": 27659,
                     "moduleId": 0,
-                    "start": 27625,
+                    "start": 27654,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -25534,10 +25534,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 27721,
-                    "end": 27726,
+                    "commentStart": 27750,
+                    "end": 27755,
                     "moduleId": 0,
-                    "start": 27721,
+                    "start": 27750,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -25558,10 +25558,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     212.941545093
                   ],
                   "tag": {
-                    "commentStart": 27859,
-                    "end": 27864,
+                    "commentStart": 27888,
+                    "end": 27893,
                     "moduleId": 0,
-                    "start": 27859,
+                    "start": 27888,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -25582,10 +25582,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     212.941545093
                   ],
                   "tag": {
-                    "commentStart": 27997,
-                    "end": 28002,
+                    "commentStart": 28026,
+                    "end": 28031,
                     "moduleId": 0,
-                    "start": 27997,
+                    "start": 28026,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -25606,10 +25606,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 28135,
-                    "end": 28140,
+                    "commentStart": 28164,
+                    "end": 28169,
                     "moduleId": 0,
-                    "start": 28135,
+                    "start": 28164,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -25630,10 +25630,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 28272,
-                    "end": 28277,
+                    "commentStart": 28301,
+                    "end": 28306,
                     "moduleId": 0,
-                    "start": 28272,
+                    "start": 28301,
                     "type": "TagDeclarator",
                     "value": "line6"
                   },
@@ -25654,10 +25654,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     208.941545093
                   ],
                   "tag": {
-                    "commentStart": 28408,
-                    "end": 28413,
+                    "commentStart": 28437,
+                    "end": 28442,
                     "moduleId": 0,
-                    "start": 28408,
+                    "start": 28437,
                     "type": "TagDeclarator",
                     "value": "line7"
                   },
@@ -25678,10 +25678,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     208.941545093
                   ],
                   "tag": {
-                    "commentStart": 28544,
-                    "end": 28549,
+                    "commentStart": 28573,
+                    "end": 28578,
                     "moduleId": 0,
-                    "start": 28544,
+                    "start": 28573,
                     "type": "TagDeclarator",
                     "value": "line8"
                   },
@@ -25702,10 +25702,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     203.941545093
                   ],
                   "tag": {
-                    "commentStart": 28680,
-                    "end": 28685,
+                    "commentStart": 28709,
+                    "end": 28714,
                     "moduleId": 0,
-                    "start": 28680,
+                    "start": 28709,
                     "type": "TagDeclarator",
                     "value": "line9"
                   },
@@ -25726,10 +25726,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     203.941545093
                   ],
                   "tag": {
-                    "commentStart": 28814,
-                    "end": 28820,
+                    "commentStart": 28843,
+                    "end": 28849,
                     "moduleId": 0,
-                    "start": 28814,
+                    "start": 28843,
                     "type": "TagDeclarator",
                     "value": "line10"
                   },
@@ -25750,10 +25750,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     203.941545093
                   ],
                   "tag": {
-                    "commentStart": 28949,
-                    "end": 28955,
+                    "commentStart": 28978,
+                    "end": 28984,
                     "moduleId": 0,
-                    "start": 28949,
+                    "start": 28978,
                     "type": "TagDeclarator",
                     "value": "line11"
                   },
@@ -25774,10 +25774,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     208.941545093
                   ],
                   "tag": {
-                    "commentStart": 29086,
-                    "end": 29092,
+                    "commentStart": 29115,
+                    "end": 29121,
                     "moduleId": 0,
-                    "start": 29086,
+                    "start": 29115,
                     "type": "TagDeclarator",
                     "value": "line12"
                   },
@@ -25798,10 +25798,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     208.941545093
                   ],
                   "tag": {
-                    "commentStart": 29223,
-                    "end": 29229,
+                    "commentStart": 29252,
+                    "end": 29258,
                     "moduleId": 0,
-                    "start": 29223,
+                    "start": 29252,
                     "type": "TagDeclarator",
                     "value": "line13"
                   },
@@ -25822,10 +25822,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 29360,
-                    "end": 29366,
+                    "commentStart": 29389,
+                    "end": 29395,
                     "moduleId": 0,
-                    "start": 29360,
+                    "start": 29389,
                     "type": "TagDeclarator",
                     "value": "line14"
                   },
@@ -25846,10 +25846,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 29498,
-                    "end": 29504,
+                    "commentStart": 29527,
+                    "end": 29533,
                     "moduleId": 0,
-                    "start": 29498,
+                    "start": 29527,
                     "type": "TagDeclarator",
                     "value": "line15"
                   },
@@ -25870,10 +25870,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     212.941545093
                   ],
                   "tag": {
-                    "commentStart": 29637,
-                    "end": 29643,
+                    "commentStart": 29666,
+                    "end": 29672,
                     "moduleId": 0,
-                    "start": 29637,
+                    "start": 29666,
                     "type": "TagDeclarator",
                     "value": "line16"
                   },
@@ -25894,10 +25894,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     212.941545093
                   ],
                   "tag": {
-                    "commentStart": 29776,
-                    "end": 29782,
+                    "commentStart": 29805,
+                    "end": 29811,
                     "moduleId": 0,
-                    "start": 29776,
+                    "start": 29805,
                     "type": "TagDeclarator",
                     "value": "line17"
                   },
@@ -25918,10 +25918,10 @@ description: Variables in memory after executing end-effector-gripper-fingers.kc
                     207.941545093
                   ],
                   "tag": {
-                    "commentStart": 29915,
-                    "end": 29921,
+                    "commentStart": 29944,
+                    "end": 29950,
                     "moduleId": 0,
-                    "start": 29915,
+                    "start": 29944,
                     "type": "TagDeclarator",
                     "value": "line18"
                   },

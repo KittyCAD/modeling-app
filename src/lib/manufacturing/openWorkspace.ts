@@ -8,8 +8,10 @@ import {
 } from '@src/lib/manufacturing/DiscardActions'
 import { type FactoryDraft, partsOf } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   type ActiveWorkspace,
@@ -20,10 +22,11 @@ import {
   workspaceIdForTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 type Destination =
-  | { job: string; projectId?: string; select?: (id: string) => void }
+  | { job: string }
+  | { action: 'all-jobs' }
   | { action: 'new-job' | 'resume'; placementId?: string }
 
 // A project switch can rebind the original tab. Leave that tab alone and
@@ -66,7 +69,7 @@ function draftDestination(
   )
     return
   const path =
-    linked?.scope === 'file' && linked.file
+    linked?.scope === 'project' && linked.file
       ? linked.file
       : draft.jobId
         ? part?.entry
@@ -74,7 +77,7 @@ function draftDestination(
   return {
     href: projectWorkspaceHref(
       path
-        ? { scope: 'file', file: { project, path } }
+        ? { scope: 'project', project, file: path }
         : { scope: 'project', project },
       'manufacture'
     ),
@@ -83,7 +86,7 @@ function draftDestination(
 }
 
 type Route =
-  | { href: string; tabId: string; show: 'workspace' | 'job' | 'form' }
+  | { href: string; tabId: string; show: 'workspace' | 'form' }
   | { tab: ActiveWorkspace; show: 'form' }
   | { href: string; show: 'copy' }
 
@@ -108,7 +111,9 @@ export async function navigateManufacture(
     account?.draft.peek() === draft
   try {
     if ('tab' in route) {
-      await route.tab.select('manufacture', 'manufacturing')
+      await switchWorkspace(tabs.selection, 'manufacture', {
+        areaId: 'manufacturing',
+      })
     } else {
       await registry.required(routerService).navigate(route.href, {
         state:
@@ -129,8 +134,6 @@ export async function navigateManufacture(
   if (!current()) return false
   if (route.show === 'form')
     view.open('tab' in route ? route.tab.tabId : route.tabId)
-  else if (route.show === 'job' && view.target.peek()?.tabId === route.tabId)
-    view.close()
   return true
 }
 
@@ -145,25 +148,22 @@ export function useOpenManufacture() {
     )
   }
   async function open(destination?: Destination) {
-    if (destination && 'job' in destination) {
-      const { job, projectId, select } = destination
-      if (projectId && hasCloudProject(projectId)) {
-        // The project route resolves its primary file. A job can pin several
-        // models from different saves, none of which has to be the entrypoint.
-        const project = projectWorkspaceHref(
-          { scope: 'project', project: { kind: 'cloud', id: projectId } },
-          'manufacture'
-        )
-        const href = project + '&' + new URLSearchParams({ job }).toString()
-        return navigateManufacture(registry, {
-          href,
-          tabId: newProjectTabId(),
-          show: 'job',
-        })
-      }
-      if (select) return select(job)
-    }
     const tabs = registry.required(workspaceTabsService)
+    if (
+      destination &&
+      ('job' in destination || destination.action === 'all-jobs')
+    ) {
+      // Revising a job also navigates to the list, with the form already open.
+      if ('job' in destination)
+        registry.required(factoryService).peek().view.close()
+      return tabs.openGlobal(
+        { kind: 'destination', workspace: 'manufacture' },
+        'manufacturing',
+        'job' in destination
+          ? jobNavigation.publish(destination.job)
+          : undefined
+      )
+    }
     const tab = tabs.selection.peek()
     const start =
       destination && 'action' in destination ? destination : undefined
@@ -227,10 +227,7 @@ export function useOpenManufacture() {
 
     // The arrow opens its own tab. Job details and new quotes reuse Manufacturing.
     const search = new URLSearchParams({ workspace: 'manufacture' })
-    if (destination) {
-      if ('job' in destination) search.set('job', destination.job)
-      else search.set('action', destination.action)
-    }
+    if (start) search.set('action', start.action)
     const href = PATHS.HOME + '?' + search.toString()
     const existing =
       destination &&
@@ -249,7 +246,7 @@ export function useOpenManufacture() {
     return navigateManufacture(registry, {
       href,
       tabId: id,
-      show: start ? 'form' : destination ? 'job' : 'workspace',
+      show: start ? 'form' : 'workspace',
     })
   }
   return (destination?: Destination) =>

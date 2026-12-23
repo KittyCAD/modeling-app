@@ -12,10 +12,7 @@ import {
   errorToMessage,
   reportClientError,
 } from '@src/lib/clientErrors'
-import {
-  APP_NAME,
-  SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
-} from '@src/lib/constants'
+import { APP_NAME } from '@src/lib/constants'
 import {
   readEnvironmentConfigurationApiSubdomain,
   readEnvironmentFile,
@@ -29,16 +26,12 @@ import { reportRejection } from '@src/lib/trap'
 import { returnSelfOrGetHostNameFromURL, toSync } from '@src/lib/utils'
 import { withAPIBaseURL, withSiteBaseURL } from '@src/lib/withBaseURL'
 import { AdvancedSignInOptions } from '@src/routes/AdvancedSignInOptions'
-import { APP_VERSION, generateSignInUrl } from '@src/routes/utils'
+import { APP_VERSION } from '@src/routes/utils'
 import type { CSSProperties } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: sign-in forwards browser query data to device authentication (useLocation).
-import { Link, useLocation } from 'react-router-dom'
-
-type SignInRouteState = {
-  [SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]?: boolean
-}
+import { Link } from '@src/lib/navigation/NavigationView'
+import { useAuthEntry } from '@src/lib/navigation/routeInputs'
 
 const subtleBorder =
   'border border-solid border-chalkboard-30 dark:border-chalkboard-80'
@@ -48,7 +41,7 @@ let didReadFromDiskCacheForEnvironment = false
 
 const SignIn = () => {
   const { auth, fileOperations, settings } = useApp()
-  const routerLocation = useLocation()
+  const { signInUrl, restartDeviceFlow } = useAuthEntry()
   const [userCode, setUserCode] = useState('')
   const [verificationUri, setVerificationUri] = useState('')
   const signInAttemptRef = useRef(0)
@@ -155,7 +148,6 @@ const SignIn = () => {
   const {
     app: { theme },
   } = settings.useSettings()
-  const signInUrl = generateSignInUrl()
   const kclSampleUrl = withSiteBaseURL('/docs/kcl-samples/car-wheel-assembly')
 
   const getThemeText = useCallback(
@@ -208,7 +200,7 @@ const SignIn = () => {
 
     // We want to invoke our command to login via device auth.
     const deviceFlowAuthorization = await electron
-      .startDeviceFlow(withAPIBaseURL(location.search))
+      .startDeviceFlow(withAPIBaseURL(''))
       .catch((error) => {
         if (signInAttemptRef.current === signInAttempt) {
           reportError(error)
@@ -285,19 +277,14 @@ const SignIn = () => {
 
   useEffect(() => {
     const electron = window.electron
-    const routeState = routerLocation.state as SignInRouteState | null
-    if (
-      autoSignInAttemptedRef.current ||
-      !electron ||
-      !routeState?.[SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]
-    ) {
+    if (autoSignInAttemptedRef.current || !electron || !restartDeviceFlow) {
       return
     }
 
     autoSignInAttemptedRef.current = true
     void signInDesktop(electron)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- The router state is a one-shot intent to start desktop sign-in with the current environment.
-  }, [routerLocation.state])
+  }, [restartDeviceFlow])
 
   const cancelSignIn = async () => {
     signInAttemptRef.current += 1
