@@ -3385,6 +3385,44 @@ describe('project screen', () => {
       ],
     }),
   })
+  it('selects Design from the available Modeling Area when a scene source changes', async () => {
+    const sources = slot([])
+    const preview = contribute(sceneSourcesFacet, () => ({
+      id: 'fixture',
+      matches: ({ src }) => src.endsWith('.fixture'),
+      open: ({ onDispose }) => {
+        const view = modelingTestContext()
+        onDispose(view.dispose)
+        return view.context
+      },
+    }))
+    await services.replace(menuEntries, [modelingArea, viewer, sources])
+    const path = '/projects/Bracket/part.fixture'
+    const session = openProject('Bracket', [
+      { name: 'part.fixture', path, children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(editors.openEditor(path, 'part'))
+    requireSuccess(editors.createAreaGroup(editor))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=part.fixture&workspace=design'
+    )
+    const tabs = services.required(workspaceTabsService)
+    const layout = () => tabs.selection.peek()?.workspace.id
+    expect(layout()).toBe('code')
+    const tab = tabs.activeId.peek()
+    await act(async () => services.replace(sources, [preview]))
+    expect(layout()).toBe('modeling')
+    expect(
+      await screen.findByRole('region', { name: 'Modeling' })
+    ).toBeVisible()
+    await act(async () => services.replace(sources, []))
+    expect(layout()).toBe('code')
+    expect(tabs.activeId.peek()).toBe(tab)
+  })
+
   it('previews STEP files in the Design modeling pane and restores Modeling for KCL', async () => {
     await services.replace(menuEntries, [
       modelingArea,

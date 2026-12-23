@@ -8,7 +8,7 @@ import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { STEP_FILE_EXTENSIONS } from '@src/lib/fileExtensions'
+import { posix } from '@chainner/node-path'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   createTabActions,
@@ -69,17 +69,6 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
       defaultScope: scope,
       defaultVersion: scope === 'global' ? 1 : 2,
       layout: designLayout(scope),
-      fileRules:
-        scope === 'file'
-          ? [
-              { kind: 'language', id: 'kcl' },
-              { kind: 'extension', extension: '.kcl' },
-              ...STEP_FILE_EXTENSIONS.map((ext) => ({
-                kind: 'extension' as const,
-                extension: '.' + ext,
-              })),
-            ]
-          : undefined,
     },
   }
 }
@@ -127,9 +116,16 @@ function interfaceWorkspace(
 
 const modelDesign: WorkspaceCandidate = {
   ...design('file'),
-  matches: ({ available }) =>
-    available === undefined ||
-    available.some((area) => area.id === 'kcl.modeling'),
+  priority: 1,
+  matches: ({ tab, available, languageId }) => {
+    if (available) return available.some((area) => area.id === 'kcl.modeling')
+    // A link can be resolved before an editor supplies its matching Areas.
+    return (
+      languageId === 'kcl' ||
+      (tab.scope === 'file' &&
+        posix.extname(tab.file.path).toLowerCase() === '.kcl')
+    )
+  },
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },
