@@ -34,7 +34,7 @@ export interface GlobalAreaProps {
 }
 export type AreaContext =
   | { scope: 'global' }
-  | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
+  | ({ scope: 'project'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution
@@ -62,10 +62,28 @@ type ProjectDestination = {
   target: ProjectTarget
   workspace: string | null
 }
-type Navigation = {
-  read: (url: URL) => ProjectDestination | undefined
-  publish: typeof projectWorkspaceHref
+/** Global Areas can present an owned resource without a Project Session. */
+export type GlobalResource = {
+  kind: string
+  /** A malformed address stays selected without exposing it as a fetchable ID. */
+  id: string | null
+  label: string
+  defaultWorkspace: string
+  problem?: string
+  missingWorkspace?: string
 }
+export type GlobalNavigation = {
+  kind: 'global'
+  read: (params: URLSearchParams) => GlobalResource | undefined
+  publish: (id: string) => Record<string, string>
+}
+export type Navigation =
+  | GlobalNavigation
+  | {
+      kind: 'project'
+      read: (url: URL) => ProjectDestination | undefined
+      publish: typeof projectWorkspaceHref
+    }
 export const {
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
