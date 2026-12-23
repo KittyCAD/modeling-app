@@ -25,6 +25,7 @@ import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
+import { SimulationUpgrade } from '@src/lib/zookeeper/simulation/SimulationUpgrade'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   animateNewTurn,
@@ -1472,6 +1473,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
+          {isLastResponse &&
+            lastResponse &&
+            'end_of_stream' in lastResponse && (
+              <SimulationUpgrade responses={exchange.responses} />
+            )}
           {exchange.request?.type === 'user' &&
             exchange.request.correlation_id && (
               <ApplicationActivity
