@@ -1,3 +1,4 @@
+import { Highlights } from '@src/lib/highlightDemo/Highlights'
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
 import { useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { computed } from '@preact/signals-core'
@@ -143,6 +144,7 @@ export function WorkspaceShell({
           </WorkspaceSelectionContext.Provider>
         </ProjectHeaderSessionContext.Provider>
         {children}
+        <Highlights />
         {global ? (
           <GlobalWorkspace controller={global} />
         ) : session && selected ? (

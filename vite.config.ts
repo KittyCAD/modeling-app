@@ -26,7 +26,7 @@ export default defineConfig(({ command, mode }) => {
     },
     optimizeDeps: { include: ['fzstd'] },
     server: {
-      open: true,
+      open: false,
       port: 3000,
       proxy: zookeeperProxyTarget
         ? {

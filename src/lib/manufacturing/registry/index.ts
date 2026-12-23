@@ -115,7 +115,14 @@ const account = factory({
           const next = { view, userId, account, generation: ++generation }
           session.value = next
           state.value = next
-          void account.refresh()
+          account.catalog = async () => ({
+            materials: ['Aluminum', 'Steel'],
+            finishes: ['Anodized', 'As machined'],
+            addresses: [],
+          })
+          account.submit = async () => {
+            throw new Error('Orders are disabled in this local demo.')
+          }
         })
         return () => {
           stop()

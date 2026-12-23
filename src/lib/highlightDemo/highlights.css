@@ -1,0 +1,135 @@
+.zoo-demo-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  padding: 0 12px;
+  flex: none;
+  height: 34px;
+  order: 9999;
+  border-top: 1px solid #83899840;
+}
+.zoo-demo-footer svg,
+.zoo-demo-tip svg {
+  width: 16px;
+  height: 16px;
+}
+.zoo-demo-footer button,
+.zoo-demo-tip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 8px;
+  line-height: 16px;
+  font-weight: 550;
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  margin: 0;
+}
+.zoo-demo-footer button:hover {
+  background: #82859530;
+}
+.zoo-demo-target {
+  outline: 2px solid #759bff !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #6388ff28 !important;
+  border-radius: 6px;
+}
+.zoo-demo-tip {
+  visibility: hidden;
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 14px 11px 15px;
+  width: min(268px, calc(100vw - 20px));
+  color: white;
+  background: #3258cf;
+  box-shadow:
+    0 8px 26px #0003,
+    inset 0 1px #ffffff38;
+  border-radius: 10px;
+  font-weight: 490;
+  font-size: 13px;
+  letter-spacing: -0.008em;
+  line-height: 1.45;
+}
+.zoo-demo-tip:before {
+  content: "";
+  position: absolute;
+  left: calc(var(--pin) - 6px);
+  top: -6px;
+  background: inherit;
+  width: 13px;
+  height: 13px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.zoo-demo-tip[data-above="true"]:before {
+  top: auto;
+  bottom: -6px;
+}
+.zoo-demo-tip > div:first-of-type {
+  padding-right: 21px;
+}
+.zoo-demo-tip .demo-x {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  padding: 3px;
+  color: white;
+}
+.zoo-demo-tip .demo-x svg {
+  width: 20px;
+  height: 20px;
+}
+.zoo-demo-tip .demo-x:hover {
+  background: #fff2;
+}
+.demo-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #e3eaff;
+  font-size: 11px;
+}
+.demo-actions button {
+  background: white;
+  color: #183788;
+}
+.demo-actions button:hover {
+  background: #e8efff;
+}
+@media (max-width: 570px) {
+  .zoo-demo-footer span {
+    display: none;
+  }
+}
+.zoo-demo-tip[data-side="right"]:before {
+  left: -6px;
+  top: calc(50% - 6px);
+  bottom: auto;
+}
+.zoo-demo-tip[data-side="left"]:before {
+  left: auto;
+  right: -6px;
+  top: calc(50% - 6px);
+  bottom: auto;
+}
+body:has(.zoo-demo-target)
+  section:has([aria-label="Dismiss announcements"]):not(
+    :has([data-zookeeper-prompt])
+  ),
+body:has(.zoo-demo-target)
+  [aria-labelledby]:has(> div > [aria-label="Dismiss announcements"]) {
+  visibility: hidden;
+}
+.zoo-demo-tip .demo-x:hover {
+  color: white;
+}

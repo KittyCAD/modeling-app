@@ -1,0 +1,87 @@
+{
+  "project": {
+    "id": "76405080-b631-4961-a896-d6b0d52074ee",
+    "title": "Pump flange",
+    "revision": "1",
+    "description": "Local demo",
+    "category_ids": [],
+    "updated_at": "2026-12-23T12:00:00Z",
+    "publication_status": "private",
+    "publication": {},
+    "files": [
+      {
+        "relative_path": "project.toml",
+        "id": "0f08aa6f-2b74-4cf5-9ae3-466f2ab33cf9",
+        "byte_size": 48,
+        "sha256": "5b0a7587b1050cd8dd929fb8e5a9777b0a08c7d730952c4162b1699b3b0b2036",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "main.kcl",
+        "id": "669dfa60-354f-4e8e-bba2-305cbacd7144",
+        "byte_size": 7079,
+        "sha256": "e5058b9eb760ba9f2de10079fc845c2ae5194fd7a9912c6945acb5cfdf38e022",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "washer.step",
+        "id": "26e3439e-ade4-4de6-b9b2-d1c2dfbc7192",
+        "byte_size": 25504,
+        "sha256": "7fc797df77c97b808f31bc4f7f00ff9d0b7ea3d86286ad66c71cb22db8b6b028",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "thumbnail.png",
+        "id": "e2806f82-8dce-4363-bb49-52169c66ce97",
+        "byte_size": 73449,
+        "sha256": "29fb81340dcb108ee53d5b906f098563ffaa125edb78da61f8889e2eb7628254",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "analysis/run-1798032140000-dfaef853-5b2a-4f06-892f-9f6825b74e4e/67714a0e-2a94-4990-8078-226e74e0b3a1/von_mises.obj",
+        "id": "82a569c7-ff41-4049-8e4c-9e096ebccd1f",
+        "byte_size": 451003,
+        "sha256": "447e27edcda2dab00b8072ffee890b32d10e267aa2a8811db957effc003e8442",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "analysis/run-1798032140000-dfaef853-5b2a-4f06-892f-9f6825b74e4e/67714a0e-2a94-4990-8078-226e74e0b3a1/report.md",
+        "id": "b46df664-7618-4954-871c-b426b0554b6d",
+        "byte_size": 104,
+        "sha256": "2acd6657fc49eb32cf63c766394ebf823a2aec575a2db694f7666d23c337aeb1",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "analysis/run-1798028540000-32a51a6a-562a-410f-8675-fc5aee6b4b52/c0418b09-e202-4790-9e6a-5e4a4aee53e2/von_mises.obj",
+        "id": "d10903ca-5672-41b3-b25a-256a5ea0b2a2",
+        "byte_size": 451003,
+        "sha256": "4834c95e8acb4357e0bd1a444a5f576bb3b56e2f73a155028beb87010db95b54",
+        "file_role": "project_file"
+      },
+      {
+        "relative_path": "analysis/run-1798028540000-32a51a6a-562a-410f-8675-fc5aee6b4b52/c0418b09-e202-4790-9e6a-5e4a4aee53e2/report.md",
+        "id": "92a3f178-6bd1-476a-82d1-bc81b665041a",
+        "byte_size": 104,
+        "sha256": "0e57c3de79909a66f2cec34ebb58743946eb78c41217b5112fcc19072437f701",
+        "file_role": "project_file"
+      }
+    ],
+    "access": {
+      "scope": "personal",
+      "can_edit": true,
+      "can_manage_organization": true
+    }
+  },
+  "runs": [
+    {
+      "job": "67714a0e-2a94-4990-8078-226e74e0b3a1",
+      "directory": "analysis/run-1798032140000-dfaef853-5b2a-4f06-892f-9f6825b74e4e/67714a0e-2a94-4990-8078-226e74e0b3a1",
+      "files": []
+    },
+    {
+      "job": "c0418b09-e202-4790-9e6a-5e4a4aee53e2",
+      "directory": "analysis/run-1798028540000-32a51a6a-562a-410f-8675-fc5aee6b4b52/c0418b09-e202-4790-9e6a-5e4a4aee53e2",
+      "files": []
+    }
+  ]
+}

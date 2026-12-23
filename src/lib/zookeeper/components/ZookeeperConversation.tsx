@@ -1,3 +1,4 @@
+import { DemoResult } from '@src/lib/highlightDemo/Result'
 import { observeResize } from '@src/lib/observeResize'
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { createContext, useContext } from 'react'
@@ -718,6 +719,10 @@ export const ZookeeperConversationInput = (
   }
 
   function submit(value: string) {
+    if (import.meta.env.DEV) {
+      window.dispatchEvent(new Event('highlight-no-send'))
+      return
+    }
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
 
@@ -1789,14 +1794,16 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             }
           >
             {emptyHome && (
-              <div className={homeStyles.welcomeScroll}>
-                <div className={homeStyles.greeting}>
-                  <ZookeeperGreeting home heading={heading} />
+              <DemoResult>
+                <div className={homeStyles.welcomeScroll}>
+                  <div className={homeStyles.greeting}>
+                    <ZookeeperGreeting home heading={heading} />
+                  </div>
+                  <div className={homeStyles.welcome}>
+                    <ZookeeperAnnouncements home heading={heading} />
+                  </div>
                 </div>
-                <div className={homeStyles.welcome}>
-                  <ZookeeperAnnouncements home heading={heading} />
-                </div>
-              </div>
+              </DemoResult>
             )}
             <ZookeeperConversationInput
               className={emptyHome ? homeStyles.input : styles.composer}

@@ -1,3 +1,4 @@
+import '@src/lib/highlightDemo/data'
 import { createRoot } from 'react-dom/client'
 import { AppToaster } from '@src/components/AppToaster'
 import { OpenInDesktopApp } from '@src/components/OpenInDesktopApp'

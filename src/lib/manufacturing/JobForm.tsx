@@ -537,7 +537,11 @@ export function JobForm({
           account={account}
           binding={binding}
           catalog={catalog}
-          onNext={() => showStep(true)}
+          onNext={() =>
+            new Error(
+              'This local demo stops before shipping. No job will be submitted.'
+            )
+          }
           revision={
             draft.jobId
               ? {
