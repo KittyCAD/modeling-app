@@ -1157,6 +1157,14 @@ class SessionController implements ZookeeperSessionController {
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
 
+    const projectId = this.projectId
+    const clearSelection =
+      conversationId === undefined && projectId && projectId !== uuidNIL
+        ? this.trackPersistence(
+            this.deps.conversationStore.clearActiveConversation(projectId)
+          ).catch(reportRejection)
+        : undefined
+
     let startingFreshConversation = false
     const startFreshConversation = () => {
       if (startingFreshConversation) {
@@ -1169,7 +1177,10 @@ class SessionController implements ZookeeperSessionController {
       }
       startingFreshConversation = true
       this.legacyHistory?.finishPending()
-      void this.legacyFileRequestProcessor.reset().then(() => {
+      void Promise.all([
+        this.legacyFileRequestProcessor.reset(),
+        clearSelection,
+      ]).then(() => {
         if (!isCurrentOperation()) {
           return
         }
@@ -1754,28 +1765,32 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const applyHistory = (ids: readonly string[]) => {
+    const applyHistory = (
+      ids: readonly string[],
+      resumeId: string | undefined
+    ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
       const resume =
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      finish(
-        this.deps.background?.conversationId ??
-          (resume && ids.includes(resume) ? resume : ids.at(-1))
-      )
+      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
-      applyHistory(this.deps.background.history)
+      applyHistory(
+        this.deps.background.history,
+        this.deps.background.conversationId
+      )
       return
     }
     void this.trackPersistence(
-      this.deps.conversationStore
-        .readHistory(projectId)
-        .then(applyHistory, (error: unknown) => {
+      this.deps.conversationStore.readHistory(projectId).then(
+        ({ ids, resumeId }) => applyHistory(ids, resumeId),
+        (error: unknown) => {
           if (!this.active || this.lookupLoaded) return
           reportRejection(error)
           finish(undefined)
-        })
+        }
+      )
     )
   }
 

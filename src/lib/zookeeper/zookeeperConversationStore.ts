@@ -14,7 +14,11 @@ const ZOOKEEPER_CONVERSATIONS_FILE_NAME = 'ml-conversations.json'
 export type ZookeeperConversations = Map<string, string>
 
 export interface ZookeeperConversationStore {
-  readHistory: (projectId: string) => Promise<readonly string[]>
+  readHistory: (projectId: string) => Promise<{
+    ids: readonly string[]
+    resumeId: string | undefined
+  }>
+  clearActiveConversation: (projectId: string) => Promise<void>
   saveProjectConversationId: (args: {
     projectId: string
     conversationId: string
@@ -84,6 +88,7 @@ async function readConversationData(
     if (id) legacy = (await readZookeeperConversations(fileOperations)).get(id)
   }
   return {
+    startFresh: details.startFresh,
     ids: legacy ? [legacy] : details.conversationIds,
     legacy,
   }
@@ -135,7 +140,10 @@ export const makeProjectZookeeperConversationStore = (
     return contents
   }
 
-  const saveConversation = async (contents: string, conversationId: string) => {
+  const saveConversation = async (
+    contents: string,
+    conversationId: string | null
+  ) => {
     const next = setZookeeperConversationInProjectTomlContents(
       contents,
       environment,
@@ -153,7 +161,7 @@ export const makeProjectZookeeperConversationStore = (
     readHistory(projectId) {
       return serialize(async () => {
         const contents = await readProjectToml(projectId)
-        const { ids, legacy } = await readConversationData(
+        const { ids, legacy, startFresh } = await readConversationData(
           fileOperations,
           contents,
           environment,
@@ -161,7 +169,32 @@ export const makeProjectZookeeperConversationStore = (
         )
         if (legacy)
           await saveConversation(contents, legacy).catch(reportRejection)
-        return ids
+        return { ids, resumeId: startFresh ? undefined : ids.at(-1) }
+      })
+    },
+    clearActiveConversation(projectId) {
+      return serialize(async () => {
+        const contents = await readProjectToml(projectId)
+        const { ids, legacy } = await readConversationData(
+          fileOperations,
+          contents,
+          environment,
+          projectId
+        )
+        if (!ids.length) {
+          return
+        }
+        const migrated = legacy
+          ? setZookeeperConversationInProjectTomlContents(
+              contents,
+              environment,
+              legacy
+            )
+          : contents
+        if (isErr(migrated)) {
+          return Promise.reject(migrated)
+        }
+        await saveConversation(migrated, null)
       })
     },
     saveProjectConversationId({ projectId, conversationId }) {
