@@ -9,6 +9,7 @@ import type { ModelingFeatureTreeSurface } from '@src/lib/kcl/featureTree/editor
 
 interface FeatureTreeEditorContext {
   surface: ReadonlySignal<ModelingFeatureTreeSurface | undefined>
+  modelingOpen: ReadonlySignal<boolean>
   openModeling: () => void
 }
 
@@ -54,13 +55,15 @@ export function FeatureTreeEditorView({
       {operations && (
         <FeatureTreeRows operations={operations} code={state.code} />
       )}
-      <button
-        type="button"
-        className={getActionButtonClasses({ variant: 'primary', size: 'sm' })}
-        onClick={context.openModeling}
-      >
-        Open Modeling
-      </button>
+      {!context.modelingOpen.value && (
+        <button
+          type="button"
+          className={getActionButtonClasses({ variant: 'primary', size: 'sm' })}
+          onClick={context.openModeling}
+        >
+          Open Modeling
+        </button>
+      )}
     </section>
   )
 }

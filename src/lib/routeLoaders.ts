@@ -1,68 +1,31 @@
-import { cloudProjectId } from '@src/lib/projectSession/next/types'
-import type {
-  LocalProjectAddress,
-  CloudProjectAddress,
-} from '@src/lib/projectSession/address'
-import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
-import { projectRoute } from '@src/lib/routePaths'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
-import { batch } from '@preact/signals-core'
 import { readBrowserApiSubdomain } from '@src/env'
-import { projectSettingsService } from '@src/lib/settings/registry/contract'
-import type { Project as NextProject } from '@src/lib/projectSession/next/types'
-import fsZds from '@src/lib/fs-zds'
-import { authService } from '@src/lib/auth/registry/contract'
-import {
-  cloudStorageService,
-  type CloudStorageService,
-} from '@src/lib/cloudProjects/registry/contract'
-
 import type { App } from '@src/lib/app'
+import { authService } from '@src/lib/auth/registry/contract'
+import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
+import fsZds from '@src/lib/fs-zds'
+import { isDesktop } from '@src/lib/isDesktop'
 import {
   getRouterSearchFromRequestUrl,
   PATHS,
   parseProjectRoute,
 } from '@src/lib/paths'
 import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import type { ProjectSource } from '@src/lib/projectSession/address'
+import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
+import { projectRoute } from '@src/lib/routePaths'
 import type { HomeLoaderData } from '@src/lib/types'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  navigationFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { generateSignInUrl } from '@src/routes/utils'
 import type { LoaderFunction } from 'react-router-dom'
 import { redirect } from 'react-router-dom'
 import { waitFor } from 'xstate'
 import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
-import { readProject } from '@src/lib/projectSession/next/utils'
-import {
-  type OpenProjectSession,
-  projectSessionService,
-} from '@src/lib/projectSession/next/contract'
-import {
-  workspaceTabsService,
-  navigationFacet,
-} from '@src/lib/workspaces/registry/contract'
-import {
-  openProjectRouteEditor,
-  projectRouteFile,
-} from '@src/lib/projectSession/next/routeEditor'
-import { isErr } from '@src/lib/trap'
-import { isDesktop } from '@src/lib/isDesktop'
-import { generateSignInUrl } from '@src/routes/utils'
-
-function prepareProjectSessionSettings(
-  app: App,
-  project: NextProject,
-  signal: AbortSignal
-) {
-  return app.registry.required(projectSettingsService).prepare(
-    {
-      name: project.contents.name,
-      path: project.contents.path,
-      readWriteAccess: project.metadata.readWriteAccess,
-      cloudProjectId: project.storage?.projectId,
-    },
-    signal
-  )
-}
 
 export const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
 
@@ -113,12 +76,10 @@ export const projectLoader =
       new URL(request.url).searchParams.get('version') ?? undefined
     if (versionId !== undefined && !/^[a-z0-9-]+$/i.test(versionId))
       return Promise.reject(new Error('Invalid project version ID'))
-    const cloud = app.registry.required(cloudStorageService)
     return loadProjectSession(app, request, {
       type: 'cloud',
       projectId: id,
       versionId,
-      cloud,
     })
   }
 
@@ -137,193 +98,21 @@ export const localLoader =
     return loadProjectSession(app, request, { type: 'local', path })
   }
 
-/** Cloud sources resolve an API ID to a mount and retain its API identity; local sources already identify a directory. */
-type ProjectRouteSource =
-  | LocalProjectAddress
-  | (CloudProjectAddress & { cloud: CloudStorageService; versionId?: string })
-
-/** Prepare the project and its settings before replacing the active session or opening an editor. */
 async function loadProjectSession(
   app: App,
   request: Request,
-  source: ProjectRouteSource
+  source: ProjectSource
 ) {
-  const fileOperations = app.registry.required(fileOperationsService)
-  const projects = app.registry.required(projectSessionService)
-  const ownsServices = () =>
-    app.registry.optional(projectSessionService) === projects &&
-    (source.type === 'local' ||
-      app.registry.optional(cloudStorageService) === source.cloud)
-  request.signal.throwIfAborted()
-  if (!ownsServices()) return redirect(PATHS.HOME)
   const { target } = resolveNavigation(
     new URL(request.url),
     app.registry.get(navigationFacet)
   )
-  const retained = app.registry
-    .optional(workspaceTabsService)
-    ?.items.peek()
-    .find((tab) => {
-      if (tab.scope === 'global' || tab.opening.signal.aborted) return false
-      const current = tab.opening.project.peek()
-      if (source.type === 'local')
-        return (
-          !current.storage &&
-          !current.version &&
-          current.contents.path === source.path
-        )
-      return (
-        cloudProjectId(current) === source.projectId &&
-        current.version?.versionId === source.versionId
-      )
-    })
-  if (retained && retained.scope !== 'global') {
-    const opening = retained.opening
-    const project = opening.project.peek()
-    const file = projectRouteFile(target, project)
-    if (isErr(file)) return Promise.reject(file)
-    if (projects.currentSession.peek() !== opening) {
-      const settings = await prepareProjectSessionSettings(
-        app,
-        project,
-        request.signal
-      )
-      request.signal.throwIfAborted()
-      if (!ownsServices() || opening.signal.aborted) return redirect(PATHS.HOME)
-      const error = settings.applyToSession(opening.signal)
-      if (isErr(error)) return Promise.reject(error)
-      projects.openProject(project, { reuse: true })
-    }
-    const error =
-      file &&
-      (await openProjectRouteEditor(
-        app,
-        opening,
-        file,
-        request.signal,
-        fileOperations
-      ))
-    if (isErr(error)) return Promise.reject(error)
-    return opening
-  }
-  if (source.type === 'cloud' && source.versionId) {
-    const { cloud, projectId, versionId } = source
-    const snapshot = await cloud.versions.open(
-      projectId,
-      versionId,
-      request.signal
-    )
-    let owner: OpenProjectSession | undefined
-    try {
-      const loaded = await readProject(fileOperations, snapshot.path, {
-        signal: request.signal,
-      })
-      return await startSession(
-        {
-          ...loaded,
-          version: {
-            origin: { type: 'cloud', projectId },
-            versionId,
-            label: snapshot.label,
-            signal: snapshot.signal,
-            caseSensitive: snapshot.caseSensitive,
-          },
-          metadata: {
-            title: snapshot.title || loaded.metadata.title,
-            defaultFile: snapshot.defaultFile || loaded.metadata.defaultFile,
-            readWriteAccess: false,
-          },
-        },
-        (session) => {
-          owner = session
-          session.signal.addEventListener('abort', snapshot.release, {
-            once: true,
-          })
-        }
-      )
-    } catch (error) {
-      if (owner && projects.currentSession.peek() === owner) projects.suspend()
-      return Promise.reject(error)
-    } finally {
-      if (!owner) snapshot.release()
-    }
-  }
-  const path =
-    source.type === 'cloud'
-      ? await source.cloud.openProject(source.projectId)
-      : source.path
-  request.signal.throwIfAborted()
-  if (!ownsServices()) return redirect(PATHS.HOME)
-  const library = await getProjectLibraryOwnership(
-    app.settings.get().app.libraries.current,
-    path
-  )
-  request.signal.throwIfAborted()
-  if (!ownsServices()) return redirect(PATHS.HOME)
-  const loadedProject = await readProject(fileOperations, path, {
+  const result = await openProject(app, {
+    source,
+    target,
     signal: request.signal,
-    library,
   })
-  request.signal.throwIfAborted()
-  if (!ownsServices()) return redirect(PATHS.HOME)
-  const project: NextProject =
-    source.type === 'cloud'
-      ? {
-          ...loadedProject,
-          storage: { type: 'cloud', projectId: source.projectId },
-          metadata: {
-            ...loadedProject.metadata,
-            readWriteAccess:
-              loadedProject.metadata.readWriteAccess &&
-              !source.cloud.isReadOnlyProject(source.projectId),
-            title:
-              source.cloud.projects
-                .peek()
-                .find((item) => item.id === source.projectId)?.title ||
-              loadedProject.metadata.title,
-          },
-        }
-      : loadedProject
-  return startSession(project)
-
-  async function startSession(
-    project: NextProject,
-    onOpen?: (session: OpenProjectSession) => void
-  ) {
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    const file = projectRouteFile(target, project)
-    if (isErr(file)) return Promise.reject(file)
-    const prepared = await prepareProjectSessionSettings(
-      app,
-      project,
-      request.signal
-    )
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    project.version?.signal.throwIfAborted()
-    const session = batch(() => {
-      if (source.type === 'cloud') app.closeLegacyProject?.()
-      const projectSession = projects.openProject(project, { reuse: true })
-      onOpen?.(projectSession)
-      return prepared.applyToSession(projectSession.signal) ?? projectSession
-    })
-    if (isErr(session)) {
-      projects.suspend()
-      return Promise.reject(session)
-    }
-    const error =
-      file &&
-      (await openProjectRouteEditor(
-        app,
-        session,
-        file,
-        request.signal,
-        fileOperations
-      ))
-    if (isErr(error)) return Promise.reject(error)
-    return session
-  }
+  return result === 'superseded' ? redirect(PATHS.HOME) : result
 }
 
 /** Old bookmarks identify a mounted file, a local directory or a cloud API ID.
