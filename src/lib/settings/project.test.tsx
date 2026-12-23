@@ -1,3 +1,11 @@
+import type { Setting } from '@src/lib/settings/Setting'
+import { SettingsFieldInput } from './components/SettingsFieldInput'
+import {
+  testNavigation,
+  TestView,
+  TestDialog,
+} from '@src/test-setup/navigation'
+import { act, fireEvent, render } from '@testing-library/react'
 import { Themes } from '@src/lib/theme'
 import { MachineManager } from '@src/lib/MachineManager'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -372,4 +380,78 @@ it('keeps later user defaults without treating unchanged project overrides as st
   expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
   expect(actor.getSnapshot().context.modeling.defaultUnit.user).toBe('in')
   expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('mm')
+})
+
+const useApp = vi.fn()
+vi.mock('@src/lib/boot', () => ({ useApp: () => useApp() }))
+
+it('saves a focused project edit to its owner before Back applies another project', async ({
+  onTestFinished,
+}) => {
+  const actor = await setup()
+  useApp.mockReturnValue({
+    settings: {
+      actor,
+      send: actor.send,
+      useSettings: () => actor.getSnapshot().context,
+    },
+  })
+  async function load(path: string) {
+    const prepared = await prepareProjectSettings(
+      actor,
+      { ...target, path },
+      async () => createSettings(),
+      new AbortController().signal
+    )
+    expect(
+      prepared.applyToSession(new AbortController().signal)
+    ).toBeUndefined()
+  }
+  await load('/projects/A')
+  const router = testNavigation(
+    [
+      {
+        path: '/project/A',
+        element: <TestDialog />,
+        dialogs: {
+          settings: (
+            <SettingsFieldInput
+              category="modeling"
+              settingName="majorGridSpacing"
+              settingsLevel="project"
+              setting={
+                actor.getSnapshot().context.modeling
+                  .majorGridSpacing as Setting<unknown>
+              }
+            />
+          ),
+        },
+      },
+      {
+        path: '/project/B',
+        loader: async () => {
+          await load('/projects/B')
+          return undefined
+        },
+        element: <p>Project B</p>,
+      },
+    ],
+    { initialEntries: ['/project/B', '/project/A?settings=project'] }
+  )
+  onTestFinished(() => router.dispose())
+  const view = render(<TestView router={router} />)
+  onTestFinished(() => view.unmount())
+  const field = view.getByRole('spinbutton')
+  field.focus()
+  fireEvent.change(field, { target: { value: '42' } })
+  expect(settingsUtils.saveSettings).not.toHaveBeenCalled()
+  await act(() => router.navigate(-1))
+  await view.findByText('Project B')
+  expect(settingsUtils.saveSettings).toHaveBeenCalledTimes(1)
+  const saved = vi.mocked(settingsUtils.saveSettings).mock.calls[0]
+  expect(saved[4]).toBe('/projects/A')
+  expect(saved[2].modeling.majorGridSpacing.project).toBe(42)
+  expect(
+    actor.getSnapshot().context.modeling.majorGridSpacing.project
+  ).toBeUndefined()
 })
