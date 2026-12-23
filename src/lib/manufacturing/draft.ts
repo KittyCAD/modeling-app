@@ -22,7 +22,7 @@ import { isErr } from '@src/lib/trap'
 import { validate } from 'uuid'
 import isEqual from 'react-fast-compare'
 
-const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
+export const specKeys = ['material', 'finish', 'quantity', 'notes'] as const
 export type PartFields = Readonly<Record<(typeof specKeys)[number], string>>
 export const emptySpecs: PartFields = {
   material: '',
@@ -263,6 +263,7 @@ type Shipping = Committed & {
 
 // During review the order owns the parts, including any acknowledged cloud versions.
 type Review = Committed & {
+  rejection?: Error | 'stale'
   shipping?: never
   order: ReviewedOrder
   parts?: never
@@ -277,8 +278,6 @@ type Receipt = Committed & {
 
 export type FactoryDraft = Readonly<
   Request & {
-    // A stale base stays stale while the user inspects or edits their draft.
-    rejection?: Error | 'stale'
     submittedParts?: readonly DraftPart[]
     opening?: OpenProjectSession
     copiedFrom?: { tabId: string; signal: AbortSignal }
@@ -345,23 +344,24 @@ export function revisionFor(detail: FactoryCustomerJobDetail) {
 }
 
 // Compare what gets submitted, ignoring the source label and available PDFs.
+export function revisionInputs(part: DraftPart) {
+  return {
+    version: part.project.version,
+    ...part.specs,
+    quantity: Number(part.specs.quantity),
+    notes: part.specs.notes.trim(),
+    drawings: (part.drawings ?? [])
+      .map(({ path, version }) => JSON.stringify([path, version]))
+      .sort(),
+  }
+}
+
 export function sameRevisionParts(
   submitted: readonly DraftPart[],
   proposed: readonly DraftPart[]
 ) {
-  function inputs(part: DraftPart) {
-    return {
-      version: part.project.version,
-      ...part.specs,
-      quantity: Number(part.specs.quantity),
-      notes: part.specs.notes.trim(),
-      drawings: (part.drawings ?? [])
-        .map(({ path, version }) => JSON.stringify([path, version]))
-        .sort(),
-    }
-  }
   const byPath = (parts: readonly DraftPart[]) =>
-    Object.fromEntries(parts.map((part) => [part.entry, inputs(part)]))
+    Object.fromEntries(parts.map((part) => [part.entry, revisionInputs(part)]))
   return isEqual(byPath(submitted), byPath(proposed))
 }
 
@@ -515,7 +515,6 @@ export function reviewedDraft(draft: FactoryDraft, order: ReviewedOrder) {
   return {
     ...request,
     submittedParts: draft.submittedParts,
-    rejection: draft.rejection === 'stale' ? 'stale' : undefined,
     opening,
     copiedFrom,
     // Pin an implicit default too. A later catalog refresh may change it.

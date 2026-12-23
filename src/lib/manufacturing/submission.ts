@@ -11,6 +11,7 @@ import {
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
+  type DraftPart,
   type NewOrder,
   type ReviewedOrder,
   reviewedDraft,
@@ -55,8 +56,18 @@ export interface AddressSuggestion {
 }
 
 type SubmissionResult = CloudReview | Error | { openCopy: string } | undefined
+export type ReappliedRevision = {
+  jobId: string
+  jobVersionId: string
+  submittedParts: readonly DraftPart[]
+  parts: DraftPart[]
+}
+
 export interface Submission {
-  review(catalog: Catalog): Promise<AddressSuggestion | Error | undefined>
+  review(
+    catalog: Catalog,
+    revision?: ReappliedRevision
+  ): Promise<AddressSuggestion | Error | undefined>
   confirm(): Promise<SubmissionResult>
   approve(quote: CloudReview, libraryId?: string): Promise<SubmissionResult>
 }
@@ -110,9 +121,17 @@ export function createSubmission(
       return 'Save your local changes and wait for saving to finish before continuing.'
   }
 
-  async function review(catalog: Catalog) {
+  async function review(catalog: Catalog, revision?: ReappliedRevision) {
     if (!ready()) return
-    const result = reviewOrder(draft, catalog)
+    if (
+      revision &&
+      (!draft.order ||
+        draft.rejection !== 'stale' ||
+        revision.jobId !== draft.jobId)
+    )
+      return
+    // Keep the rejected draft until the proposed revision passes the usual checks.
+    const result = reviewOrder(revision ?? draft, catalog)
     if (isErr(result)) return result
     account.pending.value = true
     try {
@@ -165,7 +184,7 @@ export function createSubmission(
       )
       if (!current()) return
       if (isErr(helpers)) return helpers
-      state.value = reviewedDraft(draft, { ...result, helpers })
+      state.value = reviewedDraft(revision ?? draft, { ...result, helpers })
     } finally {
       account.pending.value = false
     }
@@ -389,7 +408,7 @@ export function createSubmission(
         return { openCopy: id }
     }
     if (result.kind === 'stale') {
-      state.value = { ...base, rejection: 'stale' }
+      state.value = { ...base, order: snapshot, rejection: 'stale' }
       return
     }
     if (result.kind === 'rejected') {

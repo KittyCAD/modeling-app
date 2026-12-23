@@ -245,7 +245,7 @@ export function createFactoryAccount(
           // A revision replaces the entire parts list. Check the draft's base
           // right before posting. Only the API can guard against concurrent writes.
           const base = draft.peek()
-          if (base.rejection === 'stale') return { kind: 'stale' }
+          if (base.order && base.rejection === 'stale') return { kind: 'stale' }
           const latest = await detail(order.jobId, signal).catch(
             () => undefined
           )

@@ -11,7 +11,11 @@ export type FactoryState = { view: ReturnType<typeof createJobView> } & (
 // present the form. Navigating from another tab targets the first jobs pane.
 export function createJobView() {
   let navigation = 0
-  const target = signal<{ tabId: string; placementId?: string }>()
+  const target = signal<{
+    tabId: string
+    placementId?: string
+    jobId?: string
+  }>()
   return {
     target: target as ReadonlySignal<typeof target.value>,
     // A newer request or a direct change of view supersedes an in-flight route.
@@ -22,6 +26,12 @@ export function createJobView() {
     open(tabId: string, placementId?: string) {
       navigation++
       target.value = { tabId, placementId }
+    },
+    showJob(jobId: string) {
+      const pane = target.peek()
+      if (!pane) return
+      navigation++
+      target.value = { ...pane, jobId }
     },
     close() {
       navigation++

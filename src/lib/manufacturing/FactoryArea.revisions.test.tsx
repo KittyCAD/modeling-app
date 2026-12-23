@@ -28,6 +28,7 @@ import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
 import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
 import { routerService } from '@src/registry/contracts/router'
 import { partsOf } from '@src/lib/manufacturing/draft'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
 
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
   const account = await projectQuote()
@@ -174,6 +175,7 @@ it.each([
   { entry: 'plate.kcl', base: 'unchanged' },
   { entry: 'plate.kcl', base: 'superseded' },
   { entry: 'plate.kcl', base: 'changed after preflight' },
+  { entry: 'plate.kcl', base: 'already submitted' },
   { entry: 'plate.kcl', base: 'unavailable' },
   { entry: 'plate.kcl', base: 'incomplete' },
   { entry: 'plate.kcl', base: 'missing inputs' },
@@ -232,7 +234,9 @@ it.each([
         base === 'unavailable'
       )
         return new Response(null, { status: 503 })
-      if (path.endsWith('/factory/jobs/' + jobId))
+      if (path.endsWith('/factory/jobs/' + jobId)) {
+        const coworker = summary.current_version_id === 'coworker-revision'
+        const coworkerQuantity = base === 'already submitted' ? 3 : 8
         return Response.json({
           job: checking && base === 'incomplete' ? undefined : summary,
           project_id: cloudProjectId,
@@ -249,10 +253,9 @@ it.each([
                         path: entry,
                         quantity:
                           checking && base === 'unchanged' ? 4 : model.quantity,
-                        project_version_id:
-                          summary.current_version_id === 'job-save'
-                            ? 'model-2'
-                            : 'coworker-model',
+                        project_version_id: coworker
+                          ? 'coworker-model'
+                          : 'model-2',
                         supporting_files: [
                           {
                             path: 'drawing.pdf',
@@ -263,12 +266,14 @@ it.each([
                       {
                         ...model,
                         path: 'pin.kcl',
-                        project_version_id: 'model-1',
+                        project_version_id: coworker ? 'model-3' : 'model-1',
+                        quantity: coworker ? coworkerQuantity : model.quantity,
                       },
                     ],
                   },
           },
         })
+      }
       return new Response(null, { status: 404 })
     })
     vi.stubGlobal('fetch', request)
@@ -393,90 +398,98 @@ it.each([
       /Before.*1.*Now.*3/i
     )
     checking = true
-    if (base === 'superseded') summary.current_version_id = 'coworker-revision'
+    if (base === 'superseded' || base === 'already submitted')
+      summary.current_version_id = 'coworker-revision'
     if (base === 'in production') summary.status = 'in_production'
     const posts = () =>
       request.mock.calls.filter(([, init]) => init?.method === 'POST')
     const reviewed = account.draft.peek().order
     fireEvent.click(submit)
-    if (base === 'superseded' || base === 'changed after preflight') {
+    if (
+      base === 'superseded' ||
+      base === 'changed after preflight' ||
+      base === 'already submitted'
+    ) {
       const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent('Someone else has updated this job.')
-      expect(alert).toHaveTextContent(/Your revision wasn’t submitted.*Copy/)
+      expect(alert).toHaveTextContent('This job has been updated.')
       expect(alert).toHaveFocus()
       expect(
-        screen.getByRole('button', { name: 'Submit revision' })
-      ).toBeDisabled()
+        screen.queryByRole('button', { name: 'Submit revision' })
+      ).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull()
       expect(account.draft.peek().order).toBe(reviewed)
       expect(account.uncertain.peek()).toBe(false)
-      const openLatest = 'Discard and open latest revision'
-      if (base === 'superseded') {
-        clickButton('Keep editing')
-        fireEvent.click(
-          await screen.findByRole('button', { name: 'Edit pin.kcl' })
-        )
-        expect(screen.getByLabelText('Quantity')).toHaveValue(3)
-        expect(screen.getByRole('alert')).toHaveTextContent(
-          'Someone else has updated this job.'
-        )
-        expect(screen.getByRole('button', { name: openLatest })).toBeEnabled()
-        fillField('Quantity', '4')
-        clickButton('Update Part')
-        clickButton('Update job for review')
+      const reapply = 'Start new revision with my changes'
+      if (base === 'already submitted') {
         expect(
-          await screen.findByRole('button', { name: 'Submit revision' })
-        ).toBeDisabled()
+          await screen.findByText('These changes have already been submitted.')
+        ).toBeVisible()
+        expect(screen.queryByRole('button', { name: reapply })).toBeNull()
+        const jobView = registry.required(factoryService).peek().view
+        jobView.open('tab')
+        clickButton('View job details')
+        expect(jobView.target.peek()).toMatchObject({ tabId: 'tab', jobId })
+        expect(account.draft.peek()).toEqual({})
         expect(posts()).toHaveLength(0)
         return
       }
 
-      clickButton(openLatest)
-      clickButton('Go back', within(await screen.findByRole('dialog')))
-      expect(account.draft.peek().order).toBe(reviewed)
+      if (base === 'changed after preflight') {
+        // The first read after the 409 still returns the draft's base.
+        const retry = await screen.findByRole('button', { name: 'Retry' })
+        expect(new URL(String(request.mock.calls.at(-1)?.[0])).pathname).toBe(
+          '/user/factory/jobs/' + jobId
+        )
+        expect(alert).toHaveTextContent('Your draft is still here.')
+        expect(screen.queryByRole('button', { name: reapply })).toBeNull()
+        expect(account.draft.peek().order).toBe(reviewed)
+        expect(await submittedParts(posts())).toMatchObject({
+          expected_version_id: 'job-save',
+        })
+        summary.current_version_id = 'coworker-revision'
+        fireEvent.click(retry)
+      }
 
-      // An out-of-date read after the conflict must not replace the draft.
-      clickButton(openLatest)
-      clickButton('Discard revision')
-      expect(
-        await screen.findByText(/Couldn’t open the latest revision/)
-      ).toBeVisible()
-      await waitFor(() => expect(alert).toHaveFocus())
-      expect(account.draft.peek().order).toBe(reviewed)
-      expect(screen.getByRole('button', { name: 'Keep editing' })).toBeEnabled()
-
-      summary.current_version_id = 'coworker-revision'
-      clickButton(openLatest)
-      clickButton('Discard revision')
-      expect(
-        await screen.findByRole('button', { name: 'Edit plate.kcl' })
-      ).toBeEnabled()
-      expect(screen.queryByRole('alert')).toBeNull()
-      expect(account.draft.peek()).toMatchObject({
-        jobId,
-        jobVersionId: 'coworker-revision',
-        parts: [
-          { entry: 'plate.kcl', project: { version: 'coworker-model' } },
-          { entry: 'pin.kcl', specs: { quantity: '1' } },
-        ],
-      })
-      expect(await submittedParts(posts())).toMatchObject({
-        expected_version_id: 'job-save',
-      })
-
-      // Only a deliberate submission uses the new base and the coworker's model.
-      clickButton('Edit pin.kcl')
-      fillField('Quantity', '3')
-      clickButton('Update Part')
-      clickButton('Update job for review')
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Submit revision' })
+      await screen.findByRole('button', { name: reapply })
+      const pin = screen.getByRole('region', { name: 'pin.kcl' })
+      expect(pin).toHaveTextContent(
+        /Quantity.*Original.*1.*Latest submission.*8.*Your draft.*3/i
       )
-      await waitFor(() => expect(posts()).toHaveLength(2))
-      expect(await submittedParts(posts().slice(1))).toMatchObject({
+      expect(pin).toHaveTextContent(
+        'Your draft would replace the latest value.'
+      )
+      expect(account.draft.peek().order).toBe(reviewed)
+      clickButton('Discard my draft')
+      clickButton(
+        'Go back',
+        within(
+          await screen.findByRole('dialog', { name: 'Discard this revision?' })
+        )
+      )
+      expect(account.draft.peek().order).toBe(reviewed)
+      clickButton(reapply)
+      const resubmit = await screen.findByRole('button', {
+        name: 'Submit revision',
+      })
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('region', { name: 'pin.kcl' })).toHaveTextContent(
+        /Quantity.*Before.*8.*Now.*3/i
+      )
+      const rejected = base === 'changed after preflight' ? 1 : 0
+      expect(posts()).toHaveLength(rejected)
+      fireEvent.click(resubmit)
+      expect(await screen.findByText('Job revised')).toBeVisible()
+      expect(await submittedParts(posts().slice(rejected))).toMatchObject({
         expected_version_id: 'coworker-revision',
         parts: [
-          { path: entry, project_version_id: 'coworker-model' },
-          { path: 'pin.kcl', quantity: 3 },
+          {
+            path: entry,
+            project_version_id: 'coworker-model',
+            supporting_files: [
+              { path: 'drawing.pdf', project_version_id: 'drawing-1' },
+            ],
+          },
+          { path: 'pin.kcl', quantity: 3, project_version_id: 'model-3' },
         ],
       })
       return

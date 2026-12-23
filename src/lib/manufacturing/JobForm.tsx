@@ -344,10 +344,9 @@ export function JobForm({
     )
       return issue
   }
-  const stale = draft.rejection === 'stale'
   const error =
     visibleError() ||
-    (draft.order && !pending && !stale ? (draft.rejection ?? '') : '')
+    (draft.order && !pending && isErr(draft.rejection) ? draft.rejection : '')
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
   const submission = account.submission(app, draft, binding?.opening)
   const addingParts = !draft.shipping && !order
@@ -507,15 +506,26 @@ export function JobForm({
       </>
     )
 
+  if (draft.order && draft.rejection === 'stale' && draft.jobId) {
+    return (
+      <RevisionConflict
+        key={draft.jobVersionId}
+        account={account}
+        draft={draft}
+        pending={pending}
+        error={error}
+        onDiscard={onDiscardRevision}
+        onReapply={
+          catalog
+            ? (revision) => void run(submission.review(catalog, revision))
+            : undefined
+        }
+      />
+    )
+  }
+
   return (
     <div className={styles.sections}>
-      {stale && (
-        <RevisionConflict
-          account={account}
-          draft={draft}
-          onEdit={() => showStep(false)}
-        />
-      )}
       <QuoteProject
         account={account}
         binding={binding}
@@ -725,23 +735,21 @@ export function JobForm({
           </p>
           <div className={order.jobId ? styles.actions : styles.stepActions}>
             {discardRevision}
-            {!stale && (
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                disabled={pending}
-                onClick={() => showStep(!order.jobId)}
-              >
-                {order.jobId ? 'Edit part details' : 'Back'}
-              </ActionButton>
-            )}
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => showStep(!order.jobId)}
+            >
+              {order.jobId ? 'Edit part details' : 'Back'}
+            </ActionButton>
             <ActionButton
               Element="button"
               type="button"
               variant="primary"
               aria-live="polite"
-              disabled={stale || pending || drawingPending}
+              disabled={pending || drawingPending}
               onClick={() => {
                 if (targetId && needsOpen) {
                   void openCloudProject(targetId)
