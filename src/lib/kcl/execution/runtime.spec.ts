@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import type { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -943,6 +944,7 @@ it('executes the STEP preview through native import with a nonempty artifact gra
 
 function linkedAreas() {
   const acquire = createLocalExecutions()
+  const transports: ConnectionManager[] = []
   const executor = {}
   const settingsActor = createTestSettings().actor
   const manager = () => new ConnectionManager({ settingsActor })
@@ -951,6 +953,7 @@ function linkedAreas() {
   const detachFromPresentation = vi.fn()
   const open = vi.fn(async () => {
     const transport = manager()
+    transports.push(transport)
     vi.spyOn(transport, 'isReady', 'get').mockReturnValue(true)
     return {
       manager: transport,
@@ -1003,8 +1006,96 @@ function linkedAreas() {
       },
     }
   }
-  return { area, open, released, replaceScene, detachFromPresentation }
+  return {
+    area,
+    open,
+    released,
+    replaceScene,
+    detachFromPresentation,
+    transports,
+  }
 }
+
+it('sends live previews only to local views attached to the executing model', async () => {
+  const { area, transports } = linkedAreas()
+  const previews: string[] = []
+  const endings: string[] = []
+  function observe(commands: ConnectionManager, name: string) {
+    commands.executionBatchPreview = async () => {
+      previews.push(name)
+    }
+    commands.endExecutionPreview = () => endings.push(name)
+  }
+  async function check(transport: ConnectionManager, ...expected: string[]) {
+    transport.connection = {} as Connection
+    vi.spyOn(transport, 'sendCommand').mockResolvedValue([
+      {
+        success: true,
+        resp: { type: 'modeling_batch', data: { responses: {} } },
+      },
+    ])
+    const finish = transport.trackExecution()
+    try {
+      await transport.sendModelingCommandFromWasm(
+        'batch',
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_batch_req',
+          batch_id: 'batch',
+          requests: [
+            {
+              cmd_id: 'extrude',
+              cmd: { type: 'extrude', target: 'profile', distance: 5 },
+            },
+          ],
+          responses: true,
+        }),
+        '{}'
+      )
+      await transport.sendModelingCommandFromWasm(
+        'end',
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_req',
+          cmd_id: 'end',
+          cmd: { type: 'end_execution' },
+        }),
+        '{}'
+      )
+    } finally {
+      finish()
+    }
+    expect(previews.splice(0).sort()).toEqual(expected)
+    expect(endings.splice(0).sort()).toEqual(expected)
+  }
+  const a = await area()
+  observe(a.commands, 'a')
+  const [shared] = transports
+  await check(shared, 'a')
+  const b = await area()
+  observe(b.commands, 'b')
+  await check(shared, 'a', 'b')
+
+  await a.runtime.execute(snapshot('@settings(kclVersion = 3.0)\nx = 1'))
+  const edit = requireSuccess(
+    a.runtime.borrowModel(async (): Promise<void> => edit.release())
+  )
+  await a.runtime.nativeContextHost.forkForSketch?.()
+  const draft = transports[1]
+  await check(shared, 'b')
+  await check(draft, 'a')
+  shared.executionIsStale = true
+  expect(b.commands.executionIsStale).toBe(true)
+  expect(a.commands.executionIsStale).toBe(false)
+  shared.executionIsStale = false
+
+  await a.rejoin()
+  await check(draft)
+  await check(shared, 'a', 'b')
+  await b.dispose()
+  await check(shared, 'a')
+  await a.dispose()
+})
 
 it('edits the only local view in place and shares the completed model again', async () => {
   const { area, open, replaceScene, detachFromPresentation } = linkedAreas()
