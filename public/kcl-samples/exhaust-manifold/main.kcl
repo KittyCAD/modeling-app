@@ -3,7 +3,7 @@
 // Categories: Automotive & Transportation; Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 primaryTubeDiameter = 1.625
@@ -44,10 +44,11 @@ pathSketch001 = sketch(on = sweepPlane001) {
   horizontalDistance([line1.start, arc4.start]) == 8.65in
 }
 
+// Keep the profile seams on the same side as the original tubes.
 sectionPlane001 = {
   origin = [0.0, 0.0, 0.0],
-  xAxis = [1.0, 0.0, 0.0],
-  yAxis = [0.0, 1.0, 0.0]
+  xAxis = [-1.0, 0.0, 0.0],
+  yAxis = [0.0, -1.0, 0.0]
 }
 sectionSketch001 = sketch(on = sectionPlane001) {
   circle1 = circle(start = [var 0.81in, var 0in], center = [var 0in, var -0.11in])
@@ -76,10 +77,11 @@ primaryTube002 = clone(primaryTube001)
   |> rotate(axis = [0, 0, 1], angle = -1deg)
   |> translate(x = 2, global = true)
 
-// Draw the third primary tube
+// Sweep parallel to the YZ plane to keep the section circular through
+// the bends, then rotate about the third inlet.
 sweepPlane002 = {
   origin = [4.0, 0.0, 0.0],
-  xAxis = [sin(-24.3deg), cos(-24.3deg), 0.0],
+  xAxis = [0.0, 1.0, 0.0],
   yAxis = [0.0, 0.0, 1.0]
 }
 pathSketch003 = sketch(on = sweepPlane002) {
@@ -112,10 +114,12 @@ pathSketch003 = sketch(on = sweepPlane002) {
   verticalDistance([line1.start, line5.end]) == 15.03in
 }
 
+// Align the seam with the original angled profile before rotating the tube.
+tubeAngle = 24.3deg
 sectionPlane003 = {
   origin = [4.0, 0.0, 0.0],
-  xAxis = [1.0, 0.0, 0.0],
-  yAxis = [0.0, 1.0, 0.0]
+  xAxis = [-cos(tubeAngle), -sin(tubeAngle), 0.0],
+  yAxis = [sin(tubeAngle), -cos(tubeAngle), 0.0]
 }
 sectionSketch003 = sketch(on = sectionPlane003) {
   circle1 = circle(start = [var 0.8125in, var 0in], center = [var 0in, var 0in])
@@ -130,6 +134,13 @@ sectionSketch003 = sketch(on = sectionPlane003) {
 }
 sectionRegion003 = region(segments = [sectionSketch003.circle1])
 primaryTube003 = sweep(sectionRegion003, path = pathSketch003)
+  |> rotate(
+       axis = {
+         direction = [0, 0, 1],
+         origin = sectionPlane003.origin
+       },
+       angle = tubeAngle,
+     )
 hide(sectionSketch003)
 hide(pathSketch003)
 
