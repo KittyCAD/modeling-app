@@ -216,10 +216,13 @@ export function ToolbarView({
                   type="button"
                   variant="ghost"
                   size="sm"
+                  aria-label={expanded ? 'Less' : 'More'}
                   aria-expanded={expanded}
                   onClick={toggle}
                 >
-                  {expanded ? 'Less' : 'More'}
+                  <span data-expansion-label="">
+                    {expanded ? 'Less' : 'More'}
+                  </span>
                   <CustomIcon
                     name={expanded ? 'caretUp' : 'caretDown'}
                     aria-hidden

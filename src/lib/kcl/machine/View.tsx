@@ -26,9 +26,9 @@ import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
 import {
-  HomeToolbarContext,
+  ModelingToolbarContext,
   type ToolbarMode,
-} from '@src/lib/projectSession/next/HomePreviewContext'
+} from '@src/lib/kcl/modeling/toolbarMode'
 import styles from './View.module.css'
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
@@ -40,7 +40,7 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
-  const home = useContext(HomeToolbarContext)
+  const home = useContext(ModelingToolbarContext)
   useMenuListener(({ menuLabel }) => {
     if (!home && menuLabel === 'Design.Start sketch') {
       owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })

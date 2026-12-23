@@ -1,8 +1,10 @@
 import {
+  ModelingToolbarContext,
+  type ToolbarMode,
+} from '@src/lib/kcl/modeling/toolbarMode'
+import {
   HomePreviewContext,
   HomePreviewActionsContext,
-  HomeToolbarContext,
-  type ToolbarMode,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -141,11 +143,11 @@ export function KclScene({
         ))}
         {BehaviorView && (!preview || homeTools) ? (
           <Suspense fallback={loadingToolbar}>
-            <HomeToolbarContext.Provider
+            <ModelingToolbarContext.Provider
               value={homeTools ? toolbar : undefined}
             >
               <BehaviorView />
-            </HomeToolbarContext.Provider>
+            </ModelingToolbarContext.Provider>
           </Suspense>
         ) : (
           loadingToolbar
