@@ -72,7 +72,11 @@ export function saveWorkspace(
 
 export type WorkspaceManagement = {
   options: readonly Workspace[]
-  select: (id: string, areaId?: string) => void | Promise<void>
+  select: (
+    id: string,
+    areaId?: string,
+    onCommit?: () => void
+  ) => void | Promise<void>
   projectProblem?: string
   share?: (item: Workspace) => Promise<string | Error | undefined>
 }

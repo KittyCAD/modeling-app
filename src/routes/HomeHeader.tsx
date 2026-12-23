@@ -44,6 +44,7 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   librarySettings?: ReturnType<typeof settingsLink>
   libraryDetails?: ReactNode
   libraryMenu?: ReactNode
+  viewControls?: ReactNode
 }
 
 export function HomeHeader({
@@ -69,6 +70,7 @@ export function HomeHeader({
   ),
   libraryDetails,
   libraryMenu,
+  viewControls,
   ...rest
 }: HomeHeaderProps) {
   const showAll = libraryLink(selectLibrary)
@@ -106,7 +108,7 @@ export function HomeHeader({
       aria-label="Create project"
       title="Create project"
     >
-      <CustomIcon name="folderPlus" aria-hidden="true" />
+      <CustomIcon name="plus" aria-hidden="true" />
       <span>Create project</span>
     </ActionButton>
   )
@@ -161,9 +163,14 @@ export function HomeHeader({
                 setSearchParams({ sort_by: reversed ? field : field + ':desc' })
               }}
             />
-            {search}
-            {refresh}
-            {create}
+            <div className="flex flex-1 basis-52 flex-wrap items-center gap-1">
+              {search}
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                {refresh}
+                {viewControls}
+                {create}
+              </div>
+            </div>
           </div>
         ) : (
           <div

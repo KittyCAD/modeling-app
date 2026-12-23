@@ -57,6 +57,7 @@ function GlobalWorkspace({
   useSignals()
   const screen = controller.screen.value
   if (!screen) return <p role="status">No compatible Workspace is available.</p>
+  if (screen.kind === 'loading') return <p role="status">Loading workspace…</p>
   if (screen.kind === 'empty')
     return (
       <main className="grid flex-1 place-items-center">

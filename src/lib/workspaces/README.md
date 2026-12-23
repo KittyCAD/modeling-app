@@ -2,6 +2,19 @@
 
 For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
+## Startup workspace
+
+**User Settings → Layout → Startup workspace** lists the Workspaces available
+to a Tab without a project. Settings saves the selected ID in
+`settings.layout.startup_workspace`. **Automatic** clears that key and follows
+the account rollout. If a saved definition is unavailable, Automatic applies
+until the definition returns or the user changes the preference.
+
+Workspaces captures the startup ID when the initial user settings read finishes.
+Only a Tab that needs a default Workspace waits for that read. Later edits affect
+the next launch. An explicit Workspace or resource takes precedence, and Back and
+Forward restore the committed visit.
+
 ## Docs
 
 Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI commands, API operations and FAQs. Enter opens the first search result. Back returns to the previous article or search. Each copy has its own history.

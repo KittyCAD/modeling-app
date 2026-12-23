@@ -728,10 +728,28 @@ it('falls back to the current dashboard for retired Home links', () => {
   expect(resolveWorkspace(presets, context, 'home')?.id).toBe('home.dashboard')
 })
 
-it('keeps the dedicated library view out of the Home picker', () => {
-  expect(presets.map(({ workspace }) => workspace.id)).not.toContain(
-    libraryView.id
-  )
-  expect(validLayout(libraryView.layout)).toBe(true)
-  expect(libraryView.layout).toMatchObject({ areaId: 'home.libraries' })
+it('upgrades only the stock Libraries layout to the Welcome and Libraries split', () => {
+  const restore = (root: Layout) =>
+    createArrangement(libraryView, undefined, {
+      getItem: () =>
+        JSON.stringify({
+          version: 3,
+          workspace: libraryView.id,
+          defaultVersion: 1,
+          root,
+        }),
+      setItem: vi.fn(),
+    })
+  const libraries = area('home.libraries', 'global')
+  const welcome = area('home.welcome', 'global')
+  const arrangement = restore(libraries)
+  expect(arrangement.get()).toMatchObject({
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [welcome, libraries],
+  })
+  const custom = restore(welcome)
+  expect(custom.get()).toEqual(welcome)
+  custom.reset(libraryView)
+  expect(custom.get()).toEqual(arrangement.get())
 })

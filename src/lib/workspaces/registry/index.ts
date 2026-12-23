@@ -4,13 +4,15 @@ import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
 import { persistentQuery } from '@src/lib/navigation/launch'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
+import { startupWorkspace } from '@src/lib/workspaces/startup'
 import { userFeaturesService } from '@src/registry/contracts/userFeatures'
+import { onUserSettingsReady } from '@src/lib/settings/registry/ready'
 import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
 import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
 import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
 import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
-import { computed } from '@preact/signals-core'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   settingsService,
@@ -47,6 +49,7 @@ import {
   designLayout,
   home,
   homePreview,
+  libraryView,
   statusBar,
   area,
 } from '@src/lib/workspaces/presets'
@@ -147,6 +150,7 @@ export const presets: WorkspaceCandidate[] = [
       layout: home,
     },
   },
+  { workspace: libraryView },
   design('global'),
   {
     ...design('project'),
@@ -266,6 +270,9 @@ export default [
         () => editors.current.value,
         () => save.current.value
       )
+      // Capture the ID before the first global visit, even on a project launch.
+      // A missing capture means loading. A captured undefined ID means Automatic.
+      const launch = signal<{ id: string | undefined }>()
       const global = createGlobalWorkspace({
         tabs: store,
         router: computed(() => router.required()),
@@ -275,9 +282,16 @@ export default [
         companions,
         retainedQuery: (search) =>
           persistentQuery(search, launches.peek(), fields.peek()),
-        homebase: computed(
-          () => features.current.value?.has('zds_homebase', false) ?? true
-        ),
+        defaultWorkspace: computed(() => {
+          const choice = launch.value
+          if (!choice) return
+          return startupWorkspace(
+            choice.id,
+            definitions.value,
+            areas.value,
+            features.current.value
+          )
+        }),
       })
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,
@@ -390,7 +404,29 @@ export default [
             })
           ),
         ],
-        start: shared.start,
+        start() {
+          const stopShared = shared.start()
+          const stopLaunch = effect(() => {
+            const provider = settings.current.value
+            // Only provider replacement should restart the initial read.
+            return untracked(() => {
+              if (!provider?.current.peek().layout.startupWorkspace) {
+                launch.value = { id: undefined }
+                return
+              }
+              launch.value = undefined
+              return onUserSettingsReady(provider.actor, () => {
+                launch.value = {
+                  id: provider.current.peek().layout.startupWorkspace.current,
+                }
+              })
+            })
+          })
+          return () => {
+            stopLaunch()
+            stopShared()
+          }
+        },
         dispose: tabs.dispose,
       }
     },
