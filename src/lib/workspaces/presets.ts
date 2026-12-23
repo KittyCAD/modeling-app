@@ -88,7 +88,6 @@ function projectHome(preview: boolean): Workspace {
         destination: { id: 'modeling', label: 'Open in Design Workspace' },
       },
       'kcl.feature-tree': {
-        config: { commands: 'bound' },
         preferBelow: 'files',
       },
       files: { preferBelow: 'kcl.feature-tree' },

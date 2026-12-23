@@ -71,11 +71,20 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
   test(
     'Feature Tree follows the duplicate when the original Modeling Area is locked',
     { tag: ['@browsers', '@default-workspace'] },
-    async ({ page, fs, folderSetupFn, homePage, toolbar, modelingDialog }) => {
+    async ({
+      page,
+      fs,
+      folderSetupFn,
+      homePage,
+      toolbar,
+      modelingDialog,
+      cmdBar,
+    }) => {
       await page.setViewportSize({ width: 1600, height: 900 })
       await waitForWebKitBillingToSettle(page)
-      await folderSetupFn(async (dir) => {
-        const project = await fs.join(dir, 'split-modeling')
+      const projectName = 'split-modeling'
+      const { dir } = await folderSetupFn(async (dir) => {
+        const project = await fs.join(dir, projectName)
         await fs.mkdir(project, { recursive: true })
         for (const [file, body] of [
           ['main.kcl', 'assemblyBody'],
@@ -93,7 +102,7 @@ ${body} = extrude(disk, length = 5mm)`
           )
         }
       })
-      await homePage.openProject('split-modeling')
+      await homePage.openProject(projectName)
       const tree = toolbar.featureTreePane
       const assembly = tree.getByRole('button', { name: /assemblyBody/ })
       const hub = tree.getByRole('button', { name: /wheelHub/ })
@@ -114,9 +123,31 @@ ${body} = extrude(disk, length = 5mm)`
       await expect(filenames).toHaveText(['main.kcl', 'wheel.kcl'])
       await expect(hub).toBeEnabled({ timeout: 45_000 })
       await expect(assembly).toHaveCount(0)
+
+      const mainPath = await fs.join(dir, projectName, 'main.kcl')
+      const wheelPath = await fs.join(dir, projectName, 'wheel.kcl')
+      const originalMain = await fs.readFile(mainPath, 'utf8')
+      const readWheel = () => fs.readFile(wheelPath, 'utf8')
+
       await hub.dblclick()
-      await expect(modelingDialog.locator).toBeVisible()
-      await modelingDialog.cancelButton.click()
+      await expect(modelingDialog.input('length')).toHaveText(/^5(mm)?$/)
+      await modelingDialog.fillInput('length', '9mm')
+      await modelingDialog.submit()
+      await expect.poll(readWheel).toContain('length = 9mm')
+      await expect(fs.readFile(mainPath, 'utf8')).resolves.toBe(originalMain)
+
+      await expect(hub).toBeEnabled({ timeout: 45_000 })
+      await tree.getByRole('button', { name: 'Feature Tree menu' }).click()
+      await page.getByRole('menuitem', { name: 'Create parameter' }).click()
+      const form = page.locator('form#arg-form')
+      await form
+        .getByRole('textbox', { name: 'Variable name' })
+        .fill('wheelSize')
+      await expect(form).toHaveAttribute('data-can-submit', 'true')
+      await cmdBar.continue()
+      await expect.poll(readWheel).toContain('wheelSize = 5')
+      await expect(readWheel()).resolves.toContain('length = 9mm')
+      await expect(fs.readFile(mainPath, 'utf8')).resolves.toBe(originalMain)
 
       await original.getByTitle('Unlock and follow selected file').click()
       await expect(filenames).toHaveText(['wheel.kcl', 'wheel.kcl'])

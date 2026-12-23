@@ -11,7 +11,9 @@ import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingEx
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
 vi.mock('@src/lib/kcl/featureTree/FeatureTreeMenu', () => ({
-  FeatureTreeMenu: () => null,
+  FeatureTreeMenu: ({ activate }: { activate?: () => void }) => (
+    <button onClick={activate}>Feature Tree menu</button>
+  ),
 }))
 vi.mock('@src/lib/kcl/featureTree/FeatureTreeRows', () => ({
   FeatureTreeRows: () => null,
@@ -70,13 +72,17 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   }
   publish(first, 'first.kcl')
   publish(second, 'second.kcl')
+  const activateLeft = vi.fn()
+  const activateDuplicate = vi.fn()
   const stopLeft = mode.attach(left, {
     execution: leftExecution.state,
+    activateCommands: signal(activateLeft),
     fileOperations: first.context.fileOperations,
     tree: signal(Tree),
   })
   const stopRight = mode.attach(duplicate, {
     execution: rightExecution.state,
+    activateCommands: signal(activateDuplicate),
     fileOperations: second.context.fileOperations,
     tree: signal(Tree),
   })
@@ -93,6 +99,20 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     expect(firstTab.getByText('first.kcl')).toBeVisible()
     expect(secondTab.getByText('second.kcl')).toBeVisible()
 
+    const menu = { name: 'Feature Tree menu' }
+    secondTab.getByRole('button', menu).click()
+    expect(activateDuplicate).toHaveBeenCalledOnce()
+    expect(activateLeft).not.toHaveBeenCalled()
+
+    act(() => {
+      second.areaState.value = { ...second.areaState.value, running: true }
+    })
+    expect(secondTab.queryByRole('button', menu)).toBeNull()
+    expect(firstTab.getByRole('button', menu)).toBeVisible()
+    act(() => {
+      second.areaState.value = { ...second.areaState.value, running: false }
+    })
+    expect(secondTab.getByRole('button', menu)).toBeVisible()
     act(() => publish(second, 'rerendered.kcl'))
     expect(firstTab.getByText('first.kcl')).toBeVisible()
     expect(secondTab.getByText('rerendered.kcl')).toBeVisible()
@@ -108,6 +128,7 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     act(() => {
       rightTarget.value = right
     })
+    expect(secondTab.queryByRole('button', menu)).toBeNull()
     secondTab.getByRole('button', { name: 'Open Modeling' }).click()
     expect(openModeling).toHaveBeenLastCalledWith(right)
   } finally {
