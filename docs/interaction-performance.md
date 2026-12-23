@@ -196,6 +196,10 @@ The application build and native measurement actions use a separate sparse
 checkout of the run's `github.sha`. Each variant uses its own locked dependencies.
 The Mac downloads both apps, both Wasm bundles and the comparison plan in
 parallel, then checks both builds before starting the single Electron worker.
+Both sides must report matching Node versions for the app build and matching
+Node, Rust and wasm-pack versions for the Wasm build. A mismatch stops the
+comparison before measurement and logs the tool and both versions. Only manual
+A/A calibration also requires identical build outputs.
 The two performance workflows keep `cache-mode: none` and separate Namespace
 cache tags for resolution, Wasm compilation, app builds and native measurement.
 

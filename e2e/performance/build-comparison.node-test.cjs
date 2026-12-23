@@ -91,9 +91,9 @@ function artifacts(root) {
   )
   write(root, '.vite/build/main.js', "console.log('fixture application');\n")
   createWasmManifest(root, {
-    node: process.version,
-    rust: 'test input',
-    wasmPack: 'test input',
+    node: 'v24.22.1',
+    rust: 'rustc 1.100.1',
+    wasmPack: 'wasm-pack 0.14.0',
   })
 }
 
@@ -135,6 +135,9 @@ test('a staged bundle must match the entire checkout before any file is installe
     [{ sourceTree: 'wrong' }, /source tree/],
     [{ lockfiles: {} }, /lockfiles/],
     [{ optimized: false }, /optimization/],
+    [{ tools: undefined }, /Wasm.*node/],
+    [{ tools: { ...original.tools, rust: ' ' } }, /Wasm.*rust/],
+    [{ tools: { ...original.tools, wasmPack: 14 } }, /Wasm.*wasmPack/],
     [{ schemaVersion: 1 }, /manifest version/],
   ]) {
     write(staged, manifest, JSON.stringify({ ...original, ...change }))
@@ -318,6 +321,7 @@ test('real manifest producer and consumer reject mixed builds, lock drift, and c
   const plan = resolvePlan(root, 'push', { before: base }, candidate)
   artifacts(baseRoot)
   artifacts(root)
+  write(root, '.vite/build/main.js', 'console.log("updated application")')
   prepare(baseRoot, root, plan, 'base')
   prepare(root, root, plan, 'candidate')
   createAppManifest(baseRoot, root, plan, 'base')
@@ -378,6 +382,44 @@ test('real manifest producer and consumer reject mixed builds, lock drift, and c
     () => verifyApp(root, root, plan, 'candidate'),
     /Committed file/
   )
+})
+
+test('automatic comparisons require the same build tools even for identical output', (t) => {
+  const { root, baseRoot, base, candidate } = fixture(t)
+  const plan = resolvePlan(root, 'push', { before: base }, candidate)
+  artifacts(baseRoot)
+  artifacts(root)
+  prepare(baseRoot, root, plan, 'base')
+  createAppManifest(baseRoot, root, plan, 'base')
+  const { wasm } = createAppManifest(root, root, plan, 'candidate')
+
+  for (const [tool, version] of [
+    ['node', 'v24.22.0'],
+    ['rust', 'rustc 1.99.0'],
+    ['wasmPack', 'wasm-pack 0.13.0'],
+  ]) {
+    createWasmManifest(root, { ...wasm.tools, [tool]: version })
+    createAppManifest(root, root, plan, 'candidate')
+    assert.throws(
+      () => verifyPair(baseRoot, root, plan),
+      new RegExp(`Wasm.*${tool}.*${version}`)
+    )
+  }
+
+  createWasmManifest(root, wasm.tools)
+  const app = createAppManifest(root, root, plan, 'candidate')
+  write(
+    root,
+    'interaction-build-manifest.json',
+    JSON.stringify({ ...app, buildNode: undefined })
+  )
+  assert.throws(() => verifyPair(baseRoot, root, plan), /Missing.*App.*Node/)
+  write(
+    root,
+    'interaction-build-manifest.json',
+    JSON.stringify({ ...app, buildNode: 'v0.1.0' })
+  )
+  assert.throws(() => verifyPair(baseRoot, root, plan), /App.*Node.*v0\.1\.0/)
 })
 
 test('real manifests support committed lockfiles larger than the Git output buffer', (t) => {

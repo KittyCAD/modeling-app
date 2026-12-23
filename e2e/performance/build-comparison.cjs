@@ -2,11 +2,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 const {
   LOCKFILES,
+  WASM_TOOLS,
   commit,
   committedHashes,
   fileHash,
   git,
   requireEqual,
+  requireToolVersion,
   sha256,
   source,
   treeHash,
@@ -283,6 +285,7 @@ function verifyApp(root, harnessRoot, plan, variant) {
   )
   requireEqual(manifest.schemaVersion, 1, 'Application manifest version')
   requireEqual(manifest.variant, variant, 'Application variant')
+  requireToolVersion('App build Node', manifest.buildNode)
   const actualSource = source(root, expectedSource(plan, variant))
   requireEqual(
     manifest.sourceCommit,
@@ -323,14 +326,27 @@ function verifyApp(root, harnessRoot, plan, variant) {
   return manifest
 }
 
+function requireSameTool(label, base, candidate) {
+  if (base !== candidate)
+    throw new Error(
+      `Cannot compare builds with different ${label} versions (base ${JSON.stringify(base)}, candidate ${JSON.stringify(candidate)})`
+    )
+}
+
 function verifyPair(baseRoot, candidateRoot, plan) {
   const base = verifyApp(baseRoot, candidateRoot, plan, 'base')
   const candidate = verifyApp(candidateRoot, candidateRoot, plan, 'candidate')
   requireEqual(base.harness, candidate.harness, 'Paired harness identity')
+  requireSameTool('App build Node', base.buildNode, candidate.buildNode)
+  for (const tool of WASM_TOOLS)
+    requireSameTool(
+      `Wasm ${tool}`,
+      base.wasm.tools[tool],
+      candidate.wasm.tools[tool]
+    )
   if (plan.calibration === 'manual-aa') {
     requireEqual(base.build, candidate.build, 'A/A application build identity')
     requireEqual(base.wasm, candidate.wasm, 'A/A Wasm build identity')
-    requireEqual(base.buildNode, candidate.buildNode, 'A/A build runtime')
   }
 }
 

@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const LOCKFILES = ['package-lock.json', 'rust/Cargo.lock']
 const WASM_MANIFEST = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
+const WASM_TOOLS = ['node', 'rust', 'wasmPack']
 
 function git(root, ...args) {
   return execFileSync('git', ['-C', root, ...args], {
@@ -21,6 +22,11 @@ function requireEqual(actual, expected, label) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(`${label} does not match the comparison plan`)
   }
+}
+
+function requireToolVersion(label, version) {
+  if (typeof version !== 'string' || !version.trim())
+    throw new Error(`Missing or invalid ${label} version`)
 }
 
 function commit(root, ref) {
@@ -181,6 +187,8 @@ function verifyWasm(root, expected, payload = root) {
   )
   requireEqual(manifest.schemaVersion, 2, 'Wasm manifest version')
   requireEqual(manifest.optimized, true, 'Wasm optimization')
+  for (const tool of WASM_TOOLS)
+    requireToolVersion(`Wasm ${tool}`, manifest.tools?.[tool])
   const actualSource = source(root, expected)
   requireEqual(
     manifest.sourceCommit,
@@ -234,11 +242,13 @@ if (require.main === module) {
 
 module.exports = {
   LOCKFILES,
+  WASM_TOOLS,
   commit,
   committedHashes,
   fileHash,
   git,
   requireEqual,
+  requireToolVersion,
   sha256,
   source,
   treeHash,
