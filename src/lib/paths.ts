@@ -72,7 +72,7 @@ function areFilesystemPathsEqual(left: string, right: string): boolean {
   )
 }
 
-export { PATHS } from '@src/lib/routePaths'
+export { PATHS } from '@src/lib/navigation/paths'
 
 export function getRouterSearchFromRequestUrl(
   requestUrl: string,

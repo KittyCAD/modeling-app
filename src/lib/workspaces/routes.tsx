@@ -1,4 +1,4 @@
-import { dialogs, PATHS } from '@src/lib/routePaths'
+import { dialogs, PATHS } from '@src/lib/navigation/paths'
 import type { Load, Screen } from '@src/lib/navigation/navigation'
 import { WorkspaceRoute } from '@src/lib/workspaces/WorkspaceRoute'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'

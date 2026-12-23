@@ -14,7 +14,7 @@ import {
 } from '@src/lib/navigation/visit'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
-import { activeDialog } from '@src/lib/routePaths'
+import { activeDialog } from '@src/lib/navigation/paths'
 import { splitFields, restoreFields } from '@src/lib/navigation/fields'
 import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import { createNavigation, type Screen } from '@src/lib/navigation/navigation'

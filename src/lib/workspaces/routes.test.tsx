@@ -2,7 +2,7 @@ import {
   dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'

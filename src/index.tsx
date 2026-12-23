@@ -1,11 +1,11 @@
+import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import { createRoot } from 'react-dom/client'
 import { AppToaster } from '@src/components/AppToaster'
 import { OpenInDesktopApp } from '@src/components/OpenInDesktopApp'
 import {
-  getDesktopHandoffUrl,
   readDesktopHandoffTheme,
   shouldShowDesktopHandoff,
-} from '@src/lib/browserHandoff'
+} from '@src/lib/navigation/browserHandoff'
 import { ASK_TO_OPEN_QUERY_PARAM } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import {

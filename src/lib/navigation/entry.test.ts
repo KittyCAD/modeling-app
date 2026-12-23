@@ -11,7 +11,7 @@ import {
   getDesktopHandoffUrl,
 } from '@src/lib/navigation/desktop'
 import { readLaunch } from '@src/lib/navigation/launch'
-import { readBookmark } from '@src/lib/routePaths'
+import { readBookmark } from '@src/lib/navigation/paths'
 
 const origin = 'https://app.zoo.dev'
 const project =

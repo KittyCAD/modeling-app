@@ -1,8 +1,6 @@
+import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import { describe, expect, test } from 'vitest'
-import {
-  getDesktopHandoffUrl,
-  shouldShowDesktopHandoff,
-} from '@src/lib/browserHandoff'
+import { shouldShowDesktopHandoff } from '@src/lib/navigation/browserHandoff'
 
 describe('desktop handoff URLs', () => {
   test.each([

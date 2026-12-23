@@ -3,7 +3,7 @@ import {
   buildDialogReturnUrl,
   PATHS,
   projectRoute,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import { shellAddress } from '@src/lib/navigation/selection'
 import type { LaunchInstruction } from '@src/lib/navigation/registry/launch'

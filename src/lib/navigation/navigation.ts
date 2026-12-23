@@ -9,7 +9,7 @@ import {
   type Destination,
   type NavigationOptions,
 } from '@src/lib/navigation/entry'
-import { activeDialog, dialogs, readBookmark } from '@src/lib/routePaths'
+import { activeDialog, dialogs, readBookmark } from '@src/lib/navigation/paths'
 
 export type LoadInput = {
   request: Request

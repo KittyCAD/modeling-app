@@ -8,7 +8,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import { RefreshProjectsButton } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   getProjectLibraryDetailsDescription,

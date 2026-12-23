@@ -32,7 +32,7 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectRef, ProjectBinding } from '@src/lib/workspaces/scope'
 
 export type WorkspaceTab =

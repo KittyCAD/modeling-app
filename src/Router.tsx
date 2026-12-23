@@ -14,7 +14,7 @@ import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { TestLayout } from '@src/lib/layout/TestLayout'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   baseLoader,
   redirectFileBookmark,

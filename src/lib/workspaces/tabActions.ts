@@ -6,7 +6,7 @@ import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,

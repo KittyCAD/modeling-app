@@ -19,7 +19,7 @@ import {
   arrangementKey,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { computed, effect, untracked } from '@preact/signals-core'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type { Editor } from '@src/lib/editors/registry/contract'

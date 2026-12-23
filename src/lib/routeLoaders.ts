@@ -14,7 +14,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { ProjectSource } from '@src/lib/projectSession/address'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import type { HomeLoaderData } from '@src/lib/types'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {

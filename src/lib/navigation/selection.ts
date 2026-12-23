@@ -3,7 +3,7 @@ import {
   activeDialog,
   buildDialogUrl,
   projectRoute,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import type { Entry } from '@src/lib/navigation/entry'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
