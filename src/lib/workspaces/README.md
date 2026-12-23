@@ -38,8 +38,11 @@ A project Tab owns its optional file selection. A project Workspace can use
 `fileRules` to match a selected file by path, extension, or language. A global
 Workspace can also support projects with `scopes: ['global', 'project']`. Its layout stays with the Tab. Select a project in Projects
 to populate Project Files, then select a file to show it in compatible Areas.
-Opening an existing project activates its Tab. A bare project link opens its
-entrypoint. In Project Files, **Open in new Tab** explicitly opens another
+Selecting a project in Manufacture reuses a Manufacture Tab for that project
+when one exists. Otherwise it binds the current Tab to the project, keeping
+any Modeling Tab and its selected file intact. Opening a project without a
+Workspace preference can resume its existing Tab. A bare project link opens
+its entrypoint. In Project Files, **Open in new Tab** explicitly opens another
 visible Tab for the same project. These Tabs share document buffers and keep
 separate file selections and arrangements.
 
@@ -77,7 +80,9 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 | Change type | Keep the placement. Release the old type's presentation and bind the replacement. |
 | Remove | Remove only the chosen placement. Preserve the Tab's project and Editor. |
 
-**Clear Area** replaces a placement with `workspace.empty`. It keeps its size and shows **Add Area** during arrangement. The host mounts no resource in that position. **Remove Area** reclaims the space. A missing contribution retains its original type ID so it can return.
+Right-click an Area header to **Move or swap…**, **Duplicate to right**, **Duplicate below**, or **Close Area** when another placement remains. Closing an Area lets its neighbors fill the space in a row or column. In an interlocking group, drag a corner of an adjacent Area into the gap.
+
+In Arrange mode, **Insert space to right** and **Insert space below** create a gap next to the Area. **Replace with empty space** keeps the placement and its size, substituting `workspace.empty`. Choose **Add Area** in a gap to fill it with the grouped picker. Use the adjacent **Remove space** button when the row or column can reclaim the space. Neighboring empty slots in a row or column merge automatically. The host mounts no resource in an empty slot. A missing contribution retains its original type ID so it can return.
 
 ## Shared interactions
 
@@ -87,7 +92,13 @@ Implement layout operations as ordinary functions on the Layout document. Header
 
 The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
-Area headers stay visible. In **Arrange**, drag an Area by its header to move it within the layout. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
+**Back** and **Forward** stay beside **Arrange** in the workspace status bar. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
+
+Choose **Arrange** in the workspace status bar to edit the layout. Area content stays visible but inactive. Drag an Area by its body, name, or header to move it within the layout. Drop onto an empty space to fit the Area to that space and leave its previous slot empty. Hold Option or Alt to position an expanded Area at its current size where it fits. Drag a shared divider to resize neighbors together. Drag a corner to resize one Area independently.
+
+Choose **Add Area** in the toolbar, then select an Area and choose a side of an existing Area or an empty space. You can also drag directly from the picker. Until you place the Area, Escape or **Cancel placement** leaves the draft unchanged.
+
+To move without dragging in either mode, choose **Move or swap…**. Hover over a destination or use Tab to see its directional controls. Choose the center arrows to swap Areas. The toolbar names the moving Area. Press Escape or choose **Cancel move** there to stop. Use **Add Area**, **Back** and **Forward** in the toolbar. **Reset layout** restores the current Workspace’s default Areas and status bar as one undoable change. Choose **Done** to keep changes or **Cancel** to discard them. To pin an Area, choose **Pin to status bar** in its menu. Drag a status item to reorder it or move it to the other side of the bar.
 
 ## Where changes live
 
@@ -103,13 +114,13 @@ The [status arrangement](status.ts) orders standalone items, linked companions, 
 
 Contribute a compact presentation through [companionsFacet](registry/companions.ts). Read signals from the bound resource. A collapsed Area may never have mounted. The Area menu lists all matching companions. Global companions can opt into a floating launcher that renders the contributed Area without allocating a leaf.
 
-[Activity](../activity/registry/index.ts) displays one notification history in the app header tray and in each Activity Area. Extensions and plugins [publish through the notification service](../notifications/README.md). Notification text stays out of Workspace definitions.
+[Activity](../activity/registry/index.ts) displays one notification history in the workspace status bar tray and in each Activity Area. Extensions and plugins [publish through the notification service](../notifications/README.md). Notification text stays out of Workspace definitions.
 
 ## Dragging
 
 [Pointer capture](../dragging/pointer.ts) tracks one pointer. [Model-driven dragging](../dragging/README.md) chooses among the legal outcomes supplied by each feature. [Tab reordering](tabDrag.ts) measures the strip once. [Area placement](areaDrag.ts) evaluates possible Split trees as rectangles. Only the overlay subscribes to pointer movement. A canceled gesture leaves history untouched.
 
-Pull the lower-right corner inward to create space. Move an Area within a Split whose other children are empty to reposition it freely. Crossing into another occupied Area previews a swap or insertion. Dividers snap to common proportions, nearby aligned dividers and, in Arrange mode, the square grid. Hold Alt or Option to bypass snapping. Only Split weights persist.
+In **Arrange**, drag a corner inward to leave space or outward across empty space. The opposite edge stays put. A resize stops at another Area, a collapsed ribbon, or the workspace boundary. Drag the divider between occupied Areas to resize both. Focus an edge and use the arrow keys to resize by one grid step. Drop an Area into a gap to fill it. Hold Alt or Option to move it at its current size across empty space, even across Split boundaries. The preview follows the grab point and slides along occupied edges. If there is no room under the pointer, releasing leaves the layout unchanged. While dragging, Areas and collapsed ribbons stay in place. The blue highlight covers a whole Area for a swap or one half for a split. Release to apply the change or press Escape to cancel. Dividers snap to common proportions, nearby aligned dividers and, in Arrange mode, the square grid. Hold Alt or Option to bypass snapping. Most moves and resizes save ordinary Split weights. For an interlocking group that has no straight cut, the Split also saves fractional rectangles relative to its bounds.
 
 ## Share a Workspace with a Project
 
@@ -204,8 +215,7 @@ back to that prompt. Sending it turns the draft into a conversation.
 Unsent replies stay with their original conversations.
 Finish or stop work and resolve queued messages before starting another chat.
 
-Chats expands Zookeeper if needed or adds it if missing. Workspace Undo
-reverses either layout change.
+Chats expands Zookeeper if needed or adds it if missing. Use **Back** beside **Arrange** to reverse either layout change.
 
 Move **Chats** independently of Zookeeper in Arrange. Search the loaded
 chats by project or summary. Choose **Load older chats** to extend the list.
@@ -256,7 +266,7 @@ In a writable Project, open Zookeeper and try one of these requests.
 - “Rename Review to Design Review and switch to it.”
 - “Create a Global Workspace with Libraries and Activity side by side.”
 
-A preview opens Arrange. Choose **Submit** to keep it or **Cancel** to restore the previous layout. Area moves and status-bar pinning changes take effect immediately. Use Workspace Undo to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
+A preview opens Arrange. Choose **Done** to keep it or **Cancel** to restore the previous layout. Area moves and status-bar pinning changes take effect immediately. Use **Back** beside **Arrange** to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
 
 The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.
 
@@ -320,10 +330,11 @@ conversation cannot change the active tab.
 
 Expand the actions below a reply to undo an individual change, or use **Undo
 all** to reverse the available changes in order from newest to oldest. ZDS keeps
-subsequent manual edits and reports changes it couldn't undo. Workspace Undo
-and Redo share the same layout history. Undo also tells Zookeeper to avoid
-repeating that change in this conversation until you request it or use Redo.
-Layouts persist across reloads. Undo history lasts for the session.
+subsequent manual edits and reports changes it couldn't undo. The **Back**
+and **Forward** buttons beside **Arrange** share the same layout history.
+Undoing a change tells Zookeeper to avoid repeating it in this conversation
+until you request it or use **Forward**. Layouts persist across reloads.
+Layout history lasts for the session.
 
 Each [Area contribution](areaAutomation.ts) can provide a placement hint,
 lightweight view state, and actions for Zookeeper. Keep state free of file

@@ -554,7 +554,8 @@ description: Artifact commands food-service-spatula.kcl
         "extra_face_ids": [
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -842,7 +843,8 @@ description: Artifact commands food-service-spatula.kcl
         "extra_face_ids": [
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

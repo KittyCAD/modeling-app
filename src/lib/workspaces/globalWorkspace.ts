@@ -18,6 +18,7 @@ import type {
   Navigation,
 } from '@src/lib/workspaces/registry/contract'
 import {
+  isDesignDraft,
   workspaceTabId,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
@@ -217,6 +218,13 @@ export function createGlobalWorkspace({
         }),
         arrangement,
         select,
+        // A fresh chat in another Tab owns the only unassigned prompt.
+        returnTo: designDraft
+          ? {
+              available: () => !store.items.value.some(isDesignDraft),
+              select: () => select('design'),
+            }
+          : undefined,
       },
     }
   })

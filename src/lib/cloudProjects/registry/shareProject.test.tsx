@@ -16,7 +16,7 @@ import {
   runtimeService,
   type RuntimeRegistryService,
 } from '@src/registry/contracts/runtime'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
@@ -42,11 +42,12 @@ it('shares the open cloud project and hides Share on Home', async () => {
       }),
     } as unknown as CloudStorageService),
   ])
+  const project = signal({
+    storage: { type: 'cloud', projectId: 'bracket' },
+  } as Project)
   const session = {
     signal: new AbortController().signal,
-    project: signal({
-      storage: { type: 'cloud', projectId: 'bracket' },
-    } as Project),
+    project,
   } as OpenProjectSession
   const [{ Component }] = registry.get(appHeaderEndItemsFacet)
   const view = render(
@@ -68,6 +69,27 @@ it('shares the open cloud project and hides Share on Home', async () => {
     fireEvent.click(screen.getByRole('button', { name: /Move project/ }))
     expect(moveProject).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const working = project.peek()
+    act(() => {
+      project.value = {
+        contents: { name: 'Bracket', path: '/tmp/revision', children: [] },
+        metadata: { title: 'Bracket', readWriteAccess: false },
+        version: {
+          origin: { type: 'cloud', projectId: 'bracket' },
+          versionId: 'v1',
+          label: 'Revision',
+          caseSensitive: true,
+          signal: session.signal,
+        },
+      }
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Share' })
+    ).not.toBeInTheDocument()
+    act(() => {
+      project.value = working
+    })
+    expect(screen.getByRole('button', { name: 'Share' })).toBeVisible()
     view.rerender(<Component className="" />)
     expect(
       screen.queryByRole('button', { name: 'Share' })

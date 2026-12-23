@@ -1384,6 +1384,7 @@ test(
   async (
     {
       scene,
+      homePage,
       cmdBar,
       context,
       page,
@@ -1428,7 +1429,7 @@ test(
     page.on('console', console.log)
 
     await test.step('Open the project', async () => {
-      await page.getByText('router-template-slate').click()
+      await homePage.openProject('router-template-slate')
       await scene.settled()
     })
 

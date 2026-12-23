@@ -5,6 +5,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
+  type PointerEvent,
   type PointerEventHandler,
   type RefObject,
   type CSSProperties,
@@ -151,7 +153,7 @@ export function SearchablePicker({
             />
           </div>
           {open && (
-            <Options
+            <AnchoredPickerPanel
               trigger={trigger}
               input={input}
               placement={placement}
@@ -167,36 +169,25 @@ export function SearchablePicker({
 }
 
 /** Split panels clip overflow, so anchor the list to the trigger in viewport coordinates. */
-function Options({
+export function AnchoredPickerPanel({
   trigger,
   placement,
-  input,
-  options,
-  filtered,
-  groups,
-}: {
+  className = '',
+  ...panel
+}: Omit<PickerPanelProps, 'style' | 'className'> & {
   trigger: RefObject<HTMLButtonElement | null>
   placement: PickerPlacement
-  input: RefObject<HTMLInputElement | null>
-  options: readonly PickerOption[]
-  filtered: readonly PickerOption[]
-  groups?: PickerGroup[]
+  className?: string
 }) {
-  const panel = useRef<HTMLDivElement>(null)
-  const wheeling = useRef(false)
-  const grouped = Boolean(groups)
-  const columns = groups?.length ?? 0
+  const grouped = Boolean(panel.groups)
+  const columns = panel.groups?.length ?? 0
   const [position, setPosition] = useState<CSSProperties>({})
   useLayoutEffect(() => {
     const place = () => {
       const box = trigger.current?.getBoundingClientRect()
       if (!box) return
       const available = window.innerWidth - 16
-      const visible = Math.min(
-        columns,
-        Math.max(1, Math.floor((available - 18) / 224))
-      )
-      const width = Math.min(visible ? visible * 224 + 18 : 208, available)
+      const width = pickerWidth(columns, available)
       const height = grouped ? 464 : 256
       const below = window.innerHeight - box.bottom
       const above = below < height + 14 && box.top > below
@@ -224,6 +215,50 @@ function Options({
     }
   }, [trigger, placement, columns, grouped])
 
+  return createPortal(
+    <PickerPanel
+      {...panel}
+      className={`fixed z-50 ${className}`}
+      style={position}
+    />,
+    document.body
+  )
+}
+
+export function pickerWidth(columns: number, available: number) {
+  const visible = Math.min(
+    columns,
+    Math.max(1, Math.floor((available - 18) / 224))
+  )
+  return Math.min(visible ? visible * 224 + 18 : 208, available)
+}
+
+interface PickerPanelProps {
+  className: string
+  style: CSSProperties
+  children?: ReactNode
+  input: RefObject<HTMLInputElement | null>
+  options: readonly PickerOption[]
+  filtered: readonly PickerOption[]
+  groups?: PickerGroup[]
+  onOptionPointerDown?: (event: PointerEvent<HTMLElement>, id: string) => void
+  alwaysOpen?: boolean
+}
+
+export function PickerPanel({
+  className,
+  style,
+  children,
+  input,
+  options,
+  filtered,
+  groups,
+  onOptionPointerDown,
+  alwaysOpen,
+}: PickerPanelProps) {
+  const panel = useRef<HTMLDivElement>(null)
+  const wheeling = useRef(false)
+  const grouped = Boolean(groups)
   useLayoutEffect(() => {
     const node = panel.current
     if (!node || !grouped) return
@@ -267,7 +302,11 @@ function Options({
         key={option.id}
         as="div"
         value={option.id}
-        className={`flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${groups ? 'scroll-mt-9 text-[13px] leading-5' : ''}`}
+        onPointerDown={
+          onOptionPointerDown &&
+          ((event) => onOptionPointerDown(event, option.id))
+        }
+        className={`flex ${onOptionPointerDown ? 'cursor-grab' : 'cursor-pointer'} select-none items-center gap-2 rounded-md px-2 py-1.5 ${groups ? 'scroll-mt-9 text-[13px] leading-5' : ''}`}
       >
         {({ selected }) => (
           <>
@@ -292,6 +331,11 @@ function Options({
                   {option.scope}
                 </span>
               )}
+            {onOptionPointerDown && (
+              <span data-grip="" className="flex shrink-0 touch-none text-2">
+                <CustomIcon name="sixDots" aria-hidden className="h-4 w-4" />
+              </span>
+            )}
             {selected && (
               <CustomIcon
                 name="checkmark"
@@ -305,14 +349,20 @@ function Options({
     )
   }
 
-  return createPortal(
+  return (
     <div
       ref={panel}
-      style={position}
-      className={`studio-menu fixed z-50 flex flex-col text-sm ${groups ? 'p-2' : 'p-1'}`}
+      style={style}
+      className={`studio-menu flex flex-col text-sm ${groups ? 'studio-menu-neutral p-2' : 'p-1'} ${className}`}
     >
+      {children}
       <Combobox.Options
+        static={alwaysOpen}
         as="div"
+        // Keep a scrollable list out of the Tab order while the input owns navigation.
+        ref={(list) => {
+          if (alwaysOpen && list) list.tabIndex = -1
+        }}
         // Blurring the input clears the filter and moves options before click.
         onMouseDown={(event) => event.preventDefault()}
         onPointerMove={() => {
@@ -336,7 +386,7 @@ function Options({
           }
         }}
         className={
-          columns
+          groups?.length
             ? 'grid grid-flow-col auto-cols-[min(14rem,100%)] min-h-0 overflow-auto overscroll-contain'
             : 'min-h-0 overflow-y-auto'
         }
@@ -365,7 +415,6 @@ function Options({
           </div>
         )}
       </Combobox.Options>
-    </div>,
-    document.body
+    </div>
   )
 }
