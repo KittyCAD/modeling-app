@@ -2,7 +2,7 @@ import {
   dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
@@ -83,10 +83,8 @@ it.each([
     router = testNavigation(
       createWorkspaceRoutes({
         inputs: workspaceShellInputs(new Registry()),
-        project: loader,
-        local: loader,
       }),
-      { initialEntries: [projectUrl] }
+      { loadProject: loader, initialEntries: [projectUrl] }
     )
     render(<TestView router={router} />)
     const editor = await screen.findByRole('textbox', { name: 'Editor draft' })
@@ -133,10 +131,8 @@ it.each([
   router = testNavigation(
     createWorkspaceRoutes({
       inputs: workspaceShellInputs(new Registry()),
-      project: loader,
-      local: loader,
     }),
-    { initialEntries: [url] }
+    { loadProject: loader, initialEntries: [url] }
   )
   render(<TestView router={router} />)
   expect(await screen.findByRole('dialog', { name: dialog })).toBeVisible()

@@ -73,7 +73,7 @@ it.each([true, false])(
       [
         {
           path: '/neighbor',
-          loader: () => (redirected ? redirect('/home') : null),
+          loader: () => (redirected ? redirect('/home') : undefined),
         },
         { path: '/home' },
       ],

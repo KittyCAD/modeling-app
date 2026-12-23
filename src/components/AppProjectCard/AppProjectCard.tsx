@@ -1,5 +1,5 @@
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   libraryListStyles,

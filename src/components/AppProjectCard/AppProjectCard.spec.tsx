@@ -10,7 +10,7 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import type {
   HomeProjectActionsService,

@@ -1,5 +1,5 @@
 import { isPathNotFoundError } from '@src/lib/desktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'

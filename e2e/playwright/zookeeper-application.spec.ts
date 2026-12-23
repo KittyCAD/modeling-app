@@ -1,3 +1,4 @@
+import { expectWorkspaceVisit } from '@e2e/playwright/lib/appTestUtils'
 import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
@@ -135,7 +136,7 @@ test(
       docs.getByRole('button', { name: 'Extrude Solid', exact: true })
     ).toBeVisible()
     expect(result.displayed).toBe(true)
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     const inspection = (await command('workspaces.inspect'))?.result
     if (!isRecord(inspection)) throw new Error('No area context')
     expect(inspection.areaContext).toContainEqual(
@@ -158,7 +159,7 @@ test(
     await expect(
       docs.getByRole('article', { name: 'Extrude Solid' })
     ).toBeVisible()
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     expect(await openDocs('https://example.org/docs')).toMatchObject({
       status: 'rejected',
     })
@@ -233,7 +234,7 @@ test(
         intent: 'proactive',
       })
     ).toMatchObject({ status: 'succeeded' })
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     const modeling = (await command('workspaces.inspect'))?.result
     expect(JSON.stringify(modeling)).toContain('revealLine')
     const response = await command('application.area', {
@@ -250,7 +251,7 @@ test(
       tree.getByRole('treeitem', { name: 'main.kcl' })
     ).toHaveAttribute('aria-selected', 'true')
     await chat.getByRole('button', { name: 'Undo all' }).click()
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     await expect(tree).toBeHidden()
     const state = (await command('workspaces.inspect'))?.result
     if (!isRecord(state)) throw new Error('No Workspace snapshot')
@@ -727,7 +728,7 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).not.toHaveURL(/workspace=home\.preview/)
+    await expectWorkspaceVisit(page, 'modeling')
     await expect(prompt).toBeVisible()
   }
 )

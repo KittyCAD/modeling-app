@@ -3,7 +3,7 @@ import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useLayoutEffect } from 'react'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { Link } from '@src/lib/navigation/NavigationView'
 
 export function GlobalWorkspace({

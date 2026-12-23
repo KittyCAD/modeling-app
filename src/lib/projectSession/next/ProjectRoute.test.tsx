@@ -1,3 +1,6 @@
+import type { LoadInput } from '@src/lib/navigation/navigation'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { Navigate } from '@src/lib/navigation/entry'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
@@ -93,7 +96,7 @@ import {
   projectMenuItemsFacet,
 } from '@src/lib/projectSession/next/projectMenu'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
-import { buildDialogReturnUrl } from '@src/lib/routePaths'
+import { buildDialogReturnUrl } from '@src/lib/navigation/paths'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
@@ -249,10 +252,10 @@ describe('project screen', () => {
       .openProject(createSession(title, files).project.value)
   async function loadRouteEditor(
     session: OpenProjectSession,
-    request: Request
+    input: LoadInput
   ) {
     const { target } = resolveNavigation(
-      new URL(request.url),
+      input.url,
       services.get(navigationFacet)
     )
     const file = requireSuccess(
@@ -264,7 +267,7 @@ describe('project screen', () => {
           { registry: services },
           session,
           file,
-          request.signal,
+          input.signal,
           operations
         )
       )
@@ -393,19 +396,16 @@ describe('project screen', () => {
         [
           ...createWorkspaceRoutes({
             inputs: inputs(),
-            project: loader,
-            local: loader,
           }),
           {
             path: '/home/settings',
             loader: () => {
               projects.closeProject()
-              return null
             },
             element: <p>Home settings</p>,
           },
         ],
-        { initialEntries: [path] }
+        { loadProject: loader, initialEntries: [path] }
       )
       render(
         <TestView service={services.required(routerService)} router={router} />
@@ -2149,8 +2149,7 @@ describe('project screen', () => {
     return testNavigation(
       [
         {
-          path: '/local/:path',
-          loader: ({ request }) => loadRouteEditor(session, request),
+          scope: projectScope,
           element: (
             <>
               <WorkspaceShell inputs={inputs()} session={session} />
@@ -2158,7 +2157,10 @@ describe('project screen', () => {
           ),
         },
       ],
-      { initialEntries: [initialEntry] }
+      {
+        initialEntries: [initialEntry],
+        loadProject: (_, input) => loadRouteEditor(session, input),
+      }
     )
   }
   it('reveals the quote form in the same project tab without replaying earlier launches', async ({
@@ -2296,16 +2298,13 @@ describe('project screen', () => {
       [
         ...createWorkspaceRoutes({
           inputs: shell,
-          local: loader,
-          project: loader,
           global: {
             controller: globalWorkspaceFor(services),
-            loader: () => null,
             settings: null,
           },
         }),
       ],
-      { initialEntries: ['/home'] }
+      { loadProject: loader, initialEntries: ['/home'] }
     )
     onTestFinished(() => router.dispose())
     render(
@@ -2536,7 +2535,7 @@ describe('project screen', () => {
         [
           { path: '/home', element: <Home /> },
           {
-            path: '/local/:path',
+            scope: projectScope,
             element: (
               <>
                 <WorkspaceShell inputs={inputs()} session={session} />
@@ -2651,7 +2650,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: (
             <>
               <WorkspaceShell inputs={inputs()} session={session} />
@@ -2664,7 +2663,7 @@ describe('project screen', () => {
     render(
       <TestView service={services.required(routerService)} router={router} />
     )
-    const header = within(screen.getByTestId('app-header-end'))
+    const header = within(await screen.findByTestId('app-header-end'))
     expect(await screen.findByDisplayValue('Design')).toBeVisible()
     for (const name of [
       'Add file to project',
@@ -2715,7 +2714,7 @@ describe('project screen', () => {
       [
         ...[
           {
-            path: '/local/:path',
+            scope: projectScope,
             element: <WorkspaceShell inputs={inputs()} session={session} />,
           },
           { path: '/home', element: <p>New project</p> },
@@ -2805,11 +2804,10 @@ describe('project screen', () => {
       [
         ...createWorkspaceRoutes({
           inputs: inputs(),
-          local: () => opening,
-          project: () => opening,
         }),
       ],
       {
+        loadProject: () => opening,
         initialEntries: [
           '/local/%2Fprojects%2FBracket?workspace=shared.project.review',
         ],
@@ -2884,23 +2882,22 @@ describe('project screen', () => {
       }
       const source = cloud('source')
       const other = cloud('other')
-      const loader = ({
-        params,
-      }: {
-        params: Record<string, string | undefined>
-      }) =>
-        projects.openProject(params.id === 'source' ? source : other, {
-          reuse: true,
-        })
+      const loader = (address: ProjectAddress) =>
+        projects.openProject(
+          address.type === 'cloud' && address.projectId === 'source'
+            ? source
+            : other,
+          {
+            reuse: true,
+          }
+        )
       const file = revision && mode === 'rebind' ? 'plate.kcl' : 'assembly.kcl'
       const href = '/project/source?file=' + file + '&workspace=manufacture'
       const router = testNavigation(
         createWorkspaceRoutes({
           inputs: inputs(),
-          project: loader,
-          local: loader,
         }),
-        { initialEntries: [href] }
+        { loadProject: loader, initialEntries: [href] }
       )
       onTestFinished(() => router.dispose())
       render(
@@ -3051,37 +3048,28 @@ describe('project screen', () => {
       { name: 'main.kcl', path: '/projects/Plate/main.kcl', children: null },
     ]).project.peek()
     const openPlate = vi.fn(() => projects.openProject(plate, { reuse: true }))
-    const local = vi.fn(
-      ({
-        params,
-        request,
-      }: {
-        params: Record<string, string | undefined>
-        request: Request
-      }) => {
-        if (params.path === plate.contents.path) {
-          // A canonical URL can revalidate the route after the project opens.
-          const opening = projects.currentSession.peek()
-          return loadRouteEditor(
-            opening?.project.peek() === plate ? opening : openPlate(),
-            request
-          )
-        }
+    const local = vi.fn((address: ProjectAddress, input: LoadInput) => {
+      if (address.type === 'local' && address.path === plate.contents.path) {
+        // A canonical URL can revalidate the route after the project opens.
+        const opening = projects.currentSession.peek()
         return loadRouteEditor(
-          projects.openProject(bracket, { reuse: true }),
-          request
+          opening?.project.peek() === plate ? opening : openPlate(),
+          input
         )
       }
-    )
+      return loadRouteEditor(
+        projects.openProject(bracket, { reuse: true }),
+        input
+      )
+    })
     const router = testNavigation(
       [
         ...createWorkspaceRoutes({
           inputs: inputs(),
-          local,
-          project: local,
         }),
       ],
       {
+        loadProject: local,
         initialEntries: [
           '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=manufacture',
         ],
@@ -3799,7 +3787,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: <WorkspaceShell inputs={inputs()} session={session} />,
         },
       ],
@@ -3845,7 +3833,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: (
             <>
               <WorkspaceShell inputs={inputs()} session={session} />
@@ -3858,7 +3846,7 @@ describe('project screen', () => {
     render(
       <TestView service={services.required(routerService)} router={router} />
     )
-    const header = within(screen.getByTestId('app-header-end'))
+    const header = within(await screen.findByTestId('app-header-end'))
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
@@ -4141,13 +4129,14 @@ describe('project screen', () => {
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
     ])
     const plate = createSession('Plate')
-    const loader = ({ request }: { request: Request }) => {
-      const project = new URL(request.url).pathname.endsWith('Bracket')
-        ? bracket
-        : plate
+    const loader = (address: ProjectAddress, input: LoadInput) => {
+      const project =
+        address.type === 'local' && address.path.endsWith('Bracket')
+          ? bracket
+          : plate
       return loadRouteEditor(
         projects.openProject(project.project.peek(), { reuse: true }),
-        request
+        input
       )
     }
     const router = testNavigation(
@@ -4155,13 +4144,11 @@ describe('project screen', () => {
         ...[
           ...createWorkspaceRoutes({
             inputs: inputs(),
-            local: loader,
-            project: loader,
           }),
           { path: '/home', element: <p>Home</p> },
         ],
       ],
-      { initialEntries: ['/home'] }
+      { loadProject: loader, initialEntries: ['/home'] }
     )
     render(
       <TestView service={services.required(routerService)} router={router} />
@@ -4194,12 +4181,8 @@ describe('project screen', () => {
   it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {
     const projects = services.required(projectSessionService)
     const editors = services.required(editorsService)
-    const local = ({
-      params,
-    }: {
-      params: Record<string, string | undefined>
-    }) => {
-      const path = params.path ?? ''
+    const local = (address: ProjectAddress) => {
+      const path = address.type === 'local' ? address.path : ''
       const name = fsZds.basename(path)
       const file = path + '/notes.md'
       const project = createSession(name, [
@@ -4216,11 +4199,12 @@ describe('project screen', () => {
       [
         ...createWorkspaceRoutes({
           inputs: inputs(),
-          local,
-          project: local,
         }),
       ],
-      { initialEntries: ['/local/%2Fprojects%2FFirst?file=notes.md'] }
+      {
+        loadProject: local,
+        initialEntries: ['/local/%2Fprojects%2FFirst?file=notes.md'],
+      }
     )
     render(
       <TestView service={services.required(routerService)} router={router} />
@@ -4269,20 +4253,19 @@ describe('project screen', () => {
         ...[
           ...createWorkspaceRoutes({
             inputs: inputs(),
-            local: loader,
-            project: loader,
           }),
           {
             path: '/home',
             loader: () => {
               projects.suspend()
-              return null
+              return undefined
             },
             element: <p>Home</p>,
           },
         ],
       ],
       {
+        loadProject: loader,
         initialEntries: [
           '/local/%2Fprojects%2FBracket?file=notes.md&workspace=modeling',
         ],
@@ -4360,12 +4343,13 @@ describe('project screen', () => {
     })
     const router = testNavigation(
       [
-        { path: '/project/:id', element: <WorkspaceRoute inputs={inputs()} /> },
+        { scope: projectScope, element: <WorkspaceRoute inputs={inputs()} /> },
         {
           path: '/home',
-          loader: () => {
+          loader: async () => {
             projects.closeProject()
-            return homeReady
+            await homeReady
+            return undefined
           },
           element: <h1>Project library</h1>,
         },
@@ -4375,13 +4359,13 @@ describe('project screen', () => {
     render(
       <TestView service={services.required(routerService)} router={router} />
     )
-    expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
+    expect(await screen.findByTestId('app-header')).toHaveClass('bg-2', 'h-9')
     expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
     expect(projects.currentSession.value).toBeUndefined()
-    expect(router.navigation.loading).toBe(true)
+    expect(router.entry.pathname).toBe('/project/cloud-id')
     expect(screen.getByTestId('app-header')).toBeVisible()
     expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
     expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')

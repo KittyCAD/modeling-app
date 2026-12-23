@@ -1,4 +1,4 @@
-import { dialogs, buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
+import { dialogs, buildDialogReturnUrl, PATHS } from '@src/lib/navigation/paths'
 import { resolveGlobalResource } from '@src/lib/workspaces/globalNavigation'
 import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'

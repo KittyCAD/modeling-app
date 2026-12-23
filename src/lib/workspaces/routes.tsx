@@ -1,5 +1,7 @@
-import { dialogs, PATHS } from '@src/lib/routePaths'
-import type { Load, Screen } from '@src/lib/navigation/navigation'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
+import { dialogs } from '@src/lib/navigation/paths'
+import type { Screen } from '@src/lib/navigation/navigation'
 import { WorkspaceRoute } from '@src/lib/workspaces/WorkspaceRoute'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
@@ -11,28 +13,18 @@ import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
  * Dialogs render in its outlet without replacing the workspace. */
 export function createWorkspaceRoutes({
   inputs,
-  project,
-  local,
   global,
 }: {
   inputs: WorkspaceShellInputs
-  project: Load
-  local: Load
   global?: {
     controller: ReturnType<typeof createGlobalWorkspace>
-    loader: Load
     settings: ReactNode
     effects?: ReactNode
   }
 }): Screen[] {
-  function workspace(
-    path: string,
-    loader: Load,
-    unbound?: typeof global
-  ): Screen {
+  function workspace(unbound?: typeof global): Screen {
     return {
-      path,
-      loader,
+      scope: unbound ? globalScope : projectScope,
       element: (
         <WorkspaceRoute inputs={inputs} global={unbound?.controller}>
           {unbound?.effects}
@@ -48,10 +40,5 @@ export function createWorkspaceRoutes({
       },
     }
   }
-  const screens = [
-    workspace(PATHS.PROJECT + '/:id', project),
-    workspace(PATHS.LOCAL + '/:path', local),
-  ]
-  if (global) screens.push(workspace(PATHS.HOME, global.loader, global))
-  return screens
+  return global ? [workspace(), workspace(global)] : [workspace()]
 }

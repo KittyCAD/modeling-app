@@ -1,7 +1,7 @@
-import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
+import { loadHomeProjects } from '@src/lib/home/loadHomeProjects'
 import { describe, expect, it, vi } from 'vitest'
 
-describe('route loaders', () => {
+describe('Home projects', () => {
   it('loads Home project state without touching the demo-project flow', () => {
     const closeProject = vi.fn()
     const app = {
@@ -14,9 +14,8 @@ describe('route loaders', () => {
       },
     }
 
-    const result = loadHomeProjects(app)
+    loadHomeProjects(app)
 
-    expect(result).toEqual({})
     expect(app.projectLibraries.refreshProjects).toHaveBeenCalledOnce()
     expect(closeProject).toHaveBeenCalled()
     expect(app.settings.actor.send).toHaveBeenCalledWith({

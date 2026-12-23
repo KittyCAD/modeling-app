@@ -2,7 +2,7 @@ import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/
 import { projectMount } from '@src/lib/projectSession/next/types'
 import { normalizeFilesystemPathForComparison } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { uuidv4 } from '@src/lib/utils'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { useEffect } from 'react'

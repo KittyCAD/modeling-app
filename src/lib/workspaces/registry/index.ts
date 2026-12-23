@@ -1,6 +1,7 @@
+import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
 import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
 import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
-import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { computed } from '@preact/signals-core'
 import { selectionEntry } from '@src/lib/navigation/selection'
@@ -180,7 +181,9 @@ export const presets: WorkspaceCandidate[] = [
 ]
 export default [
   contribute(scopeAddressFacet, () => globalAddress),
-  contribute(tabScopeFacet, () => globalScope),
+  registerScope(globalScope, (app, _context, { signal }) =>
+    loadGlobal(app, signal)
+  ),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>

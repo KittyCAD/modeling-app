@@ -2,7 +2,11 @@ import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import { markAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { isErr } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { hasFile } from '@src/lib/projectSession/next/fileTree'
+import type {
+  OpenProjectSession,
+  ProjectSessionService,
+} from '@src/lib/projectSession/next/contract'
 
 /** Load before synchronous editor creation, retaining ownership of the selected project. */
 export async function loadProjectEditor(
@@ -12,18 +16,26 @@ export async function loadProjectEditor(
   getFileOperations: () => Pick<FileOperationsRegistryService, 'readFile'>,
   {
     signal,
+    owner,
     reuseExisting = false,
     approvedBytes,
   }: {
     signal?: AbortSignal
+    /** Navigation may prepare a still-inactive opening. */
+    owner?: OpenProjectSession
     reuseExisting?: boolean
     approvedBytes?: number
   } = {}
 ): Promise<Editor | Error> {
   if (signal?.aborted) return new Error('Opening the editor was cancelled')
   const projects = getProjectSession()
-  const session = projects?.currentSession.value
-  if (!session || !projects.listFiles().some((file) => file.path === src)) {
+  const selected = projects?.currentSession.value
+  const session = owner ?? selected
+  const available = () =>
+    owner
+      ? !owner.signal.aborted && hasFile(owner.project.peek(), src)
+      : projects?.listFiles().some((file) => file.path === src)
+  if (!projects || !session || !available()) {
     return new Error('The selected file is no longer available')
   }
   const existing = () =>
@@ -41,10 +53,13 @@ export async function loadProjectEditor(
   try {
     const bytes = await getFileOperations().readFile(src)
     if (signal?.aborted) return new Error('Opening the editor was cancelled')
-    if (getProjectSession()?.currentSession.value !== session) {
+    if (
+      getProjectSession() !== projects ||
+      projects.currentSession.peek() !== selected
+    ) {
       return new Error('The project changed before the file finished loading')
     }
-    if (!projects.listFiles().some((file) => file.path === src)) {
+    if (!available()) {
       return new Error('The selected file is no longer available')
     }
     const reusable = existing()

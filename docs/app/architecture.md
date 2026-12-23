@@ -206,6 +206,17 @@ scope. Its [local address](../../src/lib/projectSession/registry/localAddress.ts
 and [Cloud Projects’ address](../../src/lib/cloudProjects/registry/cloudAddress.ts)
 both use the same Project scope token.
 
+Use [`registerScope(scope, load)`](../../src/lib/workspaces/registry/tabScopes.ts)
+to tell Navigation how to prepare a Tab. The loader receives the decoded
+context, the selected URL and an abort signal. [Global](../../src/lib/workspaces/registry/loadGlobal.ts)
+suspends the active project and refreshes Home. [Project](../../src/lib/projectSession/registry/loadProject.ts)
+opens or resumes a session and selects a file, regardless of the address format.
+
+Pass the signal through asynchronous work and check it before changing
+selection. A newer visit or removal of the scope or address cancels the load.
+Return `redirect(destination)` to send the visit elsewhere. Opening a dialog
+over the current selection keeps the loaded scope.
+
 To accept another bookmark for a project, register a unique path prefix
 with that token. For example, this extension accepts `/example/demo` and
 leaves the existing cloud address writer in charge of shared links.
@@ -302,15 +313,22 @@ useEffect(() => {
 }, [ready, launch, reveal])
 ```
 
-### Browser history during the migration
+During sign-in, the live entry keeps launch instructions out of the public
+callback. When sign-in leaves the document, [Navigation](../../src/lib/navigation/signIn.ts)
+saves the instructions in this tab’s session storage. Only the matching
+return address can claim them, once. With storage disabled, sign-in still
+opens the destination and skips the instruction.
 
-The [link serializer](../../src/lib/navigation/visit.ts) omits launch
-instructions and private Tab and Workspace hints. While React Router runs
-loaders and manages history, the address bar can still show internal paths
-such as `/home`. The [browser cutover](https://github.com/KittyCAD/modeling-app/pull/16423)
-connects signal restoration and automatic link updates to the browser.
-After the cutover, two visits can share a public URL and still restore
-different Workspaces with Back and Forward.
+### Browser history
+
+The [browser boundary](../../src/lib/navigation/boundary.ts) reads the address at
+startup. After that, explicit navigation pushes a visit and changes to the
+current visit replace it. Back and Forward restore visits from history state.
+
+The [link serializer](../../src/lib/navigation/visit.ts) leaves launch instructions
+and private Tab and Workspace hints out of shared links. Two visits can share
+a public URL and still restore different Workspaces. A copied link opens the
+default Workspace for its selection.
 
 ## Execution and saving
 

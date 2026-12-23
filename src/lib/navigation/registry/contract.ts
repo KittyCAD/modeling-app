@@ -3,6 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { contract, service } from 'plankton'
 import type { Entry, Navigate } from '@src/lib/navigation/entry'
 
+import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import type { Selection } from '@src/lib/navigation/selection'
 
 /** Commands select a destination. The host commits only the winning load. */
@@ -15,7 +16,10 @@ export type RouterRegistryService = {
   connect: (navigate: Navigate, cancelPending?: () => void) => () => void
 }
 export type BrowserBoundary = {
-  start: (service: RouterRegistryService) => () => void
+  start: (
+    service: RouterRegistryService,
+    selection: () => ActiveWorkspace | undefined
+  ) => () => void
 }
 
 export const routerContract = contract({

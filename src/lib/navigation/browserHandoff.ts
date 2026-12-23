@@ -11,8 +11,6 @@ export function shouldShowDesktopHandoff(search: string, desktop: boolean) {
   return !desktop && new URLSearchParams(search).has(ASK_TO_OPEN_QUERY_PARAM)
 }
 
-export { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
-
 /** Preview only the persisted appearance; Rust still owns settings validation. */
 export async function readDesktopHandoffTheme(): Promise<Themes | undefined> {
   try {

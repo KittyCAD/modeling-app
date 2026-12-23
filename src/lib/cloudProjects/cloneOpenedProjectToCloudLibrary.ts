@@ -3,7 +3,7 @@ import {
   findHomeProjectByPath,
   getHomeProjectDisplayName,
 } from '@src/lib/homeProjects'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import type {
   HomeProjectActionsService,
