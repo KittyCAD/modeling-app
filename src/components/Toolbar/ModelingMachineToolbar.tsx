@@ -41,8 +41,12 @@ import { coerceSelectionsForBodyOnlySelectionTypes } from '@src/lang/std/selecti
 import { reportRejection } from '@src/lib/trap'
 import { isArray, type Platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { getSymmetricToolSelectionStep } from '@src/machines/sketchSolve/constraints/constraintUtils'
+import {
+  canBreakMirrorSelection,
+  getSymmetricToolSelectionStep,
+} from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import type { mirrorConstraintTool } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -51,7 +55,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { useSelector } from '@xstate/react'
 import { memo, useMemo } from 'react'
-import type { SnapshotFrom } from 'xstate'
+import type { ActorRefFrom, SnapshotFrom } from 'xstate'
 
 export type ModelingMachineToolbarProps = {
   isExecuting: boolean
@@ -156,6 +160,35 @@ export function ModelingMachineToolbar(
       isSketchSolveSnapshot(snapshot)
         ? snapshot.context.selectedIds.join('|')
         : ''
+  )
+  const mirrorActor = useSelector(
+    props.state.children.sketchSolveMachine,
+    (snapshot) =>
+      isSketchSolveSnapshot(snapshot) &&
+      snapshot.context.sketchSolveToolName === 'mirrorConstraintTool'
+        ? (snapshot.context.childTool as
+            | ActorRefFrom<typeof mirrorConstraintTool>
+            | undefined)
+        : undefined
+  )
+  const mirrorShiftHeld = useSelector(
+    mirrorActor,
+    (snapshot) => snapshot?.context.shiftHeld ?? false
+  )
+  const mirrorToolPrompt = mirrorActor
+    ? mirrorShiftHeld || !sketchSolveSelectedIdsKey
+      ? 'Select elements to mirror. Hold Shift to select multiple elements, then release Shift to choose an axis line.'
+      : 'Select a mirror axis. Hold Shift to add more elements.'
+    : null
+  const canBreakMirror = useSelector(
+    props.state.children.sketchSolveMachine,
+    (snapshot) =>
+      isSketchSolveSnapshot(snapshot) &&
+      canBreakMirrorSelection(
+        snapshot.context.selectedIds,
+        snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ??
+          []
+      )
   )
   const symmetricToolPrompt = useSelector(
     props.state.children.sketchSolveMachine,
@@ -491,10 +524,22 @@ export function ModelingMachineToolbar(
           <p className="text-xs">Select a plane or face to start sketching.</p>
         </div>
       )}
-      {symmetricToolPrompt && (
-        <div className="mt-2 py-1 px-2 bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 rounded shadow-lg">
-          <p className="text-xs">{symmetricToolPrompt}</p>
+      {(mirrorToolPrompt || symmetricToolPrompt) && (
+        <div className="mt-2 py-1 px-2 bg-2 text-1 border b-4 rounded shadow-lg">
+          <p className="text-xs" role="status">
+            {mirrorToolPrompt ?? symmetricToolPrompt}
+          </p>
         </div>
+      )}
+      {canBreakMirror && (
+        <button
+          type="button"
+          className="mt-2 py-1 px-2 bg-2 text-1 border b-4 rounded enabled:hover:bg-3"
+          disabled={disableAllButtons || disableSketchToolbar}
+          onClick={() => props.send({ type: 'delete selected' })}
+        >
+          Break mirror
+        </button>
       )}
     </ToolbarView>
   )

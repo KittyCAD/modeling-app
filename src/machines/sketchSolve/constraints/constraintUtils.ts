@@ -12,13 +12,32 @@ import { isArray, roundOff } from '@src/lib/utils'
 import { getSignedAngleBetweenVec, length2d, subVec } from '@src/lib/utils2d'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import { getObjectSelectionIds } from '@src/machines/sketchSolve/sketchSolveSelection'
+import {
+  getObjectSelectionIds,
+  type SketchSolveSelectionId,
+} from '@src/machines/sketchSolve/sketchSolveSelection'
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import type { Object3D, SpriteMaterial, Texture } from 'three'
 import { Sprite, Vector3 } from 'three'
 import type { SnapshotFrom, StateFrom } from 'xstate'
 
 export const CONSTRAINT_TYPE = 'CONSTRAINT'
+
+export function canBreakMirrorSelection(
+  selectedIds: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): boolean {
+  return (
+    selectedIds.length > 0 &&
+    selectedIds.every((id) => {
+      const object = typeof id === 'number' ? objects[id] : undefined
+      return (
+        object?.kind.type === 'Constraint' &&
+        object.kind.constraint.type === 'Mirror'
+      )
+    })
+  )
+}
 
 export function isPointSegment(
   obj: ApiObject | undefined | null

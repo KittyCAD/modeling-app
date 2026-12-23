@@ -34,6 +34,7 @@ export const toolPickerToolPolicy = {
   coincidentConstraintTool: 'pickable',
   midpointConstraintTool: 'pickable',
   symmetricConstraintTool: 'pickable',
+  mirrorConstraintTool: 'pickable',
   tangentConstraintTool: 'pickable',
   parallelConstraintTool: 'pickable',
   equalLengthConstraintTool: 'pickable',

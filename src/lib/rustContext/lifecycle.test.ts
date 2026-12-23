@@ -77,6 +77,9 @@ function createNativeModule(
     edit_distance_constraint = vi.fn(async () => {
       throw new Error('Native distance boundary reached')
     })
+    mirror_segments = vi
+      .fn<NativeContextContract['mirror_segments']>()
+      .mockRejectedValue(new Error('Native mirror boundary reached'))
     export = vi.fn<NativeContextContract['export']>()
     parseForExecution = vi
       .fn<NativeContextContract['parseForExecution']>()
@@ -793,6 +796,36 @@ describe('borrowed native context hosts', () => {
       await Promise.all([opening, angleFailure, distanceFailure])
       expect(current.context.edit_angle_constraint).toHaveBeenCalledOnce()
       expect(current.context.edit_distance_constraint).toHaveBeenCalledOnce()
+    } finally {
+      pending.resolve(undefined)
+      current.adapter.destroy()
+    }
+  })
+
+  it('queues Mirror mutations with the borrowed native model', async () => {
+    const pending = Promise.withResolvers<undefined>()
+    const current = borrowed('mirror', pending.promise)
+    const opening = current.adapter.sendOpenProject(mainFile.path, [mainFile])
+    try {
+      await vi.waitFor(() =>
+        expect(current.context.open_project).toHaveBeenCalledOnce()
+      )
+      const mirror = current.adapter.mirrorSegments(0, 1, [3, 4], 5, {}, true)
+      const failure = expect(mirror).rejects.toThrow(
+        'Native mirror boundary reached'
+      )
+      await Promise.resolve()
+      expect(current.context.mirror_segments).not.toHaveBeenCalled()
+      pending.resolve(undefined)
+      await Promise.all([opening, failure])
+      expect(current.context.mirror_segments).toHaveBeenCalledExactlyOnceWith(
+        '0',
+        '1',
+        '[3,4]',
+        '5',
+        '{}',
+        true
+      )
     } finally {
       pending.resolve(undefined)
       current.adapter.destroy()

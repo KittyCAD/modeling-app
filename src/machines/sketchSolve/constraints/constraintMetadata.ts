@@ -38,6 +38,10 @@ export const constraintToolMetadata = {
     description:
       'Constrain two points, two arc-like segments, or two lines to be symmetric across a selected axis line.',
   },
+  mirrorConstraintTool: {
+    title: 'Mirror',
+    description: 'Mirror selected sketch elements across a selected axis line.',
+  },
   verticalConstraintTool: {
     title: 'Vertical',
     description: 'Constrain lines to be vertical.',
@@ -69,4 +73,8 @@ export const invisibleConstraintMetadata = {
   Perpendicular: constraintToolMetadata.perpendicularConstraintTool,
   Tangent: constraintToolMetadata.tangentConstraintTool,
   Symmetric: constraintToolMetadata.symmetricConstraintTool,
+  Mirror: {
+    title: 'Mirror',
+    description: 'Break the mirror to keep each surviving symmetric mate.',
+  },
 } satisfies Record<InvisibleConstraint['type'], ConstraintMetadata>

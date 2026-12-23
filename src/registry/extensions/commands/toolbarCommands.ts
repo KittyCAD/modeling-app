@@ -394,6 +394,11 @@ export function createToolbarCommands(
       tool: 'symmetricConstraintTool',
     }),
     createSketchSolveConstraintToolCommand({
+      id: TOOLBAR_COMMAND_IDS.sketchSolve.mirror,
+      icon: 'mirror',
+      tool: 'mirrorConstraintTool',
+    }),
+    createSketchSolveConstraintToolCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.vertical,
       icon: 'vertical',
       tool: 'verticalConstraintTool',
