@@ -16,6 +16,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Link } from 'react-router-dom'
 import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
@@ -204,7 +205,7 @@ export function WorkspaceTabs() {
                   options={selection.options}
                   onLabelPointerDown={startReorder}
                   onChange={(id) =>
-                    void Promise.resolve(selection.select(id)).catch(
+                    void switchWorkspace(store.selection, id).catch(
                       reportRejection
                     )
                   }

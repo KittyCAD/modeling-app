@@ -1,3 +1,4 @@
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import {
   HomePreviewContext,
@@ -45,10 +46,13 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const homePreview = selected.workspace?.id === 'home.preview'
+  const workspaceSelection = selected.tabs?.selection
   const openDesign =
-    homePreview && selected.options.some((option) => option.id === 'modeling')
+    homePreview &&
+    workspaceSelection &&
+    selected.options.some((option) => option.id === 'modeling')
       ? () =>
-          void Promise.resolve(selected.select('modeling')).catch(
+          void switchWorkspace(workspaceSelection, 'modeling').catch(
             reportRejection
           )
       : undefined

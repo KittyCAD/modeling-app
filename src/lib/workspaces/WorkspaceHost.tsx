@@ -13,16 +13,17 @@ import {
   companionsFor,
   type Companion,
 } from '@src/lib/workspaces/registry/companions'
+import { EmptyAreaPicker } from '@src/lib/workspaces/AddAreaMenu'
 import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
+import { ArrangeBarPortal } from '@src/lib/workspaces/ArrangeBarTarget'
 import { Divider } from '@src/lib/workspaces/Divider'
+import { emptyId, gutter, grid, areaRadius } from '@src/lib/workspaces/geometry'
 import {
-  emptyId,
-  placeInSpace,
-  gutter,
-  grid,
-  areaRadius,
-} from '@src/lib/workspaces/geometry'
+  resizeHandles,
+  type ResizeHandle,
+} from '@src/lib/workspaces/areaResize'
 import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
+import { projectPlacement } from '@src/lib/workspaces/areaDrag'
 import {
   AreaSlot,
   AreaPortal,
@@ -30,15 +31,20 @@ import {
 } from '@src/lib/workspaces/AreaPlacement'
 import {
   AreaControls,
+  RemoveSpaceButton,
   type AreaMenuHandle,
-  MoveHandle,
   Targets,
   type Editing,
 } from '@src/lib/workspaces/AreaControls'
-import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
+import {
+  canRemoveGap,
+  changeType,
+  removeArea,
+} from '@src/lib/workspaces/layoutEdits'
 import { hasArea, type Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useSignal } from '@preact/signals-react'
 import {
   Fragment,
   Suspense,
@@ -46,6 +52,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type HTMLAttributes,
 } from 'react'
 import {
   Panel,
@@ -253,6 +260,7 @@ function AreaIndicator({
 }) {
   const context = host.contextFor(layout)
   if (
+    host.arrangement?.arranging.value ||
     layout.scope !== 'file' ||
     context.scope === 'global' ||
     host.duplicates.has(layout.id)
@@ -318,7 +326,7 @@ function AreaHeader({
     function context(event: MouseEvent) {
       event.preventDefault()
       event.stopPropagation()
-      controls.current?.openAt(event.clientX, event.clientY)
+      controls.current?.openAt({ x: event.clientX, y: event.clientY })
     }
     function key(event: KeyboardEvent) {
       if (
@@ -328,8 +336,7 @@ function AreaHeader({
         return
       event.preventDefault()
       event.stopPropagation()
-      const box = header.current?.getBoundingClientRect()
-      if (box) controls.current?.openAt(box.left + 4, box.bottom + 4)
+      controls.current?.openAt()
     }
     node.addEventListener('contextmenu', context)
     node.addEventListener('keydown', key)
@@ -363,16 +370,19 @@ function AreaHeader({
     ? 'Unlock and follow selected file'
     : 'Lock to this file'
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
+  const draggable = host.edit.arranging && !host.edit.source
   return (
     <header
       ref={header}
+      inert={!!host.edit.source}
       data-rail-id={layout.collapsed ? layout.id : undefined}
       data-file-locked={lock ? '' : undefined}
+      onPointerDown={(event) => {
+        if (draggable && event.target === event.currentTarget)
+          host.edit.start(event, layout)
+      }}
       className={`flex h-9 shrink-0 items-center gap-1 px-1.5 py-1 ${layout.collapsed ? styles.tile + ' bg-default' : ''}`}
     >
-      {host.edit.arranging && (
-        <MoveHandle edit={host.edit} item={layout} label={label} />
-      )}
       <SearchablePicker
         label="Area type"
         buttonLabel="Show area types"
@@ -381,6 +391,9 @@ function AreaHeader({
         fallbackLabel={label}
         placement="area"
         groupOptions={areaPickerGroups}
+        onLabelPointerDown={
+          draggable ? (event) => host.edit.start(event, layout) : undefined
+        }
         onChange={(areaId) => {
           const selected = host.areas.find((a) => a.id === areaId)
           if (!selected || areaId === layout.areaId) return
@@ -395,6 +408,7 @@ function AreaHeader({
       {file && (
         <div
           data-file-binding=""
+          inert={host.edit.arranging}
           data-header-action={lock ? undefined : ''}
           className="ml-auto flex min-w-0 max-w-[45%] items-center gap-1 text-xs text-2"
         >
@@ -428,15 +442,15 @@ function AreaHeader({
       )}
       <div
         ref={menu}
+        inert={host.edit.arranging}
         data-header-action=""
-        className={`flex shrink-0 items-center ${file ? '' : 'ml-auto'}`}
+        className={`flex shrink-0 items-center [&[inert]>*]:hidden ${file ? '' : 'ml-auto'}`}
       />
       <AreaIndicator host={host} layout={layout} />
       <AreaControls
         ref={controls}
         edit={host.edit}
         item={layout}
-        areas={host.areas}
         label={label}
       />
       <button
@@ -464,6 +478,37 @@ function AreaHeader({
   )
 }
 
+// Corners resize with the pointer. Straight edges are keyboard separators
+// so pointer gestures along a shared edge still reach the divider.
+function resizeHandleProps(
+  handle: ResizeHandle,
+  edit: Editing,
+  item: LayoutLeaf,
+  label: string
+): HTMLAttributes<HTMLDivElement> {
+  if (handle.includes('-'))
+    return { onPointerDown: (event) => edit.start(event, item, handle) }
+  const horizontal = handle === 'left' || handle === 'right'
+  return {
+    role: 'separator',
+    tabIndex: 0,
+    'aria-label': `Resize ${label} ${handle} edge`,
+    'aria-orientation': horizontal ? 'vertical' : 'horizontal',
+    onKeyDown(event) {
+      if (event.ctrlKey || event.metaKey) return
+      const delta =
+        event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp')
+          ? -grid
+          : event.key === (horizontal ? 'ArrowRight' : 'ArrowDown')
+            ? grid
+            : 0
+      if (!delta) return
+      event.preventDefault()
+      edit.resize(item, handle, horizontal ? delta : 0, horizontal ? 0 : delta)
+    },
+  }
+}
+
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const area = host.areas.find(
@@ -473,31 +518,48 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
     return (
       <section
         aria-label="Empty Area"
-        className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center"
+        className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size]"
       >
         {host.edit.source ? (
           <button
             type="button"
-            className="absolute inset-0 border border-dashed border-primary bg-primary/10"
-            onClick={() => host.edit.drop(layout.id, 'swap')}
+            className="absolute inset-0 border border-dashed border-primary/40 bg-primary/[0.04]"
+            data-move-target=""
+            onClick={() => host.edit.drop(layout, 'swap')}
           >
             Place here
           </button>
         ) : (
           host.edit.arranging && (
-            <div className="max-w-full overflow-auto">
-              <AreaControls
-                item={layout}
-                edit={host.edit}
+            <div className={styles.emptyActions}>
+              <EmptyAreaPicker
                 areas={host.areas}
-                label="Empty Area"
+                onAdd={(area) =>
+                  host.edit.update(
+                    changeType(host.edit.root, layout.id, {
+                      areaId: area.id,
+                      scope: area.scope,
+                    })
+                  )
+                }
               />
+              {canRemoveGap(host.edit.root, layout.id) && (
+                <>
+                  <span aria-hidden className="h-4 shrink-0 border-l b-4" />
+                  <RemoveSpaceButton
+                    onClick={() =>
+                      host.edit.update(removeArea(host.edit.root, layout.id))
+                    }
+                  />
+                </>
+              )}
             </div>
           )
         )}
       </section>
     )
   const label = area?.label ?? layout.areaId
+  const { arranging, source } = host.edit
   return (
     <section
       data-testid={`area-${layout.areaId}`}
@@ -506,41 +568,24 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       tabIndex={-1}
       data-area-id={layout.id}
       data-area-type={layout.areaId}
+      data-destination={source && source.item.id !== layout.id ? '' : undefined}
       className={`${styles.area} ${styles.tile} bg-default`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
-      {host.edit.arranging && !host.edit.source && (
-        <button
-          type="button"
-          title="Drag to leave space"
-          aria-label={'Inset ' + label}
-          className="absolute bottom-0 right-0 z-30 m-0 grid h-5 w-5 touch-none cursor-nwse-resize place-items-center rounded-tl-md border-0 bg-2 p-0 text-2 hover:bg-primary hover:text-white focus-visible:bg-primary focus-visible:text-white"
-          onPointerDown={(e) => host.edit.start(e, layout, true)}
-          onClick={() =>
-            host.edit.update(
-              updateLayout(host.edit.root, layout.id, () =>
-                placeInSpace(
-                  layout,
-                  { x: 0, y: 0, width: 400, height: 400 },
-                  { x: 0, y: 0, width: 300, height: 300 }
-                )
-              )
-            )
-          }
-        >
-          <svg width="14" height="14" aria-hidden>
-            <path
-              d="M3 12 12 3 M8 12 12 8"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            />
-          </svg>
-        </button>
-      )}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {host.edit.source && host.edit.source !== layout.id && (
-          <Targets edit={host.edit} item={layout} label={label} />
-        )}
+      {host.edit.arranging &&
+        !host.edit.source &&
+        resizeHandles.map((handle) => (
+          <div
+            key={handle}
+            data-resize={handle}
+            className={styles.resizeHandle}
+            {...resizeHandleProps(handle, host.edit, layout, label)}
+          />
+        ))}
+      <div
+        inert={arranging || !!source}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      >
         <AreaMenuTarget.Provider value={target}>
           <Suspense fallback={null}>
             {area ? (
@@ -556,6 +601,25 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
           </Suspense>
         </AreaMenuTarget.Provider>
       </div>
+      {source && source.item.id !== layout.id ? (
+        <Targets edit={host.edit} item={layout} label={label} />
+      ) : arranging ? (
+        <div
+          aria-hidden
+          className={styles.identity}
+          onPointerDown={(event) => {
+            if (!host.edit.source) host.edit.start(event, layout)
+          }}
+        >
+          <span>
+            <CustomIcon
+              name={area?.icon ?? 'layout'}
+              className="h-5 w-5 shrink-0 text-link"
+            />
+            <span className="truncate">{label}</span>
+          </span>
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -593,6 +657,17 @@ function Rail({
       ref={ref}
       role="toolbar"
       aria-label="Collapsed areas"
+      inert={host.edit.source?.kind === 'add'}
+      data-rail-id={items.length === 1 ? items[0].id : undefined}
+      onPointerDown={(event) => {
+        if (
+          items.length === 1 &&
+          host.edit.arranging &&
+          !host.edit.source &&
+          event.target === event.currentTarget
+        )
+          host.edit.start(event, items[0])
+      }}
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
       className={`${styles.tile} flex shrink-0 bg-default p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col gap-1 overflow-y-auto' : 'h-9 gap-4 overflow-x-auto'}`}
     >
@@ -601,6 +676,10 @@ function Rail({
           (a) => a.id === item.areaId && a.scope === item.scope
         )
         const label = area?.label ?? item.areaId
+        const swapping =
+          host.edit.source?.kind === 'move' &&
+          host.edit.source.item.id !== item.id
+        const action = swapping ? `Swap with ${label}` : `Expand ${label}`
         return (
           <div
             key={item.id}
@@ -618,22 +697,22 @@ function Rail({
               }
               aria-pressed={item.areaId === 'editors.code' ? false : undefined}
               data-area-instance={item.id}
-              data-rail-id={item.id}
+              data-move-target={swapping ? '' : undefined}
+              data-rail-id={items.length === 1 ? undefined : item.id}
               onPointerDown={(e) => {
-                if (host.edit.arranging) host.edit.start(e, item)
+                if (host.edit.arranging && !host.edit.source)
+                  host.edit.start(e, item)
               }}
               style={{
                 writingMode,
                 touchAction: host.edit.arranging ? 'none' : undefined,
               }}
               type="button"
-              aria-label={`Expand ${label}`}
-              aria-expanded="false"
-              title={label}
+              aria-label={action}
+              aria-expanded={swapping ? undefined : false}
+              title={swapping ? action : label}
               onClick={() =>
-                host.edit.source
-                  ? host.edit.drop(item.id, 'swap')
-                  : host.toggle(item)
+                swapping ? host.edit.drop(item, 'swap') : host.toggle(item)
               }
               className="relative m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
             >
@@ -672,6 +751,42 @@ function Tree({ node, host }: { node: Layout; host: TreeHost }) {
         host={host}
       />
     )
+  if (node.frames) {
+    // As in measureLayout, each fraction includes a trailing gutter.
+    const offset = (value: number) =>
+      `calc(${100 * value}% + ${value * gutter}px)`
+    return (
+      <div className="relative min-h-0 min-w-0 flex-1">
+        {node.frames.map((frame, index) => {
+          const child = node.children[index]
+          const visible = present(child, host)
+          if (!visible.length) return null
+          return (
+            <div
+              key={child.id}
+              className={styles.frame}
+              style={{
+                left: offset(frame.x),
+                top: offset(frame.y),
+                right: offset(1 - frame.x - frame.width),
+                bottom: offset(1 - frame.y - frame.height),
+              }}
+            >
+              {visible.every((a) => a.collapsed) ? (
+                <Rail
+                  items={visible}
+                  host={host}
+                  vertical={frame.height > frame.width}
+                />
+              ) : (
+                <Tree node={child} host={host} />
+              )}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   return <ExpandedSplit node={node} host={host} />
 }
 
@@ -685,8 +800,10 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   const total = visible.reduce((sum, c) => sum + node.sizes[c.index], 0)
   const percent = (i: number) =>
     total ? (100 * node.sizes[i]) / total : 100 / visible.length
-  const minimums = visible.map(({ child }) =>
-    child.kind === 'area' && child.areaId === emptyId ? 0 : 5
+  const minimums = visible.map(({ child, index }) =>
+    child.kind === 'area' && child.areaId === emptyId
+      ? 0
+      : Math.min(5, percent(index) || 5)
   )
   const ratios = visible.map(({ index }) => percent(index))
   useLayoutEffect(() => {
@@ -733,7 +850,12 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       {children.map((c) => {
         const { child, index, items } = c
         const position = visible.indexOf(c)
-        if (position < 0 && child.kind === 'area' && !horizontal)
+        if (
+          position < 0 &&
+          child.kind === 'area' &&
+          !horizontal &&
+          !host.edit.source
+        )
           return <AreaHeader key={child.id} host={host} layout={child} />
         if (position < 0)
           return (
@@ -750,7 +872,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
           )
         return (
           <Fragment key={child.id}>
-            {position > 0 && (
+            {position > 0 && !host.edit.source && (
               <Divider
                 group={group}
                 index={position}
@@ -822,7 +944,12 @@ export function WorkspaceHost({
   const contextFor = (item: LayoutLeaf) => bound.get(item.id) ?? context
   const [placement] = useState(createAreaPlacement)
   const reduceMotion = useReducedMotion()
-  const [source, pick] = useState<string>()
+  const localPlacement = useSignal<Editing['source']>()
+  const pending = arrangement?.pendingPlacement ?? localPlacement
+  const source = pending.value
+  const pick: Editing['pick'] = (next) => {
+    pending.value = next
+  }
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
   for (const item of leaves(layout)) {
@@ -850,19 +977,21 @@ export function WorkspaceHost({
     owners.current = nextOwners
   })
   useLayoutEffect(() => {
-    if (!arranging) pick(undefined)
-  }, [arranging])
+    return () => {
+      pending.value = undefined
+    }
+  }, [pending])
   useLayoutEffect(() => {
     if (!source) return
     const cancel = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        pick(undefined)
+        pending.value = undefined
       }
     }
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
-  }, [source])
+  }, [source, pending])
   const request = arrangement?.reveal.value
   useLayoutEffect(() => {
     if (!request || !arrangement) return
@@ -874,6 +1003,30 @@ export function WorkspaceHost({
     return () => cancelAnimationFrame(frame)
   }, [request, arrangement, placement, reduceMotion])
   const drag = useLayoutDrag(layout, disabled, update)
+  useLayoutEffect(() => {
+    const surface = drag.surface.current
+    if (!source || !surface) return
+    if (source.kind === 'add') {
+      surface
+        .querySelector<HTMLButtonElement>('[data-move-target]')
+        ?.focus({ preventScroll: true })
+    }
+    // A stationary pointer can remain over a different target as the user tabs.
+    const followFocus = () =>
+      surface.toggleAttribute(
+        'data-keyboard-targets',
+        !!surface.querySelector('[data-move-target]:focus-visible')
+      )
+    const followPointer = () => surface.removeAttribute('data-keyboard-targets')
+    followFocus()
+    surface.addEventListener('focusin', followFocus)
+    surface.addEventListener('pointermove', followPointer)
+    return () => {
+      surface.removeEventListener('focusin', followFocus)
+      surface.removeEventListener('pointermove', followPointer)
+      followPointer()
+    }
+  }, [source, drag.surface])
   useLayoutEffect(() => {
     const surface = drag.surface.current
     if (surface)
@@ -907,6 +1060,7 @@ export function WorkspaceHost({
       })
     },
     start: drag.start,
+    resize: drag.resize,
     track: drag.track,
     root: layout,
     update(next, duplicateOf) {
@@ -920,9 +1074,14 @@ export function WorkspaceHost({
     },
     source,
     pick,
-    arranging: arranging || !!source,
+    arranging,
+    hasOtherArea: items.length > 1,
     drop(target, edge) {
-      if (source) update(moveArea(layout, source, target, edge))
+      const bounds = drag.surface.current?.getBoundingClientRect()
+      if (!source || !bounds) return
+      update(
+        projectPlacement(layout, bounds, disabled, source, target, edge).layout
+      )
       pick(undefined)
     },
   }
@@ -951,6 +1110,8 @@ export function WorkspaceHost({
     <>
       <div
         data-workspace-canvas=""
+        data-arranging={arranging || undefined}
+        data-placing={source?.kind}
         data-reduce-motion={reduceMotion || undefined}
         className={styles.canvas}
         style={
@@ -967,21 +1128,31 @@ export function WorkspaceHost({
           className={`relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
         >
           <Tree node={layout} host={host} />
-          {edit.arranging && (
-            <ArrangeBar
-              current={arranging ? arrangement : undefined}
-              edit={edit}
-              areas={host.areas}
-              pointer={drag.pointer}
-              startNew={drag.startNew}
-            />
+          {source?.kind === 'add' &&
+            items.length > 0 &&
+            items.every((item) => item.collapsed) && (
+              <button
+                type="button"
+                data-move-target=""
+                className="flex-1 rounded-lg border border-dashed border-primary/40 bg-primary/[0.04] hover:bg-primary/10"
+                onClick={() => edit.drop(items[0], 'below')}
+              >
+                Place here
+              </button>
+            )}
+          {(arranging || source) && (
+            <ArrangeBarPortal>
+              <ArrangeBar
+                current={arrangement}
+                selection={selection}
+                edit={edit}
+                areas={host.areas}
+                pointer={drag.pointer}
+                startNew={drag.startNew}
+              />
+            </ArrangeBarPortal>
           )}
-          {edit.arranging && (
-            <Grid
-              preview={drag.preview}
-              labels={new Map(areas.map((a) => [a.id, a.label]))}
-            />
-          )}
+          {edit.arranging && <Grid preview={drag.preview} areas={areas} />}
         </div>
       </div>
       {items

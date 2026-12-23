@@ -27,7 +27,6 @@ talkButtonBlank = extrude(talkButtonRegion, length = talkButtonHeight)
 talkButton = fillet(
   talkButtonBlank,
   radius = 0.050,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
