@@ -1,3 +1,4 @@
+import { StartupPrompt } from '@src/lib/home/HomeInvitation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'
@@ -150,6 +151,8 @@ export function GlobalWorkspaceEffects() {
       className="contents"
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
-    />
+    >
+      <StartupPrompt />
+    </div>
   )
 }

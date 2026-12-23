@@ -13,7 +13,8 @@ import type { Navigation, Presentation } from '@src/lib/navigation/navigation'
 import type { NavigationOptions, Destination } from '@src/lib/navigation/entry'
 
 const Context = createContext<
-  (Presentation & Pick<Navigation, 'navigate' | 'href'>) | undefined
+  | (Presentation & Pick<Navigation, 'navigate' | 'href' | 'externalLink'>)
+  | undefined
 >(undefined)
 export function useNavigation() {
   const current = useContext(Context)
@@ -128,6 +129,7 @@ export function NavigationView({
         ...screen,
         navigate: navigation.navigate,
         href: navigation.href,
+        externalLink: navigation.externalLink,
       }}
     >
       {layout ? layout(content) : content}

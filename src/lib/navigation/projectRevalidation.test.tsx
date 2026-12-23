@@ -1,3 +1,4 @@
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import {
   testNavigation,
   TestView,
@@ -6,7 +7,6 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
-import type { LoadInput } from '@src/lib/navigation/navigation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function EditorRoute() {
@@ -34,14 +34,11 @@ afterEach(() => {
 })
 
 async function openEditor(initialEntry = '/local/main.kcl') {
-  const loader = vi.fn(({ params }: LoadInput) => ({
-    fileId: params.id ?? '',
-  }))
+  const loader = vi.fn()
   const router = testNavigation(
     [
       {
-        path: '/local/:id',
-        loader,
+        scope: projectScope,
         element: <EditorRoute />,
         dialogs: {
           settings: <h2>Settings</h2>,
@@ -49,7 +46,7 @@ async function openEditor(initialEntry = '/local/main.kcl') {
         },
       },
     ],
-    { initialEntries: [initialEntry] }
+    { initialEntries: [initialEntry], loadProject: loader }
   )
   routers.add(router)
   render(<TestView router={router} />)

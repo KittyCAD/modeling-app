@@ -3,7 +3,7 @@ import {
   activeDialog,
   buildDialogUrl,
   projectRoute,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import type { Entry } from '@src/lib/navigation/entry'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
@@ -73,8 +73,7 @@ export function openTelemetry(router: RouterRegistryService) {
 export function openProjectFile(
   router: RouterRegistryService,
   address: ProjectAddress,
-  file?: string,
-  subRoute = ''
+  file?: string
 ) {
   const params = new URLSearchParams(router.selection.peek().options)
   params.delete('file')
@@ -82,8 +81,6 @@ export function openProjectFile(
   params.delete(ASK_TO_OPEN_QUERY_PARAM)
   params.delete(PROJECT_ID_QUERY_PARAM)
   return router.navigate(
-    projectRoute(address) +
-      subRoute +
-      (params.size ? '?' + params.toString() : '')
+    projectRoute(address) + (params.size ? '?' + params.toString() : '')
   )
 }

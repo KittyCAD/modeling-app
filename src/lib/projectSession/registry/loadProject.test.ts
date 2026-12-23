@@ -8,14 +8,12 @@ import * as environmentModule from '@src/env'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import { testNavigation } from '@src/test-setup/navigation'
-import { readSettingsSection } from '@src/lib/settings/navigation'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import type * as FsZdsModule from '@src/lib/fs-zds'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
 import {
@@ -26,12 +24,8 @@ import projectSessionExtension, {
   createProjectSessionExtension,
 } from '@src/lib/projectSession/registry'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
-import {
-  baseLoader,
-  redirectFileBookmark,
-  localLoader,
-  projectLoader,
-} from '@src/lib/routeLoaders'
+import { loadProject } from '@src/lib/projectSession/registry/loadProject'
+import { redirect } from '@src/lib/navigation/navigation'
 import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { factory, provide, Registry } from 'plankton'
 import {
@@ -53,6 +47,7 @@ vi.mock('@src/lib/fs-zds', async (importOriginal) => ({
 // Transitive loader imports reach this wrapper even though redirects never use
 // Wasm. Unit tests run without the generated Wasm JavaScript or binary.
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
+vi.mock('@src/lib/projectSession/next/ProjectView', () => ({}))
 
 // Keep application bootstrap and Wasm out of this route regression test.
 vi.mock('@src/lib/app', () => ({
@@ -97,88 +92,6 @@ const prepareSettings = vi.fn(
     applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
   })
 )
-it.each([
-  '/?settings=user#workspaces',
-  '/file/cloud%3Aapi-id/settings?tab=user#workspaces',
-])('keeps the requested Settings field when normalizing %s', async (link) => {
-  const app = new App(App.getDefaultSystems())
-  const router = testNavigation(
-    [
-      { path: '/', loader: baseLoader({ app }) },
-      { path: '/file/:id/*', loader: redirectFileBookmark({ app }) },
-      { path: '/home' },
-      { path: '/project/:id' },
-      { path: '*' },
-    ],
-    { initialEntries: [link] }
-  )
-  onTestFinished(() => router.dispose())
-  await vi.waitFor(() =>
-    expect(router.navigation.presentation.peek()?.entry.search).toBe(
-      '?settings=user'
-    )
-  )
-  expect(readSettingsSection(router.entry)).toEqual({
-    tab: 'user',
-    target: 'workspaces',
-  })
-})
-
-describe('redirectFileBookmark legacy web bookmarks', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-  it.each(['/browser', '/browser/main.kcl', '/browser/old-project/main.kcl'])(
-    'redirects the legacy file id %s home before looking up a project',
-    async (id) => {
-      const app = new App(App.getDefaultSystems())
-      const request = new Request(
-        `https://app.zoo.dev/file/${encodeURIComponent(id)}`
-      )
-
-      // Navigation decodes the :id segment before calling the loader.
-      const result = await redirectFileBookmark({
-        app,
-      })({
-        request,
-        params: {
-          id,
-        },
-      })
-      expect(result).toBeInstanceOf(Response)
-      if (!(result instanceof Response)) {
-        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-        throw new Error('Expected a redirect response')
-      }
-      expect(result.status).toBe(302)
-      expect(result.headers.get('Location')).toBe(PATHS.HOME)
-      expect(loadAndValidateSettings).not.toHaveBeenCalled()
-    }
-  )
-  it.each([
-    [
-      'local:/projects/Part A/main.kcl',
-      '/local/%2Fprojects%2FPart%20A/settings?tab=user&file=main.kcl',
-    ],
-    ['cloud:api-id', '/project/api-id/settings?tab=user'],
-    [
-      '/__zoo_cloud__/api-id/nested/part.kcl',
-      '/project/api-id/settings?tab=user&file=nested%2Fpart.kcl',
-    ],
-    ['..', '/home'],
-  ])('recovers the project and dialog for %s', async (id, destination) => {
-    const app = new App(App.getDefaultSystems())
-    const result = await redirectFileBookmark({ app })({
-      request: new Request(
-        'https://app.zoo.dev/file/example/settings?tab=user'
-      ),
-      params: { id, '*': 'settings' },
-    })
-    expect(result).toBeInstanceOf(Response)
-    expect((result as Response).headers.get('Location')).toBe(destination)
-    expect(readProject).not.toHaveBeenCalled()
-  })
-})
 describe('local directory loader', () => {
   let registry: Registry
   beforeAll(async () => {
@@ -271,6 +184,48 @@ describe('local directory loader', () => {
       ).toContain(path + '/main.kcl')
     }
   )
+  it.each(['cancel', 'failure'] as const)(
+    'keeps the outgoing session and settings on retained editor %s',
+    async (outcome) => {
+      const { app, data, sessions, operations, editors } = await setup()
+      const path = data.contents.path
+      data.contents.children = [
+        { name: 'main.kcl', path: path + '/main.kcl', children: null },
+      ]
+      const neighbor = sessions.openProject(data)
+      const release = sessions.retain(neighbor)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      const outgoing = sessions.openProject({
+        ...data,
+        contents: { name: 'current', path: '/current', children: [] },
+      })
+      vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+      const controller = new AbortController()
+      const pending = Promise.withResolvers<Uint8Array<ArrayBuffer>>()
+      operations.readFile.mockImplementationOnce(() => pending.promise)
+      const applyToSession = vi.fn(() => undefined)
+      prepareSettings.mockResolvedValueOnce({ applyToSession })
+      const switching = openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'entrypoint' },
+        signal: controller.signal,
+      })
+      await vi.waitFor(() => expect(operations.readFile).toHaveBeenCalled())
+      const during = sessions.currentSession.peek()
+      if (outcome === 'cancel') {
+        controller.abort()
+        pending.resolve(new Uint8Array())
+      } else pending.reject(new Error('Read failed'))
+      await expect(switching).rejects.toBeInstanceOf(Error)
+      expect(during).toBe(outgoing)
+      expect(sessions.currentSession.peek()).toBe(outgoing)
+      expect(outgoing.signal.aborted).toBe(false)
+      expect(neighbor.signal.aborted).toBe(false)
+      expect(applyToSession).not.toHaveBeenCalled()
+      expect(editors.editors.peek()).toHaveLength(0)
+    }
+  )
   it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)
@@ -311,10 +266,14 @@ describe('local directory loader', () => {
   it('never opens a writable directory for an unsupported revision link', async () => {
     const { app, openProject } = await setup()
     await expect(
-      localLoader({ app })({
-        request: new Request('https://app.zoo.dev/local/test?version=abc'),
-        params: { path: 'test' },
-      })
+      loadProject(
+        app,
+        { type: 'local', path: 'test' },
+        {
+          url: new URL('https://app.zoo.dev/local/test?version=abc'),
+          signal: new AbortController().signal,
+        }
+      )
     ).rejects.toThrow('Local project versions are unavailable')
     expect(openProject).not.toHaveBeenCalled()
   })
@@ -336,12 +295,14 @@ describe('local directory loader', () => {
       return { applyToSession }
     })
     const navigation = new AbortController()
-    const loading = localLoader({ app })({
-      request: new Request('https://app.zoo.dev/local/test', {
+    const loading = loadProject(
+      app,
+      { type: 'local', path: data.contents.path },
+      {
+        url: new URL('https://app.zoo.dev/local/test'),
         signal: navigation.signal,
-      }),
-      params: { path: data.contents.path },
-    })
+      }
+    )
     await vi.waitFor(() => expect(prepareSettings).toHaveBeenCalled())
     expect(sessions.currentSession.value).toBe(previous)
     navigation.abort()
@@ -354,17 +315,17 @@ describe('local directory loader', () => {
   it('prepares settings before publishing project data without opening an editor', async () => {
     const { app, openProject, closeProject, data, operations } = await setup()
     vi.mocked(readProject).mockResolvedValueOnce(data)
-    const request = new Request('https://app.zoo.dev/local/test')
-    const result = await localLoader({
+    const signal = new AbortController().signal
+    const result = await loadProject(
       app,
-    })({
-      request,
-      params: {
-        path: data.contents.path,
-      },
+      { type: 'local', path: data.contents.path },
+      { url: new URL('https://app.zoo.dev/local/test'), signal }
+    )
+    expect(result).toBeUndefined()
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(data, {
+      reuse: true,
+      deferSelection: true,
     })
-    expect(result).toBe(openProject.mock.results[0].value)
-    expect(openProject).toHaveBeenCalledExactlyOnceWith(data, { reuse: true })
     expect(prepareSettings).toHaveBeenCalledWith(
       {
         name: data.contents.name,
@@ -372,7 +333,7 @@ describe('local directory loader', () => {
         readWriteAccess: false,
         cloudProjectId: undefined,
       },
-      request.signal
+      signal
     )
     const prepared = await prepareSettings.mock.results.at(-1)!.value
     expect(prepared.applyToSession).toHaveBeenCalledWith(
@@ -381,7 +342,7 @@ describe('local directory loader', () => {
     expect(closeProject).not.toHaveBeenCalled()
     expect(loadAndValidateSettings).not.toHaveBeenCalled()
     expect(readProject).toHaveBeenCalledWith(operations, data.contents.path, {
-      signal: request.signal,
+      signal,
       library: undefined,
     })
   })
@@ -400,12 +361,14 @@ describe('local directory loader', () => {
       },
     ]
     vi.mocked(readProject).mockResolvedValueOnce(data)
-    const loading = localLoader({ app })({
-      request: new Request(
-        'https://app.zoo.dev/local/test?file=../outside.kcl'
-      ),
-      params: { path: data.contents.path },
-    })
+    const loading = loadProject(
+      app,
+      { type: 'local', path: data.contents.path },
+      {
+        url: new URL('https://app.zoo.dev/local/test?file=../outside.kcl'),
+        signal: new AbortController().signal,
+      }
+    )
     await expect(loading).rejects.toThrow(
       'Expected a project-relative file path'
     )
@@ -460,17 +423,17 @@ describe('local directory loader', () => {
         },
       ]
       vi.mocked(readProject).mockResolvedValueOnce(data)
-      await localLoader({
+      await loadProject(
         app,
-      })({
-        request: new Request(
-          'https://app.zoo.dev/local/test' +
-            (requested ? '?file=' + encodeURIComponent(requested) : '')
-        ),
-        params: {
-          path: data.contents.path,
-        },
-      })
+        { type: 'local', path: data.contents.path },
+        {
+          url: new URL(
+            'https://app.zoo.dev/local/test' +
+              (requested ? '?file=' + encodeURIComponent(requested) : '')
+          ),
+          signal: new AbortController().signal,
+        }
+      )
       const editor = editors.editors.peek()[0]
       expect(editors.editors.peek()).toHaveLength(1)
       expect(editor.src.peek()).toBe(`${data.contents.path}/${expected}`)
@@ -501,14 +464,14 @@ describe('local directory loader', () => {
       },
     ]
     vi.mocked(readProject).mockResolvedValueOnce(data)
-    await localLoader({
+    await loadProject(
       app,
-    })({
-      request: new Request('https://app.zoo.dev/local/test'),
-      params: {
-        path: data.contents.path,
-      },
-    })
+      { type: 'local', path: data.contents.path },
+      {
+        url: new URL('https://app.zoo.dev/local/test'),
+        signal: new AbortController().signal,
+      }
+    )
     expect(editors.editors.peek().map((editor) => editor.src.peek())).toEqual([
       `${data.contents.path}/nested/part.kcl`,
     ])
@@ -540,16 +503,14 @@ describe('local directory loader', () => {
       })
       vi.mocked(readProject).mockResolvedValueOnce(data)
       await expect(
-        localLoader({
+        loadProject(
           app,
-        })({
-          request: new Request('https://app.zoo.dev/local/test', {
+          { type: 'local', path: data.contents.path },
+          {
+            url: new URL('https://app.zoo.dev/local/test'),
             signal: controller.signal,
-          }),
-          params: {
-            path: data.contents.path,
-          },
-        })
+          }
+        )
       ).rejects.toBeInstanceOf(Error)
       expect(editors.editors.peek()).toEqual([])
     }
@@ -561,16 +522,14 @@ describe('local directory loader', () => {
   ])('treats the local route path literally: %s', async (path) => {
     const { app, data, operations } = await setup()
     vi.mocked(readProject).mockResolvedValueOnce(data)
-    await localLoader({
+    await loadProject(
       app,
-    })({
-      request: new Request(
-        `https://app.zoo.dev/local/${encodeURIComponent(path)}`
-      ),
-      params: {
-        path,
-      },
-    })
+      { type: 'local', path },
+      {
+        url: new URL(`https://app.zoo.dev/local/${encodeURIComponent(path)}`),
+        signal: new AbortController().signal,
+      }
+    )
     expect(readProject).toHaveBeenCalledWith(
       operations,
       path,
@@ -583,14 +542,14 @@ describe('local directory loader', () => {
       const { app, openProject, data } = await setup()
       const discovery = Promise.withResolvers<typeof data>()
       vi.mocked(readProject).mockReturnValueOnce(discovery.promise)
-      const loading = localLoader({
+      const loading = loadProject(
         app,
-      })({
-        request: new Request('https://app.zoo.dev/local/test'),
-        params: {
-          path: data.contents.path,
-        },
-      })
+        { type: 'local', path: data.contents.path },
+        {
+          url: new URL('https://app.zoo.dev/local/test'),
+          signal: new AbortController().signal,
+        }
+      )
       // Wait until discovery has actually started, after ownership lookup.
       await vi.waitFor(() => expect(readProject).toHaveBeenCalledOnce())
       const replacement = {
@@ -606,9 +565,7 @@ describe('local directory loader', () => {
       )
       discovery.resolve(data)
       const result = await loading
-      expect(result).toBeInstanceOf(Response)
-      if (!(result instanceof Response)) throw new Error('Expected a redirect')
-      expect(result.headers.get('Location')).toBe(PATHS.HOME)
+      expect(result).toEqual(redirect(PATHS.HOME))
       expect(openProject).not.toHaveBeenCalled()
       expect(replacement.openProject).not.toHaveBeenCalled()
     }
@@ -618,14 +575,14 @@ describe('local directory loader', () => {
     const failure = new Error('Invalid project.toml')
     vi.mocked(readProject).mockRejectedValueOnce(failure)
     await expect(
-      localLoader({
+      loadProject(
         app,
-      })({
-        request: new Request('https://app.zoo.dev/local/test'),
-        params: {
-          path: data.contents.path,
-        },
-      })
+        { type: 'local', path: data.contents.path },
+        {
+          url: new URL('https://app.zoo.dev/local/test'),
+          signal: new AbortController().signal,
+        }
+      )
     ).rejects.toBe(failure)
     expect(openProject).not.toHaveBeenCalled()
     expect(closeProject).not.toHaveBeenCalled()
@@ -638,16 +595,14 @@ describe('local directory loader', () => {
       return data
     })
     await expect(
-      localLoader({
+      loadProject(
         app,
-      })({
-        request: new Request('https://app.zoo.dev/local/test', {
+        { type: 'local', path: data.contents.path },
+        {
+          url: new URL('https://app.zoo.dev/local/test'),
           signal: controller.signal,
-        }),
-        params: {
-          path: data.contents.path,
-        },
-      })
+        }
+      )
     ).rejects.toMatchObject({
       name: 'AbortError',
     })
@@ -662,16 +617,16 @@ describe('cloud project loader', () => {
     async (id) => {
       const app = new App(App.getDefaultSystems())
       await expect(
-        projectLoader({
+        loadProject(
           app,
-        })({
-          request: new Request(
-            `https://app.zoo.dev/project/${encodeURIComponent(id)}`
-          ),
-          params: {
-            id,
-          },
-        })
+          { type: 'cloud', projectId: id },
+          {
+            url: new URL(
+              `https://app.zoo.dev/project/${encodeURIComponent(id)}`
+            ),
+            signal: new AbortController().signal,
+          }
+        )
       ).rejects.toThrow('Expected a cloud project API ID')
       expect(vi.spyOn(app.registry, 'required')).not.toHaveBeenCalled()
       expect(readProject).not.toHaveBeenCalled()
@@ -747,10 +702,14 @@ describe('cloud project loader', () => {
         file: path,
       }
       const href = projectWorkspaceHref(binding, 'code')
-      await projectLoader({ app })({
-        request: new Request(new URL(href, 'https://app.zoo.dev'), { signal }),
-        params: { id: project.id },
-      })
+      await loadProject(
+        app,
+        { type: 'cloud', projectId: project.id },
+        {
+          url: new URL(href, 'https://app.zoo.dev'),
+          signal: signal ?? new AbortController().signal,
+        }
+      )
       const session = projects.currentSession.peek()!
       tabs.visitProject(binding, session, projects.retain)
       return session
@@ -859,10 +818,14 @@ describe('cloud project loader', () => {
       const { app, registry, cloud, readFile } = await setupCloud()
       cloud.isReadOnlyProject.mockReturnValue(readOnly)
       try {
-        await projectLoader({ app })({
-          request: new Request('https://app.zoo.dev/project/api-id'),
-          params: { id: 'api-id' },
-        })
+        await loadProject(
+          app,
+          { type: 'cloud', projectId: 'api-id' },
+          {
+            url: new URL('https://app.zoo.dev/project/api-id'),
+            signal: new AbortController().signal,
+          }
+        )
         expect(cloud.openProject).toHaveBeenCalledWith('api-id')
         const session = registry
           .required(projectSessionService)
@@ -907,12 +870,14 @@ describe('cloud project loader', () => {
             new Error('Download failed')
           )
         await expect(
-          projectLoader({ app })({
-            request: new Request('https://app.zoo.dev/project/api-id', {
+          loadProject(
+            app,
+            { type: 'cloud', projectId: 'api-id' },
+            {
+              url: new URL('https://app.zoo.dev/project/api-id'),
               signal: controller.signal,
-            }),
-            params: { id: 'api-id' },
-          })
+            }
+          )
         ).rejects.toBeInstanceOf(Error)
         expect(projects.currentSession.peek()).toBe(previous)
         expect(registry.required(editorsService).editors.peek()).toHaveLength(0)
@@ -940,11 +905,13 @@ describe('cloud project loader', () => {
       })
       const url =
         'https://app.zoo.dev/project/remote-123?source=shared%2Blink%26notes'
-      const result = await projectLoader({ app })({
-        request: new Request(url),
-        params: { id: 'remote-123' },
-      })
-      const redirectTo = (result as Response).headers.get('Location')!
+      const result = await loadProject(
+        app,
+        { type: 'cloud', projectId: 'remote-123' },
+        { url: new URL(url), signal: new AbortController().signal }
+      )
+      if (!result) throw new Error('Expected sign-in redirect')
+      const redirectTo = result.redirect
       const location = new URL(redirectTo, url)
       expect(location.pathname).toBe(PATHS.SIGN_IN)
       expect(location.searchParams.get('callbackUrl')).toBe(url)

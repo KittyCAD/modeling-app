@@ -2,15 +2,17 @@ import {
   dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { Registry } from 'plankton'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('@src/lib/navigation/useLaunchEffects', () => ({
   useLaunchEffects: () => {},
@@ -63,6 +65,22 @@ function Dialog({ name }: { name: string }) {
   )
 }
 
+async function projectInputs() {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([
+    registerScope(
+      projectScope,
+      () => {},
+      () => ({
+        connect: () => () => {},
+        read: () => ({ header: { scopes: [] }, content: null }),
+      })
+    ),
+  ])
+  return workspaceShellInputs(registry)
+}
+
 let router: ReturnType<typeof testNavigation> | undefined
 afterEach(() => {
   cleanup()
@@ -82,11 +100,9 @@ it.each([
     const loader = vi.fn(() => null)
     router = testNavigation(
       createWorkspaceRoutes({
-        inputs: workspaceShellInputs(new Registry()),
-        project: loader,
-        local: loader,
+        inputs: await projectInputs(),
       }),
-      { initialEntries: [projectUrl] }
+      { loadProject: loader, initialEntries: [projectUrl] }
     )
     render(<TestView router={router} />)
     const editor = await screen.findByRole('textbox', { name: 'Editor draft' })
@@ -132,11 +148,9 @@ it.each([
   const loader = vi.fn(() => null)
   router = testNavigation(
     createWorkspaceRoutes({
-      inputs: workspaceShellInputs(new Registry()),
-      project: loader,
-      local: loader,
+      inputs: await projectInputs(),
     }),
-    { initialEntries: [url] }
+    { loadProject: loader, initialEntries: [url] }
   )
   render(<TestView router={router} />)
   expect(await screen.findByRole('dialog', { name: dialog })).toBeVisible()

@@ -83,15 +83,28 @@ export function readLaunch(
   }
 }
 
-export function persistentQuery(
+export function splitLaunch(
   search: string,
   launches: LaunchInstructions,
   owners: Persistence
 ) {
   const params = new URLSearchParams(search)
+  const instructions = new URLSearchParams()
   for (const { keys } of matches(params, launches, owners)) {
-    for (const key of keys) params.delete(key)
+    for (const key of keys) {
+      for (const value of params.getAll(key)) instructions.append(key, value)
+      params.delete(key)
+    }
   }
+  return { params, instructions }
+}
+
+export function persistentQuery(
+  search: string,
+  launches: LaunchInstructions,
+  owners: Persistence
+) {
+  const { params } = splitLaunch(search, launches, owners)
   for (const key of [...params.keys()]) {
     if (key.startsWith('ui.')) params.delete(key)
   }

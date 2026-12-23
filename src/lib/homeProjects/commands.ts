@@ -1,5 +1,5 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'

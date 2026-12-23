@@ -2,6 +2,19 @@
 
 For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
+## Startup workspace
+
+**User Settings → Layout → Startup workspace** lists the Workspaces available
+to a Tab without a project. Settings saves the selected ID in
+`settings.layout.startup_workspace`. **Automatic** clears that key and follows
+the account rollout. If a saved definition is unavailable, Automatic applies
+until the definition returns or the user changes the preference.
+
+Workspaces captures the startup ID when the initial user settings read finishes.
+Only a Tab that needs a default Workspace waits for that read. Later edits affect
+the next launch. An explicit Workspace or resource takes precedence, and Back and
+Forward restore the committed visit.
+
 ## Docs
 
 Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI commands, API operations and FAQs. Enter opens the first search result. Back returns to the previous article or search. Each copy has its own history.
@@ -100,7 +113,7 @@ In Arrange mode, **Insert space to right** and **Insert space below** create a g
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
 
-[WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Mark header contributions that need a bound project with `requiresProject`. Use `workspacePlacement` to choose a position in the second row.
+[WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Header items that need a bound project declare `requires: projectHeaderControls`. The project controller supplies the session, active editor and model validity to those items through `ProjectHeaderSessionContext`. Previews with editing controls hidden omit that capability. Use `workspacePlacement` to choose a position in the second row.
 
 The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 

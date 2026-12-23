@@ -2,7 +2,7 @@ import {
   dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import { expect, it } from 'vitest'
 
 it.each(['/local/model.kcl', '/project/cloud-id', '/local/%2Fprojects%2Fpart'])(

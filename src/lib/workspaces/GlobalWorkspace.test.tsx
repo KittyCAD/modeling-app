@@ -1,9 +1,18 @@
+import { homeInvitation } from '@src/lib/home/registry/contract'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  settingsFacet,
+  settingsService,
+} from '@src/registry/contracts/settings'
 import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
-import { useMemo } from 'react'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import {
+  GlobalWorkspace,
+  globalWorkspaceFor,
+} from '@src/test-setup/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   act,
@@ -32,7 +41,6 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import homeProjects from '@src/registry/extensions/homeProjects'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
@@ -66,7 +74,7 @@ afterEach(async () => {
 
 function Home() {
   useSignals()
-  const controller = useMemo(() => globalWorkspaceFor(registry), [])
+  const controller = globalWorkspaceFor(registry)
   return <GlobalWorkspace controller={controller} />
 }
 
@@ -305,3 +313,47 @@ it.each(['library=', 'library=a&library=b', 'library=a&job=b'])(
     expect(router.entry.search).toBe('?' + query)
   }
 )
+
+it('offers Home only after an invitation commits and never replays the prompt', async () => {
+  const { router, providers } = await setup()
+  const settings = createTestSettings()
+  const context = createSettings(registry.get(settingsFacet))
+  settings.current.value = context
+  context.layout.startupWorkspace.user = 'home.library'
+  const save = vi.spyOn(settings, 'send').mockImplementation(() => {})
+  await act(async () => {
+    await registry.replace(providers, [provide(settingsService, settings)])
+    await router.navigate('/home?workspace=home.library')
+  })
+  const tabs = registry.required(workspaceTabsService)
+  const invitation = registry.required(homeInvitation)
+  const tabId = tabs.activeId.peek()
+  expect(invitation.prompt.value).toBeUndefined()
+  await act(async () => {
+    await invitation.tryHome(tabs.selection.peek()!)
+  })
+  expect(tabs.activeId.peek()).toBe(tabId)
+  expect(tabs.selection.peek()?.workspace.id).toBe('home.dashboard')
+  expect(invitation.prompt.value).toBeDefined()
+  context.layout.startupWorkspace.user = 'design'
+  expect(invitation.prompt.value).toBeUndefined()
+  context.layout.startupWorkspace.user = 'home.library'
+  await act(() => router.navigate(-1))
+  await act(() => router.navigate(1))
+  expect(invitation.prompt.value).toBeUndefined()
+  await act(() => router.navigate(-1))
+  await act(async () => {
+    await invitation.tryHome(tabs.selection.peek()!)
+  })
+  invitation.prompt.value?.dismiss()
+  expect(save).not.toHaveBeenCalled()
+  await act(() => router.navigate(-1))
+  await act(async () => {
+    await invitation.tryHome(tabs.selection.peek()!)
+  })
+  invitation.prompt.value?.makeDefault()
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    type: 'set.layout.startupWorkspace',
+    data: { level: 'user', value: 'home.dashboard' },
+  })
+})

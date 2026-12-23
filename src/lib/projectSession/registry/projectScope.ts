@@ -4,7 +4,7 @@ import type {
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 
 /** A Tab retains the opening across workspace and file changes. Only closing
  * that Tab or retiring its opening ends this claim. */

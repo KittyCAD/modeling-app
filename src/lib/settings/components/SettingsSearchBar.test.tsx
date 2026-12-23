@@ -1,3 +1,4 @@
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import {
   testNavigation,
   TestView,
@@ -45,20 +46,15 @@ afterEach(async () => {
   await registry?.dispose()
 })
 
-it.each([
-  ['/local/:id', '/local/legacy'],
-  ['/local/:path', '/local/%2Fprojects%2Fpart'],
-  ['/project/:id', '/project/cloud-id'],
-])(
+it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
   'keeps project options and editor state when searching settings under %s',
-  async (route, base) => {
+  async (base) => {
     registry = new Registry()
-    const load = vi.fn(() => null)
+    const load = vi.fn()
     router = testNavigation(
       [
         {
-          path: route,
-          loader: load,
+          scope: projectScope,
           element: (
             <>
               <input aria-label="Editor draft" defaultValue="saved code" />
@@ -75,6 +71,7 @@ it.each([
         },
       ],
       {
+        loadProject: load,
         initialEntries: [`${base}?pool=existing&tag=one&tag=two&settings=user`],
       }
     )

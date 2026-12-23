@@ -1,3 +1,4 @@
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import {
   testNavigation,
   TestView,
@@ -16,22 +17,17 @@ afterEach(() => {
 })
 
 it.each(
-  [
-    ['/local/:id', '/local/legacy'],
-    ['/local/:path', '/local/%2Fprojects%2Fpart'],
-    ['/project/:id', '/project/cloud-id'],
-  ].flatMap(([route, base]) =>
-    ['button', 'Escape'].map((method) => ({ route, base, method }))
+  ['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'].flatMap(
+    (base) => ['button', 'Escape'].map((method) => ({ base, method }))
   )
 )(
-  'closes Telemetry with $method under $route without replacing the project',
-  async ({ route, base, method }) => {
-    const loader = vi.fn(() => null)
+  'closes Telemetry with $method under $base without replacing the project',
+  async ({ base, method }) => {
+    const loader = vi.fn()
     router = testNavigation(
       [
         {
-          path: route,
-          loader,
+          scope: projectScope,
           element: (
             <>
               <input aria-label="Editor draft" defaultValue="unsaved code" />
@@ -41,7 +37,10 @@ it.each(
           dialogs: { telemetry: <Telemetry /> },
         },
       ],
-      { initialEntries: [`${base}/telemetry?pool=existing`] }
+      {
+        loadProject: loader,
+        initialEntries: [`${base}/telemetry?pool=existing`],
+      }
     )
     render(<TestView router={router} />)
     const editor = await screen.findByRole('textbox', {

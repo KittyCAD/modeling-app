@@ -1,5 +1,5 @@
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   libraryListStyles,
@@ -572,7 +572,9 @@ function AppProjectCard({
             )}
           </span>
           {list && badges && (
-            <span className="mt-1 flex flex-wrap gap-1">{badges}</span>
+            <span className="mt-1 flex flex-wrap gap-1 *:flex *:items-center">
+              {badges}
+            </span>
           )}
         </>
       }

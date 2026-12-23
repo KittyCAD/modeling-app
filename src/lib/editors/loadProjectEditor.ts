@@ -16,17 +16,21 @@ export async function loadProjectEditor(
   getFileOperations: () => Pick<FileOperationsRegistryService, 'readFile'>,
   {
     signal,
+    owner,
     reuseExisting = false,
     approvedBytes,
   }: {
     signal?: AbortSignal
+    /** Navigation may prepare a still-inactive opening. */
+    owner?: OpenProjectSession
     reuseExisting?: boolean
     approvedBytes?: number
   } = {}
 ): Promise<Editor | Error> {
   if (signal?.aborted) return new Error('Opening the editor was cancelled')
   const projects = getProjectSession()
-  const session = projects?.currentSession.value
+  const selected = projects?.currentSession.value
+  const session = owner ?? selected
   if (!projects || !session) {
     return new Error('The selected file is no longer available')
   }
@@ -38,7 +42,7 @@ export async function loadProjectEditor(
       const bytes = await getFileOperations().readFile(src)
       if (
         getProjectSession() !== projects ||
-        projects.currentSession.peek() !== session
+        projects.currentSession.peek() !== selected
       )
         return new Error('The project changed before the file finished loading')
       return bytes

@@ -50,9 +50,9 @@ import {
   getParentAbsolutePath,
   joinOSPaths,
   normalizeFilesystemPathForComparison,
-  PATHS,
   parentPathRelativeToApplicationDirectory,
 } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import type { MaybePressOrBlur } from '@src/lib/types'

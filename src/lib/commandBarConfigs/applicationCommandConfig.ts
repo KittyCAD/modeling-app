@@ -1,6 +1,6 @@
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {

@@ -1,8 +1,18 @@
+import { globalWorkspaceController } from '@src/lib/workspaces/GlobalWorkspaceView'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { persistentQuery } from '@src/lib/navigation/launch'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
+import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
+import { startupWorkspace } from '@src/lib/workspaces/startup'
+import { userFeaturesService } from '@src/registry/contracts/userFeatures'
+import { onUserSettingsReady } from '@src/lib/settings/registry/ready'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
 import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
 import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
-import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
-import { globalScope } from '@src/lib/workspaces/registry/globalScope'
-import { computed } from '@preact/signals-core'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   settingsFacet,
@@ -40,6 +50,7 @@ import {
   designLayout,
   home,
   homePreview,
+  libraryView,
   statusBar,
 } from '@src/lib/workspaces/presets'
 import { createElement, lazy, Suspense, useContext } from 'react'
@@ -134,6 +145,7 @@ export const presets: WorkspaceCandidate[] = [
       layout: home,
     },
   },
+  { workspace: libraryView },
   design('global'),
   {
     ...design('project'),
@@ -180,7 +192,6 @@ export const presets: WorkspaceCandidate[] = [
 ]
 export default [
   contribute(scopeAddressFacet, () => globalAddress),
-  contribute(tabScopeFacet, () => globalScope),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>
@@ -210,6 +221,10 @@ export default [
   })),
   factory({
     dependencies: {
+      launches: observe(launchFacet),
+      fields: observe(urlPersistenceFacet),
+      navigation: observe(navigationFacet),
+      companions: observe(companionsFacet),
       areas: observe(workspaceAreasFacet),
       definitions: observe(workspaceDefinitionsFacet),
       projects: observeService(projectSessionService),
@@ -217,12 +232,18 @@ export default [
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
       settings: observeService(settingsService),
+      features: observeService(userFeaturesService),
     },
     create: ({
+      launches,
+      fields,
+      navigation,
+      companions,
       router,
       editors,
       save,
       settings,
+      features,
       areas,
       definitions,
       projects,
@@ -244,6 +265,29 @@ export default [
         () => editors.current.value,
         () => save.current.value
       )
+      // Capture the ID before the first global visit, even on a project launch.
+      // A missing capture means loading. A captured undefined ID means Automatic.
+      const launch = signal<{ id: string | undefined }>()
+      const global = createGlobalWorkspace({
+        tabs: store,
+        router: computed(() => router.required()),
+        definitions,
+        areas,
+        navigation,
+        companions,
+        retainedQuery: (search) =>
+          persistentQuery(search, launches.peek(), fields.peek()),
+        defaultWorkspace: computed(() => {
+          const choice = launch.value
+          if (!choice) return
+          return startupWorkspace(
+            choice.id,
+            definitions.value,
+            areas.value,
+            features.current.value
+          )
+        }),
+      })
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,
       })
@@ -284,6 +328,11 @@ export default [
       })
       return {
         items: [
+          registerScope(
+            globalScope,
+            (app, _context, { signal }) => loadGlobal(app, signal),
+            (inputs) => globalWorkspaceController(global, inputs)
+          ),
           provide(workspaceTabsService, tabs),
           workspaceCommandProvider(
             tabs,
@@ -350,7 +399,29 @@ export default [
             })
           ),
         ],
-        start: shared.start,
+        start() {
+          const stopShared = shared.start()
+          const stopLaunch = effect(() => {
+            const provider = settings.current.value
+            // Only provider replacement should restart the initial read.
+            return untracked(() => {
+              if (!provider?.current.peek().layout.startupWorkspace) {
+                launch.value = { id: undefined }
+                return
+              }
+              launch.value = undefined
+              return onUserSettingsReady(provider.actor, () => {
+                launch.value = {
+                  id: provider.current.peek().layout.startupWorkspace.current,
+                }
+              })
+            })
+          })
+          return () => {
+            stopLaunch()
+            stopShared()
+          }
+        },
         dispose: tabs.dispose,
       }
     },

@@ -14,9 +14,18 @@ export const libraryView: Workspace = {
   id: 'home.library',
   label: 'Libraries',
   defaultScope: 'global',
-  defaultVersion: 1,
+  defaultVersion: 2,
   statusBar,
-  layout: area('home.libraries', 'global'),
+  layout: {
+    kind: 'split',
+    id: 'home',
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [
+      area('home.welcome', 'global'),
+      area('home.libraries', 'global'),
+    ],
+  },
 }
 
 function dashboard(top: Layout): Layout {

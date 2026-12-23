@@ -1,4 +1,5 @@
 import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
 import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
@@ -35,6 +36,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 export function workspaceShellInputs(registry: Registry) {
   return {
     router: computed(() => registry.required(routerService)),
+    scopes: registry.observe(tabScopeFacet),
     tabs: computed(() => registry.optional(workspaceTabsService)),
     storage: registry.observe(projectStorageProvidersFacet),
     navigation: registry.observe(navigationFacet),

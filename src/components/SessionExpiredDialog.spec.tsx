@@ -8,7 +8,7 @@ import {
   SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
 } from '@src/lib/constants'
 import type * as DesktopModule from '@src/lib/desktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   clearSessionExpiredNotice,
   fetchWithSessionExpiration,

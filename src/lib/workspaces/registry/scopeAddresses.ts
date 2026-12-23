@@ -1,7 +1,11 @@
+import type { App } from '@src/lib/app'
+import type { Load } from '@src/lib/navigation/navigation'
 import { computed, type ReadonlySignal } from '@preact/signals-core'
 import { contract, Facet } from 'plankton'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
 import type {
   ScopeToken,
+  ScopeRegistration,
   TabScope,
 } from '@src/lib/workspaces/registry/tabScopes'
 
@@ -67,23 +71,45 @@ export const { scopeAddressFacet } = contract({
   ),
 })
 
-export function scopeAddresses(
-  scopes: ReadonlySignal<ReadonlyMap<string, ScopeToken>>,
-  addresses: ReadonlySignal<readonly ScopeAddress[]>
+export function workspaceAddresses(app: App) {
+  return scopeAddresses(
+    app.registry.observe(tabScopeFacet),
+    app.registry.observe(scopeAddressFacet),
+    (registration) => registration.bind(app)
+  )
+}
+
+export function scopeAddresses<R extends Pick<ScopeRegistration, 'scope'>>(
+  scopes: ReadonlySignal<ReadonlyMap<string, R>>,
+  addresses: ReadonlySignal<readonly ScopeAddress[]>,
+  bind: (registration: R) => Load
 ) {
   return computed(() => {
     const registered = scopes.value
     const formats = addresses.value.filter(
-      ({ scope }) => registered.get(scope.id) === scope
+      ({ scope }) => registered.get(scope.id)?.scope === scope
     )
     return {
       select(path: string) {
         const prefix = /^\/[^/]*/.exec(path)?.[0]
         const format = formats.find((item) => item.prefix === prefix)
         const pathname = format?.select(path)
-        return pathname === undefined
-          ? { pathname: path }
-          : { pathname, owner: format }
+        // Internal selections (for example /home) need no public address.
+        const owner =
+          pathname === undefined
+            ? formats.find(
+                (item) =>
+                  item.prefix === '/' &&
+                  item.select('/') === path.replace(/\/$/, '')
+              )
+            : format
+        const registration = owner && registered.get(owner.scope.id)
+        return {
+          pathname: pathname ?? owner?.select('/') ?? path,
+          owner,
+          registration,
+          load: registration && bind(registration),
+        }
       },
       publish: (selection: string) => {
         const paths = formats
@@ -95,4 +121,6 @@ export function scopeAddresses(
     }
   })
 }
-export type ScopeAddresses = ReturnType<typeof scopeAddresses>
+export type ScopeAddresses = ReturnType<
+  typeof scopeAddresses<Pick<ScopeRegistration, 'scope'>>
+>

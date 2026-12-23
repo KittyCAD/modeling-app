@@ -5,7 +5,7 @@ import type { ProjectSessionService } from '@src/registry/contracts/projectSessi
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { ZDSProject } from '@src/lib/projectSession'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import {
   projectIsVisible,

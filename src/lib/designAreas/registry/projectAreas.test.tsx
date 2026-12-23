@@ -10,9 +10,9 @@ import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { contribute } from 'plankton'
 import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import home from '@src/lib/home/registry'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import { globalWorkspaceFor } from '@src/test-setup/globalWorkspace'
 import { areaChoices } from '@src/lib/workspaces/matching'
-import { area } from '@src/lib/workspaces/presets'
+import { area, libraryView } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   workspaceAreasFacet,
@@ -91,9 +91,7 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
   const [, libraries] = tabs.items.peek()
   expect(tabs.items.peek()).toHaveLength(2)
   expect(tabs.activeId.peek()).toBe(libraries.id)
-  expect(tabs.selection.peek()?.arrangement.get()).toEqual(
-    area('home.libraries', 'global')
-  )
+  expect(tabs.selection.peek()?.arrangement.get()).toEqual(libraryView.layout)
   expect(libraries).toMatchObject({ scope: 'global', label: 'Libraries' })
   expect(
     tabs.selection.peek()?.options.filter(({ label }) => label === 'Libraries')
