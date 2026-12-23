@@ -4,11 +4,13 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { observeService } from '@src/registry/inputs'
 
 /** Only direct editing commands are restricted. The project's storage and Zookeeper remain writable. */
-export const homePreview = factory({
+export const projectCommandsHidden = factory({
   dependencies: { tabs: observeService(workspaceTabsService) },
   create: ({ tabs }) => ({
     exports: computed(
-      () => tabs.current.value?.selection.value?.workspace.id === 'home.preview'
+      () =>
+        tabs.current.value?.selection.value?.workspace.projectCommands ===
+        'hidden'
     ),
   }),
 })

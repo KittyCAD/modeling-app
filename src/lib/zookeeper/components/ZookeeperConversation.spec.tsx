@@ -1,3 +1,4 @@
+import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -186,7 +187,9 @@ describe('ZookeeperConversation', () => {
       useState: () => actor.getSnapshot(),
     }
     const onProcess = vi.fn()
-    render(
+    const conversation = (
+      overrides: Partial<ZookeeperConversationProps> = {}
+    ) => (
       <ZookeeperConversation
         composer={{ autoFocus: true }}
         isLoading={false}
@@ -202,9 +205,13 @@ describe('ZookeeperConversation', () => {
         onRemoveFromQueue={vi.fn()}
         onSteer={vi.fn()}
         {...props}
+        {...overrides}
       />
     )
+    const mounted = render(conversation())
     return {
+      update: (overrides: Partial<ZookeeperConversationProps>) =>
+        mounted.rerender(conversation(overrides)),
       onProcess,
       prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
     }
@@ -258,7 +265,7 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project announcement only offers dismissal and leaves the draft intact', () => {
+  test('the project announcement links to billing and dismisses without losing the draft', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
       welcomeMessage: <ZookeeperConversationWelcome />,
@@ -267,7 +274,11 @@ describe('ZookeeperConversation', () => {
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
-    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    const link = within(announcement).getByRole('link', {
+      name: 'Simulations on Pro and up',
+    })
+    expect(link).toHaveAttribute('href', withSiteBaseURL('/account/billing'))
+    expect(link).toHaveAttribute('target', '_blank')
     fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
     fireEvent.click(
       within(announcement).getByRole('button', {
@@ -2573,6 +2584,86 @@ describe('ZookeeperConversation', () => {
       ).mockImplementation(() => {})
       vi.stubGlobal('Image', MockImage)
     }
+
+    test('Home cancels only its own annotation when the preview changes', async () => {
+      const registry = bootMockState.registry!
+      const release = await activateZoodleRuntimeExtension(registry, {
+        imageDataUrl: 'engine',
+        captureImageRef: null,
+        onCancel: vi.fn(),
+        onAttach: vi.fn(),
+      })
+      const layers = registry.get(engineSceneStreamLayersFacet)
+      const target = document.createElement('div')
+      const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+      const composer = {
+        home: true,
+        autoFocus: false,
+        previewCapture: { target, capture },
+      }
+      const { update } = renderComposer([], { composer })
+      const button = screen.getByRole('button', { name: 'Zoodle' })
+      fireEvent.click(button)
+      expect(
+        within(target).getByTestId('viewport-annotation-overlay')
+      ).toBeTruthy()
+      fireEvent.click(button)
+      fireEvent.click(button)
+      update({
+        composer: { ...composer, previewCapture: { target, capture: vi.fn() } },
+      })
+      await waitFor(() =>
+        expect(button).toHaveAttribute('aria-pressed', 'false')
+      )
+      expect(target.childElementCount).toBe(0)
+      expect(registry.get(engineSceneStreamLayersFacet)).toEqual(layers)
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+      await release()
+    })
+
+    test('Home attaches the annotated preview to the originating draft', async () => {
+      mockZoodleImage()
+      const target = document.createElement('div')
+      document.body.append(target)
+      try {
+        const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+        const composer = {
+          home: true,
+          autoFocus: false,
+          previewCapture: { target, capture },
+        }
+        const { prompt, update, onProcess } = renderComposer([], {
+          composer,
+          draftKey: 'first',
+        })
+        fireEvent.change(prompt, { target: { value: 'First' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+        const attach = await within(target).findByRole('button', {
+          name: 'Attach to chat',
+        })
+        await waitFor(() => expect(attach).toBeEnabled())
+        fireEvent.click(attach)
+        expect(capture).toHaveBeenCalledOnce()
+        expect(
+          screen.getByRole('img', { name: 'Attachment preview' })
+        ).toBeVisible()
+        update({ draftKey: 'second' })
+        expect(
+          screen.queryByRole('img', { name: 'Attachment preview' })
+        ).toBeNull()
+        update({ draftKey: 'first' })
+        fireEvent.keyDown(
+          screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
+          { key: 'Enter' }
+        )
+        expect(onProcess.mock.calls[0][2][0].name).toMatch(
+          /^annotated-viewport-screenshot-/
+        )
+      } finally {
+        target.remove()
+        vi.unstubAllGlobals()
+      }
+    })
 
     test('stages multiple Zoodles with Attach to chat', async () => {
       const handleProcess = vi.fn()

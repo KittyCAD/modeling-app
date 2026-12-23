@@ -5,25 +5,25 @@ description: Physical properties curtain-wall-anchor-plate.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 150.0,
-      "y": 0.0,
+      "x": 149.9999999866631,
+      "y": -0.00000000000002842170943040401,
       "z": 34.0
     },
     "dimensions": {
-      "x": 300.0,
-      "y": 200.0,
+      "x": 300.0000000266738,
+      "y": 232.0000000000001,
       "z": 92.0
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 163086.57802074932
+    "value": 163086.57787523017
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 592.7297220550779
+    "value": 592.7297178297172
   }
 }

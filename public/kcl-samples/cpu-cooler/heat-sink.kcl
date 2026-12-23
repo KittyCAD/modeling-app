@@ -340,7 +340,6 @@ mountingBracket = extrude(
 )
   |> fillet(
        radius = 2,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region006.tags.line12, capEnd001]
@@ -365,7 +364,6 @@ region007 = region(segments = [sketch007.circle1])
 export thruHole = extrude(region007, length = -sheetThickness)
   |> chamfer(
        length = sheetThickness * 0.75,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [

@@ -24,7 +24,7 @@ it('opens the only KCL file for a bare project link without a configured entrypo
 })
 
 it('follows a moved Editor on refresh while keeping missing deep links invalid', () => {
-  const target = { file: 'old/part.kcl', workspace: 'modeling' }
+  const target = { kind: 'file' as const, path: 'old/part.kcl' }
   const path = '/root/new/part.kcl'
   const snapshot = {
     contents: {
@@ -54,7 +54,7 @@ it('follows a moved Editor on refresh while keeping missing deep links invalid',
 })
 
 it('recovers an open Tab after deletion but rejects a missing file link', () => {
-  const target = { file: 'deleted.kcl', workspace: 'modeling' }
+  const target = { kind: 'file' as const, path: 'deleted.kcl' }
   const snapshot = {
     contents: {
       path: '/root',
@@ -121,6 +121,22 @@ it('shares only the active file and Workspace and distinguishes explicit Project
   }
 })
 
+it.each([
+  'project',
+  'interface-project',
+  'user.project.review',
+  'shared.project.review',
+])('keeps %s at project scope unless a file is explicit', (workspace) => {
+  const url = new URL('https://app.zoo.dev/project/cloud-id')
+  url.searchParams.set('workspace', workspace)
+  expect(resolveNavigation(url).target).toEqual({ kind: 'project' })
+  url.searchParams.set('file', 'notes.md')
+  expect(resolveNavigation(url).target).toEqual({
+    kind: 'file',
+    path: 'notes.md',
+  })
+})
+
 it('uses only the first matching reader and honors an explicit Project destination over raw file parameters', () => {
   const publish = vi.fn(() => '/custom')
   const ignored = vi.fn()
@@ -128,7 +144,10 @@ it('uses only the first matching reader and honors an explicit Project destinati
     new URL('https://app.zoo.dev/custom?file=missing.kcl'),
     [
       { read: () => undefined, publish: projectWorkspaceHref },
-      { read: () => ({ file: null, workspace: 'project' }), publish },
+      {
+        read: () => ({ target: { kind: 'project' }, workspace: 'project' }),
+        publish,
+      },
       { read: ignored, publish: projectWorkspaceHref },
     ]
   )
