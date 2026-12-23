@@ -173,6 +173,12 @@ export function isIndependentFileTab(id: string) {
   return id.startsWith('file-tab:')
 }
 
+// Tab order follows the strip, so remember visits separately, including independent files.
+const visitOrder = new WeakMap<WorkspaceTab, number>()
+export function mostRecentlyVisitedFirst(a: WorkspaceTab, b: WorkspaceTab) {
+  return (visitOrder.get(b) ?? 0) - (visitOrder.get(a) ?? 0)
+}
+
 export function isReusableProjectTab(
   tab: WorkspaceTab,
   opening?: OpenProjectSession
@@ -268,7 +274,9 @@ export function createWorkspaceTabs(
 
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
+  let visit = 0
   function activate(tab: WorkspaceTab) {
+    visitOrder.set(tab, ++visit)
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
     batch(() => {
@@ -642,15 +650,18 @@ export function createWorkspaceTabs(
               { scope: 'file', file: { ...binding.file, path: file } },
               requestedWorkspace
             )
-            items.value = items
-              .peek()
-              .map((tab) =>
-                tab.id === id &&
-                tab.scope !== 'global' &&
-                tab.opening === opening
-                  ? { ...tab, file, href }
-                  : tab
+            items.value = items.peek().map((tab) => {
+              if (
+                tab.id !== id ||
+                tab.scope === 'global' ||
+                tab.opening !== opening
               )
+                return tab
+              // A rename changes the path without selecting the tab.
+              const moved = { ...tab, file, href }
+              visitOrder.set(moved, visitOrder.get(tab) ?? 0)
+              return moved
+            })
           })
         )
       }

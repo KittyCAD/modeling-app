@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import {
   createWorkspaceTabs,
@@ -21,7 +22,13 @@ function fixture() {
     writeFile: vi.fn(),
   })
   const tabs = createWorkspaceTabs()
-  function open(path: string, workspace: string, tab: string) {
+  function open(
+    path: string,
+    workspace: string,
+    tab: string,
+    file = 'last.kcl',
+    source?: ReadonlySignal<string>
+  ) {
     const session = projects.openProject(
       {
         contents: {
@@ -42,12 +49,15 @@ function fixture() {
     tabs.visitProject(
       {
         scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'last.kcl' },
+        file: { project: { kind: 'local', path }, path: file },
       },
       session,
       projects.retain,
       workspace,
-      tab
+      tab,
+      undefined,
+      undefined,
+      { source }
     )
     return session
   }
@@ -90,6 +100,34 @@ it('keeps one draft through repeated navigation and distinguishes an ordinary De
     href: '/local/%2Fmotor?workspace=home.preview',
     state: { newHomeProject: true },
   })
+})
+
+it('returns to the last Design file after switching projects, regardless of strip order', () => {
+  const { tabs, open } = fixture()
+  const project = { kind: 'local', path: '/a' } as const
+  const destination = () => chatDestination(tabs, project, false)
+  open('/a', 'modeling', 'project-tab:a', 'pin.kcl')
+  const source = signal('/a/main.kcl')
+  open('/a', 'modeling', 'file-tab:model', 'main.kcl', source)
+  open('/b', 'modeling', 'project-tab:b')
+  expect(destination()).toMatchObject({
+    href: '/local/%2Fa?file=main.kcl&workspace=modeling',
+    state: { workspaceTabId: 'file-tab:model' },
+  })
+
+  source.value = '/a/renamed.kcl'
+  expect(destination().href).toBe(
+    '/local/%2Fa?file=renamed.kcl&workspace=modeling'
+  )
+  tabs.reorder('file-tab:model', 0)
+  open('/a', 'modeling', 'project-tab:a', 'pin.kcl')
+  open('/a', 'docs', 'file-tab:docs')
+  open('/b', 'modeling', 'project-tab:b')
+  expect(destination().href).toBe('/local/%2Fa?file=pin.kcl&workspace=modeling')
+  tabs.close('project-tab:a')
+  expect(destination().href).toBe(
+    '/local/%2Fa?file=renamed.kcl&workspace=modeling'
+  )
 })
 
 it('opens Home previews at the entrypoint while leaving a Design tab on its file', () => {

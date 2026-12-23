@@ -1,6 +1,7 @@
 import type { ProjectRef } from '@src/lib/workspaces/scope'
 import {
   selectedTab,
+  mostRecentlyVisitedFirst,
   isDesignDraft,
   isHomePreview,
   historyForTab,
@@ -72,7 +73,8 @@ export function chatDestination(
             'modeling'
       )
     const target =
-      design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
+      design.find((tab) => tab.id === tabs.activeId.peek()) ??
+      design.sort(mostRecentlyVisitedFirst)[0]
     if (target) return { href: target.href, state: historyForTab(target) }
   }
   return {
