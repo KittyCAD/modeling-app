@@ -1,4 +1,6 @@
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
+import { HomePreviewActionsContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
@@ -3346,9 +3348,13 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('records a workspace switch to Design and follows the current file when returning to the preview', async ({
+  it('records Open in Design and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
+    function Scene() {
+      const { openDesign: open } = useContext(HomePreviewActionsContext)
+      return open ? <button onClick={open}>Open in Design</button> : null
+    }
     await services.replace(menuEntries, [
       workspaces,
       contribute(workspaceAreasFacet, () => ({
@@ -3356,7 +3362,7 @@ describe('project screen', () => {
         label: 'Modeling',
         scope: 'file' as const,
         matches: '.kcl' as const,
-        bind: () => () => null,
+        bind: () => Scene,
       })),
     ])
     const files = ['main.kcl', 'part.kcl'].map((name) => ({
@@ -3391,11 +3397,9 @@ describe('project screen', () => {
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const { selection } = services.required(workspaceTabsService)
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Show workspaces' })
-    )
+    const button = await screen.findByRole('button', { name: 'Open in Design' })
     const preview = selection.peek()!
-    fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+    fireEvent.click(button)
     await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
     const design = selection.peek()!
     expect(design.tabId).toBe(preview.tabId)

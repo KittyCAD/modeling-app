@@ -1,6 +1,6 @@
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
-import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   saveToProject,
   projectKey,
@@ -25,10 +25,7 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
 import {
-  historyForTab,
-  isReusableProjectTab,
   workspaceHistory,
-  workspaceIdForTab,
   workspaceTabHistory,
   workspaceTabId,
 } from '@src/lib/workspaces/tabs'
@@ -328,30 +325,6 @@ export function createProjectWorkspace(
         )
       ).catch(reportRejection)
     }
-    function openDesign(source: string) {
-      // A locked Modeling Area can display a different file from the route.
-      const path = toProjectRelativePath(root, source)
-      const items = tabs?.items.peek() ?? []
-      const existing = items.find(
-        (tab) =>
-          tab.scope === 'file' &&
-          tab.opening === opening &&
-          tab.file === path &&
-          workspaceIdForTab(tab) === 'modeling'
-      )
-      if (existing)
-        return transitionTab(tabs, existing, () =>
-          navigate(existing.href, { state: historyForTab(existing) })
-        )
-      // A regular project open could replace a different file or workspace.
-      const occupied = items.some((tab) => isReusableProjectTab(tab, opening))
-      return openNewTab(
-        tabs,
-        navigate,
-        publish({ scope: 'file', file: { project: ref, path } }, 'modeling'),
-        occupied ? { newWorkspaceTab: 'file' } : undefined
-      )
-    }
     return {
       root,
       ref,
@@ -369,11 +342,6 @@ export function createProjectWorkspace(
         options: [...options, ...globalWorkspaceOptions(globals)],
         settingsHref: workspaceSettingsHref(location),
         projectProblem: tabs?.projectProblem?.value,
-        openDesign:
-          workspace?.id === 'home.preview' &&
-          options.some((option) => option.id === 'modeling')
-            ? openDesign
-            : undefined,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>
               saveToProject(

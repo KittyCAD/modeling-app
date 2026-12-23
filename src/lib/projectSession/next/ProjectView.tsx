@@ -10,6 +10,7 @@ import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNat
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { computed } from '@preact/signals-core'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { useSignal } from '@preact/signals-react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
@@ -64,7 +65,16 @@ export function ProjectView({
     homePreview && active
       ? (id: string) => editors.revealArea(active.id, id)
       : undefined
-  const { openDesign } = selected
+  const workspaceSelection = selected.tabs?.selection
+  const openDesign =
+    homePreview &&
+    workspaceSelection &&
+    selected.options.some((option) => option.id === 'modeling')
+      ? () =>
+          void switchWorkspace(workspaceSelection, 'modeling').catch(
+            reportRejection
+          )
+      : undefined
   const hasValidModel = useMemo(
     () =>
       computed(() => {
@@ -137,11 +147,8 @@ export function ProjectView({
           >
             <HomePreviewActionsContext.Provider
               value={{
-                openDesign: openDesign
-                  ? (source) => void openDesign(source).catch(reportRejection)
-                  : undefined,
+                openDesign,
                 openArea,
-                arrangement: selected.shared,
                 projectReadOnly:
                   !session.project.value.metadata.readWriteAccess,
               }}
