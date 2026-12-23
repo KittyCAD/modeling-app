@@ -15,6 +15,7 @@ import {
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import {
   EngineUnavailableError,
+  foreignImportMessage,
   MultipleSolidsError,
 } from '@src/lib/manufacturing/part'
 import {
@@ -141,6 +142,36 @@ it.each(['Keep submitted version', 'Update model'])(
     )
   }
 )
+
+it('marks a rejected replacement in Project Files and keeps the revision intact', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects)
+  const parts = [specified(cloudPart('pin.step'), 'Deburr')]
+  seedDraft(account, {
+    jobId,
+    jobVersionId: 'job-save',
+    parts,
+    submittedParts: parts,
+  })
+  const files = ['pin.step', 'main.kcl']
+  mockCloudQuote(() => assemblyResponse(files, 'save'))
+  render(openAssembly(projects, { files })('pin.step'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.step' }))
+  clickButton('Replace model')
+  await chooseModel('main.kcl')
+  checkBodies.mockResolvedValueOnce(new Error(foreignImportMessage))
+  clickButton('Use this model')
+  const alert = await screen.findByRole('alert')
+  const picker = screen.getByRole('combobox', { name: 'Project Files' })
+  expect(picker).toBeInvalid()
+  expect(picker).toHaveAccessibleDescription(foreignImportMessage)
+  await chooseModel('pin.step')
+  expect(picker).toBeValid()
+  expect(alert).not.toBeInTheDocument()
+  clickButton('Cancel')
+  expect(screen.getByLabelText('Notes (optional)')).toHaveValue('Deburr')
+  expect(account.draft.peek().parts).toBe(parts)
+})
 
 it('updates revision specs inline without repinning the model or its drawing', async () => {
   const projects = testProjects()

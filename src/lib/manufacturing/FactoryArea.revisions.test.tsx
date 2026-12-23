@@ -344,7 +344,7 @@ it.each([
     expect(screen.queryByRole('option', { name: 'plate.kcl' })).toBeNull()
     expect(screen.getByRole('option', { name: 'pin.step' })).toBeInTheDocument()
     await chooseModel('main.kcl')
-    clickButton('Back to revision')
+    clickButton('Cancel')
     expect(screen.getByRole('button', { name: 'Update Part' })).toBeEnabled()
     expect(account.draft.peek().parts).toBe(originalParts)
     clickButton('Replace model')

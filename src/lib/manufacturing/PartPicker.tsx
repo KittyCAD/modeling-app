@@ -4,6 +4,7 @@ import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   type ComponentPropsWithRef,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,6 +16,7 @@ import { useApp } from '@src/lib/boot'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import {
   capturePart,
+  EngineUnavailableError,
   isModelEntry,
   isProjectPdf,
   type Part,
@@ -383,12 +385,15 @@ export function RevisionModelPicker({
           !otherParts.some((part) => part.entry === entry)
       )
     : []
+  const errorId = useId()
   const [choice, choose] = useState(model.entry)
   const selected = available.includes(choice) ? choice : ''
   return (
     <div className={styles.stack}>
       <ProjectFilesSelect
         autoFocus
+        aria-describedby={error ? errorId : undefined}
+        aria-invalid={!!error && !(error instanceof EngineUnavailableError)}
         entries={available}
         value={selected}
         disabled={busy || !available.length}
@@ -398,6 +403,9 @@ export function RevisionModelPicker({
           choose(event.currentTarget.value)
         }}
       />
+      {error && (
+        <ModelError issue={error} id={errorId} className={partStyles.message} />
+      )}
       {!available.length && (
         <p className={partStyles.note}>
           {linked
@@ -423,11 +431,10 @@ export function RevisionModelPicker({
           variant="secondary"
           onClick={onBack}
         >
-          Back to revision
+          Cancel
         </ActionButton>
       </div>
       {busy && <output>Analyzing part…</output>}
-      {error && <ModelError issue={error} />}
     </div>
   )
 }
