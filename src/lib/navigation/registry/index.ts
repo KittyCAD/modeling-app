@@ -4,7 +4,8 @@ import { contract, factory, provide, service } from 'plankton'
 import type { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { observe, observeService } from '@src/registry/inputs'
 
 type Boundary = ReturnType<typeof createBrowserBoundary>
 export const { browserNavigationService } = contract({
@@ -13,7 +14,19 @@ export const { browserNavigationService } = contract({
   }>('navigation.browser'),
 })
 
+// Check the assembled extensions before the browser mounts and on plugin changes.
+const checkUrlKeys = factory({
+  dependencies: { fields: observe(urlPersistenceFacet) },
+  create: ({ fields }) => ({
+    start: () =>
+      effect(() => {
+        void fields.value
+      }),
+  }),
+})
+
 export default [
+  ...(import.meta.env.DEV ? [checkUrlKeys] : []),
   factory({
     key: 'navigation.browser',
     dependencies: {

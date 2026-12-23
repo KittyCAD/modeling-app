@@ -23,10 +23,11 @@ import {
   settingsVisit,
 } from '@src/lib/settings/navigation'
 
-function field(key: string) {
+function field(key: string, name = 'test.' + key) {
   const value = signal<string>()
   const owner: UrlField = {
     kind: 'field',
+    owner: name,
     key,
     publish: () => value.value,
     restore: (snapshot) => {
@@ -197,9 +198,12 @@ it('drops malformed or disabled fields and keeps nonparticipating dialogs transi
 
 it('rejects duplicate claims before handing one feature another feature’s state', async () => {
   registry = new Registry()
-  await registry.configure([field('color').binding, field('color').binding])
+  await registry.configure([
+    field('color', 'theme.color').binding,
+    field('color', 'parts.color').binding,
+  ])
   expect(() => registry.observe(urlPersistenceFacet).value).toThrow(
-    /Duplicate URL persistence owner/
+    /"ui\.color".*"theme\.color".*"parts\.color"/
   )
 })
 

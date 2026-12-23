@@ -13,7 +13,10 @@ import type {
 } from '@src/lib/projectSession/next/contract'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { Project } from '@src/lib/projectSession/next/types'
-import { readProject } from '@src/lib/projectSession/next/utils'
+import {
+  getProjectContents,
+  readProject,
+} from '@src/lib/projectSession/next/utils'
 import type {
   PreparedProjectSettings,
   ProjectSettingsTarget,
@@ -67,6 +70,23 @@ export async function openProjectSession(
   }
   const opening = projects.findRetained(source)
   if (opening) {
+    // Inactive local openings miss filesystem events. Refresh the tree before
+    // resolving the entrypoint or a link, preserving edits made during the read.
+    if (source.type === 'local' && projects.currentSession.peek() !== opening) {
+      const previous = opening.project.peek().contents
+      const contents = await getProjectContents(
+        inputs.files,
+        previous.path,
+        signal
+      )
+      signal.throwIfAborted()
+      if (!ownsServices() || opening.signal.aborted) return 'superseded'
+      const latest = opening.project.peek()
+      if (latest.contents === previous) {
+        const error = projects.updateProject(opening, { ...latest, contents })
+        if (isErr(error)) return Promise.reject(error)
+      }
+    }
     const project = opening.project.peek()
     const file = projectRouteFile(target, project)
     if (isErr(file)) return Promise.reject(file)

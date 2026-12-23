@@ -16,7 +16,10 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
-import { readProject } from '@src/lib/projectSession/next/utils'
+import {
+  getProjectContents,
+  readProject,
+} from '@src/lib/projectSession/next/utils'
 import projectSessionExtension, {
   createProjectSessionExtension,
 } from '@src/lib/projectSession/registry'
@@ -83,6 +86,7 @@ vi.mock('@src/lib/settings/settingsUtils', () => ({
   ),
 }))
 vi.mock('@src/lib/projectSession/next/utils', () => ({
+  getProjectContents: vi.fn(),
   readProject: vi.fn(),
 }))
 const prepareSettings = vi.fn(
@@ -203,12 +207,60 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
+  it.each([
+    { kind: 'entrypoint' },
+    { kind: 'file', path: 'main.kcl' },
+  ] as const)(
+    'finds an externally added main.kcl on a retained local $kind opening',
+    async (target) => {
+      const { app, data, sessions, editors } = await setup()
+      const { path } = data.contents
+      const file = (name: string) => ({
+        name,
+        path: path + '/' + name,
+        children: null,
+      })
+      data.contents.children = [file('part.kcl')]
+      const retained = sessions.openProject(data)
+      const release = sessions.retain(retained)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      sessions.suspend()
+      vi.mocked(getProjectContents).mockResolvedValueOnce({
+        ...data.contents,
+        children: [file('main.kcl'), file('part.kcl')],
+      })
+      const result = await openProject(app, {
+        source: { type: 'local', path },
+        target,
+        signal: new AbortController().signal,
+      })
+      expect(result).toBe(retained)
+      expect(
+        editors.editors.peek().map((editor) => editor.src.peek())
+      ).toContain(path + '/main.kcl')
+    }
+  )
   it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)
     const release = sessions.retain(retained)
     if (release instanceof Error) throw release
     sessions.suspend()
+    const newer = {
+      ...data.contents,
+      children: [
+        {
+          name: 'new.kcl',
+          path: data.contents.path + '/new.kcl',
+          children: null,
+        },
+      ],
+    }
+    vi.mocked(getProjectContents).mockImplementationOnce(async () => {
+      sessions.updateProject(retained, { ...data, contents: newer })
+      return data.contents
+    })
     prepareSettings.mockImplementationOnce(async () => {
       sessions.updateMetadata(retained, { title: 'Renamed while opening' })
       return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
@@ -220,6 +272,7 @@ describe('local directory loader', () => {
     })
     expect(result).toBe(retained)
     expect(sessions.currentSession.peek()).toBe(retained)
+    expect(retained.project.peek().contents).toBe(newer)
     expect(retained.project.peek().metadata.title).toBe('Renamed while opening')
     expect(readProject).not.toHaveBeenCalled()
     release()
