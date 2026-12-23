@@ -140,20 +140,11 @@ const scopeOrder = { file: 0, project: 1, global: 2 }
 
 export function workspaceAreas(
   areas: readonly AreaContribution[],
-  workspaceId?: string
+  workspace?: Pick<Workspace, 'id' | 'areas'>
 ) {
-  return workspaceId === 'home.preview'
-    ? areas.filter((area) =>
-        [
-          'ttc',
-          'zookeeper.recent',
-          'kcl.modeling',
-          'cad',
-          'manufacturing',
-          'interface',
-          'docs',
-        ].includes(area.id)
-      )
+  const allowed = workspace?.areas
+  return allowed
+    ? areas.filter((area) => Object.hasOwn(allowed, area.id))
     : areas
 }
 

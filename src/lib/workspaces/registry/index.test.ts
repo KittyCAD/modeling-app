@@ -27,11 +27,13 @@ import {
   updateLayout,
   validLayout,
 } from '@src/lib/workspaces/layout'
+import { insertArea } from '@src/lib/workspaces/layoutEdits'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import {
   area,
   modeling,
   libraryView,
+  homeModelColumn,
   homePreview,
   newProjectHome,
   recentChats,
@@ -70,6 +72,44 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout, projects }
 }
 
+it('requires a matching Modeling Area even for KCL links', () => {
+  const project = { kind: 'local', path: '/example' } as const
+  const tab = {
+    scope: 'file',
+    file: { project, path: 'parts/hinge.KCL' },
+  } as const
+  expect(resolveWorkspace(presets, { tab })?.id).toBe('code')
+  expect(resolveWorkspace(presets, { tab, languageId: 'kcl' })?.id).toBe('code')
+  expect(resolveWorkspace(presets, { tab, available: [] })?.id).toBe('code')
+})
+
+it('keeps custom file rules ahead of Design and Design ahead of a generic layout', () => {
+  const context = {
+    tab: {
+      scope: 'file',
+      file: { project: { kind: 'cloud', id: 'example' }, path: 'part.fixture' },
+    },
+    available: [{ id: 'kcl.modeling' }],
+  } as const
+  const generic: Workspace = {
+    id: 'generic',
+    label: 'Generic',
+    defaultScope: 'file',
+    defaultVersion: 1,
+    layout: area('code', 'file'),
+  }
+  const custom: Workspace = {
+    ...generic,
+    id: 'user.file.review',
+    fileRules: [{ kind: 'extension', extension: '.fixture' }],
+  }
+  const choices = [{ workspace: generic }, ...presets]
+  expect(resolveWorkspace(choices, context)?.id).toBe('modeling')
+  expect(
+    resolveWorkspace([...choices, { workspace: custom, priority: 2 }], context)
+  ).toBe(custom)
+})
+
 it('defaults to three open Design columns and a collapsed Libraries column', () => {
   const project = { kind: 'cloud' as const, id: 'example' }
   const file = { project, path: 'main.kcl' }
@@ -78,13 +118,17 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
     { scope: 'project', project },
     { scope: 'file', file },
   ] as const) {
-    const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
+    const context = {
+      tab,
+      available: tab.scope === 'file' ? [{ id: 'kcl.modeling' }] : [],
+    }
+    const choices = presets.filter((item) => matchesWorkspace(item, context))
     const labels = choices.map(({ workspace }) => workspace.label)
     expect(labels.filter((name) => name === 'Design')).toHaveLength(1)
     expect(labels).not.toContain('Modeling')
     const selected = resolveWorkspace(
       choices,
-      { tab },
+      context,
       tab.scope === 'global' ? 'design' : undefined
     )
     expect(selected?.label).toBe('Design')
@@ -423,8 +467,10 @@ it('preserves custom API reference placements and replaces a standalone Recipes 
     children: root.children.slice(1),
     sizes: [33, 55],
   })
+  expect(arrangement.canReset(workspace)).toBe(true)
   arrangement.reset(workspace)
   expect(arrangement.get()).toEqual(area('only', 'global', 'api.playground'))
+  expect(arrangement.canReset(workspace)).toBe(false)
 })
 
 it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({
@@ -600,15 +646,70 @@ it('keeps the dashboard tools below both stages of a Home project', () => {
     expect(layout.direction).toBe('vertical')
     expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
       preview === homePreview
-        ? ['zookeeper.recent', 'ttc', 'kcl.modeling']
+        ? [
+            'zookeeper.recent',
+            'ttc',
+            'kcl.modeling',
+            'kcl.feature-tree',
+            'kcl.named-views',
+            'editors.code',
+          ]
         : ['zookeeper.recent', 'ttc']
     )
+    if (preview === homePreview) {
+      expect(layout.children[0]).toMatchObject({
+        children: [
+          { areaId: 'zookeeper.recent' },
+          { areaId: 'ttc' },
+          {
+            direction: 'horizontal',
+            children: [
+              { areaId: 'kcl.modeling', collapsed: false },
+              {
+                direction: 'vertical',
+                children: [
+                  { areaId: 'kcl.feature-tree', collapsed: true },
+                  { areaId: 'kcl.named-views', collapsed: true },
+                  { areaId: 'editors.code', collapsed: true },
+                ],
+              },
+            ],
+          },
+        ],
+      })
+    }
     expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
       'cad',
       'manufacturing',
       'interface',
     ])
   }
+})
+
+it('adds the collapsed model tools together without duplicating an existing Code pane', () => {
+  const initial = insertArea(
+    newProjectHome.layout,
+    'ttc',
+    area('custom-code', 'file', 'editors.code'),
+    'right'
+  )
+  const layout = insertArea(
+    initial,
+    'ttc',
+    homeModelColumn(
+      area('generated-model', 'file', 'kcl.modeling'),
+      (item) => !leaves(initial).some((placed) => placed.areaId === item.areaId)
+    ),
+    'right'
+  )
+  expect(validLayout(layout)).toBe(true)
+  expect(leaves(layout).slice(1, 6)).toMatchObject([
+    { areaId: 'ttc', collapsed: false },
+    { areaId: 'kcl.modeling', collapsed: false },
+    { areaId: 'kcl.feature-tree', collapsed: true },
+    { areaId: 'kcl.named-views', collapsed: true },
+    { id: 'custom-code', areaId: 'editors.code', collapsed: false },
+  ])
 })
 
 function selectPreview(workspace: Workspace, arrangement: Arrangement) {

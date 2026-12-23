@@ -1,11 +1,13 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
+import { reportRejection } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { useMemo } from 'react'
@@ -115,11 +117,13 @@ export default function Welcome() {
             <ActionButton
               variant="ghost"
               size="md"
-              Element="externalLink"
-              to={withSiteBaseURL('/account')}
-              onClick={openExternalBrowserIfDesktop(
-                withSiteBaseURL('/account')
-              )}
+              Element="button"
+              onClick={() => {
+                void registry
+                  .required(workspaceTabsService)
+                  .openGlobal('account', 'account.profile')
+                  .catch(reportRejection)
+              }}
               className={sidebarButtonClasses}
               iconStart={{ icon: 'person' }}
               data-testid="home-account"

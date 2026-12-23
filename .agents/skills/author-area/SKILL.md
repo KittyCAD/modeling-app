@@ -35,6 +35,8 @@ Keep the same Area type when the underlying task is shared. Verify each supporte
 
 The host supplies the header, picker, collapse control, rails, and resize handles. Put instance actions in [AreaMenu](../../../src/lib/workspaces/AreaMenu.tsx) so they share the body's state.
 
+Leave the body and full-size wrappers transparent by default so the host surface continues below the header. Scope contrast to the content that needs it, such as a transparency grid inside an image or a floating toolbar. Check the header edge in both themes with the Area focused and unfocused, including empty and error states.
+
 Use CSS container queries on the space the body receives. Choose breakpoints where the task stops working. At the smallest size, preserve a useful summary or one safe action. At full width, cap reading measures or make productive use of the extra space. Preserve focus and edits across sizes. Follow the [appearance guide](../../../docs/design-system/appearance.md) for themes and focus indicators.
 
 ## Prove it in context

@@ -124,15 +124,18 @@ test(
     await expect(textEditor).toHaveText('No extension')
 
     await fileTree.openFile('sample.step')
+    await expect(
+      page.getByTestId('area-kcl.modeling').getByTestId('stream')
+    ).toBeVisible()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(textEditor).toContainText('ISO-10303-21;')
     await paneRegion(page, 'code')
       .getByRole('button', { name: 'Import in current file', exact: true })
       .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
-    // Returning to Modeling restores its own arrangement, where Code was closed.
+    // STEP and KCL share the same Design layout, including the open Code pane.
     await expect(page.getByTestId('area-kcl.modeling')).toBeVisible()
-    await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()
   }
 )
@@ -907,6 +910,7 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
 
   test(`A folder you're not inside`, async ({
     folderSetupFn,
+    homePage,
     page,
     fs,
     scene,
@@ -921,7 +925,6 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
     page.on('console', console.log)
 
     // Constants and locators
-    const projectLink = page.getByText('Test Project')
     const fileLabel = areaFileName(page)
     const folderToRename = fileTreeFixture.folder('folderToRename')
     const renamedFolder = fileTreeFixture.folder('newFolderName')
@@ -939,8 +942,7 @@ test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
     }
 
     await test.step('Open project and file pane', async () => {
-      await expect(projectLink).toBeVisible()
-      await projectLink.click()
+      await homePage.openProject('Test Project')
       await scene.settled()
 
       await expect(fileLabel).toBeAttached()

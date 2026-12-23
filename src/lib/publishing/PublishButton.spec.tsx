@@ -132,6 +132,7 @@ function publishProps({
         mockState.getCurrentProjectPublicationDetails,
       idFor: () => 'remote-123',
     },
+    onOpenAccount: vi.fn(),
     editor: {
       astSignal: signal<PublishButtonProps['editor']['astSignal']['value']>({
         type: 'Program',
