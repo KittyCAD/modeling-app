@@ -2581,6 +2581,25 @@ describe('ZookeeperConversation', () => {
       vi.stubGlobal('Image', MockImage)
     }
 
+    test('Design annotates the mounted Modeling viewport', () => {
+      const target = document.createElement('div')
+      const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+      renderComposer([], {
+        composer: {
+          autoFocus: false,
+          previewCapture: { target, capture },
+        },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+
+      expect(capture).toHaveBeenCalledOnce()
+      expect(
+        within(target).getByTestId('viewport-annotation-overlay')
+      ).toBeTruthy()
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+    })
+
     test('Home cancels only its own annotation when the preview changes', async () => {
       const registry = bootMockState.registry!
       const release = await activateZoodleRuntimeExtension(registry, {

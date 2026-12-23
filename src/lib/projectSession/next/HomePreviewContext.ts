@@ -7,7 +7,7 @@ export const HomePreviewDesignActionContext = createContext<
   (() => void) | undefined
 >(undefined)
 
-/** A frame and its annotation surface belong to the same visible Home viewer. */
+/** A frame and its annotation surface belong to the same visible Modeling viewer. */
 export interface PreviewCapture {
   target: HTMLElement
   capture(): string

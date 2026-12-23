@@ -49,14 +49,14 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const homePreview = selected.workspace?.id === 'home.preview'
-  const previewEditor = homePreview ? active?.editor.id : undefined
+  const captureEditor = active?.editor.id
   const previewCapture = useMemo(
     () =>
-      previewEditor && {
-        editorId: previewEditor,
+      captureEditor && {
+        editorId: captureEditor,
         source: signal<PreviewCapture>(),
       },
-    [previewEditor]
+    [captureEditor]
   )
   const workspaceSelection = selected.tabs?.selection
   const openDesign =
