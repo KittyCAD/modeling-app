@@ -1,5 +1,5 @@
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { executorsService } from '@src/lib/executors/registry/contract'
-import '@src/lib/projectSession/next/testFeature'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { createEmptyAst } from '@src/editor/plugins/ast'
@@ -1095,6 +1095,34 @@ describe('project system', () => {
       expect(textEditorSettings.automaticallyRender.hideOnLevel).toBe('project')
     } finally {
       await app.dispose()
+    }
+  })
+  it('reloads settings without adding an identity to a project opened by the shell', async () => {
+    const app = createAppForTest()
+    const session = new AbortController()
+    const path = `/tmp/project-settings-${crypto.randomUUID()}`
+    const file = fsZds.join(path, 'project.toml')
+    const contents = 'title = "Rendered project"\ndefault_file = "main.kcl"\n'
+    try {
+      await waitForSettingsIdle(app)
+      await writeText(file, contents)
+      const prepared = await app.registry
+        .required(projectSettingsService)
+        .prepare(
+          { name: 'Rendered project', path, readWriteAccess: true },
+          session.signal
+        )
+      expect(prepared.applyToSession(session.signal)).toBeUndefined()
+      app.settings.actor.send({ type: 'reload.settings' })
+      await waitForSettingsIdle(app)
+      expect(
+        app.settings.actor.getSnapshot().context.currentProject?.path
+      ).toBe(path)
+      await expect(fsZds.readFile(file, 'utf8')).resolves.toBe(contents)
+    } finally {
+      session.abort()
+      await app.dispose()
+      await fsZds.rm(path, { recursive: true, force: true })
     }
   })
   it('reloads settings without dropping extension-backed plugin settings', async () => {

@@ -327,12 +327,6 @@ export const ROOT_MODULE_ID = 0
 
 export type PathToNode = [string | number, string][]
 
-export const isPathToNodeNumber = (
-  pathToNode: string | number
-): pathToNode is number => {
-  return typeof pathToNode === 'number'
-}
-
 export const isPathToNode = (input: unknown): input is PathToNode =>
   isArray(input) &&
   isArray(input[0]) &&
@@ -906,48 +900,6 @@ export function baseUnitToNumericSuffix(
 ): NumericSuffix {
   const currentUnit = defaultLengthUnit ?? DEFAULT_DEFAULT_LENGTH_UNIT
   return unitLengthToNumericSuffix(currentUnit)
-}
-
-export function getTangentialArcToInfo({
-  arcStartPoint,
-  arcEndPoint,
-  tanPreviousPoint,
-  obtuse = true,
-  wasmInstance,
-}: {
-  arcStartPoint: Coords2d
-  arcEndPoint: Coords2d
-  tanPreviousPoint: Coords2d
-  obtuse?: boolean
-  wasmInstance: ModuleType
-}): {
-  center: Coords2d
-  arcMidPoint: Coords2d
-  radius: number
-  startAngle: number
-  endAngle: number
-  ccw: boolean
-  arcLength: number
-} {
-  const the_get_tangential_arc_to_info = wasmInstance.get_tangential_arc_to_info
-  const result = the_get_tangential_arc_to_info(
-    arcStartPoint[0],
-    arcStartPoint[1],
-    arcEndPoint[0],
-    arcEndPoint[1],
-    tanPreviousPoint[0],
-    tanPreviousPoint[1],
-    obtuse
-  )
-  return {
-    center: [result.center_x, result.center_y],
-    arcMidPoint: [result.arc_mid_point_x, result.arc_mid_point_y],
-    radius: result.radius,
-    startAngle: result.start_angle,
-    endAngle: result.end_angle,
-    ccw: result.ccw > 0,
-    arcLength: result.arc_length,
-  }
 }
 
 export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {

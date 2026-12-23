@@ -1,3 +1,4 @@
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
@@ -6,13 +7,20 @@ import {
 } from '@src/lib/constants'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
-import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  ZookeeperConversation,
+  type ZookeeperConversationProps,
+} from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import {
+  hasStartedConversation,
+  type ZookeeperSessionController,
+} from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -27,11 +35,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 export const ZookeeperConversationPane = (props: {
+  composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
-  userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
   useSignals()
@@ -220,6 +228,14 @@ export const ZookeeperConversationPane = (props: {
         </DeleteConfirmationDialog>
       )}
       <ZookeeperConversation
+        composer={props.composer}
+        draftKey={
+          props.composer && !hasStartedConversation(controller)
+            ? firstPromptKey(controller.projectPath)
+            : conversationId
+              ? conversationKey(controller.projectPath, conversationId)
+              : undefined
+        }
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
         contexts={
@@ -243,7 +259,10 @@ export const ZookeeperConversationPane = (props: {
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
+          const first = !hasStartedConversation(controller)
+          const accepted = controller.sendOrQueue(prompt, mode, attachments)
+          if (accepted && first) props.composer?.onFirstPrompt?.()
+          return accepted
         }}
         onReconnect={() => {
           if (
@@ -256,7 +275,9 @@ export const ZookeeperConversationPane = (props: {
         }}
         onNewChat={
           setupFailed && conversationId !== undefined
-            ? () => void controller.startConversation().catch(reportRejection)
+            ? (props.composer?.onNewChat ??
+              (() =>
+                void controller.startConversation().catch(reportRejection)))
             : undefined
         }
         onCheckBilling={checkBillingAccess}
@@ -302,7 +323,6 @@ export const ZookeeperConversationPane = (props: {
         queue={[...queue]}
         onRemoveFromQueue={(id) => controller.removeQueued(id)}
         onSteer={(id) => controller.steer(id)}
-        userAvatarSrc={props.userAvatarSrc}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}
         onMlCopilotModeChange={props.onMlCopilotModeChange}

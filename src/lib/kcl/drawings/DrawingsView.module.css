@@ -12,13 +12,13 @@
   @apply bg-white shadow-lg;
 }
 .controls {
-  @apply absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center overflow-hidden rounded border b-3/60 bg-2 shadow-sm;
+  @apply absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 overflow-hidden rounded-lg border b-3/60 bg-2 p-1 shadow-sm;
 }
 .controls button {
-  @apply m-0 rounded-none border-0 bg-transparent px-3 py-1 text-xs text-inherit shadow-none;
+  @apply m-0 rounded-md border-0 bg-3 px-3 py-1 text-xs text-inherit shadow-none;
 }
 .controls button:hover {
-  @apply bg-3/50;
+  @apply bg-4/20;
 }
 .controls button:focus-visible {
   @apply outline outline-1 -outline-offset-2 outline-primary;

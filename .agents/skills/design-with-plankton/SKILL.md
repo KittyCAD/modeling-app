@@ -1,15 +1,14 @@
 ---
 name: design-with-plankton
-description: "Design or refactor a ZDS subsystem with Plankton: organize a concern under src/lib, separate independent systems through contribution contracts, and wire resources and changing inputs through the existing API. Use when explicitly invoked."
+description: "Use when designing or substantially changing a ZDS subsystem, cross-concern dependency, shared capability, Plankton contract, or resource lifetime. Identify existing owners, choose the smallest contract, and review the resulting architecture."
 ---
 
 # Design ZDS systems with Plankton
 
-Use Plankton to assemble the requested subsystem. Identify what it contributes,
-which resources it owns, and which inputs can change while it stays installed.
-Keep domain operations in ordinary functions and objects; use Plankton for their
-assembly, shared dependencies, and lifetimes. Do not redesign Plankton itself or
-introduce another registry unless the task establishes a missing capability.
+Keep domain operations in ordinary functions and objects. Use Plankton for
+assembly, shared dependencies, and lifetimes. Identify contributions, owned
+resources, and changing inputs. Only redesign Plankton or add a registry
+when the task establishes a missing capability.
 
 Read the [package guide](../../../packages/plankton/README.md) and relevant
 contracts and consumers before choosing the wiring. The
@@ -18,48 +17,74 @@ shows several concepts together. The app's
 [input helpers](../../../src/registry/inputs.ts) provide declared observations;
 they are application helpers, not additional package primitives.
 
+## Establish ownership before choosing the wiring
+
+Trace a requested action from a real consumer to the code that owns the state
+it changes. Search for existing contracts, registrations, and implementations
+on the target branch. For a stack, also check the immediate base and the final
+tree for overlapping work, including similar components under different names.
+
+Name what the feature owns, what it can reuse, and what should survive its
+removal. Manufacturing owns quotes, Projects owns browsing, and Workspace
+owns tab selection.
+
+### One Area or several?
+
+Should users be able to place, resize, or close these views independently?
+Projects and Project Files can sit side by side as separate Areas. A jobs list,
+submission form, and receipt are steps within one Manufacturing Area. Switch
+views in the initiating pane. Check that a second pane keeps its place and
+the saved layout stays unchanged.
+
+### Investigate a second implementation
+
+When registrations, visibility checks, components, or services overlap, trace
+the constraint back to its owner. Before copying a file browser, find where it
+assumes the selected project. Distinguish a missing project binding, which
+Workspace detects, from an empty file list, which the Area detects. The Area
+can supply both views.
+
+Trace existing operations through selection, persistence, undo, and plugin
+removal. Extend the owner only as far as the workflow needs. For example,
+chat can ask Workspace to reveal its Area. Workspace decides placement,
+focus, and persistence. Test a user-created layout with the contributor
+disabled and enabled again.
+
 ## Give the concern a home and a small public contract
 
-Bundle the concern's domain code, components, settings, and tests under
-`src/lib/<concern>/`. Put its Plankton assembly in `src/lib/<concern>/registry/`:
-typically `contract.ts` for tokens and types, and `index.ts` for the Extensions
-or plugins to install. Split larger adapters into neighboring files and export
-the bundle through `index.ts`. Reuse existing shared contracts, including those
-under `src/registry/contracts`, rather than creating competing tokens or moving
-unrelated files just to regularize their locations.
+Keep domain code, components, settings, and tests in `src/lib/<concern>/`.
+Put tokens and types in `registry/contract.ts` and assembly in
+`registry/index.ts`. Split larger adapters into neighboring files. Reuse
+shared contracts in `src/registry/contracts` without moving unrelated files.
 
-The app [discovers registry entrypoints](../../../src/registry/registry.ts) through
-`src/lib/*/registry/index.ts`; its default export is an Extension, often an array.
-Check that discovery before adding a second installation path. Define plugins
-within the concern's registry folder and include them in that default export;
-use the existing [ZDS plugin helper](../../../src/registry/createZdsPlugin.ts)
-when settings and feature-controlled activation are needed. A subdirectory is
-not automatically installed just because it contains an Extension.
+The app [discovers registry entrypoints](../../../src/registry/registry.ts)
+through `src/lib/*/registry/index.ts`. Its default export is an Extension,
+often an array. Include plugins there explicitly. Subdirectories aren't
+installed automatically. Use the [ZDS plugin helper](../../../src/registry/createZdsPlugin.ts)
+for settings and feature-controlled activation.
 
 Keep the domain implementation usable without the Registry. Supply ordinary
 capabilities to its constructor; let `registry/` adapt injected exports and live
 observations to those capabilities. Avoid turning a domain object into a service
 locator or placing implementation code in a global wiring directory.
 
-Ask which parts could stand alone before adding imports between concerns.
-For example, home-project presentation and project-library operations need not
-orchestrate the cloud backend. The
-[cloud library adapter](../../../src/lib/cloudProjects/registry/library.ts)
-contributes entries, loading state, and library operations through the shared
+Before importing another concern, identify the fixed resource, optional
+capability, contributed behaviors, or changing state needed. Let the consumer
+define the smallest useful contract and providers implement it. Keep genuinely
+inseparable behavior together.
+
+For example, the [cloud library adapter](../../../src/lib/cloudProjects/registry/library.ts)
+supplies entries, loading state, and operations through the
 [Home](../../../src/registry/contracts/homeProjects.ts) and
 [project-library](../../../src/registry/contracts/projectLibraries.ts) contracts.
-Keep that knowledge in the cloud concern rather than teaching Home or the
-library coordinator to call cloud implementation details. A contract can describe
-a cloud-backed entry without its consumer depending on the cloud runtime.
-
-For a proposed cross-concern dependency, identify the actual need: a fixed
-resource, an optional capability, a list of contributed behaviors, or changing
-state. Let the receiving concern define the smallest useful contract and let
-other concerns implement it. Prefer this to backend-specific branches or an
-ever-growing coordinator. Do not split genuinely inseparable behavior merely to
-remove an import.
+Neither consumer needs to orchestrate the cloud backend.
 
 ## Choose the wiring from the behavior
+
+Before adding a Facet, name two independent contributors and explain how
+their inputs combine. Several views reading one jobs list still have one
+provider. Before adding a Service, name its provider, capability, and shared
+invariant or lifetime. Check whether an existing dependency supplies it.
 
 | The subsystem needs… | Use… | Check… |
 | --- | --- | --- |
@@ -72,16 +97,28 @@ remove an import.
 | Content that can be replaced while its owner stays alive | A Slot or a Factory's replaceable children | Replacement must preserve the owner's resources and captured dependencies. |
 | An installable plugin or a flag-controlled feature | Existing plugin or feature-gate helpers | Decide which controls remain available while the content is disabled. |
 
-Use arrays to package static registrations. A Factory is not needed to make
-static Bindings publish together: a Registry configuration already does that.
-Place a static Binding under a Factory when it belongs to that instance and
-captures its resources, not merely to give the array a name.
+Registry configuration publishes static Bindings together. Use a Factory
+for Bindings that capture its resources.
 
 Keep shared tokens in a contract module that providers and consumers can import
 without importing each other's implementations. Preserve token types with
 `contract` and derive contribution shapes with `InputOf` rather than duplicating
 interfaces. `contribute` takes a source function even for constant values;
 accepting a plain function value would be ambiguous with a source to execute.
+
+## Give each shared interaction one owner
+
+Let contributors report facts or supply operations. The system coordinating
+the interaction combines those inputs and decides what the user sees. Keep
+predicates synchronous and free of side effects when the answer is already
+available. Introduce asynchronous decisions only for work that requires them.
+
+For example, an editor and a quote form can each contribute a callback that
+reports unsaved work. Neither needs route details to answer that question.
+Workspace can collect the warnings and ask once, even when closing a tab also
+triggers navigation. Test both cancellation and success. Cancellation must
+preserve every draft. Each feature can clear its own state once the switch
+succeeds.
 
 ## Constructor inputs versus changing inputs
 
@@ -115,7 +152,19 @@ An event or command can read a live input when invoked; it needs no startup
 effect merely to defer that read. In components using `useSignals`, read the
 Registry directly rather than constructing a `computed` just to unwrap it.
 
-## Make ownership and change explicit
+## Separate identity, selection, and lifetime
+
+Name what identifies a resource, what selects it for display, and what releases
+it. A profile edit can replace a user object while the account stays the same.
+A tab can lose focus while its project remains open. Track the identity that
+actually owns a draft and handle changes to metadata or credentials separately.
+
+When an operation has an explicit target, bind it to that resource. Where two
+instances can coexist, start an operation on A, select B, then finish it.
+Check that only A changes. Repeat with A closed before completion and check
+that late results cannot affect B or a reopened A.
+
+### Check Plankton lifetimes
 
 Before implementing, describe what survives each relevant change: project
 switching, a feature toggle, a provider change, or replacement of child content.
@@ -161,6 +210,17 @@ Inject lightweight test Factories. If a module eagerly imports real defaults,
 mock the unrelated module boundary so unit tests do not require generated WASM;
 injection alone does not stop those imports. Use integration tests for the real
 wiring, and prefer existing coverage to new CI E2E tests.
+
+## Review the architecture of the final diff
+
+Trace imports, registrations, and call sites. Check which concerns own writes
+and cancellation, what survives feature removal, and whether each Facet or
+Service has a clear purpose. Can instances operate independently? Can selection,
+presentation, or metadata change without losing work? Look for duplicates that
+expose a missing capability and remove unnecessary wrappers or lifecycle steps.
+
+Correct problems within scope and flag unresolved ownership decisions for
+review. Keep the explanation proportional to the change.
 
 Follow repository verification guidance. Explain the resulting contributions,
 constructor dependencies, changing inputs, and cleanup in ordinary language,

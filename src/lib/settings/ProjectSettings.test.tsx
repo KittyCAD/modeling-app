@@ -30,24 +30,29 @@ vi.mock('@src/lib/boot', () => ({
     },
   }),
 }))
-vi.mock('@src/components/Settings/AllSettingsFields', () => ({
-  AllSettingsFields: ({ searchParamTab }: { searchParamTab: string }) => (
+vi.mock('@src/lib/settings/components/AllSettingsFields', () => ({
+  AllSettingsFields: ({
+    searchParamTab,
+    projectReadOnly,
+  }: {
+    searchParamTab: string
+    projectReadOnly?: boolean
+  }) => (
     <div>
       <p>Editing {searchParamTab} settings</p>
-      <button>Change setting</button>
+      <button disabled={searchParamTab === 'project' && projectReadOnly}>
+        Change setting
+      </button>
     </div>
   ),
 }))
-vi.mock('@src/components/Settings/SettingsSectionsList', () => ({
-  SettingsSectionsList: () => null,
-}))
-vi.mock('@src/components/Settings/AllKeybindingsFields', () => ({
+vi.mock('@src/lib/settings/components/AllKeybindingsFields', () => ({
   AllKeybindingsFields: () => <p>Custom keybindings</p>,
 }))
-vi.mock('@src/components/PluginList', () => ({
+vi.mock('@src/lib/settings/components/PluginList', () => ({
   PluginsList: () => <p>Installed plugins</p>,
 }))
-vi.mock('@src/components/Settings/SettingsSearchBar', () => ({
+vi.mock('@src/lib/settings/components/SettingsSearchBar', () => ({
   SettingsSearchBar: () => null,
 }))
 
@@ -94,7 +99,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   router.dispose()
 })
 
-it('keeps project-level settings available in the legacy file route', () => {
+it('keeps Home settings independent of an old project', () => {
   registry = new Registry()
   allowLegacyProject = true
   legacyProject = {
@@ -104,10 +109,10 @@ it('keeps project-level settings available in the legacy file route', () => {
     }),
   }
   render(
-    <MemoryRouter initialEntries={['/file/legacy/settings?tab=project']}>
+    <MemoryRouter initialEntries={['/home/settings?tab=project']}>
       <Settings />
     </MemoryRouter>
   )
-  expect(screen.getByText('This project')).toBeVisible()
-  expect(screen.getByText('Editing project settings')).toBeVisible()
+  expect(screen.queryByText('This project')).not.toBeInTheDocument()
+  expect(screen.queryByText('Editing project settings')).not.toBeInTheDocument()
 })

@@ -1,39 +1,29 @@
-import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
 import { ActionButton } from '@src/components/ActionButton'
-import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
-import Loading from '@src/components/Loading'
 import { MachineApiController } from '@src/components/MachineApiController'
-import ModelingMachineProvider from '@src/components/ModelingMachineProvider'
-import ModelingPageProvider from '@src/components/ModelingPageProvider'
-import { OpenedProject } from '@src/components/OpenedProject'
 import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
 import { TestLayout } from '@src/lib/layout/TestLayout'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
-import { closeLegacyProjectOnRouteExit } from '@src/lib/projectSession/legacyRouteLifecycle'
 import {
   baseLoader,
-  fileLoader,
+  redirectFileBookmark,
   homeLoader,
   projectLoader,
   localLoader,
 } from '@src/lib/routeLoaders'
-import Home from '@src/routes/Home'
-import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import { GlobalWorkspaceEffects } from '@src/lib/workspaces/GlobalWorkspaceEffects'
 import { Settings } from '@src/routes/Settings'
-import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
+import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import SignIn from '@src/routes/SignIn'
-import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import { Suspense, useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
-  Outlet,
   RouterProvider,
   createBrowserRouter,
   createHashRouter,
@@ -48,7 +38,6 @@ const createRouter = isDesktop() ? createHashRouter : createBrowserRouter
 export const Router = () => {
   useSignals()
   const app = useApp()
-  const { kclManager } = useSingletons()
   const router = useMemo(
     () =>
       createRouter([
@@ -63,130 +52,21 @@ export const Router = () => {
               errorElement: <ErrorPage />,
               loader: baseLoader({ app }),
             },
-            ...createProjectShellRoutes({
-              inputs: projectShellInputs(app.registry, app.commands),
+            ...createWorkspaceRoutes({
+              inputs: workspaceShellInputs(app.registry),
+              global: {
+                controller: globalWorkspaceFor(app.registry),
+                loader: homeLoader({ app }),
+                settings: <Settings />,
+                effects: <GlobalWorkspaceEffects />,
+              },
               project: projectLoader({ app }),
               local: localLoader({ app }),
             }),
             {
-              loader: fileLoader({
-                app,
-              }),
-              shouldRevalidate: createFileRouteRevalidation(
-                PATHS.FILE + '/:id',
-                PATHS.SETTINGS
-              ),
-              id: PATHS.FILE,
-              path: PATHS.FILE + '/:id',
+              path: '/file/:id/*',
+              loader: redirectFileBookmark({ app }),
               errorElement: <ErrorPage />,
-              element: (
-                <ModelingPageProvider>
-                  <Suspense
-                    fallback={
-                      <div className="absolute inset-0 grid place-content-center">
-                        <Loading>Loading Design Studio...</Loading>
-                      </div>
-                    }
-                  >
-                    <ModelingMachineProvider>
-                      <Outlet />
-                      <OpenedProject />
-                      <CommandBar />
-                    </ModelingMachineProvider>
-                  </Suspense>
-                </ModelingPageProvider>
-              ),
-              children: [
-                {
-                  id: PATHS.FILE + 'SETTINGS',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.SETTINGS),
-                      element: <Settings />,
-                    },
-                    {
-                      path: makeUrlPathRelative(PATHS.ONBOARDING),
-                      element: <OnboardingRootRoute />,
-                      children: onboardingRoutes,
-                    },
-                  ],
-                },
-                {
-                  id: PATHS.FILE + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              path: PATHS.HOME,
-              errorElement: <ErrorPage />,
-              element: (
-                <>
-                  <Outlet />
-                  <Home />
-                  <CommandBar />
-                </>
-              ),
-              id: PATHS.HOME,
-              loader: homeLoader({ app }),
-              children: [
-                {
-                  index: true,
-                  element: <></>,
-                  id: PATHS.HOME + 'SETTINGS',
-                },
-                {
-                  path: makeUrlPathRelative(PATHS.SETTINGS),
-                  element: <Settings />,
-                },
-                {
-                  id: PATHS.HOME + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              path: PATHS.LIBRARY + '/:libraryId',
-              errorElement: <ErrorPage />,
-              element: (
-                <>
-                  <Outlet />
-                  <Home />
-                  <CommandBar />
-                </>
-              ),
-              id: PATHS.LIBRARY,
-              loader: homeLoader({ app }),
-              children: [
-                {
-                  index: true,
-                  element: <></>,
-                  id: PATHS.LIBRARY + 'INDEX',
-                },
-                {
-                  path: makeUrlPathRelative(PATHS.SETTINGS),
-                  element: <Settings />,
-                },
-                {
-                  id: PATHS.LIBRARY + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
             },
             {
               path: PATHS.SIGN_IN,
@@ -227,16 +107,8 @@ export const Router = () => {
       ]),
     [app]
   )
-  // TODO: Remove this effect and closeLegacyProjectOnRouteExit when the legacy file route is retired.
-  useEffect(
-    () => closeLegacyProjectOnRouteExit(router, () => app.closeLegacyProject()),
-    [app, router]
-  )
-
   return (
-    <NetworkStatusProvider
-      engineCommandManager={kclManager.engineCommandManager}
-    >
+    <NetworkStatusProvider engineCommandManager={app.engineCommandManager}>
       <MachineApiController />
       <RouterProvider router={router} />
     </NetworkStatusProvider>

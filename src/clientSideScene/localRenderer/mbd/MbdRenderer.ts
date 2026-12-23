@@ -133,6 +133,10 @@ export class MbdRenderer {
     parent.add(this.group)
   }
 
+  setVisible(visible: boolean) {
+    this.group.visible = visible
+  }
+
   // When a new GLB is accepted: build the face lookup from the B-rep.
   setGeometry(gltf: KITTYCAD_GLTF) {
     this.resolver = BrepAttachmentResolver.fromGltf(gltf)

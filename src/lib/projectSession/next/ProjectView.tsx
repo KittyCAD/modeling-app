@@ -1,46 +1,30 @@
-import { filterStatusBarItemsForScopes } from '@src/registry/contracts/statusBar'
+import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import {
-  defaultGlobalStatusBarItems,
-  defaultLocalStatusBarItems,
-} from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import {
-  autoUpdateDownloadProgressSignal,
-  autoUpdateReadySignal,
-} from '@src/lib/autoUpdate'
-import { EditorsPane } from '@src/lib/editors/EditorsPane'
-import { LayoutRootNode } from '@src/lib/layout/components'
-import {
-  type AreaLibrary,
-  type Layout,
-  LayoutType,
-} from '@src/lib/layout/types'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { isPlaywright } from '@src/lib/isPlaywright'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
+import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
+import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
+import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
 import { reportRejection } from '@src/lib/trap'
-import { useEffect, useMemo, useState } from 'react'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 
-/**
- * Just a temp layout while we build up parity with the old one.
- */
-const tempLayout: Layout = {
-  id: 'next-editors',
-  label: 'Editors',
-  type: LayoutType.Simple,
-  areaType: 'editors',
-}
+import { useEffect, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
   session,
   inputs,
+  selected,
+  active,
 }: {
+  selected: ProjectWorkspaceSelection
+  active?: EditorAreaGroup
   session: OpenProjectSession
-  inputs: Omit<ProjectShellInputs, 'session'>
+  inputs: Omit<WorkspaceShellInputs, 'session'>
 }) {
   useSignals()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
@@ -51,84 +35,63 @@ export function ProjectView({
       .catch(reportRejection)
   }, [])
   const editors = inputs.editors.value
-  const naming = inputs.naming.value
-  const { contents, metadata } = session.project.value
-  const [layout, setLayout] = useState(() => structuredClone(tempLayout))
-  const areaLibrary = useMemo<AreaLibrary>(
-    () => ({
-      editors: {
-        hide: () => false,
-        Component: (props) => (
-          <EditorsPane
-            {...props}
-            editors={editors}
-            naming={naming}
-            indicators={inputs.indicators}
-            onOpenEditor={inputs.openEditor}
-          />
-        ),
-      },
-    }),
-    [editors, naming, inputs]
-  )
+  const activeChatView = useSignal<EditorAreaGroup>()
+  useEffect(() => {
+    activeChatView.value = active
+  }, [active, activeChatView])
+  const settings = inputs.settings.value
+  useProjectNativeMenu(inputs, session, active)
+  useProjectRemoval(session, inputs.router.value)
   return (
     <div
-      className="flex h-screen flex-col bg-default text-default"
+      className="flex min-h-0 flex-1 flex-col"
+      ref={
+        isPlaywright()
+          ? (element) => {
+              if (!element) return
+              Object.defineProperty(element, 'playwrightProject', {
+                configurable: true,
+                value: {
+                  session,
+                  editor: active?.editor,
+                  saveState: () =>
+                    active && inputs.save.peek()?.state(active.editor).peek(),
+                  pendingReads: playwrightFileReads(session.signal),
+                },
+              })
+              return () => {
+                Reflect.deleteProperty(element, 'playwrightProject')
+              }
+            }
+          : undefined
+      }
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <ProjectHeaderSessionContext.Provider value={session}>
-        <AppHeader items={inputs.header} appearance="project-shell" />
-      </ProjectHeaderSessionContext.Provider>
-      <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
-        <LayoutRootNode
-          layout={layout}
-          getLayout={() => layout}
-          setLayout={setLayout}
-          layoutName="next"
-          areaLibrary={areaLibrary}
-          showDebugPanel={false}
-          notifications={[]}
-          artifactGraph={new Map()}
-        />
-      </main>
-      <StatusBar
-        globalItems={[
-          ...defaultGlobalStatusBarItems({
-            autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
-            autoUpdateReady: autoUpdateReadySignal.value,
-            onRestartToUpdate: () => {
-              window.electron?.appRestart()
-            },
-          }),
-          ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
-            'project',
-          ]),
-          ...(!session.project.value.storage
-            ? [
-                {
-                  id: 'project-path',
-                  element: 'text',
-                  label: contents.path,
-                  className: 'max-w-[50vw] [&>span]:truncate',
-                  toolTip: { children: contents.path },
-                } satisfies StatusBarItemType,
-              ]
-            : []),
-        ]}
-        localItems={[
-          ...(!metadata.readWriteAccess
-            ? [
-                {
-                  id: 'read-only',
-                  element: 'text',
-                  label: 'View-only',
-                } satisfies StatusBarItemType,
-              ]
-            : []),
-          ...defaultLocalStatusBarItems,
-        ]}
-      />
+      <ProjectConversationProvider
+        tabId={selected.tabId}
+        opening={session}
+        inputs={inputs.conversation}
+        active={activeChatView}
+      >
+        <main
+          aria-label="Editor views"
+          className="isolate flex min-h-0 flex-1 flex-col"
+        >
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
+        </main>
+      </ProjectConversationProvider>
     </div>
   )
 }

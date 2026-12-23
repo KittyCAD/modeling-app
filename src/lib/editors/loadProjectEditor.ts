@@ -1,4 +1,5 @@
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
+import { markAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { isErr } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
@@ -12,7 +13,12 @@ export async function loadProjectEditor(
   {
     signal,
     reuseExisting = false,
-  }: { signal?: AbortSignal; reuseExisting?: boolean } = {}
+    approvedBytes,
+  }: {
+    signal?: AbortSignal
+    reuseExisting?: boolean
+    approvedBytes?: number
+  } = {}
 ): Promise<Editor | Error> {
   if (signal?.aborted) return new Error('Opening the editor was cancelled')
   const projects = getProjectSession()
@@ -22,7 +28,13 @@ export async function loadProjectEditor(
   }
   const existing = () =>
     reuseExisting
-      ? editors.editors.peek().find((editor) => editor.src.peek() === src)
+      ? editors.editors
+          .peek()
+          .find(
+            (editor) =>
+              editors.openingFor(editor) === session &&
+              editor.src.peek() === src
+          )
       : undefined
   const opened = existing()
   if (opened) return opened
@@ -35,9 +47,12 @@ export async function loadProjectEditor(
     if (!projects.listFiles().some((file) => file.path === src)) {
       return new Error('The selected file is no longer available')
     }
-    return (
-      existing() ?? editors.openEditor(src, new TextDecoder().decode(bytes))
-    )
+    const reusable = existing()
+    if (reusable) return reusable
+    const editor = editors.openEditor(src, { bytes, approvedBytes }, session)
+    if (!isErr(editor) && session.project.peek().storage?.type === 'cloud')
+      markAdoptedCloudSource(editor)
+    return editor
   } catch (error) {
     return isErr(error)
       ? error

@@ -172,6 +172,7 @@ const createFakeController = ({
     restoreMigration: vi.fn(async () => {}),
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
+    waitForProjectEdits: vi.fn(),
     sendOrQueue: vi.fn(),
     startConversation: vi.fn().mockResolvedValue(undefined),
     steer: vi.fn(),
@@ -230,6 +231,31 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
+    const fake = createFakeController({
+      actorContext: {
+        conversationId: 'new-id',
+        conversation: { exchanges: [] },
+      },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            composer: { autoFocus: false },
+          })}
+        />
+      </MemoryRouter>
+    )
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', null])
+    )
+    act(() => fake.setSnapshot({ conversation: completedConversation }))
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', 'new-id'])
+    )
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {
@@ -337,7 +363,6 @@ describe('ZookeeperConversationPane', () => {
               project: 'project-mode',
               user: 'user-mode',
             } as PaneProps['zookeeperMode'],
-            userAvatarSrc: 'avatar.png',
           })}
         />
       </MemoryRouter>
@@ -371,7 +396,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.initialMlCopilotMode).toBe('project-mode')
     expect(props.modeOptions).toBe(modeOptions)
     expect(props.modeScopeKey).toBe('/projects/cube')
-    expect(props.userAvatarSrc).toBe('avatar.png')
   })
 
   test('stays reactive to actor state and controller signals', () => {

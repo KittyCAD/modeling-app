@@ -1,0 +1,26 @@
+.remaining {
+  stroke: color-mix(in srgb, var(--chat-activity) 74%, currentColor);
+}
+
+.trace {
+  stroke: var(--chat-activity);
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :global(:root:not([data-reduce-motion])) .trace {
+    animation: trace 3s linear infinite;
+  }
+}
+
+@keyframes trace {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (forced-colors: active) {
+  .remaining,
+  .trace {
+    stroke: ButtonText;
+  }
+}

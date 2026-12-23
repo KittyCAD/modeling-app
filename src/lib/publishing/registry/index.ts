@@ -1,4 +1,6 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { reportRejection } from '@src/lib/trap'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -6,6 +8,8 @@ import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/header
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { ProjectSessionPublishButton } from '@src/lib/publishing/ProjectSessionPublishButton'
 import { PublishButton } from '@src/lib/publishing/PublishButton'
+import type { PublishDrafts } from '@src/lib/publishing/PublishControl'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
@@ -39,6 +43,7 @@ const publishHeader = factory({
     homeEntries: observe(homeProjectEntriesFacet),
     keymap: observeService(keymapService),
     markdown: observeService(markdownEditorService),
+    tabs: observeService(workspaceTabsService),
   },
   create: ({
     session,
@@ -54,7 +59,15 @@ const publishHeader = factory({
     homeEntries,
     keymap,
     markdown,
+    tabs,
   }) => {
+    const drafts: PublishDrafts = signal({})
+    const onOpenAccount = () => {
+      void tabs
+        .required()
+        .openGlobal('account', 'account.profile')
+        .catch(reportRejection)
+    }
     function LegacyPublishHeaderItem() {
       useSignals()
       const project = session.current.value?.project.value
@@ -91,12 +104,15 @@ const publishHeader = factory({
         homeEntries: homeEntries.value,
         keymap: keymap.current.value,
         markdownEditor: markdown.current.value,
+        onOpenAccount,
+        drafts,
       })
     }
 
     function ProjectPublishHeaderItem() {
       useSignals()
-      const opening = useContext(ProjectHeaderSessionContext)
+      const header = useContext(ProjectHeaderSessionContext)
+      const opening = header?.session
       const projects = nextSession.current.value
       const account = auth.current.value
       const token = account?.token.value
@@ -131,6 +147,7 @@ const publishHeader = factory({
       if (
         !opening ||
         opening.signal.aborted ||
+        opening.project.value.version ||
         projects?.currentSession.value !== opening ||
         !account ||
         !cloudStorage ||
@@ -142,6 +159,7 @@ const publishHeader = factory({
         return null
 
       return createElement(ProjectSessionPublishButton, {
+        hasValidModel: header.hasValidModel.value,
         session: opening,
         cloud: cloudStorage,
         editors: documents,
@@ -157,11 +175,13 @@ const publishHeader = factory({
         isCurrent,
         keymap: keymap.current.value,
         markdownEditor: markdown.current.value,
+        onOpenAccount,
+        drafts,
       })
     }
 
     function PublishHeaderItem() {
-      const opening = useContext(ProjectHeaderSessionContext)
+      const opening = useContext(ProjectHeaderSessionContext)?.session
       return opening
         ? createElement(ProjectPublishHeaderItem)
         : createElement(LegacyPublishHeaderItem)
@@ -171,6 +191,8 @@ const publishHeader = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'publish.open',
+          requiresProject: true,
+          workspacePlacement: 'end' as const,
           order: 100,
           Component: PublishHeaderItem,
         })),

@@ -1,3 +1,4 @@
+import { paneRegion, paneButton } from '@e2e/playwright/lib/paneSupport'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
@@ -105,9 +106,6 @@ isometricAt = view::named(
 )
 `
 
-const VIEW_SWITCHER_PANE = `#${DefaultLayoutPaneID.NamedViews}-pane`
-const VIEW_SWITCHER_BUTTON = `${DefaultLayoutPaneID.NamedViews}-pane-button`
-
 async function writeTopTargetProject(
   dir: string,
   fs: PromisifiedZooDesignStudioFS
@@ -167,7 +165,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
     await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
 
-    const rows = page.locator(VIEW_SWITCHER_PANE).getByTestId('named-view-row')
+    const rows = paneRegion(page, 'named-views').getByTestId('named-view-row')
     const top = rows.filter({ hasText: 'Top' })
 
     await top.getByRole('button', { name: 'Apply Top', exact: true }).click()
@@ -196,7 +194,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
     await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
 
-    const rows = page.locator(VIEW_SWITCHER_PANE).getByTestId('named-view-row')
+    const rows = paneRegion(page, 'named-views').getByTestId('named-view-row')
     const top = rows.filter({ hasText: 'Top' })
     const defaultView = rows.filter({ hasText: 'Default View' })
 
@@ -224,8 +222,8 @@ test.describe('KCL named views', { tag: '@web' }, () => {
     await folderSetupFn((dir) => writeTopTargetProject(dir, fs))
     await homePage.openProject('top-target')
     await scene.settled()
-    const pane = page.locator(VIEW_SWITCHER_PANE)
-    await expect(page.getByTestId(VIEW_SWITCHER_BUTTON)).toBeVisible()
+    const pane = paneRegion(page, 'named-views')
+    await expect(paneButton(page, 'named-views')).toBeVisible()
     await expect(pane).toHaveCount(0)
     await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
     await expect(pane).toBeVisible()
@@ -267,8 +265,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
     await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
 
-    await page
-      .locator(VIEW_SWITCHER_PANE)
+    await paneRegion(page, 'named-views')
       .getByRole('button', { name: 'Apply IsometricAt', exact: true })
       .click()
 

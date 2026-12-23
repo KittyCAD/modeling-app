@@ -1,6 +1,9 @@
-import { ActionButton } from '@src/components/ActionButton'
+import {
+  ActionButton,
+  type ActionButtonProps,
+} from '@src/components/ActionButton'
 import { getDesktopHandoffUrl } from '@src/lib/browserHandoff'
-import { PATHS } from '@src/lib/routePaths'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'
 import type { ProjectExplorerProjectMenuItemComponentProps } from '@src/registry/contracts/projectExplorer'
@@ -8,7 +11,6 @@ import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
 
 const downloadIcon = {
   icon: 'download' as const,
-  bgClassName: '!bg-transparent rounded-sm',
 }
 
 export function GetDesktopAppLink({
@@ -16,15 +18,18 @@ export function GetDesktopAppLink({
   testId,
   onMouseUp,
   showIcon = false,
+  variant,
 }: {
   className: string
   testId: string
   onMouseUp?: () => void
   showIcon?: boolean
+  variant?: ActionButtonProps['variant']
 }) {
   return (
     <ActionButton
       Element="externalLink"
+      variant={variant}
       to={withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)}
       className={className}
       iconStart={showIcon ? downloadIcon : undefined}
@@ -43,6 +48,7 @@ export function HomeGetDesktopApp({ className }: HomeSidebarItemProps) {
       className={className}
       testId="home-get-desktop-app"
       showIcon
+      variant="ghost"
     />
   )
 }
@@ -79,10 +85,12 @@ export function ProjectMenuOpenInDesktopApp({
 /** The handoff needs a cloud identity, not a legacy project controller. */
 export function OpenInDesktopAppLink({
   id,
+  versionId,
   className,
   close,
 }: {
   id: string | undefined
+  versionId?: string
   className: string
   close: () => void
 }) {
@@ -95,7 +103,13 @@ export function OpenInDesktopAppLink({
         className={className}
         onClick={() => {
           window.location.href = getDesktopHandoffUrl(
-            new URL(`${PATHS.PROJECT}/${id}`, window.location.origin)
+            new URL(
+              projectWorkspaceHref({
+                scope: 'project',
+                project: { kind: 'cloud', id, versionId },
+              }),
+              window.location.origin
+            )
           )
           close()
         }}

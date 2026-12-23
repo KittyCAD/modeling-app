@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
 import { PLAYWRIGHT_LAYOUT_SETTINGS } from '@e2e/playwright/lib/appSetup'
 import { settingsToToml } from '@e2e/playwright/lib/settingsSupport'
@@ -14,11 +15,13 @@ function screenshotName(step: number, name: string, mode: Themes) {
 const screenshotMasks = (page: Page) => [
   page.getByTestId(/network-toggle/),
   page.getByTestId('user-sidebar-toggle').locator('.avatar'),
+  page.getByTestId('engine-executing-status').locator('> span'),
 ]
 
 const screenshotOptions = (page: Page) => ({
   maxDiffPixels: 100,
   mask: screenshotMasks(page),
+  stylePath: join(__dirname, 'snapshot-tests.css'),
 })
 
 async function waitForThemeApplied(page: Page, mode: Themes) {
@@ -66,8 +69,8 @@ function runTestForTheme(mode: Themes) {
     const tomlStr = settingsToToml({
       settings: {
         ...PLAYWRIGHT_LAYOUT_SETTINGS,
+        modeling: { use_local_renderer: true },
         app: {
-          onboarding_status: 'dismissed',
           appearance: {
             theme: mode,
           },
@@ -101,6 +104,15 @@ function runTestForTheme(mode: Themes) {
     await test.step('Create a project', async () => {
       await toolbar.openFeatureTreePane()
       await editor.openPane()
+
+      // Start Sketch can enable before the local renderer finishes its initial camera fit.
+      // The planes overlap here after framing, but the first frame shows background.
+      await scene.expectPixelColor(
+        mode === Themes.Dark ? [63, 66, 61] : [223, 224, 223],
+        { x: 0.36, y: 0.5 },
+        10,
+        { format: 'ratio' }
+      )
 
       await expect(page).toHaveScreenshot(
         screenshotName(step++, 'project-created', mode),

@@ -85,6 +85,7 @@ export default function ProjectSidebarMenu({
   onOpenSettings,
   onGoHome,
   onAddFile,
+  onRenameProject,
   commands,
   machineApiEnabled,
   machineCount,
@@ -98,6 +99,7 @@ export default function ProjectSidebarMenu({
   onOpenSettings: () => void
   onGoHome: () => void
   onAddFile: () => void
+  onRenameProject?: () => void
   commands: Pick<CommandSystemService, 'actor' | 'send'>
   machineApiEnabled: boolean
   machineCount: number
@@ -149,6 +151,18 @@ export default function ProjectSidebarMenu({
   const projectMenuItems = useMemo<Exclude<ProjectMenuItem, null>[]>(
     () => {
       const items: ProjectMenuItem[] = [
+        {
+          id: 'rename-project',
+          Element: 'button' as const,
+          tabIndex: 0,
+          children: (
+            <span className={projectMenuItemLabelClassName}>
+              Rename project
+            </span>
+          ),
+          disabled: !onRenameProject,
+          onClick: onRenameProject,
+        },
         {
           id: 'settings',
           Element: 'button' as const,
@@ -360,6 +374,7 @@ export default function ProjectSidebarMenu({
       contributedProjectMenuItems,
       commands.actor,
       onAddFile,
+      onRenameProject,
       machineCount,
       projectArchiveKeybinding,
       projectSettingsKeybinding,
@@ -382,7 +397,7 @@ export default function ProjectSidebarMenu({
   }, [contributedProjectBreadcrumbBadges, project, projectPath])
 
   const menuItemClassName =
-    'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-sm px-2 py-1 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 border-none text-left text-sm leading-5 text-chalkboard-100 dark:text-chalkboard-10 '
+    'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-md px-2 py-1 cursor-pointer hover:bg-3/60 border-none text-left text-sm leading-5 text-default focus-visible:outline-primary '
 
   return (
     <Popover className="relative min-w-0 [-webkit-app-region:no-drag]">
@@ -393,9 +408,7 @@ export default function ProjectSidebarMenu({
       />
       <Popover.Panel
         data-testid="project-sidebar-menu"
-        className={`z-10 absolute top-full left-0 mt-1 pb-1 w-64 bg-chalkboard-10 dark:bg-chalkboard-90
-          border border-solid border-chalkboard-20 dark:border-chalkboard-90 rounded
-          shadow-lg`}
+        className="studio-menu z-10 absolute top-full left-0 mt-1 pb-1 w-64"
       >
         {({ close }) => (
           <ul className="relative flex flex-col items-stretch content-stretch p-0.5">
@@ -403,7 +416,7 @@ export default function ProjectSidebarMenu({
               if (isProjectMenuBreak(props)) {
                 return index !== projectMenuItems.length - 1 ? (
                   <li key={props.id} className="contents">
-                    <hr className="my-0 border-chalkboard-20 dark:border-chalkboard-80" />
+                    <hr className="my-0 b-5 dark:b-4" />
                   </li>
                 ) : null
               }

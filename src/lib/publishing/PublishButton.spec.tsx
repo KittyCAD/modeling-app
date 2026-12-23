@@ -1,3 +1,4 @@
+import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import type {
   ProjectPublishSubmission,
   PublishedProject,
@@ -65,6 +66,7 @@ import {
   type PublishButtonProps,
 } from '@src/lib/publishing/PublishButton'
 import type {
+  HomeProjectActionsService,
   HomeProjectDuplicateToLibraryTarget,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
@@ -130,6 +132,7 @@ function publishProps({
         mockState.getCurrentProjectPublicationDetails,
       idFor: () => 'remote-123',
     },
+    onOpenAccount: vi.fn(),
     editor: {
       astSignal: signal<PublishButtonProps['editor']['astSignal']['value']>({
         type: 'Program',
@@ -195,7 +198,7 @@ describe('PublishButton', () => {
         'data-icon',
         icon
       )
-      expect(publishButton).not.toHaveClass('bg-warn-10/60')
+      expect(publishButton).not.toHaveClass(getProjectHeaderButtonClasses(true))
       expect(mockState.useProjectStatus).toHaveBeenCalledWith(
         expect.objectContaining({
           publishCurrentProject: mockState.publishCurrentProject,
@@ -284,8 +287,7 @@ describe('PublishButton', () => {
     renderPublishButton()
     const publishButton = screen.getByTestId('publish-button')
     expect(publishButton).toHaveAccessibleName('Changes requested')
-    expect(publishButton).toHaveClass('bg-warn-10/60')
-    expect(publishButton).toHaveClass('border-warn-80')
+    expect(publishButton).toHaveClass(getProjectHeaderButtonClasses(true))
     expect(screen.getByTestId('publish-button-icon')).toHaveAttribute(
       'data-icon',
       'triangleExclamation'
@@ -305,10 +307,8 @@ describe('PublishButton', () => {
     )
   })
   test('publishes the cloud clone contents while preserving later source edits', async () => {
-    const duplicateToLibrary = vi.fn().mockResolvedValue({
-      defaultFile: '/cloud/example/main.kcl',
-      localProjectPath: '/cloud/example',
-    })
+    const duplicateToLibrary =
+      vi.fn<HomeProjectActionsService['duplicateToLibrary']>()
     const writeToFile = vi
       .fn<PublishButtonProps['editor']['writeToFile']>()
       .mockResolvedValue(undefined)
@@ -332,6 +332,7 @@ describe('PublishButton', () => {
     duplicateToLibrary.mockImplementation(async () => {
       codeState.value = 'later source edit'
       return {
+        address: { type: 'cloud', projectId: 'remote-123' },
         defaultFile: '/cloud/example/main.kcl',
         localProjectPath: '/cloud/example',
       }

@@ -4,6 +4,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { Logo } from '@src/components/Logo'
 import { AutoUpdateStatus } from '@src/components/StatusBar/AutoUpdateStatus'
 import env, { updateEnvironment } from '@src/env'
+import { ApiOverrideRecovery } from '@src/lib/auth/ApiOverrideRecovery'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import {
@@ -15,7 +16,11 @@ import {
   APP_NAME,
   SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
 } from '@src/lib/constants'
-import { readEnvironmentFile, writeEnvironmentFile } from '@src/lib/desktop'
+import {
+  readEnvironmentConfigurationApiSubdomain,
+  readEnvironmentFile,
+  writeEnvironmentFile,
+} from '@src/lib/desktop'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { mark } from '@src/lib/performance'
@@ -127,9 +132,6 @@ const SignIn = () => {
 
     electron.createFallbackMenu().catch(reportRejection)
     // Disable these since they cannot be accessed within the sign in page.
-    electron
-      .disableMenu('Help.Replay onboarding tutorial')
-      .catch(reportRejection)
     electron.disableMenu('Help.Show all commands').catch(reportRejection)
   }, [])
 
@@ -174,7 +176,19 @@ const SignIn = () => {
     const signInAttempt = signInAttemptRef.current + 1
     signInAttemptRef.current = signInAttempt
     const requestedEnvironment = selectedEnvironment.trim()
-    updateEnvironment(requestedEnvironment)
+    const apiSubdomain = await readEnvironmentConfigurationApiSubdomain(
+      fileOperations,
+      requestedEnvironment
+    ).catch((error) => {
+      if (signInAttemptRef.current === signInAttempt) reportRejection(error)
+      return undefined
+    })
+    if (
+      signInAttemptRef.current !== signInAttempt ||
+      apiSubdomain === undefined
+    )
+      return
+    updateEnvironment(requestedEnvironment, apiSubdomain)
     mark('config/env', {
       name: 'config/env',
       startTime: performance.now(),
@@ -468,6 +482,7 @@ const SignIn = () => {
                 </Link>
               </>
             )}
+            <ApiOverrideRecovery />
           </div>
           <Link
             className={`group relative xl:h-full xl:row-span-full md:col-start--1 xl:col-start-4 rounded-lg overflow-hidden grid place-items-center ${subtleBorder}`}

@@ -60,9 +60,13 @@ function setup(id: string) {
 }
 function View({
   resource,
+  settings = createTestSettings(),
+  sketching = false,
   id,
   selectionActions,
 }: {
+  settings?: ReturnType<typeof createTestSettings>
+  sketching?: boolean
   resource: KclSceneResource
   id: string
   selectionActions?: ModelingSelectionActions
@@ -71,6 +75,8 @@ function View({
   return (
     <div ref={target} data-testid={id}>
       <KclViewControls
+        settings={settings}
+        sketching={sketching}
         resource={resource}
         target={target}
         selectionActions={selectionActions}
@@ -133,4 +139,19 @@ it('offers selection actions from the viewport that opened the menu', () => {
   ).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: 'View KCL source code' }))
   expect(revealSource).toHaveBeenCalledOnce()
+})
+
+it('offers project grid controls in the sketch menu', () => {
+  const { resource } = setup('sketch')
+  const settings = createTestSettings()
+  const send = vi.spyOn(settings, 'send').mockImplementation(() => {})
+  const before = settings.current.peek().modeling.showSketchGrid.current
+  render(<View resource={resource} id="sketch" settings={settings} sketching />)
+  fireEvent.mouseUp(screen.getByTestId('sketch'), { button: 2 })
+  expect(screen.getByRole('button', { name: /Snap to Grid/ })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Show Sketch Grid' }))
+  expect(send).toHaveBeenCalledWith({
+    type: 'set.modeling.showSketchGrid',
+    data: { level: 'project', value: !before },
+  })
 })

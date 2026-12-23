@@ -1,56 +1,24 @@
 import { Popover } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
-import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { onboardingStartPath } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
-import { projectSession } from '@src/registry/contracts/projectSession'
 import { routerService } from '@src/registry/contracts/router'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import type { WebContentSendPayload } from '@src/menu/channels'
-import {
-  acceptOnboarding,
-  reportOnboardingStartFailure,
-  useOnboardingStartPending,
-} from '@src/routes/Onboarding/utils'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: help and onboarding navigation (useNavigate).
-import { useNavigate } from 'react-router-dom'
 
-const HelpMenuDivider = () => (
-  <div className="h-[1px] bg-chalkboard-110 dark:bg-chalkboard-80" />
-)
+const HelpMenuDivider = () => <div className="h-[1px] bg-3" />
 
 export function HelpMenu() {
   const app = useApp()
-  const navigate = useNavigate()
-  const isOnboardingStartPending = useOnboardingStartPending()
-
-  const replayOnboardingWorkflow = (onSuccess?: () => void) => {
-    void acceptOnboarding({
-      app,
-      onboardingStatus: onboardingStartPath,
-      navigate,
-    })
-      .then(onSuccess)
-      .catch(reportOnboardingStartFailure)
-  }
-
-  const cb = (data: WebContentSendPayload) => {
-    if (data.menuLabel === 'Help.Replay onboarding tutorial') {
-      replayOnboardingWorkflow()
-    }
-  }
-  useMenuListener(cb)
 
   return (
     <Popover className="relative flex items-stretch">
       <Popover.Button
-        className={`${defaultStatusBarItemClassNames} m-0`}
+        className={statusBarIconClasses}
         data-testid="help-button"
       >
         <CustomIcon name="questionMark" className="w-5 h-5" />
@@ -60,9 +28,10 @@ export function HelpMenu() {
         </Tooltip>
       </Popover.Button>
       <Popover.Panel
+        data-status-popover
         data-testid="help-menu"
         as="ul"
-        className="absolute right-0 left-auto flex flex-col w-64 gap-1 p-0 py-2 m-0 mb-1 text-sm border border-solid rounded shadow-lg bottom-full align-stretch text-chalkboard-10 dark:text-inherit bg-chalkboard-110 dark:bg-chalkboard-100 border-chalkboard-110 dark:border-chalkboard-80"
+        className="absolute right-0 left-auto flex flex-col w-64 gap-1 p-0 py-2 m-0 mb-1 text-sm studio-menu bottom-full align-stretch"
       >
         {({ close }) => (
           <>
@@ -133,25 +102,12 @@ export function HelpMenu() {
                 close()
                 openAccountSettings(
                   'keybindings',
-                  app.registry.required(routerService),
-                  app.registry.optional(projectSession)
+                  app.registry.required(routerService)
                 )
               }}
               data-testid="keybindings-button"
             >
               Keyboard shortcuts
-            </HelpMenuItem>
-            <HelpMenuItem
-              as="button"
-              aria-busy={isOnboardingStartPending}
-              disabled={isOnboardingStartPending}
-              onClick={() => {
-                replayOnboardingWorkflow(close)
-              }}
-            >
-              {isOnboardingStartPending
-                ? 'Starting onboarding tutorial...'
-                : 'Replay onboarding tutorial'}
             </HelpMenuItem>
           </>
         )}
@@ -175,7 +131,7 @@ function HelpMenuItem({
   ...props
 }: HelpMenuItemProps) {
   const baseClassName =
-    'block px-2 py-1 hover:bg-chalkboard-80 disabled:cursor-wait disabled:text-chalkboard-50 disabled:hover:bg-transparent dark:disabled:text-chalkboard-60'
+    'block px-2 py-1 hover:bg-3/60 focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-primary disabled:cursor-wait disabled:text-3 disabled:hover:bg-transparent'
   return (
     <li className="p-0 m-0">
       {as === 'a' ? (

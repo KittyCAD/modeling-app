@@ -1,5 +1,3 @@
-import legacyProjectHistory from '@src/lib/projectSession/registry/legacyProjectHistory'
-import legacyProjectMenu from '@src/lib/projectSession/registry/legacyProjectMenu'
 import saveStatusHeaderItem from '@src/lib/projectSession/registry/saveStatus'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
@@ -7,23 +5,20 @@ import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { setProjectDefaultFileInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import fsZds from '@src/lib/fs-zds'
 import { reportRejection } from '@src/lib/trap'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { getProjectInfo, writeProjectThumbnailFile } from '@src/lib/desktop'
 import {
+  FILE_EXT,
   PROJECT_SETTINGS_FILE_NAME,
   ASK_TO_OPEN_QUERY_PARAM,
   PROJECT_ID_QUERY_PARAM,
 } from '@src/lib/constants'
-import {
-  PATHS,
-  joinRouterPaths,
-  safeEncodeForRouterPaths,
-} from '@src/lib/paths'
-import { shouldNavigateToRequestedPath } from '@src/routes/Onboarding/navigation'
+import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
+import { PATHS, projectRoute } from '@src/lib/routePaths'
 import { observations as routerObservations } from '@src/registry/contracts/router'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
-import { observations as lspObservations } from '@src/lang/lsp/registry/contract'
 import { ExpectedFileOperationError } from '@src/lib/fileSystem/operationErrors'
 import {
   flushActiveTextFileWrite,
@@ -50,7 +45,6 @@ import {
   projectSession,
   type ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
-import { observations as engineConnectionObservations } from '@src/lib/engineConnection/registry/contract'
 
 export const projectSessionExtension = defineFactory({
   dependencies: {
@@ -59,8 +53,6 @@ export const projectSessionExtension = defineFactory({
     router: routerObservations,
     wasm: wasmObservations,
     settings: settingsObservations,
-    lsp: lspObservations,
-    engineConnection: engineConnectionObservations,
   },
   key: 'project-session-extension',
   create: ({
@@ -69,8 +61,6 @@ export const projectSessionExtension = defineFactory({
     router: routerInputs,
     wasm: wasmInputs,
     settings: settingsInputs,
-    lsp: lspInputs,
-    engineConnection: engineConnectionInputs,
   }) => {
     const project = signal<ZDSProject | undefined>(undefined)
     let refreshGeneration = 0
@@ -264,46 +254,29 @@ export const projectSessionExtension = defineFactory({
       openFile: async (path, options = {}) => {
         const router = routerInputs.routerService.required()
         const location = router.getLocation()
-        const target = joinRouterPaths(
-          PATHS.FILE,
-          safeEncodeForRouterPaths(path),
-          options.subRoute ?? ''
-        )
-        const settings = settingsInputs.settingsService.current.value?.get()
-        const isStaleOnboardingNavigation = Boolean(
-          settings &&
-            !shouldNavigateToRequestedPath({
-              currentPathname: location.pathname,
-              onboardingStatus: settings.app.onboardingStatus.current,
-              requestedPath: target,
-            })
-        )
-        if (isStaleOnboardingNavigation) return
-        const current = project.peek()
-        const editor = current?.executingEditor.peek()
-        const lsp = lspInputs.lspService.current.value
-        lsp?.onFileClose(editor?.path ?? null, current?.path ?? null)
-        lsp?.onFileOpen(
-          path,
-          options.projectPath ?? current?.path ?? fsZds.dirname(path)
-        )
-        engineConnectionInputs.engineConnectionService.current.value?.manager.rejectAllModelingCommands()
-        if (editor) {
-          if (editor.path && editor.path !== path) editor.resetForFileSwitch()
-          editor.isExecuting = false
-        }
+        const root =
+          options.projectPath ??
+          (path.endsWith(FILE_EXT) ? fsZds.dirname(path) : path)
+        const target =
+          projectRoute(addressForProjectDirectory(root)) +
+          (options.subRoute ?? '')
         // TODO: Move share-link query consumption into route navigation and remove
         // clearProjectId from ProjectSessionService. These parameters trigger the
         // desktop-open prompt and shared-project import, not session behavior.
         // Keep cleanup in this navigation until that move: updating the old URL
         // separately can navigate back and reopen the project's default file.
         const params = new URLSearchParams(location.search)
+        params.delete('file')
+        const file = getContainedRelativePath(
+          { relative: fsZds.relative, sep: fsZds.sep },
+          root,
+          path
+        )
+        if (file) params.set('file', file)
         params.delete(ASK_TO_OPEN_QUERY_PARAM)
         if (options.clearProjectId) params.delete(PROJECT_ID_QUERY_PARAM)
         const search = params.toString()
-        await router.navigate(target + (search ? `?${search}` : ''), {
-          replace: target.includes(String(PATHS.ONBOARDING)),
-        })
+        await router.navigate(target + (search ? `?${search}` : ''))
       },
       rename: async (source, destination) => {
         if (source === destination) return
@@ -374,6 +347,7 @@ export const projectSessionExtension = defineFactory({
               destination,
               fsZds.relative(source, editor.path)
             )
+            editor.dispatchEvent(new Event(SceneExecutionEvents.FileRenamed))
           }
           const path = current?.executingPathSignal.peek()
           if (
@@ -425,6 +399,4 @@ export default [
   projectSessionExtension,
   projectStorageWatcher,
   saveStatusHeaderItem,
-  legacyProjectMenu,
-  legacyProjectHistory,
 ]

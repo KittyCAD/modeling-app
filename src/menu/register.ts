@@ -68,14 +68,13 @@ export function modelingMenuCallbackMostActions({
         name: 'Open project',
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const project = currentProject
+        ? findHomeProjectByPath(getHomeProjectEntries(), currentProject.path)
+        : undefined
       selectCommand(commandBarActor, {
         groupId: 'projects',
         name: 'Rename project',
-        argDefaultValues: {
-          oldName: currentProject?.name,
-          newName: currentProject?.name,
-        },
+        argDefaultValues: project ? { oldName: project.id } : undefined,
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject

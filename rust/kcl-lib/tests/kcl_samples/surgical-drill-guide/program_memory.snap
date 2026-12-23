@@ -379,10 +379,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6940,
-            "end": 6947,
+            "commentStart": 6969,
+            "end": 6976,
             "moduleId": 0,
-            "start": 6940,
+            "start": 6969,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -410,10 +410,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 1.0,
             "tag": {
-              "commentStart": 6940,
-              "end": 6947,
+              "commentStart": 6969,
+              "end": 6976,
               "moduleId": 0,
-              "start": 6940,
+              "start": 6969,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -508,10 +508,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 1.0,
           "tag": {
-            "commentStart": 6940,
-            "end": 6947,
+            "commentStart": 6969,
+            "end": 6976,
             "moduleId": 0,
-            "start": 6940,
+            "start": 6969,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -858,10 +858,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 1.0,
                   "tag": {
-                    "commentStart": 6940,
-                    "end": 6947,
+                    "commentStart": 6969,
+                    "end": 6976,
                     "moduleId": 0,
-                    "start": 6940,
+                    "start": 6969,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -949,10 +949,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 11309,
-            "end": 11316,
+            "commentStart": 11396,
+            "end": 11403,
             "moduleId": 0,
-            "start": 11309,
+            "start": 11396,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -980,10 +980,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 1.6000000004000001,
             "tag": {
-              "commentStart": 11309,
-              "end": 11316,
+              "commentStart": 11396,
+              "end": 11403,
               "moduleId": 0,
-              "start": 11309,
+              "start": 11396,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -1078,10 +1078,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 1.6000000004000001,
           "tag": {
-            "commentStart": 11309,
-            "end": 11316,
+            "commentStart": 11396,
+            "end": 11403,
             "moduleId": 0,
-            "start": 11309,
+            "start": 11396,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -1428,10 +1428,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 1.6000000004000001,
                   "tag": {
-                    "commentStart": 11309,
-                    "end": 11316,
+                    "commentStart": 11396,
+                    "end": 11403,
                     "moduleId": 0,
-                    "start": 11309,
+                    "start": 11396,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -3318,10 +3318,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 9631,
-            "end": 9638,
+            "commentStart": 9689,
+            "end": 9696,
             "moduleId": 0,
-            "start": 9631,
+            "start": 9689,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -3349,10 +3349,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 15.789473684421054,
             "tag": {
-              "commentStart": 9631,
-              "end": 9638,
+              "commentStart": 9689,
+              "end": 9696,
               "moduleId": 0,
-              "start": 9631,
+              "start": 9689,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -3450,10 +3450,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 15.789473684421054,
           "tag": {
-            "commentStart": 9631,
-            "end": 9638,
+            "commentStart": 9689,
+            "end": 9696,
             "moduleId": 0,
-            "start": 9631,
+            "start": 9689,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -3809,10 +3809,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 15.789473684421054,
                   "tag": {
-                    "commentStart": 9631,
-                    "end": 9638,
+                    "commentStart": 9689,
+                    "end": 9696,
                     "moduleId": 0,
-                    "start": 9631,
+                    "start": 9689,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -4439,10 +4439,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7807,
-            "end": 7818,
+            "commentStart": 7836,
+            "end": 7847,
             "moduleId": 0,
-            "start": 7807,
+            "start": 7836,
             "type": "TagDeclarator",
             "value": "outerCircle"
           },
@@ -4453,10 +4453,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7890,
-            "end": 7901,
+            "commentStart": 7919,
+            "end": 7930,
             "moduleId": 0,
-            "start": 7890,
+            "start": 7919,
             "type": "TagDeclarator",
             "value": "innerCircle"
           },
@@ -4467,10 +4467,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 8913,
-            "end": 8925,
+            "commentStart": 8942,
+            "end": 8954,
             "moduleId": 0,
-            "start": 8913,
+            "start": 8942,
             "type": "TagDeclarator",
             "value": "capStart003"
           },
@@ -4481,10 +4481,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 8888,
-            "end": 8898,
+            "commentStart": 8917,
+            "end": 8927,
             "moduleId": 0,
-            "start": 8888,
+            "start": 8917,
             "type": "TagDeclarator",
             "value": "capEnd005"
           },
@@ -4522,10 +4522,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 16.216216215135134,
             "tag": {
-              "commentStart": 7807,
-              "end": 7818,
+              "commentStart": 7836,
+              "end": 7847,
               "moduleId": 0,
-              "start": 7807,
+              "start": 7836,
               "type": "TagDeclarator",
               "value": "outerCircle"
             },
@@ -4552,10 +4552,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 2.0,
             "tag": {
-              "commentStart": 7890,
-              "end": 7901,
+              "commentStart": 7919,
+              "end": 7930,
               "moduleId": 0,
-              "start": 7890,
+              "start": 7919,
               "type": "TagDeclarator",
               "value": "innerCircle"
             },
@@ -4665,10 +4665,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 16.216216215135134,
           "tag": {
-            "commentStart": 7807,
-            "end": 7818,
+            "commentStart": 7836,
+            "end": 7847,
             "moduleId": 0,
-            "start": 7807,
+            "start": 7836,
             "type": "TagDeclarator",
             "value": "outerCircle"
           },
@@ -4695,10 +4695,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 2.0,
           "tag": {
-            "commentStart": 7890,
-            "end": 7901,
+            "commentStart": 7919,
+            "end": 7930,
             "moduleId": 0,
-            "start": 7890,
+            "start": 7919,
             "type": "TagDeclarator",
             "value": "innerCircle"
           },
@@ -5195,10 +5195,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 16.216216215135134,
                   "tag": {
-                    "commentStart": 7807,
-                    "end": 7818,
+                    "commentStart": 7836,
+                    "end": 7847,
                     "moduleId": 0,
-                    "start": 7807,
+                    "start": 7836,
                     "type": "TagDeclarator",
                     "value": "outerCircle"
                   },
@@ -5242,10 +5242,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 2.0,
                   "tag": {
-                    "commentStart": 7890,
-                    "end": 7901,
+                    "commentStart": 7919,
+                    "end": 7930,
                     "moduleId": 0,
-                    "start": 7890,
+                    "start": 7919,
                     "type": "TagDeclarator",
                     "value": "innerCircle"
                   },
@@ -5597,10 +5597,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12163,
-            "end": 12174,
+            "commentStart": 12250,
+            "end": 12261,
             "moduleId": 0,
-            "start": 12163,
+            "start": 12250,
             "type": "TagDeclarator",
             "value": "outerCircle"
           },
@@ -5611,10 +5611,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12248,
-            "end": 12259,
+            "commentStart": 12335,
+            "end": 12346,
             "moduleId": 0,
-            "start": 12248,
+            "start": 12335,
             "type": "TagDeclarator",
             "value": "innerCircle"
           },
@@ -5625,10 +5625,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 13249,
-            "end": 13261,
+            "commentStart": 13336,
+            "end": 13348,
             "moduleId": 0,
-            "start": 13249,
+            "start": 13336,
             "type": "TagDeclarator",
             "value": "capStart002"
           },
@@ -5639,10 +5639,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 13274,
-            "end": 13284,
+            "commentStart": 13361,
+            "end": 13371,
             "moduleId": 0,
-            "start": 13274,
+            "start": 13361,
             "type": "TagDeclarator",
             "value": "capEnd002"
           },
@@ -5680,10 +5680,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 16.216216215135134,
             "tag": {
-              "commentStart": 12163,
-              "end": 12174,
+              "commentStart": 12250,
+              "end": 12261,
               "moduleId": 0,
-              "start": 12163,
+              "start": 12250,
               "type": "TagDeclarator",
               "value": "outerCircle"
             },
@@ -5710,10 +5710,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 3.199999999,
             "tag": {
-              "commentStart": 12248,
-              "end": 12259,
+              "commentStart": 12335,
+              "end": 12346,
               "moduleId": 0,
-              "start": 12248,
+              "start": 12335,
               "type": "TagDeclarator",
               "value": "innerCircle"
             },
@@ -5823,10 +5823,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 16.216216215135134,
           "tag": {
-            "commentStart": 12163,
-            "end": 12174,
+            "commentStart": 12250,
+            "end": 12261,
             "moduleId": 0,
-            "start": 12163,
+            "start": 12250,
             "type": "TagDeclarator",
             "value": "outerCircle"
           },
@@ -5853,10 +5853,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 3.199999999,
           "tag": {
-            "commentStart": 12248,
-            "end": 12259,
+            "commentStart": 12335,
+            "end": 12346,
             "moduleId": 0,
-            "start": 12248,
+            "start": 12335,
             "type": "TagDeclarator",
             "value": "innerCircle"
           },
@@ -6353,10 +6353,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 16.216216215135134,
                   "tag": {
-                    "commentStart": 12163,
-                    "end": 12174,
+                    "commentStart": 12250,
+                    "end": 12261,
                     "moduleId": 0,
-                    "start": 12163,
+                    "start": 12250,
                     "type": "TagDeclarator",
                     "value": "outerCircle"
                   },
@@ -6400,10 +6400,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 3.199999999,
                   "tag": {
-                    "commentStart": 12248,
-                    "end": 12259,
+                    "commentStart": 12335,
+                    "end": 12346,
                     "moduleId": 0,
-                    "start": 12248,
+                    "start": 12335,
                     "type": "TagDeclarator",
                     "value": "innerCircle"
                   },
@@ -9698,10 +9698,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 10381,
-            "end": 10388,
+            "commentStart": 10439,
+            "end": 10446,
             "moduleId": 0,
-            "start": 10381,
+            "start": 10439,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -9712,10 +9712,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 10772,
-            "end": 10782,
+            "commentStart": 10830,
+            "end": 10840,
             "moduleId": 0,
-            "start": 10772,
+            "start": 10830,
             "type": "TagDeclarator",
             "value": "capEnd003"
           },
@@ -9749,10 +9749,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
             ],
             "radius": 3.1999999998,
             "tag": {
-              "commentStart": 10381,
-              "end": 10388,
+              "commentStart": 10439,
+              "end": 10446,
               "moduleId": 0,
-              "start": 10381,
+              "start": 10439,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -9848,10 +9848,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
           ],
           "radius": 3.1999999998,
           "tag": {
-            "commentStart": 10381,
-            "end": 10388,
+            "commentStart": 10439,
+            "end": 10446,
             "moduleId": 0,
-            "start": 10381,
+            "start": 10439,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -10193,10 +10193,10 @@ description: Variables in memory after executing surgical-drill-guide.kcl
                   ],
                   "radius": 3.1999999998,
                   "tag": {
-                    "commentStart": 10381,
-                    "end": 10388,
+                    "commentStart": 10439,
+                    "end": 10446,
                     "moduleId": 0,
-                    "start": 10381,
+                    "start": 10439,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },

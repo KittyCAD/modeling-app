@@ -7,7 +7,7 @@ import { afterEach, expect, it } from 'vitest'
 afterEach(cleanup)
 it('contributes the logo and Home link without project services', () => {
   const router = createMemoryRouter([{ path: '*', element: <AppLogoLink /> }], {
-    initialEntries: ['/file/current'],
+    initialEntries: ['/local/current'],
   })
   render(<RouterProvider router={router} />)
   fireEvent.click(screen.getByRole('link', { name: 'Projects' }))

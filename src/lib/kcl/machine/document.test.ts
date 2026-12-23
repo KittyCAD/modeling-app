@@ -1,3 +1,7 @@
+import { requestWriteToFile } from '@src/editor/plugins/write'
+import { createEditorSave } from '@src/lib/save/save'
+import { attachAutosave } from '@src/lib/save/autosave/autosave'
+import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import { StateEffect, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -281,6 +285,119 @@ it('restores the editing view cursor when its text change is undone from Code', 
     expect(document.editor.state.selection.main.head).toBe(4)
   } finally {
     first.adapter.dispose()
+    document.dispose()
+  }
+})
+
+function recordAutosaves(editor: Editor) {
+  const writes: string[] = []
+  const saving = createEditorSave(() => [
+    {
+      id: 'record',
+      matches: '*',
+      onSave: ({ contents }) => {
+        writes.push(contents)
+        return undefined
+      },
+    },
+  ])
+  const cleanup: Array<() => void> = []
+  const host = {
+    editor,
+    onDispose: (dispose: () => void) => {
+      cleanup.push(dispose)
+    },
+  }
+  saving.setup(host)
+  attachAutosave(host, saving.service, () => true)
+  return {
+    writes,
+    saving,
+    stop: () => {
+      for (const dispose of cleanup.reverse()) dispose()
+      saving.dispose()
+    },
+  }
+}
+
+it('ignores stale sketch writes while the next Code edit is awaiting execution', async () => {
+  vi.useFakeTimers()
+  const document = fixture()
+  const { view, adapter, onDocumentChangedElsewhere } = document.create()
+  const { writes, stop } = recordAutosaves(document.editor)
+  try {
+    document.editor.dispatch({
+      changes: { from: 0, to: 6, insert: 'length = 5' },
+    })
+    onDocumentChangedElsewhere.mockReturnValueOnce('defer')
+    document.editor.dispatch({ changes: { from: 9, to: 10, insert: '8' } })
+    await vi.advanceTimersByTimeAsync(EDITOR_SAVE_DEBOUNCE_MS)
+    expect(writes).toEqual(['length = 8'])
+    view.dispatch({
+      changes: { from: 9, to: 10, insert: '5.0' },
+      effects: requestWriteToFile.of(true),
+    })
+    await vi.advanceTimersByTimeAsync(EDITOR_SAVE_DEBOUNCE_MS)
+    expect(writes).toEqual(['length = 8'])
+    expect(document.editor.contents.peek()).toBe('length = 8')
+  } finally {
+    stop()
+    adapter.dispose()
+    document.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it('saves committed edits during a sketch preview and persists the final click even without a text change', async () => {
+  vi.useFakeTimers()
+  const document = fixture()
+  const { editor } = document
+  const { view, adapter } = document.create()
+  const { writes, saving, stop } = recordAutosaves(editor)
+  try {
+    view.dispatch({ changes: { from: 6, insert: ' typing' } })
+    view.dispatch({
+      changes: { from: 13, insert: ' circle' },
+      effects: requestWriteToFile.of(false),
+      annotations: Transaction.addToHistory.of(false),
+    })
+    expect(editor.contents.peek()).toBe('before typing circle')
+    await vi.advanceTimersByTimeAsync(EDITOR_SAVE_DEBOUNCE_MS)
+    expect(writes).toEqual(['before typing'])
+    expect(saving.service.state(editor).peek().dirty).toBe(false)
+    await saving.service.save(editor)
+    expect(writes).toEqual(['before typing', 'before typing'])
+    view.dispatch({ effects: requestWriteToFile.of(true) })
+    expect(saving.service.state(editor).peek().dirty).toBe(true)
+    await vi.advanceTimersByTimeAsync(EDITOR_SAVE_DEBOUNCE_MS)
+    expect(writes).toEqual([
+      'before typing',
+      'before typing',
+      'before typing circle',
+    ])
+  } finally {
+    stop()
+    adapter.dispose()
+    document.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it('protects incomplete Code edits from a stale tool and resumes with the corrected document', () => {
+  const document = fixture()
+  const { adapter, view, onDocumentChangedElsewhere } = document.create()
+  try {
+    onDocumentChangedElsewhere.mockReturnValueOnce('defer')
+    document.editor.dispatch({ changes: { from: 6, insert: ' = (' } })
+    view.dispatch({ changes: { from: 0, insert: 'stale' } })
+    expect(document.editor.contents.peek()).toBe('before = (')
+    expect(view.state.doc.toString()).toBe('before')
+    document.editor.dispatch({ changes: { from: 10, insert: '42)' } })
+    expect(view.state.doc.toString()).toBe('before = (42)')
+    view.dispatch({ changes: { from: 13, insert: ' + 1' } })
+    expect(document.editor.contents.peek()).toBe('before = (42) + 1')
+  } finally {
+    adapter.dispose()
     document.dispose()
   }
 })
