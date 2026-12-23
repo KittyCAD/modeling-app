@@ -12,6 +12,7 @@ import {
   loadCatalog,
   type Order,
   type Outcome,
+  staleRevisionMessage,
   submitJob,
 } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
@@ -259,15 +260,12 @@ export function createFactoryAccount(
             draft.peek() !== base ||
             base.order !== order ||
             base.jobId !== order.jobId ||
+            base.jobVersionId !== order.jobVersionId ||
             submitted.jobId !== order.jobId ||
             submitted.parts[0].project.id !== order.parts[0]?.project?.id ||
             submitted.jobVersionId !== base.jobVersionId
           )
-            return {
-              kind: 'rejected',
-              message:
-                'This job has changed. Cancel this revision and reopen the job in Manufacturing to start from its latest version.',
-            }
+            return { kind: 'rejected', message: staleRevisionMessage }
           if (sameRevisionParts(submitted.parts, order.parts))
             return {
               kind: 'rejected',

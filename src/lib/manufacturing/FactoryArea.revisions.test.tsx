@@ -173,6 +173,7 @@ it.each([
   { entry: 'plate.kcl', base: 'current' },
   { entry: 'plate.kcl', base: 'unchanged' },
   { entry: 'plate.kcl', base: 'superseded' },
+  { entry: 'plate.kcl', base: 'changed after preflight' },
   { entry: 'plate.kcl', base: 'unavailable' },
   { entry: 'plate.kcl', base: 'incomplete' },
   { entry: 'plate.kcl', base: 'missing inputs' },
@@ -208,8 +209,17 @@ it.each([
             },
           ],
         })
-      if (path.endsWith('/versions') && init?.method === 'POST')
+      if (path.endsWith('/versions') && init?.method === 'POST') {
+        if (base === 'changed after preflight')
+          return Response.json(
+            {
+              error_code: 'factory_revision_conflict',
+              message: 'Version conflict',
+            },
+            { status: 409 }
+          )
         return Response.json({ id: jobId, status: 'quoting' })
+      }
       if (path.endsWith('/factory/jobs'))
         return Response.json({ items: [summary] })
       if (
@@ -381,7 +391,22 @@ it.each([
     checking = true
     if (base === 'superseded') summary.current_version_id = 'coworker-revision'
     if (base === 'in production') summary.status = 'in_production'
+    const reviewed = account.draft.peek().order
     fireEvent.click(submit)
+    if (base === 'changed after preflight') {
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /job has changed.*copy.*reopen.*latest.*reapply/i
+      )
+      expect(account.draft.peek().order).toBe(reviewed)
+      expect(account.uncertain.peek()).toBe(false)
+      const posts = request.mock.calls.filter(
+        ([, init]) => init?.method === 'POST'
+      )
+      expect(await submittedParts(posts)).toMatchObject({
+        expected_version_id: 'job-save',
+      })
+      return
+    }
     if (base !== 'current') {
       const alert = await screen.findByRole('alert')
       expect(alert).toHaveTextContent(
@@ -405,6 +430,7 @@ it.each([
     const body = await submittedParts(posts)
     expect(body).not.toHaveProperty('shipping_address_revision_id')
     expect(body).toMatchObject({
+      expected_version_id: 'job-save',
       project_id: cloudProjectId,
       parts: [
         {

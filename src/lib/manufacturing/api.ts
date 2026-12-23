@@ -33,6 +33,7 @@ export interface Order {
   parts: ConfiguredPart[]
   helpers?: ReadonlyMap<string, ModelFile[]>
   jobId?: string
+  jobVersionId?: string
   delivery?: Delivery
   expedited: boolean
 }
@@ -224,6 +225,9 @@ export type Outcome =
   | { kind: 'rejected'; message: string; revision?: string }
   | { kind: 'uncertain' }
 
+export const staleRevisionMessage =
+  'This job has changed. Copy your edits before discarding this revision. Reopen the latest version in Manufacturing and reapply your edits.'
+
 // Only immutable cloud references go over the wire. A revision may keep
 // drawings from an earlier version after the customer explicitly accepts them.
 type PinnedModel = Specifications & {
@@ -232,7 +236,7 @@ type PinnedModel = Specifications & {
   supporting_files?: { path: string; project_version_id: string }[]
 }
 type PreparedJob = { projectId: string; parts: PinnedModel[] } & (
-  | { jobId: string; delivery?: never; expedited?: never }
+  | { jobId: string; jobVersionId: string; delivery?: never; expedited?: never }
   | { jobId?: never; delivery: Delivery; expedited: boolean }
 )
 
@@ -241,6 +245,7 @@ function prepareJob({
   delivery,
   expedited,
   jobId,
+  jobVersionId,
 }: Order): PreparedJob | Error {
   const models = parseSelection(selected, jobId ? 'revision' : 'submission')
   if (isErr(models)) return models
@@ -279,7 +284,10 @@ function prepareJob({
       supporting_files: part.drawings && supporting_files,
     })
   }
-  if (jobId) return { projectId, parts, jobId }
+  if (jobId) {
+    if (!jobVersionId) return new Error(staleRevisionMessage)
+    return { projectId, parts, jobId, jobVersionId }
+  }
   if (!delivery || !completeAddress(delivery)) return invalid
   return { projectId, parts, delivery, expedited }
 }
@@ -333,7 +341,7 @@ export async function submitJob(
               shipping_address_revision_id: revision,
               is_expedited: expedited,
             }
-          : {}),
+          : { expected_version_id: job.jobVersionId }),
       }),
     ],
     { type: 'application/json' }
@@ -369,6 +377,12 @@ export async function submitJob(
       error.status < 500 &&
       error.status !== 408
     ) {
+      if (
+        jobId &&
+        error.status === 409 &&
+        error.error_code === 'factory_revision_conflict'
+      )
+        return { kind: 'rejected', message: staleRevisionMessage }
       return {
         kind: 'rejected',
         message: error.message || 'Check the job details and try again.',

@@ -219,10 +219,16 @@ it.each([
     name: 'a revision with a raw KCL replacement',
     parts: [rawPart('main.kcl')],
     jobId: 'job',
+    jobVersionId: 'job-save',
+  },
+  {
+    name: 'a revision without a starting job version',
+    parts: [platePart],
+    jobId: 'job',
   },
 ])(
   'rejects $name before writing an address or a job',
-  async ({ parts, jobId }) => {
+  async ({ parts, jobId, jobVersionId }) => {
     const request = vi.fn<typeof fetch>(async () =>
       Response.json({
         id: 'unexpected',
@@ -234,6 +240,7 @@ it.each([
       ...order,
       parts,
       jobId,
+      jobVersionId,
       delivery: { ...order.delivery!, revision_id: undefined },
     }
     expect(
@@ -438,11 +445,18 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
   await submitJob(
     client,
     true,
-    { jobId: 'job', parts: [changed, shaft], expedited: false },
+    {
+      jobId: 'job',
+      jobVersionId: 'job-save',
+      parts: [changed, shaft],
+      expedited: false,
+    },
     signal
   )
   expect(request).toHaveBeenCalledTimes(2)
-  expect(await readBody(request.mock.calls[0][1])).toMatchObject({
+  const creation = await readBody(request.mock.calls[0][1])
+  expect(creation).not.toHaveProperty('expected_version_id')
+  expect(creation).toMatchObject({
     project_id: 'assembly',
     shipping_address_revision_id: 'saved-revision',
     parts: [
@@ -456,6 +470,7 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
   const revision = await readBody(request.mock.calls[1][1])
   expect(revision).not.toHaveProperty('shipping_address_revision_id')
   expect(revision).toMatchObject({
+    expected_version_id: 'job-save',
     project_id: 'assembly',
     parts: [
       {
@@ -466,6 +481,21 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
       { path: 'shaft.kcl', project_version_id: 'one' },
     ],
   })
+})
+
+it('keeps the server message for unrelated revision conflicts', async () => {
+  const message = 'This job is no longer editable.'
+  const request = vi.fn<typeof fetch>(async () =>
+    Response.json({ error_code: 'conflict', message }, { status: 409 })
+  )
+  const result = await submitJob(
+    new Client({ fetch: request }),
+    true,
+    { ...order, jobId: 'job', jobVersionId: 'job-save' },
+    new AbortController().signal
+  )
+  expect(result).toMatchObject({ kind: 'rejected', message })
+  expect(request).toHaveBeenCalledOnce()
 })
 
 it('retains the loaded search range on refresh up to one bounded request', async () => {
