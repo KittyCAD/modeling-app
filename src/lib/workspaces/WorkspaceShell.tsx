@@ -51,7 +51,8 @@ export function WorkspaceShell({
   )
   const active = selected?.tabs ? selected.view : standalone.active.value
   // A preview can display a file without granting project editing actions.
-  const controls = selected?.preview ? undefined : session
+  const controls =
+    selected?.workspace?.projectCommands === 'hidden' ? undefined : session
   const header = useMemo(() => {
     const available = (item: AppHeaderItem) =>
       !item.requiresProject || !!controls

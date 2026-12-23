@@ -28,7 +28,19 @@ import {
 // A reserved placement has no mounted contribution or resource binding.
 export const emptyId = 'workspace.empty'
 
+// Preset defaults apply equally to restored, duplicated and newly opened Areas.
+// Individual placements can override an Area's own settings.
+export interface AreaPreset {
+  config?: AreaConfig
+  shortcuts?: readonly { id: string; label?: string }[]
+  destination?: { id: string; label: string }
+  preferBelow?: string
+}
+
 export interface Workspace {
+  /** When supplied, the keys also define which contributions the picker offers. */
+  areas?: Readonly<Record<string, AreaPreset>>
+  projectCommands?: 'hidden'
   id: string
   /** The corresponding global destination for a scope-specific preset. */
   globalId?: string

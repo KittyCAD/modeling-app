@@ -1,6 +1,5 @@
 import { useApp } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { isHomePreview } from '@src/lib/workspaces/tabs'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { ActiveFileBreadcrumb } from '@src/lib/projectSession/next/ActiveFileBreadcrumb'
 import {
@@ -37,7 +36,7 @@ export function ProjectSessionMenu({
       tab.id === store.activeId.value &&
       tab.scope !== 'global' &&
       tab.opening === session &&
-      !isHomePreview(tab)
+      store.selection.value?.workspace.projectCommands !== 'hidden'
   )
   const visible = items.filter(
     (item) => !item.isVisible || item.isVisible(session)
