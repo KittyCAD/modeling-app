@@ -250,7 +250,6 @@ hidden002 = hide(sketch002)
 solid001 = subtract(bracketProfile, tools = extrude001)
   |> fillet(
        radius = flangeLength / 3,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region0011.tags.line21, capEnd001]

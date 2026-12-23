@@ -168,7 +168,6 @@ flipperBlank = extrude(flipperRegion, length = flipperThickness)
 flipper = fillet(
   flipperBlank,
   radius = flipperFilletRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -204,7 +203,6 @@ handleBlank = extrude(handleRegion, length = handleWidth)
 handle = fillet(
   handleBlank,
   radius = 4,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

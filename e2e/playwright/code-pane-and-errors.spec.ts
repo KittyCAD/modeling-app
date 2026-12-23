@@ -260,10 +260,7 @@ test(
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await test.step('Opening the bracket project should load', async () => {
-      await expect(page.getByText('bracket')).toBeVisible()
-
-      await page.getByText('bracket').click()
-
+      await homePage.openProject('bracket')
       await sceneFixture.waitForSketchButtonEnabled()
     })
 
@@ -281,19 +278,19 @@ test(
 
     await test.step('Clicking the logo takes us back to the projects page / home', async () => {
       await homePage.goToHomePageFromModeling()
+      await homePage.projectsLoaded()
 
       await expect(
-        page.getByTestId('project-link').filter({ hasText: 'bracket' })
+        homePage.projectCardTitle.filter({ hasText: /^bracket$/ })
       ).toBeVisible()
-      await expect(page.getByText('router-template-slate')).toBeVisible()
+      await expect(
+        homePage.projectCardTitle.filter({ hasText: /^router-template-slate$/ })
+      ).toBeVisible()
       await expect(homePage.projectButtonNew).toBeVisible()
     })
 
     await test.step('Opening the router-template project should load', async () => {
-      await expect(page.getByText('router-template-slate')).toBeVisible()
-
-      await page.getByText('router-template-slate').click()
-
+      await homePage.openProject('router-template-slate')
       await sceneFixture.waitForSketchButtonEnabled()
     })
 
