@@ -69,6 +69,8 @@ export type GlobalResource = {
   id: string | null
   label: string
   defaultWorkspace: string
+  problem?: string
+  missingWorkspace?: string
 }
 export type GlobalNavigation = {
   kind: 'global'

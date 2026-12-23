@@ -231,12 +231,12 @@ const browsing = factory({
     },
   }),
 })
-export const manufacturingNavigation = [
-  contribute(navigationFacet, () => jobNavigation),
-  contribute(workspaceDefinitionsFacet, manufactureWorkspace),
-]
+// Keep the address recognizable while the optional workspace is disabled.
+const jobAddress = contribute(navigationFacet, () => jobNavigation)
+const workspace = contribute(workspaceDefinitionsFacet, manufactureWorkspace)
+export const manufacturingNavigation = [jobAddress, workspace]
 
-export default createZdsPlugin({
+const manufacturing = createZdsPlugin({
   id: 'factory',
   title: 'Manufacture',
   description:
@@ -245,7 +245,7 @@ export default createZdsPlugin({
     [
       account,
       browsing,
-      manufacturingNavigation,
+      workspace,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
         workspace: 'hidden' as const,
@@ -260,3 +260,5 @@ export default createZdsPlugin({
     ],
   ],
 })
+
+export default [jobAddress, ...manufacturing]
