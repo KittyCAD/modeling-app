@@ -4056,7 +4056,7 @@ async fn kcl_test_kcl_lsp_multi_file_error() {
                     location: tower_lsp::lsp_types::Location {
                         uri: "file:///parse-failure.kcl".try_into().unwrap(),
                         range: tower_lsp::lsp_types::Range {
-                            start: tower_lsp::lsp_types::Position { line: 1, character: 9 },
+                            start: tower_lsp::lsp_types::Position { line: 2, character: 0 },
                             end: tower_lsp::lsp_types::Position { line: 2, character: 1 },
                         },
                     },
