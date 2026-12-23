@@ -28,6 +28,7 @@ import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
 import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
 import { routerService } from '@src/registry/contracts/router'
 import { partsOf } from '@src/lib/manufacturing/draft'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
 
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
   const account = await projectQuote()
@@ -173,6 +174,8 @@ it.each([
   { entry: 'plate.kcl', base: 'current' },
   { entry: 'plate.kcl', base: 'unchanged' },
   { entry: 'plate.kcl', base: 'superseded' },
+  { entry: 'plate.kcl', base: 'changed after preflight' },
+  { entry: 'plate.kcl', base: 'already submitted' },
   { entry: 'plate.kcl', base: 'unavailable' },
   { entry: 'plate.kcl', base: 'incomplete' },
   { entry: 'plate.kcl', base: 'missing inputs' },
@@ -194,6 +197,19 @@ it.each([
     let checking = false
     const request = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname
+      if (
+        base === 'changed after preflight' &&
+        summary.current_version_id === 'job-save' &&
+        init?.method === 'POST' &&
+        path.endsWith('/versions')
+      )
+        return Response.json(
+          {
+            error_code: 'factory_revision_conflict',
+            message: 'Version conflict',
+          },
+          { status: 409 }
+        )
       if (path === '/user/projects/' + cloudProjectId)
         return Response.json({
           id: cloudProjectId,
@@ -218,7 +234,17 @@ it.each([
         base === 'unavailable'
       )
         return new Response(null, { status: 503 })
-      if (path.endsWith('/factory/jobs/' + jobId))
+      if (path.endsWith('/factory/jobs/' + jobId)) {
+        const coworker = summary.current_version_id === 'coworker-revision'
+        const coworkerQuantity = base === 'already submitted' ? 3 : 8
+        const drawings = [
+          { path: 'drawing.pdf', project_version_id: 'drawing-1' },
+        ]
+        if (coworker)
+          drawings.push({
+            path: 'drawing.pdf',
+            project_version_id: 'drawing-2',
+          })
         return Response.json({
           job: checking && base === 'incomplete' ? undefined : summary,
           project_id: cloudProjectId,
@@ -235,26 +261,22 @@ it.each([
                         path: entry,
                         quantity:
                           checking && base === 'unchanged' ? 4 : model.quantity,
-                        project_version_id:
-                          summary.current_version_id === 'job-save'
-                            ? 'model-2'
-                            : 'coworker-model',
-                        supporting_files: [
-                          {
-                            path: 'drawing.pdf',
-                            project_version_id: 'drawing-1',
-                          },
-                        ],
+                        project_version_id: coworker
+                          ? 'coworker-model'
+                          : 'model-2',
+                        supporting_files: drawings,
                       },
                       {
                         ...model,
                         path: 'pin.kcl',
-                        project_version_id: 'model-1',
+                        project_version_id: coworker ? 'model-3' : 'model-1',
+                        quantity: coworker ? coworkerQuantity : model.quantity,
                       },
                     ],
                   },
           },
         })
+      }
       return new Response(null, { status: 404 })
     })
     vi.stubGlobal('fetch', request)
@@ -379,14 +401,123 @@ it.each([
       /Before.*1.*Now.*3/i
     )
     checking = true
-    if (base === 'superseded') summary.current_version_id = 'coworker-revision'
+    if (base === 'superseded' || base === 'already submitted')
+      summary.current_version_id = 'coworker-revision'
     if (base === 'in production') summary.status = 'in_production'
+    const posts = () =>
+      request.mock.calls.filter(([, init]) => init?.method === 'POST')
+    const reviewed = account.draft.peek().order
     fireEvent.click(submit)
+    if (
+      base === 'superseded' ||
+      base === 'changed after preflight' ||
+      base === 'already submitted'
+    ) {
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('This job has been updated.')
+      expect(alert).toHaveFocus()
+      expect(
+        screen.queryByRole('button', { name: 'Submit revision' })
+      ).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull()
+      expect(account.draft.peek().order).toBe(reviewed)
+      expect(account.uncertain.peek()).toBe(false)
+      const reapply = 'Start new revision with my changes'
+      if (base === 'already submitted') {
+        expect(
+          await screen.findByText('These changes have already been submitted.')
+        ).toBeVisible()
+        expect(screen.queryByRole('button', { name: reapply })).toBeNull()
+        const jobView = registry.required(factoryService).peek().view
+        jobView.open('tab')
+        clickButton('View job details')
+        expect(jobView.target.peek()).toMatchObject({ tabId: 'tab', jobId })
+        expect(account.draft.peek()).toEqual({})
+        expect(posts()).toHaveLength(0)
+        return
+      }
+
+      if (base === 'changed after preflight') {
+        // The first read after the 409 still returns the draft's base.
+        const retry = await screen.findByRole('button', { name: 'Retry' })
+        expect(new URL(String(request.mock.calls.at(-1)?.[0])).pathname).toBe(
+          '/user/factory/jobs/' + jobId
+        )
+        expect(alert).toHaveTextContent('Your draft is still here.')
+        expect(screen.queryByRole('button', { name: reapply })).toBeNull()
+        expect(account.draft.peek().order).toBe(reviewed)
+        expect(await submittedParts(posts())).toMatchObject({
+          expected_version_id: 'job-save',
+        })
+        summary.current_version_id = 'coworker-revision'
+        fireEvent.click(retry)
+      }
+
+      await screen.findByRole('button', { name: reapply })
+      expect(screen.getByRole('region', { name: entry })).toHaveTextContent(
+        /PDF: drawing\.pdf.*Original.*Latest submission.*2 versions.*Your draft/i
+      )
+      const pin = screen.getByRole('region', { name: 'pin.kcl' })
+      expect(pin).toHaveTextContent(
+        /Quantity.*Original.*1.*Latest submission.*8.*Your draft.*3/i
+      )
+      expect(pin).toHaveTextContent(
+        'Your draft would replace the latest value.'
+      )
+      expect(account.draft.peek().order).toBe(reviewed)
+      clickButton('Discard my draft')
+      clickButton(
+        'Go back',
+        within(
+          await screen.findByRole('dialog', { name: 'Discard this revision?' })
+        )
+      )
+      expect(account.draft.peek().order).toBe(reviewed)
+      if (base === 'superseded') {
+        // Reopening the stale draft needs a fresh catalog before reapplying.
+        view.unmount()
+        vi.mocked(account.catalog).mockRejectedValueOnce(new Error('Offline'))
+        render(area('main.kcl'))
+        const reload = await screen.findByRole('button', {
+          name: 'Reload options',
+        })
+        expect(account.draft.peek().order).toBe(reviewed)
+        fireEvent.click(reload)
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: reapply })).toBeEnabled()
+        )
+      }
+      clickButton(reapply)
+      const resubmit = await screen.findByRole('button', {
+        name: 'Submit revision',
+      })
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('region', { name: 'pin.kcl' })).toHaveTextContent(
+        /Quantity.*Before.*8.*Now.*3/i
+      )
+      const rejected = base === 'changed after preflight' ? 1 : 0
+      expect(posts()).toHaveLength(rejected)
+      fireEvent.click(resubmit)
+      expect(await screen.findByText('Job revised')).toBeVisible()
+      expect(await submittedParts(posts().slice(rejected))).toMatchObject({
+        expected_version_id: 'coworker-revision',
+        parts: [
+          {
+            path: entry,
+            project_version_id: 'coworker-model',
+            supporting_files: [
+              { path: 'drawing.pdf', project_version_id: 'drawing-1' },
+              { path: 'drawing.pdf', project_version_id: 'drawing-2' },
+            ],
+          },
+          { path: 'pin.kcl', quantity: 3, project_version_id: 'model-3' },
+        ],
+      })
+      return
+    }
     if (base !== 'current') {
       const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent(
-        base === 'superseded' ? /job has changed/i : /could not verify/i
-      )
+      expect(alert).toHaveTextContent(/could not verify/i)
       expect(
         request.mock.calls.some(([, init]) => init?.method === 'POST')
       ).toBe(false)
@@ -399,12 +530,10 @@ it.each([
     await waitFor(() => expect(account.draft.peek()).toEqual({}))
     expect(screen.queryByText('Job revised')).toBeNull()
     expect(navigate).not.toHaveBeenCalled()
-    const posts = request.mock.calls.filter(
-      ([, init]) => init?.method === 'POST'
-    )
-    const body = await submittedParts(posts)
+    const body = await submittedParts(posts())
     expect(body).not.toHaveProperty('shipping_address_revision_id')
     expect(body).toMatchObject({
+      expected_version_id: 'job-save',
       project_id: cloudProjectId,
       parts: [
         {
@@ -419,3 +548,55 @@ it.each([
     })
   }
 )
+
+it('returns to Parts without submitting if combining edits makes notes required', async () => {
+  const account = await projectQuote()
+  const model = specified(cloudPart('pin.kcl'), 'Deburr')
+  const edit = { ...model, specs: { ...model.specs, quantity: 3, notes: '' } }
+  const base = { jobId, jobVersionId: 'base' }
+  seedDraft(account, {
+    ...base,
+    submittedParts: [model],
+    rejection: 'stale',
+    order: { ...base, parts: [edit], expedited: false },
+  })
+  vi.mocked(account.catalog).mockResolvedValue({
+    materials: ['Aluminum', 'Other'],
+    finishes: ['Anodized'],
+    addresses: [],
+  })
+  const request = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      job: { ...job, status: 'new', current_version_id: 'latest' },
+      project_id: cloudProjectId,
+      current_version: {
+        id: 'latest',
+        submitted_inputs: {
+          parts: [
+            {
+              path: model.entry,
+              project_version_id: 'save',
+              ...model.specs,
+              material: 'Other',
+              notes: 'Brass',
+            },
+          ],
+        },
+      },
+    })
+  )
+  vi.stubGlobal('fetch', request)
+  render(<JobFormView />)
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Start new revision with my changes',
+    })
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit pin.kcl' }))
+  expect(screen.getByLabelText('Notes (required)')).toHaveValue('')
+  expect(screen.getByLabelText('Material')).toHaveValue('Other')
+  expect(account.draft.peek().jobVersionId).toBe('latest')
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+    false
+  )
+})

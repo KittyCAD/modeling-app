@@ -562,6 +562,21 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   ) {
     const pane = target.placementId ?? firstPane
     if (pane === placement.id) {
+      if (target.jobId && 'account' in state)
+        return (
+          <div className={styles.area}>
+            <div className={styles.history}>
+              <JobDetail
+                placement={placement}
+                account={state.account}
+                id={target.jobId}
+                back={() => {
+                  if (state.view.target.peek() === target) state.view.close()
+                }}
+              />
+            </div>
+          </div>
+        )
       const tab = selectedTab(tabs)
       return (
         <JobFormView

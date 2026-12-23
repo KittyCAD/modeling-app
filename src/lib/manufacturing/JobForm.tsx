@@ -48,6 +48,7 @@ import {
 } from '@src/lib/manufacturing/part'
 import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { createRevisionModels } from '@src/lib/manufacturing/revisionModels'
+import { RevisionConflict } from '@src/lib/manufacturing/RevisionConflict'
 import { ShippingState } from '@src/lib/manufacturing/ShippingState'
 import type {
   AddressSuggestion,
@@ -344,7 +345,8 @@ export function JobForm({
       return issue
   }
   const error =
-    visibleError() || (draft.order && !pending ? (draft.rejection ?? '') : '')
+    visibleError() ||
+    (draft.order && !pending && isErr(draft.rejection) ? draft.rejection : '')
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
   const submission = account.submission(app, draft, binding?.opening)
   const addingParts = !draft.shipping && !order
@@ -504,6 +506,40 @@ export function JobForm({
       </>
     )
 
+  const options =
+    !catalog &&
+    (error ? (
+      <ActionButton
+        Element="button"
+        type="button"
+        variant="secondary"
+        onClick={() => reload(attempt + 1)}
+      >
+        Reload options
+      </ActionButton>
+    ) : (
+      <p role="status">Loading Zoo Manufacturing options…</p>
+    ))
+
+  if (draft.order && draft.rejection === 'stale' && draft.jobId) {
+    return (
+      <RevisionConflict
+        key={draft.jobVersionId}
+        account={account}
+        draft={draft}
+        pending={pending}
+        options={options}
+        error={error}
+        onDiscard={onDiscardRevision}
+        onReapply={
+          catalog
+            ? (revision) => void run(submission.review(catalog, revision))
+            : undefined
+        }
+      />
+    )
+  }
+
   return (
     <div className={styles.sections}>
       <QuoteProject
@@ -511,19 +547,7 @@ export function JobForm({
         binding={binding}
         part={parts[0] ?? pendingPartsOf(draft).find((card) => card.part)?.part}
       />
-      {!catalog &&
-        (error ? (
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="secondary"
-            onClick={() => reload(attempt + 1)}
-          >
-            Reload options
-          </ActionButton>
-        ) : (
-          <p role="status">Loading Zoo Manufacturing options…</p>
-        ))}
+      {options}
       {addingParts && !catalog && discardRevision}
       {addingParts && catalog && (
         <PartsStep

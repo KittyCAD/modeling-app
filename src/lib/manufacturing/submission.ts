@@ -11,6 +11,7 @@ import {
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
+  type JobRevision,
   type NewOrder,
   type ReviewedOrder,
   reviewedDraft,
@@ -55,8 +56,12 @@ export interface AddressSuggestion {
 }
 
 type SubmissionResult = CloudReview | Error | { openCopy: string } | undefined
+
 export interface Submission {
-  review(catalog: Catalog): Promise<AddressSuggestion | Error | undefined>
+  review(
+    catalog: Catalog,
+    revision?: JobRevision
+  ): Promise<AddressSuggestion | Error | undefined>
   confirm(): Promise<SubmissionResult>
   approve(quote: CloudReview, libraryId?: string): Promise<SubmissionResult>
 }
@@ -110,10 +115,22 @@ export function createSubmission(
       return 'Save your local changes and wait for saving to finish before continuing.'
   }
 
-  async function review(catalog: Catalog) {
+  async function review(catalog: Catalog, revision?: JobRevision) {
     if (!ready()) return
-    const result = reviewOrder(draft, catalog)
-    if (isErr(result)) return result
+    if (
+      revision &&
+      (!draft.order ||
+        draft.rejection !== 'stale' ||
+        revision.jobId !== draft.jobId)
+    )
+      return
+    const result = reviewOrder(revision ?? draft, catalog)
+    if (isErr(result)) {
+      // Two valid drafts can combine into invalid specs. Let the user fix
+      // the proposed values in Parts without losing either set of edits.
+      if (revision) state.value = revision
+      return result
+    }
     account.pending.value = true
     try {
       if (result.jobId === undefined) {
@@ -165,7 +182,7 @@ export function createSubmission(
       )
       if (!current()) return
       if (isErr(helpers)) return helpers
-      state.value = reviewedDraft(draft, { ...result, helpers })
+      state.value = reviewedDraft(revision ?? draft, { ...result, helpers })
     } finally {
       account.pending.value = false
     }
@@ -387,6 +404,10 @@ export function createSubmission(
         !copyProblem(tab.opening, tab)
       )
         return { openCopy: id }
+    }
+    if (result.kind === 'stale') {
+      state.value = { ...base, order: snapshot, rejection: 'stale' }
+      return
     }
     if (result.kind === 'rejected') {
       // Keep the server's response available even if the submitting pane closed.

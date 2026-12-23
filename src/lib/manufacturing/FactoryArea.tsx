@@ -101,7 +101,7 @@ function Request({
   const step = order ? labels.length - 1 : state.shipping ? 1 : 0
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0
-  }, [step, receipt])
+  }, [step, receipt, state.jobVersionId])
   return (
     <div className={styles.scroll} ref={body}>
       {!receipt && onBack && (

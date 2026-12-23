@@ -33,6 +33,7 @@ export interface Order {
   parts: ConfiguredPart[]
   helpers?: ReadonlyMap<string, ModelFile[]>
   jobId?: string
+  jobVersionId?: string
   delivery?: Delivery
   expedited: boolean
 }
@@ -222,6 +223,7 @@ export type Outcome =
       submittedFile?: string
     }
   | { kind: 'rejected'; message: string; revision?: string }
+  | { kind: 'stale' }
   | { kind: 'uncertain' }
 
 // Only immutable cloud references go over the wire. A revision may keep
@@ -232,7 +234,7 @@ type PinnedModel = Specifications & {
   supporting_files?: { path: string; project_version_id: string }[]
 }
 type PreparedJob = { projectId: string; parts: PinnedModel[] } & (
-  | { jobId: string; delivery?: never; expedited?: never }
+  | { jobId: string; jobVersionId: string; delivery?: never; expedited?: never }
   | { jobId?: never; delivery: Delivery; expedited: boolean }
 )
 
@@ -241,6 +243,7 @@ function prepareJob({
   delivery,
   expedited,
   jobId,
+  jobVersionId,
 }: Order): PreparedJob | Error {
   const models = parseSelection(selected, jobId ? 'revision' : 'submission')
   if (isErr(models)) return models
@@ -279,7 +282,11 @@ function prepareJob({
       supporting_files: part.drawings && supporting_files,
     })
   }
-  if (jobId) return { projectId, parts, jobId }
+  if (jobId) {
+    if (!jobVersionId)
+      return new Error('Reopen the job to start from its latest revision.')
+    return { projectId, parts, jobId, jobVersionId }
+  }
   if (!delivery || !completeAddress(delivery)) return invalid
   return { projectId, parts, delivery, expedited }
 }
@@ -333,7 +340,7 @@ export async function submitJob(
               shipping_address_revision_id: revision,
               is_expedited: expedited,
             }
-          : {}),
+          : { expected_version_id: job.jobVersionId }),
       }),
     ],
     { type: 'application/json' }
@@ -369,6 +376,12 @@ export async function submitJob(
       error.status < 500 &&
       error.status !== 408
     ) {
+      if (
+        jobId &&
+        error.status === 409 &&
+        error.error_code === 'factory_revision_conflict'
+      )
+        return { kind: 'stale' }
       return {
         kind: 'rejected',
         message: error.message || 'Check the job details and try again.',
