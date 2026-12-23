@@ -422,7 +422,7 @@ const extension: Factory = defineFactory({
       },
       independentSurface: true,
       focusPriority: 50,
-      label: 'Code',
+      label: 'Text Editor',
       matches: '*',
       priority: -100,
       Component: ({ context, active, editor, instance, workspaceRole }) =>
