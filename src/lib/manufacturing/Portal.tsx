@@ -24,7 +24,7 @@ export function Portal({
   job,
   variant,
 }: {
-  quote?: boolean
+  quote?: boolean | 'pay' | 'continue'
   job?: string
   variant?: ActionButtonVariant
 }) {
@@ -43,11 +43,15 @@ export function Portal({
       rel="noopener noreferrer"
       onClick={openExternalBrowserIfDesktop(href)}
     >
-      {quote
-        ? 'View on website'
-        : job
-          ? 'View job in Zoo Manufacturing'
-          : 'View Zoo Manufacturing jobs'}{' '}
+      {quote === 'pay'
+        ? 'Review and pay on website'
+        : quote === 'continue'
+          ? 'Continue payment on website'
+          : quote
+            ? 'View on website'
+            : job
+              ? 'View job in Zoo Manufacturing'
+              : 'View Zoo Manufacturing jobs'}{' '}
       <CustomIcon
         name="arrowRight"
         className="h-4 w-4 -rotate-45"

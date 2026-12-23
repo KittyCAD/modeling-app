@@ -13,7 +13,7 @@ import type { QuotePreview } from '@src/lib/manufacturing/quote'
 import { QuotePanel } from '@src/lib/manufacturing/QuotePanel'
 import { QuoteSummary } from '@src/lib/manufacturing/QuoteSummary'
 import { verifyCard } from '@src/lib/manufacturing/verifyCard'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/manufacturing/verifyCard', () => ({ verifyCard: vi.fn() }))
@@ -180,7 +180,9 @@ it('opens an offer from a waiting job and declines only after explicit confirmat
   clickButton('View quote')
   await screen.findByRole('button', { name: 'Decline quote' })
   expect(
-    screen.getByRole('link', { name: 'View on website' }).getAttribute('href')
+    screen
+      .getByRole('link', { name: 'Review and pay on website' })
+      .getAttribute('href')
   ).toContain(
     '/account/manufacturing?job=' + job.id + '&quote=true#manufacturing-quote'
   )
@@ -211,6 +213,10 @@ it('keeps an expired quote readable without letting the customer decline it', as
   render(<QuotePanel account={account} job={detail} back={vi.fn()} />)
   await screen.findByText('Amount due')
   expect(screen.getByText(/This quote has expired/)).toBeVisible()
+  expect(screen.getByRole('link', { name: 'View on website' })).toBeVisible()
+  expect(
+    screen.queryByRole('link', { name: 'Review and pay on website' })
+  ).toBeNull()
   expect(screen.queryByRole('button', { name: 'Decline quote' })).toBeNull()
   expect(screen.queryByText(/4242/)).toBeNull()
   expect(fetch).not.toHaveBeenCalled()
@@ -360,4 +366,82 @@ it('waits for explicit verification and resumes the same attempt only after succ
     waiting,
     expect.objectContaining({ attemptId: paid.payment_attempt_id })
   )
+})
+
+it('hands an active payment back to the same job on the website without offering a second checkout', async () => {
+  const account = await projectQuote()
+  const waiting = {
+    ...detail,
+    quote: { ...detail.quote, expires_at: '2099-01-01T00:00:00Z' },
+  }
+  vi.spyOn(account.quotes, 'load').mockResolvedValue({
+    attemptId: 'pending',
+    detail: {
+      ...checkout,
+      quote: waiting.quote,
+      payment_status: 'processing',
+      payment_attempt: {
+        payment_attempt_id: 'pending',
+        authorized_amount_cents: 1350,
+        use_credits: false,
+      },
+    },
+  })
+  render(<QuotePanel account={account} job={waiting} back={vi.fn()} />)
+  const link = await screen.findByRole('link', {
+    name: 'Continue payment on website',
+  })
+  expect(link.getAttribute('href')).toContain(
+    '/account/manufacturing?job=' + job.id + '&quote=true#manufacturing-quote'
+  )
+  expect(screen.queryByRole('button', { name: 'Decline quote' })).toBeNull()
+  expect(
+    screen.queryByRole('link', { name: 'Review and pay on website' })
+  ).toBeNull()
+})
+
+it('explains the next step while a submitted job is being quoted', async () => {
+  const account = await projectQuote(undefined, undefined, jobExtensions)
+  const pending = { ...job, status: 'quoting' }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [pending] }))
+  )
+  await account.refresh()
+  vi.spyOn(account, 'detail').mockResolvedValue({
+    job: pending,
+    is_expedited: false,
+  })
+  render(manufacturingList())
+  clickButton(/Job c2965d7f/)
+  clickButton('View Job Details')
+  expect(await screen.findByText(/When your quote is ready/)).toHaveTextContent(
+    /View quote.*approve and pay here or on the Zoo website/
+  )
+  expect(
+    screen.queryByRole('link', { name: 'Review and pay on website' })
+  ).toBeNull()
+})
+
+it('checks the quote again after website checkout and stops offering payment and decline', async () => {
+  const account = await projectQuote()
+  const offer = { ...checkout.quote, expires_at: '2099-01-01T00:00:00Z' }
+  const waiting = { ...detail, quote: offer }
+  vi.spyOn(account, 'refresh').mockResolvedValue(undefined)
+  const load = vi.spyOn(account.quotes, 'load').mockResolvedValue({
+    detail: { ...checkout, quote: offer },
+    attemptId: 'preview',
+  })
+  render(<QuotePanel account={account} job={waiting} back={vi.fn()} />)
+  await screen.findByRole('link', { name: 'Review and pay on website' })
+  load.mockResolvedValue({
+    detail: { ...checkout, quote: offer, payment_status: 'paid' },
+    attemptId: 'preview',
+  })
+  fireEvent.focus(window)
+  await screen.findByText('Quote accepted')
+  expect(
+    screen.queryByRole('link', { name: 'Review and pay on website' })
+  ).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Decline quote' })).toBeNull()
 })

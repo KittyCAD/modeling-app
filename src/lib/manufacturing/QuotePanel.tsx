@@ -127,8 +127,7 @@ export function QuotePanel({
     return () => controller.abort()
   }, [account, job, attempt, canceled])
   useEffect(() => {
-    if (!preview || step === 'processing' || step === 'verify' || confirming)
-      return
+    if (!preview || confirming) return
     const reload = () => {
       if (!operation.current && !account.quotes.busy.peek())
         refresh((n) => n + 1)
@@ -224,6 +223,16 @@ export function QuotePanel({
   const paid =
     checkout?.payment_status === 'paid' ||
     checkout?.legacy_invoice?.status === 'paid'
+  const handoff =
+    !canceled &&
+    !paid &&
+    checkout &&
+    !checkout.legacy_invoice &&
+    (checkout.payment_attempt || step === 'verify' || step === 'processing'
+      ? 'continue'
+      : !expired && canDeclineQuote(job, checkout)
+        ? 'pay'
+        : undefined)
   return (
     <div className={styles.area}>
       <div className={styles.history}>
@@ -317,7 +326,7 @@ export function QuotePanel({
               Refresh quote
             </ActionButton>
           )}
-          <Portal job={job.job.id} quote />
+          <Portal job={job.job.id} quote={handoff || true} />
         </section>
       </div>
     </div>
