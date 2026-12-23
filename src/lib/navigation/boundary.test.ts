@@ -376,10 +376,13 @@ it('keeps the durable sign-in destination when session storage is blocked', () =
     location.origin + '/project/a?cmd=Open&groupId=App&arg=private'
   )
   const link = navigation.externalLink(signIn.href)
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
-    throw new DOMException('Storage disabled')
-  })
+  const storage = vi
+    .spyOn(window, 'sessionStorage', 'get')
+    .mockImplementation(() => {
+      throw new DOMException('Storage disabled')
+    })
   expect(new URL(link.depart()).searchParams.get('callbackUrl')).toBe(
     location.origin + '/project/a'
   )
+  expect(storage).toHaveBeenCalled()
 })

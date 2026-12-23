@@ -201,12 +201,8 @@ describe('local directory loader', () => {
       })
       vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
       const controller = new AbortController()
-      const started = Promise.withResolvers<void>()
       const pending = Promise.withResolvers<Uint8Array<ArrayBuffer>>()
-      operations.readFile.mockImplementationOnce(async () => {
-        started.resolve()
-        return pending.promise
-      })
+      operations.readFile.mockImplementationOnce(() => pending.promise)
       const applyToSession = vi.fn(() => undefined)
       prepareSettings.mockResolvedValueOnce({ applyToSession })
       const switching = openProject(app, {
@@ -214,7 +210,7 @@ describe('local directory loader', () => {
         target: { kind: 'entrypoint' },
         signal: controller.signal,
       })
-      await started.promise
+      await vi.waitFor(() => expect(operations.readFile).toHaveBeenCalled())
       const during = sessions.currentSession.peek()
       if (outcome === 'cancel') {
         controller.abort()
