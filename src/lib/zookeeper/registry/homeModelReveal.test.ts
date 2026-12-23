@@ -56,7 +56,7 @@ function fixture(workspace = newProjectHome, cloud = false) {
   )
   function select(file: string) {
     tabs.visitProject(
-      { scope: 'file', file: { project: { kind: 'local', path }, path: file } },
+      { scope: 'project', project: { kind: 'local', path }, file },
       opening,
       projects.retain,
       'home.preview',
