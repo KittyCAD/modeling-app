@@ -1118,7 +1118,7 @@ describe('local GLB loading', () => {
         expect(camControls.zoomToFit).toHaveBeenCalledOnce()
         f.done(false)
         expect(f.state.nativePreviewNotice?.textContent).toBe(
-          'Model couldn’t be updated'
+          'Preview only · model update failed'
         )
         if (manualZoom) camControls.zoomInteractionRevision += 1
         camControls.zoomToFit.mockClear()
@@ -1969,7 +1969,7 @@ describe('local GLB loading', () => {
     f.done(false)
     expect(f.state.executionPreviewModel).toBe(preview)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     f.renderer.setPickingEnabled(true)
     expect(await f.pick(true)).toEqual({})
@@ -2177,7 +2177,7 @@ describe('local GLB loading', () => {
     onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'

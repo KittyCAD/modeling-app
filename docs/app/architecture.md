@@ -168,7 +168,7 @@ See the [package guide](../../packages/plankton/README.md) for the full identity
 
 Navigation resolves a destination. A Tab holds its project opening until the Tab closes or changes projects. A pending save or Zookeeper turn can keep the opening alive after the last Tab closes. Returning to Home leaves other Tabs alone.
 
-An Editor owns the text, undo history and document capabilities. Two Tabs showing the same file in one opening share that Editor. Each Tab keeps its own Workspace selection and live layout. A Workspace definition supplies matching rules and the initial layout.
+An Editor owns the working document and its capabilities. Text documents keep undo history. Binary documents retain their original bytes. Two Tabs showing the same file in one opening share that Editor. Each Tab keeps its own Workspace selection and live layout. A Workspace definition supplies matching rules and the initial layout.
 
 An Area consumes the most specific context it needs. In a Project Tab with a selected file, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
 
@@ -177,6 +177,30 @@ Arrange mode edits a draft of the current Workspace. Submit applies the draft an
 An Area companion is a status bar item linked to a specific Area by its placement ID, type and scope. Moving the Area keeps that link. Removing the Area or changing its type removes the link in the same undo step. A companion can read its bound resource even when the Area is collapsed.
 
 See [Workspace authoring](../../src/lib/workspaces/README.md) for placement and persistence rules and [Author an Area](authoring-areas.md) for the contribution contract.
+
+### Area capabilities
+
+An [Area capability](../../src/GLOSSARY.md#area-capability) tells another feature which task an Area type can handle. Scope determines what the Area binds to. Availability determines whether it can handle a particular request now. For example, Image can display an SVG, Text Editor can select a broken tag, and Zookeeper can draft a request for help.
+
+Put the typed request and handler contract in the feature that defines the task. Expose the handler as an optional field on the [Area contributions](../../src/lib/workspaces/registry/contract.ts) whose scope supplies the required context. This lets the caller discover candidates before any Area mounts.
+
+The feature chooses among eligible types or lets the user choose. The Workspace reveals a compatible placement or adds one. The chosen Area handles the request. A plugin still needs [permission to access the resources](../../src/dev-docs/adr/0002-personal-contributions-and-authority.md) involved.
+
+#### How Fix in works
+
+A [diagnostic source](../../src/lib/editorProblems/registry/contract.ts) reports problems for a document. The source can read a language server report, an [executor result](#execution-and-saving) or an image decode failure. An executor owns a computation. An [Editor capability](../../src/GLOSSARY.md#editor-capability) supplies document behavior independently of any view. Neither role determines which Area can help the user.
+
+The status bar, Area headers and CodeMirror share [one diagnostic report per Editor Area group](../../src/lib/editorProblems/diagnostics.ts). The report combines sources, removes duplicates and orders problems by severity. CodeMirror can show backtrace hints without adding them to the counts.
+
+[Recovery](../../src/lib/editorProblems/recovery.ts) ranks the current Workspace's Areas by the fixes they offer for the file. Text Editor handles editable source ranges. Zookeeper accepts both text and binary problems. For an imported file, recovery checks the source snapshot before asking Workspace to lock an Area to that file. A diagnostic stays visible when no fixer is available.
+
+#### How project revision comparison could work
+
+[Version history](../../src/lib/versionControl/registry/index.ts) already binds to a project opening. Its [history sources](../../src/lib/versionControl/registry/contract.ts) list saved revisions and supply destinations for opening them. They currently offer no comparison operation.
+
+To compare versions, a user could choose a base revision and a second revision from the same history. Keep both identities tied to their history source and project opening. A Project Area could offer to show the changes for that pair without requiring a selected file. For example, one Area might list changed files while another could compare geometry when both revisions contain a model it supports.
+
+Keep the comparison contract with version control. Let each Project Area declare which pairs it can compare. Decide how to present the choices independently of the priority rules for **Fix in**. If the project closes or the user changes the pair while data loads, discard the old result. If no Area can compare the pair, the user can still open each revision separately.
 
 ## Navigation
 

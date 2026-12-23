@@ -1,3 +1,6 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { EditorState } from '@codemirror/state'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   recentChatsArea,
@@ -2020,4 +2023,76 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(stale.ask('Help')).toBeInstanceOf(Error)
   expect(sendOrQueue).toHaveBeenCalledTimes(2)
   close()
+})
+
+it('appends the selected file problems to the attached project draft without sending', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  await using registry = new Registry()
+  const { open, prompts, sessions, controller, project, sendOrQueue } =
+    await homePromptFixture(registry)
+  const opening = open()
+  const path = project.path + '/main.kcl'
+  const detach = prompts.attach(controller, opening, () => path)
+  const key = firstPromptKey(project.path)
+  sessions.setActiveKey(key)
+  const draft = registry.required(composerDraftService).current.peek().get(key)
+  draft.setText('Keep the dimensions')
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((item) => item.id === 'ttc')
+  if (area?.scope !== 'project' || !area.fixer?.text)
+    throw new Error('Missing project fixer')
+  const group = {
+    editor: {
+      src: signal(path),
+      state: EditorState.create({ doc: 'abc\nbad' }),
+    },
+  } as EditorAreaGroup
+  const request = {
+    opening,
+    group,
+    signal: opening.signal,
+    problems: [
+      { severity: 'error' as const, from: 4, to: 7, message: 'Invalid size' },
+      { severity: 'warning' as const, from: 1, to: 2, message: 'Unused' },
+    ],
+  }
+  expect(area.fixer.text.available?.(opening, group)).toBe(true)
+  expect(area.fixer.text.fix(request)).toBeUndefined()
+  expect(draft.text()).toBe(
+    'Keep the dimensions\n\nPlease fix these problems in main.kcl.\n- error at 2:1 - Invalid size\n- warning at 1:2 - Unused'
+  )
+  expect(
+    area.fixer.text.fix({
+      ...request,
+      problems: [
+        {
+          ...request.problems[0],
+          origin: {
+            path: project.path + '/parts/broken.kcl',
+            doc: EditorState.create({ doc: 'a\nb\ninvalid' }).doc,
+            from: 5,
+            to: 7,
+          },
+        },
+      ],
+    })
+  ).toBeUndefined()
+  expect(draft.text()).toContain('error at parts/broken.kcl:3:2 - Invalid size')
+  expect(area.fixer.actionLabel).toBe('Ask Zookeeper')
+  expect(area.fixer.binary?.available?.(opening)).toBe(true)
+  const before = draft.text()
+  const image = {
+    path: project.path + '/parts/broken.png',
+    message: 'PNG is incomplete.',
+    severity: 'error' as const,
+  }
+  expect(area.fixer.binary?.fix(opening, image)).toBeUndefined()
+  expect(draft.text()).toBe(
+    before +
+      '\n\nPlease investigate why parts/broken.png could not be decoded and suggest how to recover it. Preserve the original file.\n- error - PNG is incomplete.'
+  )
+  detach()
+  expect(area.fixer.text.fix(request)).toBeInstanceOf(Error)
+  expect(sendOrQueue).not.toHaveBeenCalled()
 })

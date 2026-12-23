@@ -1,3 +1,4 @@
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
 import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
@@ -62,6 +63,7 @@ export function workspaceShellInputs(registry: Registry) {
     naming: computed(() => registry.optional(editorNamingService)),
     localStatusItems: registry.observe(statusBarLocalItemsFacet),
     globalStatusItems: registry.observe(statusBarGlobalItemsFacet),
+    reports: registry.observe(diagnosticSources),
     indicators: registry.observe(editorTabIndicatorsFacet),
   }
 }

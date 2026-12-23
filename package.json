@@ -82,6 +82,7 @@
     "react-modal-promise": "^1.0.2",
     "react-resizable-panels": "^3.0.6",
     "react-zoom-pan-pinch": "^4.2.0",
+    "saxes": "^6.0.0",
     "sketch-helpers": "^0.0.4",
     "smol-toml": "^1.9.0",
     "sucrase": "^3.35.1",

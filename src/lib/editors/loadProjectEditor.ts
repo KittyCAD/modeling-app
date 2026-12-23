@@ -31,13 +31,42 @@ export async function loadProjectEditor(
   const projects = getProjectSession()
   const selected = projects?.currentSession.value
   const session = owner ?? selected
-  const available = () =>
-    owner
-      ? !owner.signal.aborted && hasFile(owner.project.peek(), src)
-      : projects?.listFiles().some((file) => file.path === src)
-  if (!projects || !session || !available()) {
+  if (!projects || !session) {
     return new Error('The selected file is no longer available')
   }
+  return loadOpeningEditor(
+    src,
+    editors,
+    session,
+    async () => {
+      const bytes = await getFileOperations().readFile(src)
+      if (
+        getProjectSession() !== projects ||
+        projects.currentSession.peek() !== selected
+      )
+        return new Error('The project changed before the file finished loading')
+      return bytes
+    },
+    { signal, reuseExisting, approvedBytes }
+  )
+}
+
+/** Open a document without selecting it or replacing any unsaved changes. */
+export async function loadOpeningEditor(
+  src: string,
+  editors: EditorsService,
+  session: OpenProjectSession,
+  read: () => Promise<Uint8Array | Error>,
+  {
+    signal,
+    reuseExisting,
+    approvedBytes,
+  }: { signal?: AbortSignal; reuseExisting: boolean; approvedBytes?: number }
+): Promise<Editor | Error> {
+  const available = () =>
+    !session.signal.aborted && hasFile(session.project.peek(), src)
+  if (signal?.aborted || !available())
+    return new Error('The selected file is no longer available')
   const existing = () =>
     reuseExisting
       ? editors.editors
@@ -51,14 +80,9 @@ export async function loadProjectEditor(
   const opened = existing()
   if (opened) return opened
   try {
-    const bytes = await getFileOperations().readFile(src)
+    const bytes = await read()
+    if (isErr(bytes)) return bytes
     if (signal?.aborted) return new Error('Opening the editor was cancelled')
-    if (
-      getProjectSession() !== projects ||
-      projects.currentSession.peek() !== selected
-    ) {
-      return new Error('The project changed before the file finished loading')
-    }
     if (!available()) {
       return new Error('The selected file is no longer available')
     }

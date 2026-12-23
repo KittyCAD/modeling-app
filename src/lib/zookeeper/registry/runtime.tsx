@@ -1,4 +1,10 @@
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import fsZds from '@src/lib/fs-zds'
+import {
+  firstPromptKey,
+  problemPrompt,
+  binaryProblemPrompt,
+} from '@src/lib/zookeeper/composerDrafts'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import {
   type ChatSelection,
@@ -1476,6 +1482,44 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         },
       }
     })
+    function canAsk(session: OpenProjectSession) {
+      return (
+        session.project.value.metadata.readWriteAccess &&
+        !!accountId.value &&
+        presentation.value?.opening === session &&
+        !!composer.current.value?.projectKey.value &&
+        !!drafts.current.value
+      )
+    }
+    function appendProblemDraft(
+      session: OpenProjectSession,
+      prompt: string,
+      source?: { path: string | undefined }
+    ) {
+      const attached = presentation.peek()
+      const path = session.project.peek().contents.path
+      const key = composer.current.peek()?.projectKey.peek()
+      const store = drafts.current.peek()?.current.peek()
+      if (
+        !canAsk(session) ||
+        session.signal.aborted ||
+        !attached ||
+        opening.peek() !== session ||
+        attached.controller.projectPath !== path ||
+        (source && attached.activePath?.() !== source.path) ||
+        !key ||
+        (key !== firstPromptKey(path) &&
+          key !==
+            conversationKey(
+              path,
+              attached.controller.currentConversationId.peek()
+            )) ||
+        !store
+      )
+        return new Error('Connect Zookeeper to this project, then try again.')
+      store.get(key).setText((text) => (text ? text + '\n\n' + prompt : prompt))
+      return undefined
+    }
     let stopDestination: (() => void) | undefined
     return {
       start: () => {
@@ -1576,6 +1620,41 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,
+        })),
+        contribute(workspaceAreasFacet, () => ({
+          ...zookeeperArea,
+          fixer: {
+            priority: -1000,
+            actionLabel: 'Ask Zookeeper',
+            binary: {
+              available: canAsk,
+              fix(session, problem) {
+                return appendProblemDraft(
+                  session,
+                  binaryProblemPrompt(
+                    problem,
+                    session.project.peek().contents.path
+                  )
+                )
+              },
+            },
+            text: {
+              available: canAsk,
+              fix({ opening: session, group, problems }) {
+                const path = session.project.peek().contents.path
+                const editor = group.editor
+                const src = editor.src.peek()
+                const file = src
+                  ? fsZds.relative(path, src)
+                  : 'the current file'
+                return appendProblemDraft(
+                  session,
+                  problemPrompt(file, editor.state.doc, problems, path),
+                  { path: src }
+                )
+              },
+            },
+          },
         })),
         provide(zookeeperQuickPromptService, {
           forProject(session) {

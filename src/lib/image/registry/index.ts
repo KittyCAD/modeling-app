@@ -1,3 +1,6 @@
+import { svgDiagnostics } from '@src/lib/image/svg'
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { imageDiagnostics } from '@src/lib/image/diagnostics'
 import { lazy } from 'react'
 import { contribute } from 'plankton'
 import { defineEditorArea } from '@src/lib/editors/areas'
@@ -28,6 +31,14 @@ export const formats = imageFormats.map((format) =>
 
 export default [
   formats,
+  contribute(diagnosticSources, () => ({
+    kind: 'binary' as const,
+    read: ({ editor }) => imageDiagnostics(editor),
+  })),
+  contribute(diagnosticSources, () => ({
+    kind: 'execution' as const,
+    read: ({ editor }) => svgDiagnostics(editor),
+  })),
   contribute(workspaceAreasFacet, () => image),
   contribute(workspaceDefinitionsFacet, () => ({
     workspace: {

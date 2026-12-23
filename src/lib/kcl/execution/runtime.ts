@@ -90,6 +90,12 @@ export async function createKclRuntime(
   const executionRevision = signal(0)
   const executionElapsedMs = signal<number | null>(null)
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
+  // Modeling commands execute against a borrowed native model outside the
+  // executor queue. Keep the failure paired with the exact source they edited.
+  const machineFailure = signal<{
+    error: KCLError
+    failedSources: KclSourceSnapshot
+  }>()
   const failed = signal(false)
   const events = new EventTarget()
   const reportModelingResponse = () => {
@@ -193,6 +199,7 @@ export async function createKclRuntime(
     configuration: string
   ) =>
     Effect.gen(function* () {
+      machineFailure.value = undefined
       sources.value = undefined
       const path = fsZds.join(snapshot.src)
       entrypoint = path
@@ -409,6 +416,7 @@ export async function createKclRuntime(
       const source = (text: string, result?: ReturnType<typeof parse>) => {
         if (!current() || !entrypoint) return
         const parsed = result ?? parse(text, wasm)
+        machineFailure.value = undefined
         owner.incomplete = undefined
         files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
         if (!isErr(parsed) && resultIsOk(parsed)) {
@@ -443,10 +451,17 @@ export async function createKclRuntime(
         publish: (output: ExecState) => {
           if (current()) state.value = output
         },
-        completed: (detail: SceneExecutionDoneDetail) => {
+        completed: (detail: SceneExecutionDoneDetail, error?: KCLError) => {
           if (!current()) return
-          executionRevision.value++
-          failed.value = !detail.successful
+          const snapshot = sources.peek()
+          batch(() => {
+            machineFailure.value =
+              detail.hasErrors && !detail.isInterrupted && error && snapshot
+                ? { error, failedSources: snapshot }
+                : undefined
+            executionRevision.value++
+            failed.value = !detail.successful
+          })
           events.dispatchEvent(
             new CustomEvent<SceneExecutionDoneDetail>(
               SceneExecutionEvents.ExecutionDone,
@@ -468,6 +483,7 @@ export async function createKclRuntime(
     executing,
     logs,
     failed,
+    machineFailure,
     events,
     execute: async (
       snapshot: KclSourceSnapshot,
@@ -479,8 +495,11 @@ export async function createKclRuntime(
         if (
           matchesSketch(snapshot, configuration) &&
           fsZds.join(snapshot.src) === entrypoint
-        )
+        ) {
+          const failure = machineFailure.peek()
+          if (failure) return Promise.reject(failure.error)
           return state.peek()
+        }
         const incomplete = sketch.incomplete
         if (
           incomplete &&

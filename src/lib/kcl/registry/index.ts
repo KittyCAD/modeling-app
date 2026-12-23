@@ -1,3 +1,5 @@
+import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
+import type { ReadonlySignal } from '@preact/signals-core'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import { observe } from '@src/registry/inputs'
 import { withScenePreview } from '@src/lib/viewer/registry/inspection'
@@ -66,16 +68,13 @@ import {
 import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { factory, contribute, provide } from 'plankton'
 import { signal, effect, computed } from '@preact/signals-core'
-import {
-  KCLError,
-  KclParseFailure,
-  kclErrorsToDiagnostics,
-} from '@src/lang/errors'
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { markdownMessageElement } from '@src/lib/markdown'
-import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
   type EditorAreaGroup,
+  type EditorAreaHost,
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
   workspaceAreasFacet,
@@ -220,13 +219,54 @@ export const kclEditorsExtension = factory({
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
     )
+    // A file can run in Modeling or a standalone 3D View. Multiple placements
+    // share a document but each owns the lifetime of its native results.
+    const scenes = signal<
+      readonly {
+        group: EditorAreaGroup
+        diagnostics: ReadonlySignal<readonly FileDiagnostic[]>
+      }[]
+    >([])
+    function openKclView(host: EditorAreaHost) {
+      const scene = openScene(host, execution.capability)
+      if (isErr(scene)) return scene
+      const entry = {
+        group: host.instance,
+        diagnostics: computed(() =>
+          executionDiagnostics(
+            scene.viewExecution.state.value,
+            host.editor.contents.value
+          )
+        ),
+      }
+      scenes.value = [...scenes.peek(), entry]
+      host.onDispose(() => {
+        scenes.value = scenes.peek().filter((item) => item !== entry)
+      })
+      return scene
+    }
+    const readDiagnostics = (group: EditorAreaGroup) =>
+      scenes.value.flatMap((scene): readonly FileDiagnostic[] => {
+        if (scene.group.editor === group.editor) return scene.diagnostics.value
+        const editor = group.editor
+        const editors = editorsInput.editorsService.current.value
+        const opening = editors?.openingFor(editor)
+        if (!opening || editors?.openingFor(scene.group.editor) !== opening)
+          return []
+        const path = editor.src.value
+        return scene.diagnostics.value.flatMap(
+          ({ origin, message, severity }) =>
+            origin &&
+            origin.path === path &&
+            origin.doc.toString() === editor.contents.value
+              ? [{ from: origin.from, to: origin.to, message, severity }]
+              : []
+        )
+      })
     const modelingView = defineEditorArea((host) => {
       const { editor, instance, onDispose } = host
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
-      const scene = openScene(
-        { editor, instance, onDispose },
-        execution.capability
-      )
+      const scene = openKclView(host)
       if (isErr(scene)) return scene
       const { executor, settings, session, viewExecution } = scene
       const opening = editorsInput.editorsService.current
@@ -275,6 +315,14 @@ export const kclEditorsExtension = factory({
       })
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
+      const fileOperations = filesInput.fileOperationsService.required()
+      const revealSource = createModelingSourceNavigation({
+        editor,
+        editors: editorsInput.editorsService.required(),
+        projects: projectsInput.projectSessionService.current.peek(),
+        files: fileOperations,
+        onDispose,
+      })
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
         preview: modelingPreview(host, () => context.selection.clear()),
@@ -318,7 +366,7 @@ export const kclEditorsExtension = factory({
         get wasm() {
           return getWasm()
         },
-        fileOperations: filesInput.fileOperationsService.required(),
+        fileOperations,
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
@@ -329,13 +377,6 @@ export const kclEditorsExtension = factory({
           return behavior.document
         },
       }
-      const revealSource = createModelingSourceNavigation({
-        editor,
-        editors: editorsInput.editorsService.required(),
-        projects: projectsInput.projectSessionService.current.peek(),
-        files: context.fileOperations,
-        onDispose,
-      })
       behavior = createModelingBehavior(
         {
           editor,
@@ -489,12 +530,20 @@ export const kclEditorsExtension = factory({
     const sceneSource: SceneSource = {
       id: 'kcl',
       matches: ({ languageId }) => languageId === 'kcl',
-      open: (host) => openScene(host, execution.capability),
+      open: openKclView,
     }
     return {
       dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
+        contribute(diagnosticSources, () => ({
+          kind: 'execution' as const,
+          read: (group) =>
+            readDiagnostics(group).map((item) => ({
+              ...item,
+              renderMessage: () => markdownMessageElement(item.message),
+            })),
+        })),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,
@@ -521,46 +570,7 @@ export const kclEditorsExtension = factory({
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl',
           matches: ({ languageId }) => languageId === 'kcl',
-          extensions: ({ instance, editor, view, onDispose }) => {
-            onDispose(
-              effect(() => {
-                const output =
-                  contexts.value.get(instance)?.viewExecution.state.value
-                const sources = output?.failedSources
-                const bytes = sources?.files.get(sources.src)
-                const code = editor.contents.value
-                const error =
-                  bytes &&
-                  !output?.running &&
-                  new TextDecoder().decode(bytes) === code
-                    ? output?.error
-                    : undefined
-                const diagnostics =
-                  error instanceof KCLError
-                    ? kclErrorsToDiagnostics([error], code)
-                    : error instanceof KclParseFailure
-                      ? error.diagnostics
-                      : []
-                let active = true
-                queueMicrotask(() => {
-                  if (active && view.state.doc.toString() === code)
-                    publishDiagnostics(
-                      view,
-                      'execution',
-                      diagnostics.map((item) => ({
-                        ...item,
-                        renderMessage: () =>
-                          markdownMessageElement(item.message),
-                      }))
-                    )
-                })
-                return () => {
-                  active = false
-                }
-              })
-            )
-            return [kcl(), editorKclHighlight]
-          },
+          extensions: () => [kcl(), editorKclHighlight],
         })),
       ],
     }

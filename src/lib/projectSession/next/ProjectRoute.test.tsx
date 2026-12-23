@@ -1,3 +1,4 @@
+import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
 import type { LoadInput } from '@src/lib/navigation/navigation'
@@ -112,6 +113,7 @@ import * as desktop from '@src/lib/isDesktop'
 import { computed, signal } from '@preact/signals-core'
 import { contribute, factory, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
+import editorProblems from '@src/lib/editorProblems/registry'
 import executorsExtension from '@src/lib/executors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import {
@@ -1049,6 +1051,164 @@ describe('project screen', () => {
       code().getByRole('button', { name: 'Unlock and follow selected file' })
     )
     expect(code().getByText('other.txt')).toBeVisible()
+  })
+
+  it('selects the broken SVG tag in Text Editor and offers Zookeeper the same source issue', async () => {
+    const ask = vi.fn()
+    await services.replace(menuEntries, [
+      editorProblems,
+      imageExtension,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'ttc',
+        scope: 'project' as const,
+        label: 'Zookeeper',
+        icon: 'sparkles' as const,
+        Component: () => null,
+        fixer: {
+          priority: -1000,
+          actionLabel: 'Ask Zookeeper',
+          text: { fix: ask },
+        },
+      })),
+    ])
+    const path = '/projects/Bracket/part.svg'
+    const session = openProject('Bracket', [
+      { name: 'part.svg', path, children: null },
+    ])
+    const editors = services.required(editorsService)
+    const text = '<svg xmlns="http://www.w3.org/2000/svg">\n<g></svg>'
+    const editor = requireSuccess(editors.openEditor(path, text))
+    requireSuccess(editors.createAreaGroup(editor))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=part.svg'
+    )
+    const user = userEvent.setup()
+    const chip = await screen.findByRole('button', {
+      name: /^1 error, 0 warnings.*Fix in Text Editor/,
+    })
+    fireEvent.contextMenu(chip)
+    await user.click(screen.getByRole('option', { name: /Ask Zookeeper/ }))
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        problems: [
+          expect.objectContaining({
+            from: text.indexOf('</svg>'),
+            to: text.length,
+          }),
+        ],
+      })
+    )
+    await user.click(screen.getByRole('button', { name: /^Image.*1 error/ }))
+    await screen.findByRole('region', { name: 'Text Editor' })
+    const view = editors.areaGroups
+      .peek()
+      .find(
+        (group) =>
+          group.editor === editor && group.codeView.peek()?.dom.isConnected
+      )
+      ?.codeView.peek()
+    if (!view) throw new Error('Expected an attached SVG text editor')
+    await waitFor(() => {
+      const { from, to } = view.state.selection.main
+      expect(view.state.sliceDoc(from, to)).toBe('</svg>')
+      expect(diagnosticCount(view.state)).toBe(1)
+    })
+    // Happy DOM fires selectionchange synchronously during CodeMirror updates.
+    view.contentDOM.blur()
+    act(() =>
+      view.dispatch({
+        changes: { from: text.indexOf('</svg>'), insert: '</g>' },
+      })
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /1 error/ })).toBeNull()
+    )
+    expect(diagnosticCount(view.state)).toBe(0)
+  })
+
+  it('reports an unreadable PNG without opening a text buffer or offering a text fix', async () => {
+    const connected = signal(false)
+    const ask = vi.fn()
+    await services.replace(menuEntries, [
+      editorProblems,
+      imageExtension,
+      contribute(workspaceAreasFacet, () => ({
+        id: 'ttc',
+        scope: 'project' as const,
+        label: 'Zookeeper',
+        icon: 'sparkles' as const,
+        Component: () => null,
+        fixer: {
+          priority: -1000,
+          actionLabel: 'Ask Zookeeper',
+          binary: { available: () => connected.value, fix: ask },
+        },
+      })),
+    ])
+    const root = '/projects/Bracket/'
+    const session = openProject(
+      'Bracket',
+      ['notes.txt', 'broken.PNG'].map((name) => ({
+        name,
+        path: root + name,
+        children: null,
+      }))
+    )
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor(root + 'notes.txt', 'unsaved draft')
+    )
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    editors.revealArea(group.id, 'editors.code')
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt'
+    )
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole('treeitem', { name: 'broken.PNG' })
+    )
+    expect(await screen.findByRole('region', { name: 'Image' })).toBeVisible()
+    const chip = await screen.findByRole('button', {
+      name: /^1 error, 0 warnings/,
+    })
+    expect(chip).toHaveAttribute('aria-disabled', 'true')
+    expect(
+      screen.getByRole('button', { name: /^Image.*1 error/ })
+    ).toBeVisible()
+    await user.hover(chip)
+    const panel = await screen.findByRole('tooltip', {
+      name: /missing the PNG signature/,
+    })
+    expect(panel).toHaveTextContent('broken.PNG')
+    expect(panel).toHaveTextContent('missing the PNG signature')
+    expect(panel).not.toHaveTextContent('Line 1')
+    fireEvent.contextMenu(chip)
+    expect(screen.queryByRole('combobox', { name: 'Fix in' })).toBeNull()
+    await act(async () => {
+      connected.value = true
+    })
+    expect(chip).toHaveAccessibleName(/Ask Zookeeper/)
+    fireEvent.contextMenu(chip)
+    const fallback = await screen.findByRole('option', {
+      name: /Ask Zookeeper/,
+    })
+    expect(screen.queryByRole('option', { name: /Text Editor/ })).toBeNull()
+    await user.click(fallback)
+    expect(ask).toHaveBeenCalledWith(
+      session,
+      expect.objectContaining({ path: root + 'broken.PNG', severity: 'error' })
+    )
+    await user.click(await screen.findByRole('treeitem', { name: 'notes.txt' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /1 error/ })).toBeNull()
+    )
+    expect(editor.contents.peek()).toBe('unsaved draft')
   })
 
   it('reveals collapsed Code when the selected text file is activated again', async () => {

@@ -1,3 +1,4 @@
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { readFile } from 'node:fs/promises'
 import type { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -1262,6 +1263,82 @@ it('drops a late fork without releasing the other viewport', async () => {
   expect(released).toHaveBeenCalledOnce()
   expect(await b.runtime.execute(initial)).toBe(result)
   await b.dispose()
+})
+
+it('reports only the current KCL run, including warnings and parse failures without a Code view', async () => {
+  const model = await runtime()
+  const code = '@settings(kclVersion = 3.0)\nanswer = PI * 2'
+  const successfulSources = snapshot(code)
+  const result = await model.execute(successfulSources)
+  const output = { running: false, stale: false, successfulSources, result }
+  expect(executionDiagnostics(output, code)).toMatchObject([
+    { severity: 'warning' },
+  ])
+  const invalid = '@settings(kclVersion = 3.0)\nanswer = missingValue'
+  const invalidSources = snapshot(invalid)
+  const failure = await model
+    .execute(invalidSources)
+    .catch((cause: unknown) => cause)
+  if (!(failure instanceof Error))
+    throw new Error('Expected an undefined variable')
+  expect(
+    executionDiagnostics(
+      { ...output, error: failure, failedSources: invalidSources },
+      invalid
+    )
+  ).toMatchObject([
+    {
+      severity: 'error',
+      from: invalid.indexOf('missingValue'),
+      message: expect.stringContaining('missingValue'),
+    },
+  ])
+  const incomplete = code + '\nwidth = ('
+  const failedSources = snapshot(incomplete)
+  const error = await model
+    .execute(failedSources)
+    .catch((cause: unknown) => cause)
+  if (!(error instanceof Error)) throw new Error('Expected invalid KCL')
+  const failed = { ...output, failedSources, error, stale: true }
+  expect(executionDiagnostics(failed, incomplete)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ severity: 'error' })])
+  )
+  expect(executionDiagnostics(failed, code)).toEqual([])
+  expect(
+    executionDiagnostics({ ...failed, running: true }, incomplete)
+  ).toEqual([])
+})
+
+it('preserves the failing file and range through nested imports', async () => {
+  const model = await runtime()
+  const settings = '@settings(kclVersion = 3.0)\n'
+  const code =
+    settings +
+    'import assemblyValue from "assembly.kcl"\nanswer = assemblyValue'
+  const broken = settings + '// π\nexport brokenValue = missingName + 1'
+  const failedSources = snapshot(code, {
+    '/model/assembly.kcl':
+      settings +
+      'import brokenValue from "broken.kcl"\nexport assemblyValue = brokenValue',
+    '/model/broken.kcl': broken,
+  })
+  const error = await model.execute(failedSources).catch((e: unknown) => e)
+  if (!(error instanceof Error)) throw new Error('Expected nested failure')
+  const diagnostics = executionDiagnostics(
+    { error, failedSources, running: false, stale: true },
+    code
+  )
+  expect(diagnostics).toMatchObject([
+    {
+      severity: 'error',
+      message: expect.stringContaining('import broken.kcl'),
+      origin: {
+        path: '/model/broken.kcl',
+        from: broken.indexOf('missingName'),
+        to: broken.indexOf('missingName') + 11,
+      },
+    },
+  ])
 })
 
 it('recognizes geometry displayed by an imported module without treating settings as a model', async () => {
