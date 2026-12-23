@@ -107,30 +107,23 @@ test(
 )
 
 test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Mod+K from the code editor can change a setting through the composer', async ({
+  test('Mod+K from the code editor can change a setting through the command palette', async ({
     page,
     editor,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ page, name: 'shortcut-test' })
-    // Until the project composer attaches, Mod+K opens the command palette.
-    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    const expand = page.getByRole('button', { name: 'Expand Zookeeper' })
-    await expect(expand.or(prompt)).toBeVisible()
-    if (await expand.isVisible()) await expand.click()
-    await expect(prompt).toBeVisible()
-    await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
-    await expect(prompt).toBeHidden()
     await editor.openPaneAndRevealCode()
     await editor.codeContent.click()
     await expect(editor.codeContent).toBeFocused()
     await page.keyboard.press('ControlOrMeta+k')
 
-    await expect(prompt).toBeFocused()
-    await prompt.fill('theme')
-    const themeOption = page
-      .getByRole('listbox', { name: 'Command completions' })
-      .getByRole('option', { name: /theme/i })
+    const search = page.getByPlaceholder('Search commands')
+    await expect(search).toBeFocused()
+    await search.fill('theme')
+    const themeOption = page.getByRole('option', {
+      name: 'Settings · app · theme',
+    })
     await expect(themeOption).toBeVisible()
     await themeOption.click()
     const themeInput = page.getByPlaceholder('dark')

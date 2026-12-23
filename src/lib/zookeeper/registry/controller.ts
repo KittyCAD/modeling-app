@@ -145,7 +145,10 @@ export type ZookeeperSessionControllerDependencies =
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
-      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
+      prepareModelReveal?: (
+        requestId: string,
+        busy: ReadonlySignal<boolean>
+      ) => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -534,7 +537,9 @@ class SessionController implements ZookeeperSessionController {
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
       prepareModelReveal:
-        'projectHost' in deps ? deps.prepareModelReveal : undefined,
+        'projectHost' in deps
+          ? (id) => deps.prepareModelReveal?.(id, this.hasPendingWork)
+          : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
