@@ -54,20 +54,19 @@ async function mockSavedCloudChat(
   )
   if (settings instanceof Error) throw settings
   await mockClientErrorReports(context)
+  const otherProject = {
+    id: otherProjectId,
+    title,
+    revision: '1',
+    files: {
+      'main.kcl': '@settings(kclVersion = 3.0)\n',
+      'project.toml': settings,
+    },
+  }
   await mockCloudStorage(context, {
     // File units stay disabled until the modeling scene is ready.
     mockModeling: modeling === 'mock',
-    additionalProjects: [
-      {
-        id: otherProjectId,
-        title,
-        revision: '1',
-        files: {
-          'main.kcl': '@settings(kclVersion = 3.0)\n',
-          'project.toml': settings,
-        },
-      },
-    ],
+    additionalProjects: [otherProject],
   })
   await context.route('**/user/project-libraries**', (route) =>
     route.fulfill({ json: { items: [], next_page: null } })
@@ -88,6 +87,7 @@ async function mockSavedCloudChat(
     })
   )
   await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+  return otherProject
 }
 
 test.describe(
@@ -109,7 +109,7 @@ test.describe(
       testInfo: TestInfo,
       modeling: 'mock' | 'live'
     ) {
-      await mockSavedCloudChat(context, page, modeling)
+      const otherProject = await mockSavedCloudChat(context, page, modeling)
       await setup(context, page, testInfo, [], {
         reload: false,
         useDefaultWorkspace: true,
@@ -121,6 +121,7 @@ test.describe(
       }
       await page.goto(`/project/${projectId}`)
       await expectSavedChat(page)
+      return otherProject
     }
 
     async function expectSavedChat(page: Page) {
@@ -198,7 +199,7 @@ test.describe(
       context,
       page,
     }, testInfo) => {
-      await openProject(context, page, testInfo, 'mock')
+      const otherProject = await openProject(context, page, testInfo, 'mock')
       await page.clock.install()
       const releaseSettingsFailure = Promise.withResolvers<undefined>()
       let settingsReadStarted = false
@@ -219,13 +220,15 @@ test.describe(
       )
 
       try {
+        // The initial visit cached the chat for revision 1.
+        otherProject.revision = '2'
         await page.reload()
         await expect(activeProject(page)).toHaveAttribute(
           'aria-current',
           'page'
         )
-        await expect.poll(() => settingsReadStarted).toBe(true)
         await openPane(page, 'recent-chats')
+        await expect.poll(() => settingsReadStarted).toBe(true)
         await expect(savedChat(page)).toBeHidden()
         // Polling can refresh the catalog and hide a failure to retry the read.
         await pauseAppClock(page)
