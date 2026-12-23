@@ -1,3 +1,4 @@
+import { reportRejection } from '@src/lib/trap'
 import { testLaunches } from '@src/test-setup/launch'
 import { readLaunch } from '@src/lib/navigation/launch'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
@@ -65,7 +66,7 @@ export function testNavigation(
         )
       ),
   })
-  void navigation.start()
+  void navigation.start().catch(reportRejection)
   return {
     navigation,
     navigate: navigation.navigate,

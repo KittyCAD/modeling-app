@@ -260,8 +260,7 @@ export const projectSessionExtension = defineFactory({
         await openProjectFile(
           router,
           addressForProjectDirectory(root),
-          file ?? undefined,
-          options.subRoute
+          file ?? undefined
         )
       },
       rename: async (source, destination) => {

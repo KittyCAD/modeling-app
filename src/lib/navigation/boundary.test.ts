@@ -145,7 +145,7 @@ it('surfaces a redirect loop and accepts the next selection', async () => {
   )
   await service.navigate('/home')
   expect(navigation.presentation.peek()?.failure).toBeUndefined()
-  expect(navigation.loading).toBe(false)
+  expect(navigation.presentation.peek()?.entry.pathname).toBe('/home')
 })
 it('uses traversal state even if the address differs and aborts superseded loads without publishing', async () => {
   let release: () => void = () => {}
@@ -273,7 +273,7 @@ it('retains the Settings section when the loader redirects through sign-in', asy
     '/project/bracket?file=hello%20world.kcl&settings=user#workspaces'
   mount(target, [
     {
-      path: '/project/:id',
+      path: '/project/bracket',
       dialogs: { settings: 'settings' },
       loader: ({ url }) =>
         redirect(

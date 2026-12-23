@@ -9,12 +9,23 @@ import { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import {
   scopeAddress,
-  workspaceAddresses,
+  scopeAddresses,
   scopeAddressFacet,
 } from '@src/lib/workspaces/registry/scopeAddresses'
-import type { App } from '@src/lib/app'
+import type { Load } from '@src/lib/navigation/navigation'
 import { redirect } from '@src/lib/navigation/navigation'
-import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
+import {
+  registerScope,
+  tabScopeFacet,
+} from '@src/lib/workspaces/registry/tabScopes'
+
+function testAddresses(load: Load = () => undefined) {
+  return scopeAddresses(
+    registry.observe(tabScopeFacet),
+    registry.observe(scopeAddressFacet),
+    () => load
+  )
+}
 
 let registry: Registry
 let stop: (() => void) | undefined
@@ -39,12 +50,14 @@ it('lets another extension resolve a bookmark to the existing Project scope and 
     ),
   ])
   await registry.configure([
-    registerScope(projectScope, loader),
+    registerScope(projectScope, () => {}),
     contribute(scopeAddressFacet, () => cloudAddress),
     contribute(scopeAddressFacet, () => localAddress),
     bookmarks,
   ])
-  const addresses = workspaceAddresses({ registry } as App)
+  const addresses = testAddresses((input) =>
+    loader(projectScope.context(input.url.pathname), input)
+  )
   const path = '/atproto/did%3Aexample%3Afixture'
   history.replaceState(null, '', path + '?file=main.kcl')
   const boundary = createBrowserBoundary(
@@ -59,7 +72,6 @@ it('lets another extension resolve a bookmark to the existing Project scope and 
   stop = boundary.start(service, () => undefined)
   await vi.waitFor(() => expect(location.pathname).toBe('/project/fixture'))
   expect(loader).toHaveBeenCalledWith(
-    expect.anything(),
     { type: 'cloud', projectId: 'fixture' },
     expect.objectContaining({ signal: expect.any(AbortSignal) })
   )
@@ -67,7 +79,7 @@ it('lets another extension resolve a bookmark to the existing Project scope and 
   const visit = history.state
   await service.navigate('/local/%2Ftmp%2Fa%252Fb')
   expect(location.pathname).toBe('/local/%2Ftmp%2Fa%252Fb')
-  expect(loader.mock.calls[1][1]).toEqual({ type: 'local', path: '/tmp/a%2Fb' })
+  expect(loader.mock.calls[1][0]).toEqual({ type: 'local', path: '/tmp/a%2Fb' })
   await registry.replace(bookmarks, [])
   expect(addresses.value.select(path).pathname).toBe(path)
   window.dispatchEvent(new PopStateEvent('popstate', { state: visit }))
@@ -84,7 +96,7 @@ it('disables addresses when the scope is replaced even if its name stays the sam
     owner,
     contribute(scopeAddressFacet, () => cloudAddress),
   ])
-  const addresses = workspaceAddresses({ registry } as App)
+  const addresses = testAddresses()
   expect(addresses.value.select('/project/a').owner).toBe(cloudAddress)
   await registry.replace(owner, [registerScope({ ...projectScope }, () => {})])
   expect(addresses.value.select('/project/a').owner).toBeUndefined()
@@ -98,14 +110,12 @@ it.each(['address', 'scope'])(
     const formats = slot([contribute(scopeAddressFacet, () => cloudAddress)])
     const pending = Promise.withResolvers<ReturnType<typeof redirect>>()
     let loading: AbortSignal | undefined
-    const scope = slot([
-      registerScope(projectScope, (_app, _context, { signal }) => {
-        loading = signal
-        return pending.promise
-      }),
-    ])
+    const scope = slot([registerScope(projectScope, () => {})])
     await registry.configure([scope, formats])
-    const addresses = workspaceAddresses({ registry } as App)
+    const addresses = testAddresses(({ signal }) => {
+      loading = signal
+      return pending.promise
+    })
     const boundary = createBrowserBoundary(
       [{ scope: projectScope }],
       window,

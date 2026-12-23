@@ -1,3 +1,4 @@
+import { parseCloudProjectId } from '@src/lib/cloudProjects/projectId'
 import type { App } from '@src/lib/app'
 import type {
   ProjectAddress,
@@ -19,8 +20,7 @@ export async function loadProject(
   const versionId = url.searchParams.get('version') ?? undefined
   let source: ProjectSource
   if (project.type === 'cloud') {
-    const id = project.projectId
-    if (!id || id === '.' || id === '..' || /[\\/:]/.test(id))
+    if (!parseCloudProjectId(project.projectId))
       return Promise.reject(new Error('Expected a cloud project API ID'))
     const signIn = await cloudProjectSignIn(app, url, signal)
     signal.throwIfAborted()

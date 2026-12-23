@@ -50,13 +50,7 @@ function match(screens: Screen[], pathname: string) {
     if (!screen.path || screen.path === '*') continue
     if (screen.path.endsWith('/*') && path.startsWith(screen.path.slice(0, -1)))
       return screen
-    const [prefix, name] = screen.path.split('/:')
-    if (name) {
-      if (!path.startsWith(prefix + '/')) continue
-      const value = path.slice(prefix.length + 1)
-      if (!value || value.includes('/')) continue
-    } else if (path !== prefix) continue
-    return screen
+    if (path === screen.path) return screen
   }
   return screens.find((screen) => screen.path === '*')
 }
@@ -229,9 +223,6 @@ export function createNavigation(
         pending = undefined
         cancellable = undefined
       }
-    },
-    get loading() {
-      return !!pending
     },
     href: (to: Destination) =>
       history.href(entryFor(to, presentation.peek()?.entry ?? initial)),

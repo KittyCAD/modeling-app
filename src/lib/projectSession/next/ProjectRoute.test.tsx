@@ -1,3 +1,4 @@
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { Navigate } from '@src/lib/navigation/entry'
 import { selectionEntry } from '@src/lib/navigation/selection'
@@ -2077,7 +2078,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: (
             <>
               <WorkspaceShell inputs={inputs()} session={session} />
@@ -2396,7 +2397,7 @@ describe('project screen', () => {
         [
           { path: '/home', element: <Home /> },
           {
-            path: '/local/:path',
+            scope: projectScope,
             element: (
               <>
                 <WorkspaceShell inputs={inputs()} session={session} />
@@ -2511,7 +2512,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: (
             <>
               <WorkspaceShell inputs={inputs()} session={session} />
@@ -2524,7 +2525,7 @@ describe('project screen', () => {
     render(
       <TestView service={services.required(routerService)} router={router} />
     )
-    const header = within(screen.getByTestId('app-header-end'))
+    const header = within(await screen.findByTestId('app-header-end'))
     expect(await screen.findByDisplayValue('Design')).toBeVisible()
     for (const name of [
       'Add file to project',
@@ -2575,7 +2576,7 @@ describe('project screen', () => {
       [
         ...[
           {
-            path: '/local/:path',
+            scope: projectScope,
             element: <WorkspaceShell inputs={inputs()} session={session} />,
           },
           { path: '/home', element: <p>New project</p> },
@@ -3469,7 +3470,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: <WorkspaceShell inputs={inputs()} session={session} />,
         },
       ],
@@ -3515,7 +3516,7 @@ describe('project screen', () => {
     const router = testNavigation(
       [
         {
-          path: '/local/:path',
+          scope: projectScope,
           element: (
             <>
               <WorkspaceShell inputs={inputs()} session={session} />
@@ -3528,7 +3529,7 @@ describe('project screen', () => {
     render(
       <TestView service={services.required(routerService)} router={router} />
     )
-    const header = within(screen.getByTestId('app-header-end'))
+    const header = within(await screen.findByTestId('app-header-end'))
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
@@ -3961,7 +3962,7 @@ describe('project screen', () => {
     })
     const router = testNavigation(
       [
-        { path: '/project/:id', element: <WorkspaceRoute inputs={inputs()} /> },
+        { scope: projectScope, element: <WorkspaceRoute inputs={inputs()} /> },
         {
           path: '/home',
           loader: async () => {
@@ -3977,13 +3978,13 @@ describe('project screen', () => {
     render(
       <TestView service={services.required(routerService)} router={router} />
     )
-    expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
+    expect(await screen.findByTestId('app-header')).toHaveClass('bg-2', 'h-9')
     expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
     expect(projects.currentSession.value).toBeUndefined()
-    expect(router.navigation.loading).toBe(true)
+    expect(router.entry.pathname).toBe('/project/cloud-id')
     expect(screen.getByTestId('app-header')).toBeVisible()
     expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
     expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')

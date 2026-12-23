@@ -313,15 +313,16 @@ useEffect(() => {
 }, [ready, launch, reveal])
 ```
 
-### Browser history during the migration
+### Browser history
 
-The [link serializer](../../src/lib/navigation/visit.ts) omits launch
-instructions and private Tab and Workspace hints. While React Router runs
-loaders and manages history, the address bar can still show internal paths
-such as `/home`. The [browser cutover](https://github.com/KittyCAD/modeling-app/pull/16423)
-connects signal restoration and automatic link updates to the browser.
-After the cutover, two visits can share a public URL and still restore
-different Workspaces with Back and Forward.
+The [browser boundary](../../src/lib/navigation/boundary.ts) reads the address at
+startup. After that, explicit navigation pushes a visit and changes to the
+current visit replace it. Back and Forward restore visits from history state.
+
+The [link serializer](../../src/lib/navigation/visit.ts) leaves launch instructions
+and private Tab and Workspace hints out of shared links. Two visits can share
+a public URL and still restore different Workspaces. A copied link opens the
+default Workspace for its selection.
 
 ## Execution and saving
 

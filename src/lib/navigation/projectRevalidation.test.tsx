@@ -1,3 +1,4 @@
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import {
   testNavigation,
   TestView,
@@ -37,8 +38,7 @@ async function openEditor(initialEntry = '/local/main.kcl') {
   const router = testNavigation(
     [
       {
-        path: '/local/:id',
-        loader,
+        scope: projectScope,
         element: <EditorRoute />,
         dialogs: {
           settings: <h2>Settings</h2>,
@@ -46,7 +46,7 @@ async function openEditor(initialEntry = '/local/main.kcl') {
         },
       },
     ],
-    { initialEntries: [initialEntry] }
+    { initialEntries: [initialEntry], loadProject: loader }
   )
   routers.add(router)
   render(<TestView router={router} />)

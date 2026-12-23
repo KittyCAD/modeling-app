@@ -1,3 +1,4 @@
+import { parseCloudProjectId } from '@src/lib/cloudProjects/projectId'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
 import fsZds from '@src/lib/fs-zds'
@@ -27,15 +28,10 @@ export const redirectFileBookmark =
     const mounted = mountedCloudPath(target)
     let route: string
     if (mounted !== undefined || !/^(?:[a-z]:)?[\\/]/i.test(target)) {
-      const id = mounted?.projectId ?? target.replace(/^cloud:/, '')
-      if (
-        !id ||
-        id === '.' ||
-        id === '..' ||
-        /[\\/:]/.test(id) ||
-        original.startsWith('local:')
+      const id = parseCloudProjectId(
+        mounted?.projectId ?? target.replace(/^cloud:/, '')
       )
-        return redirect(PATHS.HOME)
+      if (!id || original.startsWith('local:')) return redirect(PATHS.HOME)
       route = projectRoute({ type: 'cloud', projectId: id })
       if (mounted?.file) query.set('file', mounted.file)
     } else {
