@@ -346,10 +346,10 @@ it('opens a fresh Libraries tab and scopes project focus to that visit', async (
 
 it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
   const tabs = createWorkspaceTabs()
-  tabs.visitHome('/home?workspace=browse', 'home')
+  tabs.visitHome('/home?workspace=manufacture', 'home')
   const workspace: Workspace = {
     ...homeComposer,
-    id: 'browse',
+    id: 'manufacture',
     scopes: ['global', 'project', 'file'],
   }
   const arrangement = tabs.arrangement('home', workspace.id, () =>
@@ -383,6 +383,7 @@ it('selects a project in the same Tab independently of the layout and opens a se
     writeFile: vi.fn(),
   })
   const opening = projects.openProject({
+    storage: { type: 'cloud', projectId: 'bracket' },
     contents: { name: 'Bracket', path: '/Bracket', children: [] },
     metadata: { title: 'Bracket', readWriteAccess: true },
   })
@@ -398,17 +399,23 @@ it('selects a project in the same Tab independently of the layout and opens a se
     undefined,
     { source }
   )
-  tabs.visitHome('/home?workspace=browse', 'home')
+  tabs.visitHome('/home?workspace=manufacture', 'home')
+  await actions.openProject(entry)
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/project/bracket?file=plate.kcl&workspace=modeling',
+    { state: expect.objectContaining({ workspaceTabId: 'original' }) }
+  )
+  navigate.mockClear()
   await actions.selectProject(entry)
   expect(navigate).toHaveBeenCalledWith(
-    '/project/bracket?workspace=browse&scope=project',
+    '/project/bracket?workspace=manufacture&scope=project',
     { state: { workspaceTabId: 'home', replaceProject: true } }
   )
   tabs.visitProject(
     { scope: 'project', project, projectOnly: true },
     opening,
     projects.retain,
-    'browse',
+    'manufacture',
     'home',
     undefined,
     undefined,
