@@ -1,6 +1,8 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import fsZds from '@src/lib/fs-zds'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { posix } from 'node:path'
 import { waitFor } from '@testing-library/react'
 import { signal, type Signal } from '@preact/signals-core'
@@ -9,10 +11,19 @@ import type * as ZookeeperManagerMachineModule from '@src/lib/zookeeper/zookeepe
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
+import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { S } from '@src/machines/utils'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 
 const managerMocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -232,6 +243,7 @@ function createHarness({
   source?: {
     file: { path: string; name: string; children: null }
     code: string
+    isBinary?: boolean
   }
 } = {}) {
   const actor = new TestActor()
@@ -622,6 +634,43 @@ describe('Zookeeper session controller', () => {
           }),
         ])
       )
+    }
+  )
+
+  it.each([
+    { name: 'part.png', isBinary: true, bytes: [0x89, 0x50, 0x4e, 0x47, 0xff] },
+    { name: 'notes.md', isBinary: false, bytes: [65, 66] },
+  ])(
+    'preserves binary bytes and empty text edits for an active $name',
+    async ({ name, isBinary, bytes }) => {
+      await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+      const fs = createMemoryFileSystem(fsZds)
+      const file = { name, path: fs.join(projectPath, name), children: null }
+      await fs.mkdir(projectPath, { recursive: true })
+      await fs.writeFile(file.path, new Uint8Array(bytes))
+      const scheduler = createFileOperationsScheduler(fs)
+      onTestFinished(() => scheduler.dispose())
+      const { collectProjectFiles } = await vi.importActual<
+        typeof ProjectFilesModule
+      >('@src/lib/projectSession/projectFiles')
+      projectFilesMocks.collect.mockImplementationOnce((args) =>
+        collectProjectFiles({ ...args, fileOperations: scheduler.operations })
+      )
+      const { actor, controller } = createHarness({
+        actorState: 'ready-await',
+        scoped: true,
+        source: { file, code: '', isBinary },
+      })
+
+      controller.sendOrQueue('Inspect the active file', undefined, [])
+      const sent = () =>
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      await waitFor(() => expect(sent()).toHaveLength(1))
+      const [message] = sent()
+      expect(message.fileSelectedDuringPrompting.entry).toEqual(file)
+      expect(await encodeLegacyProjectFiles(message.projectFiles)).toEqual({
+        [name]: isBinary ? bytes : [],
+      })
     }
   )
 

@@ -216,7 +216,11 @@ export function ProjectZookeeperConnection({
                 path &&
                 projects.listFiles().find((entry) => entry.path === path)
               return project.value && active && file
-                ? { file, code: active.contents.value }
+                ? {
+                    file,
+                    code: active.contents.value,
+                    isBinary: !!active.binary,
+                  }
                 : undefined
             },
             activeFile: () => {
