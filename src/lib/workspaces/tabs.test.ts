@@ -282,6 +282,39 @@ it.each([false, true])(
   }
 )
 
+it('ignores a stale tab and uses the current navigation provider for global actions', async () => {
+  const tabs = createWorkspaceTabs()
+  onTestFinished(() => tabs.dispose())
+  tabs.visitHome('/home?workspace=interface&guide=cli&action=new-token', 'home')
+  const original = tabs.items.peek()[0]
+  tabs.visitHome('/home?workspace=interface&guide=mcp&action=new-token', 'home')
+  tabs.visitHome('/home', 'home:other')
+  const first = createRouterRegistryService()
+  const second = createRouterRegistryService()
+  const previous = vi.fn()
+  const navigate = vi.fn()
+  first.setNavigate(previous)
+  second.setNavigate(navigate)
+  const provider = signal<typeof first | undefined>(first)
+  const actions = createTabActions(
+    tabs,
+    () => provider.value,
+    () => undefined,
+    () => undefined
+  )
+  await actions.selectTab(original)
+  provider.value = undefined
+  expect(actions.canNavigate.value).toBe(false)
+  await actions.openGlobal('interface')
+  expect(previous).not.toHaveBeenCalled()
+  provider.value = second
+  expect(actions.canNavigate.value).toBe(true)
+  await actions.openGlobal('interface')
+  expect(navigate).toHaveBeenCalledWith('/home?workspace=interface&guide=mcp', {
+    state: { workspaceTabId: 'home' },
+  })
+})
+
 it('opens a fresh Libraries tab and scopes project focus to that visit', async () => {
   const tabs = createWorkspaceTabs()
   onTestFinished(() => tabs.dispose())

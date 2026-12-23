@@ -3228,8 +3228,9 @@ describe('project screen', () => {
     onTestFinished,
   }) => {
     await installHomeWorkspaces()
+    const home = '/home?workspace=home.dashboard'
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
-      initialEntries: ['/home'],
+      initialEntries: [home],
     })
     const directions: string[] = []
     let reduce = false
@@ -3298,9 +3299,22 @@ describe('project screen', () => {
     }
 
     await add()
+    expect(homes().map((tab) => tab.getAttribute('href'))).toEqual([home, home])
     await select(0)
+    const previousEntry = router.state.location.key
     await select(1)
+    const selectedEntry = router.state.location.key
     await select(1)
+    expect(router.state.location.key).toBe(selectedEntry)
+    await act(() => router.navigate(-1))
+    await waitFor(() =>
+      expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    )
+    expect(router.state.location.key).toBe(previousEntry)
+    await act(() => router.navigate(1))
+    await waitFor(() =>
+      expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    )
     expect(directions).toEqual(['tab-next', 'tab-previous', 'tab-next'])
 
     reduce = true
