@@ -18,7 +18,12 @@ import {
   getEdgeCutMeta,
   resolveToCodeRef,
 } from '@src/lang/queryAst'
-import { type PlaneArtifact, getAllOperations, recast } from '@src/lang/wasm'
+import {
+  type PlaneArtifact,
+  type SourceRange,
+  getAllOperations,
+  recast,
+} from '@src/lang/wasm'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { bracket } from '@src/lib/exampleKcl'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -1471,6 +1476,76 @@ hole001 = hole::hole(
       expect(result.countersinkAngle?.valueText).toEqual('90deg')
       expect(result.countersinkDiameter?.valueText).toEqual('2')
       expect(result.countersinkHeadClearance?.valueText).toEqual('0.25')
+    })
+
+    it('should preserve fully-qualified std hole constructors', async () => {
+      const countersinkHole = `${cylinderForHole}
+hole001 = hole::hole(
+  extrude001,
+  face = END,
+  cutAt = [0, 0],
+  holeBottom = std::hole::flat(),
+  holeBody = std::hole::blind(depth = 5, diameter = 1),
+  holeType = std::hole::countersink(angle = 90deg, diameter = 2),
+)`
+      const op = await getHoleOp(countersinkHole)
+      const result = await retrieveHoleTypeArgs(
+        op.labeledArgs?.holeType,
+        instanceInThisFile,
+        rustContextInThisFile,
+        countersinkHole
+      )
+      if (err(result)) throw result
+      expect(result.holeType).toEqual('countersink')
+      expect(result.countersinkAngle?.valueText).toEqual('90deg')
+      expect(result.countersinkDiameter?.valueText).toEqual('2')
+      expect(result.countersinkHeadClearance).toBeUndefined()
+    })
+
+    it('does not slice source from an imported module', async () => {
+      const countersinkHole = `${cylinderForHole}
+hole001 = hole::hole(
+  extrude001,
+  face = END,
+  cutAt = [0, 0],
+  holeBottom = hole::flat(),
+  holeBody = hole::blind(depth = 5, diameter = 1),
+  holeType = hole::countersink(angle = 90deg, diameter = 2),
+)`
+      const op = await getHoleOp(countersinkHole)
+      const sourceRange = op.labeledArgs?.holeType?.sourceRange
+      if (!sourceRange) throw new Error('Missing hole type source range')
+      const importedRange: SourceRange = [sourceRange[0], sourceRange[1], 1]
+      const result = await retrieveHoleTypeArgs(
+        { ...op.labeledArgs.holeType, sourceRange: importedRange },
+        instanceInThisFile,
+        rustContextInThisFile,
+        countersinkHole
+      )
+      if (err(result)) throw result
+      expect(result.countersinkAngle?.valueText).toEqual('90deg')
+      expect(result.countersinkDiameter?.valueText).toEqual('2')
+    })
+
+    it('keeps an explicit zero head clearance expression', async () => {
+      const countersinkHole = `${cylinderForHole}
+hole001 = hole::hole(
+  extrude001,
+  face = END,
+  cutAt = [0, 0],
+  holeBottom = hole::flat(),
+  holeBody = hole::blind(depth = 5, diameter = 1),
+  holeType = hole::countersink(angle = 90deg, diameter = 2, headClearance = 0),
+)`
+      const op = await getHoleOp(countersinkHole)
+      const result = await retrieveHoleTypeArgs(
+        op.labeledArgs?.holeType,
+        instanceInThisFile,
+        rustContextInThisFile,
+        countersinkHole
+      )
+      if (err(result)) throw result
+      expect(result.countersinkHeadClearance?.valueText).toEqual('0')
     })
 
     it('should retrieve the string type on counterbore, plus depth and diameter', async () => {

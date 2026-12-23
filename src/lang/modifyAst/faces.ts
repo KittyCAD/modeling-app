@@ -10,6 +10,7 @@ import {
   createVariableDeclaration,
   findUniqueName,
 } from '@src/lang/create'
+import { toUtf16 } from '@src/lang/errors'
 import {
   createPoint2dExpression,
   createVariableExpressionsArray,
@@ -42,6 +43,8 @@ import {
   type Program,
   type VariableMap,
   formatNumberValue,
+  parse,
+  resultIsOk,
 } from '@src/lang/wasm'
 import {
   modelingStdLibCall,
@@ -631,11 +634,82 @@ export function addHole({
   }
 }
 
-// Util functions for hole edit flows
+// The operation stores evaluated fields, but its source range covers the
+// entire constructor. Only reuse arguments from the matching hole helper.
+function holeArgumentReader(
+  opArg: OpArg,
+  constructor: 'blind' | 'drill' | 'counterbore' | 'countersink',
+  instance: ModuleType,
+  rustContext: RustContext,
+  code?: string
+) {
+  const [start, end, moduleId] = opArg.sourceRange ?? []
+  const source =
+    code &&
+    opArg.sourceRange &&
+    moduleId === 0 &&
+    start !== undefined &&
+    end !== undefined &&
+    start < end
+      ? code.slice(toUtf16(start, code), toUtf16(end, code))
+      : undefined
+  const parsed = source && parse(source, instance)
+  const statement =
+    parsed &&
+    !err(parsed) &&
+    resultIsOk(parsed) &&
+    parsed.program.body.length === 1
+      ? parsed.program.body[0]
+      : undefined
+  const call =
+    statement?.type === 'ExpressionStatement' &&
+    statement.expression.type === 'CallExpressionKw'
+      ? statement.expression
+      : undefined
+  const isHoleCallee =
+    (call?.callee.path.length === 1 && call.callee.path[0].name === 'hole') ||
+    (call?.callee.path.length === 2 &&
+      call.callee.path[0].name === 'std' &&
+      call.callee.path[1].name === 'hole')
+  const args =
+    isHoleCallee && call?.callee.name.name === constructor
+      ? call.arguments
+      : undefined
+
+  async function read(
+    label: string,
+    value: Extract<OpKclValue, { type: 'Number' }>
+  ): Promise<KclExpression | Error> {
+    const formatted = formatNumberValue(value.value, value.ty, instance)
+    if (err(formatted)) return formatted
+    const arg = args?.find((a) => a.label?.name === label)?.arg
+    if (arg && source) {
+      return {
+        valueAst: arg,
+        valueText: source.slice(
+          toUtf16(arg.start, source),
+          toUtf16(arg.end, source)
+        ),
+        valueCalculated: formatted,
+      }
+    }
+
+    // A variable or a defaulted field has no inline expression to restore.
+    const result = await stringToKclExpression(formatted, rustContext)
+    if (err(result) || 'errors' in result) {
+      return new Error(`Couldn't retrieve ${label} argument`)
+    }
+    return result
+  }
+
+  return { args, read }
+}
+
 export async function retrieveHoleBodyArgs(
   opArg: OpArg | undefined,
   instance: ModuleType,
-  providedRustContext?: RustContext
+  rustContext: RustContext,
+  code?: string
 ) {
   let holeBody: HoleBody | undefined
   let blindDepth: KclExpression | undefined
@@ -652,35 +726,19 @@ export async function retrieveHoleBodyArgs(
     opArgValue.diameter?.type === 'Number'
   ) {
     holeBody = 'blind'
-    const depthStr = formatNumberValue(
-      opArgValue.blindDepth.value,
-      opArgValue.blindDepth.ty,
-      instance
+    const { read } = holeArgumentReader(
+      opArg,
+      'blind',
+      instance,
+      rustContext,
+      code
     )
-    if (err(depthStr)) return depthStr
-    const depthResult = await stringToKclExpression(
-      depthStr,
-      providedRustContext!
-    )
-    if (err(depthResult) || 'errors' in depthResult) {
-      return new Error("Couldn't retrieve blindDepth argument")
-    }
-    blindDepth = depthResult
-
-    const diameterStr = formatNumberValue(
-      opArgValue.diameter.value,
-      opArgValue.diameter.ty,
-      instance
-    )
-    if (err(diameterStr)) return diameterStr
-    const diameterResult = await stringToKclExpression(
-      diameterStr,
-      providedRustContext!
-    )
-    if (err(diameterResult) || 'errors' in diameterResult) {
-      return new Error("Couldn't retrieve diameter argument")
-    }
-    blindDiameter = diameterResult
+    const depth = await read('depth', opArgValue.blindDepth)
+    if (err(depth)) return depth
+    blindDepth = depth
+    const diameter = await read('diameter', opArgValue.diameter)
+    if (err(diameter)) return diameter
+    blindDiameter = diameter
   } else {
     return new Error(
       "Couldn't retrieve hole body arguments: couldn't determine type"
@@ -693,7 +751,8 @@ export async function retrieveHoleBodyArgs(
 export async function retrieveHoleBottomArgs(
   opArg: OpArg | undefined,
   instance: ModuleType,
-  providedRustContext?: RustContext
+  rustContext: RustContext,
+  code?: string
 ) {
   let holeBottom: HoleBottom | undefined
   let drillPointAngle: KclExpression | undefined
@@ -706,24 +765,21 @@ export async function retrieveHoleBottomArgs(
     'drillBitAngle' in opArgValue &&
     opArgValue.drillBitAngle?.type === 'Number'
   ) {
-    if (opArgValue.drillBitAngle.value === 180) {
+    const { args, read } = holeArgumentReader(
+      opArg,
+      'drill',
+      instance,
+      rustContext,
+      code
+    )
+    // An explicit drill angle can evaluate to the same 180° as hole::flat().
+    if (!args && opArgValue.drillBitAngle.value === 180) {
       holeBottom = 'flat'
     } else {
       holeBottom = 'drill'
-      const angleStr = formatNumberValue(
-        opArgValue.drillBitAngle.value,
-        opArgValue.drillBitAngle.ty,
-        instance
-      )
-      if (err(angleStr)) return angleStr
-      const angleResult = await stringToKclExpression(
-        angleStr,
-        providedRustContext!
-      )
-      if (err(angleResult) || 'errors' in angleResult) {
-        return new Error("Couldn't retrieve drillBitAngle argument")
-      }
-      drillPointAngle = angleResult
+      const angle = await read('pointAngle', opArgValue.drillBitAngle)
+      if (err(angle)) return angle
+      drillPointAngle = angle
     }
   } else {
     return new Error(
@@ -737,7 +793,8 @@ export async function retrieveHoleBottomArgs(
 export async function retrieveHoleTypeArgs(
   opArg: OpArg | undefined,
   instance: ModuleType,
-  providedRustContext?: RustContext
+  rustContext: RustContext,
+  code?: string
 ) {
   let holeType: HoleType | undefined
   let counterboreDepth: KclExpression | undefined
@@ -774,35 +831,19 @@ export async function retrieveHoleTypeArgs(
     holeTypeValue.diameter?.type === 'Number'
   ) {
     holeType = 'counterbore'
-    const depthStr = formatNumberValue(
-      holeTypeValue.depth.value,
-      holeTypeValue.depth.ty,
-      instance
+    const { read } = holeArgumentReader(
+      opArg,
+      'counterbore',
+      instance,
+      rustContext,
+      code
     )
-    if (err(depthStr)) return depthStr
-    const depthResult = await stringToKclExpression(
-      depthStr,
-      providedRustContext!
-    )
-    if (err(depthResult) || 'errors' in depthResult) {
-      return new Error("Couldn't retrieve depth argument")
-    }
-    counterboreDepth = depthResult
-
-    const diameterStr = formatNumberValue(
-      holeTypeValue.diameter.value,
-      holeTypeValue.diameter.ty,
-      instance
-    )
-    if (err(diameterStr)) return diameterStr
-    const diameterResult = await stringToKclExpression(
-      diameterStr,
-      providedRustContext!
-    )
-    if (err(diameterResult) || 'errors' in diameterResult) {
-      return new Error("Couldn't retrieve counterboreDiameter argument")
-    }
-    counterboreDiameter = diameterResult
+    const depth = await read('depth', holeTypeValue.depth)
+    if (err(depth)) return depth
+    counterboreDepth = depth
+    const diameter = await read('diameter', holeTypeValue.diameter)
+    if (err(diameter)) return diameter
+    counterboreDiameter = diameter
   } else if (
     feature === holeTypeCountersinkFeatureId &&
     'angle' in holeTypeValue &&
@@ -811,59 +852,38 @@ export async function retrieveHoleTypeArgs(
     holeTypeValue.diameter?.type === 'Number'
   ) {
     holeType = 'countersink'
-    const angleStr = formatNumberValue(
-      holeTypeValue.angle.value,
-      holeTypeValue.angle.ty,
-      instance
+    const { args, read } = holeArgumentReader(
+      opArg,
+      'countersink',
+      instance,
+      rustContext,
+      code
     )
-    if (err(angleStr)) return angleStr
-    const angleResult = await stringToKclExpression(
-      angleStr,
-      providedRustContext!
-    )
-    if (err(angleResult) || 'errors' in angleResult) {
-      return new Error("Couldn't retrieve countersinkAngle argument")
-    }
-    countersinkAngle = angleResult
-
-    const diameterStr = formatNumberValue(
-      holeTypeValue.diameter.value,
-      holeTypeValue.diameter.ty,
-      instance
-    )
-    if (err(diameterStr)) {
-      return new Error("Couldn't format countersinkDiameter argument")
-    }
-    const diameterResult = await stringToKclExpression(
-      diameterStr,
-      providedRustContext!
-    )
-    if (err(diameterResult) || 'errors' in diameterResult) {
-      return new Error("Couldn't retrieve countersinkDiameter argument")
-    }
-    countersinkDiameter = diameterResult
+    const angle = await read('angle', holeTypeValue.angle)
+    if (err(angle)) return angle
+    countersinkAngle = angle
+    const diameter = await read('diameter', holeTypeValue.diameter)
+    if (err(diameter)) return diameter
+    countersinkDiameter = diameter
 
     if ('headClearance' in holeTypeValue) {
       if (holeTypeValue.headClearance?.type !== 'Number') {
         return new Error("Couldn't retrieve countersinkHeadClearance argument")
       }
 
-      const headClearanceStr = formatNumberValue(
-        holeTypeValue.headClearance.value,
-        holeTypeValue.headClearance.ty,
-        instance
-      )
-      if (err(headClearanceStr)) {
-        return new Error("Couldn't format countersinkHeadClearance argument")
+      // Leave the implicit zero to the command default when it was omitted.
+      if (
+        !args ||
+        holeTypeValue.headClearance.value !== 0 ||
+        args.some((a) => a.label?.name === 'headClearance')
+      ) {
+        const clearance = await read(
+          'headClearance',
+          holeTypeValue.headClearance
+        )
+        if (err(clearance)) return clearance
+        countersinkHeadClearance = clearance
       }
-      const headClearanceResult = await stringToKclExpression(
-        headClearanceStr,
-        providedRustContext!
-      )
-      if (err(headClearanceResult) || 'errors' in headClearanceResult) {
-        return new Error("Couldn't retrieve countersinkHeadClearance argument")
-      }
-      countersinkHeadClearance = headClearanceResult
     }
   } else {
     return new Error(

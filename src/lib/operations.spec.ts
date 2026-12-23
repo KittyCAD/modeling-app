@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
@@ -566,6 +567,155 @@ describe('operations.test.ts', () => {
       defaultNodePath()
     )
   }
+
+  describe('hole edit flow', () => {
+    const plate = readFileSync(
+      join(process.cwd(), 'public/kcl-samples/countersunk-plate/main.kcl'),
+      'utf8'
+    )
+
+    async function prepareHole(code: string) {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      onTestFinished(() => kclManager.close())
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'hole::hole'
+      )
+      if (!operation) throw new Error('Missing hole operation')
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected hole edit command')
+      const defaults = edit.data
+        .argDefaultValues as ModelingCommandSchema['Hole']
+
+      async function apply(changes: Partial<ModelingCommandSchema['Hole']>) {
+        const result = await modelingCommandCodemods.Hole.run({
+          ast,
+          kclManager,
+          wasmInstance: instance,
+          args: { ...defaults, ...changes },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, instance)
+        if (isErr(output)) throw output
+        return output
+      }
+      return { apply, defaults, instance, rustContext }
+    }
+
+    it('keeps both countersinks sized to the plate after editing the first angle', async () => {
+      const { apply, instance, rustContext } = await prepareHole(plate)
+      const angle = await stringToKclExpression('82deg', rustContext)
+      if (isErr(angle) || 'errors' in angle) throw new Error('Invalid angle')
+      const edited = await apply({ countersinkAngle: angle })
+      expect(edited).toBe(
+        recast(assertParse(plate.replace('90deg', '82deg'), instance), instance)
+      )
+
+      const resized = edited
+        .replace('boltDiameter = 1 / 4', 'boltDiameter = 3 / 8')
+        .replace('plateThickness = 0.375', 'plateThickness = 0.5')
+      const { operations } = await enginelessExecutor(
+        assertParse(resized, instance),
+        rustContext
+      )
+      const holes = getAllOperations(operations).filter(
+        (op) => op.type === 'StdLibCall' && op.name === 'hole::hole'
+      )
+      expect(holes).toHaveLength(2)
+      for (const [index, hole] of holes.entries()) {
+        expect(hole).toMatchObject({
+          labeledArgs: {
+            holeBody: {
+              value: {
+                value: {
+                  blindDepth: { value: 0.5 },
+                  diameter: { value: 0.375 },
+                },
+              },
+            },
+            holeType: {
+              value: {
+                value: {
+                  angle: { value: index === 0 ? 82 : 90 },
+                  diameter: { value: 0.75 },
+                },
+              },
+            },
+          },
+        })
+      }
+    })
+
+    it('keeps drill and counterbore formulas when changing the blind depth', async () => {
+      const code = plate
+        .replace(
+          'boltSpacing = 5',
+          '// Ø 🔩\nboltSpacing = 5\nbitAngle = 180deg'
+        )
+        .replace('hole::flat()', 'hole::drill(pointAngle = bitAngle)')
+        .replace(
+          'hole::countersink(angle = 90deg, diameter = boltDiameter * 2)',
+          'hole::counterbore(depth = plateThickness / 3, diameter = boltDiameter * 2)'
+        )
+      const { apply, instance, rustContext } = await prepareHole(code)
+      const depth = await stringToKclExpression(
+        'plateThickness / 2',
+        rustContext
+      )
+      if (isErr(depth) || 'errors' in depth) throw new Error('Invalid depth')
+      const edited = await apply({ blindDepth: depth })
+      const expected = code.replace(
+        'depth = plateThickness,',
+        'depth = plateThickness / 2,'
+      )
+      expect(edited).toBe(recast(assertParse(expected, instance), instance))
+    })
+
+    it('retains countersink angle and head clearance expressions', async () => {
+      const code = plate.replace(
+        'angle = 90deg, diameter = boltDiameter * 2',
+        'angle = 45deg * 2, diameter = boltDiameter * 2, headClearance = boltDiameter / 10'
+      )
+      const { apply, defaults, instance } = await prepareHole(code)
+      expect(defaults.countersinkAngle?.valueText).toBe('45deg * 2')
+      expect(defaults.countersinkHeadClearance?.valueText).toBe(
+        'boltDiameter / 10'
+      )
+      expect(await apply({})).toBe(
+        recast(assertParse(code, instance), instance)
+      )
+    })
+
+    it('uses evaluated dimensions for a hole type passed by variable', async () => {
+      const sink =
+        'hole::countersink(angle = 90deg, diameter = boltDiameter * 2)'
+      const code = plate
+        .replace(sink, 'myType')
+        .replace(
+          'plateWithTopCountersink =',
+          `myType = ${sink}\nplateWithTopCountersink =`
+        )
+      const { apply, defaults, instance, rustContext } = await prepareHole(code)
+      expect(defaults.countersinkAngle?.valueText).toBe('90deg')
+      expect(defaults.countersinkDiameter?.valueText).toBe('0.5')
+      expect(defaults.countersinkHeadClearance?.valueText).toBe('0')
+      const edited = await apply({})
+      expect(edited).toContain(`myType = ${sink}`)
+      await enginelessExecutor(assertParse(edited, instance), rustContext)
+    })
+  })
 
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(

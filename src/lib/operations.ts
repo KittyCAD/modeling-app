@@ -1073,11 +1073,13 @@ const prepareToEditHole: PrepareToEditCallback = async ({
   )
   if ('error' in cutAt) return { reason: cutAt.error }
 
+  const instance = await rustContext.wasmInstancePromise
   // 2.2 Handle the holeBody required 'mode' arg and its related optional args
   const body = await retrieveHoleBodyArgs(
     operation.labeledArgs?.holeBody,
-    await rustContext.wasmInstancePromise,
-    rustContext
+    instance,
+    rustContext,
+    code
   )
   if (err(body)) return { reason: body.message }
   const { holeBody, blindDepth, blindDiameter } = body
@@ -1085,8 +1087,9 @@ const prepareToEditHole: PrepareToEditCallback = async ({
   // 2.3 Handle the holeBottom required 'mode' arg and its related optional args
   const bottom = await retrieveHoleBottomArgs(
     operation.labeledArgs?.holeBottom,
-    await rustContext.wasmInstancePromise,
-    rustContext
+    instance,
+    rustContext,
+    code
   )
   if (err(bottom)) return { reason: bottom.message }
   const { holeBottom, drillPointAngle } = bottom
@@ -1094,8 +1097,9 @@ const prepareToEditHole: PrepareToEditCallback = async ({
   // 2.3 Handle the holeType required 'mode' arg and its related optional args
   const rType = await retrieveHoleTypeArgs(
     operation.labeledArgs?.holeType,
-    await rustContext.wasmInstancePromise,
-    rustContext
+    instance,
+    rustContext,
+    code
   )
   if (err(rType)) return { reason: rType.message }
   const {
