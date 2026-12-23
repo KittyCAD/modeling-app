@@ -70,13 +70,14 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout, projects }
 }
 
-it('uses the KCL link hint only until the editor reports available Areas', () => {
+it('requires a matching Modeling Area even for KCL links', () => {
   const project = { kind: 'local', path: '/example' } as const
   const tab = {
     scope: 'file',
     file: { project, path: 'parts/hinge.KCL' },
   } as const
-  expect(resolveWorkspace(presets, { tab })?.id).toBe('modeling')
+  expect(resolveWorkspace(presets, { tab })?.id).toBe('code')
+  expect(resolveWorkspace(presets, { tab, languageId: 'kcl' })?.id).toBe('code')
   expect(resolveWorkspace(presets, { tab, available: [] })?.id).toBe('code')
 })
 
@@ -115,13 +116,17 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
     { scope: 'project', project },
     { scope: 'file', file },
   ] as const) {
-    const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
+    const context = {
+      tab,
+      available: tab.scope === 'file' ? [{ id: 'kcl.modeling' }] : [],
+    }
+    const choices = presets.filter((item) => matchesWorkspace(item, context))
     const labels = choices.map(({ workspace }) => workspace.label)
     expect(labels.filter((name) => name === 'Design')).toHaveLength(1)
     expect(labels).not.toContain('Modeling')
     const selected = resolveWorkspace(
       choices,
-      { tab },
+      context,
       tab.scope === 'global' ? 'design' : undefined
     )
     expect(selected?.label).toBe('Design')

@@ -66,6 +66,7 @@ import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
+  navigationFacet,
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
@@ -91,6 +92,11 @@ import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 // eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
 import { useNavigate, useLocation } from 'react-router-dom'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  openProjectRouteEditor,
+  projectRouteFile,
+} from '@src/lib/projectSession/next/routeEditor'
 import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
@@ -244,6 +250,30 @@ describe('project screen', () => {
     services
       .required(projectSessionService)
       .openProject(createSession(title, files).project.value)
+  async function loadRouteEditor(
+    session: OpenProjectSession,
+    request: Request
+  ) {
+    const { target } = resolveNavigation(
+      new URL(request.url),
+      services.get(navigationFacet)
+    )
+    const file = requireSuccess(
+      projectRouteFile(target, session.project.peek())
+    )
+    if (file) {
+      requireSuccess(
+        await openProjectRouteEditor(
+          { registry: services },
+          session,
+          file,
+          request.signal,
+          operations
+        )
+      )
+    }
+    return session
+  }
   let tabRegistration: ReturnType<typeof slot>
   let operations: typeof testFileOperations
   let fileInputs: ReturnType<typeof slot>
@@ -2016,10 +2046,27 @@ describe('project screen', () => {
       </>
     )
   }
+  function createFileRouter(session: OpenProjectSession, initialEntry: string) {
+    return createMemoryRouter(
+      [
+        {
+          path: '/local/:path',
+          loader: ({ request }) => loadRouteEditor(session, request),
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <ProjectView inputs={inputs()} session={session} />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: [initialEntry] }
+    )
+  }
   it('reveals the quote form in the same project tab without replaying earlier launches', async ({
     onTestFinished,
   }) => {
-    await services.replace(menuEntries, [manufacture])
+    await services.replace(menuEntries, [manufacture, modelingArea])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
       {
@@ -2031,20 +2078,7 @@ describe('project screen', () => {
     const path = '/local/%2Fprojects%2FBracket'
     const model = path + '?file=main.kcl&workspace='
     const drawing = path + '?file=drawing.pdf&workspace='
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/local/:path',
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <ProjectView inputs={inputs()} session={session} />
-            </>
-          ),
-        },
-      ],
-      { initialEntries: [model + 'modeling'] }
-    )
+    const router = createFileRouter(session, model + 'modeling')
     onTestFinished(() => router.dispose())
     render(<RouterProvider router={router} />)
     const tabs = services.required(workspaceTabsService)
@@ -2826,7 +2860,7 @@ describe('project screen', () => {
       vi.fn(async () => Response.json({ items: [] }))
     )
     signedIn.value = true
-    await services.replace(menuEntries, [manufacture])
+    await services.replace(menuEntries, [manufacture, modelingArea])
     const factory = services.required(factoryService)
     const state = factory.peek()
     if (!('account' in state)) throw new Error('Missing Manufacturing account')
@@ -2851,13 +2885,25 @@ describe('project screen', () => {
     ]).project.peek()
     const openPlate = vi.fn(() => projects.openProject(plate, { reuse: true }))
     const local = vi.fn(
-      ({ params }: { params: Record<string, string | undefined> }) => {
+      ({
+        params,
+        request,
+      }: {
+        params: Record<string, string | undefined>
+        request: Request
+      }) => {
         if (params.path === plate.contents.path) {
           // A canonical URL can revalidate the route after the project opens.
           const opening = projects.currentSession.peek()
-          return opening?.project.peek() === plate ? opening : openPlate()
+          return loadRouteEditor(
+            opening?.project.peek() === plate ? opening : openPlate(),
+            request
+          )
         }
-        return projects.openProject(bracket, { reuse: true })
+        return loadRouteEditor(
+          projects.openProject(bracket, { reuse: true }),
+          request
+        )
       }
     )
     const router = createMemoryRouter(
@@ -3836,6 +3882,58 @@ describe('project screen', () => {
       }
     )
   })
+  it('opens the replacement entrypoint in the same tab after the displayed file disappears', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    const session = openProject(
+      'Bracket',
+      ['part.kcl', 'main.kcl'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    )
+    const router = createFileRouter(
+      session,
+      '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling'
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const tabs = services.required(workspaceTabsService)
+    const pane = await screen.findByRole('region', { name: 'Modeling' })
+    expect(within(pane).getByText('part.kcl')).toBeVisible()
+    const tab = tabs.activeId.peek()
+    const arrangement = tabs.selection.peek()?.arrangement
+    const pending = Promise.withResolvers<Uint8Array>()
+    readFile.mockReturnValueOnce(pending.promise)
+    await act(async () => {
+      requireSuccess(
+        services.required(projectSessionService).applyFileMutation(session, {
+          type: 'deleted',
+          path: '/projects/Bracket/part.kcl',
+        })
+      )
+    })
+    await waitFor(() =>
+      expect(readFile).toHaveBeenCalledWith('/projects/Bracket/main.kcl')
+    )
+    expect(tabs.activeId.peek()).toBe(tab)
+    expect(tabs.selection.peek()?.workspace.id).toBe('code')
+    await act(async () =>
+      pending.resolve(new TextEncoder().encode('replacement'))
+    )
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        '?file=main.kcl&workspace=modeling'
+      )
+    )
+    expect(tabs.activeId.peek()).toBe(tab)
+    expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+    expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+    const replacement = await screen.findByRole('region', { name: 'Modeling' })
+    expect(within(replacement).getByText('main.kcl')).toBeVisible()
+  })
   it('opens Design from Home and reuses the same tab across different projects', async () => {
     await services.replace(menuEntries, [workspaces, modelingArea])
     const tabs = services.required(workspaceTabsService)
@@ -3848,7 +3946,10 @@ describe('project screen', () => {
       const project = new URL(request.url).pathname.endsWith('Bracket')
         ? bracket
         : plate
-      return projects.openProject(project.project.peek(), { reuse: true })
+      return loadRouteEditor(
+        projects.openProject(project.project.peek(), { reuse: true }),
+        request
+      )
     }
     const router = createMemoryRouter(
       [

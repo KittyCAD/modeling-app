@@ -8,7 +8,6 @@ import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { posix } from '@chainner/node-path'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   createTabActions,
@@ -117,15 +116,8 @@ function interfaceWorkspace(
 const modelDesign: WorkspaceCandidate = {
   ...design('file'),
   priority: 1,
-  matches: ({ tab, available, languageId }) => {
-    if (available) return available.some((area) => area.id === 'kcl.modeling')
-    // A link can be resolved before an editor supplies its matching Areas.
-    return (
-      languageId === 'kcl' ||
-      (tab.scope === 'file' &&
-        posix.extname(tab.file.path).toLowerCase() === '.kcl')
-    )
-  },
+  matches: ({ available }) =>
+    available?.some((area) => area.id === 'kcl.modeling') ?? false,
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },
