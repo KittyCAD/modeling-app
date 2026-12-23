@@ -301,6 +301,8 @@ export async function openMachineModelingOwner(
     const subscription = actor.subscribe({
       next: (next) => {
         modelingSnapshot.value = next
+        if (!closed && (next.matches('idle') || next.matches('Sketch no face')))
+          scene.machineInput?.rejoin?.()?.catch(reportRejection)
         const ref = next.children.sketchSolveMachine
         if (ref !== sketchActor) {
           // Sketch entry positions the camera even when the first geometry only loads on undo.
@@ -494,8 +496,9 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Interactive previews also serve commands from companion Areas.
     const commandDefinitions = computed(() =>
-      preview.value ? [] : toolbarCommands.value
+      preview.value && !context.previewTools?.value ? [] : toolbarCommands.value
     )
     const commandScope = computed(
       () =>
@@ -555,7 +558,7 @@ export async function openMachineModelingOwner(
       exit: async () => {
         if (closed) return
         // Finish entry before asking the existing machine to leave. Its sketch
-        // exit flow owns native draft cleanup; this does not retire the owner.
+        // exit flow owns native draft cleanup before a local viewport rejoins.
         await waitFor(
           actor,
           (snapshot) =>

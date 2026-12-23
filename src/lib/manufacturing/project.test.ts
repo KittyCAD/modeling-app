@@ -12,7 +12,7 @@ function quote(parts: ConfiguredPart[], expedited = false): NewOrder {
       parts,
       delivery: {
         recipient: 'Test',
-        phone: '123',
+        phone: '2025550100',
         street1: 'Street',
         city: 'City',
         state: 'CA',
@@ -28,12 +28,20 @@ function quote(parts: ConfiguredPart[], expedited = false): NewOrder {
 }
 
 import {
+  cloudProjectLabel,
   resolveCloudOrder,
   resolveLocalOrder,
   reviewCopy,
   saveCopy,
   savedPart,
 } from '@src/lib/manufacturing/project'
+
+it('identifies a cloud project by its title or the last eight ID characters', () => {
+  const id = 'project-12345678'
+  expect(cloudProjectLabel(id, 'Bracket')).toBe('Bracket')
+  expect(cloudProjectLabel(id, '')).toBe('Cloud project · 12345678')
+  expect(cloudProjectLabel(id)).toBe('Cloud project · 12345678')
+})
 
 const { collect, create } = vi.hoisted(() => ({
   collect: vi.fn(),

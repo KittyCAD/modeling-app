@@ -9,7 +9,7 @@ import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { contribute } from 'plankton'
 import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import home from '@src/lib/home/registry'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { areaChoices } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
@@ -68,7 +68,7 @@ it('opens Manage Libraries in a fresh active tab and returns to the original Hom
     projects,
     provide(routerService, router),
   ])
-  const controller = homeWorkspaceFor(registry)
+  const controller = globalWorkspaceFor(registry)
   const disconnect = controller.connect()
   onTestFinished(disconnect)
   const tabs = registry.required(workspaceTabsService)

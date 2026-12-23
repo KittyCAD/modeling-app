@@ -70,7 +70,7 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout, projects }
 }
 
-it('stacks Project Files below Libraries throughout Design and keeps the modeling tools separate', () => {
+it('defaults to three open Design columns and a collapsed Libraries column', () => {
   const project = { kind: 'cloud' as const, id: 'example' }
   const file = { project, path: 'main.kcl' }
   for (const tab of [
@@ -92,16 +92,12 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     expect(validLayout(selected.layout)).toBe(true)
     if (selected.layout.kind !== 'split')
       throw new Error('Missing Design columns')
-    const [browser, ...columns] = selected.layout.children
-    expect(browser).toMatchObject({
-      kind: 'split',
-      direction: 'vertical',
-      children: [area('home.libraries', 'global'), area('files', 'project')],
-    })
-    const rest = columns.flatMap(leaves)
-    expect(rest.some((item) => item.id === 'files')).toBe(false)
-    const [toolbar, scene, chat] = columns
-    expect(columns).toHaveLength(3)
+    const columns = selected.layout.children
+    const [libraries, toolbar, scene, chat] = columns
+    expect(columns).toHaveLength(4)
+    expect(libraries).toEqual(
+      area('home.libraries', 'global', 'home.libraries', true)
+    )
     expect(selected.layout.direction).toBe('horizontal')
     expect(toolbar).toMatchObject({
       kind: 'split',
@@ -112,12 +108,14 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
               area('feature-tree', 'file', 'kcl.feature-tree'),
               area('named-views', 'file', 'kcl.named-views', true),
               area('code', 'file', 'editors.code', true),
+              area('files', 'project'),
               area('debug', 'file', 'kcl.debug', true),
             ]
           : [
               area('feature-tree', 'file', 'kcl.feature-tree'),
               area('named-views', 'file', 'kcl.named-views', true),
               area('code', 'file', 'editors.code', true),
+              area('files', 'project'),
             ],
     })
     expect(scene).toEqual(
@@ -127,10 +125,7 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
     )
     expect(leaves(chat)).toEqual(
       tab.scope === 'global'
-        ? [
-            area('ttc', 'global', 'home.composer'),
-            area('home.welcome', 'global'),
-          ]
+        ? [recentChats, area('ttc', 'global', 'home.composer')]
         : [recentChats, area('ttc', 'project')]
     )
   }
@@ -428,8 +423,10 @@ it('preserves custom API reference placements and replaces a standalone Recipes 
     children: root.children.slice(1),
     sizes: [33, 55],
   })
+  expect(arrangement.canReset(workspace)).toBe(true)
   arrangement.reset(workspace)
   expect(arrangement.get()).toEqual(area('only', 'global', 'api.playground'))
+  expect(arrangement.canReset(workspace)).toBe(false)
 })
 
 it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({

@@ -39,7 +39,7 @@
     "@headlessui/react": "^1.7.19",
     "@headlessui/tailwindcss": "^0.2.2",
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
-    "@kittycad/lib": "^4.5.48",
+    "@kittycad/lib": "^4.5.49",
     "@lezer/highlight": "^1.2.4",
     "@lezer/lr": "^1.4.10",
     "@lichess-org/vosk-browser": "^0.0.3",

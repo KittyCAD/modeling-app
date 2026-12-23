@@ -1,3 +1,4 @@
+import { toProjectRelativePath } from '@src/lib/paths'
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import {
   supportsScope,
@@ -16,7 +17,6 @@ import {
 } from '@src/lib/workspaces/layout'
 import {
   batch,
-  computed,
   effect,
   type ReadonlySignal,
   type Signal,
@@ -28,7 +28,7 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
-import type { TabBinding } from '@src/lib/workspaces/scope'
+import type { ProjectRef, TabBinding } from '@src/lib/workspaces/scope'
 
 type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
 
@@ -51,12 +51,19 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
-export function isHomePreview(tab: WorkspaceTab) {
-  return (
-    tab.scope !== 'global' &&
-    new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-      'home.preview'
+export function workspaceIdFromSearch(search: URLSearchParams) {
+  return search.get('workspace')
+}
+
+/** The URL records the visible Workspace, which can differ from the preferred one. */
+export function workspaceIdForTab(tab: WorkspaceTab) {
+  return workspaceIdFromSearch(
+    new URL(tab.href, 'https://app.zoo.dev').searchParams
   )
+}
+
+export function isHomePreview(tab: WorkspaceTab) {
+  return tab.scope !== 'global' && workspaceIdForTab(tab) === 'home.preview'
 }
 
 export function isDesignDraft(tab: WorkspaceTab) {
@@ -70,16 +77,24 @@ function homeTab(
 ): Extract<WorkspaceTab, { scope: 'global' }> {
   return { id, href, label, scope: 'global', query: signal('') }
 }
+
+export type RecentProject = Pick<
+  HomeProjectEntry,
+  'localProjectPath' | 'remoteProjectId'
+>
+
+export function recentProjectRef(entry: RecentProject): ProjectRef | undefined {
+  if (entry.localProjectPath)
+    return { kind: 'local', path: entry.localProjectPath }
+  if (entry.remoteProjectId) return { kind: 'cloud', id: entry.remoteProjectId }
+}
+
 export function recentProjectHref(
-  entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>,
+  entry: RecentProject,
   requestedWorkspace?: string,
   projectOnly = false
 ) {
-  const project = entry.localProjectPath
-    ? { kind: 'local' as const, path: entry.localProjectPath }
-    : entry.remoteProjectId
-      ? { kind: 'cloud' as const, id: entry.remoteProjectId }
-      : undefined
+  const project = recentProjectRef(entry)
   return (
     project &&
     projectWorkspaceHref(
@@ -110,7 +125,7 @@ export function projectWorkspaceHref(
   return search.size ? `${base}?${search}` : base
 }
 
-// A File tab can visit several files. Browser history keeps the tab ID while
+// A project Tab can visit several files. Browser history keeps the tab ID while
 // the shareable URL continues to describe only the current destination.
 export function workspaceTabHistory(tabId: string) {
   return { workspaceTabId: tabId }
@@ -131,11 +146,15 @@ export function workspaceHistory(
 }
 
 export function historyForTab(tab: WorkspaceTab) {
-  const workspace = new URLSearchParams(tab.href.split('?')[1]).get('workspace')
+  const workspace = workspaceIdForTab(tab)
   const history = workspaceHistory(tab.id, workspace, tab.preferred)
   return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
+
+export function newProjectTabId(key: string = crypto.randomUUID()) {
+  return 'project-tab:' + key
+}
 
 export function workspaceTabId(state: unknown, locationKey: string) {
   if (
@@ -152,32 +171,42 @@ export function workspaceTabId(state: unknown, locationKey: string) {
     'newWorkspaceTab' in state &&
     (state.newWorkspaceTab === true || state.newWorkspaceTab === 'file')
   ) {
-    if (state.newWorkspaceTab === 'file')
-      return `independent-file:${locationKey}`
-    return `file-tab:${locationKey}`
+    if (state.newWorkspaceTab === 'file') return `file-tab:${locationKey}`
+    return newProjectTabId(locationKey)
   }
 }
 
 // Explicit file tabs keep their identity through navigation and history replay.
 export function isIndependentFileTab(id: string) {
-  return id.startsWith('independent-file:')
+  return id.startsWith('file-tab:')
 }
 
-function groupKey(tab: WorkspaceTab) {
-  return tab.scope === 'global' ||
-    isHomePreview(tab) ||
-    isIndependentFileTab(tab.id)
-    ? tab.id
-    : tab.opening
+export function isReusableProjectTab(
+  tab: WorkspaceTab,
+  opening?: OpenProjectSession
+) {
+  return (
+    tab.scope !== 'global' &&
+    (!opening || tab.opening === opening) &&
+    !isHomePreview(tab) &&
+    !isIndependentFileTab(tab.id)
+  )
 }
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
 export type ActiveWorkspace = WorkspaceManagement & {
   tabId: string
+  /** A route can distinguish arrangements that share a picker ID. */
+  returnTo?: {
+    available: () => boolean
+    select: () => void | Promise<void>
+  }
   projectHref?: (workspace?: string) => string
   openFile?: OpenWorkspaceFile
   workspace: Workspace
   arrangement: Arrangement
+  /** Area types compatible with this tab's current editor. */
+  fileAreas?: readonly { id: string }[]
 }
 export type WorkspaceSelection = ReadonlySignal<ActiveWorkspace | undefined>
 
@@ -223,24 +252,6 @@ export function createWorkspaceTabs(
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
   const projectMenu = signal<ProjectMenuPosition>()
-  const lastSelected = new WeakMap<OpenProjectSession, string>()
-  const groups = computed(() => {
-    const grouped = new Map<OpenProjectSession | string, WorkspaceTab[]>()
-    for (const tab of items.value) {
-      const key = groupKey(tab)
-      const group = grouped.get(key)
-      if (group) group.push(tab)
-      else grouped.set(key, [tab])
-    }
-    return Array.from(grouped, ([key, members]) => ({
-      members,
-      tab:
-        members.find(
-          (t) =>
-            t.id === (typeof key === 'string' ? key : lastSelected.get(key))
-        ) ?? members[0],
-    }))
-  })
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
   const selection = signal<ActiveWorkspace>()
@@ -268,11 +279,10 @@ export function createWorkspaceTabs(
   const owners = new Map<EditorAreaGroup, EditorsService>()
   let scenes: AbortController | undefined
 
+  const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
-    const key = groupKey(tab)
-    if (typeof key !== 'string') lastSelected.set(key, tab.id)
     const previous = items.peek()
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
@@ -284,7 +294,11 @@ export function createWorkspaceTabs(
 
   function close(id: string, replacing = false) {
     if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
-    if (replacing) layouts.get(id)?.delete('home.starting')
+    if (replacing) {
+      layouts.get(id)?.delete('home.starting')
+      for (const layout of layouts.get(id)?.values() ?? [])
+        layout.fileLocks.retain([])
+    }
     if (!replacing) {
       batch(() => {
         items.value = items.peek().filter((tab) => tab.id !== id)
@@ -294,6 +308,8 @@ export function createWorkspaceTabs(
         if (owner === id) homeEntries.delete(key)
       layouts.delete(id)
     }
+    stopFollowing.get(id)?.()
+    stopFollowing.delete(id)
     const release = releases.get(id)
     const views = presentations.get(id)
     presentations.delete(id)
@@ -319,18 +335,17 @@ export function createWorkspaceTabs(
 
   return {
     items,
-    groups,
     projectMenu,
     setProjectMenu(request?: ProjectMenuPosition) {
       projectMenu.value = request
     },
     reorder(id: string, index: number) {
-      const next = groups.peek().slice()
-      const from = next.findIndex(({ tab }) => tab.id === id)
+      const next = items.peek().slice()
+      const from = next.findIndex((tab) => tab.id === id)
       if (from < 0 || from === index || index < 0 || index >= next.length)
         return
       next.splice(index, 0, ...next.splice(from, 1))
-      items.value = next.flatMap((group) => group.members)
+      items.value = next
     },
     activeId,
     // Multi-scope layouts keep their identity. A family of distinct presets
@@ -457,6 +472,12 @@ export function createWorkspaceTabs(
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)
     },
+    hasFileLocks(tab: string, id: string, opening: OpenProjectSession) {
+      return Array.from(layouts.get(tab)?.values() ?? []).some(
+        (layout) =>
+          layout.definition.id === id && layout.fileLocks.hasLocks(opening)
+      )
+    },
     retainedDefinition(
       tab: string | undefined,
       id: string | undefined,
@@ -554,7 +575,13 @@ export function createWorkspaceTabs(
       previousTabId?: string,
       publish = projectWorkspaceHref,
       preferred?: string,
-      replaceProject = false
+      {
+        replaceProject,
+        source,
+      }: {
+        replaceProject?: boolean
+        source?: ReadonlySignal<string | undefined>
+      } = {}
     ) {
       lastHomeEntry = undefined
       const href = publish(binding, requestedWorkspace)
@@ -565,29 +592,31 @@ export function createWorkspaceTabs(
           (tab) => tab.id === (previousTabId ?? (preview ? 'home' : undefined))
         )
       const file = binding.scope === 'file' ? binding.file.path : undefined
-      const id =
+      // Rebinding keeps the initiating tab. Ordinary opens can reuse another
+      // workspace's project tab, but never a preview or independent file.
+      const sameProject = (tab: WorkspaceTab) =>
+        isReusableProjectTab(tab, opening)
+      const projectTab =
+        replaceProject ||
+        preview ||
+        (previousTabId && isIndependentFileTab(previousTabId))
+          ? undefined
+          : previousTab && sameProject(previousTab)
+            ? previousTab
+            : items.peek().find(sameProject)
+      const reuse =
         previousTab &&
         (replaceProject ||
           previousTab.scope === 'global' ||
           previousTab.opening === opening ||
           (preview && isHomePreview(previousTab)))
+      const id =
+        projectTab?.id ??
+        (reuse
           ? previousTab.id
-          : preview
-            ? previousTabId && !previousTab
-              ? previousTabId
-              : 'home:' + crypto.randomUUID()
-            : previousTabId &&
-                (previousTabId.startsWith('file-tab:') ||
-                  isIndependentFileTab(previousTabId))
-              ? previousTabId
-              : (items
-                  .peek()
-                  .find(
-                    (tab) =>
-                      tab.scope !== 'global' &&
-                      groupKey(tab) === opening &&
-                      tab.file === file
-                  )?.id ?? 'tab:' + crypto.randomUUID())
+          : previousTabId && !previousTab
+            ? previousTabId
+            : (preview ? 'home:' : 'tab:') + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)
       if (
         existing &&
@@ -604,6 +633,39 @@ export function createWorkspaceTabs(
           opening.signal.removeEventListener('abort', retire)
           release()
         })
+      }
+      // The route follows renames for the displayed file. Keep inactive tabs'
+      // return links bound to their editors too, including folder renames.
+      stopFollowing.get(id)?.()
+      stopFollowing.delete(id)
+      if (source && binding.scope === 'file') {
+        let prior = source.peek()
+        stopFollowing.set(
+          id,
+          effect(() => {
+            const path = source.value
+            if (!path || prior === path) return
+            prior = path
+            if (activeId.peek() === id || opening.signal.aborted) return
+            const file = toProjectRelativePath(
+              opening.project.peek().contents.path,
+              path
+            )
+            const href = publish(
+              { scope: 'file', file: { ...binding.file, path: file } },
+              requestedWorkspace
+            )
+            items.value = items
+              .peek()
+              .map((tab) =>
+                tab.id === id &&
+                tab.scope !== 'global' &&
+                tab.opening === opening
+                  ? { ...tab, file, href }
+                  : tab
+              )
+          })
+        )
       }
       // Router updates can repeat a destination while a dialog opens or a link is normalized.
       if (

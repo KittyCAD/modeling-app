@@ -13,7 +13,7 @@ import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { type HTMLProps, type MouseEventHandler } from 'react'
 
 export const headerHistoryControlsClassName =
-  'flex shrink-0 items-center border-r b-4 pr-2 mr-1'
+  'flex shrink-0 items-center border-l b-4 pl-2 ml-1'
 
 export function UndoRedoButtons({
   kclManager,

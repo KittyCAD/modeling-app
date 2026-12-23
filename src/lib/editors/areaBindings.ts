@@ -53,7 +53,7 @@ export function createAreaBindings(
   function settingsFor(id: string) {
     let settings = settingsByArea.get(id)
     if (!settings) {
-      settings = signal<AreaConfig>(undefined)
+      settings = signal<AreaConfig>()
       settingsByArea.set(id, settings)
     }
     return settings
@@ -159,9 +159,8 @@ export function createAreaBindings(
         additional.add(id)
         refresh()
       }
-      if (!settings) return
       return () => {
-        if (config.peek() === settings) config.value = undefined
+        if (settings && config.peek() === settings) config.value = undefined
       }
     },
     select: (id: string) => {

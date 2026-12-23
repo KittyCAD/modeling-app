@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { AppStateProvider } from '@src/AppState'
 import { Auth } from '@src/Auth'
 import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler'
+import { installScrollbars } from '@src/lib/scrollbars'
 import { useApp } from '@src/lib/boot'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { routerService } from '@src/registry/contracts/router'
@@ -17,6 +18,7 @@ import { useLayoutEffect } from 'react'
 import { Outlet } from 'react-router-dom'
 
 function RootLayout() {
+  useEffect(installScrollbars, [])
   const app = useApp()
   const router = app.registry.required(routerService)
   const shininess = useSelector(

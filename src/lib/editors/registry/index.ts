@@ -304,7 +304,13 @@ const extension: Factory = defineFactory({
             rememberLineEndings(editor, contents)
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
-            historyCommand: projectHistory?.run,
+            historyCommand: projectHistory
+              ? (direction, documentOnly) =>
+                  projectHistory.run(
+                    direction,
+                    documentOnly ? backing.document : undefined
+                  )
+              : undefined,
             opening,
             editor,
             source,
@@ -381,12 +387,12 @@ const extension: Factory = defineFactory({
       const opening = nextProjectSessionInputs.projectSessionService.current
         .peek()
         ?.currentSession.peek()
-      return (
+      const projectHistory =
         opening &&
         historyInputs.projectHistoryObservation.current
           .peek()
-          ?.forSession(opening).run
-      )
+          ?.forSession(opening)
+      return projectHistory && ((direction) => projectHistory.run(direction))
     })
     const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea(
       (host) => {
@@ -452,7 +458,7 @@ const extension: Factory = defineFactory({
       },
       independentSurface: true,
       focusPriority: 50,
-      label: 'Code',
+      label: 'Text Editor',
       matches: ({ representation }) => representation !== 'binary',
       priority: -100,
       Component: ({ context, active, editor, instance, workspaceRole }) =>

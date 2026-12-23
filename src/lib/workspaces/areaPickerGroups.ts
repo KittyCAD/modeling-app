@@ -30,7 +30,7 @@ const sections = {
     'files',
     'kcl.variables',
   ],
-  Manufacture: ['manufacturing', 'factory.part'],
+  Manufacture: ['manufacturing'],
   Interface: [
     'api.analytics',
     'api.playground',

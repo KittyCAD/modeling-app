@@ -52,7 +52,7 @@ export function workspaceCommandAreas({
       ? editors?.areaState(group).peek().available
       : []
   if (!available) return
-  const contributions = workspaceAreas(areas, selection.workspace.id)
+  const contributions = workspaceAreas(areas, selection.workspace)
   const { choices } = areaChoices(contributions, tab.scope, available)
   return { tab, areas: contributions, choices }
 }
@@ -127,10 +127,24 @@ export function fitsCanvas(before: Layout, after: Layout) {
 /** Reveal the existing placement or make a single undoable layout edit. */
 export function openAndRevealArea(
   arrangement: Arrangement,
-  area: AvailableArea
+  area: AvailableArea,
+  position?: { below: string } | { afterColumn: string } | 'rightmost'
 ) {
   const root = arrangement.get()
-  const opened = openLayout(root, area)
+  const items = leaves(root)
+  const sibling =
+    position && position !== 'rightmost' && 'below' in position
+      ? items.find((item) => item.areaId === position.below && !item.collapsed)
+      : undefined
+  const column =
+    typeof position === 'object' && 'afterColumn' in position
+      ? columnFor(root, position.afterColumn)
+      : undefined
+  const opened =
+    (position === 'rightmost' || column) &&
+    !items.some((item) => item.areaId === area.id)
+      ? appendColumn(root, area, column)
+      : openLayout(root, area, sibling?.id, sibling ? 'below' : undefined)
   if (opened instanceof Error) return opened
   const target = leaves(opened).find(
     (item) => item.areaId === area.id && !item.collapsed
@@ -139,6 +153,31 @@ export function openAndRevealArea(
   if (opened !== root) arrangement.set(opened)
   arrangement.revealPlacement(target.id)
   return target.id
+}
+
+// Split beside the whole column, including any Areas stacked above or below it.
+function columnFor(root: Layout, areaId: string): Layout | undefined {
+  if (root.kind === 'area') return root.areaId === areaId ? root : undefined
+  for (const child of root.children) {
+    const match = columnFor(child, areaId)
+    if (match) return root.direction === 'vertical' ? root : match
+  }
+}
+function appendColumn(
+  root: Layout,
+  choice: AvailableArea,
+  column?: Layout
+): Layout | Error {
+  const layout = updateLayout(root, column?.id ?? root.id, (node) => ({
+    kind: 'split',
+    id: crypto.randomUUID(),
+    direction: 'horizontal',
+    children: [node, area(crypto.randomUUID(), choice.scope, choice.id)],
+    sizes: column ? [43, 57] : [70, 30],
+  }))
+  return fitsCanvas(root, layout)
+    ? layout
+    : new Error('Make room for ' + choice.label + ' and try again.')
 }
 
 export function openLayout(

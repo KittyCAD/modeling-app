@@ -62,9 +62,16 @@ export function createProjectHistory(
         : current[destination],
     }
   }
-  const run = async (direction: HistoryDirection) => {
+  const run = async (
+    direction: HistoryDirection,
+    document?: ProjectHistoryTarget
+  ) => {
     if (preview?.peek() || busy.peek() || signalForOpening.aborted) return false
-    const entry = stacks.peek()[direction].findLast(available)
+    const entry = stacks
+      .peek()
+      [direction].findLast(
+        (item) => available(item) && (!document || item.target === document)
+      )
     if (!entry) return false
     const startRevision = revision
     replaying = entry.target
