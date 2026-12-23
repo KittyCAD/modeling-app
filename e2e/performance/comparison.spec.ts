@@ -14,6 +14,7 @@ import {
   scenarioActions,
 } from '@e2e/performance/scenarios'
 import { expect, test } from '@e2e/performance/test'
+import { measureRetainedTab } from '@e2e/performance/navigation'
 import type { InteractionReport } from '@src/lib/interactionPerformance/report'
 
 const calibrationFault = process.env.INTERACTION_CALIBRATION_FAULT ?? 'none'
@@ -45,7 +46,10 @@ for (const session of COMPARISON_PLAN) {
       if (session.context === 'home') {
         await prepareHome({ page, homePage })
       } else {
-        await prepareModeling({ page, homePage, scene, fs, folderSetupFn })
+        await prepareModeling(
+          { page, homePage, scene, fs, folderSetupFn },
+          testInfo
+        )
       }
       const actions = scenarioActions(session.context, page)
       expect(actions.map(({ definition }) => definition.id)).toEqual(
@@ -102,6 +106,8 @@ for (const session of COMPARISON_PLAN) {
       // Latency is judged by the reporter after the complete paired schedule.
       // Functional or collection failures still fail this session immediately.
       expect(report.errors, 'Invalid interaction collection').toEqual([])
+      if (session.context === 'modeling')
+        await measureRetainedTab(page, homePage, scene, testInfo)
     })
   })
 }

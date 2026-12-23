@@ -12,8 +12,13 @@ const {
   createAppManifest,
   verifyApp,
   verifyPair,
-  createWasmManifest,
 } = require('./build-comparison.cjs')
+
+const {
+  createWasmManifest,
+  restoreWasm,
+  verifyWasm,
+} = require('../../.github/ci-cd-scripts/wasm/manifest.cjs')
 
 function git(root, ...args) {
   return execFileSync('git', ['-C', root, ...args], {
@@ -47,6 +52,11 @@ function fixture(t) {
   write(root, 'rust/Cargo.lock', 'version = 4\n')
   write(
     root,
+    'rust/kcl-lib/expected-bindings/ts-rs/Settings.ts',
+    'export type Settings = {};\n'
+  )
+  write(
+    root,
     'rust/kcl-lib/tests/named_views_hide_extrude/input.kcl',
     'base workload\n'
   )
@@ -54,6 +64,7 @@ function fixture(t) {
   git(root, 'commit', '-qm', 'Base without comparison harness')
   const base = git(root, 'rev-parse', 'HEAD')
   write(root, 'e2e/performance/comparison.ts', 'comparison harness\n')
+  write(root, 'e2e/playwright/sample project.bin', Buffer.from([0, 0xff, 0x80]))
   for (const name of INSTRUMENTATION)
     write(root, name, 'shared instrumentation\n')
   git(root, 'add', '.')
@@ -71,6 +82,8 @@ function artifacts(root) {
     Buffer.from([0, 97, 115, 109])
   )
   write(root, 'rust/kcl-wasm-lib/pkg/kcl_wasm_lib.js', 'export default {};\n')
+  write(root, 'rust/kcl-wasm-lib/pkg/kcl_wasm_lib.d.ts', 'export {}')
+  write(root, 'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm.d.ts', 'export {}')
   write(
     root,
     'rust/kcl-lib/bindings/Settings.ts',
@@ -78,17 +91,96 @@ function artifacts(root) {
   )
   write(root, '.vite/build/main.js', "console.log('fixture application');\n")
   createWasmManifest(root, {
-    node: process.version,
-    rust: 'test input',
-    wasmPack: 'test input',
+    node: 'v24.22.1',
+    rust: 'rustc 1.100.1',
+    wasmPack: 'wasm-pack 0.14.0',
   })
 }
 
-test('bootstrap is allowed only while the immutable base lacks the harness', (t) => {
+test('a staged bundle must match the entire checkout before any file is installed', (t) => {
+  const { root, baseRoot, base } = fixture(t)
+  write(root, 'rust/display-tessellation/Cargo.toml', '[package]')
+  write(root, 'tools/preview-3dm/build.sh', 'build')
+  git(root, 'add', '.')
+  git(root, 'commit', '-qm', 'Build preview assets')
+  const revision = git(root, 'rev-parse', 'HEAD')
+  const consumer = path.join(path.dirname(root), 'consumer')
+  git(root, 'worktree', 'add', '--detach', consumer, revision)
+  for (const suffix of ['.js', '.d.ts', '_bg.wasm', '_bg.wasm.d.ts']) {
+    write(
+      root,
+      'rust/display-tessellation/pkg/display_tessellation' + suffix,
+      suffix
+    )
+  }
+  write(root, 'public/preview-rhino/reader.mjs', 'glue')
+  write(root, 'public/preview-rhino/reader.wasm', 'reader')
+  artifacts(root)
+  const staged = path.join(path.dirname(root), 'staged')
+  for (const dir of [
+    'rust/kcl-wasm-lib/pkg',
+    'rust/kcl-lib/bindings',
+    'rust/display-tessellation/pkg',
+    'public/preview-rhino',
+  ]) {
+    fs.cpSync(path.join(root, dir), path.join(staged, dir), { recursive: true })
+  }
+
+  assert.throws(() => restoreWasm(baseRoot, base, staged), /bundle contents/)
+  assert.throws(() => restoreWasm(consumer, base, staged), /Application commit/)
+  const manifest = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
+  const original = JSON.parse(fs.readFileSync(path.join(staged, manifest)))
+  for (const [change, expected] of [
+    [{ sourceCommit: base }, /source commit/],
+    [{ sourceTree: 'wrong' }, /source tree/],
+    [{ lockfiles: {} }, /lockfiles/],
+    [{ optimized: false }, /optimization/],
+    [{ tools: undefined }, /Wasm.*node/],
+    [{ tools: { ...original.tools, rust: ' ' } }, /Wasm.*rust/],
+    [{ tools: { ...original.tools, wasmPack: 14 } }, /Wasm.*wasmPack/],
+    [{ schemaVersion: 1 }, /manifest version/],
+  ]) {
+    write(staged, manifest, JSON.stringify({ ...original, ...change }))
+    assert.throws(() => restoreWasm(consumer, revision, staged), expected)
+  }
+  write(staged, manifest, JSON.stringify(original))
+  for (const name of [
+    'public/preview-rhino/reader.wasm',
+    'rust/display-tessellation/pkg/display_tessellation.js',
+  ]) {
+    write(staged, name, 'changed')
+    assert.throws(
+      () => restoreWasm(consumer, revision, staged),
+      /Wasm artifacts/
+    )
+    fs.copyFileSync(path.join(root, name), path.join(staged, name))
+  }
+  write(staged, 'package.json', 'unexpected')
+  assert.throws(
+    () => restoreWasm(consumer, revision, staged),
+    /bundle contents/
+  )
+  fs.unlinkSync(path.join(staged, 'package.json'))
+  assert.equal(
+    fs.existsSync(path.join(consumer, 'public/preview-rhino/reader.mjs')),
+    false
+  )
+  restoreWasm(consumer, revision, staged)
+  assert.deepEqual(verifyWasm(consumer, revision), original)
+  assert.equal(
+    fs.readFileSync(
+      path.join(consumer, 'public/preview-rhino/reader.wasm'),
+      'utf8'
+    ),
+    'reader'
+  )
+})
+
+test('one candidate harness drives both apps even when the base has an older suite', (t) => {
   const { root, base, candidate } = fixture(t)
   const bootstrap = resolvePlan(root, 'push', { before: base }, candidate)
   assert.equal(bootstrap.harnessCommit, candidate)
-  assert.equal(bootstrap.harnessSource, 'bootstrap-candidate')
+  assert.equal(bootstrap.harnessSource, 'candidate')
 
   write(
     root,
@@ -99,8 +191,9 @@ test('bootstrap is allowed only while the immutable base lacks the harness', (t)
   git(root, 'commit', '-qm', 'Change candidate harness')
   const next = git(root, 'rev-parse', 'HEAD')
   const normal = resolvePlan(root, 'push', { before: candidate }, next)
-  assert.equal(normal.harnessCommit, candidate)
-  assert.equal(normal.harnessSource, 'base')
+  assert.equal(normal.harnessCommit, next)
+  assert.equal(normal.harnessSource, 'candidate')
+  assert.equal(normal.harnessVariant, 'candidate')
   assert.equal(
     resolvePlan(root, 'workflow_dispatch', {}, next).calibration,
     'manual-aa'
@@ -140,11 +233,20 @@ test('PR comparison uses the tested baseline when the event base is behind', (t)
   assert.equal(plan.baseCommit, mergeBase)
   assert.equal(plan.eventBaseCommit, base)
   assert.equal(plan.candidateCommit, merge)
+  assert.equal(plan.harnessCommit, merge)
+  assert.equal(plan.harnessVariant, 'candidate')
   assert.equal(plan.prHeadCommit, candidate)
   const file = path.join(root, 'plan.json')
   fs.writeFileSync(file, JSON.stringify(plan))
   assert.deepEqual(readPlan(file), plan)
   for (const invalid of [
+    {
+      ...plan,
+      harnessCommit: mergeBase,
+      harnessSource: 'base',
+      harnessVariant: 'base',
+    },
+    { ...plan, harnessCommit: candidate },
     { ...plan, eventBaseCommit: null },
     { ...plan, eventBaseCommit: 'not-a-commit' },
     { ...plan, prHeadCommit: null },
@@ -219,6 +321,7 @@ test('real manifest producer and consumer reject mixed builds, lock drift, and c
   const plan = resolvePlan(root, 'push', { before: base }, candidate)
   artifacts(baseRoot)
   artifacts(root)
+  write(root, '.vite/build/main.js', 'console.log("updated application")')
   prepare(baseRoot, root, plan, 'base')
   prepare(root, root, plan, 'candidate')
   createAppManifest(baseRoot, root, plan, 'base')
@@ -226,6 +329,14 @@ test('real manifest producer and consumer reject mixed builds, lock drift, and c
   assert.doesNotThrow(() => verifyApp(baseRoot, root, plan, 'base'))
   assert.doesNotThrow(() => verifyApp(root, root, plan, 'candidate'))
   assert.doesNotThrow(() => verifyPair(baseRoot, root, plan))
+  // Same byte count, including non-text data, in the shared candidate harness.
+  const sample = 'e2e/playwright/sample project.bin'
+  write(root, sample, Buffer.from([0, 0xfe, 0x80]))
+  assert.throws(
+    () => verifyApp(baseRoot, root, plan, 'base'),
+    /Committed file e2e\/playwright\/sample project.bin/
+  )
+  git(root, 'restore', '--', sample)
   assert.throws(
     () => verifyApp(baseRoot, root, plan, 'candidate'),
     /Application variant/
@@ -271,6 +382,44 @@ test('real manifest producer and consumer reject mixed builds, lock drift, and c
     () => verifyApp(root, root, plan, 'candidate'),
     /Committed file/
   )
+})
+
+test('automatic comparisons require the same build tools even for identical output', (t) => {
+  const { root, baseRoot, base, candidate } = fixture(t)
+  const plan = resolvePlan(root, 'push', { before: base }, candidate)
+  artifacts(baseRoot)
+  artifacts(root)
+  prepare(baseRoot, root, plan, 'base')
+  createAppManifest(baseRoot, root, plan, 'base')
+  const { wasm } = createAppManifest(root, root, plan, 'candidate')
+
+  for (const [tool, version] of [
+    ['node', 'v24.22.0'],
+    ['rust', 'rustc 1.99.0'],
+    ['wasmPack', 'wasm-pack 0.13.0'],
+  ]) {
+    createWasmManifest(root, { ...wasm.tools, [tool]: version })
+    createAppManifest(root, root, plan, 'candidate')
+    assert.throws(
+      () => verifyPair(baseRoot, root, plan),
+      new RegExp(`Wasm.*${tool}.*${version}`)
+    )
+  }
+
+  createWasmManifest(root, wasm.tools)
+  const app = createAppManifest(root, root, plan, 'candidate')
+  write(
+    root,
+    'interaction-build-manifest.json',
+    JSON.stringify({ ...app, buildNode: undefined })
+  )
+  assert.throws(() => verifyPair(baseRoot, root, plan), /Missing.*App.*Node/)
+  write(
+    root,
+    'interaction-build-manifest.json',
+    JSON.stringify({ ...app, buildNode: 'v0.1.0' })
+  )
+  assert.throws(() => verifyPair(baseRoot, root, plan), /App.*Node.*v0\.1\.0/)
 })
 
 test('real manifests support committed lockfiles larger than the Git output buffer', (t) => {
@@ -424,5 +573,5 @@ test('manual A/A rejects independently valid builds with different bytes', (t) =
   // The measuring checkout must also match the dispatched commit, even if its
   // downloaded artifact and manifest came from the correct calibration build.
   git(root, 'checkout', '--detach', base)
-  assert.throws(() => verifyPair(baseRoot, root, plan), /Application commit/)
+  assert.throws(() => verifyPair(baseRoot, root, plan), /Harness commit/)
 })

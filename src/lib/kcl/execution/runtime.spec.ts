@@ -135,6 +135,37 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('includes the engine command drain in the performance build execution interval', async ({
+  onTestFinished,
+}) => {
+  const name = 'zds.kcl.execution'
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    performance.clearMeasures(name)
+  })
+  vi.stubEnv('VITE_INTERACTION_PERFORMANCE', '1')
+  const drain = Promise.withResolvers<[]>()
+  const draining = Promise.withResolvers<number>()
+  const model = await runtime(wasm, createSettings(), [], {
+    waitForAllModelingCommands: () => {
+      draining.resolve(performance.now())
+      return drain.promise
+    },
+  })
+  const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+  const execution = model.execute(source)
+  const drainStarted = await draining.promise
+  const beforeDrain = performance.getEntriesByName(name)
+  const drainFinished = performance.now()
+  drain.resolve([])
+  await execution
+  expect(beforeDrain).toHaveLength(0)
+  const [entry] = performance.getEntriesByName(name)
+  expect(entry).toMatchObject({ detail: { src: source.src, successful: true } })
+  expect(entry.startTime).toBeLessThanOrEqual(drainStarted)
+  expect(entry.startTime + entry.duration).toBeGreaterThanOrEqual(drainFinished)
+})
+
 it('reports modeling replies during native execution', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests)

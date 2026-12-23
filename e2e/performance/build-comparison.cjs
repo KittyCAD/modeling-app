@@ -1,7 +1,20 @@
-const { createHash } = require('node:crypto')
-const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
+const {
+  LOCKFILES,
+  WASM_TOOLS,
+  commit,
+  committedHashes,
+  fileHash,
+  git,
+  requireEqual,
+  requireToolVersion,
+  sha256,
+  source,
+  treeHash,
+  verifyWasm,
+  writeJson,
+} = require('../../.github/ci-cd-scripts/wasm/manifest.cjs')
 
 /**
  * @typedef {object} ComparisonPlan
@@ -12,22 +25,10 @@ const path = require('node:path')
  * @property {string | null} prHeadCommit
  * @property {string | null} eventBaseCommit
  * @property {string} harnessCommit
- * @property {'base' | 'bootstrap-candidate'} harnessSource
- * @property {'base' | 'candidate'} harnessVariant
+ * @property {'candidate'} harnessSource
+ * @property {'candidate'} harnessVariant
  * @property {'manual-aa' | 'none'} calibration
  * @property {'none' | 'first' | 'warm' | 'stall'} calibrationFault
- */
-
-/**
- * @typedef {{ files: number, sha256: string }} ArtifactDigest
- * @typedef {{ node: string, rust: string, wasmPack: string }} WasmTools
- * @typedef {object} WasmManifest
- * @property {1} schemaVersion
- * @property {string} sourceCommit
- * @property {string} sourceTree
- * @property {Record<string, string>} lockfiles
- * @property {{ wasm: ArtifactDigest, bindings: ArtifactDigest }} artifacts
- * @property {WasmTools} tools
  */
 
 const INSTRUMENTATION = [
@@ -38,40 +39,41 @@ const INSTRUMENTATION = [
   'src/registry/extensions/interactionPerformance/index.ts',
   'src/registry/contracts/interactionPerformance.ts',
 ]
-const LOCKFILES = ['package-lock.json', 'rust/Cargo.lock']
+
+// Only the rollout baseline lacks navigation marks. Pin both Git blobs so
+// the overlay can add exactly the reviewed timing statements and can never
+// substitute a candidate runtime with other behavior. Remove after rollout.
+const NAVIGATION_ROLLOUT = [
+  {
+    name: 'src/lib/wasmRuntime.ts',
+    before: 'af15a3899b73d5bbfbb54911a6bb98790ab9566c',
+    after: '1b42a49e82386f8c974ec4d4c66a55b7a5682421',
+  },
+  {
+    name: 'src/lib/kcl/execution/runtime.ts',
+    before: 'b420719579e232ccadeaacd4c7a202f7e7162079',
+    after: '4fc29a3880d99e7533be74e09cbbe5c9ba796000',
+  },
+]
+
+function rolloutFiles(root, harnessRoot, variant) {
+  if (variant !== 'base') return []
+  const files = []
+  for (const { name, before, after } of NAVIGATION_ROLLOUT) {
+    if (git(root, 'ls-tree', 'HEAD', '--', name).split(/\s+/)[2] !== before)
+      continue
+    requireEqual(
+      git(harnessRoot, 'hash-object', name),
+      after,
+      'Timing-only overlay'
+    )
+    files.push(name)
+  }
+  return files
+}
 const WORKLOAD = 'rust/kcl-lib/tests/named_views_hide_extrude/input.kcl'
-const WASM_MANIFEST = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
 const APP_MANIFEST = 'interaction-build-manifest.json'
 const COMPARISON_ENTRY = 'e2e/performance/comparison.ts'
-
-function git(root, ...args) {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim()
-}
-
-function sha256(value) {
-  return createHash('sha256').update(value).digest('hex')
-}
-
-function requireEqual(actual, expected, label) {
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Error(`${label} does not match the comparison plan`)
-  }
-}
-
-function commit(root, ref) {
-  const result = git(
-    root,
-    'rev-parse',
-    '--verify',
-    '--end-of-options',
-    `${ref}^{commit}`
-  )
-  if (!/^[a-f0-9]{40}$/.test(result)) throw new Error('Invalid commit SHA')
-  return result
-}
 
 function hasComparison(root, ref) {
   return (
@@ -136,11 +138,9 @@ function resolvePlan(root, eventName, event, candidateRef) {
       throw new Error('Event base is not an ancestor of the tested baseline')
     }
   }
-  const harnessSource = hasComparison(root, baseCommit)
-    ? 'base'
-    : 'bootstrap-candidate'
-  const harnessCommit = harnessSource === 'base' ? baseCommit : candidateCommit
-  if (!hasComparison(root, harnessCommit))
+  // Run a single reviewed version of the fixtures, overlay, and scoring code.
+  // A PR that updates the UI and its driver must exercise that driver on both apps.
+  if (!hasComparison(root, candidateCommit))
     throw new Error('Selected harness has no comparison entrypoint')
   return {
     schemaVersion: 1,
@@ -149,9 +149,9 @@ function resolvePlan(root, eventName, event, candidateRef) {
     candidateCommit,
     prHeadCommit,
     eventBaseCommit,
-    harnessCommit,
-    harnessSource,
-    harnessVariant: harnessSource === 'base' ? 'base' : 'candidate',
+    harnessCommit: candidateCommit,
+    harnessSource: 'candidate',
+    harnessVariant: 'candidate',
     calibration: eventName === 'workflow_dispatch' ? 'manual-aa' : 'none',
     calibrationFault,
   }
@@ -171,13 +171,9 @@ function readPlan(file) {
           (value) => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
         )
       : plan.prHeadCommit === null && plan.eventBaseCommit === null) ||
-    !['base', 'bootstrap-candidate'].includes(plan.harnessSource) ||
-    plan.harnessVariant !==
-      (plan.harnessSource === 'base' ? 'base' : 'candidate') ||
-    plan.harnessCommit !==
-      (plan.harnessSource === 'base'
-        ? plan.baseCommit
-        : plan.candidateCommit) ||
+    plan.harnessSource !== 'candidate' ||
+    plan.harnessVariant !== 'candidate' ||
+    plan.harnessCommit !== plan.candidateCommit ||
     (plan.event === 'workflow_dispatch' &&
       plan.baseCommit !== plan.candidateCommit) ||
     plan.calibration !==
@@ -195,122 +191,13 @@ function expectedSource(plan, variant) {
   return variant === 'base' ? plan.baseCommit : plan.candidateCommit
 }
 
-function source(root, expected) {
-  const sourceCommit = commit(root, 'HEAD')
-  if (expected) requireEqual(sourceCommit, expected, 'Application commit')
-  return { sourceCommit, sourceTree: git(root, 'rev-parse', 'HEAD^{tree}') }
-}
-
-function fileBytes(root, name) {
-  const file = path.join(root, name)
-  if (!fs.lstatSync(file).isFile())
-    throw new Error(`Expected regular file: ${name}`)
-  return fs.readFileSync(file)
-}
-
-function fileHash(root, name) {
-  return sha256(fileBytes(root, name))
-}
-
-function committedHashes(root, names) {
-  return Object.fromEntries(
-    names.map((name) => {
-      const contents = fileBytes(root, name)
-      requireEqual(
-        execFileSync(
-          'git',
-          ['-C', root, 'hash-object', '--no-filters', '--stdin'],
-          {
-            input: contents,
-            encoding: 'utf8',
-            stdio: ['pipe', 'pipe', 'pipe'],
-          }
-        ).trim(),
-        git(root, 'rev-parse', '--verify', `HEAD:${name}`),
-        `Committed file ${name}`
-      )
-      return [name, sha256(contents)]
-    })
-  )
-}
-
-function treeHash(root, directory, include = () => true) {
-  const files = []
-  function visit(relative) {
-    for (const entry of fs.readdirSync(path.join(root, relative), {
-      withFileTypes: true,
-    })) {
-      const name = `${relative}/${entry.name}`
-      if (entry.isDirectory()) visit(name)
-      else if (entry.isFile()) {
-        if (include(name)) files.push([name, fileHash(root, name)])
-      } else throw new Error(`Unexpected non-regular build artifact: ${name}`)
-    }
-  }
-  visit(directory)
-  files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  if (!files.length) throw new Error(`Empty build artifact: ${directory}`)
-  return { files: files.length, sha256: sha256(JSON.stringify(files)) }
-}
-
-function wasmArtifacts(root) {
-  // Exclude only this manifest, whose digest cannot include itself.
-  return {
-    wasm: treeHash(root, 'rust/kcl-wasm-lib/pkg', (name) =>
-      path.basename(name).startsWith('kcl_wasm_lib')
-    ),
-    bindings: treeHash(root, 'rust/kcl-lib/bindings'),
-  }
-}
-
-function writeJson(file, value) {
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`)
-}
-
-/**
- * @param {string} root
- * @param {WasmTools} tools
- * @returns {WasmManifest}
- */
-function createWasmManifest(root, tools) {
-  const manifest = {
-    schemaVersion: 1,
-    ...source(root),
-    lockfiles: committedHashes(root, LOCKFILES),
-    artifacts: wasmArtifacts(root),
-    tools,
-  }
-  writeJson(path.join(root, WASM_MANIFEST), manifest)
-  return manifest
-}
-
-function verifyWasm(root, expected) {
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(root, WASM_MANIFEST), 'utf8')
-  )
-  requireEqual(manifest.schemaVersion, 1, 'Wasm manifest version')
-  const actualSource = source(root, expected)
-  requireEqual(
-    manifest.sourceCommit,
-    actualSource.sourceCommit,
-    'Wasm source commit'
-  )
-  requireEqual(manifest.sourceTree, actualSource.sourceTree, 'Wasm source tree')
-  requireEqual(
-    manifest.lockfiles,
-    committedHashes(root, LOCKFILES),
-    'Wasm lockfiles'
-  )
-  requireEqual(manifest.artifacts, wasmArtifacts(root), 'Wasm artifacts')
-  return manifest
-}
-
 function harnessIdentity(root, plan) {
   requireEqual(commit(root, 'HEAD'), plan.harnessCommit, 'Harness commit')
   const paths = git(
     root,
     'ls-files',
     '--',
+    '.github/ci-cd-scripts/wasm',
     'e2e/performance',
     'e2e/playwright',
     'src/lib/interactionPerformance',
@@ -338,7 +225,10 @@ function prepare(root, harnessRoot, plan, variant) {
   source(root, expectedSource(plan, variant))
   harnessIdentity(harnessRoot, plan)
   verifyWasm(root, expectedSource(plan, variant))
-  for (const name of INSTRUMENTATION) {
+  for (const name of [
+    ...INSTRUMENTATION,
+    ...rolloutFiles(root, harnessRoot, variant),
+  ]) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
     if (path.resolve(root) !== path.resolve(harnessRoot))
       fs.copyFileSync(path.join(harnessRoot, name), path.join(root, name))
@@ -347,10 +237,15 @@ function prepare(root, harnessRoot, plan, variant) {
 
 function createAppManifest(root, harnessRoot, plan, variant) {
   const identity = harnessIdentity(harnessRoot, plan)
+  const rollout = rolloutFiles(root, harnessRoot, variant)
   const changed = git(root, 'diff', '--name-only', 'HEAD', '--')
     .split('\n')
     .filter(Boolean)
-  if (changed.some((name) => !INSTRUMENTATION.includes(name)))
+  if (
+    changed.some(
+      (name) => !INSTRUMENTATION.includes(name) && !rollout.includes(name)
+    )
+  )
     throw new Error(
       'Application source changed outside the instrumentation overlay'
     )
@@ -361,9 +256,17 @@ function createAppManifest(root, harnessRoot, plan, variant) {
     identity.instrumentation,
     'Instrumentation overlay'
   )
+  const navigationOverlay = committedHashes(harnessRoot, rollout)
+  for (const name of rollout)
+    requireEqual(
+      fileHash(root, name),
+      navigationOverlay[name],
+      'Navigation overlay'
+    )
   const manifest = {
     schemaVersion: 1,
     variant,
+    navigationOverlay,
     ...source(root, expectedSource(plan, variant)),
     plan,
     harness: identity,
@@ -382,6 +285,7 @@ function verifyApp(root, harnessRoot, plan, variant) {
   )
   requireEqual(manifest.schemaVersion, 1, 'Application manifest version')
   requireEqual(manifest.variant, variant, 'Application variant')
+  requireToolVersion('App build Node', manifest.buildNode)
   const actualSource = source(root, expectedSource(plan, variant))
   requireEqual(
     manifest.sourceCommit,
@@ -394,6 +298,11 @@ function verifyApp(root, harnessRoot, plan, variant) {
     'Application source tree'
   )
   requireEqual(manifest.plan, plan, 'Application build plan')
+  requireEqual(
+    manifest.navigationOverlay,
+    committedHashes(harnessRoot, rolloutFiles(root, harnessRoot, variant)),
+    'Navigation overlay'
+  )
   requireEqual(
     manifest.harness,
     harnessIdentity(harnessRoot, plan),
@@ -417,15 +326,27 @@ function verifyApp(root, harnessRoot, plan, variant) {
   return manifest
 }
 
+function requireSameTool(label, base, candidate) {
+  if (base !== candidate)
+    throw new Error(
+      `Cannot compare builds with different ${label} versions (base ${JSON.stringify(base)}, candidate ${JSON.stringify(candidate)})`
+    )
+}
+
 function verifyPair(baseRoot, candidateRoot, plan) {
-  const harnessRoot = plan.harnessVariant === 'base' ? baseRoot : candidateRoot
-  const base = verifyApp(baseRoot, harnessRoot, plan, 'base')
-  const candidate = verifyApp(candidateRoot, harnessRoot, plan, 'candidate')
+  const base = verifyApp(baseRoot, candidateRoot, plan, 'base')
+  const candidate = verifyApp(candidateRoot, candidateRoot, plan, 'candidate')
   requireEqual(base.harness, candidate.harness, 'Paired harness identity')
+  requireSameTool('App build Node', base.buildNode, candidate.buildNode)
+  for (const tool of WASM_TOOLS)
+    requireSameTool(
+      `Wasm ${tool}`,
+      base.wasm.tools[tool],
+      candidate.wasm.tools[tool]
+    )
   if (plan.calibration === 'manual-aa') {
     requireEqual(base.build, candidate.build, 'A/A application build identity')
     requireEqual(base.wasm, candidate.wasm, 'A/A Wasm build identity')
-    requireEqual(base.buildNode, candidate.buildNode, 'A/A build runtime')
   }
 }
 
@@ -461,15 +382,7 @@ if (require.main === module) {
         .map(([key, value]) => `${key}=${value}\n`)
         .join('')
     )
-  } else if (command === 'wasm')
-    createWasmManifest(root, {
-      node: process.version,
-      rust: execFileSync('rustc', ['--version'], { encoding: 'utf8' }).trim(),
-      wasmPack: execFileSync('wasm-pack', ['--version'], {
-        encoding: 'utf8',
-      }).trim(),
-    })
-  else if (command === 'prepare')
+  } else if (command === 'prepare')
     prepare(root, harnessRoot, readPlan(planFile), variant)
   else if (command === 'manifest')
     createAppManifest(root, harnessRoot, readPlan(planFile), variant)
@@ -489,5 +402,4 @@ module.exports = {
   createAppManifest,
   verifyApp,
   verifyPair,
-  createWasmManifest,
 }

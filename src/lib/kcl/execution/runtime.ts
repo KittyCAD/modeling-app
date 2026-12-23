@@ -333,6 +333,13 @@ export async function createKclRuntime(
                 isExecutionInterruption(Cause.squash(exit.cause))
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
+              // An execution can finish before React exposes the viewport to
+              // Playwright. Preserve both endpoints on the renderer clock.
+              if (import.meta.env.VITE_INTERACTION_PERFORMANCE === '1')
+                performance.measure('zds.kcl.execution', {
+                  start: started,
+                  detail: { src: snapshot.src, successful },
+                })
               if (!disposed) failed.value = !successful
               engine.executionIsStale = false
               executing.value = false

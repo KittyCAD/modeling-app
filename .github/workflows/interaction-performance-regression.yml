@@ -62,8 +62,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Verify build manifest producer and consumer
-        run: node --test e2e/performance/build-comparison.node-test.cjs
+      - name: Verify artifact lookup and build manifests
+        run: node --test .github/ci-cd-scripts/wasm/find.test.cjs e2e/performance/build-comparison.node-test.cjs
       - name: Resolve immutable application and harness commits
         id: plan
         run: node e2e/performance/build-comparison.cjs resolve .
@@ -76,23 +76,16 @@ jobs:
 
   build-wasm:
     needs: resolve
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-wasm-v1
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.build_matrix) }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ matrix.commit }}
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-          path: .performance-pipeline
-      - uses: ./.performance-pipeline/.github/actions/interaction-build-wasm
-        with:
-          variant: ${{ matrix.variant }}
+    uses: ./.github/workflows/build-wasm.yml
+    with:
+      variant: ${{ matrix.variant }}
+      commit: ${{ matrix.commit }}
 
   build-app:
     needs: [resolve, build-wasm]
@@ -116,6 +109,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .performance-pipeline
+          sparse-checkout: .github
       - uses: ./.performance-pipeline/.github/actions/interaction-build-app
         with:
           variant: ${{ matrix.variant }}
@@ -128,12 +122,15 @@ jobs:
     if: ${{ !cancelled() && needs.resolve.result != 'skipped' }}
     runs-on: namespace-profile-macos-8-cores;overrides.cache-tag=modeling-app-interaction-macos-measure-v1
     timeout-minutes: 15
+    outputs:
+      summary: ${{ steps.summary.outputs.summary }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .performance-pipeline
+          sparse-checkout: .github
       - name: Require both instrumented builds
         env:
           PLAN_RESULT: ${{ needs.resolve.result }}
@@ -162,6 +159,23 @@ jobs:
           zoo-api-token: ${{ secrets.ZOO_API_TOKEN }}
           tab-api-url: ${{ vars.TAB_API_URL }}
           tab-api-key: ${{ secrets.TAB_API_KEY }}
+      - name: Prepare PR timings even when the comparison fails
+        id: summary
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          needs.build-app.result == 'success'
+        continue-on-error: true
+        working-directory: apps/candidate
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+          import { pullRequestSummary } from './e2e/performance/pr-summary.ts'
+          const file = 'test-results/interaction-performance/comparison.json'
+          if (existsSync(file)) {
+            const report = JSON.parse(readFileSync(file, 'utf8'))
+            appendFileSync(process.env.GITHUB_OUTPUT, `summary=${JSON.stringify(pullRequestSummary(report))}\n`)
+          }
+          NODE
       - name: Track teardown
         if: always()
         run: .performance-pipeline/.github/ci-cd-scripts/track-step.sh
@@ -172,3 +186,57 @@ jobs:
           CI_PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_SUITE: interaction-performance
           CI_STEP: teardown
+
+  comment:
+    needs: [resolve, measure]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]' && needs.measure.result != 'skipped'
+    runs-on: namespace-profile-ubuntu-2-cores
+    permissions:
+      pull-requests: write
+    steps:
+      # Keep the write token out of both builds and the benchmark. This job
+      # checks out no code and consumes the summary only as display text.
+      - name: Update the interaction performance comment
+        uses: actions/github-script@v9
+        continue-on-error: true
+        env:
+          SUMMARY: ${{ needs.measure.outputs.summary }}
+          RESULT: ${{ needs.measure.result }}
+          BASE: ${{ needs.resolve.outputs.base_commit }}
+        with:
+          script: |
+            const { owner, repo } = context.repo
+            const { number, head } = context.payload.pull_request
+            const { data: current } = await github.rest.pulls.get({ owner, repo, pull_number: number })
+            if (current.state !== 'open' || current.head.sha !== head.sha) return
+
+            const marker = '<!-- zds-interaction-performance -->'
+            const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}/attempts/${process.env.GITHUB_RUN_ATTEMPT}`
+            const base = /^[0-9a-f]{40}$/.test(process.env.BASE) ? ` vs ${process.env.BASE.slice(0, 8)}` : ''
+            let summary = ''
+            try {
+              if (process.env.SUMMARY) summary = JSON.parse(process.env.SUMMARY)
+            } catch {
+              core.warning('Unable to read the comparison summary.')
+            }
+            const safe = typeof summary === 'string' && summary.length <= 3500 &&
+              /^[a-zA-Z0-9 .*|():,+/\n-]+$/.test(summary) && !/https?:|www\./i.test(summary)
+            const body = [
+              marker,
+              `### Interaction performance · ${head.sha.slice(0, 8)}${base}`,
+              safe ? summary : 'No comparison report was available for this run.',
+              `[Full results and artifacts](${run}) · Measurement job ${process.env.RESULT}`,
+            ].join('\n\n')
+
+            const issue = { owner, repo, issue_number: number }
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 })
+            const previous = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker))
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body })
+            } else {
+              await github.rest.issues.createComment({ ...issue, body })
+            }

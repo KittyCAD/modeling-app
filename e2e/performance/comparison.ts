@@ -122,7 +122,7 @@ function sessionKey(session: ComparisonSessionIdentity) {
   return `${session.block}/${session.variant}/${session.context}`
 }
 
-function median(values: readonly number[]): number {
+export function median(values: readonly number[]): number {
   const ordered = [...values].sort((a, b) => a - b)
   const middle = Math.floor(ordered.length / 2)
   return ordered.length % 2

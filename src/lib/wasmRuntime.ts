@@ -71,6 +71,8 @@ async function publishCurrentModule(
   // Runtime flags must be installed before callers can use the new runtime.
   await notifyActiveWasmInstance(module)
   checkGeneration(generation)
+  if (import.meta.env.VITE_INTERACTION_PERFORMANCE === '1')
+    performance.mark('zds.wasm.ready')
   return module
 }
 
@@ -95,6 +97,8 @@ export const restartWasmModule = (): Promise<ModuleType> =>
 export const initialiseWasm = async (): Promise<ModuleType> => {
   const generation = ++initializationGeneration
   try {
+    if (import.meta.env.VITE_INTERACTION_PERFORMANCE === '1')
+      performance.mark('zds.wasm.start')
     const input = await fetch(wasmUrl())
     const buffer = await input.arrayBuffer()
     return publishCurrentModule({ module_or_path: buffer }, generation)
