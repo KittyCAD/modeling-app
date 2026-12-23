@@ -1,3 +1,5 @@
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
 import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
 import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { computed } from '@preact/signals-core'
@@ -182,6 +184,7 @@ export const presets: WorkspaceCandidate[] = [
   interfaceWorkspace('project'),
 ]
 export default [
+  contribute(scopeAddressFacet, () => globalAddress),
   contribute(tabScopeFacet, () => globalScope),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),

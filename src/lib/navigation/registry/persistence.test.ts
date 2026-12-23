@@ -1,3 +1,4 @@
+import { testAddresses } from '@src/test-setup/scopeAddresses'
 import { signal } from '@preact/signals-core'
 import { Registry, contribute, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -66,7 +67,8 @@ async function setup(path: string) {
     ],
     window,
     false,
-    registry.observe(urlPersistenceFacet)
+    registry.observe(urlPersistenceFacet),
+    testAddresses
   )
   stop = registry.required(browserNavigationService).mount(boundary)
   const service = registry.required(routerService)

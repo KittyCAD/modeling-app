@@ -1,3 +1,4 @@
+import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
 import { reportRejection } from '@src/lib/trap'
 import { batch, effect, type ReadonlySignal } from '@preact/signals-core'
 import { entryAddress } from '@src/lib/navigation/desktop'
@@ -20,7 +21,8 @@ export function createBrowserBoundary(
   screens: Screen[],
   win: Window,
   desktop: boolean,
-  contributions: ReadonlySignal<Persistence>
+  contributions: ReadonlySignal<Persistence>,
+  addresses: ScopeAddresses
 ) {
   const url = new URL(win.location.href)
   const input = entryAddress(url, desktop)
@@ -37,19 +39,21 @@ export function createBrowserBoundary(
     else win.history.replaceState(next, '', href(next))
   }
   const navigation = createNavigation(screens, initial, {
+    selectPath: (path) => addresses.peek().select(path),
     origin: desktop ? 'https://app.zoo.dev' : url.origin,
     go: (delta) => win.history.go(delta),
     external: (target) => win.location.replace(target),
-    href: (entry) => href(visitFor(entry, contributions.value)),
+    href: (entry) =>
+      href(visitFor(entry, contributions.value, addresses.value.publish)),
     publish(entry, change) {
       const owners = contributions.peek()
-      if (change === 'POP' && traversal?.entry === entry) {
+      if (change === 'POP' && traversal?.entry.key === entry.key) {
         // Only the winning traversal may restore feature state.
         const values = new URLSearchParams(traversal.visit.fields)
         batch(() => restoreFields(owners, values))
         visit = traversal.visit
       } else {
-        const next = visitFor(entry, owners)
+        const next = visitFor(entry, owners, addresses.peek().publish)
         const transient =
           activeDialog(entry.search) &&
           !next.entryFields.some(
@@ -79,7 +83,7 @@ export function createBrowserBoundary(
       const entry = navigation.presentation.value?.entry
       if (!entry || !visit || traversal || entry.key !== visit.key) return
       const active = selection()
-      const next = visitFor(entry, contributions.value)
+      const next = visitFor(entry, contributions.value, addresses.value.publish)
       const selected = active?.entryKey === visit.key
       const tabId = selected ? active.tabId : visit.tabId
       const workspace = selected ? active.workspace.id : visit.workspace

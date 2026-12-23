@@ -1,3 +1,8 @@
+import {
+  scopeAddresses,
+  scopeAddressFacet,
+} from '@src/lib/workspaces/registry/scopeAddresses'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
@@ -88,7 +93,11 @@ export const Router = () => {
         ],
         window,
         isDesktop(),
-        app.registry.observe(urlPersistenceFacet)
+        app.registry.observe(urlPersistenceFacet),
+        scopeAddresses(
+          app.registry.observe(tabScopeFacet),
+          app.registry.observe(scopeAddressFacet)
+        )
       ),
     [app]
   )

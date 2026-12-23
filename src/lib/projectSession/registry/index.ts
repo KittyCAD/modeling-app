@@ -1,3 +1,5 @@
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { localAddress } from '@src/lib/projectSession/registry/localAddress'
 import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import { homePreview } from '@src/lib/projectSession/registry/homePreview'
@@ -224,6 +226,7 @@ export const createProjectSessionExtension = (
   })
 
 export default [
+  contribute(scopeAddressFacet, () => localAddress),
   contribute(tabScopeFacet, () => projectScope),
   legacyProjectSession,
   createProjectSessionExtension(),

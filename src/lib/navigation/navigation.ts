@@ -28,6 +28,7 @@ export type Screen = {
 }
 export type Change = 'PUSH' | 'REPLACE' | 'POP'
 type HistoryPort = {
+  selectPath?: (path: string) => { pathname: string; owner?: object }
   origin: string
   go: (delta: number) => void | Promise<void>
   publish: (entry: Entry, change: Change) => void
@@ -103,6 +104,11 @@ export function createNavigation(
     let failure: Presentation['failure']
     let screen: Screen | undefined
     try {
+      const requested = entry
+      const selection = history.selectPath?.(requested.pathname)
+      const pathname = selection?.pathname
+      if (pathname && pathname !== entry.pathname)
+        entry = { ...entry, pathname }
       const matchResult = match(screens, entry.pathname)
       screen = matchResult.screen
       dialog = activeDialog(entry.search)
@@ -120,7 +126,17 @@ export function createNavigation(
         })
         const result = await screen.loader({ request, params })
         if (signal.aborted) return
+        // A removed format cannot commit a late load or redirect the next visit.
+        const current = history.selectPath?.(requested.pathname)
         if (
+          current?.owner !== selection?.owner ||
+          current?.pathname !== pathname
+        ) {
+          entry = requested
+          failure = {
+            error: new Error('The address provider changed while loading'),
+          }
+        } else if (
           result instanceof Response &&
           result.status >= 300 &&
           result.status < 400

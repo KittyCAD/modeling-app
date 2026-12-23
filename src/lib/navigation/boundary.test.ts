@@ -1,3 +1,4 @@
+import { testAddresses } from '@src/test-setup/scopeAddresses'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { authEntry } from '@src/lib/auth/navigation'
@@ -33,7 +34,8 @@ function mount(path: string, routes: Screen[] = [], desktop = false) {
     [...routes, { path: '*' }],
     window,
     desktop,
-    signal([settingsPersistence])
+    signal([settingsPersistence]),
+    testAddresses
   )
   stop = boundary.start(service, () => undefined)
   return { service, push, replace, navigation: boundary.navigation }
@@ -183,11 +185,7 @@ it('normalizes trailing slashes and restores a direct global Settings section', 
     target: 'workspaces',
   })
   await service.navigate('/project/bracket/?file=main.kcl')
-  expect(history.state.target).toMatchObject({
-    kind: 'project',
-    id: 'bracket',
-    file: 'main.kcl',
-  })
+  expect(location.search).toBe('?file=main.kcl')
   expect(location.pathname).toBe('/project/bracket')
 })
 it('round trips encoded resources without storing tab operations', () => {

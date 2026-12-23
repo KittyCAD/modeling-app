@@ -11,6 +11,7 @@ import {
 } from '@src/lib/navigation/navigation'
 import { entryFor, type Entry } from '@src/lib/navigation/entry'
 import { settingsPersistence } from '@src/lib/settings/navigation'
+import { testAddresses } from '@src/test-setup/scopeAddresses'
 import { visitFor, publicPath } from '@src/lib/navigation/visit'
 
 type Seed = string | Partial<Entry>
@@ -41,7 +42,10 @@ export function testNavigation(
       else entries[index] = entry
     },
     external: () => {},
-    href: (entry) => publicPath(visitFor(entry, [settingsPersistence])),
+    href: (entry) =>
+      publicPath(
+        visitFor(entry, [settingsPersistence], testAddresses.value.publish)
+      ),
   })
   void navigation.start()
   return {

@@ -170,13 +170,31 @@ Navigation resolves a destination. A Tab holds its project opening until the Tab
 
 An Editor owns the text, undo history and document capabilities. Two Tabs showing the same file in one opening share that Editor. Each Tab keeps its own Workspace selection and live layout. A Workspace definition supplies matching rules and the initial layout.
 
-An Area consumes the most specific context it needs. In a File Tab, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
+An Area consumes the most specific context it needs. In a Project Tab with a selected file, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
 
 Arrange mode edits a draft of the current Workspace. Submit applies the draft and Cancel restores the previous arrangement. Undoing a layout change leaves the Editor's undo history alone.
 
 An Area companion is a status bar item linked to a specific Area by its placement ID, type and scope. Moving the Area keeps that link. Removing the Area or changing its type removes the link in the same undo step. A companion can read its bound resource even when the Area is collapsed.
 
 See [Workspace authoring](../../src/lib/workspaces/README.md) for placement and persistence rules and [Author an Area](authoring-areas.md) for the contribution contract.
+
+### Tab scopes and addresses
+
+A Tab scope supplies the context shared by its Areas. Workspaces contributes Global and Project Session contributes Project through `tabScopeFacet`. Changing a Workspace or focusing a locked Area leaves that context intact.
+
+An address format contributes to `scopeAddressFacet` using the scope owner's token. Workspaces publishes `/`. Project Session publishes `/local/:path` and Cloud Projects publishes `/project/:id`. Both project formats select the existing Project scope. Files, versions and Settings remain query values.
+
+For example, an extension can supply a read-only alias for a known cloud project. The loader receives the project ID and the committed visit publishes its canonical cloud address.
+
+```ts
+contribute(scopeAddressFacet, () =>
+  scopeAddress(projectScope, '/example', {
+    read: (name) => name === 'demo' ? { type: 'cloud', projectId: demoId } : undefined,
+  })
+)
+```
+
+The address reader receives one decoded segment. A writer returns an unescaped segment for contexts it owns. Prefixes must be unique. Removing the scope disables formats contributed against its token.
 
 ## Share feature state in a URL
 
