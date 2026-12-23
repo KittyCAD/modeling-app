@@ -11,6 +11,7 @@ import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   type ActiveWorkspace,
@@ -110,7 +111,9 @@ export async function navigateManufacture(
     account?.draft.peek() === draft
   try {
     if ('tab' in route) {
-      await route.tab.select('manufacture', 'manufacturing')
+      await switchWorkspace(tabs.selection, 'manufacture', {
+        areaId: 'manufacturing',
+      })
     } else {
       await registry.required(routerService).navigate(route.href, {
         state:

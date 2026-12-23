@@ -20,7 +20,6 @@ import {
   layoutSchema,
   leaves,
   validLayout,
-  type Arrangement,
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import { saveWorkspace } from '@src/lib/workspaces/library'
@@ -39,7 +38,7 @@ import {
   rememberAction,
 } from '@src/lib/workspaces/automation'
 import { edges } from '@src/lib/workspaces/layoutEdits'
-import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { WorkspaceScope } from '@src/lib/workspaces/scope'
 import {
   placeStatus,
@@ -98,7 +97,7 @@ export function workspaceCommandProvider(
 }
 
 const layoutHelp =
-  'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
+  'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). When a split includes frames, keep fractional rectangles paired with their children or omit frames to return to ordinary split sizing. Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
 const ruleHelp =
   'Optional rules_json is a JSON string array of file rules, e.g. [{"kind":"extension","extension":".kcl"}], [{"kind":"language","id":"kcl"}] or [{"kind":"path","path":"parts/main.kcl"}]. [] removes the file restriction.'
 
@@ -547,41 +546,18 @@ export function createWorkspaceCommands(deps: {
         return new ClientCommandError(
           'The user undid this switch. Wait for an explicit request.'
         )
-      await current.select(selected.id)
+      const changed = rememberAction(preferences, keys)
+      const entry = await switchWorkspace(selection, selected.id, { changed })
       if (automation && active.definition.id !== selected.id) {
-        const next = await selectedArrangement(selection, selected.id)
-        if (!next || currentContext()?.tab.id !== tab.id)
+        if (!entry || currentContext()?.tab.id !== tab.id)
           return new ClientCommandError('The Workspace is no longer active.')
         automation.acceptTab()
-        workspacePreferences(next, automation.conversation())
-        const changed = rememberAction(preferences, keys)
+        workspacePreferences(entry.arrangement, automation.conversation())
         changed(true)
-        let entry = next.navigationStep('new', navigate, changed)
-        function navigate(direction: 'undo' | 'redo'): boolean {
-          if (!next) return false
-          const source = direction === 'undo' ? next : active
-          const target = direction === 'undo' ? active : next
-          if (
-            selection.peek()?.arrangement !== source ||
-            currentContext()?.tab.id !== tab.id ||
-            target.arranging.peek()
-          )
-            return false
-          void Promise.resolve(current.select(target.definition.id)).catch(
-            reportRejection
-          )
-          entry = target.navigationStep(
-            direction === 'undo' ? 'redo' : 'undo',
-            navigate,
-            changed
-          )
-          return true
-        }
         automation.record({
           label: 'Switched to ' + selected.label,
-          canUndo: () =>
-            selection.value?.arrangement === next && entry.canUndo(),
-          undo: () => entry.undo(),
+          canUndo: () => entry.canUndo() && currentContext()?.tab.id === tab.id,
+          undo: () => currentContext()?.tab.id === tab.id && entry.undo(),
         })
       }
       return { selected: selected.id }
@@ -726,22 +702,5 @@ export function createWorkspaceCommands(deps: {
         arguments: { token: result.token, area_id: areaId, intent },
       })
     },
-  }
-}
-
-// Selecting a route can finish before React mounts the destination Workspace.
-async function selectedArrangement(selection: WorkspaceSelection, id: string) {
-  const current = selection.peek()?.arrangement
-  if (current?.definition.id === id) return current
-  const { promise, resolve } = Promise.withResolvers<Arrangement | undefined>()
-  const timer = setTimeout(() => resolve(undefined), 3000)
-  const unsubscribe = selection.subscribe((selected) => {
-    if (selected?.workspace.id === id) resolve(selected.arrangement)
-  })
-  try {
-    return await promise
-  } finally {
-    clearTimeout(timer)
-    unsubscribe()
   }
 }
