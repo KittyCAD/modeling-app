@@ -1,4 +1,4 @@
-import { homePreview } from '@src/lib/projectSession/registry/homePreview'
+import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   createProjectHistory,
@@ -67,7 +67,7 @@ export const createProjectSessionExtension = (
 ) =>
   defineFactory({
     dependencies: {
-      homePreview,
+      projectCommandsHidden,
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
@@ -78,7 +78,7 @@ export const createProjectSessionExtension = (
     },
     key: id,
     create: ({
-      homePreview,
+      projectCommandsHidden,
       editors,
       save,
       keymap,
@@ -95,7 +95,10 @@ export const createProjectSessionExtension = (
       const forSession = (opening: OpenProjectSession) => {
         const existing = histories.get(opening)
         if (existing) return existing
-        const history = createProjectHistory(opening.signal, homePreview)
+        const history = createProjectHistory(
+          opening.signal,
+          projectCommandsHidden
+        )
         histories.set(opening, history)
         return history
       }
@@ -175,6 +178,8 @@ export const createProjectSessionExtension = (
           provide(projectSessionService, service),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.local-save',
+            requiresProject: true,
+            workspacePlacement: 'start' as const,
             order: 20,
             Component: LocalSaveStatus,
           })),
@@ -189,12 +194,15 @@ export const createProjectSessionExtension = (
           })),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'project-session.menu',
+            requiresProject: true,
             order: 0,
             Component: ProjectMenuHeaderItem,
           })),
           provide(projectHistoryService, { forSession }),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.history',
+            requiresProject: true,
+            workspacePlacement: 'start' as const,
             order: 9,
             Component: HistoryHeader,
           })),

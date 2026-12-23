@@ -148,7 +148,7 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
       'shared.' + workspace.defaultScope + '.quote',
     ]) {
       const included = areaChoices(
-        workspaceAreas(areas, copy),
+        workspaceAreas(areas, { ...custom, id: copy }),
         workspace.defaultScope,
         []
       ).choices.map((item) => item.id)
@@ -160,11 +160,12 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
   }
 })
 
-it('opens Manufacture for the current KCL file from the status bar and hides the shortcut once there', async () => {
+it('keeps the Manufacture shortcut in standalone viewers and hides it in the project bar', async () => {
   await registry.configure([workspaces, manufacture])
   expect(registry.get(modelingStatusItemsFacet)).toContainEqual(
     expect.objectContaining({
       id: 'factory.request',
+      workspace: 'hidden',
       side: 'end',
       Component: expect.anything(),
     })

@@ -45,7 +45,15 @@ export default [contribute(workspaceAreasFacet, () => activity)]
 - For File Areas, use [defineEditorArea](../../src/lib/editors/README.md) and declare which Editors match. The [Markdown contribution](../../src/lib/markdown/registry/index.ts) shows how to bind a typed context.
 - Keep contribution sources pure. Use a Plankton Factory for shared resources that need setup or cleanup. Inject fixed dependencies and observe changing providers. Read observations in `start`, an event handler, or a reactive component after publication.
 
+## Configure the same Area in different Workspaces
+
+A Workspace preset can supply an `areas` map keyed by contribution ID. When present, its keys limit the picker to those contributions. Each entry can supply default `config` values. A saved placement overrides individual defaults. Read the resolved settings from `AreaPresentationContext` in React or the live `host.config` signal in a file binding. Keep the meaning of each setting in the Area that consumes it.
+
+Use `shortcuts` to reveal neighboring Areas and `destination` to offer a Workspace switch. Workspace resolves the available targets and handles placement, focus and undo. A target can specify `preferBelow` to share a column when space permits. See [the Home preset](../../src/lib/workspaces/presets.ts) for an example. Test two placements with different settings and remove a target contribution while the Workspace stays open.
+
 ## Let the host draw the header
+
+Let the host surface show through the body. A full-size wrapper with its own background can leave a visible seam where the header fades out, even with a theme utility like `bg-2`. Keep the wrapper transparent by default. For example, the Image Area draws a checkerboard within the image bounds and gives the floating controls their own surface. The space around the image stays transparent.
 
 Render the body once. The host supplies the icon, type picker, collapse control, and rail. Put instance-specific controls in [AreaMenu](../../src/lib/workspaces/AreaMenu.tsx) alongside the body. The controls keep access to the component's state when the host displays them in the header.
 

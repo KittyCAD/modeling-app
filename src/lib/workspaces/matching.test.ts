@@ -56,6 +56,9 @@ it('keeps the open KCL layout when its rule changes, while new Tabs use the new 
     workspaceChoices(candidates, context, previous.id, previous).workspace
   ).toBe(previous)
   expect(
+    workspaceChoices(candidates, context, revised.id, undefined, true).workspace
+  ).toBe(revised)
+  expect(
     workspaceChoices(candidates, context, previous.id).workspace
   ).toBeUndefined()
   expect(

@@ -1,3 +1,4 @@
+import { emptyStatus } from '@src/lib/workspaces/status'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -7,13 +8,7 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
-export const statusBar = {
-  start: [
-    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
-  ],
-  end: [],
-  hidden: [],
-} as const
+export const statusBar = emptyStatus
 
 export const libraryView: Workspace = {
   id: 'home.library',
@@ -74,11 +69,69 @@ export const homeComposer: Workspace = {
     children: [recentChats, area('home.composer', 'global')],
   },
 }
+const homeModelTools = [
+  area('home-feature-tree', 'file', 'kcl.feature-tree', true),
+  area('home-named-views', 'file', 'kcl.named-views', true),
+  area('home-code', 'file', 'editors.code', true),
+]
+
+export function homeModelColumn(
+  viewer: LayoutLeaf,
+  includeTool: (item: LayoutLeaf) => boolean = () => true
+): Layout {
+  const tools = homeModelTools.filter(includeTool)
+  if (!tools.length) return viewer
+  return {
+    kind: 'split',
+    id: 'home-model-column',
+    direction: 'horizontal',
+    sizes: [70, 30],
+    children: [
+      viewer,
+      {
+        kind: 'split',
+        id: 'home-model-tools',
+        direction: 'vertical',
+        sizes: tools.map(() => 1),
+        children: tools,
+      },
+    ],
+  }
+}
+
 function projectHome(preview: boolean): Workspace {
-  const children = [recentChats, area('ttc', 'project')]
-  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
+  const children: Layout[] = [recentChats, area('ttc', 'project')]
+  if (preview)
+    children.push(
+      homeModelColumn(area('modeling-scene', 'file', 'kcl.modeling'))
+    )
   return {
     id: 'home.preview',
+    projectCommands: 'hidden',
+    areas: {
+      ttc: { config: { conversation: 'home' } },
+      'zookeeper.recent': { config: { conversation: 'home' } },
+      'kcl.modeling': {
+        config: { preview: true, toolbar: 'collapsible' },
+        shortcuts: [
+          { id: 'kcl.feature-tree' },
+          { id: 'files', label: 'Project Files' },
+          { id: 'editors.code', label: 'KCL' },
+        ],
+        destination: { id: 'modeling', label: 'Open in Design Workspace' },
+      },
+      'kcl.feature-tree': {
+        config: { commands: 'bound' },
+        preferBelow: 'files',
+      },
+      'kcl.named-views': {},
+      files: { preferBelow: 'kcl.feature-tree' },
+      'editors.code': {},
+      cad: {},
+      manufacturing: {},
+      interface: {},
+      docs: {},
+    },
     globalId: 'home.dashboard',
     statusBar,
     label: 'Home',

@@ -16,7 +16,7 @@ it('offers the design Areas on Home, project and file tabs', async () => {
     const areas = registry.get(workspaceAreasFacet)
     for (const scope of ['global', 'project', 'file'] as const) {
       const { choices } = areaChoices(
-        workspaceAreas(areas, 'design'),
+        workspaceAreas(areas, { id: 'design' }),
         scope,
         []
       )
@@ -39,7 +39,7 @@ it('keeps one Projects and Manufacturing choice in each workspace when both plug
   expect(new Set(areas.map((area) => area.id)).size).toBe(areas.length)
   for (const workspace of ['home.dashboard', 'manufacture']) {
     const { choices } = areaChoices(
-      workspaceAreas(areas, workspace),
+      workspaceAreas(areas, { id: workspace }),
       'global',
       []
     )

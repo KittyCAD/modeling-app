@@ -1051,6 +1051,17 @@ export class ConnectionManager extends EventTarget {
     return snapshot.type === 'take_snapshot' ? snapshot.data.contents : null
   }
 
+  private localTransport?: ConnectionManager
+
+  /** Each local viewport handles its own selection and camera commands.
+   * Forward geometry requests to the manager that owns the socket and replies. */
+  useLocalTransport(transport: ConnectionManager) {
+    this.localTransport = transport
+    this.connection = transport.connection
+    this.started = transport.started
+    this.pendingCommands = transport.pendingCommands
+  }
+
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
@@ -1076,6 +1087,9 @@ export class ConnectionManager extends EventTarget {
         return Promise.resolve(localSelectionResult.websocketResponse ?? null)
       }
     }
+
+    if (this.localTransport)
+      return this.localTransport.sendSceneCommand(command, forceWebsocket)
 
     if (
       this.geometryOnly &&

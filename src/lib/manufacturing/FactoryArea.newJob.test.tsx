@@ -27,8 +27,9 @@ import ModalContainer from 'react-modal-promise'
 import { onTestFinished, expect, it, vi } from 'vitest'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import workspaces from '@src/lib/workspaces/registry'
-import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import ManufacturingJobs, {
+  JobFormView,
+} from '@src/lib/manufacturing/ManufacturingJobs'
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {

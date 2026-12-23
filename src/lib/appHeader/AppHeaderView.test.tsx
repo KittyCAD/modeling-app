@@ -1,4 +1,5 @@
-import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
@@ -75,7 +76,7 @@ it('updates both header zones when extensions are installed and removed', async 
   ])
   render(
     <MemoryRouter>
-      <HomeAppHeader registry={registry} />
+      <AppHeader items={workspaceHeaderItems(registry)} />
     </MemoryRouter>
   )
   const start = within(screen.getByTestId('app-header-start'))

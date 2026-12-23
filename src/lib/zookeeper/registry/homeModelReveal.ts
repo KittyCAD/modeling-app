@@ -13,7 +13,7 @@ import type { ProjectFileEdit } from '@src/lib/projectSession/projectOperations'
 import { reportRejection } from '@src/lib/trap'
 import { leaves, type Arrangement } from '@src/lib/workspaces/layout'
 import { insertArea } from '@src/lib/workspaces/layoutEdits'
-import { area } from '@src/lib/workspaces/presets'
+import { area, homeModelColumn } from '@src/lib/workspaces/presets'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
@@ -53,7 +53,7 @@ export function prepareHomeModelReveal(
 
   const available = (file: string) => {
     const resolved = projectRouteFile(
-      { file, workspace: 'home.preview' },
+      { kind: 'file', path: file },
       opening.project.value
     )
     return resolved !== undefined && !(resolved instanceof Error)
@@ -141,14 +141,13 @@ export function prepareHomeModelReveal(
     revealed.add(arrangement)
 
     const layout = arrangement.get()
-    const chat = leaves(layout).find(
-      (item) => item.areaId === 'ttc' && !item.collapsed
-    )
+    const placed = leaves(layout)
+    const chat = placed.find((item) => item.areaId === 'ttc' && !item.collapsed)
     if (
       !chat ||
       arrangement.arranging.peek() ||
       arrangement.wasRemoved(modelingArea) ||
-      leaves(layout).some((item) => item.areaId === modelingArea)
+      placed.some((item) => item.areaId === modelingArea)
     )
       return
 
@@ -172,7 +171,12 @@ export function prepareHomeModelReveal(
       insertArea(
         current,
         chat.id,
-        area(crypto.randomUUID(), 'file', modelingArea),
+        homeModelColumn(
+          area(crypto.randomUUID(), 'file', modelingArea),
+          (item) =>
+            !arrangement.wasRemoved(item.areaId) &&
+            !placed.some((placedItem) => placedItem.areaId === item.areaId)
+        ),
         'right'
       )
     )

@@ -1,3 +1,7 @@
+import {
+  readEditorText,
+  rememberLineEndings,
+} from '@src/lib/editors/textSource'
 import { EditorView } from '@codemirror/view'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
@@ -11,7 +15,10 @@ import {
 } from '@preact/signals-core'
 import { CodeArea, CodeErrorIndicator } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
-import { createEditorClassification } from '@src/lib/editors/classification'
+import {
+  createEditorClassification,
+  fileFormat,
+} from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { defaultEditorExtensions } from '@src/lib/editors/defaults'
@@ -98,6 +105,7 @@ const extension: Factory = defineFactory({
       )
     )
     const codeExtensions = editorsInputs.codeEditorsExtensionFacet
+    const formats = editorsInputs.editorFileFormatsFacet
     const languages = editorsInputs.editorLanguagesFacet
     const contextBoundary = createEditorContextBoundary()
     // Internal project/service shutdown must still release resources if triggered from contributed code.
@@ -206,7 +214,7 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, contents, owner) => {
+      openEditor: (src, input, owner) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
@@ -216,6 +224,23 @@ const extension: Factory = defineFactory({
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
         if (opening?.signal.aborted)
           return new Error('The project opening is closed')
+        // Decide once at open. Renaming a binary file or removing its Area
+        // must never turn its empty text document into a writable source.
+        const format =
+          typeof input !== 'string' && src
+            ? fileFormat(src, formats.peek())
+            : undefined
+        const binary =
+          typeof input !== 'string' && format?.representation === 'binary'
+            ? { bytes: signal(input.bytes), mediaType: format.mediaType }
+            : undefined
+        const contents =
+          typeof input === 'string'
+            ? input
+            : binary
+              ? ''
+              : readEditorText(input.bytes, input.approvedBytes)
+        if (isErr(contents)) return contents
         const projectHistory =
           opening &&
           historyInputs.projectHistoryObservation.current.value?.forSession(
@@ -240,23 +265,32 @@ const extension: Factory = defineFactory({
           resources.onDispose(() => projectHistory.forget(backing.document))
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
-        const language = createEditorClassification(source, text, languages)
-        const readOnly: ReadonlySignal<boolean> = computed(() =>
-          editorsInputs.editorReadOnlyPoliciesFacet.value.some(
-            (policy) =>
-              (typeof policy.readOnly === 'function'
-                ? policy.readOnly(opening, source.value ?? '')
-                : policy.readOnly.value) &&
-              matchesEditor(policy.matches, {
-                src: source.value ?? '',
-                contents: text.value,
-                ...language.classification.value,
-              })
-          )
+        const language = createEditorClassification(
+          source,
+          text,
+          languages,
+          formats,
+          binary?.mediaType
+        )
+        const readOnly: ReadonlySignal<boolean> = computed(
+          () =>
+            !!binary ||
+            editorsInputs.editorReadOnlyPoliciesFacet.value.some(
+              (policy) =>
+                (typeof policy.readOnly === 'function'
+                  ? policy.readOnly(opening, source.value ?? '')
+                  : policy.readOnly.value) &&
+                matchesEditor(policy.matches, {
+                  src: source.value ?? '',
+                  contents: text.value,
+                  ...language.classification.value,
+                })
+            )
         )
         const editor: Editor = {
           readOnly,
           ...backing.document,
+          binary: binary?.bytes,
           get state() {
             return backing.document.state
           },
@@ -266,9 +300,17 @@ const extension: Factory = defineFactory({
           classification: language.classification,
         }
         try {
+          if (typeof input !== 'string' && !binary)
+            rememberLineEndings(editor, contents)
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
-            historyCommand: projectHistory?.run,
+            historyCommand: projectHistory
+              ? (direction, documentOnly) =>
+                  projectHistory.run(
+                    direction,
+                    documentOnly ? backing.document : undefined
+                  )
+              : undefined,
             opening,
             editor,
             source,
@@ -323,10 +365,8 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       areaState: (instance) =>
         presentationRecords.get(instance.id)?.bindings.state ?? closedAreaState,
-      bindArea: (instance, areaId, config, workspaceId) =>
-        presentationRecords
-          .get(instance.id)
-          ?.bindings.bindArea(areaId, config, workspaceId),
+      bindArea: (instance, areaId, config) =>
+        presentationRecords.get(instance.id)?.bindings.bindArea(areaId, config),
       observeBinding: (instance, areaId) =>
         presentationRecords.get(instance.id)?.bindings.observeBinding(areaId) ??
         signal(undefined),
@@ -347,12 +387,12 @@ const extension: Factory = defineFactory({
       const opening = nextProjectSessionInputs.projectSessionService.current
         .peek()
         ?.currentSession.peek()
-      return (
+      const projectHistory =
         opening &&
         historyInputs.projectHistoryObservation.current
           .peek()
-          ?.forSession(opening).run
-      )
+          ?.forSession(opening)
+      return projectHistory && ((direction) => projectHistory.run(direction))
     })
     const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea(
       (host) => {
@@ -418,8 +458,8 @@ const extension: Factory = defineFactory({
       },
       independentSurface: true,
       focusPriority: 50,
-      label: 'Code',
-      matches: '*',
+      label: 'Text Editor',
+      matches: ({ representation }) => representation !== 'binary',
       priority: -100,
       Component: ({ context, active, editor, instance, workspaceRole }) =>
         createElement(CodeArea, {

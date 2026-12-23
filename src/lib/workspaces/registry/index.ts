@@ -9,10 +9,7 @@ import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCom
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isDesktop } from '@src/lib/isDesktop'
-import {
-  createTabActions,
-  showsWorkspaceTabs,
-} from '@src/lib/workspaces/tabActions'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { observeService, observe } from '@src/registry/inputs'
 import { routerService } from '@src/registry/contracts/router'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -68,13 +65,6 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
       defaultScope: scope,
       defaultVersion: scope === 'global' ? 1 : 2,
       layout: designLayout(scope),
-      fileRules:
-        scope === 'file'
-          ? [
-              { kind: 'language', id: 'kcl' },
-              { kind: 'extension', extension: '.kcl' },
-            ]
-          : undefined,
     },
   }
 }
@@ -122,9 +112,9 @@ function interfaceWorkspace(
 
 const modelDesign: WorkspaceCandidate = {
   ...design('file'),
+  priority: 1,
   matches: ({ available }) =>
-    available === undefined ||
-    available.some((area) => area.id === 'kcl.modeling'),
+    available?.some((area) => area.id === 'kcl.modeling') ?? false,
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },
@@ -188,6 +178,7 @@ export default [
   }),
   contribute(appHeaderEndItemsFacet, () => ({
     id: 'workspace.picker',
+    workspacePlacement: 'options' as const,
     order: 900,
     Component: function WorkspaceHeaderOptions() {
       const selection = useContext(WorkspaceSelectionContext)
@@ -248,10 +239,7 @@ export default [
       ).flatMap(([action, title, chord]) => {
         const id = 'workspaces.' + action
         const command = contribute(commandsFacet, () => {
-          if (
-            !showsWorkspaceTabs(router.current.value?.location.value.pathname)
-          )
-            return undefined
+          if (!actions.visible.value) return undefined
           return {
             id,
             name: action,

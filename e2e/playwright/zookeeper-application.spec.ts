@@ -571,6 +571,84 @@ test(
 )
 
 test(
+  'Home modeling shortcuts open editable Areas and reuse collapsed ones',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context, { mockModeling: false })
+    project.files['main.kcl'] = `@settings(kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(center = [var 0mm, var 0mm], start = [var 10mm, var 0mm])
+}
+region001 = region(segments = [sketch001.circle1])
+extrude001 = extrude(region001, length = 5)`
+    await mockChat(page)
+    await setup(context, page, info, [])
+    await page.goto('/home')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: project.title }).click()
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const tool = (name: string) =>
+      viewer.getByRole('button', { name, exact: true })
+    const tree = page.getByTestId('area-kcl.feature-tree')
+    await expect(tool('Show toolbar')).toBeVisible({ timeout: 30000 })
+    await expect(viewer.getByTestId('toolbar')).toHaveCount(0)
+    const reveal = async (name: string) => {
+      const menu = tool('Modeling shortcuts')
+      if (await menu.isVisible()) {
+        await menu.click()
+        await page.getByRole('menuitem', { name, exact: true }).click()
+      } else {
+        await tool(name).click()
+      }
+    }
+    await page.setViewportSize({ width: 480, height: 800 })
+    await expect(tool('Modeling shortcuts')).toBeVisible()
+    await reveal('Feature Tree')
+    await expect(tree).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await tree.getByText('extrude001', { exact: true }).dblclick()
+    const dialog = page.getByTestId('modeling-dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await tree.getByRole('button', { name: 'Feature Tree menu' }).click()
+    await page.getByText('Create parameter', { exact: true }).click()
+    const palette = page.getByTestId('command-bar-wrapper')
+    await expect(palette).toContainText('Create parameter')
+    await page.keyboard.press('Escape')
+    await expect(palette).toBeHidden()
+    await reveal('Project Files')
+    await expect(page.getByRole('treeitem', { name: 'main.kcl' })).toBeVisible()
+    await reveal('KCL')
+    await expect(
+      page.getByTestId('area-editors.code').locator('.cm-content')
+    ).toBeEditable()
+    await tree.getByRole('button', { name: 'Collapse Feature Tree' }).click()
+    await reveal('Feature Tree')
+    await reveal('Feature Tree')
+    await expect(tree).toHaveCount(1)
+    await tool('Show toolbar').click()
+    await tool('Start Sketch').click()
+    await tree.getByRole('button', { name: /Top plane/ }).click()
+    await expect(tool('Exit Sketch')).toBeEnabled({ timeout: 15000 })
+    await tool('Corner Rectangle').click()
+    await expect(tool('Corner Rectangle')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    for (const action of ['More', 'Less']) {
+      await tool(action).click()
+      await expect(tool('Corner Rectangle')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    }
+    await tool('Exit Sketch').click()
+    await expect(tool('Start Sketch')).toBeEnabled({ timeout: 15000 })
+    await expect(tool('Open in Design Workspace')).toBeVisible()
+  }
+)
+
+test(
   'Zookeeper switches sketch tools in Design after opening a Home preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
@@ -609,13 +687,33 @@ sketch001 = sketch(on = XY) {
     await page.getByRole('option', { name: project.title }).click()
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
     await expect(viewer).toBeVisible({ timeout: 30000 })
+    const start = viewer.getByRole('button', { name: 'Start Sketch' })
+    const more = viewer.getByRole('button', { name: 'More', exact: true })
+    const showToolbar = viewer.getByRole('button', { name: 'Show toolbar' })
+    await expect(showToolbar).toBeVisible({ timeout: 30000 })
+    await expect(start).toHaveCount(0)
+    await showToolbar.click()
+    await expect(start).toBeEnabled({ timeout: 30000 })
+    await more.click()
+    await viewer.getByRole('button', { name: 'Less', exact: true }).click()
+    await viewer.getByRole('button', { name: 'Hide toolbar' }).click()
+    await expect(start).toHaveCount(0)
+    await showToolbar.click()
+    await start.click()
+    await viewer.getByRole('button', { name: 'Cancel Sketch' }).click()
+    await expect(more).toBeVisible()
+    await viewer
+      .getByRole('button', { name: 'Open in Design Workspace' })
+      .click()
     await expect(
-      viewer.getByRole('button', { name: 'Start Sketch' })
+      viewer.getByRole('button', { name: 'Open in Design Workspace' })
     ).toHaveCount(0)
-    await viewer.getByRole('button', { name: 'Open in Design' }).click()
+    await expect(start).toBeVisible({ timeout: 30000 })
+    await expect(more).toHaveCount(0)
+    await expect(showToolbar).toHaveCount(0)
     await expect(
-      viewer.getByRole('button', { name: 'Start Sketch' })
-    ).toBeVisible({ timeout: 30000 })
+      viewer.getByRole('group', { name: 'Modeling shortcuts' })
+    ).toHaveCount(0)
     await page.getByRole('button', { name: 'Expand Zookeeper' }).click()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
@@ -663,7 +761,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .locator('[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])')
+      .locator('[data-panel-id="ttc"] + [data-layout-divider]')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
