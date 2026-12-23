@@ -219,7 +219,11 @@ export function ProjectZookeeperConnection({
                 path &&
                 projects.listFiles().find((entry) => entry.path === path)
               return project.value && active && file
-                ? { file, code: active.contents.value }
+                ? {
+                    file,
+                    code: active.contents.value,
+                    isBinary: !!active.binary,
+                  }
                 : undefined
             },
             activeFile: () => {
@@ -313,7 +317,7 @@ export function ProjectZookeeperPane({
   const modeling = workspace?.workspace.id === 'modeling'
   const capture = useContext(AreaCaptureContext)
   const previewCapture =
-    preview && capture && capture.editorId === chat?.editor.value?.id
+    capture && capture.editorId === chat?.editor.value?.id
       ? capture.source.value
       : undefined
   const loggedIn = chat?.auth.value?.isLoggedIn.value
