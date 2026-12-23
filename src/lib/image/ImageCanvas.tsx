@@ -30,20 +30,15 @@ export function ImageCanvas({
   const fitImage = useCallback((duration = 200) => {
     const el = viewport.current
     const img = image.current
-    if (
-      !el?.clientWidth ||
-      !el.clientHeight ||
-      !img?.naturalWidth ||
-      !img.naturalHeight
-    )
+    if (!el?.clientWidth || !el.clientHeight || !img?.width || !img.height)
       return
     fitted.current = true
     const scale = Math.max(
       0.01,
       Math.min(
         1,
-        (el.clientWidth - 64) / img.naturalWidth,
-        (el.clientHeight - 64) / img.naturalHeight
+        (el.clientWidth - 64) / img.width,
+        (el.clientHeight - 64) / img.height
       )
     )
     transform.current?.centerView(scale, duration).catch(reportRejection)
@@ -88,7 +83,13 @@ export function ImageCanvas({
                 alt={name}
                 draggable={false}
                 className={styles.image}
-                onLoad={() => {
+                onLoad={({ currentTarget: img }) => {
+                  // An SVG without width and height has no layout size of its own.
+                  // Chrome rounds the natural width of a very narrow one down to 0.
+                  img.width = img.naturalWidth || (img.naturalHeight ? 1 : 300)
+                  img.height = img.naturalHeight || 150
+                  // Not in the stylesheet: there it shrinks the natural size in Safari.
+                  img.style.minHeight = '1px'
                   if (!fitted.current) fitImage(0)
                 }}
                 onError={() => setFailed(url)}
