@@ -7,6 +7,8 @@ import {
 import { reportRejection } from '@src/lib/trap'
 import styles from './ImageCanvas.module.css'
 
+const MIN_SCALE = 0.001
+
 /** Each placement owns its transform and releases its object URL when the image changes. */
 export function ImageCanvas({
   source,
@@ -34,7 +36,7 @@ export function ImageCanvas({
       return
     fitted.current = true
     const scale = Math.max(
-      0.01,
+      MIN_SCALE,
       Math.min(
         1,
         (el.clientWidth - 64) / img.width,
@@ -66,7 +68,7 @@ export function ImageCanvas({
     <div ref={viewport} className={styles.viewport} aria-label="Image canvas">
       <TransformWrapper
         ref={transform}
-        minScale={0.01}
+        minScale={MIN_SCALE}
         maxScale={16}
         limitToBounds={false}
         centerZoomedOut={false}
