@@ -151,6 +151,62 @@ describe('buildArcSizeDimensionConstraintInput', () => {
       source: { expr: '10', is_literal: true },
     })
   })
+
+  it.each([
+    ['undefined segment', undefined, 5],
+    [
+      'non-circular segment',
+      createLineApiObject({ id: 12, start: 1, end: 2 }),
+      5,
+    ],
+    [
+      'NaN radius',
+      createCircleApiObject({ id: 13, center: 1, start: 2 }),
+      Number.NaN,
+    ],
+    [
+      'infinite radius',
+      createCircleApiObject({ id: 14, center: 1, start: 2 }),
+      Number.POSITIVE_INFINITY,
+    ],
+    [
+      'overflowing radius',
+      createCircleApiObject({ id: 15, center: 1, start: 2 }),
+      Number.MAX_VALUE,
+    ],
+    [
+      'negative radius',
+      createCircleApiObject({ id: 16, center: 1, start: 2 }),
+      -1,
+    ],
+    ['zero radius', createCircleApiObject({ id: 17, center: 1, start: 2 }), 0],
+  ] as const)('rejects %s', (_name, segment, radius) => {
+    expect(
+      buildCircularSizeDimensionConstraintInput({
+        segment,
+        radius,
+        units: 'Mm',
+      })
+    ).toBeNull()
+  })
+
+  it('formats tiny dimensions as fixed decimal KCL literals', () => {
+    const circle = createCircleApiObject({ id: 13, center: 1, start: 2 })
+
+    const constraint = buildCircularSizeDimensionConstraintInput({
+      segment: circle,
+      radius: 5e-8,
+      units: 'Mm',
+    })
+
+    expect(constraint).toEqual({
+      type: 'Diameter',
+      diameter: { value: 1e-7, units: 'Mm' },
+      arc: 13,
+      source: { expr: '0.0000001', is_literal: true },
+    })
+    expect(constraint?.source.expr).not.toMatch(/[eE]/)
+  })
 })
 
 describe('buildTangentConstraintInput', () => {

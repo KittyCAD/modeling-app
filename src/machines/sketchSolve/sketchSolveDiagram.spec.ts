@@ -1,7 +1,9 @@
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { KclManager } from '@src/lang/KclManager'
+import { createSettings } from '@src/lib/settings/initialSettings'
 import { Themes } from '@src/lib/theme'
+import { isPointSegment } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { CHILD_TOOL_DONE_EVENT } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
@@ -12,8 +14,9 @@ import {
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
+import { loadWasm } from '@src/unitTestUtils'
 import { Group, OrthographicCamera } from 'three'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
 
 const startedActors: Array<{ stop: () => void }> = []
@@ -155,6 +158,94 @@ function createSketchSolveHarness(objects: ApiObject[] = []) {
 
   return { actor, getPlaneIntersectPoint, rustContext, scene, kclManager }
 }
+
+describe('circular dimensions', () => {
+  let wasm: Awaited<ReturnType<typeof loadWasm>>
+  beforeAll(async () => {
+    wasm = await loadWasm()
+  })
+
+  it.each([
+    // Propeller sample hole0, before its radius constraint is applied.
+    ['Diameter', 'in', 0, 2.667, 0.125, 0.25, '0.25'],
+    ['Diameter', 'in', 0, 0, 0.375, 0.75, '0.75'],
+    ['Diameter', 'mm', 0, 0, 3.175, 6.35, '6.35'],
+    ['Diameter', 'in', 0.25, 0, 0.4, 0.3, '0.3'],
+    ['Diameter', 'in', 0, 0, 0.0625, 0.125, '0.125'],
+    ['Diameter', 'in', 10, 0, 10.1, 0.2, '0.2'],
+    ['Diameter', 'in', 100, 0, 100.1, 0.2, '0.2'],
+    ['Diameter', 'in', 1, 2, 1.075, 0.15, '0.15'],
+    ['Radius', 'in', 0, 0, 0.125, 0.125, '0.125'],
+    ['Radius', 'mm', 0, 0, 5, 5, '5'],
+    ['Radius', 'mm', 0.25, 0, 0.4, 0.15, '0.15'],
+    ['Radius', 'in', 10, 0, 10.1, 0.1, '0.1'],
+  ] as const)(
+    'preserves %s (%s) from (%s, %s) to x = %s',
+    async (type, unit, x, y, startX, value, expr) => {
+      const units = unit === 'in' ? 'Inch' : 'Mm'
+      const points = [
+        createPointApiObject({ id: 1, x, y }),
+        createPointApiObject({ id: 2, x: startX, y }),
+        createPointApiObject({ id: 3, x, y: y + (startX - x) }),
+      ]
+      for (const point of points) {
+        if (isPointSegment(point)) {
+          point.kind.segment.position.x.units = units
+          point.kind.segment.position.y.units = units
+        }
+      }
+      const segment =
+        type === 'Radius'
+          ? createArcApiObject({ id: 4, center: 1, start: 2, end: 3 })
+          : createCircleApiObject({ id: 4, center: 1, start: 2 })
+      const { actor, kclManager, rustContext } = createSketchSolveHarness([
+        createSketchApiObject({ id: 0, segments: [4] }),
+        ...points,
+        segment,
+      ])
+      kclManager.fileSettings.defaultLengthUnit = unit
+      kclManager.wasmInstancePromise = Promise.resolve(wasm)
+      kclManager.systemDeps.settings = createSettings()
+      const add = vi.spyOn(rustContext, 'addConstraint')
+      actor.send({ type: 'update selected ids', data: { selectedIds: [4] } })
+      actor.send({ type: 'Dimension' })
+
+      await vi.waitFor(() => expect(add).toHaveBeenCalledOnce())
+      expect(add.mock.calls[0][2]).toEqual({
+        type,
+        arc: 4,
+        [type.toLowerCase()]: { value, units },
+        source: { expr, is_literal: true },
+      })
+    }
+  )
+
+  it('formats a diagonal circle radius without losing precision', async () => {
+    const points = [
+      createPointApiObject({ id: 1, x: 1, y: 2 }),
+      createPointApiObject({ id: 2, x: 1.075, y: 2.1 }),
+    ]
+    const segment = createCircleApiObject({ id: 4, center: 1, start: 2 })
+    const { actor, kclManager, rustContext } = createSketchSolveHarness([
+      createSketchApiObject({ id: 0, segments: [4] }),
+      ...points,
+      segment,
+    ])
+    kclManager.wasmInstancePromise = Promise.resolve(wasm)
+    kclManager.systemDeps.settings = createSettings()
+    const add = vi.spyOn(rustContext, 'addConstraint')
+    actor.send({ type: 'update selected ids', data: { selectedIds: [4] } })
+    actor.send({ type: 'Dimension' })
+
+    await vi.waitFor(() => expect(add).toHaveBeenCalledOnce())
+    expect(add.mock.calls[0][2]).toEqual({
+      type: 'Diameter',
+      arc: 4,
+      diameter: { value: 0.25, units: 'Mm' },
+      source: { expr: '0.25', is_literal: true },
+    })
+  })
+})
 
 describe('deleted active sketch', () => {
   it.each([

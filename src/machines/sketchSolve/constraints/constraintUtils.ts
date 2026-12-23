@@ -573,6 +573,29 @@ type ArcSizeDimensionUnit = Extract<
   { type: 'Radius' }
 >['radius']['units']
 
+function toDecimalLiteral(value: number): string {
+  const precision = value.toPrecision(12)
+  const [coefficient, exponentText] = precision.toLowerCase().split('e')
+  if (exponentText === undefined) {
+    return coefficient.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+  }
+
+  const exponent = Number(exponentText)
+  const [whole, fraction = ''] = coefficient.split('.')
+  const digits = whole + fraction
+  const decimalPosition = whole.length + exponent
+  let literal: string
+  if (decimalPosition <= 0) {
+    literal = `0.${'0'.repeat(-decimalPosition)}${digits}`
+  } else if (decimalPosition >= digits.length) {
+    literal = `${digits}${'0'.repeat(decimalPosition - digits.length)}`
+  } else {
+    literal = `${digits.slice(0, decimalPosition)}.${digits.slice(decimalPosition)}`
+  }
+
+  return literal.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+}
+
 export function buildCircularSizeDimensionConstraintInput({
   segment,
   radius,
@@ -582,36 +605,27 @@ export function buildCircularSizeDimensionConstraintInput({
   radius: number
   units: ArcSizeDimensionUnit
 }): ArcSizeDimensionConstraintInput | null {
-  if (isArcSegment(segment)) {
-    const source = {
-      expr: radius.toString(),
-      is_literal: true,
-    }
+  const isCircle = isCircleSegment(segment)
+  if (!isCircle && !isArcSegment(segment)) return null
 
-    return {
-      type: 'Radius',
-      radius: { value: radius, units },
-      arc: segment.id,
-      source,
-    }
+  const rawValue = isCircle ? radius * 2 : radius
+  if (
+    !Number.isFinite(rawValue) ||
+    rawValue <= 0 ||
+    rawValue > Number.MAX_VALUE / 2
+  ) {
+    return null
   }
 
-  if (isCircleSegment(segment)) {
-    const diameter = roundOff(radius * 2)
-    const source = {
-      expr: diameter.toString(),
-      is_literal: true,
-    }
+  // Strip floating-point noise only after computing the driving dimension.
+  const sourceExpr = toDecimalLiteral(rawValue)
+  const value = Number(sourceExpr)
+  const source = { expr: sourceExpr, is_literal: true }
+  const size = { value, units }
 
-    return {
-      type: 'Diameter',
-      diameter: { value: diameter, units },
-      arc: segment.id,
-      source,
-    }
-  }
-
-  return null
+  return isCircle
+    ? { type: 'Diameter', diameter: size, arc: segment.id, source }
+    : { type: 'Radius', radius: size, arc: segment.id, source }
 }
 
 export function buildEqualLengthConstraintInput(
