@@ -1,3 +1,11 @@
+import type { Navigate } from '@src/lib/navigation/entry'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
+import {
+  testNavigation,
+  TestNavigation,
+  TestView,
+} from '@src/test-setup/navigation'
 import { HomePreviewDesignActionContext } from '@src/lib/projectSession/next/HomePreviewContext'
 import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
@@ -72,19 +80,16 @@ import {
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { routerService } from '@src/registry/contracts/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import {
   projectMenuItemsFacet,
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
-import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
-// eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
-import { useNavigate, useLocation } from 'react-router-dom'
+import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
@@ -130,12 +135,6 @@ import {
   within,
 } from '@testing-library/react'
 import {
-  createMemoryRouter,
-  MemoryRouter,
-  Outlet,
-  RouterProvider,
-} from 'react-router-dom'
-import {
   afterEach,
   beforeAll,
   beforeEach,
@@ -161,8 +160,8 @@ vi.mock('@src/lib/boot', () => ({
     commands,
   }),
 }))
-vi.mock('@src/hooks/useQueryParamEffects', () => ({
-  useQueryParamEffects: () => {},
+vi.mock('@src/lib/navigation/useLaunchEffects', () => ({
+  useLaunchEffects: () => {},
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
@@ -174,18 +173,14 @@ vi.mock('@src/lib/settings/ProjectSettings', () => ({
   ProjectSettings: SettingsDialog,
 }))
 function SettingsDialog() {
-  const navigate = useNavigate()
-  const location = useLocation()
+  const { navigate } = useNavigation()
+  const location = useNavigation().entry
   return (
     <section role="dialog" aria-label="Settings">
       <button
         onClick={() =>
           void navigate(
-            buildDialogReturnUrl(
-              location.pathname,
-              PATHS.SETTINGS,
-              location.search
-            )
+            buildDialogReturnUrl(location.pathname, 'settings', location.search)
           )
         }
       >
@@ -276,7 +271,7 @@ describe('project screen', () => {
         commandSystemService,
         commands as unknown as CommandSystemService
       ),
-      provide(routerService, createRouterRegistryService()),
+      provide(routerService, createNavigationService()),
       provide(authService, {
         user: computed(() => (signedIn.value ? { id: 'test' } : undefined)),
         token: signal('test'),
@@ -342,21 +337,13 @@ describe('project screen', () => {
       }
       const loader = vi.fn(() => projects.openProject(project, { reuse: true }))
       initial.searchParams.set('workspace', 'project')
-      const router = createMemoryRouter(
+      const router = testNavigation(
         [
-          {
-            element: (
-              <>
-                <RouterServiceSync router={services.required(routerService)} />
-                <Outlet />
-              </>
-            ),
-            children: createWorkspaceRoutes({
-              inputs: inputs(),
-              project: loader,
-              local: loader,
-            }),
-          },
+          ...createWorkspaceRoutes({
+            inputs: inputs(),
+            project: loader,
+            local: loader,
+          }),
           {
             path: '/home/settings',
             loader: () => {
@@ -368,11 +355,11 @@ describe('project screen', () => {
         ],
         { initialEntries: [path] }
       )
-      render(<RouterProvider router={router} />)
-      await screen.findByTestId('user-sidebar-toggle')
-      await vi.waitFor(() =>
-        expect(router.state.location.search).toBe(initial.search)
+      render(
+        <TestView service={services.required(routerService)} router={router} />
       )
+      await screen.findByTestId('user-sidebar-toggle')
+      await vi.waitFor(() => expect(router.entry.search).toBe(initial.search))
       const callsBeforeDialogs = loader.mock.calls.length
       const opening = projects.currentSession.value
       const editors = services.required(editorsService)
@@ -392,24 +379,22 @@ describe('project screen', () => {
           expect(
             await screen.findByRole('dialog', { name: 'Settings' })
           ).toBeVisible()
-          expect(router.state.location.pathname).toBe(
-            initial.pathname + '/settings'
+          expect(router.entry.pathname).toBe(initial.pathname)
+          expect(new URLSearchParams(router.entry.search).get('pool')).toBe(
+            initial.searchParams.get('pool')
           )
-          expect(
-            new URLSearchParams(router.state.location.search).get('pool')
-          ).toBe(initial.searchParams.get('pool'))
-          expect(
-            new URLSearchParams(router.state.location.search).get('tab')
-          ).toBe(tab)
+          expect(new URLSearchParams(router.entry.search).get('settings')).toBe(
+            tab
+          )
           expect(projects.currentSession.value).toBe(opening)
           expect(opening?.signal.aborted).toBe(false)
           fireEvent.click(
             screen.getByRole('button', { name: 'Close settings' })
           )
           await vi.waitFor(() =>
-            expect(
-              router.state.location.pathname + router.state.location.search
-            ).toBe(initial.pathname + initial.search)
+            expect(router.entry.pathname + router.entry.search).toBe(
+              initial.pathname + initial.search
+            )
           )
         }
         expect(loader).toHaveBeenCalledTimes(callsBeforeDialogs)
@@ -427,18 +412,18 @@ describe('project screen', () => {
     async (path) => {
       const navigation = services.required(routerService)
       const navigate = vi.fn()
-      navigation.setNavigate(navigate)
-      navigation.setLocation({
+      navigation.connect(navigate)
+      navigation.commit({
         pathname: path,
-        search: '?pool=existing&tab=user',
+        search: '?pool=existing',
         hash: '',
         state: null,
         key: 'menu',
       })
       render(
-        <MemoryRouter>
+        <TestNavigation>
           <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
-        </MemoryRouter>
+        </TestNavigation>
       )
       const projectName = await screen.findByTestId('app-header-project-name')
       if (projectName.closest('a')) fireEvent.contextMenu(projectName)
@@ -447,8 +432,8 @@ describe('project screen', () => {
         await screen.findByRole('button', { name: 'Project settings' })
       )
       expect(navigate).toHaveBeenCalledWith(
-        path + '/settings?pool=existing&tab=project',
-        undefined
+        path + '?pool=existing&settings=project',
+        expect.objectContaining({ replace: false })
       )
       expect(screen.queryByTestId('project-tab-menu')).not.toBeInTheDocument()
       expect(
@@ -476,9 +461,9 @@ describe('project screen', () => {
       ),
     ])
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     const menu = within(screen.getByTestId('project-sidebar-menu'))
@@ -499,9 +484,9 @@ describe('project screen', () => {
   it('keeps the project menu out of a header outside the project view', () => {
     openProject('Bracket')
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <LegacyAppHeader />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     expect(screen.getByRole('link', { name: 'Projects' })).toBeVisible()
@@ -512,9 +497,9 @@ describe('project screen', () => {
   it('keeps a retired shell from showing another project’s menu', async () => {
     const session = openProject('First')
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     expect(await screen.findByRole('button', { name: 'First' })).toBeVisible()
     act(() => {
@@ -531,16 +516,16 @@ describe('project screen', () => {
   })
   it('opens the project and account menus without a legacy modeling context', async () => {
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     const menu = within(screen.getByTestId('project-sidebar-menu'))
     expect(menu.getAllByRole('separator')).toHaveLength(2)
     expect(menu.getByRole('link', { name: 'Go to Home' })).toHaveAttribute(
       'href',
-      '/home'
+      '/'
     )
     expect(
       menu.queryByRole('button', { name: 'Open editor' })
@@ -561,9 +546,9 @@ describe('project screen', () => {
     vi.stubEnv('VITE_ZOOKEEPER_WEBSOCKET_URL', 'wss://chat.example.test')
     try {
       render(
-        <MemoryRouter>
+        <TestNavigation>
           <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
-        </MemoryRouter>
+        </TestNavigation>
       )
       fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
       const account = within(screen.getByTestId('user-dropdown'))
@@ -608,12 +593,12 @@ describe('project screen', () => {
     } as unknown as Window['electron']
     try {
       render(
-        <MemoryRouter>
+        <TestNavigation>
           <WorkspaceShell
             inputs={inputs()}
             session={createSession('Bracket')}
           />
-        </MemoryRouter>
+        </TestNavigation>
       )
       expect(
         screen.queryByRole('button', { name: /Restart to update/ })
@@ -666,9 +651,9 @@ describe('project screen', () => {
     try {
       const session = openProject('Bracket')
       render(
-        <MemoryRouter>
+        <TestNavigation>
           <WorkspaceShell inputs={inputs()} session={session} />
-        </MemoryRouter>
+        </TestNavigation>
       )
       const files = () =>
         screen.queryByRole('region', { name: 'Project Files' })
@@ -707,9 +692,9 @@ describe('project screen', () => {
     } as unknown as Window['electron']
     try {
       render(
-        <MemoryRouter>
+        <TestNavigation>
           <WorkspaceShell inputs={inputs()} session={openProject('Bracket')} />
-        </MemoryRouter>
+        </TestNavigation>
       )
       const marker = screen.getByTestId('native-file-menu')
       expect(createEditorPageMenu).toHaveBeenCalledOnce()
@@ -777,9 +762,9 @@ describe('project screen', () => {
       editors.openEditor('/projects/Bracket/second.kcl', 'two')
     )
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     expect(
       within(screen.getByTestId('app-header-end')).queryByTestId(
@@ -926,7 +911,7 @@ describe('project screen', () => {
     const destination = '/local/%2Fprojects%2FBracket?file=other.txt'
     await act(async () =>
       router.navigate(destination, {
-        state: workspaceTabHistory('file-tab:explicit'),
+        state: workspaceTabHistory('independent-tab:explicit'),
       })
     )
     expect(code().getByText('other.txt')).toBeVisible()
@@ -1018,6 +1003,9 @@ describe('project screen', () => {
       },
     })
     const editors = services.required(editorsService)
+    // This fixture bypasses the project loader that prepares the target editor.
+    const part = requireSuccess(editors.openEditor(root + '/part one.kcl', ''))
+    requireSuccess(editors.createAreaGroup(part))
     const editor = requireSuccess(
       editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
     )
@@ -1036,11 +1024,13 @@ describe('project screen', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Part' }))
     const router = services.required(routerService)
     await waitFor(() =>
-      expect(router.location.peek().search).toBe(
+      expect(selectionEntry(router.selection.peek()).search).toBe(
         '?version=v1&file=part+one.kcl&workspace=code'
       )
     )
-    expect(router.location.peek().pathname).toBe('/project/bracket')
+    expect(selectionEntry(router.selection.peek()).pathname).toBe(
+      '/project/bracket'
+    )
     expect(tabs.activeId.peek()).toBe(selection.tabId)
   })
 
@@ -1220,7 +1210,8 @@ describe('project screen', () => {
       expect(editor.contents.peek()).toBe('draft')
       const currentFile = () =>
         new URLSearchParams(
-          services.required(routerService).location.peek().search
+          selectionEntry(services.required(routerService).selection.peek())
+            .search
         ).get('file')
       expect(currentFile()).toBe('notes.txt')
       expect(tabs.activeId.peek()).toBe(originalTab)
@@ -1269,10 +1260,12 @@ describe('project screen', () => {
     const shell = inputs()
     await act(async () => {
       render(
-        <MemoryRouter initialEntries={[route]}>
-          <RouterServiceSync router={services.required(routerService)} />
+        <TestNavigation
+          initialEntries={[route]}
+          service={services.required(routerService)}
+        >
           <WorkspaceShell inputs={shell} session={session} />
-        </MemoryRouter>
+        </TestNavigation>
       )
     })
   }
@@ -1718,9 +1711,9 @@ describe('project screen', () => {
     const user = userEvent.setup()
     const session = openProject('Bracket')
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     const files = screen.getByRole('region', { name: 'Project Files' })
     await user.click(
@@ -1938,9 +1931,9 @@ describe('project screen', () => {
     const read = vi.spyOn(session.files, 'read')
     const write = vi.spyOn(session.files, 'write')
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     expect(
       await screen.findByRole('heading', {
@@ -1967,14 +1960,14 @@ describe('project screen', () => {
       screen.getByRole('link', {
         name: 'Projects',
       })
-    ).toHaveAttribute('href', '/home')
+    ).toHaveAttribute('href', '/')
     expect(read).not.toHaveBeenCalled()
     expect(write).not.toHaveBeenCalled()
     expect(readFile).not.toHaveBeenCalled()
   })
   it('keeps tab commands available without claiming browser shortcuts', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(false)
-    services.required(routerService).setLocation({
+    services.required(routerService).commit({
       pathname: '/home',
       search: '',
       hash: '',
@@ -2040,7 +2033,6 @@ describe('project screen', () => {
     const home = globalWorkspaceFor(services)
     return (
       <>
-        <RouterServiceSync router={services.required(routerService)} />
         <WorkspaceRoute inputs={inputs()} global={home} />
       </>
     )
@@ -2060,13 +2052,12 @@ describe('project screen', () => {
     const path = '/local/%2Fprojects%2FBracket'
     const model = path + '?file=main.kcl&workspace='
     const drawing = path + '?file=drawing.pdf&workspace='
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '/local/:path',
           element: (
             <>
-              <RouterServiceSync router={services.required(routerService)} />
               <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
@@ -2075,7 +2066,9 @@ describe('project screen', () => {
       { initialEntries: [model + 'modeling'] }
     )
     onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const tabs = services.required(workspaceTabsService)
     await waitFor(() =>
       expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
@@ -2086,8 +2079,7 @@ describe('project screen', () => {
       act(async () => {
         await tabs.selection.peek()?.select(workspace, 'manufacturing')
       })
-    const current = () =>
-      router.state.location.pathname + router.state.location.search
+    const current = () => router.entry.pathname + router.entry.search
     await start('manufacture')
     const jobs = await screen.findByTestId('area-manufacturing')
     const layout = tabs.selection.peek()?.arrangement
@@ -2137,7 +2129,7 @@ describe('project screen', () => {
       })
     )
     act(() => tabs.selection.peek()?.openFile?.('/projects/Bracket/main.kcl'))
-    await waitFor(() => expect(current()).toBe(model + 'manufacture' + job))
+    await waitFor(() => expect(current()).toBe(model + 'manufacture'))
     expect(tabs.items.peek().find((item) => item.id === tab)?.href).toBe(
       current()
     )
@@ -2188,31 +2180,25 @@ describe('project screen', () => {
     }
     const loader = () => projects.openProject(project, { reuse: true })
     const shell = inputs()
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: createWorkspaceRoutes({
-            inputs: shell,
-            local: loader,
-            project: loader,
-            global: {
-              controller: globalWorkspaceFor(services),
-              loader: () => null,
-              settings: null,
-            },
-          }),
-        },
+        ...createWorkspaceRoutes({
+          inputs: shell,
+          local: loader,
+          project: loader,
+          global: {
+            controller: globalWorkspaceFor(services),
+            loader: () => null,
+            settings: null,
+          },
+        }),
       ],
       { initialEntries: ['/home'] }
     )
     onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const appRow = await screen.findByTestId('app-header')
     const workspaceRow = screen.getByRole('region', {
       name: 'Workspace status',
@@ -2301,14 +2287,14 @@ describe('project screen', () => {
     await userEvent.click(await file('other.kcl'))
     await waitFor(() =>
       expect(tabs.items.peek()).toMatchObject([
-        { id, scope: 'file', file: 'other.kcl' },
+        { id, scope: 'project', file: 'other.kcl' },
       ])
     )
     expect(viewer().getByText('main.kcl')).toBeVisible()
     expect(viewer().getByText(/Bound viewer .*first/)).toBeVisible()
-    const visit = router.state.location
+    const visit = router.entry
     await userEvent.click(viewer().getByText(/Bound viewer .*first/))
-    expect(router.state.location).toBe(visit)
+    expect(router.entry).toBe(visit)
     expect(within(status).getByText('other.kcl')).toBeVisible()
     expect(tabs.activeId.peek()).toBe(id)
     fireEvent.contextMenu(viewer().getByText('main.kcl'))
@@ -2327,7 +2313,7 @@ describe('project screen', () => {
     await userEvent.click(await file('main.kcl'))
     await waitFor(() =>
       expect(tabs.items.peek()).toMatchObject([
-        { id, scope: 'file', file: 'main.kcl' },
+        { id, scope: 'project', file: 'main.kcl' },
       ])
     )
     expect(tabs.selection.peek()?.arrangement).toBe(layout)
@@ -2387,14 +2373,13 @@ describe('project screen', () => {
           children: null,
         },
       ])
-      const router = createMemoryRouter(
+      const router = testNavigation(
         [
           { path: '/home', element: <Home /> },
           {
             path: '/local/:path',
             element: (
               <>
-                <RouterServiceSync router={services.required(routerService)} />
                 <WorkspaceShell inputs={inputs()} session={session} />
               </>
             ),
@@ -2409,7 +2394,9 @@ describe('project screen', () => {
         }
       )
       onTestFinished(() => router.dispose())
-      render(<RouterProvider router={router} />)
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
       fireEvent.click(await screen.findByRole('button', { name: /26ff3cf1/ }))
       fireEvent.click(
         await screen.findByRole('button', { name: 'View Job Details' })
@@ -2441,11 +2428,13 @@ describe('project screen', () => {
     onTestFinished,
   }) => {
     await services.replace(menuEntries, [manufacture])
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?workspace=manufacture'],
     })
     onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     await screen.findByRole('button', { name: 'Submit a New Job' })
     const tabs = services.required(workspaceTabsService)
     const layout = tabs.selection.peek()?.arrangement
@@ -2492,13 +2481,12 @@ describe('project screen', () => {
       editors.openEditor('/projects/Bracket/main.kcl', 'part')
     )
     requireSuccess(editors.createAreaGroup(editor))
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '/local/:path',
           element: (
             <>
-              <RouterServiceSync router={services.required(routerService)} />
               <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
@@ -2506,7 +2494,9 @@ describe('project screen', () => {
       ],
       { initialEntries: ['/local/%2Fprojects%2FBracket?file=main.kcl'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const header = within(screen.getByTestId('app-header-end'))
     expect(await screen.findByDisplayValue('Design')).toBeVisible()
     for (const name of [
@@ -2554,30 +2544,24 @@ describe('project screen', () => {
         signal(new Map([[group, view.context]]))
       ),
     ])
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: [
-            {
-              path: '/local/:path',
-              element: <WorkspaceShell inputs={inputs()} session={session} />,
-            },
-            { path: '/home', element: <p>New project</p> },
-          ],
-        },
+        ...[
+          {
+            path: '/local/:path',
+            element: <WorkspaceShell inputs={inputs()} session={session} />,
+          },
+          { path: '/home', element: <p>New project</p> },
+        ],
       ],
       {
         initialEntries: ['/home'],
       }
     )
     onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const tabs = services.required(workspaceTabsService)
     tabs.visitHome('/home', 'home:prompt')
     const { href, state } = chatDestination(
@@ -2589,7 +2573,7 @@ describe('project screen', () => {
     const header = within(screen.getByTestId('app-header-end'))
     expect(await screen.findByDisplayValue('Home')).toBeVisible()
     expect(tabs.items.peek()).toMatchObject([
-      { id: 'home:prompt', scope: 'file', file: 'main.kcl' },
+      { id: 'home:prompt', scope: 'project', file: 'main.kcl' },
     ])
     const options = tabs.selection.peek()?.options
     expect(
@@ -2597,7 +2581,7 @@ describe('project screen', () => {
     ).toHaveLength(1)
     expect(
       options?.filter((option) => option.label === 'Interface')
-    ).toMatchObject([{ id: 'interface-file' }])
+    ).toMatchObject([{ id: 'interface-project' }])
     expect(screen.queryByTestId('app-header-undo-redo')).toBeNull()
     expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
     expect(view.context.preview?.value).toBe(true)
@@ -2650,21 +2634,13 @@ describe('project screen', () => {
         children: null,
       },
     ])
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: createWorkspaceRoutes({
-            inputs: inputs(),
-            local: () => opening,
-            project: () => opening,
-          }),
-        },
+        ...createWorkspaceRoutes({
+          inputs: inputs(),
+          local: () => opening,
+          project: () => opening,
+        }),
       ],
       {
         initialEntries: [
@@ -2672,12 +2648,12 @@ describe('project screen', () => {
         ],
       }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     expect(await screen.findByDisplayValue('Team review')).toBeVisible()
     expect(screen.getByRole('region', { name: 'Empty Area' })).toBeVisible()
-    expect(router.state.location.search).toBe(
-      '?workspace=shared.project.review'
-    )
+    expect(router.entry.search).toBe('?workspace=shared.project.review')
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
@@ -2751,27 +2727,20 @@ describe('project screen', () => {
         })
       const file = revision && mode === 'rebind' ? 'plate.kcl' : 'assembly.kcl'
       const href = '/project/source?file=' + file + '&workspace=manufacture'
-      const router = createMemoryRouter(
-        [
-          {
-            element: (
-              <>
-                <RouterServiceSync router={services.required(routerService)} />
-                <ModalContainer enterTimeout={0} exitTimeout={0} />
-                <Outlet />
-              </>
-            ),
-            children: createWorkspaceRoutes({
-              inputs: inputs(),
-              project: loader,
-              local: loader,
-            }),
-          },
-        ],
+      const router = testNavigation(
+        createWorkspaceRoutes({
+          inputs: inputs(),
+          project: loader,
+          local: loader,
+        }),
         { initialEntries: [href] }
       )
       onTestFinished(() => router.dispose())
-      render(<RouterProvider router={router} />)
+      render(
+        <TestView service={services.required(routerService)} router={router}>
+          <ModalContainer enterTimeout={0} exitTimeout={0} />
+        </TestView>
+      )
       await screen.findByRole('button', { name: 'Submit a New Job' })
       const part = {
         entry: 'plate.kcl',
@@ -2833,7 +2802,7 @@ describe('project screen', () => {
         )
       if (mode !== 'same project')
         await waitFor(() =>
-          expect(router.state.location.pathname).toBe('/project/other')
+          expect(router.entry.pathname).toBe('/project/other')
         )
       if (mode === 'rebind') {
         await screen.findByRole('button', { name: 'Resume draft' })
@@ -2853,7 +2822,7 @@ describe('project screen', () => {
             )
           }
           await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-          expect(router.state.location.pathname).toBe('/project/other')
+          expect(router.entry.pathname).toBe('/project/other')
           expect(account.draft.peek()).toBe(draft)
           fireEvent.click(start)
         }
@@ -2864,7 +2833,7 @@ describe('project screen', () => {
         fireEvent.click(await screen.findByRole('button', { name: action }))
       }
       await waitFor(() => {
-        const { pathname, search } = router.state.location
+        const { pathname, search } = router.entry
         expect(pathname).toBe('/project/source')
         expect(new URLSearchParams(search).get('file')).toBe(file)
         expect(new URLSearchParams(search).get('workspace')).toBe('manufacture')
@@ -2925,22 +2894,13 @@ describe('project screen', () => {
         return projects.openProject(bracket, { reuse: true })
       }
     )
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <ModalContainer enterTimeout={0} exitTimeout={0} />
-              <Outlet />
-            </>
-          ),
-          children: createWorkspaceRoutes({
-            inputs: inputs(),
-            local,
-            project: local,
-          }),
-        },
+        ...createWorkspaceRoutes({
+          inputs: inputs(),
+          local,
+          project: local,
+        }),
       ],
       {
         initialEntries: [
@@ -2949,7 +2909,11 @@ describe('project screen', () => {
       }
     )
     onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router}>
+        <ModalContainer enterTimeout={0} exitTimeout={0} />
+      </TestView>
+    )
     await screen.findByRole('region', { name: 'Project Files' })
     act(() => {
       const id = account.addPendingPart(account.draft.peek())
@@ -3002,9 +2966,9 @@ describe('project screen', () => {
       )
     )
     await waitFor(() =>
-      expect(
-        new URLSearchParams(router.state.location.search).get('file')
-      ).toBe('other.kcl')
+      expect(new URLSearchParams(router.entry.search).get('file')).toBe(
+        'other.kcl'
+      )
     )
     expect(screen.getByRole('button', { name: 'Edit main.kcl' })).toBeVisible()
     expect(screen.queryByRole('dialog', dialog)).toBeNull()
@@ -3021,9 +2985,9 @@ describe('project screen', () => {
     await act(() => tabs.selectProject({ localProjectPath: '/projects/Plate' }))
     // The router can publish the URL before the tab switches to Plate.
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/local/%2Fprojects%2FPlate')
+      expect(router.entry.pathname).toBe('/local/%2Fprojects%2FPlate')
       const tab = tabs.items.peek().find(({ id }) => id === tabId)
-      expect(tab?.href).toContain(router.state.location.pathname)
+      expect(tab?.href).toContain(router.entry.pathname)
     })
     expect(openPlate).toHaveBeenCalledTimes(1)
     expect(tabs.activeId.peek()).toBe(tabId)
@@ -3033,7 +2997,7 @@ describe('project screen', () => {
     expect(opening?.signal.aborted).toBe(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Resume draft' }))
     await screen.findByRole('button', { name: 'Edit main.kcl' })
-    expect(router.state.location.pathname).toBe('/local/%2Fprojects%2FBracket')
+    expect(router.entry.pathname).toBe('/local/%2Fprojects%2FBracket')
     expect(projects.currentSession.peek()).toBe(opening)
     expect(account.draft.peek()).toBe(draft)
     await act(() => tabs.selectProject({ localProjectPath: '/projects/Plate' }))
@@ -3065,22 +3029,19 @@ describe('project screen', () => {
       else window.localStorage.setItem(key, previous)
     })
     await services.replace(menuEntries, [workspaces])
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '/home',
           element: <Home />,
-          children: [
-            {
-              path: 'settings',
-              element: <PersonalWorkspaces />,
-            },
-          ],
+          dialogs: { settings: <PersonalWorkspaces /> },
         },
       ],
       { initialEntries: ['/home'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     fireEvent.click(
       await screen.findByRole('button', { name: 'Workspace options' })
     )
@@ -3088,8 +3049,9 @@ describe('project screen', () => {
       await screen.findByRole('menuitem', { name: 'Manage Workspaces' })
     )
     const name = await screen.findByPlaceholderText('Workspace name')
-    expect(router.state.location.pathname).toBe('/home/settings')
-    expect(router.state.location.hash).toBe('#workspaces')
+    expect(router.entry.pathname).toBe('/home')
+    expect(router.entry.search).toContain('settings=user')
+    expect(router.entry.hash).toBe('#workspaces')
     fireEvent.change(name, {
       target: { value: 'Reading' },
     })
@@ -3097,7 +3059,7 @@ describe('project screen', () => {
     expect(
       await screen.findByRole('link', { name: 'Reading' })
     ).toHaveAttribute('aria-current', 'page')
-    expect(router.state.location.search).toMatch(/^\?workspace=user\.global\./)
+    expect(router.entry.search).toMatch(/^\?workspace=user\.global\./)
     await act(() => router.navigate(-1))
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
       'Home'
@@ -3118,10 +3080,12 @@ describe('project screen', () => {
       else window.localStorage.setItem(key, previous)
     })
     await installGlobalWorkspaces()
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?workspace=design'],
     })
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const options = await screen.findByRole('button', {
       name: 'Workspace options',
     })
@@ -3172,10 +3136,12 @@ describe('project screen', () => {
         }))
       ),
     ])
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
     })
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     expect(
       await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
     ).toBeVisible()
@@ -3198,7 +3164,7 @@ describe('project screen', () => {
       await screen.findByRole('link', { name: 'Interface' })
     ).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
-    expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
+    expect(router.entry.search).toBe('?sort_by=name&workspace=api')
     expect(
       within(
         screen.getByRole('region', { name: 'Workspace status' })
@@ -3226,10 +3192,12 @@ describe('project screen', () => {
   it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
     await installGlobalWorkspaces()
     const user = userEvent.setup()
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
     })
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     await user.click(
       await screen.findByRole('button', { name: 'Filter libraries' })
     )
@@ -3239,7 +3207,7 @@ describe('project screen', () => {
     const libraries = await screen.findByRole('region', { name: 'Libraries' })
     expect(await within(libraries).findByText('Project browser')).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
-    expect(router.state.location.search).toBe('?workspace=home.library')
+    expect(router.entry.search).toBe('?workspace=home.library')
     await act(() => router.navigate(-1))
     expect(
       await screen.findByRole('button', { name: 'Filter libraries' })
@@ -3249,11 +3217,12 @@ describe('project screen', () => {
   })
   it('opens old library links in the standalone Libraries view', async () => {
     await installGlobalWorkspaces()
-    const router = createMemoryRouter(
-      [{ path: '/library/:libraryId', element: <Home /> }],
-      { initialEntries: ['/library/personal?workspace=home'] }
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/library/personal?workspace=home'],
+    })
+    render(
+      <TestView service={services.required(routerService)} router={router} />
     )
-    render(<RouterProvider router={router} />)
     const libraries = await screen.findByRole('region', { name: 'Libraries' })
     expect(await within(libraries).findByText('Project browser')).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
@@ -3264,7 +3233,7 @@ describe('project screen', () => {
   }) => {
     await installGlobalWorkspaces()
     const home = '/home?workspace=home.dashboard'
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
       initialEntries: [home],
     })
     const directions: string[] = []
@@ -3306,7 +3275,9 @@ describe('project screen', () => {
         }
       },
     })
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const user = userEvent.setup()
     await screen.findByRole('navigation', { name: 'Workspace tabs' })
     const strip = () =>
@@ -3334,18 +3305,18 @@ describe('project screen', () => {
     }
 
     await add()
-    expect(homes().map((tab) => tab.getAttribute('href'))).toEqual([home, home])
+    expect(homes().map((tab) => tab.getAttribute('href'))).toEqual(['/', '/'])
     await select(0)
-    const previousEntry = router.state.location.key
+    const previousEntry = router.entry.key
     await select(1)
-    const selectedEntry = router.state.location.key
+    const selectedEntry = router.entry.key
     await select(1)
-    expect(router.state.location.key).toBe(selectedEntry)
+    expect(router.entry.key).toBe(selectedEntry)
     await act(() => router.navigate(-1))
     await waitFor(() =>
       expect(homes()[0]).toHaveAttribute('aria-current', 'page')
     )
-    expect(router.state.location.key).toBe(previousEntry)
+    expect(router.entry.key).toBe(previousEntry)
     await act(() => router.navigate(1))
     await waitFor(() =>
       expect(homes()[1]).toHaveAttribute('aria-current', 'page')
@@ -3383,10 +3354,12 @@ describe('project screen', () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(tabRegistration, [])
     await installGlobalWorkspaces()
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
     })
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
@@ -3475,16 +3448,11 @@ describe('project screen', () => {
       const editor = requireSuccess(editors.openEditor(file.path, 'width = 4'))
       requireSuccess(editors.createAreaGroup(editor))
     }
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '/local/:path',
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <WorkspaceShell inputs={inputs()} session={session} />
-            </>
-          ),
+          element: <WorkspaceShell inputs={inputs()} session={session} />,
         },
       ],
       {
@@ -3494,7 +3462,9 @@ describe('project screen', () => {
       }
     )
     onTestFinished(() => router.dispose())
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const { selection } = services.required(workspaceTabsService)
     const button = await screen.findByRole('button', { name: 'Open in Design' })
     const preview = selection.peek()!
@@ -3505,11 +3475,11 @@ describe('project screen', () => {
     await act(async () => design.openFile?.(files[1].path))
     await act(async () => design.arrangement.undo())
     expect(selection.peek()?.arrangement).toBe(preview.arrangement)
-    expect(router.state.location.search).toContain('file=part.kcl')
+    expect(router.entry.search).toContain('file=part.kcl')
     await waitFor(() => expect(preview.arrangement.canRedo()).toBe(true))
     await act(async () => preview.arrangement.redo())
     expect(selection.peek()?.arrangement).toBe(design.arrangement)
-    expect(router.state.location.search).toContain('file=part.kcl')
+    expect(router.entry.search).toContain('file=part.kcl')
   })
 
   it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
@@ -3521,13 +3491,12 @@ describe('project screen', () => {
     const editor = requireSuccess(
       editors.openEditor('/projects/Bracket/main.kcl', 'width = 4')
     )
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '/local/:path',
           element: (
             <>
-              <RouterServiceSync router={services.required(routerService)} />
               <WorkspaceShell inputs={inputs()} session={session} />
             </>
           ),
@@ -3535,7 +3504,9 @@ describe('project screen', () => {
       ],
       { initialEntries: ['/local/%2Fprojects%2FBracket?file=main.kcl'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     const header = within(screen.getByTestId('app-header-end'))
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
@@ -3589,7 +3560,7 @@ describe('project screen', () => {
     expect(
       await screen.findByRole('region', { name: 'API reference' })
     ).toBeVisible()
-    expect(router.state.location.search).toContain('file=main.kcl')
+    expect(router.entry.search).toContain('file=main.kcl')
     expect(tabs.activeId.peek()).toBe(tabId)
     const back = toolbar.getByRole('button', { name: 'Back' })
     await waitFor(() => expect(back).toBeEnabled())
@@ -3634,8 +3605,8 @@ describe('project screen', () => {
       }
       const saving = slot([provide(editorSaveService, provider)])
       await services.replace(menuEntries, [saving])
-      const navigate = vi.fn()
-      services.required(routerService).setNavigate(navigate)
+      const navigate = vi.fn<Navigate>((_, options) => options?.onCommit?.())
+      services.required(routerService).connect(navigate)
       const opening = openProject('Bracket')
       const editors = services.required(editorsService)
       const editor = requireSuccess(
@@ -3646,11 +3617,9 @@ describe('project screen', () => {
       function visit(path: string, id?: string) {
         tabs.visitProject(
           {
-            scope: 'file',
-            file: {
-              project: { kind: 'local', path: '/projects/Bracket' },
-              path,
-            },
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/Bracket' },
+            file: path,
           },
           opening,
           projects.retain,
@@ -3701,7 +3670,7 @@ describe('project screen', () => {
   )
   it.each([
     ['api', 'interface-project'],
-    ['interface-file', 'interface-project'],
+    ['interface-project', 'interface-project'],
     ['design', 'project'],
     ['user.project.review', 'user.project.review'],
     ['account', undefined],
@@ -3709,7 +3678,7 @@ describe('project screen', () => {
   ])('opens projects in the right tab from %s', async (source, destination) => {
     await services.replace(menuEntries, [workspaces])
     const navigate = vi.fn()
-    services.required(routerService).setNavigate(navigate)
+    services.required(routerService).connect(navigate)
     const tabs = services.required(workspaceTabsService)
     tabs.visitHome('/home')
     const definition = presets.find(
@@ -3766,28 +3735,22 @@ describe('project screen', () => {
         : plate
       return projects.openProject(project.project.peek(), { reuse: true })
     }
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: [
-            ...createWorkspaceRoutes({
-              inputs: inputs(),
-              local: loader,
-              project: loader,
-            }),
-            { path: '/home', element: <p>Home</p> },
-          ],
-        },
+        ...[
+          ...createWorkspaceRoutes({
+            inputs: inputs(),
+            local: loader,
+            project: loader,
+          }),
+          { path: '/home', element: <p>Home</p> },
+        ],
       ],
       { initialEntries: ['/home'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     tabs.visitHome('/home')
     const open = (name: string) =>
       act(async () => {
@@ -3834,25 +3797,19 @@ describe('project screen', () => {
       }
       return opening
     }
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: createWorkspaceRoutes({
-            inputs: inputs(),
-            local,
-            project: local,
-          }),
-        },
+        ...createWorkspaceRoutes({
+          inputs: inputs(),
+          local,
+          project: local,
+        }),
       ],
       { initialEntries: ['/local/%2Fprojects%2FFirst?file=notes.md'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     await screen.findByRole('link', { name: 'First' })
     const original = editors.editors.peek()[0]
     const first = projects.currentSession.peek()
@@ -3892,31 +3849,23 @@ describe('project screen', () => {
       }
       return opening
     }
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
-        {
-          element: (
-            <>
-              <RouterServiceSync router={services.required(routerService)} />
-              <Outlet />
-            </>
-          ),
-          children: [
-            ...createWorkspaceRoutes({
-              inputs: inputs(),
-              local: loader,
-              project: loader,
-            }),
-            {
-              path: '/home',
-              loader: () => {
-                projects.suspend()
-                return null
-              },
-              element: <p>Home</p>,
+        ...[
+          ...createWorkspaceRoutes({
+            inputs: inputs(),
+            local: loader,
+            project: loader,
+          }),
+          {
+            path: '/home',
+            loader: () => {
+              projects.suspend()
+              return null
             },
-          ],
-        },
+            element: <p>Home</p>,
+          },
+        ],
       ],
       {
         initialEntries: [
@@ -3924,10 +3873,12 @@ describe('project screen', () => {
         ],
       }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     await screen.findByRole('link', { name: 'Bracket' })
     const original = editors.editors.peek()[0]
-    expect(router.state.location.search).toContain('workspace=code')
+    expect(router.entry.search).toContain('workspace=code')
     const store = services.required(workspaceTabsService)
     const current = store.items
       .peek()
@@ -3949,7 +3900,7 @@ describe('project screen', () => {
     expect(original.contents.peek()).toBe('unsaved notes')
     const tabs = services.required(workspaceTabsService)
     const first = tabs.activeId.peek() ?? ''
-    const url = router.state.location.pathname + router.state.location.search
+    const url = router.entry.pathname + router.entry.search
     await act(async () => {
       await router.navigate(url, { state: newWorkspaceTabHistory })
     })
@@ -3992,7 +3943,7 @@ describe('project screen', () => {
     const homeReady = new Promise<void>((resolve) => {
       finishHome = resolve
     })
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         { path: '/project/:id', element: <WorkspaceRoute inputs={inputs()} /> },
         {
@@ -4006,14 +3957,16 @@ describe('project screen', () => {
       ],
       { initialEntries: ['/project/cloud-id'] }
     )
-    render(<RouterProvider router={router} />)
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
     expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
     expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
     expect(projects.currentSession.value).toBeUndefined()
-    expect(router.state.navigation.state).toBe('loading')
+    expect(router.navigation.loading).toBe(true)
     expect(screen.getByTestId('app-header')).toBeVisible()
     expect(screen.getByTestId('app-header')).toHaveClass('bg-2', 'h-9')
     expect(screen.getByTestId('app-header')).not.toHaveClass('border-b')
@@ -4037,9 +3990,9 @@ describe('project screen', () => {
   it('shows the workspace and follows the project session selection', async () => {
     openProject('First')
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceRoute inputs={inputs()} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     expect(
       await screen.findByRole('heading', {
@@ -4074,9 +4027,9 @@ describe('project screen', () => {
       .required(projectSessionService)
       .openProject(createSession('Bracket').project.value)
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     await user.click(
       screen.getByRole('button', { name: 'Expand Recent Chats' })
@@ -4113,9 +4066,9 @@ describe('project screen', () => {
       )
     )
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     const header = await screen.findByTestId('project-sidebar-toggle')
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
@@ -4159,9 +4112,9 @@ describe('project screen', () => {
     )
     await files.open('/projects/Bracket/main.kcl')
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     const panel = within(screen.getByRole('region', { name: 'Project Files' }))
     await user.click(panel.getByRole('button', { name: 'Show area types' }))
@@ -4201,9 +4154,9 @@ describe('project screen', () => {
     ])
     await act(async () => {
       render(
-        <MemoryRouter>
+        <TestNavigation>
           <WorkspaceShell inputs={inputs()} session={session} />
-        </MemoryRouter>
+        </TestNavigation>
       )
       await wasm
     })
@@ -4230,9 +4183,9 @@ describe('project screen', () => {
       .required(projectSessionService)
       .openProject(project.project.value)
     const workspace = render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     expect(
       screen.getByRole('button', { name: 'Collapse Project Files' })
@@ -4258,9 +4211,9 @@ describe('project screen', () => {
     workspace.unmount()
     expect(destroy).not.toHaveBeenCalled()
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <WorkspaceShell inputs={inputs()} session={session} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     await waitFor(() =>
       expect(

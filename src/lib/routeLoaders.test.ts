@@ -102,7 +102,7 @@ describe('redirectFileBookmark legacy web bookmarks', () => {
         `https://app.zoo.dev/file/${encodeURIComponent(id)}`
       )
 
-      // React Router decodes the :id segment before calling the loader.
+      // Navigation decodes the :id segment before calling the loader.
       const result = await redirectFileBookmark({
         app,
       })({
@@ -110,8 +110,6 @@ describe('redirectFileBookmark legacy web bookmarks', () => {
         params: {
           id,
         },
-        context: undefined,
-        unstable_pattern: '/file/:id/*',
       })
       expect(result).toBeInstanceOf(Response)
       if (!(result instanceof Response)) {
@@ -141,8 +139,6 @@ describe('redirectFileBookmark legacy web bookmarks', () => {
         'https://app.zoo.dev/file/example/settings?tab=user'
       ),
       params: { id, '*': 'settings' },
-      context: undefined,
-      unstable_pattern: '/file/:id/*',
     })
     expect(result).toBeInstanceOf(Response)
     expect((result as Response).headers.get('Location')).toBe(destination)
@@ -235,8 +231,6 @@ describe('local directory loader', () => {
       localLoader({ app })({
         request: new Request('https://app.zoo.dev/local/test?version=abc'),
         params: { path: 'test' },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
     ).rejects.toThrow('Local project versions are unavailable')
     expect(openProject).not.toHaveBeenCalled()
@@ -264,8 +258,6 @@ describe('local directory loader', () => {
         signal: navigation.signal,
       }),
       params: { path: data.contents.path },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     await vi.waitFor(() => expect(prepareSettings).toHaveBeenCalled())
     expect(sessions.currentSession.value).toBe(previous)
@@ -287,8 +279,6 @@ describe('local directory loader', () => {
       params: {
         path: data.contents.path,
       },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     expect(result).toBe(openProject.mock.results[0].value)
     expect(openProject).toHaveBeenCalledExactlyOnceWith(data, { reuse: true })
@@ -332,8 +322,6 @@ describe('local directory loader', () => {
         'https://app.zoo.dev/local/test?file=../outside.kcl'
       ),
       params: { path: data.contents.path },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     await expect(loading).rejects.toThrow(
       'Expected a project-relative file path'
@@ -399,8 +387,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
       const editor = editors.editors.peek()[0]
       expect(editors.editors.peek()).toHaveLength(1)
@@ -439,8 +425,6 @@ describe('local directory loader', () => {
       params: {
         path: data.contents.path,
       },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     expect(editors.editors.peek().map((editor) => editor.src.peek())).toEqual([
       `${data.contents.path}/nested/part.kcl`,
@@ -482,8 +466,6 @@ describe('local directory loader', () => {
           params: {
             path: data.contents.path,
           },
-          context: undefined,
-          unstable_pattern: '/local/:path',
         })
       ).rejects.toBeInstanceOf(Error)
       expect(editors.editors.peek()).toEqual([])
@@ -505,8 +487,6 @@ describe('local directory loader', () => {
       params: {
         path,
       },
-      context: undefined,
-      unstable_pattern: '/local/:path',
     })
     expect(readProject).toHaveBeenCalledWith(
       operations,
@@ -527,8 +507,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
       // Wait until discovery has actually started, after ownership lookup.
       await vi.waitFor(() => expect(readProject).toHaveBeenCalledOnce())
@@ -564,8 +542,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
     ).rejects.toBe(failure)
     expect(openProject).not.toHaveBeenCalled()
@@ -588,8 +564,6 @@ describe('local directory loader', () => {
         params: {
           path: data.contents.path,
         },
-        context: undefined,
-        unstable_pattern: '/local/:path',
       })
     ).rejects.toMatchObject({
       name: 'AbortError',
@@ -614,8 +588,6 @@ describe('cloud project loader', () => {
           params: {
             id,
           },
-          context: undefined,
-          unstable_pattern: '/project/:id',
         })
       ).rejects.toThrow('Expected a cloud project API ID')
       expect(vi.spyOn(app.registry, 'required')).not.toHaveBeenCalled()
@@ -687,15 +659,14 @@ describe('cloud project loader', () => {
     ) => {
       const project = { kind: 'cloud' as const, id: 'api-id', versionId }
       const binding = {
-        scope: 'file' as const,
-        file: { project, path },
+        scope: 'project' as const,
+        project,
+        file: path,
       }
       const href = projectWorkspaceHref(binding, 'code')
       await projectLoader({ app })({
         request: new Request(new URL(href, 'https://app.zoo.dev'), { signal }),
         params: { id: project.id },
-        context: undefined,
-        unstable_pattern: '/project/:id',
       })
       const session = projects.currentSession.peek()!
       tabs.visitProject(binding, session, projects.retain)
@@ -808,8 +779,6 @@ describe('cloud project loader', () => {
         await projectLoader({ app })({
           request: new Request('https://app.zoo.dev/project/api-id'),
           params: { id: 'api-id' },
-          context: undefined,
-          unstable_pattern: '/project/:id',
         })
         expect(cloud.openProject).toHaveBeenCalledWith('api-id')
         const session = registry
@@ -860,8 +829,6 @@ describe('cloud project loader', () => {
               signal: controller.signal,
             }),
             params: { id: 'api-id' },
-            context: undefined,
-            unstable_pattern: '/project/:id',
           })
         ).rejects.toBeInstanceOf(Error)
         expect(projects.currentSession.peek()).toBe(previous)
@@ -893,8 +860,6 @@ describe('cloud project loader', () => {
       const result = await projectLoader({ app })({
         request: new Request(url),
         params: { id: 'remote-123' },
-        context: undefined,
-        unstable_pattern: '/project/:id',
       })
       const redirectTo = (result as Response).headers.get('Location')!
       const location = new URL(redirectTo, url)

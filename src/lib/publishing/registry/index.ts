@@ -16,7 +16,7 @@ import {
 import { keymapService } from '@src/registry/contracts/keymap'
 import { markdownEditorService } from '@src/registry/contracts/markdownEditor'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { observe, observeService } from '@src/registry/inputs'

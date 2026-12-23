@@ -1,3 +1,4 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import type {
   ProjectPublishSubmission,
@@ -70,7 +71,6 @@ import type {
   HomeProjectDuplicateToLibraryTarget,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { MemoryRouter } from 'react-router-dom'
 
 const defaultProject = {
   cloudProjectId: 'remote-123',
@@ -156,9 +156,9 @@ function publishProps({
 }
 function renderPublishButton(props = publishProps()) {
   return render(
-    <MemoryRouter>
+    <TestNavigation>
       <PublishButton {...props} />
-    </MemoryRouter>
+    </TestNavigation>
   )
 }
 async function openPublishDialog(props: PublishButtonProps) {
@@ -244,9 +244,9 @@ describe('PublishButton', () => {
 
     const [{ Component }] = registry.get(appHeaderEndItemsFacet)
     const view = render(
-      <MemoryRouter>
+      <TestNavigation>
         <Component className="" />
-      </MemoryRouter>
+      </TestNavigation>
     )
     try {
       expect(

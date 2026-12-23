@@ -51,18 +51,16 @@ export function ProjectLayout({
   const workspace = selected?.tabs
     ? selected.workspace
     : resolveWorkspace(definitions, {
-        tab: active
-          ? {
-              scope: 'file',
-              file: {
-                project: ref,
-                path: fsZds.relative(
-                  project.contents.path,
-                  active.editor.src.value ?? project.contents.path
-                ),
-              },
-            }
-          : { scope: 'project', project: ref },
+        tab: {
+          scope: 'project',
+          project: ref,
+          ...(active && {
+            file: fsZds.relative(
+              project.contents.path,
+              active.editor.src.value ?? project.contents.path
+            ),
+          }),
+        },
         ...active?.editor.classification.value,
         available: active ? editors.areaState(active).value.available : [],
       })
@@ -117,7 +115,7 @@ export function ProjectLayout({
       tabs={selected?.tabs}
       selection={selected?.tabs?.selection}
       context={{
-        scope: active ? 'file' : 'project',
+        scope: 'project',
         openFile: selected?.tabs ? selected.openFile : undefined,
         sceneLifetime: selected?.tabs?.sceneLifetime,
         opening,

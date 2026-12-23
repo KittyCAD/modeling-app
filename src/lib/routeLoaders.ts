@@ -21,9 +21,8 @@ import {
   navigationFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { generateSignInUrl } from '@src/routes/utils'
-import type { LoaderFunction } from 'react-router-dom'
-import { redirect } from 'react-router-dom'
+import { generateSignInUrl } from '@src/lib/auth/navigation'
+import { type Load, redirect } from '@src/lib/navigation/navigation'
 import { waitFor } from 'xstate'
 import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
 
@@ -33,7 +32,7 @@ export const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
  * The base loader reroutes `/` to the home route.
  */
 export const baseLoader =
-  (_: { app: App }): LoaderFunction =>
+  (_: { app: App }): Load =>
   async ({ request }) => {
     const url = new URL(request.url)
     const routerSearch = getRouterSearchFromRequestUrl(
@@ -51,7 +50,7 @@ export const baseLoader =
 
 /** Open a cloud API ID through its memory mount, never as a local directory path. */
 export const projectLoader =
-  ({ app }: { app: App }): LoaderFunction =>
+  ({ app }: { app: App }): Load =>
   async ({ request, params }) => {
     const id = params.id
     if (!id || id === '.' || id === '..' || /[\\/:]/.test(id))
@@ -85,7 +84,7 @@ export const projectLoader =
 
 /** Open a local directory through the same preparation and session lifetime as a cloud project. */
 export const localLoader =
-  ({ app }: { app: App }): LoaderFunction =>
+  ({ app }: { app: App }): Load =>
   async ({ request, params }) => {
     const { path } = params
     if (!path)
@@ -103,10 +102,11 @@ async function loadProjectSession(
   request: Request,
   source: ProjectSource
 ) {
-  const { target } = resolveNavigation(
+  const { target, problem } = resolveNavigation(
     new URL(request.url),
     app.registry.get(navigationFacet)
   )
+  if (problem) return Promise.reject(new Error(problem))
   const result = await openProject(app, {
     source,
     target,
@@ -119,7 +119,7 @@ async function loadProjectSession(
  * Resolve only the destination. The canonical loader owns auth, settings and IO.
  */
 export const redirectFileBookmark =
-  ({ app }: { app: App }): LoaderFunction =>
+  ({ app }: { app: App }): Load =>
   async ({ params, request }) => {
     const target = params.id?.replace(/^local:/, '')
     if (!target || target === '/browser' || target.startsWith('/browser/'))
@@ -159,7 +159,7 @@ export const redirectFileBookmark =
   }
 
 export const homeLoader =
-  ({ app }: { app: App }): LoaderFunction =>
+  ({ app }: { app: App }): Load =>
   async ({ request }): Promise<HomeLoaderData | Response> => {
     const auth = app.registry.optional(authService)
     if (auth) {

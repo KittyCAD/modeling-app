@@ -4,7 +4,7 @@ import { normalizeFilesystemPathForComparison } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
 import { uuidv4 } from '@src/lib/utils'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { useEffect } from 'react'
 
 /** A local project can disappear outside the app even when the Files pane is closed. */
