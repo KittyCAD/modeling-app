@@ -17,6 +17,7 @@ import {
   type FactoryDraft,
   hasSubmissionChanges,
   type RecentJob,
+  specifications,
   summary,
 } from '@src/lib/manufacturing/account'
 import {
@@ -31,6 +32,7 @@ import {
   jobTimestamp,
   Manufacturing,
 } from '@src/lib/manufacturing/JobsList'
+import { QuotePanel, QuoteRowAction } from '@src/lib/manufacturing/QuotePanel'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
@@ -170,21 +172,6 @@ function CloudProject({
   )
 }
 
-// The current customer endpoint returns JSON fields. Older SDK types describe
-// specs as a string, so only render known scalar fields from an object.
-function specifications(specs: unknown) {
-  if (!specs || typeof specs !== 'object') return []
-  return Object.entries(specs).flatMap(([key, value]) => {
-    if (
-      !['material', 'finish', 'quantity', 'needed_by', 'notes'].includes(key) ||
-      (typeof value !== 'string' && typeof value !== 'number') ||
-      value === ''
-    )
-      return []
-    return [{ label: key.replaceAll('_', ' '), value }]
-  })
-}
-
 function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
   const row = summary(detail.job)
   const parts = detail.current_version?.submitted_inputs?.parts
@@ -197,6 +184,7 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
 }
 
 function JobDetail({
+  initialQuote = false,
   placement,
   id,
   account,
@@ -204,11 +192,15 @@ function JobDetail({
   submitted,
 }: {
   id: string
+  initialQuote?: boolean
   submitted?: FactoryDraft
   account: FactoryAccount
   back: () => void
 } & GlobalAreaProps) {
   useSignals()
+  const [showQuote, setShowQuote] = useState(initialQuote)
+  const [notice, setNotice] = useState('')
+  const open = useOpenManufacture()
   const [loaded, setLoaded] = useState<{
     detail: FactoryCustomerJobDetail
     row: RecentJob
@@ -283,6 +275,24 @@ function JobDetail({
         .view.open(active.tabId, placement?.id)
     back()
   }
+  if (showQuote && detail?.quote && !failed) {
+    return (
+      <QuotePanel
+        key={detail.quote.id}
+        account={account}
+        job={detail}
+        back={(message) => {
+          if (message) {
+            setNotice(message)
+            setLoaded(undefined)
+            retry(attempt + 1)
+          }
+          if (initialQuote && !message) open({ job: id })
+          else setShowQuote(false)
+        }}
+      />
+    )
+  }
   const content = (
     <div className={styles.stack}>
       <button
@@ -296,6 +306,18 @@ function JobDetail({
       {detail && row ? (
         <>
           <JobSummary job={row} />
+          {notice && <p role="status">{notice}</p>}
+          {detail.quote && (
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="primary"
+              className="self-start"
+              onClick={() => setShowQuote(true)}
+            >
+              View quote
+            </ActionButton>
+          )}
           {revision && (
             <div className="flex flex-wrap items-center gap-2">
               {confirming ? (
@@ -411,9 +433,11 @@ function History({
   placement,
   account,
   selected,
+  initialQuote,
   inWorkspace,
 }: {
   account: FactoryAccount
+  initialQuote?: boolean
   selected?: string | null
   inWorkspace: boolean
 } & GlobalAreaProps) {
@@ -446,6 +470,7 @@ function History({
         placement={placement}
         key={jobs.find((job) => job.id === selected)?.jobVersionId}
         id={selected}
+        initialQuote={initialQuote}
         account={account}
         back={() => open({ action: 'all-jobs' })}
       />
@@ -483,6 +508,7 @@ function History({
           return title ? { ...job, title } : job
         }),
         hasMore: !!next,
+        quote: (job) => <QuoteRowAction account={account} job={job} />,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (
           <ActionButton
@@ -646,7 +672,8 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       placement={placement}
       key={JSON.stringify([state.generation, selected])}
       account={state.account}
-      selected={selected}
+      selected={selected?.id}
+      initialQuote={selected?.kind === 'manufacturing.quote'}
       inWorkspace={inWorkspace}
     />
   ) : (

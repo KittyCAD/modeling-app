@@ -1,3 +1,4 @@
+import { createQuoteService } from '@src/lib/manufacturing/quote'
 import type { App } from '@src/lib/app'
 import { createKeptModels } from '@src/lib/manufacturing/keptModels'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -25,10 +26,26 @@ export {
   hasSubmissionChanges,
 } from '@src/lib/manufacturing/draft'
 
+// The current customer endpoint returns JSON fields. Older SDK types describe
+// specs as a string, so only render known scalar fields from an object.
+export function specifications(specs: unknown) {
+  if (!specs || typeof specs !== 'object') return []
+  return Object.entries(specs).flatMap(([key, value]) => {
+    if (
+      !['material', 'finish', 'quantity', 'needed_by', 'notes'].includes(key) ||
+      (typeof value !== 'string' && typeof value !== 'number') ||
+      value === ''
+    )
+      return []
+    return [{ label: key.replaceAll('_', ' '), value }]
+  })
+}
+
 export interface RecentJob {
   id: string
   title: string
   status: string
+  awaitingQuoteDecision?: boolean
   createdAt?: string
   updatedAt?: string
   tone?: 'new' | 'active' | 'pending' | 'complete'
@@ -45,6 +62,9 @@ export function summary(
   const status = job.status.replaceAll('_', ' ')
   return {
     id: job.id,
+    ...((job.status === 'waiting_on_customer' || job.status === 'blocked') && {
+      awaitingQuoteDecision: true,
+    }),
     createdAt: job.created_at,
     updatedAt: job.updated_at,
     projectId:
@@ -80,7 +100,8 @@ export function createFactoryAccount(
   org: boolean,
   owner: string | (() => string),
   orgId?: string,
-  verified: () => boolean = () => true
+  verified: () => boolean = () => true,
+  userId = ''
 ) {
   const lifetime = new AbortController()
   const draft = signal<FactoryDraft>({})
@@ -179,6 +200,15 @@ export function createFactoryAccount(
     },
     org,
     orgId,
+    quotes: createQuoteService({
+      org,
+      orgId,
+      userId,
+      lifetime: lifetime.signal,
+      verified,
+      clientFor,
+      detail,
+    }),
     clientFor,
     lifetime: lifetime.signal,
     verified,
