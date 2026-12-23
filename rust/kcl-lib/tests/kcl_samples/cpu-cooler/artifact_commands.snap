@@ -459,7 +459,8 @@ description: Artifact commands cpu-cooler.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -1647,7 +1648,8 @@ description: Artifact commands cpu-cooler.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -2202,7 +2204,8 @@ description: Artifact commands cpu-cooler.kcl
         "tolerance": 0.0000001,
         "strategy": "automatic",
         "extra_face_ids": [],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -7090,7 +7093,8 @@ description: Artifact commands cpu-cooler.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -7253,7 +7257,8 @@ description: Artifact commands cpu-cooler.kcl
         "tolerance": 0.0000001,
         "strategy": "automatic",
         "extra_face_ids": [],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -8680,7 +8685,8 @@ description: Artifact commands cpu-cooler.kcl
         "extra_face_ids": [
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -10976,7 +10982,8 @@ description: Artifact commands cpu-cooler.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

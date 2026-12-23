@@ -36,6 +36,11 @@
   scrollbar-gutter: stable both-edges;
 }
 
+:global(.dark) .listArea > ul {
+  color-scheme: dark;
+  scrollbar-color: var(--chalkboard-60) var(--chalkboard-90);
+}
+
 .listArea > ul > li {
   max-inline-size: 100cqi;
   margin-inline: auto;

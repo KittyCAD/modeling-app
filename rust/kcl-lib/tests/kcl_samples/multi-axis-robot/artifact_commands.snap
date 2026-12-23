@@ -871,7 +871,8 @@ description: Artifact commands multi-axis-robot.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     }
   ],
