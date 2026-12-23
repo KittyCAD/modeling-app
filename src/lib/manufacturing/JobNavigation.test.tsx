@@ -21,7 +21,11 @@ import {
 import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 const tabStore = {
-  selection: signal(undefined),
+  selection: signal<{
+    tabId: string
+    workspace: { id: string }
+    projectHref: () => string
+  }>(),
   items: signal<{ id: string; scope: 'global'; href: string }[]>([]),
   requestArea: (href: string, areaId: string) => ({
     href,
@@ -87,6 +91,7 @@ afterEach(() => {
   detail.mockReset()
   startRevision.mockReset()
   tabStore.items.value = []
+  tabStore.selection.value = undefined
   navigate.mockReset()
 })
 it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
@@ -163,12 +168,31 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', async () => 
   )
 })
 
-it.each(['', '?workspace=manufacture'])(
-  'opens a linked job with the project entrypoint from %s',
-  (search) => {
+it.each([
+  ['', undefined],
+  ['?workspace=manufacture', undefined],
+  ['?workspace=manufacture', 'same'],
+  ['?workspace=manufacture', 'other'],
+] as const)(
+  'views a linked job from %s with draft %s',
+  async (search, draft) => {
     const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
     const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
     location.value = { ...location.peek(), search }
+    if (draft) {
+      const activeProject = draft === 'same' ? projectId : 'other'
+      location.value = {
+        ...location.peek(),
+        pathname: '/project/' + activeProject,
+      }
+      factory.peek().view.open('quote', 'form')
+      tabStore.selection.value = {
+        tabId: 'quote',
+        workspace: { id: 'manufacture' },
+        projectHref: () => '/project/' + activeProject + '?scope=project',
+      }
+    }
+    detail.mockResolvedValue({ job: { id, status: 'new' } })
     projects.value = [{ id: projectId, title: 'Assembly' }]
     jobs.value = [
       { id, projectId, title: 'Plate', status: 'New', partCount: 2 },
@@ -179,7 +203,20 @@ it.each(['', '?workspace=manufacture'])(
       </MemoryRouter>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Assembly' }))
-    fireEvent.click(screen.getByText('View Job Details'))
+    await act(async () => {
+      fireEvent.click(screen.getByText('View Job Details'))
+    })
+    if (draft) {
+      expect(factory.peek().view.target.peek()).toEqual({
+        tabId: 'quote',
+        placementId: 'form',
+      })
+    }
+    if (draft === 'same') {
+      expect(await screen.findByText('Job 26ff3cf1')).toBeVisible()
+      expect(navigate).not.toHaveBeenCalled()
+      return
+    }
     const href = '/project/' + projectId + '?workspace=manufacture&job=' + id
     expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
       state: {

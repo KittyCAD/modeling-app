@@ -153,10 +153,22 @@ export function useOpenManufacture() {
       if (projectId && hasCloudProject(projectId)) {
         // The project route resolves its primary file. A job can pin several
         // models from different saves, none of which has to be the entrypoint.
-        const project = projectWorkspaceHref(
-          { scope: 'project', project: { kind: 'cloud', id: projectId } },
-          'manufacture'
+        const binding = {
+          scope: 'project',
+          project: { kind: 'cloud', id: projectId },
+        } as const
+        const tab = registry.required(workspaceTabsService).selection.peek()
+        const view = registry.required(factoryService).peek().view
+        // Keep the details in the clicked pane beside this project's draft.
+        if (
+          select &&
+          tab &&
+          view.target.peek()?.tabId === tab.tabId &&
+          tab.projectHref?.() ===
+            projectWorkspaceHref({ ...binding, projectOnly: true })
         )
+          return select(job)
+        const project = projectWorkspaceHref(binding, 'manufacture')
         const href = project + '&' + new URLSearchParams({ job }).toString()
         return navigateManufacture(registry, {
           href,
