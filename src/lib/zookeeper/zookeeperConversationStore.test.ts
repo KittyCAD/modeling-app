@@ -83,7 +83,7 @@ describe('project-backed Zookeeper conversations', () => {
     return {
       ...conversations,
       getProjectConversationId: async (projectId: string) =>
-        (await conversations.readHistory(projectId)).at(-1),
+        (await conversations.readHistory(projectId)).resumeId,
     }
   }
 
@@ -188,9 +188,7 @@ conversation_ids = []
       projectId,
       conversationId: replacementId,
     })
-    await expect(store().readHistory(projectId)).resolves.toEqual([
-      replacementId,
-    ])
+    expect((await store().readHistory(projectId)).ids).toEqual([replacementId])
     expect(files.get('/tmp/ml-conversations.json')).toBe(legacy)
   })
 
@@ -248,6 +246,56 @@ conversation_ids = []
     expect(fsMocks.writeFile).not.toHaveBeenCalled()
   })
 
+  it('reloads a new chat before the first prompt without losing history or changing other environments', async () => {
+    await store('dev.zoo.dev').saveProjectConversationId({
+      projectId,
+      conversationId,
+    })
+    const saving = store().saveProjectConversationId({
+      projectId,
+      conversationId,
+    })
+    await store().clearActiveConversation(projectId)
+    await saving
+
+    await expect(store().readHistory(projectId)).resolves.toEqual({
+      ids: [conversationId],
+      resumeId: undefined,
+    })
+    await expect(
+      store('dev.zoo.dev').getProjectConversationId(projectId)
+    ).resolves.toBe(conversationId)
+
+    await store().saveProjectConversationId({
+      projectId,
+      conversationId: replacementId,
+    })
+    await expect(store().readHistory(projectId)).resolves.toEqual({
+      ids: [conversationId, replacementId],
+      resumeId: replacementId,
+    })
+  })
+
+  it('keeps legacy history when New chat wins the race with the first lookup', async () => {
+    files.set(
+      '/tmp/ml-conversations.json',
+      JSON.stringify({ [projectId]: conversationId })
+    )
+    await store().clearActiveConversation(projectId)
+    await expect(store().readHistory(projectId)).resolves.toEqual({
+      ids: [conversationId],
+      resumeId: undefined,
+    })
+    await store().saveProjectConversationId({
+      projectId,
+      conversationId: replacementId,
+    })
+    expect((await store().readHistory(projectId)).ids).toEqual([
+      conversationId,
+      replacementId,
+    ])
+  })
+
   it('serializes overlapping saves so both conversations remain available', async () => {
     const write = deferred<undefined>()
     fsMocks.writeFile.mockImplementationOnce(
@@ -267,7 +315,7 @@ conversation_ids = []
     })
     write.resolve(undefined)
     await Promise.all([saving, nextChat])
-    await expect(store().readHistory(projectId)).resolves.toEqual([
+    expect((await store().readHistory(projectId)).ids).toEqual([
       conversationId,
       replacementId,
     ])
@@ -305,7 +353,7 @@ conversation_ids = []
     )
     expect(files.get(projectTomlPath)).toBe(contents)
     await store().saveProjectConversationId(next)
-    await expect(store().readHistory(projectId)).resolves.toEqual([
+    expect((await store().readHistory(projectId)).ids).toEqual([
       conversationId,
       replacementId,
     ])
