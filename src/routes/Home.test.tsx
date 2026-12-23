@@ -196,7 +196,7 @@ describe('HomeHeader', () => {
 
     expect(
       screen.getByRole('link', { name: '/projects/work' })
-    ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
+    ).toHaveAttribute('href', '/?settings=user#libraries')
     const backLink = screen.getByRole('link', { name: 'All libraries' })
     expect(backLink).toHaveAttribute('href', '/')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')

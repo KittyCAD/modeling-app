@@ -1,3 +1,9 @@
+import {
+  dialogs,
+  buildDialogReturnUrl,
+  PATHS,
+  projectRoute,
+} from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { readLaunch } from '@src/lib/navigation/launch'
@@ -14,7 +20,6 @@ import {
 } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
-import { buildDialogReturnUrl, PATHS, projectRoute } from '@src/lib/routePaths'
 
 export function useAuthEntry() {
   const { entry, navigate } = useNavigation()
@@ -58,7 +63,7 @@ export function useCloseTelemetry() {
   return () => {
     void Promise.resolve(
       navigate(
-        buildDialogReturnUrl(entry.pathname, PATHS.TELEMETRY, entry.search),
+        buildDialogReturnUrl(entry.pathname, dialogs.telemetry, entry.search),
         { replace: true, state: entry.state }
       )
     ).catch(reportRejection)
@@ -127,7 +132,7 @@ export function useLaunchRequest() {
 
 export function useActiveDialog() {
   const {
-    entry: { pathname },
+    entry: { pathname, search },
   } = useNavigation()
-  return shellAddress(pathname).dialog
+  return shellAddress(pathname, search).dialog
 }

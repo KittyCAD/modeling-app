@@ -41,7 +41,7 @@ describe('settings extension', () => {
     router.connect(navigate)
     openAccountSettings('keybindings', router)
     expect(navigate).toHaveBeenCalledWith(
-      '/library/team/settings?pool=existing&tab=keybindings',
+      '/library/team?pool=existing&settings=keybindings',
       expect.objectContaining({ replace: false })
     )
   })

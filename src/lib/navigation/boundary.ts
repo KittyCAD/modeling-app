@@ -10,7 +10,7 @@ import {
 } from '@src/lib/navigation/visit'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
-import { shellAddress } from '@src/lib/navigation/selection'
+import { activeDialog } from '@src/lib/routePaths'
 import { splitFields, restoreFields } from '@src/lib/navigation/fields'
 import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import { createNavigation, type Screen } from '@src/lib/navigation/navigation'
@@ -50,7 +50,11 @@ export function createBrowserBoundary(
         visit = traversal.visit
       } else {
         const next = visitFor(entry, owners)
-        const transient = shellAddress(entry.pathname).dialog && !next.dialog
+        const transient =
+          activeDialog(entry.search) &&
+          !next.entryFields.some(
+            ({ key }) => key === activeDialog(entry.search)
+          )
         publish(next, change === 'PUSH' && !transient)
       }
       traversal = undefined

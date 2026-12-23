@@ -1,6 +1,6 @@
-import type { UrlDialog } from '@src/lib/navigation/registry/persistence'
+import { dialogs, buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import type { EntryField } from '@src/lib/navigation/registry/persistence'
 import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
 import * as Schema from 'effect/Schema'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
@@ -10,18 +10,13 @@ const settingsTab = Schema.Literal('user', 'project', 'keybindings', 'plugins')
 export type SettingsTab = typeof settingsTab.Type
 export const isSettingsTab = Schema.is(settingsTab)
 
-const settingsVisitSchema = Schema.Struct({
-  tab: Schema.optional(settingsTab),
-  target: Schema.optional(Schema.String),
-  fromApp: Schema.Boolean,
-})
 /** The only shareable Settings state is where to look. Edits stay with the settings actor. */
 export type SettingsSection = { tab?: SettingsTab; target?: string }
 type Address = Pick<Entry, 'pathname' | 'search'> &
   Partial<Pick<Entry, 'hash' | 'state' | 'key'>>
 
-export function inSettings({ pathname }: Address) {
-  return shellAddress(pathname).dialog === PATHS.SETTINGS
+export function inSettings({ search }: Address) {
+  return new URLSearchParams(search).getAll(dialogs.settings).length === 1
 }
 
 /** Each Settings visit carries its section independently of the underlying tab. */
@@ -46,7 +41,7 @@ export function settingsVisit(
 export function readSettingsSection(location: Address): SettingsSection {
   const visit = settingsVisit(location.state)
   if (visit) return visit.section
-  const tab = new URLSearchParams(location.search).get('tab')
+  const tab = new URLSearchParams(location.search).get(dialogs.settings)
   const section: SettingsSection = isSettingsTab(tab) ? { tab } : {}
   if (location.hash) {
     try {
@@ -59,10 +54,10 @@ export function readSettingsSection(location: Address): SettingsSection {
 }
 
 export function withoutSettings(location: Entry): Entry {
-  const { base, dialog } = shellAddress(location.pathname)
-  if (dialog !== PATHS.SETTINGS) return location
+  const { base, dialog } = shellAddress(location.pathname, location.search)
+  if (dialog !== dialogs.settings) return location
   const params = new URLSearchParams(location.search)
-  params.delete('tab')
+  params.delete(dialogs.settings)
   const search = params.toString()
   const { settings: _, ...state } = location.state ?? {}
   return {
@@ -79,7 +74,7 @@ export function settingsLink(location: Address, section: SettingsSection = {}) {
   const replace = inSettings(location)
   const { base } = shellAddress(location.pathname)
   const to =
-    buildDialogUrl(base, PATHS.SETTINGS, location.search, section.tab) +
+    buildDialogUrl(base, dialogs.settings, location.search, section.tab) +
     (section.target ? '#' + encodeURIComponent(section.target) : '')
   const tabId = workspaceTabId(location.state, location.key ?? '')
   return {
@@ -108,16 +103,22 @@ export function openSettings(
 }
 
 /** Only a section is shareable. Never serialize the Settings actor or its edits. */
-export const settingsPersistence: UrlDialog = {
-  kind: 'dialog',
-  path: PATHS.SETTINGS,
-  publish: (entry) => ({
-    ...readSettingsSection(entry),
-    fromApp: settingsVisit(entry.state)?.fromApp ?? false,
-  }),
-  restore(section) {
-    if (!Schema.is(settingsVisitSchema)(section)) return
-    const { tab, target, fromApp } = section
-    return { settings: { section: { tab, target }, fromApp } }
+export const settingsPersistence: EntryField = {
+  kind: 'entry',
+  key: dialogs.settings,
+  publish(entry) {
+    if (!inSettings(entry)) return
+    return {
+      value: readSettingsSection(entry).tab ?? '',
+      history: settingsVisit(entry.state)?.fromApp ? 'from-app' : undefined,
+    }
+  },
+  restore(entry, history) {
+    return {
+      settings: {
+        section: readSettingsSection(entry),
+        fromApp: history === 'from-app',
+      },
+    }
   },
 }

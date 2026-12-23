@@ -2,6 +2,7 @@ import { Link } from '@src/lib/navigation/NavigationView'
 import {
   testNavigation,
   TestNavigation,
+  TestDialog,
   TestView,
 } from '@src/test-setup/navigation'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
@@ -94,7 +95,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   const selected = signal<OpenProjectSession | undefined>(session)
   const router = testNavigation(
     [{ path: '*', element: <ProjectSettings currentSession={selected} /> }],
-    { initialEntries: ['/project/part/settings?pool=existing&tab=project'] }
+    { initialEntries: ['/project/part?pool=existing&settings=project'] }
   )
   render(<TestView router={router} />)
   expect(screen.getByText('Editing project settings')).toBeVisible()
@@ -125,7 +126,7 @@ it('keeps Home settings independent of an old project', () => {
     }),
   }
   render(
-    <TestNavigation initialEntries={['/home/settings?tab=project']}>
+    <TestNavigation initialEntries={['/home?settings=project']}>
       <Settings />
     </TestNavigation>
   )
@@ -147,14 +148,20 @@ it.each(['Close', 'Back'])(
         {
           path: '/home',
           element: (
-            <Link
-              {...settingsLink(initial, { tab: 'user', target: 'workspaces' })}
-            >
-              Manage Workspaces
-            </Link>
+            <>
+              <TestDialog />
+              <Link
+                {...settingsLink(initial, {
+                  tab: 'user',
+                  target: 'workspaces',
+                })}
+              >
+                Manage Workspaces
+              </Link>
+            </>
           ),
+          dialogs: { settings: <Settings /> },
         },
-        { path: '/home/settings', element: <Settings /> },
       ],
       { initialEntries: [initial] }
     )
@@ -165,7 +172,9 @@ it.each(['Close', 'Back'])(
     fireEvent.click(await screen.findByText('Plugins'))
     fireEvent.click(screen.getByText('Keybindings'))
     fireEvent.click(screen.getByText('User'))
-    expect(router.entry.search).toBe('?workspace=design&tag=a&tag=b&tab=user')
+    expect(router.entry.search).toBe(
+      '?workspace=design&tag=a&tag=b&settings=user'
+    )
     expect(router.entry.hash).toBe('')
     const field = screen.getByTestId('projects-defaultProjectName')
     field.focus()
@@ -192,10 +201,18 @@ it('closes a direct Settings link in place over the same job', async () => {
   const search = '?workspace=manufacture&job=' + job
   const router = testNavigation(
     [
-      { path: '/home', element: <p>Job</p> },
-      { path: '/home/settings', element: <Settings /> },
+      {
+        path: '/home',
+        element: (
+          <>
+            <p>Job</p>
+            <TestDialog />
+          </>
+        ),
+        dialogs: { settings: <Settings /> },
+      },
     ],
-    { initialEntries: ['/home/settings' + search + '&tab=plugins#%ZZ'] }
+    { initialEntries: ['/home' + search + '&settings=plugins#%ZZ'] }
   )
   render(<TestView router={router} />)
   expect(screen.getByText('Installed plugins')).toBeVisible()

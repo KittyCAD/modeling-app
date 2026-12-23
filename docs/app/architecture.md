@@ -201,7 +201,10 @@ selection commits. An absent or repeated field arrives as `undefined`.
 Signal changes replace the current entry without running a loader or adding a
 Back step. Removing a contribution removes its field from the address.
 
-For a dialog that needs a Back step when opened, see `settingsPersistence`.
+Use an entry field when the value belongs to one navigation visit. For
+example, `settingsPersistence` publishes `?settings=user#workspaces` over the
+existing resource. Its history metadata lets Close return to the previous
+visit. A pasted URL opens directly and closes in place.
 The feature owns its section and the browser boundary owns history writes.
 Changing sections replaces the same visit.
 

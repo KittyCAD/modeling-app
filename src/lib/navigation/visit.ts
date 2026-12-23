@@ -1,13 +1,10 @@
 import * as Schema from 'effect/Schema'
 import { getOrUndefined } from 'effect/Option'
 import { type Entry, pathOf } from '@src/lib/navigation/entry'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS, dialogs, activeDialog, readBookmark } from '@src/lib/routePaths'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { persistentQuery } from '@src/lib/navigation/launch'
-import type {
-  Persistence,
-  UrlDialog,
-} from '@src/lib/navigation/registry/persistence'
+import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import { publishedFields } from '@src/lib/navigation/fields'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
 import type { Address } from '@src/lib/navigation/desktop'
@@ -38,12 +35,11 @@ const visitSchema = Schema.Struct({
   workspace: optionalText,
   tabId: optionalText,
   designDraft: Schema.Boolean,
-  dialog: Schema.optional(
+  entryFields: Schema.Array(
     Schema.Struct({
-      path: Schema.String.pipe(Schema.pattern(/^\/[a-z][a-z0-9-]*$/)),
-      tab: optionalText,
-      target: optionalText,
-      fromApp: Schema.Boolean,
+      key: Schema.String,
+      value: Schema.String,
+      history: optionalText,
     })
   ),
   fields: Schema.String,
@@ -78,18 +74,18 @@ function destination(
   return { kind: 'other', path: base }
 }
 
-function dialogOwner(owners: Persistence, path: string | undefined) {
-  return owners.find(
-    (item): item is UrlDialog => item.kind === 'dialog' && item.path === path
-  )
-}
-
 export function visitFor(entry: Entry, owners: Persistence = []): Visit {
   const shell = shellAddress(entry.pathname)
-  const { dialog } = shell
   const params = persistentQuery(entry.search)
-  const owner = dialogOwner(owners, dialog)
-  if (dialog) params.delete('tab')
+  for (const key of Object.values(dialogs)) params.delete(key)
+  const entryFields: Visit['entryFields'][number][] = []
+  for (const owner of owners) {
+    if (owner.kind !== 'entry') continue
+    params.delete(owner.key)
+    const field = owner.publish(entry)
+    if (!field) continue
+    entryFields.push({ ...field, key: owner.key })
+  }
   const workspace = take(params, 'workspace')
   return {
     zoo: 1,
@@ -98,20 +94,20 @@ export function visitFor(entry: Entry, owners: Persistence = []): Visit {
     workspace,
     tabId: workspaceTabId(entry.state, entry.key),
     designDraft: entry.state?.designDraft === true,
-    dialog: owner && { path: owner.path, ...owner.publish(entry) },
+    entryFields,
     fields: publishedFields(owners),
     query: [...params],
-    hash: dialog ? '' : entry.hash,
+    hash: activeDialog(entry.search) && !entryFields.length ? '' : entry.hash,
   }
 }
 
 function address(visit: Visit, internal: boolean): Address {
-  const { target, dialog } = visit
+  const { target } = visit
   const query = new URLSearchParams()
   let pathname: string
   switch (target.kind) {
     case 'global':
-      pathname = internal || dialog ? PATHS.HOME : PATHS.INDEX
+      pathname = internal ? PATHS.HOME : PATHS.INDEX
       if (target.job !== undefined) query.set('job', target.job)
       break
     case 'project':
@@ -134,14 +130,11 @@ function address(visit: Visit, internal: boolean): Address {
       if (key.startsWith('ui.')) query.append(key, value)
     }
   if (internal && visit.workspace) query.set('workspace', visit.workspace)
-  if (dialog) {
-    pathname += dialog.path
-    if (dialog.tab) query.set('tab', dialog.tab)
-  }
+  for (const { key, value } of visit.entryFields) query.set(key, value)
   return {
     pathname,
     search: query.size ? '?' + query.toString() : '',
-    hash: dialog?.target ? '#' + encodeURIComponent(dialog.target) : visit.hash,
+    hash: visit.hash,
   }
 }
 
@@ -152,18 +145,19 @@ export function publicPath(visit: Visit) {
 export function readVisit(state: unknown, owners: Persistence) {
   const visit = getOrUndefined(decode(state))
   if (!visit) return
-  const owner = dialogOwner(owners, visit.dialog?.path)
-  const dialogState = visit.dialog && owner?.restore(visit.dialog)
-  const current =
-    visit.dialog && !dialogState ? { ...visit, dialog: undefined } : visit
+  const entryFields = visit.entryFields.filter(({ key }) =>
+    owners.some((owner) => owner.kind === 'entry' && owner.key === key)
+  )
   const entry: Entry = {
-    ...address(current, true),
+    ...address({ ...visit, entryFields }, true),
     key: visit.key,
-    state: {
-      workspaceTabId: visit.tabId,
-      designDraft: visit.designDraft,
-      ...dialogState,
-    },
+    state: { workspaceTabId: visit.tabId, designDraft: visit.designDraft },
+  }
+  for (const owner of owners) {
+    if (owner.kind !== 'entry') continue
+    const field = entryFields.find(({ key }) => owner.key === key)
+    if (field)
+      entry.state = { ...entry.state, ...owner.restore(entry, field.history) }
   }
   // A forged or old entry must never turn history traversal into command dispatch.
   if (persistentQuery(entry.search).toString() !== entry.search.slice(1)) return
@@ -182,16 +176,18 @@ export function initialEntry(
   const restored = readVisit(state, owners)
   if (restored && publicPath(restored.visit) === pathOf(input))
     return restored.entry
-  return {
-    hash: input.hash,
-    search: input.search,
-    pathname:
-      input.pathname === '/'
-        ? PATHS.HOME
-        : input.pathname === PATHS.SETTINGS
-          ? PATHS.HOME + PATHS.SETTINGS
-          : input.pathname,
+  const bookmark = readBookmark(input)
+  const entry: Entry = {
+    search: bookmark.search,
+    hash: bookmark.hash,
+    pathname: bookmark.pathname === '/' ? PATHS.HOME : bookmark.pathname,
     state: null,
     key: crypto.randomUUID(),
   }
+  const query = new URLSearchParams(entry.search)
+  for (const owner of owners) {
+    if (owner.kind !== 'entry' || query.getAll(owner.key).length !== 1) continue
+    entry.state = { ...entry.state, ...owner.restore(entry) }
+  }
+  return entry
 }

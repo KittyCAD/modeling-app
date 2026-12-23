@@ -53,12 +53,12 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
     expect(command('Go to Settings').hideFromSearch).toBe(true)
     openProject('Part')
     for (const [name, suffix] of [
-      ['Go to Settings', '/settings'],
-      ['Go to Telemetry', '/telemetry'],
+      ['Go to Settings', '?settings='],
+      ['Go to Telemetry', '?telemetry='],
     ]) {
       router.commit({
-        pathname: base + '/settings',
-        search: '?tab=plugins',
+        pathname: base,
+        search: '?settings=plugins',
         hash: '',
         key: 'next',
         state: null,
@@ -67,7 +67,7 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
       command(name).onSubmit()
       expect(navigate).toHaveBeenLastCalledWith(
         base + suffix,
-        suffix === '/settings'
+        suffix === '?settings='
           ? expect.objectContaining({ replace: true })
           : undefined
       )
@@ -87,16 +87,16 @@ it('rejects a palette command captured before switching projects', async () => {
 })
 
 it.each([
-  ['/project/cloud-id', 'Go to Settings', '/settings'],
-  ['/local/%2Fprojects%2Fpart', 'Go to Settings', '/settings'],
-  ['/project/cloud-id', 'Go to Telemetry', '/telemetry'],
-  ['/local/%2Fprojects%2Fpart', 'Go to Telemetry', '/telemetry'],
+  ['/project/cloud-id', 'Go to Settings', '?settings='],
+  ['/local/%2Fprojects%2Fpart', 'Go to Settings', '?settings='],
+  ['/project/cloud-id', 'Go to Telemetry', '?telemetry='],
+  ['/local/%2Fprojects%2Fpart', 'Go to Telemetry', '?telemetry='],
 ])('keeps %s active when %s is submitted again', async (base, name, suffix) => {
   const { command, openProject, navigate, router } = await setup(base + suffix)
   openProject('Part')
   router.commit({
-    pathname: base + suffix,
-    search: '?pool=existing',
+    pathname: base,
+    search: '?pool=existing&' + suffix.slice(1),
     hash: '',
     key: 'dialog',
     state: null,

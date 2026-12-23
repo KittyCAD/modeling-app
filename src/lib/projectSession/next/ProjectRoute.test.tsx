@@ -87,7 +87,7 @@ import {
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
-import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
+import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
@@ -178,11 +178,7 @@ function SettingsDialog() {
       <button
         onClick={() =>
           void navigate(
-            buildDialogReturnUrl(
-              location.pathname,
-              PATHS.SETTINGS,
-              location.search
-            )
+            buildDialogReturnUrl(location.pathname, 'settings', location.search)
           )
         }
       >
@@ -381,11 +377,13 @@ describe('project screen', () => {
           expect(
             await screen.findByRole('dialog', { name: 'Settings' })
           ).toBeVisible()
-          expect(router.entry.pathname).toBe(initial.pathname + '/settings')
+          expect(router.entry.pathname).toBe(initial.pathname)
           expect(new URLSearchParams(router.entry.search).get('pool')).toBe(
             initial.searchParams.get('pool')
           )
-          expect(new URLSearchParams(router.entry.search).get('tab')).toBe(tab)
+          expect(new URLSearchParams(router.entry.search).get('settings')).toBe(
+            tab
+          )
           expect(projects.currentSession.value).toBe(opening)
           expect(opening?.signal.aborted).toBe(false)
           fireEvent.click(
@@ -415,7 +413,7 @@ describe('project screen', () => {
       navigation.connect(navigate)
       navigation.commit({
         pathname: path,
-        search: '?pool=existing&tab=user',
+        search: '?pool=existing',
         hash: '',
         state: null,
         key: 'menu',
@@ -432,7 +430,7 @@ describe('project screen', () => {
         await screen.findByRole('button', { name: 'Project settings' })
       )
       expect(navigate).toHaveBeenCalledWith(
-        path + '/settings?pool=existing&tab=project',
+        path + '?pool=existing&settings=project',
         expect.objectContaining({ replace: false })
       )
       expect(screen.queryByTestId('project-tab-menu')).not.toBeInTheDocument()
@@ -3034,7 +3032,7 @@ describe('project screen', () => {
         {
           path: '/home',
           element: <Home />,
-          dialogs: { '/settings': <PersonalWorkspaces /> },
+          dialogs: { settings: <PersonalWorkspaces /> },
         },
       ],
       { initialEntries: ['/home'] }
@@ -3049,7 +3047,8 @@ describe('project screen', () => {
       await screen.findByRole('menuitem', { name: 'Manage Workspaces' })
     )
     const name = await screen.findByPlaceholderText('Workspace name')
-    expect(router.entry.pathname).toBe('/home/settings')
+    expect(router.entry.pathname).toBe('/home')
+    expect(router.entry.search).toContain('settings=user')
     expect(router.entry.hash).toBe('#workspaces')
     fireEvent.change(name, {
       target: { value: 'Reading' },

@@ -38,7 +38,7 @@ it.each(
               <TestDialog />
             </>
           ),
-          dialogs: { '/telemetry': <Telemetry /> },
+          dialogs: { telemetry: <Telemetry /> },
         },
       ],
       { initialEntries: [`${base}/telemetry?pool=existing`] }

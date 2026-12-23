@@ -177,13 +177,13 @@ vi.mock('@src/lib/fs-zds', async () => ({
 it('links to the user setting without losing the active file or reopening a nested dialog', () => {
   const { to: href } = settingsLink(
     {
-      pathname: '/project/p/settings',
-      search: '?file=parts%2Fgear.kcl&workspace=code&tab=project',
+      pathname: '/project/p',
+      search: '?file=parts%2Fgear.kcl&workspace=code&settings=project',
     },
     { tab: 'user', target: 'workspaces' }
   )
   expect(href).toBe(
-    '/project/p/settings?file=parts%2Fgear.kcl&workspace=code&tab=user#workspaces'
+    '/project/p?file=parts%2Fgear.kcl&workspace=code&settings=user#workspaces'
   )
 })
 

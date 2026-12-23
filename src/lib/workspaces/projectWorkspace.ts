@@ -241,7 +241,7 @@ export function createProjectWorkspace(
 
     const base = new URL(publish({ scope: 'project', project: ref }), url)
       .pathname
-    const shell = shellAddress(location.pathname)
+    const shell = shellAddress(location.pathname, location.search)
     const ownsEntry =
       shell.project &&
       (url.searchParams.get('version') ?? undefined) === ref.versionId &&

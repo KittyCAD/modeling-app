@@ -44,8 +44,8 @@ async function openEditor(initialEntry = '/local/main.kcl') {
         loader,
         element: <EditorRoute />,
         dialogs: {
-          '/settings': <h2>Settings</h2>,
-          '/telemetry': <h2>Telemetry</h2>,
+          settings: <h2>Settings</h2>,
+          telemetry: <h2>Telemetry</h2>,
         },
       },
     ],
@@ -66,12 +66,12 @@ describe('project route Settings revalidation', () => {
       const fileUrl = `/local/${fileId}`
       const { router, loader, input } = await openEditor(fileUrl)
       for (const destination of [
-        `${fileUrl}/settings?tab=user`,
-        `${fileUrl}/settings?tab=project`,
-        `${fileUrl}/settings?tab=keybindings#modeling.cameraProjection`,
-        `${fileUrl}/settings?tab=plugins`,
-        `${fileUrl}/settings#settings-about`,
-        `${fileUrl}/settings`,
+        `${fileUrl}?settings=user`,
+        `${fileUrl}?settings=project`,
+        `${fileUrl}?settings=keybindings#modeling.cameraProjection`,
+        `${fileUrl}?settings=plugins`,
+        `${fileUrl}?settings=#settings-about`,
+        `${fileUrl}?settings=`,
         fileUrl,
       ]) {
         await act(() => router.navigate(destination))
@@ -92,20 +92,16 @@ describe('project route Settings revalidation', () => {
       '/local/main.kcl?pool=existing&name=part'
     )
     await act(() =>
-      router.navigate(
-        '/local/main.kcl/settings?name=part&tab=user&pool=existing'
-      )
+      router.navigate('/local/main.kcl?name=part&settings=user&pool=existing')
     )
     expect(loader).toHaveBeenCalledTimes(1)
   })
 
   it.each([
-    '/local/other.kcl/settings?tab=user',
-    `/local/${encodeURIComponent('/projects/other/main.kcl')}/settings?tab=user`,
+    '/local/other.kcl?settings=user',
+    `/local/${encodeURIComponent('/projects/other/main.kcl')}?settings=user`,
   ])('loads real file/project navigation to %s', async (destination) => {
-    const { router, loader } = await openEditor(
-      '/local/main.kcl/settings?tab=user'
-    )
+    const { router, loader } = await openEditor('/local/main.kcl?settings=user')
     await act(() => router.navigate(destination))
     expect(loader).toHaveBeenCalledTimes(2)
   })
@@ -118,33 +114,27 @@ describe('project route Settings revalidation', () => {
     'zookeeper-prompt=make+a+box',
     'unknown-intent=keep-default-behavior',
   ])('keeps default loading for changed query intent %s', async (query) => {
-    const { router, loader } = await openEditor(
-      '/local/main.kcl/settings?tab=user'
-    )
+    const { router, loader } = await openEditor('/local/main.kcl?settings=user')
     await act(() =>
-      router.navigate(`/local/main.kcl/settings?tab=project&${query}`)
+      router.navigate(`/local/main.kcl?settings=project&${query}`)
     )
     expect(loader).toHaveBeenCalledTimes(2)
   })
 
   it('retains the project when switching dialogs', async () => {
-    const { router, loader } = await openEditor(
-      '/local/main.kcl/settings?tab=user'
-    )
-    await act(() => router.navigate('/local/main.kcl/telemetry'))
+    const { router, loader } = await openEditor('/local/main.kcl?settings=user')
+    await act(() => router.navigate('/local/main.kcl?telemetry='))
     expect(loader).toHaveBeenCalledTimes(1)
   })
 
   it('reloads explicit revalidation', async () => {
-    const { router, loader } = await openEditor(
-      '/local/main.kcl/settings?tab=user'
-    )
+    const { router, loader } = await openEditor('/local/main.kcl?settings=user')
     await act(() => router.refresh())
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
   })
 
   it('reloads manual navigation to the same Settings URL', async () => {
-    const url = '/local/main.kcl/settings?tab=user'
+    const url = '/local/main.kcl?settings=user'
     const { router, loader } = await openEditor(url)
     await act(() => router.navigate(url))
     expect(loader).toHaveBeenCalledTimes(2)

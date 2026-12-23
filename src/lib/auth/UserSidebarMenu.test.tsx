@@ -21,11 +21,11 @@ vi.mock('@src/lib/isDesktop', () => ({ isDesktop: vi.fn(() => false) }))
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'macos' }))
 
 it.each([
-  ['/home', 'User settings', '/home/settings?tab=user'],
+  ['/home', 'User settings', '/home?settings=user'],
   [
     '/local/%2Fproject',
     'Keyboard shortcuts',
-    '/local/%2Fproject/settings?tab=keybindings',
+    '/local/%2Fproject?settings=keybindings',
   ],
 ])(
   'opens the selected account settings section from %s',

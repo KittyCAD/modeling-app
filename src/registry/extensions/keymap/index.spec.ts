@@ -424,10 +424,10 @@ describe('keymap extension', () => {
     await registry.dispose()
   })
   it.each([
-    '/project/cloud-id/telemetry',
-    '/local/%2Fprojects%2Fpart/telemetry',
-    '/project/cloud-id/telemetry?pool=existing',
-    '/local/%2Fprojects%2Fpart/telemetry?pool=existing',
+    '/project/cloud-id?telemetry=',
+    '/local/%2Fprojects%2Fpart?telemetry=',
+    '/project/cloud-id?telemetry=&pool=existing',
+    '/local/%2Fprojects%2Fpart?telemetry=&pool=existing',
   ])('opens Settings from %s using its project root', async (pathname) => {
     window.history.replaceState(null, '', pathname)
     const registry = await createRegistryWithKeymapItems([
@@ -453,12 +453,7 @@ describe('keymap extension', () => {
       expect(
         selectionEntry(registry.required(routerService).selection.peek())
           .pathname
-      ).toBe(
-        new URL(pathname, window.location.origin).pathname.replace(
-          '/telemetry',
-          '/settings'
-        )
-      )
+      ).toBe(new URL(pathname, window.location.origin).pathname)
       expect(
         new URLSearchParams(
           selectionEntry(registry.required(routerService).selection.peek())
@@ -470,8 +465,8 @@ describe('keymap extension', () => {
     }
   })
   it.each([
-    '/local/%2Fprojects%2Fpart/settings?pool=existing',
-    '/project/cloud-id/settings?pool=existing',
+    '/local/%2Fprojects%2Fpart?pool=existing&settings=',
+    '/project/cloud-id?pool=existing&settings=',
   ])(
     'does not navigate again when the Settings shortcut is used at %s',
     async (url) => {
@@ -512,7 +507,7 @@ describe('keymap extension', () => {
     }
   )
   it('uses keybindings as a settings tab argument', async () => {
-    window.history.replaceState(null, '', '/settings?tab=user')
+    window.history.replaceState(null, '', '/?settings=user')
     const registry = await createRegistryWithKeymapItems([
       {
         id: 'test.keybindings-tab',
@@ -539,12 +534,12 @@ describe('keymap extension', () => {
     expect(
       new URLSearchParams(
         selectionEntry(registry.required(routerService).selection.peek()).search
-      ).get('tab')
+      ).get('settings')
     ).toBe('keybindings')
     await registry.dispose()
   })
   it('does not let a user binding broaden a built-in action context', async () => {
-    window.history.replaceState(null, '', '/settings?tab=user')
+    window.history.replaceState(null, '', '/?settings=user')
     const registry = await createRegistryWithKeymapItems([
       {
         id: 'test.user-settings-tab',

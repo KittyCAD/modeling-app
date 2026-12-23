@@ -10,7 +10,12 @@ import {
   urlPersistenceFacet,
   type UrlField,
 } from '@src/lib/navigation/registry/persistence'
-import { settingsPersistence, openSettings } from '@src/lib/settings/navigation'
+import { initialEntry } from '@src/lib/navigation/visit'
+import {
+  settingsPersistence,
+  openSettings,
+  settingsVisit,
+} from '@src/lib/settings/navigation'
 import { readLaunch } from '@src/lib/navigation/launch'
 
 function field(key: string) {
@@ -56,7 +61,7 @@ async function setup(path: string) {
       {
         path: '/home',
         loader: load,
-        dialogs: { '/settings': 'settings', '/telemetry': 'telemetry' },
+        dialogs: { settings: 'settings', telemetry: 'telemetry' },
       },
     ],
     window,
@@ -112,6 +117,23 @@ it('hydrates independent fields once and republishes only their changes over the
   expect(push).toHaveBeenCalledTimes(1)
 })
 
+it('keeps the resource path and restores private history only on the original visit', async () => {
+  const { service, load, push } = await setup('/?job=123')
+  await openSettings(service, { tab: 'user', target: 'workspaces' })
+  const link = location.pathname + location.search + location.hash
+  expect(link).toBe('/?job=123&settings=user#workspaces')
+  expect(load).toHaveBeenCalledOnce()
+  expect(push).toHaveBeenCalledOnce()
+  const address = new URL(link, location.href)
+  const original = initialEntry(address, history.state, [settingsPersistence])
+  const copied = initialEntry(address, null, [settingsPersistence])
+  expect(settingsVisit(original.state)?.fromApp).toBe(true)
+  expect(settingsVisit(copied.state)).toEqual({
+    section: { tab: 'user', target: 'workspaces' },
+    fromApp: false,
+  })
+})
+
 it('discards a pending traversal when a newer selection wins', async () => {
   const { filter, service, load } = await setup('/?ui.filter=previous')
   const previous = history.state
@@ -136,14 +158,14 @@ it('keeps fields independent of a dialog visit, removes retired owners and stops
   filter.value = 'all'
   await openSettings(service, { tab: 'user', target: 'workspaces' })
   await openSettings(service, { tab: 'plugins' })
-  expect(location.pathname).toBe('/home/settings')
-  expect(location.search).toContain('tab=plugins')
+  expect(location.pathname).toBe('/')
+  expect(location.search).toContain('settings=plugins')
   expect(location.search).toContain('ui.filter=all')
   expect(push).toHaveBeenCalledTimes(1)
   await registry.replace(removable, [])
   expect(location.search).not.toContain('ui.filter')
   expect(location.search).toContain('ui.color=blue')
-  expect(location.search).toContain('tab=plugins')
+  expect(location.search).toContain('settings=plugins')
   replace.mockClear()
   filter.value = 'none'
   expect(replace).not.toHaveBeenCalled()

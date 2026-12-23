@@ -8,7 +8,7 @@ import {
   type Destination,
   type NavigationOptions,
 } from '@src/lib/navigation/entry'
-import { shellAddress } from '@src/lib/navigation/selection'
+import { activeDialog, dialogs, readBookmark } from '@src/lib/routePaths'
 
 export type LoadInput = {
   request: Request
@@ -36,10 +36,9 @@ type HistoryPort = {
 }
 
 function match(screens: Screen[], pathname: string) {
-  const shell = shellAddress(pathname)
   const exact = screens.find((screen) => screen.path === pathname)
   if (exact) return { screen: exact, params: {} }
-  const path = shell.dialog ? shell.base : pathname.replace(/\/$/, '')
+  const path = pathname.replace(/\/$/, '')
   const legacy = /^\/file\/([^/]+)(?:\/(.*))?$/.exec(pathname)
   const params: LoadInput['params'] = {}
   for (const screen of screens) {
@@ -49,7 +48,6 @@ function match(screens: Screen[], pathname: string) {
       params['*'] = legacy[2]
       return { screen, params }
     }
-    if (shell.dialog && !screen.dialogs?.[shell.dialog]) continue
     const [prefix, name] = screen.path.split('/:')
     if (name) {
       if (!path.startsWith(prefix + '/')) continue
@@ -57,16 +55,16 @@ function match(screens: Screen[], pathname: string) {
       if (!value || value.includes('/')) continue
       params[name] = decodeURIComponent(value)
     } else if (path !== prefix) continue
-    return { screen, params, dialog: shell.dialog }
+    return { screen, params }
   }
   return { screen: screens.find((screen) => screen.path === '*'), params }
 }
 
 function intent(entry: Entry) {
   const params = new URLSearchParams(entry.search)
-  params.delete('tab')
+  for (const key of Object.values(dialogs)) params.delete(key)
   params.sort()
-  return shellAddress(entry.pathname).base + '?' + params.toString()
+  return entry.pathname + '?' + params.toString()
 }
 export type Presentation = {
   entry: Entry
@@ -93,6 +91,7 @@ export function createNavigation(
     onCommit?: () => void
   ) {
     if (disposed) return
+    entry = readBookmark(entry)
     pending?.abort()
     const controller = new AbortController()
     const { signal } = controller
@@ -106,14 +105,14 @@ export function createNavigation(
     try {
       const matchResult = match(screens, entry.pathname)
       screen = matchResult.screen
-      dialog = matchResult.dialog
+      dialog = activeDialog(entry.search)
       const { params } = matchResult
       const keep =
         previous &&
         !previous.failure &&
         screen === committed &&
         pathOf(entry) !== pathOf(previous.entry) &&
-        (dialog || shellAddress(previous.entry.pathname).dialog) &&
+        (dialog || activeDialog(previous.entry.search)) &&
         intent(previous.entry) === intent(entry)
       if (screen?.loader && !keep) {
         const request = new Request(new URL(pathOf(entry), history.origin), {

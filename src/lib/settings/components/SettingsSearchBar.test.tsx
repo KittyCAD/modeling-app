@@ -66,7 +66,7 @@ it.each([
             </>
           ),
           dialogs: {
-            '/settings': (
+            settings: (
               <SettingsNavigation>
                 <SettingsSearchBar hasOpenProject />
               </SettingsNavigation>
@@ -75,9 +75,7 @@ it.each([
         },
       ],
       {
-        initialEntries: [
-          `${base}/settings?pool=existing&tag=one&tag=two&tab=user`,
-        ],
+        initialEntries: [`${base}?pool=existing&tag=one&tag=two&settings=user`],
       }
     )
     render(<TestView router={router} />)
@@ -91,7 +89,7 @@ it.each([
     const query = new URLSearchParams(router.entry.search)
     expect(query.get('pool')).toBe('existing')
     expect(query.getAll('tag')).toEqual(['one', 'two'])
-    expect(query.get('tab')).toBe('project')
+    expect(query.get('settings')).toBe('project')
     expect(router.entry.hash).toBe('#defaultUnit')
     expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(draft)
     expect(draft).toHaveValue('unsaved code')
@@ -165,7 +163,7 @@ it('links a registered plugin search result to its actual toggle row', async () 
   await user.click(
     await screen.findByRole('option', { name: /plugins.*sample plugin/i })
   )
-  expect(router.entry.search).toBe('?tab=plugins')
+  expect(router.entry.search).toBe('?settings=plugins')
   const checkbox = screen.getByRole('checkbox', { name: 'Sample plugin' })
   expect(document.getElementById(router.entry.hash.slice(1))).toContainElement(
     checkbox
@@ -212,6 +210,6 @@ it.each([
     account.value = { id: 'test' }
   })
   await user.click(screen.getByRole('option', { name: new RegExp(title, 'i') }))
-  expect(router.entry.search).toBe('?tab=user')
+  expect(router.entry.search).toBe('?settings=user')
   expect(router.entry.hash).toBe('#' + id)
 })

@@ -29,6 +29,8 @@ const reserved = new Set([
   'version',
   'scope',
   'tab',
+  'settings',
+  'telemetry',
   'sort_by',
   'guide',
   'action',

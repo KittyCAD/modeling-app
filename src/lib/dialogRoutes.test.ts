@@ -1,7 +1,7 @@
 import {
+  dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-  PATHS,
 } from '@src/lib/routePaths'
 import { expect, it } from 'vitest'
 
@@ -10,27 +10,23 @@ it.each(['/local/model.kcl', '/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
   (base) => {
     const settings = buildDialogUrl(
       base,
-      PATHS.SETTINGS,
-      '?pool=existing&tab=plugins',
+      dialogs.settings,
+      '?pool=existing&settings=plugins',
       'user'
     )
-    expect(settings).toBe(base + '/settings?pool=existing&tab=user')
+    expect(settings).toBe(base + '?pool=existing&settings=user')
     expect(
       buildDialogReturnUrl(
-        base + '/settings',
-        PATHS.SETTINGS,
-        '?pool=existing&tab=user'
+        base,
+        dialogs.settings,
+        '?pool=existing&settings=user'
       )
     ).toBe(base + '?pool=existing')
     expect(
-      buildDialogUrl(base, PATHS.TELEMETRY, '?pool=existing&tab=user')
-    ).toBe(base + '/telemetry?pool=existing')
+      buildDialogUrl(base, dialogs.telemetry, '?pool=existing&settings=user')
+    ).toBe(base + '?pool=existing&telemetry=')
     expect(
-      buildDialogReturnUrl(
-        base + '/telemetry',
-        PATHS.TELEMETRY,
-        '?pool=existing'
-      )
+      buildDialogReturnUrl(base, dialogs.telemetry, '?pool=existing')
     ).toBe(base + '?pool=existing')
   }
 )

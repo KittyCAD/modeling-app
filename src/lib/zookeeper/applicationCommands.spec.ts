@@ -230,7 +230,7 @@ it('opens settings at the relevant field without changing a restricted preferenc
   })
   await run({ id: 'settings:app.machineApi', arguments_json: '{"value":true}' })
   expect(navigate.mock.calls[0]?.[0]).toBe(
-    '/project/cloud-id/settings?pool=existing&tab=user#machineApi'
+    '/project/cloud-id?pool=existing&settings=user#machineApi'
   )
   expect(submit).not.toHaveBeenCalled()
 })
@@ -251,7 +251,7 @@ it('opens the instructions section within the active project', async () => {
   const { ask, navigate } = await palette()
   await ask('application.settings', { section: 'zookeeper' })
   expect(navigate.mock.calls[0]?.[0]).toBe(
-    '/project/cloud-id/settings?pool=existing&tab=user#zookeeperInstructions'
+    '/project/cloud-id?pool=existing&settings=user#zookeeperInstructions'
   )
 })
 

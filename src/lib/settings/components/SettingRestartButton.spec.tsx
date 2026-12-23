@@ -31,7 +31,7 @@ function setup({ connected = true } = {}) {
   ).start()
   const events: string[] = []
   const router = createNavigationService()
-  void router.navigate('/local/some-project/settings')
+  void router.navigate('/local/some-project?settings=user')
   router.connect(async (to) => {
     events.push(`navigate ${to}`)
   })

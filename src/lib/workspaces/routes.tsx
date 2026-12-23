@@ -1,5 +1,5 @@
+import { dialogs, PATHS } from '@src/lib/routePaths'
 import type { Load, Screen } from '@src/lib/navigation/navigation'
-import { PATHS } from '@src/lib/routePaths'
 import { WorkspaceRoute } from '@src/lib/workspaces/WorkspaceRoute'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
@@ -39,12 +39,12 @@ export function createWorkspaceRoutes({
         </WorkspaceRoute>
       ),
       dialogs: {
-        [PATHS.SETTINGS]: unbound ? (
+        [dialogs.settings]: unbound ? (
           unbound.settings
         ) : (
           <ProjectSettings currentSession={inputs.session} />
         ),
-        [PATHS.TELEMETRY]: <Telemetry />,
+        [dialogs.telemetry]: <Telemetry />,
       },
     }
   }

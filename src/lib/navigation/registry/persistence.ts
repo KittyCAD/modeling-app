@@ -10,20 +10,15 @@ export type UrlField = {
   restore: (value: string | undefined) => void
 }
 
-/** An opted-in dialog shares a section over a resource. Only history can tell
- * whether Close should return to a previous visit. */
-export type UrlDialog = {
-  kind: 'dialog'
-  path: string
-  publish: (entry: Entry) => { tab?: string; target?: string; fromApp: boolean }
-  restore: (section: {
-    tab?: string
-    target?: string
-    fromApp: boolean
-  }) => Entry['state']
+// Entry fields are reconstructed before selection. Their decoders must be pure.
+// Only the value is shareable. Private history metadata stays with the visit.
+export type EntryField = {
+  kind: 'entry'
+  key: string
+  publish: (entry: Entry) => { value: string; history?: string } | undefined
+  restore: (entry: Entry, history?: string) => Entry['state']
 }
-
-export type UrlPersistence = UrlField | UrlDialog
+export type UrlPersistence = UrlField | EntryField
 export type Persistence = readonly UrlPersistence[]
 
 export const { urlPersistenceFacet } = contract({
@@ -33,7 +28,7 @@ export const { urlPersistenceFacet } = contract({
       // No registration order can give one feature another feature's data.
       const owners = new Set<string>()
       for (const item of items) {
-        const key = item.kind === 'field' ? 'ui.' + item.key : item.path
+        const key = item.kind === 'field' ? 'ui.' + item.key : item.key
         if (owners.has(key)) {
           // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Reject ambiguous Plankton configurations when reading the facet.
           throw new Error('Duplicate URL persistence owner for ' + key)

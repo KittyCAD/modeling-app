@@ -1,3 +1,4 @@
+import { dialogs, buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { shellAddress } from '@src/lib/navigation/selection'
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
@@ -9,7 +10,6 @@ import {
 } from '@src/lib/settings/navigation'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
-import { PATHS } from '@src/lib/routePaths'
 import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
 import {
   workspaceChoices,
@@ -77,10 +77,13 @@ export function createGlobalWorkspace({
   )
   const route = computed(() => {
     const entry = withoutSettings(selectionEntry(router.value.selection.value))
-    const shell = shellAddress(entry.pathname)
+    const shell = shellAddress(entry.pathname, entry.search)
     const location =
-      shell.dialog === PATHS.TELEMETRY
-        ? { ...entry, pathname: shell.base }
+      shell.dialog === dialogs.telemetry
+        ? {
+            ...entry,
+            search: buildDialogReturnUrl('', dialogs.telemetry, entry.search),
+          }
         : entry
     const params = new URLSearchParams(location.search)
     const home = location.pathname === PATHS.HOME

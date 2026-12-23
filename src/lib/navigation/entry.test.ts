@@ -102,8 +102,8 @@ it('recognizes a library named settings underneath a nested dialog', () => {
     libraryId: 'settings',
     dialog: undefined,
   })
-  expect(shellAddress('/library/settings/settings')).toMatchObject({
+  expect(shellAddress('/library/settings', '?settings=user')).toMatchObject({
     libraryId: 'settings',
-    dialog: '/settings',
+    dialog: 'settings',
   })
 })

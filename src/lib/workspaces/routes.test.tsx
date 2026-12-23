@@ -1,10 +1,10 @@
-import { useNavigation } from '@src/lib/navigation/NavigationView'
-import { testNavigation, TestView } from '@src/test-setup/navigation'
 import {
+  dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-  PATHS,
 } from '@src/lib/routePaths'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
@@ -51,7 +51,7 @@ function Dialog({ name }: { name: string }) {
           void navigate(
             buildDialogReturnUrl(
               location.pathname,
-              name === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
+              name === 'Settings' ? dialogs.settings : dialogs.telemetry,
               location.search
             )
           )
@@ -96,7 +96,7 @@ it.each([
         router!.navigate(
           buildDialogUrl(
             initial.pathname,
-            dialog === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
+            dialog === 'Settings' ? dialogs.settings : dialogs.telemetry,
             initial.search,
             dialog === 'Settings' ? 'user' : undefined
           )

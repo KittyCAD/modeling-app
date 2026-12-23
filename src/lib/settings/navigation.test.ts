@@ -22,7 +22,7 @@ it.each(['/library/settings', '/local/%2Fmy%20project', '/project/telemetry'])(
     expect(link.replace).toBe(false)
     expect(link.state.workspaceTabId).toBe('independent-tab:original')
     const url = new URL(link.to, 'https://example.org')
-    expect(url.pathname).toBe(pathname + '/settings')
+    expect(url.pathname).toBe(pathname)
     const direct = {
       pathname: url.pathname,
       search: url.search,
@@ -41,8 +41,8 @@ it.each(['/library/settings', '/local/%2Fmy%20project', '/project/telemetry'])(
 
 it('discards an invalid visit and falls back to the bookmarked section', () => {
   const link = {
-    pathname: '/home/settings',
-    search: '?tab=user',
+    pathname: '/home',
+    search: '?settings=user',
     hash: '#workspaces',
     state: { settings: { section: { tab: 'unknown' }, fromApp: true } },
   }

@@ -103,15 +103,15 @@ it('replaces a startup redirect and publishes only the final Settings section un
   )
   expect(push).not.toHaveBeenCalled()
   await service.navigate(
-    '/local/%2Fpart/settings?file=a%23b.kcl&tab=user#workspaces'
+    '/local/%2Fpart?file=a%23b.kcl&settings=user#workspaces'
   )
   await service.navigate(
-    '/local/%2Fpart/settings?file=a%23b.kcl&tab=project#units',
+    '/local/%2Fpart?file=a%23b.kcl&settings=project#units',
     { replace: true }
   )
   expect(push).toHaveBeenCalledTimes(1)
   expect(location.hash).toBe(
-    '#/local/%2Fpart/settings?file=a%23b.kcl&tab=project#units'
+    '#/local/%2Fpart?file=a%23b.kcl&settings=project#units'
   )
   expect(
     settingsVisit(restoreVisit(history.state, [settingsPersistence])?.state)
@@ -172,9 +172,9 @@ it('uses traversal state even if the address differs and aborts superseded loads
 })
 it('normalizes trailing slashes and restores a direct global Settings section', async () => {
   const { service } = mount('/settings?tab=user#workspaces', [
-    { path: '/home', dialogs: { '/settings': 'settings' } },
+    { path: '/home', dialogs: { settings: 'settings' } },
   ])
-  expect(location.pathname).toBe('/home/settings')
+  expect(location.pathname).toBe('/')
   expect(
     settingsVisit(restoreVisit(history.state, [settingsPersistence])?.state)
       ?.section
@@ -271,11 +271,11 @@ it('shows the unavailable address without pushing a failed visit', async () => {
 
 it('retains the Settings section when the loader redirects through sign-in', async () => {
   const target =
-    '/project/bracket/settings?file=hello%20world.kcl&tab=user#workspaces'
+    '/project/bracket?file=hello%20world.kcl&settings=user#workspaces'
   mount(target, [
     {
       path: '/project/:id',
-      dialogs: { '/settings': 'settings' },
+      dialogs: { settings: 'settings' },
       loader: ({ request }) =>
         redirect(
           '/signin?' +

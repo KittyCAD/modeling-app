@@ -1,7 +1,7 @@
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openSettings } from '@src/lib/settings/navigation'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { openTelemetry, selectedShell } from '@src/lib/navigation/selection'
-import { PATHS } from '@src/lib/routePaths'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
@@ -18,16 +18,16 @@ export function projectRouteCommands(projects: ProjectSessionService) {
         [
           {
             name: 'Go to Settings',
-            path: PATHS.SETTINGS,
+            open: (router: RouterRegistryService) => openSettings(router, {}),
             description: 'Go to the settings page',
           },
           {
             name: 'Go to Telemetry',
-            path: PATHS.TELEMETRY,
+            open: openTelemetry,
             description: 'View the Telemetry metrics',
           },
         ] as const
-      ).map(({ name, path, description }) =>
+      ).map(({ name, open, description }) =>
         contribute(commandsFacet, () => {
           const session = projects.currentSession.value
           return {
@@ -52,9 +52,7 @@ export function projectRouteCommands(projects: ProjectSessionService) {
               const navigation = router.routerService.current.value
               if (!navigation || !selectedShell(navigation)?.project)
                 return new Error('No project route is active')
-              return path === PATHS.SETTINGS
-                ? openSettings(navigation, {})
-                : openTelemetry(navigation)
+              return open(navigation)
             },
           } satisfies InputOf<typeof commandsFacet>
         })
