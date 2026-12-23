@@ -75,6 +75,30 @@ function runTestForTheme(mode: Themes) {
       },
     })
 
+    // The snapshots show the Share button and unlimited credits.
+    await page.route('**/user/org', (route) =>
+      route.fulfill({
+        json: {
+          id: '12902000-0000-4000-8000-000000000091',
+          name: 'Sketch team',
+        },
+      })
+    )
+    await page.route('**/user/payment/balance**', (route) =>
+      route.fulfill({ json: { amount_due_after_credits: 0 } })
+    )
+    await page.route('**/user/payment/subscriptions', (route) =>
+      route.fulfill({
+        json: {
+          modeling_app: {
+            name: 'team',
+            zoo_tools_included: ['modeling_app'],
+            endpoints_included: ['ml'],
+          },
+        },
+      })
+    )
+
     await folderSetupFn(async () => {
       const userDir = await fs.join(
         await fs.getPath('appData'),
