@@ -1,5 +1,4 @@
 import { ActionButton } from '@src/components/ActionButton'
-import { isStepFile } from '@src/lib/fileExtensions'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import fsZds from '@src/lib/fs-zds'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
@@ -115,7 +114,6 @@ type TreeHost = Omit<Host, 'update'> & {
   documentHistory: boolean
   primary: Set<string>
   contextFor: (item: LayoutLeaf) => AreaContext
-  areaFor: (item: LayoutLeaf) => AreaContribution | undefined
   commandOwners: Set<string>
   duplicates: Set<string>
   edit: Editing
@@ -269,7 +267,7 @@ function AreaIndicator({
   )
     return null
   const instance = context.active
-  const area = host.areaFor(layout)
+  const area = host.areas.find((a) => a.id === layout.areaId)
   if (!instance || area?.scope !== 'file' || !area.Indicator) return null
   return (
     <area.Indicator
@@ -347,7 +345,7 @@ function AreaHeader({
       node.removeEventListener('keydown', key)
     }
   }, [])
-  const area = host.areaFor(layout)
+  const area = host.areas.find((a) => a.id === layout.areaId)
   const label = area?.label ?? layout.areaId
   const context = host.contextFor(layout)
   const locks = host.arrangement?.fileLocks
@@ -388,7 +386,7 @@ function AreaHeader({
       <SearchablePicker
         label="Area type"
         buttonLabel="Show area types"
-        value={area?.id ?? layout.areaId}
+        value={layout.areaId}
         options={host.areas}
         fallbackLabel={label}
         placement="area"
@@ -398,8 +396,7 @@ function AreaHeader({
         }
         onChange={(areaId) => {
           const selected = host.areas.find((a) => a.id === areaId)
-          if (!selected || areaId === area?.id || areaId === layout.areaId)
-            return
+          if (!selected || areaId === layout.areaId) return
           host.edit.update(
             changeType(host.edit.root, layout.id, {
               areaId,
@@ -461,7 +458,7 @@ function AreaHeader({
         data-testid={
           layout.areaId === 'editors.code'
             ? 'code-pane-button'
-            : `area-toggle-${area?.id ?? layout.areaId}`
+            : `area-toggle-${layout.areaId}`
         }
         aria-pressed={
           layout.areaId === 'editors.code' ? !layout.collapsed : undefined
@@ -514,7 +511,9 @@ function resizeHandleProps(
 
 function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
-  const area = host.areaFor(layout)
+  const area = host.areas.find(
+    (a) => a.id === layout.areaId && a.scope === layout.scope
+  )
   if (layout.areaId === emptyId)
     return (
       <section
@@ -563,12 +562,12 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const { arranging, source } = host.edit
   return (
     <section
-      data-testid={`area-${area?.id ?? layout.areaId}`}
+      data-testid={`area-${layout.areaId}`}
       data-area-instance={layout.id}
       aria-label={label}
       tabIndex={-1}
       data-area-id={layout.id}
-      data-area-type={area?.id ?? layout.areaId}
+      data-area-type={layout.areaId}
       data-destination={source && source.item.id !== layout.id ? '' : undefined}
       className={`${styles.area} ${styles.tile} bg-default`}
     >
@@ -673,7 +672,9 @@ function Rail({
       className={`${styles.tile} flex shrink-0 bg-default p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col gap-1 overflow-y-auto' : 'h-9 gap-4 overflow-x-auto'}`}
     >
       {items.map((item) => {
-        const area = host.areaFor(item)
+        const area = host.areas.find(
+          (a) => a.id === item.areaId && a.scope === item.scope
+        )
         const label = area?.label ?? item.areaId
         const swapping =
           host.edit.source?.kind === 'move' &&
@@ -692,7 +693,7 @@ function Rail({
               data-testid={
                 item.areaId === 'editors.code'
                   ? 'code-pane-button'
-                  : `area-toggle-${area?.id ?? item.areaId}`
+                  : `area-toggle-${item.areaId}`
               }
               aria-pressed={item.areaId === 'editors.code' ? false : undefined}
               data-area-instance={item.id}
@@ -957,43 +958,18 @@ export function WorkspaceHost({
     const area = areas.find((a) => a.id === item.areaId)
     if (area && !disabled.has(area.id)) choices.push(area)
   }
-  // Only the presentation follows the file. Layout edits and locks must still
-  // refer to the original Modeling placement when a STEP file is on screen.
-  const viewer =
-    arrangement?.definition.id === 'modeling'
-      ? choices.find((a) => a.id === 'viewer')
-      : undefined
-  const areaFor = (
-    item: LayoutLeaf,
-    options: readonly AreaContribution[] = choices
-  ) => {
-    const binding = contextFor(item)
-    if (
-      viewer &&
-      item.areaId === 'kcl.modeling' &&
-      binding.scope === 'file' &&
-      isStepFile(binding.active?.editor.src.value) &&
-      hasWorkspaceBinding(binding, viewer)
-    )
-      return viewer
-    return options.find((a) => a.id === item.areaId && a.scope === item.scope)
-  }
   // Preserve missing contributions in the document and expose them in Arrange.
   if (!arranging) {
     for (const item of leaves(layout)) {
-      if (!hasArea(item, areas) && !areaFor(item)) disabled.add(item.areaId)
+      if (!hasArea(item, areas)) disabled.add(item.areaId)
     }
   }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
-  const presentations = items.map((item) => {
-    const area = areaFor(item)
-    return area && area.id !== item.areaId ? { ...item, areaId: area.id } : item
-  })
   useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
-    presentations,
+    items,
     contextFor,
     owners.current
   )
@@ -1056,7 +1032,7 @@ export function WorkspaceHost({
     if (surface)
       placement.animateChanges(
         surface,
-        presentations,
+        items,
         reduceMotion,
         selection,
         arrangement?.definition
@@ -1112,7 +1088,6 @@ export function WorkspaceHost({
   const host: TreeHost = {
     context,
     contextFor,
-    areaFor,
     documentHistory: bound.size > 0,
     arrangement,
     areas: choices,
@@ -1172,18 +1147,12 @@ export function WorkspaceHost({
                 selection={selection}
                 edit={edit}
                 areas={host.areas}
-                sourceLabel={source && areaFor(source.item)?.label}
                 pointer={drag.pointer}
                 startNew={drag.startNew}
               />
             </ArrangeBarPortal>
           )}
-          {edit.arranging && (
-            <Grid
-              preview={drag.preview}
-              areaFor={(item) => areaFor(item, areas)}
-            />
-          )}
+          {edit.arranging && <Grid preview={drag.preview} areas={areas} />}
         </div>
       </div>
       {items

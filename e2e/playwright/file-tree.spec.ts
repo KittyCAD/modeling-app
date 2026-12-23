@@ -124,7 +124,9 @@ test(
     await expect(textEditor).toHaveText('No extension')
 
     await fileTree.openFile('sample.step')
-    await expect(page.getByTestId('area-viewer')).toBeVisible()
+    await expect(
+      page.getByTestId('area-kcl.modeling').getByTestId('stream')
+    ).toBeVisible()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(textEditor).toContainText('ISO-10303-21;')
     await paneRegion(page, 'code')

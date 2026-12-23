@@ -26,14 +26,16 @@ export function createAreaBindings(
   const lifetime = createEditorCleanup()
   const choice = signal<string | undefined>(undefined)
   const options = computed(() => {
+    const input = editorMatchContext(editor)
     const available = areas.value
-      .filter(
-        (area) =>
-          !editor.src.value ||
-          matchesEditor(area.matches, editorMatchContext(editor))
-      )
+      .filter((area) => !editor.src.value || matchesEditor(area.matches, input))
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
+    const keys = new Map<EditorAreaContribution, unknown>()
+    for (const area of available) {
+      keys.set(area, area.bindingKey?.(input))
+    }
     return {
+      keys,
       available,
       selected:
         available.find((area) => area.id === choice.value) ?? available[0],
@@ -41,7 +43,7 @@ export function createAreaBindings(
   })
   const instances = new Map<
     EditorAreaContribution,
-    { binding: EditorAreaBinding; dispose: () => void }
+    { key: unknown; binding: EditorAreaBinding; dispose: () => void }
   >()
   const bound = signal<
     { area: EditorAreaContribution; binding: EditorAreaBinding } | undefined
@@ -67,6 +69,7 @@ export function createAreaBindings(
   function acquire(area: EditorAreaContribution) {
     let instance = instances.get(area)
     if (!instance) {
+      const key = options.peek().keys.get(area)
       const resources = createEditorCleanup()
       let component: ReturnType<EditorAreaContribution['bind']>
       try {
@@ -90,7 +93,7 @@ export function createAreaBindings(
         resources.dispose()
         return
       }
-      instance = { binding, dispose: resources.dispose }
+      instance = { key, binding, dispose: resources.dispose }
       instances.set(area, instance)
     }
     return instance
@@ -100,9 +103,9 @@ export function createAreaBindings(
     if (lifetime.closed || refreshing) return
     refreshing = true
     try {
-      const available = options.peek().available
+      const { available, keys } = options.peek()
       for (const [area, instance] of instances) {
-        if (available.includes(area)) continue
+        if (keys.has(area) && Object.is(instance.key, keys.get(area))) continue
         // Detach before invoking contributed cleanup, even if it fails.
         instances.delete(area)
         instance.dispose()
@@ -143,7 +146,8 @@ export function createAreaBindings(
     })
   )
   const state = computed<EditorAreaState>(() => ({
-    ...options.value,
+    available: options.value.available,
+    selected: options.value.selected,
     binding:
       bound.value?.area === options.value.selected
         ? (bound.value?.binding ?? { type: 'unbound' })

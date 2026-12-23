@@ -10,7 +10,10 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
+import {
+  sceneSourcesFacet,
+  type SceneSource,
+} from '@src/lib/viewer/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { isStepFileExtension } from '@src/lib/fileExtensions'
 
@@ -51,14 +54,15 @@ export default factory({
         }
       },
     })
+    const sceneSource: SceneSource = {
+      id: 'step',
+      matches,
+      open: (host) => openScene(host, capability, version),
+    }
     return {
       items: [
         contribute(executorCapabilityFacet, () => capability),
-        contribute(sceneSourcesFacet, () => ({
-          id: 'step',
-          matches,
-          open: (host) => openScene(host, capability, version),
-        })),
+        contribute(sceneSourcesFacet, () => sceneSource),
         contribute(editorReadOnlyPoliciesFacet, () => ({
           id: 'step.preview',
           matches,

@@ -8,7 +8,7 @@ import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { isStepFile, STEP_FILE_EXTENSIONS } from '@src/lib/fileExtensions'
+import { STEP_FILE_EXTENSIONS } from '@src/lib/fileExtensions'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   createTabActions,
@@ -127,15 +127,9 @@ function interfaceWorkspace(
 
 const modelDesign: WorkspaceCandidate = {
   ...design('file'),
-  matches: ({ tab, available }) => {
-    const areaId =
-      tab.scope === 'file' && isStepFile(tab.file.path)
-        ? 'viewer'
-        : 'kcl.modeling'
-    return (
-      available === undefined || available.some((area) => area.id === areaId)
-    )
-  },
+  matches: ({ available }) =>
+    available === undefined ||
+    available.some((area) => area.id === 'kcl.modeling'),
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },

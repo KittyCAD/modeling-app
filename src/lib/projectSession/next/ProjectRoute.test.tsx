@@ -12,6 +12,9 @@ import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { librarySearch } from '@src/lib/home/librarySearch'
 import homeAreas from '@src/lib/home/registry'
+import { withScenePreview } from '@src/lib/viewer/registry/inspection'
+import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
+import { observe } from '@src/registry/inputs'
 import viewer from '@src/lib/viewer/registry'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -3363,13 +3366,25 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  const modelingArea = contribute(workspaceAreasFacet, () => ({
-    id: 'kcl.modeling',
-    label: 'Modeling',
-    scope: 'file' as const,
-    matches: '.kcl' as const,
-    bind: () => () => <p>Modeling scene</p>,
-  }))
+  const modelingArea = factory({
+    dependencies: { sources: observe(sceneSourcesFacet) },
+    create: ({ sources }) => ({
+      items: [
+        contribute(workspaceAreasFacet, () =>
+          withScenePreview(
+            {
+              id: 'kcl.modeling',
+              label: 'Modeling',
+              scope: 'file',
+              matches: '.kcl',
+              bind: () => () => <p>Modeling scene</p>,
+            },
+            sources
+          )
+        ),
+      ],
+    }),
+  })
   it('previews STEP files in the Design modeling pane and restores Modeling for KCL', async () => {
     await services.replace(menuEntries, [
       modelingArea,
@@ -3408,7 +3423,7 @@ describe('project screen', () => {
 
     for (const name of ['plate.step', 'pin.STP']) {
       await open(name)
-      const scene = await screen.findByRole('region', { name: '3D Viewer' })
+      const scene = await screen.findByRole('region', { name: 'Modeling' })
       expect(await within(scene).findByText(name)).toBeVisible()
       expect(within(scene).getByTestId('stream')).toBeVisible()
       expect(scene).toHaveAttribute('data-area-instance', 'modeling-scene')
@@ -3430,21 +3445,21 @@ describe('project screen', () => {
     expect(tabs.selection.peek()?.arrangement.get()).toBe(layout)
 
     await open('pin.STP')
-    const viewerPane = screen.getByRole('region', { name: '3D Viewer' })
+    const modelingPane = screen.getByRole('region', { name: 'Modeling' })
     await user.pointer({
-      target: within(viewerPane).getByRole('combobox', { name: 'Area type' }),
+      target: within(modelingPane).getByRole('combobox', { name: 'Area type' }),
       keys: '[MouseRight]',
     })
     await user.click(
       await screen.findByRole('menuitem', { name: 'Move or swap…' })
     )
-    expect(screen.getByText('Moving 3D Viewer')).toBeVisible()
+    expect(screen.getByText('Moving Modeling')).toBeVisible()
     await click('Cancel move')
 
     const arrangement = tabs.selection.peek()?.arrangement
     await act(async () => arrangement?.begin())
-    const surface = viewerPane.closest('[data-layout-surface]')
-    const corner = viewerPane.querySelector<HTMLElement>(
+    const surface = modelingPane.closest('[data-layout-surface]')
+    const corner = modelingPane.querySelector<HTMLElement>(
       '[data-resize="bottom-right"]'
     )
     if (!surface || !corner) throw new Error('Missing resize surface')
@@ -3457,16 +3472,16 @@ describe('project screen', () => {
     fireEvent.pointerDown(corner, { ...pointer, clientX: 800, clientY: 600 })
     fireEvent.pointerMove(corner, { ...pointer, clientX: 700, clientY: 500 })
     expect(screen.getByText('· Resize').parentElement).toHaveTextContent(
-      '3D Viewer'
+      'Modeling'
     )
     fireEvent.keyDown(window, { key: 'Escape' })
     await act(async () => arrangement?.cancel())
     expect(localStorage.getItem('zds.workspace.modeling')).toBe(saved)
 
-    await click('Collapse 3D Viewer')
-    await click('Expand 3D Viewer')
+    await click('Collapse Modeling')
+    await click('Expand Modeling')
     const scene = within(
-      await screen.findByRole('region', { name: '3D Viewer' })
+      await screen.findByRole('region', { name: 'Modeling' })
     )
     await user.click(scene.getByRole('button', { name: 'Lock to this file' }))
     await open('main.kcl')
@@ -3480,7 +3495,8 @@ describe('project screen', () => {
       await tabs.selection.peek()?.select('manufacture')
     })
     await open('plate.step')
-    expect(await screen.findByTestId('stream')).toBeVisible()
+    const preview = await screen.findByRole('region', { name: '3D Viewer' })
+    expect(await within(preview).findByTestId('stream')).toBeVisible()
     expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
   })
 
