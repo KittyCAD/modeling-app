@@ -135,7 +135,9 @@ test(
     // Verify the URL and that you can see a list of shortcuts
     await expect
       .poll(() =>
-        new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('tab')
+        new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get(
+          'settings'
+        )
       )
       .toBe('keybindings')
     await expectKeybindingsSettingsVisible(page)
@@ -154,16 +156,16 @@ test(
     const settingsCloseButton = page.getByTestId('settings-close-button')
 
     await openUserSettings(page)
-    await expect.poll(() => page.url()).toContain('/settings')
+    await expect.poll(() => page.url()).toContain('settings=')
 
     // Make sure that delete doesn't go back from settings
     await page.keyboard.press('Delete')
-    await expect.poll(() => page.url()).toContain('/settings')
+    await expect.poll(() => page.url()).toContain('settings=')
 
     // Now close the settings and try delete again,
     // make sure it doesn't go back to settings
     await settingsCloseButton.click()
     await page.keyboard.press('Delete')
-    await expect.poll(() => page.url()).not.toContain('/settings')
+    await expect.poll(() => page.url()).not.toContain('settings=')
   }
 )

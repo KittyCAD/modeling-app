@@ -17,24 +17,24 @@ import {
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
 import {
-  type Layout,
   type Arrangement,
-  type Workspace,
   collapseOthers,
   createArrangement,
+  type Layout,
   leaves,
   revealDefaultArea,
   updateLayout,
   validLayout,
+  type Workspace,
 } from '@src/lib/workspaces/layout'
 import { insertArea } from '@src/lib/workspaces/layoutEdits'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import {
   area,
-  modeling,
-  libraryView,
   homeModelColumn,
   homePreview,
+  libraryView,
+  modeling,
   newProjectHome,
   recentChats,
 } from '@src/lib/workspaces/presets'
@@ -75,8 +75,9 @@ async function setup(registry: Registry) {
 it('requires a matching Modeling Area even for KCL links', () => {
   const project = { kind: 'local', path: '/example' } as const
   const tab = {
-    scope: 'file',
-    file: { project, path: 'parts/hinge.KCL' },
+    scope: 'project',
+    project,
+    file: 'parts/hinge.KCL',
   } as const
   expect(resolveWorkspace(presets, { tab })?.id).toBe('code')
   expect(resolveWorkspace(presets, { tab, languageId: 'kcl' })?.id).toBe('code')
@@ -86,15 +87,16 @@ it('requires a matching Modeling Area even for KCL links', () => {
 it('keeps custom file rules ahead of Design and Design ahead of a generic layout', () => {
   const context = {
     tab: {
-      scope: 'file',
-      file: { project: { kind: 'cloud', id: 'example' }, path: 'part.fixture' },
+      scope: 'project',
+      project: { kind: 'cloud', id: 'example' },
+      file: 'part.fixture',
     },
     available: [{ id: 'kcl.modeling' }],
   } as const
   const generic: Workspace = {
     id: 'generic',
     label: 'Generic',
-    defaultScope: 'file',
+    defaultScope: 'project',
     defaultVersion: 1,
     layout: area('code', 'file'),
   }
@@ -112,15 +114,15 @@ it('keeps custom file rules ahead of Design and Design ahead of a generic layout
 
 it('defaults to three open Design columns and a collapsed Libraries column', () => {
   const project = { kind: 'cloud' as const, id: 'example' }
-  const file = { project, path: 'main.kcl' }
+  const file = 'main.kcl'
   for (const tab of [
     { scope: 'global' },
     { scope: 'project', project },
-    { scope: 'file', file },
+    { scope: 'project', project, file },
   ] as const) {
     const context = {
       tab,
-      available: tab.scope === 'file' ? [{ id: 'kcl.modeling' }] : [],
+      available: 'file' in tab ? [{ id: 'kcl.modeling' }] : [],
     }
     const choices = presets.filter((item) => matchesWorkspace(item, context))
     const labels = choices.map(({ workspace }) => workspace.label)
@@ -147,7 +149,7 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
       kind: 'split',
       direction: 'vertical',
       children:
-        tab.scope === 'file'
+        'file' in tab
           ? [
               area('feature-tree', 'file', 'kcl.feature-tree'),
               area('named-views', 'file', 'kcl.named-views', true),
@@ -163,7 +165,7 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
             ],
     })
     expect(scene).toEqual(
-      tab.scope === 'file'
+      'file' in tab
         ? area('modeling-scene', 'file', 'kcl.modeling')
         : area('viewer', 'file', 'viewer')
     )
@@ -298,8 +300,8 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
   for (const tab of [
     { scope: 'global' },
     { scope: 'project', project },
-    { scope: 'file', file: { project, path: 'main.kcl' } },
-    { scope: 'file', file: { project, path: 'notes.md' } },
+    { scope: 'project', project, file: 'main.kcl' },
+    { scope: 'project', project, file: 'notes.md' },
   ] as const) {
     const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
     const interfaces = choices.filter(
@@ -319,7 +321,7 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
   }
 })
 
-it.each(['api', 'interface-project', 'interface-file'])(
+it.each(['api', 'interface-project'])(
   'upgrades the old %s sidebar and keeps saved split weights and status',
   (id) => {
     const workspace = presets.find((p) => p.workspace.id === id)!.workspace
@@ -547,8 +549,9 @@ it('lets Zookeeper reopen Manufacturing in a Home preview', async ({
   await registry.replace(features, [manufacture])
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/example' }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: '/example' },
+      file: 'main.kcl',
     },
     opening,
     projects.retain,
@@ -826,10 +829,28 @@ it('falls back to the current dashboard for retired Home links', () => {
   expect(resolveWorkspace(presets, context, 'home')?.id).toBe('home.dashboard')
 })
 
-it('keeps the dedicated library view out of the Home picker', () => {
-  expect(presets.map(({ workspace }) => workspace.id)).not.toContain(
-    libraryView.id
-  )
-  expect(validLayout(libraryView.layout)).toBe(true)
-  expect(libraryView.layout).toMatchObject({ areaId: 'home.libraries' })
+it('upgrades only the stock Libraries layout to the Welcome and Libraries split', () => {
+  const restore = (root: Layout) =>
+    createArrangement(libraryView, undefined, {
+      getItem: () =>
+        JSON.stringify({
+          version: 3,
+          workspace: libraryView.id,
+          defaultVersion: 1,
+          root,
+        }),
+      setItem: vi.fn(),
+    })
+  const libraries = area('home.libraries', 'global')
+  const welcome = area('home.welcome', 'global')
+  const arrangement = restore(libraries)
+  expect(arrangement.get()).toMatchObject({
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [welcome, libraries],
+  })
+  const custom = restore(welcome)
+  expect(custom.get()).toEqual(welcome)
+  custom.reset(libraryView)
+  expect(custom.get()).toEqual(arrangement.get())
 })

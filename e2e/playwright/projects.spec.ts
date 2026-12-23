@@ -1785,7 +1785,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, fs, folderSetupFn, homePage }) => {
     const projectData = [
       ['basic bracket', 'focusrite_scarlett_mounting_bracket.kcl'],
       ['basic-cube', 'basic_fillet_cube_end.kcl'],
@@ -1806,7 +1806,7 @@ test(
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
-    page.on('console', console.log)
+    await homePage.projectsLoaded()
 
     // Our locator constants
     const searchInput = page.getByPlaceholder('Search projects')

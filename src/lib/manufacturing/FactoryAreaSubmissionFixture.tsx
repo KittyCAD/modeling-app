@@ -25,7 +25,7 @@ import {
 } from '@testing-library/react'
 import { contribute, provide } from 'plankton'
 import { assert, onTestFinished, expect, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import { savedPart } from '@src/lib/manufacturing/project'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -46,8 +46,8 @@ import {
 } from '@src/lib/manufacturing/registry/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createArrangement } from '@src/lib/workspaces/layout'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { partsOf } from '@src/lib/manufacturing/draft'
 import type { Part } from '@src/lib/manufacturing/part'
 
@@ -128,9 +128,9 @@ export async function prepareProjectSubmission({
       }
     }
   )
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const projects = testProjects()
   const opening = projects.openProject({
     contents: { name: 'Assembly', path: root, children: [] },
@@ -296,9 +296,9 @@ export async function prepareProjectSubmission({
     parts: parts.map((part) => specified(part)),
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <JobFormView />
-    </MemoryRouter>
+    </TestNavigation>
   )
   await screen.findByRole('button', { name: 'Next: Shipping' })
   if (pendingDrawing) {

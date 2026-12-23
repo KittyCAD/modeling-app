@@ -1,7 +1,3 @@
-import {
-  sceneSourcesFacet,
-  type SceneSource,
-} from '@src/lib/viewer/registry/contract'
 import step from '@src/lib/step/registry'
 import viewer from '@src/lib/viewer/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -13,18 +9,19 @@ import { MachineManager } from '@src/lib/MachineManager'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
   commandSystemService,
+  commandsFacet,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
 import {
-  keymapService,
-  createKeymapTree,
   createEmptyPersistedKeymap,
+  createKeymapTree,
+  keymapService,
 } from '@src/registry/contracts/keymap'
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { signal } from '@preact/signals-core'
-import { factory, contribute, provide, Registry, slot } from 'plankton'
+import { contribute, factory, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
@@ -32,7 +29,6 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { LayoutType } from '@src/lib/layout/types'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
@@ -71,6 +67,10 @@ import {
   createTestKclScene,
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
+import {
+  type SceneSource,
+  sceneSourcesFacet,
+} from '@src/lib/viewer/registry/contract'
 
 const testKeymap = factory({
   create: () => ({
@@ -241,7 +241,7 @@ it.each([false, true])(
                 : layout
             }
             context={{
-              scope: 'file',
+              scope: 'project',
               opening,
               editors,
               active,
@@ -1167,7 +1167,7 @@ it.each([false, true])(
       const arrangement = createArrangement({
         id: 'modeling',
         label: 'Design',
-        defaultScope: 'file',
+        defaultScope: 'project',
         defaultVersion: 2,
         layout: {
           kind: 'split',
@@ -1184,7 +1184,7 @@ it.each([false, true])(
         <WorkspaceHost
           arrangement={arrangement}
           layout={arrangement.get()}
-          context={{ scope: 'file', opening, editors, active }}
+          context={{ scope: 'project', opening, editors, active }}
           areas={registry.get(workspaceAreasFacet)}
           update={() => {}}
         />

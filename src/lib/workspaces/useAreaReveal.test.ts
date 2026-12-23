@@ -24,7 +24,7 @@ it.each([
             'kcl.feature-tree': {},
           },
           label: 'Home',
-          defaultScope: 'file',
+          defaultScope: 'project',
           defaultVersion: 1,
           layout: area('tree', 'file', 'kcl.feature-tree'),
         },

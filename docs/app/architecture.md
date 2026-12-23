@@ -170,13 +170,165 @@ Navigation resolves a destination. A Tab holds its project opening until the Tab
 
 An Editor owns the text, undo history and document capabilities. Two Tabs showing the same file in one opening share that Editor. Each Tab keeps its own Workspace selection and live layout. A Workspace definition supplies matching rules and the initial layout.
 
-An Area consumes the most specific context it needs. In a File Tab, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
+An Area consumes the most specific context it needs. In a Project Tab with a selected file, Code uses the Editor, Project Files uses the containing Project, and Activity uses the signed-in account. Opening another file changes the Editor binding. Duplicating Modeling creates a second scene with its own actors and selection.
 
 Arrange mode edits a draft of the current Workspace. Submit applies the draft and Cancel restores the previous arrangement. Undoing a layout change leaves the Editor's undo history alone.
 
 An Area companion is a status bar item linked to a specific Area by its placement ID, type and scope. Moving the Area keeps that link. Removing the Area or changing its type removes the link in the same undo step. A companion can read its bound resource even when the Area is collapsed.
 
 See [Workspace authoring](../../src/lib/workspaces/README.md) for placement and persistence rules and [Author an Area](authoring-areas.md) for the contribution contract.
+
+## Navigation
+
+Consider `/project/123?file=part.kcl&settings=user#workspaces`. The Tab opens
+project 123 and selects `part.kcl`. Settings opens over that file at the
+Workspaces section. Closing Settings leaves the file selected.
+
+Features request navigation through the [navigation service](../../src/lib/navigation/registry/contract.ts)
+and read its [committed selection](../../src/lib/navigation/selection.ts).
+Use the feature’s action when one exists, such as [`openSettings`](../../src/lib/settings/navigation.ts).
+Leave browser reads and history writes to the navigation host.
+
+Choose the Plankton contribution by what a link should do.
+
+| Goal | Contribute to | Example |
+| --- | --- | --- |
+| Supply the context shared by a Tab’s Areas | [`tabScopeFacet`](../../src/lib/workspaces/registry/tabScopes.ts) | Project |
+| Recognize a path for an existing scope | [`scopeAddressFacet`](../../src/lib/workspaces/registry/scopeAddresses.ts) | `/project/123` |
+| Select a resource within that scope | [`navigationFacet`](../../src/lib/workspaces/registry/contract.ts) | `/?library=team` |
+| Restore feature state when someone reopens a link | [`urlPersistenceFacet`](../../src/lib/navigation/registry/persistence.ts) | `?settings=user#workspaces` |
+| Run an instruction once | [`launchFacet`](../../src/lib/navigation/registry/launch.ts) | `?cmd=set-layout&groupId=application` |
+
+### Tab scopes and addresses
+
+Workspaces supplies Global scope at `/`. Project Session supplies Project
+scope. Its [local address](../../src/lib/projectSession/registry/localAddress.ts)
+and [Cloud Projects’ address](../../src/lib/cloudProjects/registry/cloudAddress.ts)
+both use the same Project scope token.
+
+Use [`registerScope(scope, load)`](../../src/lib/workspaces/registry/tabScopes.ts)
+to tell Navigation how to prepare a Tab. The loader receives the decoded
+context, the selected URL and an abort signal. [Global](../../src/lib/workspaces/registry/loadGlobal.ts)
+suspends the active project and refreshes Home. [Project](../../src/lib/projectSession/registry/loadProject.ts)
+opens or resumes a session and selects a file, regardless of the address format.
+
+Pass the signal through asynchronous work and check it before changing
+selection. A newer visit or removal of the scope or address cancels the load.
+Return `redirect(destination)` to send the visit elsewhere. Opening a dialog
+over the current selection keeps the loaded scope.
+
+To accept another bookmark for a project, register a unique path prefix
+with that token. For example, this extension accepts `/example/demo` and
+leaves the existing cloud address writer in charge of shared links.
+
+```ts
+contribute(scopeAddressFacet, () =>
+  scopeAddress(projectScope, '/example', {
+    read: (name) => name === 'demo' ? { type: 'cloud', projectId: demoId } : undefined,
+  })
+)
+```
+
+The reader receives one decoded segment. If you also supply a writer,
+return an unescaped segment. Removing the scope disables its address formats.
+
+### Resource selection within a scope
+
+A Global Tab can open with no selection. [Manufacturing](../../src/lib/manufacturing/navigation.ts)
+uses `globalNavigation('job', …)` to select a job even when its source
+project is unavailable. The owner interprets the ID and chooses a default
+Workspace. Use the same owner’s `publish` function to build links.
+An empty or repeated ID reaches the owner as `null`. A link that selects
+both a job and a library shows a conflict.
+
+On a Project Tab, `?file=part.kcl` selects a file. The file can affect
+[which layouts match](../../src/lib/workspaces/matching.ts). Switching
+Workspaces or focusing an Area locked to another file keeps the Tab’s selection.
+
+### Share feature state in a URL
+
+Use an entry field for state that belongs to one visit. [Settings](../../src/lib/settings/navigation.ts)
+shares the section and records in history whether the dialog opened inside Zoo. Changing
+sections replaces the current visit. Back closes a dialog opened in the app.
+Closing a pasted Settings link keeps the user in Zoo.
+
+Use a signal field for a value that can change without navigating. For
+example, this filter shares `?ui.issues=open` and defaults to all issues
+when the field is absent, repeated or invalid.
+
+```ts
+contribute(urlPersistenceFacet, () => ({
+  kind: 'field',
+  owner: 'issues.filter',
+  key: 'issues',
+  publish: () => filter.value === 'open' ? 'open' : undefined,
+  restore: (value) => {
+    filter.value = value === 'open' ? 'open' : 'all'
+  },
+}))
+```
+
+Give each contribution a searchable `owner` name. A signal field with key
+`issues` publishes `ui.issues`. An entry field uses its key verbatim, so
+claiming `ui.issues` there would collide. Development builds check on startup
+and when extensions change. The error names the parameter and both owners.
+The [registry test](../../src/lib/navigation/registry/urlKeys.test.ts) also
+checks the bundled extensions. Leave the Plankton binding unkeyed so a
+binding override cannot hide a duplicate.
+
+Publish data that anyone with the link may see.
+Keep drafts and pending work with the feature.
+
+### Handle a one-time instruction in a link
+
+A link can carry both a command and a Zookeeper prompt. The shell claims
+the command first. The next entry still carries the prompt for a conversation
+pane to claim. Replacing the current entry at each step keeps Back from
+replaying either instruction.
+
+Register one stable descriptor and pass that same object to
+[`useLaunchRequest`](../../src/lib/navigation/routeInputs.ts). Lower
+`order` values run first. Keep matching and decoding free of side effects.
+
+```ts
+export const revealIssue = {
+  keys: ['revealIssue'],
+  order: 50,
+  matches: (params) => params.has('revealIssue'),
+  decode: (params) => params.get('revealIssue'),
+} satisfies LaunchInstruction
+
+export default contribute(launchFacet, () => revealIssue)
+```
+
+In the consumer, wait until the feature is ready. `consume()` returns
+`false` if another consumer already claimed the instruction or the user
+navigated away. Consume an empty value too, so the next instruction can run.
+
+```ts
+const launch = useLaunchRequest(revealIssue)
+useEffect(() => {
+  if (!ready || !launch) return
+  if (launch.consume() && launch.request) reveal(launch.request)
+}, [ready, launch, reveal])
+```
+
+During sign-in, the live entry keeps launch instructions out of the public
+callback. When sign-in leaves the document, [Navigation](../../src/lib/navigation/signIn.ts)
+saves the instructions in this tab’s session storage. Only the matching
+return address can claim them, once. With storage disabled, sign-in still
+opens the destination and skips the instruction.
+
+### Browser history
+
+The [browser boundary](../../src/lib/navigation/boundary.ts) reads the address at
+startup. After that, explicit navigation pushes a visit and changes to the
+current visit replace it. Back and Forward restore visits from history state.
+
+The [link serializer](../../src/lib/navigation/visit.ts) leaves launch instructions
+and private Tab and Workspace hints out of shared links. Two visits can share
+a public URL and still restore different Workspaces. A copied link opens the
+default Workspace for its selection.
 
 ## Execution and saving
 

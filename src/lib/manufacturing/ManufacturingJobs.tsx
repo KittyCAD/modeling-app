@@ -4,7 +4,6 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { Request } from '@src/lib/manufacturing/FactoryArea'
-import type { Binding } from '@src/lib/manufacturing/PartPicker'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -29,8 +28,8 @@ import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { isPending, revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
-  Manufacturing,
   jobTimestamp,
+  Manufacturing,
 } from '@src/lib/manufacturing/JobsList'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
@@ -38,23 +37,19 @@ import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
 } from '@src/lib/projectLibraries'
-import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
-  selectedTab,
-  selectedProject,
-  workspaceIdFromSearch,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
+  selectedProject,
+  selectedTab,
 } from '@src/lib/workspaces/tabs'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import {
-  routerService,
-  type RouterRegistryService,
-} from '@src/registry/contracts/router'
+import { selectedJob } from '@src/lib/manufacturing/navigation'
 import { Fragment, useEffect, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
+import type { Binding } from '@src/lib/manufacturing/PartPicker'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
@@ -412,50 +407,19 @@ function JobDetail({
   )
 }
 
-function setJobUrl(router: RouterRegistryService, id?: string) {
-  const location = router.location.peek()
-  const params = new URLSearchParams(location.search)
-  params.delete('action')
-  if (id) params.set('job', id)
-  else params.delete('job')
-  void Promise.resolve(
-    router.navigate(location.pathname + '?' + params.toString(), {
-      replace: true,
-      state: location.state,
-    })
-  ).catch(reportRejection)
-}
-
 function History({
   placement,
   account,
-  initial,
-  ownsJobUrl,
+  selected,
   inWorkspace,
 }: {
   account: FactoryAccount
-  initial?: string
-  ownsJobUrl: boolean
+  selected?: string | null
   inWorkspace: boolean
 } & GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const open = useOpenManufacture()
-  const [selected, setSelected] = useState(initial)
-  function select(id?: string) {
-    const router = registry.optional(routerService)
-    const location = router?.location.peek()
-    if (
-      !ownsJobUrl ||
-      !router ||
-      !location ||
-      (location.pathname !== PATHS.HOME && !initial)
-    ) {
-      setSelected(id)
-      return
-    }
-    setJobUrl(router, id)
-  }
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
@@ -467,6 +431,15 @@ function History({
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [account])
 
+  if (selected === null)
+    return (
+      <div>
+        <p role="alert">This job link is invalid.</p>
+        <button type="button" onClick={() => open({ action: 'all-jobs' })}>
+          All jobs
+        </button>
+      </div>
+    )
   if (selected)
     return (
       <JobDetail
@@ -474,7 +447,7 @@ function History({
         key={jobs.find((job) => job.id === selected)?.jobVersionId}
         id={selected}
         account={account}
-        back={() => select(undefined)}
+        back={() => open({ action: 'all-jobs' })}
       />
     )
 
@@ -510,7 +483,6 @@ function History({
           return title ? { ...job, title } : job
         }),
         hasMore: !!next,
-        viewJob: inWorkspace ? select : undefined,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (
           <ActionButton
@@ -627,12 +599,9 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
-  const router = registry.optional(routerService)
-  const params = new URLSearchParams(router?.location.value.search)
   const tabs = registry.optional(workspaceTabsService)
   const selection = tabs?.selection.value
-  const workspace = selection?.workspace.id ?? workspaceIdFromSearch(params)
-  const inWorkspace = workspace === 'manufacture'
+  const inWorkspace = selection?.workspace.id === 'manufacture'
   const firstPane =
     placement && inWorkspace
       ? leaves(placement.arrangement.get()).find(
@@ -655,8 +624,6 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
         <JobFormView
           placement={placement}
           onBack={() => {
-            if (router && placement.id === firstPane && params.has('job'))
-              setJobUrl(router)
             state.view.close()
           }}
           binding={
@@ -673,15 +640,13 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
     (!placement ||
       (placement.id === firstPane &&
         (!selection || selection.arrangement === placement.arrangement)))
-  const job = ownsJobUrl && params.get('job')
-  const initial = job && validate(job) ? job : undefined
+  const selected = ownsJobUrl && tabs ? selectedJob(tabs) : undefined
   return 'account' in state ? (
     <History
       placement={placement}
-      key={JSON.stringify([state.generation, initial])}
+      key={JSON.stringify([state.generation, selected])}
       account={state.account}
-      initial={initial}
-      ownsJobUrl={ownsJobUrl}
+      selected={selected}
       inWorkspace={inWorkspace}
     />
   ) : (

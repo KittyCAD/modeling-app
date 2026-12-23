@@ -61,7 +61,9 @@ export interface ProjectSessionService {
   listFiles: () => readonly FileEntry[]
   openProject: (
     project: Project,
-    options?: { reuse?: boolean }
+    // A navigation preparing an editor must retain the unselected opening
+    // until it either resumes the opening or releases it on failure.
+    options?: { reuse?: boolean; deferSelection?: boolean }
   ) => OpenProjectSession
   /** Look up an independently retained opening without changing selection or acquiring a claim. */
   findRetained: (source: ProjectSource) => OpenProjectSession | undefined
