@@ -1,7 +1,9 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useContext, type ComponentType } from 'react'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -23,6 +25,7 @@ export interface ModelingFeatureTreeSurface {
   fileOperations: FileOperationsRegistryService
   execution: ModelingFeatureTreeExecution
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  activateCommands?: ReadonlySignal<(() => void) | undefined>
   tree: ReadonlySignal<ComponentType<ModelingFeatureTreeProps> | undefined>
 }
 
@@ -67,18 +70,30 @@ export function createFeatureTreeArea(
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,
-      Component: ({ context }) => (
-        <>
-          <AreaMenu>
+      Component: function FeatureTreeArea({ context }) {
+        useSignals()
+        const boundCommands =
+          useContext(AreaPresentationContext).config?.commands === 'bound'
+        const surface = boundCommands ? context.surface.value : undefined
+        const activate =
+          surface && !surface.execution.value.readOnly
+            ? surface.activateCommands?.value
+            : undefined
+        return (
+          <>
+            {(!boundCommands || activate) && (
+              <AreaMenu>
+                <Suspense fallback={null}>
+                  <FeatureTreeMenu activate={activate} />
+                </Suspense>
+              </AreaMenu>
+            )}
             <Suspense fallback={null}>
-              <FeatureTreeMenu />
+              <FeatureTreeEditorView context={context} />
             </Suspense>
-          </AreaMenu>
-          <Suspense fallback={null}>
-            <FeatureTreeEditorView context={context} />
-          </Suspense>
-        </>
-      ),
+          </>
+        )
+      },
     }),
     attach: (
       instance: EditorAreaGroup,

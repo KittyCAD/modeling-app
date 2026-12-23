@@ -75,7 +75,7 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { createZoodleService } from '@src/lib/zoodle/tools'
-import type { PreviewCapture } from '@src/lib/projectSession/next/HomePreviewContext'
+import type { AreaCapture } from '@src/lib/workspaces/AreaCaptureContext'
 import type { ChangeEvent, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
@@ -99,7 +99,7 @@ export interface ZookeeperConversationProps {
     onCommand?: () => void
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
-    previewCapture?: PreviewCapture
+    previewCapture?: AreaCapture
     onIntroSweepEnd?: () => void
     existingChat?: boolean
     onFirstPrompt?: () => void
@@ -524,7 +524,7 @@ export const ZookeeperConversationInput = (
   const releaseEngine = useRef<(() => Promise<void>) | undefined>(undefined)
   const captureZoodleImage = useRef<CaptureZoodleImage>(null)
   const [viewerAnnotation, setViewerAnnotation] = useState<{
-    source: PreviewCapture
+    source: AreaCapture
     image: string
     tools: ReturnType<typeof createZoodleService>
   }>()

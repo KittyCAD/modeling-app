@@ -1057,7 +1057,14 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
     }
   )
-  test(
+  // Keep account projects out of the browser's library scan before Home loads.
+  const localLibraryTest = test.extend({
+    context: async ({ context, tronApp }, provide) => {
+      if (!tronApp) await mockCloudStorage(context, { startEmpty: true })
+      await provide(context)
+    },
+  })
+  localLibraryTest(
     'Rename a project from another library',
     { tag: '@web' },
     async ({ page, homePage, cmdBar, fs, folderSetupFn }) => {
