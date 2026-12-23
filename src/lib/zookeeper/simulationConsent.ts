@@ -7,13 +7,18 @@ import {
   ClientCommandError,
 } from '@src/lib/zookeeper/clientCommands'
 
+const maxSummaryLength = 16384
+
 export const simulationConsentCommand: ClientCommandDefinition = {
   id: 'simulation.request_consent',
   title: 'Request simulation consent',
   description: 'Reserved for server-initiated simulation offers.',
   input_schema: {
     type: 'object',
-    properties: { project_id: { type: 'string' } },
+    properties: {
+      project_id: { type: 'string' },
+      summary: { type: 'string' },
+    },
     required: ['project_id'],
     additionalProperties: false,
   },
@@ -140,7 +145,13 @@ export function createSimulationConsent(
         !validate(id) ||
         version(id) !== 4 ||
         seen.has(id) ||
-        Object.keys(args).length !== 1 ||
+        Object.keys(args).some(
+          (key) => key !== 'project_id' && key !== 'summary'
+        ) ||
+        (args.summary !== undefined &&
+          (typeof args.summary !== 'string' ||
+            !args.summary.trim() ||
+            args.summary.length > maxSummaryLength)) ||
         args.project_id !== active.projectId
       )
         return new ClientCommandError('Invalid or inactive simulation request.')
@@ -206,6 +217,7 @@ export function createSimulationConsent(
       turn.notice.value = ''
       turn.simulation.value = {
         requestId,
+        summary: args.summary,
         choose: finish,
         cancel: () => finish(),
       }

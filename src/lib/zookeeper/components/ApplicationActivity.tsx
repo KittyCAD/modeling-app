@@ -138,6 +138,11 @@ export function ActivityGroup({
           <legend className="text-sm font-medium text-default">
             Run this simulation?
           </legend>
+          {simulation.summary && (
+            <p className="my-2 max-h-64 overflow-y-auto whitespace-pre-line break-words text-default">
+              {simulation.summary}
+            </p>
+          )}
           <p>This run uses credits. The total cost is unknown.</p>
           <div className="my-2 flex flex-wrap gap-1.5">
             {choice('allow_once')}

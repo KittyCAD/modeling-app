@@ -132,6 +132,36 @@ async function setup() {
   }
 }
 
+it('shows the server parameters only for the pending request', async () => {
+  const { catalog, turn, projectId, request, response } = await setup()
+  expect(catalog.commands).toContainEqual(
+    expect.objectContaining({
+      id: 'simulation.request_consent',
+      input_schema: expect.objectContaining({
+        properties: expect.objectContaining({
+          summary: expect.objectContaining({ type: 'string' }),
+        }),
+      }),
+    })
+  )
+  const user = userEvent.setup()
+  render(<ActivityGroup turn={turn} />)
+  const id = request({
+    project_id: projectId,
+    summary: 'Structural · calculix\nForce on hubWall · X 200 N, Y 0 N, Z 0 N',
+  })
+  expect(screen.getByText(/Force on hubWall/)).toHaveTextContent(
+    'X 200 N, Y 0 N, Z 0 N'
+  )
+  await user.click(screen.getByRole('button', { name: 'Allow Once' }))
+  expect(await response(id)).toMatchObject({
+    result: { decision: 'allow_once' },
+  })
+  request()
+  expect(screen.getByText('Run this simulation?')).toBeVisible()
+  expect(screen.queryByText(/Force on hubWall/)).toBeNull()
+})
+
 it('allows one run without saving and synchronizes persistent choices with Settings', async () => {
   const { catalog, api, turn, request, response } = await setup()
   expect(catalog.commands).toContainEqual(
@@ -349,6 +379,9 @@ it('rejects generic calls, extra arguments, the wrong project, overlaps and reus
     request(undefined, 'tool-call'),
     request(undefined, 'consent-00000000-0000-1000-8000-000000000000'),
     request({ project_id: projectId, decision: 'always_allow' }),
+    request({ project_id: projectId, summary: { decision: 'allow_once' } }),
+    request({ project_id: projectId, summary: '  ' }),
+    request({ project_id: projectId, summary: 'x'.repeat(16385) }),
     request({ project_id: 'local:/another' }),
   ])
     expect(await response(id)).toMatchObject({ status: 'rejected' })

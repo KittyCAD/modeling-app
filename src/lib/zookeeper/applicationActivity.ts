@@ -40,6 +40,7 @@ function createTurn(key: string, labels: string[]) {
     actions,
     simulation: signal<{
       requestId: string
+      summary?: string
       choose: (decision: SimulationDecision) => void
       cancel: () => void
     }>(),
