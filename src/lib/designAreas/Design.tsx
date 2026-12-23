@@ -213,12 +213,14 @@ function transitionProjectList(
 
 function ProjectRow({
   project,
+  nameCounts,
   active,
   libraryId,
   expanded,
   onToggle,
 }: {
   project: HomeProjectEntry
+  nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
   expanded: boolean
@@ -265,6 +267,10 @@ function ProjectRow({
       : undefined
   )
   const { name, files, location, sync, edited } = projectDetails(project)
+  const rowLabel =
+    project.remoteProjectId && (nameCounts.get(name.normalize()) ?? 0) > 1
+      ? `${project.remoteProjectId.slice(-8)} · ${name}`
+      : name
   const href = recentProjectHref(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -435,7 +441,7 @@ function ProjectRow({
                 id={labelId}
                 aria-labelledby={`${labelId} ${labelId}-details ${labelId}-edited`}
                 aria-expanded={expanded}
-                title={description ?? name}
+                title={description ?? rowLabel}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
                     handleOpen()
@@ -447,7 +453,7 @@ function ProjectRow({
                 }}
                 className={`${styles.rowToggle} truncate text-sm font-medium`}
               >
-                {name}
+                {rowLabel}
               </button>
             </div>
           )}
@@ -617,6 +623,11 @@ export default function Projects() {
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
+  const nameCounts = new Map<string, number>()
+  for (const { title, name } of visible.projects) {
+    const key = (title || name).normalize()
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
+  }
   const tabs = registry.optional(workspaceTabsService)
   const current = tabs && selectedProject(tabs)
   const activeProject = activeProjectEntry(visible.projects, current)
@@ -761,6 +772,7 @@ export default function Projects() {
                 <ProjectRow
                   key={project.id}
                   project={project}
+                  nameCounts={nameCounts}
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}
