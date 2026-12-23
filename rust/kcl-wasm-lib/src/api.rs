@@ -559,7 +559,6 @@ impl Context {
 
     /// Mirror selected sketch elements about an axis line.
     #[wasm_bindgen]
-    #[expect(clippy::too_many_arguments)]
     pub async fn mirror_segments(
         &self,
         version_json: &str,
