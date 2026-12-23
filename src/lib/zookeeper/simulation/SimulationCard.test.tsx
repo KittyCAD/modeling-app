@@ -11,11 +11,12 @@ import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZo
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { SimulationCard } from '@src/lib/zookeeper/simulation/SimulationCard'
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ResponsesCard } from '@src/components/ExchangeCard'
 import {
   appendReplayMessages,
+  getZookeeperAttachmentKey,
   type Exchange,
   prependReplayMessages,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -43,6 +44,13 @@ const file: MlCopilotFile = {
   },
   attachment_ref: { prompt_id: crypto.randomUUID(), seq: 0, index: 0 },
 }
+const mesh = {
+  ...file,
+  name: 'velocity.obj',
+  mimetype: 'model/obj',
+  metadata: { ...file.metadata, export_format: 'obj' },
+  attachment_ref: { prompt_id: crypto.randomUUID(), seq: 0, index: 1 },
+}
 const message = { files: { files: [file] } }
 const answer = 'The two outlets have different flows.'
 const end = { end_of_stream: { whole_response: answer } }
@@ -66,7 +74,13 @@ it('keeps large chat exports downloadable and respects narrower preview limits',
   surface.dispose()
 })
 
-it('restores one result from paged history, preserves the answer and retrieves deferred plots on demand', () => {
+it('restores one result from paged history, preserves the answer and loads just the heatmap until 3D is requested', ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const latest: Exchange[] = []
   appendReplayMessages(latest, [{ activity }, end].map(encode))
   const [exchange] = prependReplayMessages(
@@ -77,11 +91,11 @@ it('restores one result from paged history, preserves the answer and retrieves d
         content: 'Does the water flow evenly through each outlet?',
       },
       message,
-      message,
+      { files: { files: [file, mesh] } },
     ].map(encode)
   )
   const { runs } = simulationRuns(exchange.responses)
-  expect(runs).toEqual([{ directory, job, files: [file] }])
+  expect(runs).toEqual([{ directory, job, files: [file, mesh] }])
   const fetch = vi.fn()
   render(
     <ResponsesCard
@@ -95,11 +109,101 @@ it('restores one result from paged history, preserves the answer and retrieves d
   expect(
     screen.getAllByRole('article', { name: 'Simulation result' })
   ).toHaveLength(1)
-  expect(fetch).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByText('1 file'))
-  fireEvent.click(screen.getByText(/Load attachment/))
-  expect(fetch).toHaveBeenCalledWith(file.attachment_ref)
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(file.attachment_ref)
+  fireEvent.click(screen.getByRole('button', { name: '3D' }))
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch).toHaveBeenLastCalledWith(mesh.attachment_ref)
 })
+
+it('waits for a click on a surface-only replay and skips unavailable plots', ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const fetch = vi.fn()
+  const { rerender } = render(
+    <SimulationCard run={{ job, files: [mesh] }} onFetchAttachment={fetch} />
+  )
+  expect(fetch).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load 3D field' }))
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(mesh.attachment_ref)
+  const missing = {
+    ...file,
+    metadata: { ...file.metadata, zoo_replay_error: 'attachment_unavailable' },
+  }
+  rerender(
+    <SimulationCard run={{ job, files: [missing] }} onFetchAttachment={fetch} />
+  )
+  expect(screen.getByText('Preview unavailable')).toBeInTheDocument()
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it('loads only the visible field, reuses loaded plots and leaves retries to the user', async ({
+  onTestFinished,
+}) => {
+  let intersect = (_visible: boolean) => {}
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(notify: (entries: { isIntersecting: boolean }[]) => void) {
+        intersect = (isIntersecting) => notify([{ isIntersecting }])
+      }
+      observe() {}
+      disconnect() {}
+    }
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const fetch = vi.fn()
+  const ref = { prompt_id: crypto.randomUUID(), seq: 1, index: 0 }
+  const pressure = { ...file, name: 'pressure.png', attachment_ref: ref }
+  const props = {
+    run: { job, files: [pressure, file] },
+    onFetchAttachment: fetch,
+  }
+  const { rerender } = render(<SimulationCard {...props} />)
+  expect(fetch).not.toHaveBeenCalled()
+  act(() => intersect(true))
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(file.attachment_ref)
+  if (!file.attachment_ref) throw new Error('Missing fixture reference')
+  const key = getZookeeperAttachmentKey(file.attachment_ref)
+  rerender(
+    <SimulationCard
+      {...props}
+      attachmentFetches={{ [key]: { status: 'loading' } }}
+    />
+  )
+  rerender(
+    <SimulationCard
+      {...props}
+      attachmentFetches={{
+        [key]: { status: 'error', message: 'Disconnected' },
+      }}
+    />
+  )
+  expect(fetch).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: /Retry/ }))
+  expect(fetch).toHaveBeenCalledTimes(2)
+  rerender(
+    <SimulationCard
+      {...props}
+      attachmentFetches={{
+        [key]: { status: 'loaded', file: { ...file, data: [1] } },
+      }}
+    />
+  )
+  expect(
+    await screen.findByRole('img', { name: 'velocity.png' })
+  ).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Pressure' }))
+  expect(fetch).toHaveBeenLastCalledWith(ref)
+  fireEvent.click(screen.getByRole('button', { name: 'Velocity' }))
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
 it('pairs delivery with the right job in either order and keeps repeat saves separate', () => {
   const other = crypto.randomUUID()
   const second = directory.replace(job, other)
