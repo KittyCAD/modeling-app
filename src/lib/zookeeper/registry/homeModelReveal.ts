@@ -23,12 +23,17 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 
-const revealed = new WeakSet<Arrangement>()
+interface Preview {
+  pending: Promise<void>
+  part?: { requestId: string; file: string; viewer: string } | null
+}
+const previews = new WeakMap<Arrangement, Preview>()
 const modelingArea = 'kcl.modeling'
 
 export function prepareHomeModelReveal(
   registry: Registry,
-  opening: OpenProjectSession
+  opening: OpenProjectSession,
+  requestId: string
 ) {
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
@@ -40,12 +45,15 @@ export function prepareHomeModelReveal(
     tab.scope === 'global' ||
     tab.opening !== opening ||
     !isHomePreview(tab) ||
-    selected?.tabId !== tab.id ||
-    revealed.has(selected.arrangement)
+    selected?.tabId !== tab.id
   )
     return
 
   const { arrangement } = selected
+  const preview: Preview = previews.get(arrangement) ?? {
+    pending: Promise.resolve(),
+  }
+  previews.set(arrangement, preview)
   const stillHere = () =>
     !opening.signal.aborted &&
     tabs.activeId.peek() === tab.id &&
@@ -84,19 +92,41 @@ export function prepareHomeModelReveal(
   }
 
   const reveal = async (edits: readonly ProjectFileEdit[]) => {
+    const active = selectedTab(tabs)
+    if (
+      !active ||
+      active.scope === 'global' ||
+      active.opening !== opening ||
+      !isHomePreview(active)
+    )
+      return
+    const part = preview.part
+    if (part === null) return
+    if (part && (part.requestId !== requestId || active.file !== part.file))
+      return
+    if (!part && active.file !== tab.file) return
+    const unchanged = () =>
+      stillHere() &&
+      selectedTab(tabs) === active &&
+      !arrangement.arranging.peek()
+    const layout = arrangement.get()
+    const placed = leaves(layout)
+    const chat = placed.find((item) => item.areaId === 'ttc' && !item.collapsed)
+    const viewerArea = placed.find((item) => item.areaId === modelingArea)
+    if (
+      !chat ||
+      arrangement.wasRemoved(modelingArea) ||
+      (part
+        ? viewerArea?.id !== part.viewer || viewerArea.collapsed
+        : viewerArea)
+    )
+      return
     const wasm = registry.observe(wasmPromiseFacet).peek()
     const sources = registry.optional(projectSourcesService)
     const settings = registry.optional(kclExecutionSettingsService)
-    if (
-      !wasm ||
-      !sources ||
-      !settings ||
-      !stillHere() ||
-      revealed.has(arrangement)
-    )
-      return
+    if (!wasm || !sources || !settings || !unchanged()) return
     const instance = await wasm
-    if (!stillHere() || revealed.has(arrangement)) return
+    if (!unchanged()) return
     const root = opening.project.peek().contents.path
     const candidates = edits
       .filter((edit) => edit.path.endsWith('.kcl'))
@@ -104,9 +134,19 @@ export function prepareHomeModelReveal(
         ...edit,
         file: toProjectRelativePath(root, edit.path),
       }))
-    const entrypoint = candidates.find((edit) => edit.file === tab.file)
+    const entry = projectRouteFile(
+      { kind: 'entrypoint' },
+      opening.project.peek()
+    )
+    if (!entry || entry instanceof Error) return
+    const entrypoint = candidates.find((edit) => edit.file === entry.relative)
+    if (part && !entrypoint) return
+    if (!part && active.file && active.file !== entry.relative) return
     const ordered = entrypoint
-      ? [entrypoint, ...candidates.filter((edit) => edit !== entrypoint)]
+      ? [
+          entrypoint,
+          ...candidates.filter((edit) => !part && edit !== entrypoint),
+        ]
       : candidates
 
     let file: string | undefined
@@ -117,7 +157,7 @@ export function prepareHomeModelReveal(
         !(await waitForFile(edit.file))
       )
         continue
-      if (!stillHere() || revealed.has(arrangement)) return
+      if (!unchanged()) return
       const snapshot = await sources.capture({
         document: { src: edit.path, contents: edit.contents },
         unnamedPath: edit.file,
@@ -136,23 +176,11 @@ export function prepareHomeModelReveal(
         break
       }
     }
-    if (!file || !stillHere() || !available(file) || revealed.has(arrangement))
-      return
-    revealed.add(arrangement)
+    if (!file || !unchanged() || !available(file)) return
 
-    const layout = arrangement.get()
-    const placed = leaves(layout)
-    const chat = placed.find((item) => item.areaId === 'ttc' && !item.collapsed)
-    if (
-      !chat ||
-      arrangement.arranging.peek() ||
-      arrangement.wasRemoved(modelingArea) ||
-      placed.some((item) => item.areaId === modelingArea)
-    )
-      return
-
-    if (file !== tab.file) {
-      const href = new URL(tab.href, 'https://app.zoo.dev')
+    if (arrangement.get() !== layout) return
+    if (file !== (active.file ?? entry.relative)) {
+      const href = new URL(active.href, 'https://app.zoo.dev')
       href.searchParams.set('file', file)
       href.searchParams.delete('scope')
       href.searchParams.set('workspace', 'home.preview')
@@ -164,15 +192,21 @@ export function prepareHomeModelReveal(
         },
       })
       if (!stillHere()) return
+      if (part) {
+        preview.part = null
+        return
+      }
     }
     const current = arrangement.get()
     if (current !== layout || arrangement.arranging.peek()) return
+    const viewer = crypto.randomUUID()
+    preview.part = file === entry.relative ? null : { requestId, file, viewer }
     arrangement.set(
       insertArea(
         current,
         chat.id,
         homeModelColumn(
-          area(crypto.randomUUID(), 'file', modelingArea),
+          area(viewer, 'file', modelingArea),
           (item) =>
             !arrangement.wasRemoved(item.areaId) &&
             !placed.some((placedItem) => placedItem.areaId === item.areaId)
@@ -181,6 +215,11 @@ export function prepareHomeModelReveal(
       )
     )
   }
-  return (edits: readonly ProjectFileEdit[]) =>
-    void reveal(edits).catch(reportRejection)
+  return (edits: readonly ProjectFileEdit[]) => {
+    // Separate tool results can arrive while the first navigation is still pending.
+    preview.pending = preview.pending
+      .then(() => reveal(edits))
+      .catch(reportRejection)
+    return preview.pending
+  }
 }

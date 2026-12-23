@@ -145,7 +145,9 @@ export type ZookeeperSessionControllerDependencies =
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
-      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
+      prepareModelReveal?: (
+        requestId: string
+      ) => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
