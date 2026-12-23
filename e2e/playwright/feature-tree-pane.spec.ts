@@ -67,6 +67,67 @@ hidden001 = hide([cylinder, extrude001])
 test.use({ useTestSettings: true })
 
 test.describe('Feature Tree pane', { tag: '@web' }, () => {
+  test(
+    'Feature Tree follows the duplicate when the original Modeling Area is locked',
+    { tag: ['@browsers', '@default-workspace'] },
+    async ({ page, fs, folderSetupFn, toolbar, modelingDialog }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      let project = ''
+      await folderSetupFn(async (dir) => {
+        project = await fs.join(dir, 'split-modeling')
+        await fs.mkdir(project, { recursive: true })
+        for (const [file, body] of [
+          ['main.kcl', 'assemblyBody'],
+          ['wheel.kcl', 'wheelHub'],
+        ]) {
+          const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [var 0mm, var 0mm], start = [var 10mm, var 0mm])
+}
+disk = region(segments = [profile.rim])
+${body} = extrude(disk, length = 5mm)`
+          await fs.writeFile(
+            await fs.join(project, file),
+            new TextEncoder().encode(code)
+          )
+        }
+      })
+      await page.goto(`/local/${encodeURIComponent(project)}?file=main.kcl`)
+      const tree = toolbar.featureTreePane
+      const assembly = tree.getByRole('button', { name: /assemblyBody/ })
+      const hub = tree.getByRole('button', { name: /wheelHub/ })
+      await expect(assembly).toBeEnabled({ timeout: 45_000 })
+
+      const views = page.getByTestId('area-kcl.modeling')
+      const original = views.first()
+      const filenames = views.getByTestId('area-file-name')
+      await original.locator('header').first().hover()
+      await filenames.first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Duplicate to right' }).click()
+      await expect(views).toHaveCount(2)
+      await original.locator('header').first().hover()
+      await original.getByTitle('Lock to this file').click()
+      await page
+        .getByRole('treeitem', { name: 'wheel.kcl', exact: true })
+        .click()
+      await expect(filenames).toHaveText(['main.kcl', 'wheel.kcl'])
+      await expect(hub).toBeEnabled({ timeout: 45_000 })
+      await expect(assembly).toHaveCount(0)
+      await hub.dblclick()
+      await expect(modelingDialog.locator).toBeVisible()
+      await modelingDialog.cancelButton.click()
+
+      await original.getByTitle('Unlock and follow selected file').click()
+      await expect(filenames).toHaveText(['wheel.kcl', 'wheel.kcl'])
+      await expect(hub).toBeEnabled({ timeout: 45_000 })
+      await page
+        .getByRole('treeitem', { name: 'main.kcl', exact: true })
+        .click()
+      await expect(assembly).toBeEnabled({ timeout: 45_000 })
+      await expect(hub).toHaveCount(0)
+    }
+  )
+
   test('User can go to definition and go to function definition', async ({
     fs,
     homePage,
