@@ -89,7 +89,7 @@ Implement layout operations as ordinary functions on the Layout document. Header
 
 [WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Mark header contributions that need a bound project with `requiresProject`. Use `workspacePlacement` to choose a position in the second row.
 
-The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
+The status bar sits below the tabs in every Workspace. It shows **Project › File** when a file is selected, the project name alone when no file is selected, or **Global** when there is no project. Hover over the filename to see its project-relative path. Select it to reveal the file in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
 **Back** and **Forward** stay beside **Arrange** in the workspace status bar. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
 
