@@ -1,16 +1,20 @@
 import { testLaunches } from '@src/test-setup/launch'
-import { createReactRouterNavigation } from '@src/lib/navigation/reactRouterAdapter'
-import { signal } from '@preact/signals-core'
+import { readLaunch } from '@src/lib/navigation/launch'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import {
   NavigationView,
   useNavigation,
 } from '@src/lib/navigation/NavigationView'
-import type { Screen } from '@src/lib/navigation/navigation'
+import {
+  createNavigation,
+  type Screen,
+  type Change,
+} from '@src/lib/navigation/navigation'
 import { entryFor, type Entry } from '@src/lib/navigation/entry'
 import { settingsPersistence } from '@src/lib/settings/navigation'
 import { testAddresses } from '@src/test-setup/scopeAddresses'
+import { visitFor, publicPath } from '@src/lib/navigation/visit'
 
 type Seed = string | Partial<Entry>
 /** Run the app's loader and presentation code with an isolated history per test. */
@@ -25,25 +29,45 @@ export function testNavigation(
       typeof seed === 'string' ? null : seed.state
     )
   )
-  const navigation = createReactRouterNavigation(
-    screens,
-    false,
-    signal([settingsPersistence]),
-    testAddresses,
-    signal(testLaunches),
-    entries
-  )
+  let index = entries.length - 1
+  let action: Change = 'POP'
+  const navigation = createNavigation(screens, entries[index], {
+    launch: (entry) =>
+      readLaunch(entry.search, false, testLaunches, [settingsPersistence]),
+    origin: 'https://app.zoo.dev',
+    go(delta) {
+      if (!entries[index + delta]) return
+      index += delta
+      return navigation.select(entries[index], 'POP')
+    },
+    publish(entry, change) {
+      action = change
+      if (change === 'PUSH') entries.splice(++index, Infinity, entry)
+      else entries[index] = entry
+    },
+    external: () => {},
+    href: (entry) =>
+      publicPath(
+        visitFor(
+          entry,
+          [settingsPersistence],
+          testAddresses.value.publish,
+          testLaunches
+        )
+      ),
+  })
+  void navigation.start()
   return {
     navigation,
     navigate: navigation.navigate,
-    dispose: navigation.dispose,
+    dispose: () => navigation.dispose(),
     get entry() {
-      return navigation.entry
+      return entries[index]
     },
     get action() {
-      return navigation.action
+      return action
     },
-    refresh: navigation.refresh,
+    refresh: () => navigation.select(entries[index], 'REPLACE'),
   }
 }
 

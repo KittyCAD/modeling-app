@@ -1,7 +1,7 @@
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { effect, signal, untracked } from '@preact/signals-core'
 import { contract, factory, provide, service } from 'plankton'
-import type { createBrowserBoundary } from '@src/lib/navigation/reactRouterAdapter'
+import type { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { observeService } from '@src/registry/inputs'
