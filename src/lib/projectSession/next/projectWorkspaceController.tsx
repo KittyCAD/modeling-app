@@ -7,16 +7,11 @@ import { Spinner } from '@src/components/Spinner'
 import { createEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { projectViewForOpening } from '@src/lib/projectSession/next/projectViewLoader'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import type { WorkspaceController } from '@src/lib/workspaces/registry/tabScopes'
-
-// The project canvas imports application UI that needs the registry to be ready.
-const ProjectView = lazy(async () => ({
-  default: (await import('@src/lib/projectSession/next/ProjectView'))
-    .ProjectView,
-}))
 
 function LoadingProject() {
   return (
@@ -34,6 +29,7 @@ export function projectWorkspaceController(
   inputs: WorkspaceShellInputs,
   session: OpenProjectSession | undefined
 ): WorkspaceController {
+  const ProjectView = projectViewForOpening()
   const project = session && createProjectWorkspace(inputs, session)
   const standaloneEditors = computed(() =>
     session && !project?.selection.value.tabs ? inputs.editors.value : undefined

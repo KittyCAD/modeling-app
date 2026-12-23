@@ -1,3 +1,4 @@
+import { loadProjectView } from '@src/lib/projectSession/next/projectViewLoader'
 import { parseCloudProjectId } from '@src/lib/cloudProjects/projectId'
 import type { App } from '@src/lib/app'
 import type {
@@ -45,7 +46,7 @@ export async function loadProject(
   // Load the canvas before the project is shown, so it doesn't flash a spinner.
   const [result] = await Promise.all([
     openProject(app, { source, target, signal }),
-    import('@src/lib/projectSession/next/ProjectView'),
+    loadProjectView(),
   ])
   if (result === 'superseded') return redirect(PATHS.HOME)
 }
