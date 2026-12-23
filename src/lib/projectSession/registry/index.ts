@@ -5,7 +5,7 @@ import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
 import { localAddress } from '@src/lib/projectSession/registry/localAddress'
 import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
-import { homePreview } from '@src/lib/projectSession/registry/homePreview'
+import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   createProjectHistory,
@@ -74,7 +74,7 @@ export const createProjectSessionExtension = (
 ) =>
   defineFactory({
     dependencies: {
-      homePreview,
+      projectCommandsHidden,
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
@@ -85,7 +85,7 @@ export const createProjectSessionExtension = (
     },
     key: id,
     create: ({
-      homePreview,
+      projectCommandsHidden,
       editors,
       save,
       keymap,
@@ -102,7 +102,10 @@ export const createProjectSessionExtension = (
       const forSession = (opening: OpenProjectSession) => {
         const existing = histories.get(opening)
         if (existing) return existing
-        const history = createProjectHistory(opening.signal, homePreview)
+        const history = createProjectHistory(
+          opening.signal,
+          projectCommandsHidden
+        )
         histories.set(opening, history)
         return history
       }

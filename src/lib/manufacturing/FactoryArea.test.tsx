@@ -148,7 +148,7 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
       'shared.' + workspace.defaultScope + '.quote',
     ]) {
       const included = areaChoices(
-        workspaceAreas(areas, copy),
+        workspaceAreas(areas, { ...custom, id: copy }),
         workspace.defaultScope,
         []
       ).choices.map((item) => item.id)

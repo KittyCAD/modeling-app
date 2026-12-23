@@ -3,6 +3,8 @@ import { ActionButton } from '@src/components/ActionButton'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 import { useApp } from '@src/lib/boot'
+import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import mascot from '@src/lib/zookeeper/components/mel.png'
 import styles from './ZookeeperConversationWelcome.module.css'
 
@@ -78,9 +80,17 @@ export function ZookeeperAnnouncements({
           ) : (
             <>
               <span className={styles.badge}>New</span>
-              {home
-                ? 'Simulations are available on Pro and up.'
-                : 'Simulations on Pro and up'}
+              <a
+                href={withSiteBaseURL('/account/billing')}
+                onClick={openExternalBrowserIfDesktop()}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:underline"
+              >
+                {home
+                  ? 'Simulations are available on Pro and up.'
+                  : 'Simulations on Pro and up'}
+              </a>
             </>
           )}
         </h3>

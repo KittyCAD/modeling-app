@@ -154,14 +154,24 @@ and collapsed states across projects. Rotate, pan,
 zoom, or select a face or edge to include in your prompt. Zookeeper can change
 the model from the chat.
 
-In a writable project, choose **Start Sketch** at the top of the Modeling
-Area and pick a plane or face to open the sketch toolbar. Select an existing
+From the Modeling header on Home, choose **Feature Tree**, **Project Files** or
+**KCL** to open a resizable Area in the same tab. **KCL** opens the Code Area.
+In a narrow Modeling Area, open the **Modeling shortcuts** menu to find these actions.
+Each shortcut reveals the existing Area if it is already open or collapsed.
+Edits use the current project's normal permissions.
+
+On Home, the Modeling toolbar starts fully collapsed. In a writable project,
+the sketch icon stays dimmed while the model loads. Click it when ready to
+show the compact toolbar.
+Choose **Start Sketch** and pick a plane or face to open the sketch toolbar. Select an existing
 sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
 return you to the preview. The Modeling Workspace has the full modeling toolbar.
 
-On Home, choose **More** to expand the regular modeling toolbar in place. Choose
-**Less** to collapse it. In the compact toolbar, selecting geometry brings
-matching tools into the row between **Start Sketch** and **More**.
+On Home, select geometry to see up to three matching tools between **Start Sketch**
+and **More**. In a sketch, the compact toolbar offers **Line**, **Corner Rectangle**
+and **Center Circle**. Choose **More** to expand either toolbar or **Less** to return to
+the compact row. Use the minus button to hide the toolbar and the sketch icon
+in the Modeling header to bring it back.
 
 Ask Zookeeper, “Let me draw rectangles alongside the circles in sketch001.”
 Zookeeper opens the sketch on Home with **Corner Rectangle** selected.

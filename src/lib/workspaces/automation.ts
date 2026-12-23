@@ -50,7 +50,7 @@ export function workspaceCommandAreas({
   const available =
     tab.file && group ? editors?.areaState(group).peek().available : []
   if (!available) return
-  const contributions = workspaceAreas(areas, selection.workspace.id)
+  const contributions = workspaceAreas(areas, selection.workspace)
   const { choices } = areaChoices(contributions, tab.scope, available)
   return { tab, areas: contributions, choices }
 }

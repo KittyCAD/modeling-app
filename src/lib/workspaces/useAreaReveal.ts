@@ -1,6 +1,10 @@
 import { useLayoutEffect } from 'react'
 import toast from 'react-hot-toast'
-import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import { isErr } from '@src/lib/trap'
+import {
+  openAndRevealArea,
+  type AvailableArea,
+} from '@src/lib/workspaces/automation'
 import { revealDefaultArea, type Arrangement } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
@@ -33,6 +37,7 @@ export function useAreaReveal(
       ? navigation
       : file
   const area = request && choices.find((item) => item.id === request.areaId)
+  const fromEditor = request === file
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
     if ('keepVisible' in request && request.keepVisible) {
@@ -40,7 +45,22 @@ export function useAreaReveal(
       if (next !== arrangement.get()) arrangement.set(next)
       return
     }
-    const result = openAndRevealArea(arrangement, area)
-    if (result instanceof Error) toast.error(result.message)
-  }, [arrangement, area, request])
+    const result = fromEditor
+      ? revealEditorArea(arrangement, area)
+      : openAndRevealArea(arrangement, area)
+    if (isErr(result)) toast.error(result.message)
+  }, [arrangement, area, request, fromEditor])
+}
+
+// A preset's preferred neighbor may have become too small after resizing.
+export function revealEditorArea(
+  arrangement: Arrangement,
+  area: AvailableArea
+) {
+  const below = arrangement.definition.areas?.[area.id]?.preferBelow
+  if (below) {
+    const stacked = openAndRevealArea(arrangement, area, { below })
+    if (!isErr(stacked)) return stacked
+  }
+  return openAndRevealArea(arrangement, area)
 }

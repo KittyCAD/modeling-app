@@ -7,8 +7,6 @@ import {
   TestNavigation,
   TestView,
 } from '@src/test-setup/navigation'
-import { HomePreviewDesignActionContext } from '@src/lib/projectSession/next/HomePreviewContext'
-import { useContext } from 'react'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
@@ -797,7 +795,7 @@ describe('project screen', () => {
 
   it.each([
     ['files', 'Project Files'],
-    ['editors.code', 'Code'],
+    ['editors.code', 'Text Editor'],
   ])('reveals %s once when navigating to the workspace', async (id, label) => {
     const path = '/projects/Bracket/notes.txt'
     const session = openProject('Bracket', [
@@ -865,7 +863,8 @@ describe('project screen', () => {
       undefined,
       '/local/%2Fprojects%2FBracket?file=notes.txt'
     )
-    const code = () => within(screen.getByRole('region', { name: 'Code' }))
+    const code = () =>
+      within(screen.getByRole('region', { name: 'Text Editor' }))
     await userEvent.click(
       code().getByRole('button', { name: 'Lock to this file' })
     )
@@ -970,11 +969,13 @@ describe('project screen', () => {
     )
     const user = userEvent.setup()
     await user.click(
-      await screen.findByRole('button', { name: 'Collapse Code' })
+      await screen.findByRole('button', { name: 'Collapse Text Editor' })
     )
-    expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Text Editor' })).toBeNull()
     await user.click(await screen.findByRole('treeitem', { name: 'notes.txt' }))
-    expect(await screen.findByRole('region', { name: 'Code' })).toBeVisible()
+    expect(
+      await screen.findByRole('region', { name: 'Text Editor' })
+    ).toBeVisible()
     expect(editor.contents.peek()).toBe('draft')
   })
 
@@ -1141,27 +1142,31 @@ describe('project screen', () => {
       const codeMenu = { name: 'Code Editor menu' }
       expect(await screen.findByRole('button', codeMenu)).toBeVisible()
       const user = userEvent.setup()
-      const original = screen.getByRole('region', { name: 'Code' })
+      const original = screen.getByRole('region', { name: 'Text Editor' })
       const files = screen.getByRole('region', { name: 'Project Files' })
       await user.click(
         within(files).getByRole('button', { name: 'Show area types' })
       )
-      await user.click(screen.getByRole('option', { name: 'Code' }))
-      expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(2)
+      await user.click(screen.getByRole('option', { name: 'Text Editor' }))
+      expect(
+        screen.getAllByRole('region', { name: 'Text Editor' })
+      ).toHaveLength(2)
       await user.click(
         within(original).getByRole('button', { name: 'Show area types' })
       )
       await user.click(screen.getByRole('option', { name: 'Project Files' }))
-      expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(1)
+      expect(
+        screen.getAllByRole('region', { name: 'Text Editor' })
+      ).toHaveLength(1)
       const visible = editors.areaGroups
         .peek()
         .find((other) => other !== group && other.editor === editor)
       const code = visible?.codeView.peek()
       expect(code).toBeDefined()
       if (!code) throw new Error('Expected a second Code presentation')
-      expect(screen.getByRole('region', { name: 'Code' })).toContainElement(
-        code.dom
-      )
+      expect(
+        screen.getByRole('region', { name: 'Text Editor' })
+      ).toContainElement(code.dom)
       const navigate = createModelingSourceNavigation({
         editor,
         editors,
@@ -1179,14 +1184,14 @@ describe('project screen', () => {
         )
       ).toBe('raf')
       await user.click(
-        within(screen.getByRole('region', { name: 'Code' })).getByRole(
+        within(screen.getByRole('region', { name: 'Text Editor' })).getByRole(
           'button',
           {
-            name: 'Collapse Code',
+            name: 'Collapse Text Editor',
           }
         )
       )
-      expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Text Editor' })).toBeNull()
       const detached = group.codeView.peek()
       expect(detached?.dom.isConnected).toBe(false)
 
@@ -1199,7 +1204,7 @@ describe('project screen', () => {
         })
       })
       await act(async () => navigation)
-      const reopened = screen.getByRole('region', { name: 'Code' })
+      const reopened = screen.getByRole('region', { name: 'Text Editor' })
       const reopenedCode = editors.areaGroups
         .peek()
         .map((candidate) => candidate.codeView.peek())
@@ -3437,13 +3442,9 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('records Open in Design and follows the current file when returning to the preview', async ({
+  it('records Open in Design Workspace and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
-    function Scene() {
-      const open = useContext(HomePreviewDesignActionContext)
-      return open ? <button onClick={open}>Open in Design</button> : null
-    }
     await services.replace(menuEntries, [
       workspaces,
       contribute(workspaceAreasFacet, () => ({
@@ -3451,7 +3452,7 @@ describe('project screen', () => {
         label: 'Modeling',
         scope: 'file' as const,
         matches: '.kcl' as const,
-        bind: () => Scene,
+        bind: () => () => <div>Modeling scene</div>,
       })),
     ])
     const files = ['main.kcl', 'part.kcl'].map((name) => ({
@@ -3483,11 +3484,14 @@ describe('project screen', () => {
       <TestView service={services.required(routerService)} router={router} />
     )
     const { selection } = services.required(workspaceTabsService)
-    const button = await screen.findByRole('button', { name: 'Open in Design' })
+    const button = await screen.findByRole('button', {
+      name: 'Open in Design Workspace',
+    })
     const preview = selection.peek()!
     fireEvent.click(button)
     await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
     const design = selection.peek()!
+    expect(design.tabId).toBe(preview.tabId)
     await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
     await act(async () => design.openFile?.(files[1].path))
     await act(async () => design.arrangement.undo())
@@ -4134,14 +4138,14 @@ describe('project screen', () => {
     const options = screen.getAllByRole('option')
     const index = (name: string) =>
       options.indexOf(screen.getByRole('option', { name }))
-    expect(index('Code')).toBeLessThan(index('Project Files'))
+    expect(index('Text Editor')).toBeLessThan(index('Project Files'))
     expect(index('Project Files')).toBeLessThan(index('Account'))
     await user.click(screen.getByRole('option', { name: 'Account' }))
     expect(panel.getByText('Account overview')).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Code' })).toContainElement(
-      codeSurface(editors, editors.editors.value[0]).dom
-    )
-    const code = within(screen.getByRole('region', { name: 'Code' }))
+    expect(
+      screen.getByRole('region', { name: 'Text Editor' })
+    ).toContainElement(codeSurface(editors, editors.editors.value[0]).dom)
+    const code = within(screen.getByRole('region', { name: 'Text Editor' }))
     await user.click(code.getByRole('button', { name: 'Show area types' }))
     await user.click(screen.getByRole('option', { name: 'Project Files' }))
     expect(screen.getByTestId('app-header-project-name')).toHaveTextContent(

@@ -27,10 +27,7 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useLayoutEffect } from 'react'
-import {
-  HomePreviewContext,
-  HomePreviewCaptureContext,
-} from '@src/lib/projectSession/next/HomePreviewContext'
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -307,16 +304,16 @@ export function ProjectZookeeperPane({
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
-  const preview = useContext(HomePreviewContext)
   const navigation = useRecentChatNavigation()
+  const preview = navigation.homeConversation
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const workspace = tabs?.selection.value
   const modeling = workspace?.workspace.id === 'modeling'
-  const capture = useContext(HomePreviewCaptureContext)
+  const capture = useContext(AreaCaptureContext)
   const previewCapture =
-    preview && capture && capture.editorId === chat?.editor.value?.id
+    capture && capture.editorId === chat?.editor.value?.id
       ? capture.source.value
       : undefined
   const loggedIn = chat?.auth.value?.isLoggedIn.value
