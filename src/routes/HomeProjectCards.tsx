@@ -88,6 +88,10 @@ export function ProjectLibraryPreviewRow({
     query.length > 0
       ? projects
       : projects.slice(0, PROJECT_LIBRARY_PREVIEW_LIMIT)
+  const previewCount =
+    previewProjects.length < projects.length
+      ? `Showing ${previewProjects.length} of ${projects.length}`
+      : null
   const libraryDropTargetProps =
     projectLibraryDrag?.getLibraryDropTargetProps(library)
   const isActiveDropTarget =
@@ -142,9 +146,11 @@ export function ProjectLibraryPreviewRow({
           to={libraryRoute}
           onClick={openLibrary}
           data-library-count
-          className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
+          className="flex-none select-none text-xs text-2 !no-underline"
         >
-          {projectCountLabel(projects.length)}
+          {previewCount
+            ? `${previewCount} projects`
+            : projectCountLabel(projects.length)}
         </Link>
         <ProjectLibraryMenuSlot
           library={library}
@@ -190,9 +196,9 @@ export function ProjectLibraryPreviewRow({
           No projects
         </p>
       )}
-      {previewProjects.length < projects.length && (
+      {previewCount && (
         <p className="m-0 text-xs text-2">
-          Showing {previewProjects.length} of {projects.length} &middot;{' '}
+          {previewCount} &middot;{' '}
           <Link
             to={libraryRoute}
             onClick={openLibrary}

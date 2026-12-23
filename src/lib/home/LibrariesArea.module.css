@@ -132,11 +132,19 @@
   }
 }
 
-@container designArea (width < 21rem) {
-  .libraries [data-library-count] {
-    @apply hidden;
+@container designArea (width < 24rem) {
+  .libraries [data-library-summary] {
+    @apply grid gap-y-0;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
+  .libraries [data-library-count] {
+    @apply col-span-full row-start-2;
+    padding-inline-start: 1.875rem;
+  }
+}
+
+@container designArea (width < 21rem) {
   .libraries [data-library-header] h1 {
     @apply text-sm;
   }

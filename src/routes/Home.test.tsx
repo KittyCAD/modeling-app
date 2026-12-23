@@ -228,7 +228,7 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
-  it('shows the preview count and opens the full library', () => {
+  it('links to the full library from the preview count and the footer', () => {
     const selectLibrary = vi.fn()
     renderProjectLibraryPreviewRow(cloudLibrary, {
       selectLibrary,
@@ -236,6 +236,12 @@ describe('ProjectLibraryPreviewRow', () => {
     })
 
     expect(screen.getAllByRole('listitem')).toHaveLength(6)
+    const count = screen.getByRole('link', { name: 'Showing 6 of 19 projects' })
+    expect(count).toHaveAttribute('href', '/library/' + cloudLibrary.id)
+    fireEvent.click(count)
+    expect(selectLibrary).toHaveBeenCalledWith(cloudLibrary.id)
+    selectLibrary.mockClear()
+
     expect(screen.getByRole('region')).toHaveTextContent(
       'Showing 6 of 19 \u00b7 View all 19 projects'
     )
@@ -246,14 +252,17 @@ describe('ProjectLibraryPreviewRow', () => {
   })
 
   it.each([
-    { projectCount: 6, query: '' },
-    { projectCount: 7, query: 'Project' },
+    { projectCount: 0, query: '', label: '0 projects' },
+    { projectCount: 1, query: '', label: '1 project' },
+    { projectCount: 6, query: '', label: '6 projects' },
+    { projectCount: 7, query: 'Project', label: '7 projects' },
   ])(
-    'omits the link when all $projectCount projects are visible',
-    ({ projectCount, query }) => {
+    'keeps the short count when all $projectCount projects are visible',
+    ({ projectCount, query, label }) => {
       renderProjectLibraryPreviewRow(cloudLibrary, { projectCount, query })
 
-      expect(screen.getAllByRole('listitem')).toHaveLength(projectCount)
+      expect(screen.queryAllByRole('listitem')).toHaveLength(projectCount)
+      expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
       expect(screen.queryByText(/Showing/)).toBeNull()
       expect(screen.queryByRole('link', { name: /View all/ })).toBeNull()
     }
