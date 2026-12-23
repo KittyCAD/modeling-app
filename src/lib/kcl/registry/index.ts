@@ -33,6 +33,8 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
 import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
+import { observeService } from '@src/registry/inputs'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
@@ -120,6 +122,7 @@ export const kclEditorsExtension = factory({
     wasmInput: wasmInputs,
     executorsInput: executorInputs,
     editorsInput: editorInputs,
+    visibility: observeService(workspaceVisibilityService),
     filesInput,
     modelingInput,
   },
@@ -140,6 +143,7 @@ export const kclEditorsExtension = factory({
     wasmInput,
     executorsInput,
     editorsInput,
+    visibility,
     filesInput,
     modelingInput,
   }) => {
@@ -201,7 +205,10 @@ export const kclEditorsExtension = factory({
       if (isErr(result)) reportRejection(result)
     }
     const bodies = createBodiesArea()
-    const featureTree = createFeatureTreeArea(openModeling)
+    const featureTree = createFeatureTreeArea(
+      openModeling,
+      computed(() => visibility.current.value?.isOpen('kcl.modeling') ?? false)
+    )
     const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
       new Map()
