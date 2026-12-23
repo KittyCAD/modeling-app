@@ -830,50 +830,50 @@ describe('Zookeeper session controller', () => {
     }
   )
 
-  it.each([false, true])(
-    'saves the chat identity before capturing its cloud revision (scoped: %s)',
-    async (scoped) => {
+  it.each([
+    { scoped: false, cloud: true },
+    { scoped: true, cloud: true },
+    { scoped: true, cloud: false },
+  ])(
+    'saves the chat ID before collecting files (scoped: $scoped, cloud: $cloud)',
+    async ({ scoped, cloud }) => {
       const h = createHarness({
         scoped,
-        cloudProjectId: 'remote-one',
+        cloudProjectId: cloud ? 'remote-one' : undefined,
         actorState: 'await',
       })
       const saved = Promise.withResolvers<undefined>()
       let remoteRevision = 'before-chat-save'
       h.savedRevision.mockImplementation(() => remoteRevision)
-      vi.mocked(
-        h.conversationStore.saveProjectConversationId
-      ).mockImplementation(async () => {
+      const save = vi.mocked(h.conversationStore.saveProjectConversationId)
+      save.mockImplementation(async () => {
         await saved.promise
         remoteRevision = 'after-chat-save'
       })
+      const sent = () =>
+        sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
       h.executingEditor.value = h.kclManager
       h.actor.emit('ready-await', {
-        cloudProjectSave: true,
+        cloudProjectSave: cloud,
         conversationId: 'new-chat',
         conversation: { exchanges: [] },
       })
       h.controller.sendOrQueue('edit this bracket', undefined, [])
       try {
         await waitFor(() =>
-          expect(
-            h.conversationStore.saveProjectConversationId
-          ).toHaveBeenCalledWith({
+          expect(save).toHaveBeenCalledWith({
             projectId,
             conversationId: 'new-chat',
           })
         )
-        expect(
-          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
-        ).toEqual([])
+        expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+        expect(sent()).toEqual([])
       } finally {
         saved.resolve(undefined)
       }
       await waitFor(() =>
-        expect(
-          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
-        ).toEqual([
-          expect.objectContaining({ savedCloudRevision: remoteRevision }),
+        expect(sent()).toMatchObject([
+          { savedCloudRevision: cloud ? remoteRevision : undefined },
         ])
       )
     }
