@@ -2444,6 +2444,53 @@ describe('project screen', () => {
     expect(tabs.presentation(id!, original.id)?.editor).toBe(original)
     expect(original.contents.peek()).toBe('// edit // first')
   })
+  it('opens a legacy project job link and restores details over a new quote on Back', async ({
+    onTestFinished,
+  }) => {
+    const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+    const job = { id, status: 'new' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input) =>
+        Response.json(String(input).endsWith(id) ? { job } : { items: [job] })
+      )
+    )
+    signedIn.value = true
+    await services.replace(menuEntries, [manufacture])
+    const router = testNavigation([{ path: '/home', element: <Home /> }], {
+      initialEntries: [
+        '/project/old?workspace=manufacture&file=pin.kcl&version=abc&job=' + id,
+      ],
+    })
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    expect(
+      await within(await screen.findByTestId('area-manufacturing')).findByText(
+        'Job 26ff3cf1'
+      )
+    ).toBeVisible()
+    expect(router.entry.pathname).toBe('/home')
+    expect(router.entry.search).toBe('?workspace=manufacture&job=' + id)
+    fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Submit a New Job' })
+    )
+    await screen.findByRole('button', { name: 'All jobs' })
+    const state = services.required(factoryService).peek()
+    if (!('account' in state)) throw new Error('Expected a signed-in account')
+    const draft = state.account.draft.peek()
+    expect(state.view.target.peek()).toBeDefined()
+    await act(() => router.navigate(-1))
+    expect(
+      await within(await screen.findByTestId('area-manufacturing')).findByText(
+        'Job 26ff3cf1'
+      )
+    ).toBeVisible()
+    expect(state.view.target.peek()).toBeUndefined()
+    expect(state.account.draft.peek()).toBe(draft)
+  })
   it.for(['global', 'project'])(
     'uses the initiating jobs pane during a revision in a %s tab',
     async (scope, { onTestFinished }) => {
