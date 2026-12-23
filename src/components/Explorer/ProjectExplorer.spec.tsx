@@ -512,6 +512,8 @@ describe('ProjectExplorer', () => {
     const [dogRow, mainRow] = screen.getAllByTestId('file-tree-item')
     expect(dogRow.innerText).toBe('dog.kcl')
     expect(mainRow.innerText).toBe('main.kcl')
+    const revealDog = vi.fn()
+    dogRow.scrollIntoView = revealDog
 
     fireEvent.click(mainRow)
     expect(mainRow.className).toContain('outline-primary')
@@ -522,6 +524,17 @@ describe('ProjectExplorer', () => {
       expect(dogRow.className).toContain('outline-primary')
     })
     expect(mainRow).toHaveAttribute('aria-selected', 'true')
+    expect(revealDog).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'nearest' })
+    )
+    const revealMain = vi.fn()
+    mainRow.scrollIntoView = revealMain
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    await waitFor(() =>
+      expect(revealMain).toHaveBeenCalledWith(
+        expect.objectContaining({ block: 'nearest' })
+      )
+    )
   })
   it('should collapse and reopen the current file parent folder with keymap arrow navigation', async () => {
     const mainFile = createFile('main.kcl', 'parts/')

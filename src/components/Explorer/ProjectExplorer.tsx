@@ -630,6 +630,14 @@ export function ProjectExplorerTree({
     newOpenedRows[key] = !value
     setOpenedRowsWrapper(newOpenedRows)
   }, [setOpenedRowsWrapper])
+  useEffect(() => {
+    const tree = fileExplorerContainer.current
+    if (!tree || tree !== document.activeElement) return
+    if (activeIndex < STARTING_INDEX_TO_SELECT) return
+    tree
+      .querySelector(`[role="treeitem"][data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeIndex])
   const handleArrowUpCommand = useCallback(() => {
     if (isFileTreeInteractionDisabledRef.current) {
       return
