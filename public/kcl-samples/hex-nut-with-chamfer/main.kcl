@@ -1,8 +1,8 @@
 // Hex Nut with Chamfered Ends
-// This model generates a hexagonal nut with: a hex exterior defined by across-flats dimension, circular chamfers applied to both end faces, and central through-hole
+// A hex nut sized across opposite corners, with two 45-degree chamfers and a through-hole
 // Categories: Mechanical Components
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Parameters
 // Nut
@@ -12,7 +12,7 @@ hexCircumscribedRadius = nutAcrossCorners / 2 // Radius to the hex vertices
 
 
 // Chamfer
-chamferCircleRadius = hexCircumscribedRadius * 1.1
+chamferCircleRadius = hexCircumscribedRadius * 1.01 // Extend the tool just past the corners
 chamferLength = 2.5 // Chamfer setback distance
 
 
@@ -72,45 +72,26 @@ region001 = region(segments = [hexProfile.line1, hexProfile.line2])
 // Main nut body from the hex profile
 nutSolid = extrude(region001, length = nutThickness)
 
-// Auxiliary circle used to build the chamfer source solid
-chamferCircleSketch = sketch(on = XY) {
-  circle1 = circle(start = [var 9.57mm, var 2.89mm], center = [var 0mm, var 0mm])
-  coincident([circle1.center, ORIGIN])
-  radius(circle1) == nutAcrossCorners / 2 * 1.01 // Slight oversize keeps the boolean overlap stable
+// Revolve both 45-degree bevels about the bore axis.
+endRadius = chamferCircleRadius - chamferLength
+topShoulder = nutThickness - chamferLength
+chamferProfile = sketch(on = XZ) {
+  line1 = line(start = [0mm, 0mm], end = [endRadius, 0mm])
+  line2 = line(start = [endRadius, 0mm], end = [chamferCircleRadius, chamferLength])
+  line3 = line(start = [chamferCircleRadius, chamferLength], end = [chamferCircleRadius, topShoulder])
+  line4 = line(start = [chamferCircleRadius, topShoulder], end = [endRadius, nutThickness])
+  line5 = line(start = [endRadius, nutThickness], end = [0mm, nutThickness])
+  line6 = line(start = [0mm, nutThickness], end = [0mm, 0mm])
 }
-
-region002 = region(segments = [chamferCircleSketch.circle1])
-
-// Auxiliary solid whose end edges are chamfered before intersecting the nut body
-chamferSourceSolid = extrude(
-  region002,
-  length = nutThickness,
-  tagStart = $chamferStartFace,
-  tagEnd = $chamferEndFace,
-)
-
-// Apply chamfers to the auxiliary solid's circular end edges
-chamferedCircularSolid = chamfer(
-  chamferSourceSolid,
-  length = chamferLength,
-  edges = [
-    {
-      sideFaces = [region002.tags.circle1, chamferEndFace]
-    },
-    {
-      sideFaces = [
-        region002.tags.circle1,
-        chamferStartFace
-      ]
-    }
-  ],
-)
-
-// Keep only the shared volume to imprint the chamfers into the hex body
-nutWithChamfer = intersect([nutSolid, chamferedCircularSolid])
+chamferRegion = region(segments = [
+  chamferProfile.line1,
+  chamferProfile.line2
+])
+chamferTool = revolve(chamferRegion, axis = Y)
+nutWithChamfer = intersect([nutSolid, chamferTool])
 
 // Final appearance
 appearance(nutWithChamfer, color = "#0040ff")
 
 hide(hexProfile)
-hide(chamferCircleSketch)
+hide(chamferProfile)
