@@ -178,13 +178,37 @@ An Area companion is a status bar item linked to a specific Area by its placemen
 
 See [Workspace authoring](../../src/lib/workspaces/README.md) for placement and persistence rules and [Author an Area](authoring-areas.md) for the contribution contract.
 
+## Navigation
+
+Consider `/project/123?file=part.kcl&settings=user#workspaces`. The Tab opens
+project 123 and selects `part.kcl`. Settings opens over that file at the
+Workspaces section. Closing Settings leaves the file selected.
+
+Features request navigation through the [navigation service](../../src/lib/navigation/registry/contract.ts)
+and read its [committed selection](../../src/lib/navigation/selection.ts).
+Use the feature’s action when one exists, such as [`openSettings`](../../src/lib/settings/navigation.ts).
+Leave browser reads and history writes to the navigation host.
+
+Choose the Plankton contribution by what a link should do.
+
+| Goal | Contribute to | Example |
+| --- | --- | --- |
+| Supply the context shared by a Tab’s Areas | [`tabScopeFacet`](../../src/lib/workspaces/registry/tabScopes.ts) | Project |
+| Recognize a path for an existing scope | [`scopeAddressFacet`](../../src/lib/workspaces/registry/scopeAddresses.ts) | `/project/123` |
+| Select a resource within that scope | [`navigationFacet`](../../src/lib/workspaces/registry/contract.ts) | `/?library=team` |
+| Restore feature state when someone reopens a link | [`urlPersistenceFacet`](../../src/lib/navigation/registry/persistence.ts) | `?settings=user#workspaces` |
+| Run an instruction once | [`launchFacet`](../../src/lib/navigation/registry/launch.ts) | `?cmd=set-layout&groupId=application` |
+
 ### Tab scopes and addresses
 
-A Tab scope supplies the context shared by its Areas. Workspaces contributes Global and Project Session contributes Project through `tabScopeFacet`. Changing a Workspace or focusing a locked Area leaves that context intact.
+Workspaces supplies Global scope at `/`. Project Session supplies Project
+scope. Its [local address](../../src/lib/projectSession/registry/localAddress.ts)
+and [Cloud Projects’ address](../../src/lib/cloudProjects/registry/cloudAddress.ts)
+both use the same Project scope token.
 
-An address format contributes to `scopeAddressFacet` using the scope owner's token. Workspaces publishes `/`. Project Session publishes `/local/:path` and Cloud Projects publishes `/project/:id`. Both project formats select the existing Project scope. Files, versions and Settings remain query values.
-
-For example, an extension can supply a read-only alias for a known cloud project. The loader receives the project ID and the committed visit publishes its canonical cloud address.
+To accept another bookmark for a project, register a unique path prefix
+with that token. For example, this extension accepts `/example/demo` and
+leaves the existing cloud address writer in charge of shared links.
 
 ```ts
 contribute(scopeAddressFacet, () =>
@@ -194,21 +218,32 @@ contribute(scopeAddressFacet, () =>
 )
 ```
 
-The address reader receives one decoded segment. A writer returns an unescaped segment for contexts it owns. Prefixes must be unique. Removing the scope disables formats contributed against its token.
+The reader receives one decoded segment. If you also supply a writer,
+return an unescaped segment. Removing the scope disables its address formats.
 
 ### Resource selection within a scope
 
-The pathname selects a Tab scope. Within Global, `/?library=team` selects a library and `/?job=<id>` selects a Manufacturing job. Within Project, `?file=main.kcl` selects a file. Changing the Workspace keeps the Tab's resource. A locked Area can show a different file without changing that selection.
+A Global Tab can open with no selection. [Manufacturing](../../src/lib/manufacturing/navigation.ts)
+uses `globalNavigation('job', …)` to select a job even when its source
+project is unavailable. The owner interprets the ID and chooses a default
+Workspace. Use the same owner’s `publish` function to build links.
+An empty or repeated ID reaches the owner as `null`. A link that selects
+both a job and a library shows a conflict.
 
-Register a global resource through `navigationFacet` using `globalNavigation`. Its owner supplies the query key, interprets the ID and chooses the initial Workspace. Use the same contribution to publish links. The shell refuses conflicting selections and never passes a repeated ID to the resource owner as a usable ID. Manufacturing keeps its address reader installed while the plugin is disabled so a job bookmark can explain why the job is unavailable.
+On a Project Tab, `?file=part.kcl` selects a file. The file can affect
+[which layouts match](../../src/lib/workspaces/matching.ts). Switching
+Workspaces or focusing an Area locked to another file keeps the Tab’s selection.
 
-The library browser and header read the selected Tab. The cloud catalog can inspect the requested library before the browser mounts. Old `/library/:id` bookmarks are converted on entry.
+### Share feature state in a URL
 
-## Share feature state in a URL
+Use an entry field for state that belongs to one visit. [Settings](../../src/lib/settings/navigation.ts)
+shares the section and records in history whether the dialog opened inside Zoo. Changing
+sections replaces the current visit. Back closes a dialog opened in the app.
+Closing a pasted Settings link keeps the user in Zoo.
 
-A feature opts in by contributing to `urlPersistenceFacet` from
-`src/lib/navigation/registry/persistence.ts`. For example, a feature with a
-`Signal<'open' | 'all'>` can share a filter as `?ui.issues=open`.
+Use a signal field for a value that can change without navigating. For
+example, this filter shares `?ui.issues=open` and defaults to all issues
+when the field is absent, repeated or invalid.
 
 ```ts
 contribute(urlPersistenceFacet, () => ({
@@ -221,24 +256,19 @@ contribute(urlPersistenceFacet, () => ({
 }))
 ```
 
-Choose a unique key and publish only public, shareable data. The boundary
-reads the address at startup. Back and Forward restore a saved visit when
-selection commits. An absent or repeated field arrives as `undefined`.
-Signal changes replace the current entry without running a loader or adding a
-Back step. Removing a contribution removes its field from the address.
+Choose a unique key. Publish data that anyone with the link may see.
+Keep drafts and pending work with the feature.
 
-Use an entry field when the value belongs to one navigation visit. For
-example, `settingsPersistence` publishes `?settings=user#workspaces` over the
-existing resource. Its history metadata lets Close return to the previous
-visit. A pasted URL opens directly and closes in place.
-The feature owns its section and the browser boundary owns history writes.
-Changing sections replaces the same visit.
+### Handle a one-time instruction in a link
 
-## Handle a one-time instruction in a link
+A link can carry both a command and a Zookeeper prompt. The shell claims
+the command first. The next entry still carries the prompt for a conversation
+pane to claim. Replacing the current entry at each step keeps Back from
+replaying either instruction.
 
-Use `launchFacet` from `src/lib/navigation/registry/launch.ts` for an instruction
-such as `?revealIssue=123`. Export one stable descriptor from the feature and
-use that same object in its registration and consumer.
+Register one stable descriptor and pass that same object to
+[`useLaunchRequest`](../../src/lib/navigation/routeInputs.ts). Lower
+`order` values run first. Keep matching and decoding free of side effects.
 
 ```ts
 export const revealIssue = {
@@ -251,9 +281,9 @@ export const revealIssue = {
 export default contribute(launchFacet, () => revealIssue)
 ```
 
-In the feature's mounted consumer, wait for the required state before claiming
-the instruction. Keep matching and decoding pure. Only the consumer that
-successfully claims the instruction should perform the action.
+In the consumer, wait until the feature is ready. `consume()` returns
+`false` if another consumer already claimed the instruction or the user
+navigated away. Consume an empty value too, so the next instruction can run.
 
 ```ts
 const launch = useLaunchRequest(revealIssue)
@@ -263,11 +293,15 @@ useEffect(() => {
 }, [ready, launch, reveal])
 ```
 
-Navigation omits all matched instructions from published links and history.
-The lowest order runs first. Consuming it replaces the current entry and
-leaves the next instruction available. This lets an import open its project
-before Zookeeper receives a prompt. Commands dispatch from the shell. A
-conversation pane only claims the prompt that prefills its input.
+### Browser history during the migration
+
+The [link serializer](../../src/lib/navigation/visit.ts) omits launch
+instructions and private Tab and Workspace hints. While React Router runs
+loaders and manages history, the address bar can still show internal paths
+such as `/home`. The [browser cutover](https://github.com/KittyCAD/modeling-app/pull/16423)
+connects signal restoration and automatic link updates to the browser.
+After the cutover, two visits can share a public URL and still restore
+different Workspaces with Back and Forward.
 
 ## Execution and saving
 
