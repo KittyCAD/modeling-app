@@ -24,39 +24,29 @@ export function SimulationUpgrade({
   if (!offered) return null
 
   return (
-    <div>
-      <aside
-        aria-label="Simulation upgrade"
-        className="mb-2 flex max-w-[19rem] flex-wrap items-center gap-3 rounded-lg border b-4 bg-2 p-2.5"
-      >
-        <figure className="relative m-0 min-w-20 flex-1 overflow-hidden rounded-md bg-[#1b1b1b]">
-          <img
-            className="h-28 w-full object-contain"
-            src={stressExample}
-            alt=""
-          />
-          <figcaption className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
-            Example
-          </figcaption>
-        </figure>
-        <div className="flex flex-col items-start gap-2">
-          <strong className="text-sm font-medium">3D heatmaps</strong>
-          <ActionButton
-            Element="button"
-            type="button"
-            size="sm"
-            variant="zookeeper"
-            onClick={() => {
-              void registry
-                .required(workspaceTabsService)
-                .openGlobal('account', 'account.billing')
-                .catch(reportRejection)
-            }}
-          >
-            Upgrade to Pro
-          </ActionButton>
-        </div>
-      </aside>
-    </div>
+    <aside
+      aria-label="Simulation upgrade"
+      className="mt-1 flex w-fit max-w-full flex-wrap items-center gap-3 rounded-xl border b-4 p-3"
+    >
+      <img className="w-28 max-w-full" src={stressExample} alt="" />
+      <div className="flex flex-col items-start">
+        <strong className="text-sm font-medium">Simulations on Pro</strong>
+        <span className="mb-2 text-xs text-2">Example stress heatmap</span>
+        <ActionButton
+          Element="button"
+          type="button"
+          size="md"
+          variant="secondary"
+          onClick={() => {
+            void registry
+              .required(workspaceTabsService)
+              .openGlobal('account', 'account.billing')
+              .catch(reportRejection)
+          }}
+        >
+          Upgrade to Pro
+        </ActionButton>
+      </div>
+    </aside>
   )
 }

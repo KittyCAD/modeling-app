@@ -41,6 +41,7 @@ import toast from 'react-hot-toast'
 import styles from './ExchangeCard.module.css'
 
 export type ExchangeCardProps = Exchange & {
+  replyActions?: ReactNode
   isLastResponse: boolean
   onBeforeActivityToggle?: () => (() => void) | undefined
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
@@ -343,6 +344,7 @@ export const RequestCard = (props: RequestCardProps) => {
 }
 
 type ResponsesCardProp = {
+  replyActions?: ReactNode
   items: Exchange['responses']
   deltasAggregated: Exchange['deltasAggregated']
   isLastResponse: boolean
@@ -467,6 +469,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
           {children}
         </ChatBubble>
       )}
+      {props.replyActions}
       <ResponseCardToolBar responses={props.items} />
     </>
   ) : null
@@ -745,6 +748,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         </div>
       )}
       <ResponsesCard
+        replyActions={props.replyActions}
         items={props.responses}
         deltasAggregated={props.deltasAggregated}
         isLastResponse={props.isLastResponse}

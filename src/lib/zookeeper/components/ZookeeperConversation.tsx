@@ -1470,14 +1470,16 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {...exchange}
             onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
+            replyActions={
+              isLastResponse &&
+              lastResponse &&
+              'end_of_stream' in lastResponse && (
+                <SimulationUpgrade responses={exchange.responses} />
+              )
+            }
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
-          {isLastResponse &&
-            lastResponse &&
-            'end_of_stream' in lastResponse && (
-              <SimulationUpgrade responses={exchange.responses} />
-            )}
           {exchange.request?.type === 'user' &&
             exchange.request.correlation_id && (
               <ApplicationActivity

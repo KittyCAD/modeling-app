@@ -349,8 +349,13 @@ describe('ZookeeperConversation', () => {
     }
     show([{ activity }, { activity }, end])
     expect(screen.getByRole('link', { name: 'Manage plan' })).toBeVisible()
-    expect(screen.getByText('Example')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }))
+    expect(screen.getByText('Simulations on Pro')).toBeVisible()
+    expect(screen.getByText('Example stress heatmap')).toBeVisible()
+    const button = screen.getByRole('button', { name: 'Upgrade to Pro' })
+    expect(button).toAppearBefore(
+      screen.getByRole('button', { name: 'Copy to clipboard' })
+    )
+    fireEvent.click(button)
     expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
       'account',
       'account.billing'
