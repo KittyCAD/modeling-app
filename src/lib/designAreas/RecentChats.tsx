@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
@@ -39,11 +40,9 @@ const statusLabels = {
   unknown: 'Status unavailable',
 }
 
-function statusColor(status: RecentChat['status'], unread: boolean) {
-  if (status === 'error') return 'text-destroy'
+function statusColor(status: RecentChat['status']) {
+  if (status === 'error') return 'text-destroy-80 dark:text-destroy-40'
   if (status === 'question') return `text-chat ${chatStyles.question}`
-  if (status === 'complete' && unread)
-    return `text-chat ${chatStyles.unreadCheck}`
   return 'text-2'
 }
 
@@ -52,7 +51,7 @@ function UnreadDot() {
     <span
       role="img"
       aria-label="Unread"
-      className={`${chatStyles.unreadDot} size-2 shrink-0 rounded-full bg-chat`}
+      className={`${chatStyles.unreadDot} mx-1 size-2 shrink-0 rounded-full bg-chat`}
     />
   )
 }
@@ -74,87 +73,104 @@ function ChatRow({
 }) {
   const { text, attachments } = useComposerDraft(row.key)
   const draft = !row.id || !!text || attachments.length > 0
-  const status = statusLabels[row.status]
+  const status = row.id && statusLabels[row.status]
+  const showMark =
+    row.status === 'working' ||
+    row.status === 'question' ||
+    row.status === 'error' ||
+    row.status === 'interrupted'
+  const queued = row.status === 'working' ? (row.queuedPromptCount ?? 0) : 0
+  const queueLabel = queued > 0 ? `${queued} queued` : undefined
   const updated = row.updatedAt > 0 ? new Date(row.updatedAt) : undefined
+  const details = [
+    row.projectName,
+    status,
+    queueLabel,
+    draft && 'Draft',
+    unread && 'Unread',
+    row.id && updated?.toLocaleString(),
+  ].filter(Boolean)
+  let metadata: ReactNode = null
+  if (draft) {
+    metadata = <span>Draft</span>
+  } else if (!grouped && queueLabel) {
+    metadata = <span className="shrink-0 tabular-nums">{queueLabel}</span>
+  } else if (updated && (!grouped || (!showMark && !unread))) {
+    metadata = (
+      <time
+        className={`${chatStyles.age} tabular-nums`}
+        dateTime={updated.toISOString()}
+      >
+        {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
+      </time>
+    )
+  }
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
-      className={`m-0 flex w-full items-center gap-2 rounded-md border-none text-left text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-3/80 hover:bg-3' : 'bg-transparent hover:bg-2'}`}
+      aria-label={`${row.label} ${details.join(' ')}`}
+      className={`m-0 flex w-full flex-col rounded-md border-none text-left text-xs text-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-chat/10 hover:bg-chat/15' : 'bg-transparent hover:bg-2'}`}
     >
-      {row.id && (
+      <span className="flex w-full items-center gap-2">
         <span
-          role="img"
-          aria-label={status}
-          title={status}
-          className={`grid size-4 shrink-0 place-items-center ${statusColor(row.status, unread)}`}
-        >
-          <ConversationStatusMark
-            status={row.status}
-            workingIndicator={
-              <span aria-hidden="true" className={styles.workingChase} />
-            }
-            queuedPromptCount={row.queuedPromptCount}
-          />
-        </span>
-      )}
-      {draft && (
-        <span
-          role="img"
-          aria-label="Unsent draft"
-          title="Unsent draft"
-          className="shrink-0 text-2"
-        >
-          <CustomIcon name="sketch" className="size-4" />
-        </span>
-      )}
-      <span className="min-w-0 grow">
-        <span
-          className={`block truncate text-sm ${unread ? 'font-bold' : active ? 'font-medium' : 'font-normal'}`}
-          title={row.label}
+          className={`flex-1 truncate text-sm text-default ${unread ? 'font-bold' : 'font-medium'}`}
         >
           {row.label}
         </span>
-        {grouped ? (
-          <span className="sr-only">{row.projectName}</span>
-        ) : (
+        {grouped && metadata}
+        {showMark ? (
           <span
-            className="flex items-center gap-1 text-xs text-2"
-            title={row.projectName}
+            role="img"
+            aria-label={status}
+            className={`grid size-4 shrink-0 place-items-center text-sm ${statusColor(row.status)}`}
           >
-            <CustomIcon
-              name="model"
-              aria-hidden="true"
-              className="size-4 shrink-0"
+            <ConversationStatusMark
+              status={row.status}
+              workingIndicator={
+                <span aria-hidden="true" className={styles.workingChase} />
+              }
+              queuedPromptCount={grouped || draft ? queued : 0}
             />
-            <span className="truncate">{row.projectName}</span>
           </span>
+        ) : (
+          unread && <UnreadDot />
         )}
       </span>
-      {!row.id ? (
-        <span className="shrink-0 text-xs text-2">Draft</span>
-      ) : (
-        updated && (
-          <time
-            className={`${chatStyles.age} shrink-0 text-xs tabular-nums text-2`}
-            dateTime={updated.toISOString()}
-            title={updated.toLocaleString()}
-          >
-            {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
-          </time>
-        )
+      {!grouped && (
+        <span className="flex w-full items-center gap-1">
+          <span className="flex-1 truncate">{row.projectName}</span>
+          {metadata}
+        </span>
       )}
-      {unread && <UnreadDot />}
+      <Tooltip
+        keepInViewport
+        hoverDelayMs={550}
+        wrapperClassName="!py-1"
+        contentClassName="max-w-[min(24rem,90vw)] whitespace-normal break-words text-xs"
+      >
+        <span className="line-clamp-4">
+          {details.join(' · ')} · {row.label}
+        </span>
+      </Tooltip>
     </button>
   )
 }
 
 function groupCount(count: number, searching: boolean, hasMore: boolean) {
-  if (!count) return ''
-  if (searching) return `${count} ${count === 1 ? 'match' : 'matches'}`
-  if (hasMore) return `${count} loaded`
-  return `${count} ${count === 1 ? 'chat' : 'chats'}`
+  if (!count) return null
+  let unit = count === 1 ? 'chat' : 'chats'
+  if (searching) unit = count === 1 ? 'match' : 'matches'
+  else if (hasMore) unit = 'loaded'
+  return (
+    <span
+      className="shrink-0 text-xs font-normal tabular-nums text-2"
+      title={`${count} ${unit}`}
+    >
+      {count} <span className="sr-only">{unit}</span>
+    </span>
+  )
 }
 
 function ProjectGroup({
@@ -166,7 +182,7 @@ function ProjectGroup({
   children,
 }: {
   name: string
-  count: string
+  count: ReactNode
   unread: boolean
   initiallyOpen: boolean
   reveal?: DraftRequest
@@ -197,11 +213,11 @@ function ProjectGroup({
         <span className="grow truncate" title={name}>
           {name}
         </span>
-        <span className="shrink-0 text-xs font-normal text-2">{count}</span>
+        {count}
         {!expanded && unread && <UnreadDot />}
       </button>
       {expanded && (
-        <ul aria-label={name} className="m-0 list-none p-0 pl-5">
+        <ul aria-label={name} className="m-0 list-none p-0 pl-3">
           {children}
         </ul>
       )}

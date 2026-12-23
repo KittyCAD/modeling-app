@@ -58,8 +58,12 @@ Use `text-link` for inline actions on neutral surfaces. It resolves to deep
 blue in light mode and a lighter primary tint in dark mode. Feature Tree plane
 labels use their own blue, red and green pairs, independent of canvas colors.
 
-Default Zookeeper actions pair bright green with evergreen in light mode and
-a lighter green surface in dark mode. The blue chat setting keeps its own
-foreground and background. Success notifications use the same bright green
+The Zookeeper announcement link and New badge share a text color derived
+from the selected chat accent and the theme foreground. The badge adds a
+light tint of the same accent.
+
+In light mode, Zookeeper Green uses a dark green arrow on a mint fill for
+Send and Queue. In dark mode, enabled Send and Queue buttons use a bright
+green arrow on deep green. Success notifications use the same bright green
 in both themes regardless of the chat setting.
 

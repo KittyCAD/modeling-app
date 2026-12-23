@@ -89,7 +89,7 @@ Implement layout operations as ordinary functions on the Layout document. Header
 
 [WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Mark header contributions that need a bound project with `requiresProject`. Use `workspacePlacement` to choose a position in the second row.
 
-The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
+The status bar sits below the tabs in every Workspace. It shows **Project › File** when a file is selected, the project name alone when no file is selected, or **Global** when there is no project. Hover over the filename to see its project-relative path. Select it to reveal the file in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
 **Back** and **Forward** stay beside **Arrange** in the workspace status bar. They follow the current Tab’s layout edits, including Zookeeper changes and explicit Workspace switches. In Arrange mode they step through the draft. **Done** adds one change to the Tab’s history and **Cancel** discards the draft.
 
@@ -237,8 +237,9 @@ default layout. Studio respects custom layouts and manual collapses.
 Sending the first prompt on Home keeps Chats open if it was open, or folded
 if it was folded. After a manual collapse, a badge
 counts chats with unread responses, questions, or errors. A chat stays unread
-while Zookeeper is hidden. Showing the chat clears its dot and bold title.
-Progress updates change only the status indicator.
+while Zookeeper is hidden. Unread titles are bold. An unread reply shows a
+dot, and a question or error shows its own indicator in that space. Hover
+over a chat or focus it with the keyboard for its status and update time.
 
 ## Use the composer
 
@@ -251,7 +252,7 @@ Enter. Without a selection, Enter sends the prompt. Command dialogs open where
 the suggestions appeared, below the composer or above it when space is tight.
 Canceling a command keeps the original text.
 
-Each conversation keeps its own draft. A draft icon appears beside the conversation.
+Each conversation keeps its own draft. A **Draft** label marks unsent replies.
 Draft text is saved locally per signed-in account. Files and screenshots stay in memory until reload or sign-out.
 Signing out stops dictation and cancels any prompt still waiting for a project to open.
 Switching Workspaces in a project keeps the conversation open. A Workspace

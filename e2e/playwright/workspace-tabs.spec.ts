@@ -117,7 +117,46 @@ test(
 )
 
 test(
-  'The filename label follows file and project switches without opening a menu',
+  'The breadcrumb keeps a nested file reachable in a narrow window',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, fs, folderSetupFn }) => {
+    const project = 'Transmission housing assembly'
+    const file = 'drive-shaft-retainer.kcl'
+    const path = `parts/${file}`
+    const { dir } = await folderSetupFn(async (dir) => {
+      const parts = await fs.join(dir, project, 'parts')
+      await fs.mkdir(parts, { recursive: true })
+      await fs.writeFile(await fs.join(parts, file), new Uint8Array())
+    })
+    const root = await fs.join(dir, project)
+    await page.goto(
+      `/local/${encodeURIComponent(root)}?file=${encodeURIComponent(path)}`
+    )
+    const status = page.getByRole('region', { name: 'Workspace status' })
+    const reveal = status.getByRole('button', {
+      name: `Reveal ${file} in Project Files`,
+    })
+    await expect(reveal).toHaveAttribute('title', path)
+    await page.getByRole('button', { name: 'Collapse Project Files' }).click()
+    await page.setViewportSize({ width: 375, height: 800 })
+    const label = status.getByText(project, { exact: true })
+    await expect(label).toHaveAttribute('title', project)
+    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+      true
+    )
+    const group = status.locator('#statusbar-globals')
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true
+    )
+    await reveal.click()
+    await expect(
+      page.getByRole('treeitem', { name: file, selected: true })
+    ).toBeVisible()
+  }
+)
+
+test(
+  'The project and file breadcrumb follows tab switches without opening a menu',
   { tag: ['@web', '@zookeeper', '@default-workspace'] },
   async ({ page, fs, folderSetupFn }) => {
     await page.setViewportSize({ width: 1500, height: 875 })
@@ -140,6 +179,16 @@ test(
     )
     const header = page.getByTestId('app-header')
     const tabs = header.getByRole('navigation', { name: 'Workspace tabs' })
+    const status = page.getByRole('region', { name: 'Workspace status' })
+    const expectBreadcrumb = async (project: string, file: string) => {
+      await expect(status.getByText(project, { exact: true })).toBeVisible()
+      await expect(
+        status.getByRole('button', {
+          name: `Reveal ${file} in Project Files`,
+          exact: true,
+        })
+      ).toBeVisible()
+    }
     const filename = areaFileName(page)
     const expectWorkspaceOn = async (name: string) => {
       const picker = header.getByRole('combobox', { name: 'Workspace' })
@@ -177,11 +226,14 @@ test(
       .getByRole('treeitem', { name: 'main.kcl', exact: true })
       .click({ timeout: 7000 })
     await expect(filename).toHaveText('main.kcl')
+    await expectBreadcrumb(lamp, 'main.kcl')
     await tabs.getByRole('link', { name: paper, exact: true }).click()
     await expect(filename).toHaveText('main.kcl')
+    await expectBreadcrumb(paper, 'main.kcl')
     await tabs.getByRole('link', { name: independent, exact: true }).click()
     await expectWorkspaceOn(independent)
     await expect(filename).toContainText('base.kcl')
+    await expectBreadcrumb(paper, 'base.kcl')
     const modeling = page.getByTestId('area-kcl.modeling')
     const modelFile = modeling.getByTestId('area-file-name')
     const lock = modeling.getByTitle('Lock to this file')

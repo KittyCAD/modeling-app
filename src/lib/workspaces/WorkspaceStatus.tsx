@@ -357,7 +357,7 @@ export function WorkspaceStatus({
         (editing
           ? styles.arrange
           : top
-            ? 'flex flex-wrap justify-between'
+            ? 'flex basis-[min-content] flex-wrap justify-between'
             : 'flex justify-between')
       }
     >

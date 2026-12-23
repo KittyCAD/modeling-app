@@ -1,4 +1,5 @@
 import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { posix } from '@chainner/node-path'
 import { useLayoutEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
@@ -15,12 +16,14 @@ import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 export function SelectedFileStatus({
   tab,
   wasm,
+  project,
   file,
   arrangement,
   filesArea,
 }: {
   tab: WorkspaceTab
   wasm: Promise<ModuleType> | undefined
+  project: string
   file: string
   arrangement: Arrangement
   filesArea: AvailableArea
@@ -52,21 +55,38 @@ export function SelectedFileStatus({
     select()
   }
 
+  const name = posix.basename(file)
   return (
-    <ActionButton
-      Element="button"
-      variant="ghost"
-      size="sm"
-      type="button"
-      className="self-center !gap-2 !text-[13px] !font-semibold !text-default"
-      title={file}
-      aria-label={`Reveal ${posix.basename(file)} in Project Files`}
-      onClick={reveal}
-    >
-      <ScopeIcon tab={tab} wasm={wasm} />
-      <span className="max-w-[min(27vw,18rem)] truncate">
-        {posix.basename(file)}
+    <span className="inline-flex min-w-0 items-center pl-2 text-[13px] text-2">
+      <CustomIcon
+        name="folder"
+        aria-hidden
+        className="hidden size-4 shrink-0 sm:block"
+      />
+      <span
+        className="max-w-[min(13vw,14rem)] truncate font-medium sm:ml-2"
+        title={project}
+      >
+        {project}
       </span>
-    </ActionButton>
+      <CustomIcon
+        name="caretDown"
+        aria-hidden
+        className="ml-1 size-4 shrink-0 -rotate-90"
+      />
+      <ActionButton
+        Element="button"
+        variant="ghost"
+        size="sm"
+        type="button"
+        className="shrink-0 !text-[13px] !font-semibold !text-default sm:!gap-2"
+        title={file}
+        aria-label={`Reveal ${name} in Project Files`}
+        onClick={reveal}
+      >
+        <ScopeIcon tab={tab} wasm={wasm} />
+        <span className="max-w-[min(22vw,16rem)] truncate">{name}</span>
+      </ActionButton>
+    </span>
   )
 }

@@ -974,6 +974,8 @@ describe('project screen', () => {
     })
     expect(reveal).toHaveAttribute('title', 'other.txt')
     const bar = screen.getByRole('region', { name: 'Workspace status' })
+    expect(within(bar).getByText('Bracket')).toBeVisible()
+    expect(reveal).not.toHaveTextContent('Bracket')
     expect(screen.getByTestId('app-header').nextElementSibling).toBe(bar)
     expect(bar.nextElementSibling).toContainElement(
       screen.getByRole('main', { name: 'Editor views' })
@@ -2350,7 +2352,7 @@ describe('project screen', () => {
     await userEvent.click(main)
     expect(await screen.findByText('Bound viewer // first')).toBeVisible()
     expect(within(status).getByText('main.kcl')).toBeVisible()
-    expect(within(status).queryByText('Bracket')).toBeNull()
+    expect(within(status).getByText('Bracket')).toBeVisible()
     expect(viewer().getByText('main.kcl').closest('header')).toBeVisible()
     expect(leaves(layout.get()).map((a) => a.areaId)).toEqual([
       'cad',
@@ -3288,15 +3290,16 @@ describe('project screen', () => {
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
-    expect(strip.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
-      'Home'
-    )
+    const picker = strip.getByRole('combobox', { name: 'Workspace' })
+    expect(picker).toHaveValue('Home')
     expect(strip.queryByText('Home')).toBeNull()
     fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
+    expect(picker).toHaveFocus()
     fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
     expect(
       await screen.findByRole('link', { name: 'Interface' })
     ).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(picker).not.toHaveFocus())
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(

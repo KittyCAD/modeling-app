@@ -91,7 +91,7 @@
   );
 }
 
-:global(:root:not([data-chat-color-scheme="blue"]))
+:global(:root:not([data-chat-color-scheme="blue"]) .dark)
   .send:enabled:not([aria-disabled="true"]) {
   background-color: var(--chat-action-bg);
   color: var(--chat-accent);
