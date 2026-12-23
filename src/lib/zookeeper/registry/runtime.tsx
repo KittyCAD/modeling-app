@@ -1025,7 +1025,13 @@ const conversationDirectory = defineFactory({
     })
     const home: ZookeeperHomeService = {
       reasoningModes: runtime.reasoningModes,
-      history: catalog,
+      history: {
+        hasMore: catalog.hasMore,
+        loading: catalog.loading,
+        loadMore: catalog.loadMore,
+        observeProjects: overviews.observe,
+        discovering: overviews.discovering,
+      },
       conversationsFor(project) {
         const path = conversationProjectPath(project)
         if (!path) return []
@@ -1080,7 +1086,6 @@ const conversationDirectory = defineFactory({
       exports: {
         runtime,
         home,
-        catalog,
         selection,
         projectController,
         visibility,
@@ -1110,12 +1115,8 @@ const conversationDirectory = defineFactory({
         stopSelection = selection.start()
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
-          const showHistory =
-            !!composer.current.value || currentProject.value !== undefined
           overviews.refresh({
-            projects: showHistory
-              ? homeProjectInputs.homeProjectEntriesFacet.value
-              : [],
+            projects: homeProjectInputs.homeProjectEntriesFacet.value,
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
@@ -1195,7 +1196,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const {
       runtime,
       home,
-      catalog,
       selection,
       projectController,
       presentation,
@@ -1363,11 +1363,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           activeId={activeId}
           currentProject={currentProject}
           projectModificationTimes={runtime.projectModificationTimes}
-          history={{
-            loading: catalog.loading,
-            loadMore: catalog.loadMore,
-            hasMore: catalog.hasMore,
-          }}
           home={home}
           open={isPaneOpen}
           openProject={(project, conversationId) =>

@@ -1,4 +1,8 @@
 import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
+import {
   act,
   cleanup,
   fireEvent,
@@ -59,7 +63,12 @@ const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
-const history = { hasMore: signal(true), loading: signal(false) }
+const history = {
+  observeProjects: vi.fn(() => vi.fn()),
+  discovering: signal(false),
+  hasMore: signal(true),
+  loading: signal(false),
+}
 const active = signal(arrangement(home))
 const store = createWorkspaceTabs()
 const tabs = store.items
@@ -115,6 +124,7 @@ beforeEach(() => {
   rows.value = chats
   history.hasMore.value = true
   history.loading.value = false
+  history.discovering.value = false
   sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
@@ -237,14 +247,34 @@ it('keeps older history accessible when there are no local chats', () => {
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
-it('waits for history before showing an empty inbox', () => {
-  rows.value = []
-  history.hasMore.value = false
-  history.loading.value = true
-  render(<RecentChats />)
-  expect(screen.getByRole('status')).toHaveTextContent('Loading')
-  expect(screen.queryByText('No recent chats')).toBeNull()
+it('stops discovery when the retained Chats Area collapses and resumes on reveal', () => {
+  const placement = createAreaPlacement()
+  const stop = vi.fn()
+  history.observeProjects.mockClear().mockReturnValueOnce(stop)
+  const chats = (visible: boolean) => (
+    <AreaPortal id="chats" placement={placement} visible={visible}>
+      <RecentChats />
+    </AreaPortal>
+  )
+  const view = render(chats(true))
+  expect(history.observeProjects).toHaveBeenCalledOnce()
+  view.rerender(chats(false))
+  expect(stop).toHaveBeenCalledOnce()
+  view.rerender(chats(true))
+  expect(history.observeProjects).toHaveBeenCalledTimes(2)
 })
+
+it.each(['loading', 'discovering'] as const)(
+  'waits for history while %s before showing an empty inbox',
+  (phase) => {
+    rows.value = []
+    history.hasMore.value = false
+    history[phase].value = true
+    render(<RecentChats />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(screen.queryByText('No recent chats')).toBeNull()
+  }
+)
 
 it('does not start a draft in the signed-out Home composer', () => {
   isLoggedIn.value = false

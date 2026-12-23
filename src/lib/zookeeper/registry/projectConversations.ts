@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { ConversationSummary } from '@src/lib/zookeeper/conversationCatalog'
 import type { ConversationReplayEntry } from '@src/lib/zookeeper/conversationReplay'
 import {
@@ -162,13 +162,44 @@ export function addConversationReplayCandidates(
   }
 }
 
+// Each unopened cloud project can require a metadata request and a manifest download.
+const maxConcurrentReads = 4
+
 export function createProjectConversationOverviews() {
   const entries = signal<ReadonlyMap<string, readonly string[]>>(new Map())
   const requests = new Map<string, { revision: string }>()
   let fileOperations: FileOperationsRegistryService | undefined
   let scope: string | undefined
 
+  const observers = signal(0)
+  const observed = computed(() => observers.value > 0)
+  const discovering = signal(false)
+  const pending: Array<() => Promise<void>> = []
+  const active = new Set<() => Promise<void>>()
+
+  function observe() {
+    observers.value = observers.peek() + 1
+    return () => {
+      observers.value = observers.peek() - 1
+    }
+  }
+
+  function drain() {
+    while (active.size < maxConcurrentReads && pending.length) {
+      const read = pending.pop()
+      if (!read) break
+      active.add(read)
+      void read().finally(() => {
+        if (active.delete(read)) drain()
+      })
+    }
+    discovering.value = active.size > 0
+  }
+
   function clear() {
+    pending.length = 0
+    active.clear()
+    discovering.value = false
     requests.clear()
     entries.value = new Map()
   }
@@ -191,6 +222,11 @@ export function createProjectConversationOverviews() {
       fileOperations = files
     }
     if (!account || !files) return
+    // A collapsed Area stays mounted. Retain results and let started reads finish,
+    // but rebuild queued work from the latest catalog when a view opens again.
+    pending.length = 0
+    const visible = observed.value
+    if (!visible && !requests.size && !entries.peek().size) return
     const paths = new Set<string>()
     for (const project of projects) {
       const path = conversationProjectPath(project)
@@ -204,25 +240,30 @@ export function createProjectConversationOverviews() {
         Boolean(project.readProjectSettings),
       ])
       if (requests.get(path)?.revision === revision) continue
-      const request = { revision }
-      requests.set(path, request)
-      void readProjectConversationIds(
-        files,
-        path,
-        environment,
-        project.readProjectSettings
-      )
-        .then((ids) => {
+      requests.delete(path)
+      if (!visible) continue
+      pending.push(async () => {
+        const request = { revision }
+        requests.set(path, request)
+        try {
+          const ids = await readProjectConversationIds(
+            files,
+            path,
+            environment,
+            project.readProjectSettings
+          )
           if (requests.get(path) !== request) return
           entries.value = new Map(entries.peek()).set(path, ids)
-        })
-        .catch(() => {
+        } catch {
           if (requests.get(path) !== request) return
           requests.delete(path)
           const loaded = entries.peek()
           if (!loaded.has(path)) entries.value = new Map(loaded).set(path, [])
-        })
+        }
+      })
     }
+    pending.reverse()
+    drain()
     for (const path of requests.keys()) {
       if (!paths.has(path)) requests.delete(path)
     }
@@ -231,5 +272,5 @@ export function createProjectConversationOverviews() {
     if (remaining.size !== loaded.size) entries.value = remaining
   }
 
-  return { entries, refresh, clear }
+  return { entries, refresh, clear, observe, discovering }
 }

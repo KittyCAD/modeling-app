@@ -34,6 +34,9 @@ export interface PreparingQuickPrompt {
 export interface ZookeeperHomeService {
   readonly reasoningModes?: ReadonlySignal<ReasoningModes | undefined>
   readonly history?: {
+    /** Keep saved chat discovery running while at least one history view is visible. */
+    observeProjects(): () => void
+    discovering: ReadonlySignal<boolean>
     hasMore: ReadonlySignal<boolean>
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>

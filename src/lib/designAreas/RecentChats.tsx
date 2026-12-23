@@ -1,3 +1,4 @@
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import styles from './DesignAreas.module.css'
@@ -215,6 +216,10 @@ export function RecentChats() {
   const { openChat, newChat, activeKey } = useRecentChatNavigation()
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
+  const visible = useAreaVisibility()
+  useLayoutEffect(() => {
+    if (visible) return history?.observeProjects()
+  }, [history, visible])
   const request = registry.optional(homeComposerPrompts)?.draftRequest.value
   const [{ query, searchedDuring }, setSearch] = useState({
     query: '',
@@ -247,7 +252,11 @@ export function RecentChats() {
   }, [])
   const chats = inbox.rows.value
   const hasMore = history?.hasMore.value ?? false
-  const empty = !chats.length && !hasMore && !history?.loading.value
+  const empty =
+    !chats.length &&
+    !hasMore &&
+    !history?.loading.value &&
+    !history?.discovering.value
   const matches = filterChats(chats, query)
   // Keep the current search intact. The next edit filters the draft normally.
   const pinned =

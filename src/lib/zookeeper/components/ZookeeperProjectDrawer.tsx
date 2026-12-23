@@ -42,11 +42,6 @@ type DrawerProps = {
   activeId: ReadonlySignal<string | undefined>
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
-  history: {
-    hasMore: ReadonlySignal<boolean>
-    loading: ReadonlySignal<boolean>
-    loadMore(): Promise<Error | undefined>
-  }
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
   openProject: (
@@ -84,7 +79,6 @@ function ProjectDrawerView({
   activeId,
   currentProject,
   projectModificationTimes,
-  history,
   home,
   open,
   openProject,
@@ -101,7 +95,7 @@ function ProjectDrawerView({
     activeId?: string
     home: Pick<
       ZookeeperHomeService,
-      'conversationsFor' | 'cancelConversation' | 'setPaneOpen'
+      'conversationsFor' | 'cancelConversation' | 'setPaneOpen' | 'history'
     >
     projects: readonly HomeProjectEntry[]
     runAction: (
@@ -119,6 +113,10 @@ function ProjectDrawerView({
       return true
     }
   })
+  const { history } = home
+  useLayoutEffect(() => {
+    if (showProjectChats) return history?.observeProjects()
+  }, [history, showProjectChats])
   const [expanded, setExpanded] = useState(false)
   const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
@@ -192,8 +190,8 @@ function ProjectDrawerView({
     (row, index) => index < projectCount || row.active
   )
   const hasMoreProjects = visibleRows.length < rows.length
-  const hasMoreHistory = showProjectChats && history.hasMore.value
-  const waitingForPage = !hasMoreProjects && history.loading.value
+  const hasMoreHistory = showProjectChats && history?.hasMore.value
+  const waitingForPage = !hasMoreProjects && history?.loading.value
   const conversations = new Map<string, RailConversation>()
   for (const row of visibleRows) {
     for (const item of row.conversations) conversations.set(item.key, item)
@@ -352,7 +350,7 @@ function ProjectDrawerView({
                         setProjectCount((count) => count + PROJECT_PAGE_SIZE)
                         return
                       }
-                      if (history.loading.peek()) return
+                      if (!history || history.loading.peek()) return
                       void history
                         .loadMore()
                         .then((error) =>
