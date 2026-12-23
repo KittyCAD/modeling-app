@@ -12,7 +12,6 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import { PATHS } from '@src/lib/navigation/paths'
 import { redirectFileBookmark } from '@src/lib/navigation/fileBookmark'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import { GlobalWorkspaceEffects } from '@src/lib/workspaces/GlobalWorkspaceEffects'
 import { Settings } from '@src/routes/Settings'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
@@ -34,7 +33,6 @@ export const Router = () => {
           ...createWorkspaceRoutes({
             inputs: workspaceShellInputs(app.registry),
             global: {
-              controller: globalWorkspaceFor(app.registry),
               settings: <Settings />,
               effects: <GlobalWorkspaceEffects />,
             },

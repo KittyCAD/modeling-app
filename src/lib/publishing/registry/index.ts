@@ -4,7 +4,10 @@ import { reportRejection } from '@src/lib/trap'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { ProjectSessionPublishButton } from '@src/lib/publishing/ProjectSessionPublishButton'
 import { PublishButton } from '@src/lib/publishing/PublishButton'
@@ -191,7 +194,7 @@ const publishHeader = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'publish.open',
-          requiresProject: true,
+          requires: projectHeaderControls,
           workspacePlacement: 'end' as const,
           order: 100,
           Component: PublishHeaderItem,

@@ -1,7 +1,7 @@
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { useLayoutEffect } from 'react'
 import workspaces from '@src/lib/workspaces/registry'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import { globalWorkspaceFor } from '@src/test-setup/globalWorkspace'
 import { manufacturingNavigation } from '@src/lib/manufacturing/registry'
 import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
 import { posix } from '@chainner/node-path'

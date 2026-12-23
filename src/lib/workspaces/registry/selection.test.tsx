@@ -1,12 +1,14 @@
 import { selectionEntry } from '@src/lib/navigation/selection'
-import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Registry, contribute, provide, slot } from 'plankton'
 import { afterEach, expect, it, onTestFinished } from 'vitest'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import {
+  GlobalWorkspace,
+  globalWorkspaceFor,
+} from '@src/test-setup/globalWorkspace'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsFacet,

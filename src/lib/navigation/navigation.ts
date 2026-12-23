@@ -63,6 +63,7 @@ function intent(entry: Entry) {
   return entry.pathname + '?' + params.toString()
 }
 export type Presentation = {
+  scope?: ScopeToken
   launch?: PendingLaunch
   entry: Entry
   view: ReactNode
@@ -200,6 +201,7 @@ export function createNavigation(
       : {
           entry,
           launch: history.launch(entry),
+          scope: screen?.scope,
           view: screen?.element,
           dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
         }

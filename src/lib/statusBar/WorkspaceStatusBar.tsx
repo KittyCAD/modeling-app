@@ -1,5 +1,8 @@
-import { projectShellItemClassName } from '@src/lib/appHeader/AppHeader'
-import type { AppHeaderItem } from '@src/lib/appHeader/registry/contract'
+import { renderWorkspaceItem } from '@src/lib/appHeader/AppHeader'
+import type {
+  AppHeaderItem,
+  HeaderCapability,
+} from '@src/lib/appHeader/registry/contract'
 import { StatusBar } from '@src/lib/statusBar/StatusBar'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { StatusContext } from '@src/lib/workspaces/WorkspaceStatus'
@@ -7,10 +10,12 @@ import type { StatusContext } from '@src/lib/workspaces/WorkspaceStatus'
 export function WorkspaceStatusBar({
   workspace,
   headerItems,
+  capability,
   globalItems,
   localItems,
 }: {
   workspace?: StatusContext
+  capability?: HeaderCapability
   headerItems: readonly AppHeaderItem[]
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
@@ -18,9 +23,7 @@ export function WorkspaceStatusBar({
   const actions = (side: NonNullable<AppHeaderItem['workspacePlacement']>) =>
     headerItems
       .filter((item) => item.workspacePlacement === side)
-      .map(({ id, Component }) => (
-        <Component key={id} className={projectShellItemClassName} />
-      ))
+      .map((item) => renderWorkspaceItem(item, capability))
   return (
     <StatusBar
       position="top"

@@ -2,8 +2,10 @@ import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
-import { useMemo } from 'react'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import {
+  GlobalWorkspace,
+  globalWorkspaceFor,
+} from '@src/test-setup/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   act,
@@ -32,7 +34,6 @@ import {
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import homeProjects from '@src/registry/extensions/homeProjects'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
@@ -66,7 +67,7 @@ afterEach(async () => {
 
 function Home() {
   useSignals()
-  const controller = useMemo(() => globalWorkspaceFor(registry), [])
+  const controller = globalWorkspaceFor(registry)
   return <GlobalWorkspace controller={controller} />
 }
 

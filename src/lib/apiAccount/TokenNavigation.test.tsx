@@ -18,8 +18,10 @@ import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
-import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import {
+  GlobalWorkspace,
+  globalWorkspaceFor,
+} from '@src/test-setup/globalWorkspace'
 import { area } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
 import homeAreas from '@src/lib/home/registry'

@@ -1,3 +1,4 @@
+import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
 import { loadProject } from '@src/lib/projectSession/registry/loadProject'
 import { launchFacet } from '@src/lib/navigation/registry/launch'
 import { fileLaunch } from '@src/lib/projectSession/registry/launch'
@@ -35,7 +36,10 @@ import {
   type AppHeaderItemProps,
   appHeaderStartItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import { observe, observeService } from '@src/registry/inputs'
 import { projectMenuCommands } from '@src/lib/projectSession/registry/menuCommands'
 import { projectMenuActions } from '@src/lib/projectSession/registry/projectMenu'
@@ -182,10 +186,13 @@ export const createProjectSessionExtension = (
             )
           }),
         items: [
+          registerScope(projectScope, loadProject, (inputs) =>
+            projectWorkspaceController(inputs, service.currentSession.value)
+          ),
           provide(projectSessionService, service),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.local-save',
-            requiresProject: true,
+            requires: projectHeaderControls,
             workspacePlacement: 'start' as const,
             order: 20,
             Component: LocalSaveStatus,
@@ -201,14 +208,14 @@ export const createProjectSessionExtension = (
           })),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'project-session.menu',
-            requiresProject: true,
+            requires: projectHeaderControls,
             order: 0,
             Component: ProjectMenuHeaderItem,
           })),
           provide(projectHistoryService, { forSession }),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.history',
-            requiresProject: true,
+            requires: projectHeaderControls,
             workspacePlacement: 'start' as const,
             order: 9,
             Component: HistoryHeader,
@@ -234,7 +241,6 @@ export const createProjectSessionExtension = (
 export default [
   contribute(launchFacet, () => fileLaunch),
   contribute(scopeAddressFacet, () => localAddress),
-  registerScope(projectScope, loadProject),
   legacyProjectSession,
   createProjectSessionExtension(),
   projectSourcesExtension,

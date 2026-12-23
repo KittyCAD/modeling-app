@@ -1,8 +1,15 @@
+import { globalWorkspaceController } from '@src/lib/workspaces/GlobalWorkspaceView'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { persistentQuery } from '@src/lib/navigation/launch'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
+import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
+import { userFeaturesService } from '@src/registry/contracts/userFeatures'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
 import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
 import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
 import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
-import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { computed } from '@preact/signals-core'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
@@ -181,9 +188,6 @@ export const presets: WorkspaceCandidate[] = [
 ]
 export default [
   contribute(scopeAddressFacet, () => globalAddress),
-  registerScope(globalScope, (app, _context, { signal }) =>
-    loadGlobal(app, signal)
-  ),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>
@@ -213,6 +217,10 @@ export default [
   })),
   factory({
     dependencies: {
+      launches: observe(launchFacet),
+      fields: observe(urlPersistenceFacet),
+      navigation: observe(navigationFacet),
+      companions: observe(companionsFacet),
       areas: observe(workspaceAreasFacet),
       definitions: observe(workspaceDefinitionsFacet),
       projects: observeService(projectSessionService),
@@ -220,12 +228,18 @@ export default [
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
       settings: observeService(settingsService),
+      features: observeService(userFeaturesService),
     },
     create: ({
+      launches,
+      fields,
+      navigation,
+      companions,
       router,
       editors,
       save,
       settings,
+      features,
       areas,
       definitions,
       projects,
@@ -247,6 +261,19 @@ export default [
         () => editors.current.value,
         () => save.current.value
       )
+      const global = createGlobalWorkspace({
+        tabs: store,
+        router: computed(() => router.required()),
+        definitions,
+        areas,
+        navigation,
+        companions,
+        retainedQuery: (search) =>
+          persistentQuery(search, launches.peek(), fields.peek()),
+        homebase: computed(
+          () => features.current.value?.has('zds_homebase', false) ?? true
+        ),
+      })
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,
       })
@@ -287,6 +314,11 @@ export default [
       })
       return {
         items: [
+          registerScope(
+            globalScope,
+            (app, _context, { signal }) => loadGlobal(app, signal),
+            (inputs) => globalWorkspaceController(global, inputs)
+          ),
           provide(workspaceTabsService, tabs),
           workspaceCommandProvider(
             tabs,
