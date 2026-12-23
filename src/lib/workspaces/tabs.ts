@@ -1,3 +1,5 @@
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type {
   GlobalResource,
@@ -37,7 +39,7 @@ export type WorkspaceTab =
   | {
       readonly id: string
       readonly href: string
-      readonly scope: 'global'
+      readonly scope: typeof globalScope.id
       readonly resource?: GlobalResource
       readonly designDraft?: boolean
       readonly label: string
@@ -47,7 +49,7 @@ export type WorkspaceTab =
   | {
       readonly id: string
       readonly href: string
-      readonly scope: 'project'
+      readonly scope: typeof projectScope.id
       readonly opening: OpenProjectSession
       readonly file?: string
       readonly preferred?: string
@@ -77,7 +79,7 @@ function homeTab(
   href: string,
   label = 'Home'
 ): Extract<WorkspaceTab, { scope: 'global' }> {
-  return { id, href, label, scope: 'global', query: signal('') }
+  return { id, href, label, scope: globalScope.id, query: signal('') }
 }
 
 export type RecentProject = Pick<
@@ -618,14 +620,9 @@ export function createWorkspaceTabs(
       )
         close(id, preview || replaceProject)
       if (!releases.has(id)) {
-        const release = retain(opening)
+        const release = projectScope.retainTab(opening, retain, () => close(id))
         if (release instanceof Error) return
-        const retire = () => close(id)
-        opening.signal.addEventListener('abort', retire, { once: true })
-        releases.set(id, () => {
-          opening.signal.removeEventListener('abort', retire)
-          release()
-        })
+        releases.set(id, release)
       }
       // The route follows renames for the displayed file. Keep inactive tabs'
       // return links bound to their editors too, including folder renames.

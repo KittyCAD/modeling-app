@@ -1,3 +1,5 @@
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import { homePreview } from '@src/lib/projectSession/registry/homePreview'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
@@ -222,6 +224,7 @@ export const createProjectSessionExtension = (
   })
 
 export default [
+  contribute(tabScopeFacet, () => projectScope),
   legacyProjectSession,
   createProjectSessionExtension(),
   projectSourcesExtension,

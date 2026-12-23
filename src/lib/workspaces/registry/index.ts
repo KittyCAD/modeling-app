@@ -1,3 +1,5 @@
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { computed } from '@preact/signals-core'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
@@ -180,6 +182,7 @@ export const presets: WorkspaceCandidate[] = [
   interfaceWorkspace('project'),
 ]
 export default [
+  contribute(tabScopeFacet, () => globalScope),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>

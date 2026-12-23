@@ -1,8 +1,10 @@
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import * as Schema from 'effect/Schema'
 import { projectFilePathParts } from '@src/lib/pathUtils'
 
 export const AreaScope = Schema.Literal('global', 'project', 'file')
-export const WorkspaceScope = Schema.Literal('global', 'project')
+export const WorkspaceScope = Schema.Literal(globalScope.id, projectScope.id)
 
 export type WorkspaceScope = typeof WorkspaceScope.Type
 
