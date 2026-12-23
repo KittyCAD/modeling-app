@@ -11,7 +11,10 @@ import {
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { selectedShell } from '@src/lib/navigation/selection'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { openSettings, type SettingsTab } from '@src/lib/settings/navigation'
+import {
+  openSettingsFromMenu,
+  settingsMenuSections,
+} from '@src/lib/settings/menu'
 import type { MenuLabels } from '@src/menu/channels'
 
 const paneItems: Partial<Record<MenuLabels, string>> = {
@@ -60,11 +63,12 @@ export function useProjectNativeMenu(
       return inputs.visibility.peek()?.setOpen(area, true)
     }
     const commands = inputs.commands.peek()
-    const settings = (tab: SettingsTab, target?: string) => {
+    const section = settingsMenuSections[menuLabel]
+    if (section && menuLabel !== 'Edit.Change project directory') {
       const router = inputs.router.peek()
       if (!router) return
       if (!selectedShell(router)?.project) return
-      void openSettings(router, { tab, target })
+      return openSettingsFromMenu(router, section)
     }
     const items: Partial<Record<MenuLabels, () => void>> = {
       'File.Duplicate project': () => {
@@ -105,11 +109,6 @@ export function useProjectNativeMenu(
           groupId: 'settings',
           name: 'app.theme',
         }),
-      'File.Preferences.Keybindings': () => settings('keybindings'),
-      'File.Preferences.Project settings': () => settings('project'),
-      'File.Preferences.User settings': () => settings('user'),
-      'File.Preferences.User default units': () =>
-        settings('user', 'defaultUnit'),
       'File.Sign out': () => inputs.auth.peek()?.send({ type: 'Log out' }),
     }
     items[menuLabel]?.()

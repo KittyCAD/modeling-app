@@ -1,4 +1,4 @@
-import { openSettings } from '@src/lib/settings/navigation'
+import { openSettingsFromMenu } from '@src/lib/settings/menu'
 import {
   routerService,
   type RouterRegistryService,
@@ -12,7 +12,7 @@ export function openAccountSettings(
   section: AccountSettingsSection,
   navigation: RouterRegistryService
 ) {
-  void openSettings(navigation, { tab: section })
+  openSettingsFromMenu(navigation, { tab: section })
 }
 
 export const accountSettingsNavigation = factory({

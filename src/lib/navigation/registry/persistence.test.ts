@@ -8,10 +8,11 @@ import { signal } from '@preact/signals-core'
 import { Registry, contribute, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBrowserBoundary } from '@src/lib/navigation/boundary'
-import navigation, {
+import navigation from '@src/lib/navigation/registry'
+import {
   browserNavigationService,
-} from '@src/lib/navigation/registry'
-import { routerService } from '@src/lib/navigation/registry/contract'
+  routerService,
+} from '@src/lib/navigation/registry/contract'
 import {
   urlPersistenceFacet,
   type UrlField,

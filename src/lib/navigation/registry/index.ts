@@ -1,18 +1,14 @@
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { effect, signal, untracked } from '@preact/signals-core'
-import { contract, factory, provide, service } from 'plankton'
-import type { createBrowserBoundary } from '@src/lib/navigation/boundary'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/lib/navigation/registry/contract'
+import { factory, provide } from 'plankton'
+import {
+  browserNavigationService,
+  routerService,
+  type BrowserBoundary,
+} from '@src/lib/navigation/registry/contract'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { observe, observeService } from '@src/registry/inputs'
-
-type Boundary = ReturnType<typeof createBrowserBoundary>
-export const { browserNavigationService } = contract({
-  browserNavigationService: service<{
-    mount: (boundary: Boundary) => () => void
-  }>('navigation.browser'),
-})
 
 // Check the assembled extensions before the browser mounts and on plugin changes.
 const checkUrlKeys = factory({
@@ -29,12 +25,10 @@ export default [
   ...(import.meta.env.DEV ? [checkUrlKeys] : []),
   factory({
     key: 'navigation.browser',
-    dependencies: {
-      tabs: observeService(workspaceTabsService),
-    },
+    dependencies: { tabs: observeService(workspaceTabsService) },
     create: ({ tabs }) => {
       const service = createNavigationService()
-      const mounted = signal<Boundary>()
+      const mounted = signal<BrowserBoundary>()
       return {
         items: [
           provide(routerService, service),

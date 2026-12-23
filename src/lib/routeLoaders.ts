@@ -45,7 +45,7 @@ export const baseLoader =
       return
     }
 
-    return redirect(PATHS.HOME + routerSearch)
+    return redirect(PATHS.HOME + routerSearch + url.hash)
   }
 
 /** Open a cloud API ID through its memory mount, never as a local directory path. */
@@ -124,7 +124,7 @@ export const redirectFileBookmark =
     const target = params.id?.replace(/^local:/, '')
     if (!target || target === '/browser' || target.startsWith('/browser/'))
       return redirect(PATHS.HOME)
-    const query = new URL(request.url).searchParams
+    const { searchParams: query, hash } = new URL(request.url)
     const child = params['*']
     const dialog =
       child === 'settings' || child === 'telemetry' ? '/' + child : ''
@@ -155,7 +155,7 @@ export const redirectFileBookmark =
         query.set('file', fsZds.relative(projectPath, currentFilePath))
     }
     const search = query.toString()
-    return redirect(route + dialog + (search ? '?' + search : ''))
+    return redirect(route + dialog + (search ? '?' + search : '') + hash)
   }
 
 export const homeLoader =

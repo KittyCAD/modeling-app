@@ -3,7 +3,10 @@ import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
-import { openSettings } from '@src/lib/settings/navigation'
+import {
+  openSettingsFromMenu,
+  settingsMenuSections,
+} from '@src/lib/settings/menu'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
 import type { WebContentSendPayload } from '@src/menu/channels'
@@ -80,6 +83,9 @@ export function GlobalWorkspaceEffects() {
   }, [])
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
+    const section = settingsMenuSections[data.menuLabel]
+    if (section && section.tab !== 'project')
+      return openSettingsFromMenu(router, section)
     if (data.menuLabel === 'File.Create project') {
       openCreateProjectCommand()
     } else if (data.menuLabel === 'File.Import project') {
@@ -108,14 +114,6 @@ export function GlobalWorkspaceEffects() {
         groupId: 'projects',
         name: 'Import file from URL',
       })
-    } else if (data.menuLabel === 'File.Preferences.User settings') {
-      void openSettings(router, { tab: 'user' })
-    } else if (data.menuLabel === 'File.Preferences.Keybindings') {
-      void openSettings(router, { tab: 'keybindings' })
-    } else if (data.menuLabel === 'File.Preferences.User default units') {
-      void openSettings(router, { tab: 'user', target: 'defaultUnit' })
-    } else if (data.menuLabel === 'Edit.Change project directory') {
-      void openSettings(router, { tab: 'user', target: 'libraries' })
     } else if (data.menuLabel === 'File.Sign out') {
       auth.send({
         type: 'Log out',

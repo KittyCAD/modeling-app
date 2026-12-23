@@ -14,7 +14,7 @@ import {
 } from '@src/lib/projectSession/next/projectMenu'
 import { selectedShell } from '@src/lib/navigation/selection'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
-import { openSettings } from '@src/lib/settings/navigation'
+import { openSettingsFromMenu } from '@src/lib/settings/menu'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
@@ -48,7 +48,7 @@ export function ProjectSettingsMenuItem({
           if (session.signal.aborted) return
           const navigation = router()
           if (!selectedShell(navigation)?.project) return
-          void openSettings(navigation, { tab: 'project' })
+          openSettingsFromMenu(navigation, { tab: 'project' })
           close()
         }}
       >
