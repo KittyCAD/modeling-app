@@ -1,7 +1,7 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { ProjectLibrariesSetting } from '@src/lib/projectLibraries/settings/ProjectLibrariesSetting'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
 it('only edits directory libraries and preserves other saved libraries', () => {
@@ -18,18 +18,18 @@ it('only edits directory libraries and preserves other saved libraries', () => {
   }
   const updateValue = vi.fn()
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <ProjectLibrariesSetting
         value={[local, external]}
         updateValue={updateValue}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
   expect(
     screen.getByRole('link', {
       name: 'Manage other libraries on Home.',
     })
-  ).toHaveAttribute('href', '/home')
+  ).toHaveAttribute('href', '/')
   expect(screen.queryByDisplayValue(external.title)).toBeNull()
   expect(screen.getByLabelText('Library type: Directory')).toBeVisible()
   const title = screen.getByDisplayValue(local.title)

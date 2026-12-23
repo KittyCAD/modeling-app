@@ -13,8 +13,6 @@ import Tooltip, {
   TooltipBelowContext,
   type TooltipProps,
 } from '@src/components/Tooltip'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: status-bar links receive router location (useLocation).
-import { useLocation } from 'react-router-dom'
 import { statusBarTextClasses } from '@src/lib/statusBar/statusBarStyles'
 export { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyles'
 import type { ReactNode } from 'react'
@@ -119,7 +117,6 @@ function StatusBarItem(
     position: 'left' | 'middle' | 'right'
   }
 ) {
-  const location = useLocation()
   const tooltipPosition: TooltipProps['position'] =
     props.position === 'middle' ? 'top' : `top-${props.position}`
 
@@ -205,9 +202,7 @@ function StatusBarItem(
       return (
         <ActionButton
           Element={props.element}
-          to={
-            props.href instanceof Function ? props.href(location) : props.href
-          }
+          to={props.href}
           iconStart={
             'icon' in props
               ? props.icon && {
@@ -271,8 +266,14 @@ export function StatusBarTextItem({
   )
 }
 
-export function ScopeLabel({ project }: { project?: string }) {
-  const label = project ?? 'Global'
+export function ScopeLabel({
+  project,
+  resource,
+}: {
+  project?: string
+  resource?: string
+}) {
+  const label = project ?? resource ?? 'Global'
   return (
     <span className="inline-flex h-7 items-center gap-2 px-2 text-[13px] font-semibold text-default">
       <CustomIcon

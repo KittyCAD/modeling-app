@@ -1,7 +1,7 @@
 import type { ForwardedRef } from 'react'
 import React, { forwardRef } from 'react'
-import type { LinkProps } from 'react-router-dom'
-import { Link } from 'react-router-dom'
+import type { LinkProps } from '@src/lib/navigation/NavigationView'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'

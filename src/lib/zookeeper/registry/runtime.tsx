@@ -38,7 +38,7 @@ import {
   layoutAreaLibraryFacet,
   layoutPaneToolbarsFacet,
 } from '@src/registry/contracts/layout'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { createConversationSelection } from '@src/lib/zookeeper/registry/conversationSelection'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
 import {
@@ -1231,14 +1231,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         return
       }
       const router = routerInputs.routerService.required()
-      const origin = router.getLocation().key
+      const origin = router.selection.peek().key
       const result = await homeProjectInputs.homeProjectActionsService
         .required()
         .open(project)
       if (
         !result ||
         openingRequest !== token ||
-        router.getLocation().key !== origin
+        router.selection.peek().key !== origin
       )
         return
       await navigateToConversation(
@@ -1263,7 +1263,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         return
       }
       const router = routerInputs.routerService.required()
-      const originKey = router.getLocation().key
+      const originKey = router.selection.peek().key
       const previousNavigationId = drawerNavigationId
       const session = projectSessionInputs.projectSession.required()
       const outgoingProject = session.project.peek()
@@ -1279,7 +1279,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         const result = await actions.open(project)
         if (!result?.defaultFile) return
         if (projectSwitch.peek() !== request) return
-        const location = router.getLocation()
+        const location = router.selection.peek()
         const state: unknown = location.state
         const followedPreviousSwitch =
           previousNavigationId !== undefined &&
@@ -1445,7 +1445,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         id,
         projectPath,
         intent,
-        fromKey: router.getLocation().key,
+        fromKey: router.selection.peek().key,
         account: accountId.peek(),
       }
       // A blocked router can outlive both the account and its files. Only retain
@@ -1484,7 +1484,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         stopDestination = effect(() => {
           const request = pendingDestination.value
           const location =
-            routerInputs.routerService.current.value?.location.value
+            routerInputs.routerService.current.value?.selection.value
           if (!request) return
           const { intent } = request
           if (

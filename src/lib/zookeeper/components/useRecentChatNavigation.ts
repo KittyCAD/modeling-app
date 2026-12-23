@@ -39,7 +39,7 @@ import {
   newProjectDestination,
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =

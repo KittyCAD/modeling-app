@@ -480,7 +480,7 @@ test.describe(
         })
 
         await test.step('Open settings, switch tabs and close', async () => {
-          // In a file, this link opens settings with ?tab=project, and closing
+          // In a file, this link opens settings with ?settings=project, and closing
           // drops the query again. Both used to reopen the project.
           await selectProjectAction(page, 'Project settings')
           await expect(
@@ -513,7 +513,7 @@ test.describe(
         await homePage.goToModelingScene()
 
         await test.step('Open project settings', async () => {
-          // In a file, this link opens settings with ?tab=project
+          // In a file, this link opens settings with ?settings=project
           await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
@@ -521,11 +521,7 @@ test.describe(
         })
 
         await test.step('Navigate Home without closing settings', async () => {
-          // No UI path does this today, but the e2e fixture's reset does the same
-          // hash change. Settings used to cancel it and bounce back to ?tab=user.
-          await page.evaluate(() => {
-            window.location.hash = '#/home'
-          })
+          await page.evaluate(() => history.go(-2))
           await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')

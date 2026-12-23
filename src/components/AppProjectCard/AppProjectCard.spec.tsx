@@ -1,3 +1,8 @@
+import {
+  testNavigation,
+  TestNavigation,
+  TestView,
+} from '@src/test-setup/navigation'
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
 import { App } from '@src/lib/app'
 import { AppContext } from '@src/lib/boot'
@@ -25,13 +30,6 @@ import {
 } from '@testing-library/react'
 import { lazy, Suspense, type ReactElement } from 'react'
 import toast from 'react-hot-toast'
-import {
-  BrowserRouter,
-  createMemoryRouter,
-  RouterProvider,
-  Routes,
-  Route,
-} from 'react-router-dom'
 import {
   afterEach,
   beforeEach,
@@ -183,19 +181,25 @@ function renderProjectCard({
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
 } = {}) {
-  render(
-    <BrowserRouter>
-      <AppProjectCard
-        density={density}
-        project={project}
-        projectActions={projectActions}
-        fileOperations={fileOperations}
-        projectStatus={projectStatus}
-      />
-    </BrowserRouter>
+  const router = testNavigation(
+    [
+      {
+        path: '*',
+        element: (
+          <AppProjectCard
+            density={density}
+            project={project}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+            projectStatus={projectStatus}
+          />
+        ),
+      },
+    ],
+    { initialEntries: [PATHS.HOME] }
   )
-
-  return { projectActions }
+  render(<TestView router={router} />)
+  return { projectActions, router }
 }
 
 function clickRenameProject() {
@@ -266,7 +270,7 @@ describe('ProjectCard', () => {
       const projectActions = createProjectActions()
       vi.mocked(projectActions.open).mockReturnValue(opening.promise)
       const project = cardProject(kind)
-      const router = createMemoryRouter(
+      const router = testNavigation(
         [
           {
             path: '/home',
@@ -286,7 +290,7 @@ describe('ProjectCard', () => {
         ],
         { initialEntries: ['/home'] }
       )
-      render(<RouterProvider router={router} />)
+      render(<TestView router={router} />)
       try {
         const link = screen.getByTestId('project-link')
         const openingStatus = { name: 'Opening project Old cloud title' }
@@ -331,7 +335,6 @@ describe('ProjectCard', () => {
     'keeps the %s card busy until the next view commits',
     async (kind) => {
       vi.useFakeTimers()
-      const previousUrl = window.location.href
       const nextView = Promise.withResolvers<{ default: () => ReactElement }>()
       const Editor = lazy(() => nextView.promise)
       const projectActions = createProjectActions()
@@ -343,25 +346,26 @@ describe('ProjectCard', () => {
         defaultFile: '/project/main.kcl',
       })
       const project = cardProject(kind)
-      window.history.replaceState(null, '', '/home')
-      const view = render(
-        <BrowserRouter>
-          <Suspense fallback={<p>Loading view</p>}>
-            <Routes>
-              <Route
-                path="/home"
-                element={
-                  <AppProjectCard
-                    project={project}
-                    projectActions={projectActions}
-                    fileOperations={fileOperations}
-                  />
-                }
+      const router = testNavigation(
+        [
+          {
+            path: '/home',
+            element: (
+              <AppProjectCard
+                project={project}
+                projectActions={projectActions}
+                fileOperations={fileOperations}
               />
-              <Route path="*" element={<Editor />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+            ),
+          },
+          { path: '*', element: <Editor /> },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      const view = render(
+        <Suspense fallback={<p>Loading view</p>}>
+          <TestView router={router} />
+        </Suspense>
       )
       try {
         const openingStatus = { name: 'Opening project Old cloud title' }
@@ -384,7 +388,6 @@ describe('ProjectCard', () => {
       } finally {
         nextView.resolve({ default: () => <p>Editor ready</p> })
         view.unmount()
-        window.history.replaceState(null, '', previousUrl)
         vi.useRealTimers()
       }
     }
@@ -447,7 +450,7 @@ describe('ProjectCard', () => {
         onDuplicateToLibrary: vi.fn(),
       }
       const { unmount } = render(
-        <BrowserRouter>
+        <TestNavigation>
           {view === 'grid' ? (
             <ProjectCardList {...props} />
           ) : (
@@ -462,7 +465,7 @@ describe('ProjectCard', () => {
               }}
             />
           )}
-        </BrowserRouter>
+        </TestNavigation>
       )
       const [firstCard, secondCard] = screen.getAllByRole('listitem')
 
@@ -528,13 +531,13 @@ describe('ProjectCard', () => {
       thumbnail: undefined,
     } satisfies HomeProjectEntry
     const renderCard = (project: HomeProjectEntry) => (
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={project}
           projectActions={projectActions}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
     const { rerender } = render(renderCard(project))
     const card = screen.getByRole('listitem')
@@ -868,14 +871,14 @@ describe('ProjectCard', () => {
     const projectActions = createProjectActions()
     const project = { ...cloudProject, changeLibrary: vi.fn() }
     render(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={project}
           projectActions={projectActions}
           fileOperations={fileOperations}
           onDuplicateToLibrary={onDuplicateToLibrary}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
 
     fireEvent.contextMenu(screen.getByTestId('project-link'))
@@ -1072,13 +1075,13 @@ describe('ProjectCard', () => {
     fileOperations.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]))
     const projectActions = createProjectActions()
     const { rerender } = render(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={cloudProject}
           projectActions={projectActions}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
 
     await waitFor(() =>
@@ -1087,7 +1090,7 @@ describe('ProjectCard', () => {
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
 
     rerender(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={{
             ...cloudProject,
@@ -1100,7 +1103,7 @@ describe('ProjectCard', () => {
           projectActions={projectActions}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
 
     expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
@@ -1177,7 +1180,6 @@ describe('ProjectCard', () => {
   ])(
     'uses the library without Workspaces (local $local, Shift $shiftKey, Ctrl $ctrlKey)',
     async ({ local, shiftKey, ctrlKey = false }) => {
-      window.history.replaceState({}, '', PATHS.HOME)
       const project = {
         ...cloudProject,
         source: local ? 'local' : 'remote',
@@ -1185,11 +1187,11 @@ describe('ProjectCard', () => {
         localProjectPath: local ? '/projects/Bracket demo' : undefined,
         defaultFile: local ? cloudProject.defaultFile : undefined,
       } satisfies HomeProjectEntry
-      const { projectActions } = renderProjectCard({ project })
+      const { projectActions, router } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
       fireEvent.click(link, { shiftKey, ctrlKey })
       await waitFor(() =>
-        expect(window.location.pathname).toBe(
+        expect(router.entry.pathname).toBe(
           local
             ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
             : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
@@ -1217,7 +1219,7 @@ describe('ProjectCard', () => {
           static revokeObjectURL = revokeObjectURLMock
         }
       )
-      const router = createMemoryRouter(
+      const router = testNavigation(
         [
           {
             path: '/home',
@@ -1235,16 +1237,16 @@ describe('ProjectCard', () => {
         ],
         { initialEntries: ['/home'] }
       )
-      render(<RouterProvider router={router} />)
+      render(<TestView router={router} />)
       try {
         fireEvent.click(screen.getByTestId('project-link'), {
           [modifier]: true,
         })
         await screen.findByText('Project destination')
-        expect(router.state.location.state).toMatchObject({
+        expect(router.entry.state).toMatchObject({
           newWorkspaceTab: true,
         })
-        expect(router.state.location.search).toBe('')
+        expect(router.entry.search).toBe('')
       } finally {
         router.dispose()
         await app.dispose()
@@ -1256,7 +1258,7 @@ describe('ProjectCard', () => {
     const first = { ...cloudProject, id: 'first' }
     const second = { ...cloudProject, id: 'second' }
     const list = (projects: HomeProjectEntry[]) => (
-      <BrowserRouter>
+      <TestNavigation>
         <ProjectCardList
           projects={projects}
           focusProjectId="second"
@@ -1265,7 +1267,7 @@ describe('ProjectCard', () => {
           projectStatuses={new Map()}
           onDuplicateToLibrary={vi.fn()}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
     const { rerender } = render(list([first]))
     rerender(list([first, second]))
@@ -1288,7 +1290,7 @@ describe('ProjectCard', () => {
 
   test('library rows keep project metadata, badges and inline rename', () => {
     render(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           list
           project={{
@@ -1299,7 +1301,7 @@ describe('ProjectCard', () => {
           projectActions={createProjectActions()}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
     const row = screen.getByTestId('project-link')
     expect(row).toHaveTextContent('Edited')
@@ -1312,7 +1314,7 @@ describe('ProjectCard', () => {
   })
 
   test('opening a card from Libraries keeps the requested workspace', async () => {
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
           path: '*',
@@ -1329,24 +1331,23 @@ describe('ProjectCard', () => {
       { initialEntries: ['/home'] }
     )
     try {
-      render(<RouterProvider router={router} />)
+      render(<TestView router={router} />)
       const link = screen.getByTestId('project-link')
-      expect(link.getAttribute('href')).toContain('?workspace=manufacture')
+      expect(link).toHaveAttribute('href', '/project/project-123')
       expect(link).not.toHaveAttribute('aria-current')
       fireEvent.click(link)
       await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'))
-      expect(router.state.location.search).toBe('?workspace=manufacture')
+      expect(router.entry.search).toBe('?workspace=manufacture')
     } finally {
       router.dispose()
     }
   })
 
   test('the workspace shell preserves disabled project cards', () => {
-    window.history.replaceState({}, '', PATHS.HOME)
     const projectActions = createProjectActions({ canOpen: () => false })
-    renderProjectCard({ projectActions })
+    const { router } = renderProjectCard({ projectActions })
     fireEvent.click(screen.getByTestId('project-link'), { shiftKey: true })
-    expect(window.location.pathname).toBe(PATHS.HOME)
+    expect(router.entry.pathname).toBe(PATHS.HOME)
     expect(projectActions.open).not.toHaveBeenCalled()
   })
 

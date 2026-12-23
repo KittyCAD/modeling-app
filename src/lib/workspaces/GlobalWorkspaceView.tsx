@@ -4,7 +4,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useLayoutEffect } from 'react'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { PATHS } from '@src/lib/routePaths'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 export function GlobalWorkspace({
   controller,
@@ -20,6 +20,18 @@ export function GlobalWorkspace({
       <main className="grid flex-1 place-items-center">
         <Link
           replace
+          to={PATHS.HOME}
+          className={getActionButtonClasses({ variant: 'primary' })}
+        >
+          Open Home
+        </Link>
+      </main>
+    )
+  if (screen.unavailable)
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-4">
+        <p role="status">{screen.unavailable}</p>
+        <Link
           to={PATHS.HOME}
           className={getActionButtonClasses({ variant: 'primary' })}
         >
