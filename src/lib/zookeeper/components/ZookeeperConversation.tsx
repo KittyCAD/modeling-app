@@ -713,7 +713,7 @@ export const ZookeeperConversationInput = (
   }
 
   const captureViewport = () => {
-    if (previewCapture || props.composer?.home) return previewCapture?.capture()
+    if (props.composer?.home) return previewCapture?.capture()
     return registry.required(viewportScreenshotService).capture()
   }
 

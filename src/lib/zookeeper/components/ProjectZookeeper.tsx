@@ -313,7 +313,7 @@ export function ProjectZookeeperPane({
   const modeling = workspace?.workspace.id === 'modeling'
   const capture = useContext(AreaCaptureContext)
   const previewCapture =
-    capture && capture.editorId === chat?.editor.value?.id
+    preview && capture && capture.editorId === chat?.editor.value?.id
       ? capture.source.value
       : undefined
   const loggedIn = chat?.auth.value?.isLoggedIn.value
