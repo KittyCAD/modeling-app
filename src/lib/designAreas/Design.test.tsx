@@ -836,6 +836,26 @@ it('shows all projects and all matches without pagination and resets on Escape',
   }
 })
 
+it.each([
+  ['Café washers', 'Cafe\u0301 washers'],
+  ['E\u0301querre de montage', 'ÉQUERRE DE MONTAGE'],
+])('finds canonically equivalent spellings of %s', (title, query) => {
+  entries.push({ ...entries[1], id: 'accented', name: 'sample', title })
+  onTestFinished(() => {
+    entries.pop()
+  })
+  render(
+    <MemoryRouter>
+      <Projects />
+    </MemoryRouter>
+  )
+  const search = screen.getByRole('searchbox', { name: 'Search projects' })
+  fireEvent.change(search, { target: { value: query } })
+  expect(screen.getByRole('listitem')).toHaveTextContent(title)
+  fireEvent.change(search, { target: { value: 'Cafe washers' } })
+  expect(screen.queryByRole('listitem')).toBeNull()
+})
+
 it('filters projects by displayed dates, file counts, locations and sync status', () => {
   render(
     <TestNavigation>

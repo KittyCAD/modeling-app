@@ -133,7 +133,7 @@ function matchesProject(project: HomeProjectEntry, search: string) {
     files,
     `${location} ${sync}`,
     `${editedLabel} ${edited}`,
-  ].some((field) => field.toLocaleLowerCase().includes(search))
+  ].some((field) => field.normalize().toLocaleLowerCase().includes(search))
 }
 
 const expansionId = 'project-expansion'
@@ -593,7 +593,7 @@ export default function Projects() {
   const [expandedId, setExpandedId] = useState<string>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
-  const search = query.trim().toLocaleLowerCase()
+  const search = query.trim().normalize().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
   const tabs = registry.required(workspaceTabsService)
   const current = selectedProject(tabs)
