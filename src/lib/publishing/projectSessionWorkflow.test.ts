@@ -244,10 +244,18 @@ it('creates a cloud snapshot with nested edits and exclusions without retitling 
   ).toBe('height = 9')
   expect(await t.session.files.read('project.toml')).toContain('Source')
   expect(t.cloud.renameProject).not.toHaveBeenCalled()
+  expect(t.cloud.publishProject).toHaveBeenCalledBefore(t.openCloudProject)
   expect(t.openCloudProject).toHaveBeenCalledWith('copy')
   expect(t.cloud.publishProject).toHaveBeenCalledWith(
     expect.objectContaining({ projectId: 'copy' })
   )
+})
+
+it('keeps the source open when submitting its cloud copy fails', async () => {
+  const t = await setup({ local: true })
+  t.cloud.publishProject.mockRejectedValue(new Error('Upload failed'))
+  await expect(t.workflow.submit(submission)).resolves.toBeInstanceOf(Error)
+  expect(t.openCloudProject).not.toHaveBeenCalled()
 })
 
 it('does not retarget a save or publish after the project switches', async () => {

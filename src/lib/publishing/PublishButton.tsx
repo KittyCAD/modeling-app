@@ -3,7 +3,6 @@ import { useProjectStatus } from '@src/hooks/useProjectStatus'
 import type { KclManager } from '@src/lang/KclManager'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Project } from '@src/lib/project'
-import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { createLegacyPublicationWorkflow } from '@src/lib/publishing/legacyWorkflow'
 import { PublishControl } from '@src/lib/publishing/PublishControl'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -43,6 +42,7 @@ export interface PublishButtonProps {
     | 'getProjectStatus'
     | 'getCurrentProjectPublicationDetails'
     | 'idFor'
+    | 'pathFor'
     | 'publishCurrentProject'
   >
   fileOperations: FileOperationsRegistryService
@@ -74,9 +74,12 @@ export const PublishButton = memo(function PublishButton({
 }: PublishButtonProps) {
   useSignals()
   const navigate = useNavigate()
-  const status = useProjectStatus(cloudStorage, project.cloudProjectId, token)
-  const willCloneProjectToCloud =
-    project.libraryType !== CLOUD_PROJECT_LIBRARY_TYPE
+  const cloudProjectId =
+    project.cloudProjectId &&
+    cloudStorage.pathFor(project.cloudProjectId) === project.path
+      ? project.cloudProjectId
+      : undefined
+  const status = useProjectStatus(cloudStorage, cloudProjectId, token)
   const workflow = useMemo(
     () =>
       createLegacyPublicationWorkflow({
@@ -89,7 +92,7 @@ export const PublishButton = memo(function PublishButton({
         actions: homeActions,
         getEntries: () => homeEntries,
         navigate,
-        willCloneProjectToCloud,
+        cloudProjectId,
       }),
     [
       project,
@@ -101,7 +104,7 @@ export const PublishButton = memo(function PublishButton({
       homeActions,
       homeEntries,
       navigate,
-      willCloneProjectToCloud,
+      cloudProjectId,
     ]
   )
   const markdownEditorKeymap = useMemo(
@@ -124,7 +127,7 @@ export const PublishButton = memo(function PublishButton({
       token={token}
       username={username}
       isCheckingUser={isCheckingUser}
-      willCloneProjectToCloud={willCloneProjectToCloud}
+      willCloneProjectToCloud={!cloudProjectId}
       accountUrl={withSiteBaseURL('/account')}
       projectStatus={status}
       markdownEditorKeymap={markdownEditorKeymap}

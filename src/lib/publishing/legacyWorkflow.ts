@@ -8,13 +8,14 @@ import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/project'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { createPublicationWorkflow } from '@src/lib/publishing/workflow'
+import { projectRoute } from '@src/lib/routePaths'
 import { isErr } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import type { NavigateFunction, NavigateOptions, To } from 'react-router-dom'
+import type { NavigateFunction } from 'react-router-dom'
 
 /** Legacy project/storage translations stay outside the reusable publication workflow. */
 export function createLegacyPublicationWorkflow({
@@ -27,7 +28,7 @@ export function createLegacyPublicationWorkflow({
   getEntries,
   token,
   navigate,
-  willCloneProjectToCloud,
+  cloudProjectId,
 }: {
   project: Project
   kclManager: Pick<
@@ -52,25 +53,23 @@ export function createLegacyPublicationWorkflow({
   getEntries: () => readonly HomeProjectEntry[]
   token: string
   navigate: NavigateFunction
-  willCloneProjectToCloud: boolean
+  cloudProjectId: string | undefined
 }) {
   const project = { ...sourceProject }
-  const navigateIfCurrent: NavigateFunction = (
-    to: To | number,
-    options?: NavigateOptions
-  ) => {
-    if (!isCurrent()) return
-    return typeof to === 'number' ? navigate(to) : navigate(to, options)
-  }
   return createPublicationWorkflow({
+    openPublishedCopy: async (projectId) => {
+      if (!cloudProjectId && isCurrent())
+        await navigate(projectRoute({ type: 'cloud', projectId }))
+    },
     loadDetails: async () => {
-      if (!token || !isCurrent()) return null
+      if (!cloudProjectId || !token || !isCurrent()) return null
       const wasmInstance = await kclManager.wasmInstancePromise
       if (!isCurrent()) return null
       return cloud.getCurrentProjectPublicationDetails({
         fileOperations,
         token,
         project,
+        remoteProjectId: cloudProjectId,
         wasmInstance,
       })
     },
@@ -93,13 +92,12 @@ export function createLegacyPublicationWorkflow({
       let publicationProject = project
       let publicationFilePath = file.path
       let publicationFileContents = file.contents
-      if (willCloneProjectToCloud) {
+      if (!cloudProjectId) {
         const relativeFilePath = fsZds.relative(project.path, file.path)
         const created = await cloneOpenedProjectToCloudLibrary({
           actions,
           entries,
           projectPath: project.path,
-          navigate: navigateIfCurrent,
           title: publicationTitle,
         })
         if (isErr(created))
@@ -133,9 +131,8 @@ export function createLegacyPublicationWorkflow({
           })
         publicationProject = { ...project, title: publicationTitle }
       }
-      const remoteProjectId = willCloneProjectToCloud
-        ? cloud.idFor(publicationProject.path)
-        : undefined
+      const remoteProjectId =
+        cloudProjectId ?? cloud.idFor(publicationProject.path)
       return {
         publish: () =>
           cloud.publishCurrentProject({

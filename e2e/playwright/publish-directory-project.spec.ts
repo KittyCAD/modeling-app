@@ -12,7 +12,6 @@ import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { playwrightPluginSettings } from '@e2e/playwright/storageStates'
 import { mockClientErrorReports } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import { DEFAULT_PERSONAL_CLOUD_PROJECT_LIBRARY_LOCAL_PATH } from '@src/lib/projectLibraries'
 
 const FLOW_TIMEOUT = 30_000
 const publicationCode = '@settings(kclVersion = 3.0)\npublishedPart = 42\n'
@@ -57,15 +56,10 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
     const cloudTestRoot = testInfo.outputPath('electron-test-cloud-root')
     const testAppDataPath = path.join(cloudTestRoot, 'AppData')
     const testHomePath = path.join(cloudTestRoot, 'Home')
-    const desktopPaths = await tronApp.electron.evaluate(({ app }) => ({
+    originalDesktopPaths = await tronApp.electron.evaluate(({ app }) => ({
       appData: app.getPath('appData'),
       home: app.getPath('home'),
-      isMac: process.platform === 'darwin',
     }))
-    originalDesktopPaths = desktopPaths
-    const cloudLibraryPath = desktopPaths.isMac
-      ? path.join(cloudTestRoot, 'CloudStorage', 'Zoo', 'personal')
-      : path.join(testHomePath, 'Zoo', 'personal')
     const sourceDirectoryName = 'directory-publish-source'
     const sourceProjectPath = path.join(
       directoryLibraryPath,
@@ -103,16 +97,10 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
             path: directoryLibraryPath,
             type: 'directory',
           },
-          {
-            title: 'Personal Cloud',
-            path: DEFAULT_PERSONAL_CLOUD_PROJECT_LIBRARY_LOCAL_PATH,
-            type: 'cloud',
-          },
         ],
       },
     })
     await fsp.mkdir(sourceProjectPath, { recursive: true })
-    await fsp.mkdir(cloudLibraryPath, { recursive: true })
     await fsp.writeFile(sourceMainFile, publicationCode)
     await fsp.writeFile(
       sourceProjectToml,
@@ -298,6 +286,12 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
     ])
     await expect.poll(() => page.url()).toContain(`/project/${remoteProjectId}`)
     await expect(areaFileName(page)).toHaveText('main.kcl')
+
+    await expect(publishButton).toHaveAccessibleName('Pending Review')
+    await expect(description).toHaveText(descriptionText)
+    await expect(
+      page.getByText(/Publishing creates a new project/)
+    ).toHaveCount(0)
 
     await expect.poll(() => apiCalls.creates.length).toBe(1)
     await expect

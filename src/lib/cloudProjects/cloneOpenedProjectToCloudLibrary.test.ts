@@ -51,11 +51,10 @@ function setup() {
     entries: [source],
     projectPath: '/projects/example',
     title: 'Published example',
-    navigate: vi.fn(async () => {}),
   }
 }
 
-test('clones and opens a cloud copy without retitling the source', async () => {
+test('creates a cloud copy without retitling the source', async () => {
   const dependencies = setup()
   await expect(cloneOpenedProjectToCloudLibrary(dependencies)).resolves.toEqual(
     {
@@ -70,20 +69,15 @@ test('clones and opens a cloud copy without retitling the source', async () => {
   )
   expect(dependencies.actions.rename).not.toHaveBeenCalled()
   expect(source.title).toBe('Original example')
-  expect(dependencies.navigate).toHaveBeenCalledWith('/project/example')
-  expect(dependencies.actions.duplicateToLibrary).toHaveBeenCalledBefore(
-    dependencies.navigate
-  )
 })
 
-test('keeps the source open when cloning fails', async () => {
+test('returns the error when cloning fails', async () => {
   const dependencies = setup()
   const failure = new Error('Upload failed')
   dependencies.actions.duplicateToLibrary.mockRejectedValue(failure)
   await expect(cloneOpenedProjectToCloudLibrary(dependencies)).resolves.toBe(
     failure
   )
-  expect(dependencies.navigate).not.toHaveBeenCalled()
   expect(dependencies.actions.rename).not.toHaveBeenCalled()
 })
 

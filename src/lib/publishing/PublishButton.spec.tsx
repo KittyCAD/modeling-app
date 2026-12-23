@@ -74,10 +74,10 @@ import { MemoryRouter } from 'react-router-dom'
 
 const defaultProject = {
   cloudProjectId: 'remote-123',
-  path: '/projects/example',
-  libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
+  path: '/__zoo_cloud__/remote-123',
 } as Project
 const localProject = {
+  cloudProjectId: 'stale-link',
   path: '/projects/example',
   libraryType: DIRECTORY_PROJECT_LIBRARY_TYPE,
 } as Project
@@ -131,6 +131,7 @@ function publishProps({
       getCurrentProjectPublicationDetails:
         mockState.getCurrentProjectPublicationDetails,
       idFor: () => 'remote-123',
+      pathFor: (id: string) => `/__zoo_cloud__/${id}`,
     },
     editor: {
       astSignal: signal<PublishButtonProps['editor']['astSignal']['value']>({
@@ -146,7 +147,7 @@ function publishProps({
       wasmInstancePromise: Promise.resolve(
         {} as Awaited<PublishButtonProps['editor']['wasmInstancePromise']>
       ),
-      path: '/projects/example/main.kcl',
+      path: `${project.path}/main.kcl`,
       get code() {
         return codeState.value
       },
@@ -260,7 +261,10 @@ describe('PublishButton', () => {
       await act(async () => {
         await registry.replace(sessions, [
           sessionFor(
-            { ...defaultProject, cloudProjectId: 'next-project' },
+            {
+              path: '/__zoo_cloud__/next-project',
+              cloudProjectId: 'next-project',
+            } as Project,
             true
           ),
         ])
@@ -303,6 +307,13 @@ describe('PublishButton', () => {
     expect(screen.getByTestId('publish-button-icon')).toHaveAttribute(
       'data-icon',
       'share'
+    )
+  })
+  test('uses the mounted cloud project even without a configured library', async () => {
+    const dialog = await openPublishDialog(publishProps())
+    expect(dialog.willCloneProjectToCloud).toBe(false)
+    expect(mockState.getCurrentProjectPublicationDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ remoteProjectId: 'remote-123' })
     )
   })
   test('publishes the cloud clone contents while preserving later source edits', async () => {

@@ -66,6 +66,9 @@ export function createProjectSessionPublicationWorkflow({
       return src ? Boolean(contained(src)) : editor.contents.peek().length > 0
     })
   return createPublicationWorkflow({
+    openPublishedCopy: async (projectId) => {
+      if (!id && current()) await openCloudProject(projectId)
+    },
     loadDetails: async () =>
       id && token && current()
         ? cloud.getPublicationDetails({
@@ -190,7 +193,6 @@ export function createProjectSessionPublicationWorkflow({
           withProjectTitleInArchiveFiles(files, title)
         )
         targetId = created.id
-        if (current()) await openCloudProject(targetId)
       }
       const capturedId = targetId
       return {
