@@ -18,7 +18,7 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/components/Announcements', () => ({ Announcements: () => null }))
 
-it('switches project views independently and keeps the same cards and search', async () => {
+it('opens in tile view and keeps the same cards and search when switching views', async () => {
   const library = { id: 'shop', type: 'shop', path: '/shop', title: 'Shop' }
   const app = App.fromProvided({
     registryOverrides: [
@@ -49,11 +49,11 @@ it('switches project views independently and keeps the same cards and search', a
     </MemoryRouter>
   )
   try {
-    const [list, otherList] = screen.getAllByRole('button', {
-      name: 'List view',
+    const [list] = screen.getAllByRole('button', { name: 'List view' })
+    const [tiles, otherTiles] = screen.getAllByRole('button', {
+      name: 'Tile view',
       pressed: true,
     })
-    const [tiles] = screen.getAllByRole('button', { name: 'Tile view' })
     const search = screen.getAllByPlaceholderText(/Search projects/)[0]
     const [refresh] = screen.getAllByRole('button', {
       name: 'Refresh projects',
@@ -65,20 +65,20 @@ it('switches project views independently and keeps the same cards and search', a
     fireEvent.change(search, { target: { value: 'Bracket' } })
     const [card, other] = screen.getAllByRole('link', { name: /Bracket/ })
     const preview = card.closest('[data-project-view]')
-    expect(preview).toHaveAttribute('data-project-view', 'list')
-    fireEvent.click(tiles)
-    expect(tiles).toHaveAttribute('aria-pressed', 'true')
-    expect(list).toHaveAttribute('aria-pressed', 'false')
-    expect(search).toHaveValue('Bracket')
-    expect(card).toBeInTheDocument()
     expect(preview).toHaveAttribute('data-project-view', 'tiles')
     expect(card).toHaveTextContent('View-only')
     expect(card).toHaveTextContent('2 files')
+    fireEvent.click(list)
+    expect(list).toHaveAttribute('aria-pressed', 'true')
+    expect(tiles).toHaveAttribute('aria-pressed', 'false')
+    expect(search).toHaveValue('Bracket')
+    expect(card).toBeInTheDocument()
+    expect(preview).toHaveAttribute('data-project-view', 'list')
     expect(other.closest('[data-project-view]')).toHaveAttribute(
       'data-project-view',
-      'list'
+      'tiles'
     )
-    expect(otherList).toHaveAttribute('aria-pressed', 'true')
+    expect(otherTiles).toHaveAttribute('aria-pressed', 'true')
 
     if (preview) preview.scrollTop = 200
     fireEvent.click(
@@ -87,10 +87,10 @@ it('switches project views independently and keeps the same cards and search', a
     expect(screen.getByRole('link', { name: 'All libraries' })).toBeVisible()
     const [project] = screen.getAllByRole('link', { name: /Bracket/ })
     const contents = project.closest('[data-project-view]')
-    expect(contents).toHaveAttribute('data-project-view', 'tiles')
-    expect(contents?.scrollTop).toBe(0)
-    fireEvent.click(list)
     expect(contents).toHaveAttribute('data-project-view', 'list')
+    expect(contents?.scrollTop).toBe(0)
+    fireEvent.click(tiles)
+    expect(contents).toHaveAttribute('data-project-view', 'tiles')
   } finally {
     view.unmount()
     await app.dispose()

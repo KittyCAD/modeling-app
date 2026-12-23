@@ -199,7 +199,7 @@ export default function Libraries() {
     platform()
   )
 
-  const [view, setView] = useState<'list' | 'tiles'>('list')
+  const [view, setView] = useState<'list' | 'tiles'>('tiles')
   const [localSort, setLocalSort] = useState('modified:desc')
   const librariesSettingsHref = userSettingHref(location, 'libraries')
   const searchParams = new URLSearchParams(location.search)
