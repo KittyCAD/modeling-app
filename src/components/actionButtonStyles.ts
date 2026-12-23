@@ -13,9 +13,9 @@ export type ActionButtonSize = keyof typeof sizes
 
 export function getProjectHeaderButtonClasses(highlight = false) {
   return getActionButtonClasses({
-    variant: 'secondary',
+    variant: highlight ? 'secondary' : 'ghost',
     size: 'sm',
-    className: highlight ? styles.attention : undefined,
+    className: highlight ? styles.attention : 'disabled:!bg-transparent',
   })
 }
 
