@@ -22,6 +22,9 @@ concurrency:
 jobs:
   build-wasm:
     if: ${{ github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/build-wasm.yml
 
   prepare-files:

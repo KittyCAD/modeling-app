@@ -6,87 +6,181 @@ on:
       skip_wasm_opt:
         description: Use '--no-opt' for callers that do not run the app.
         type: boolean
-        required: false
         default: false
+      publish_optimized:
+        description: App Tests produces one verified bundle for this revision.
+        type: boolean
+        default: false
+      variant:
+        description: Performance comparison side (base or candidate).
+        type: string
+      commit:
+        description: Exact application commit from the performance comparison plan.
+        type: string
     secrets:
       TAB_API_KEY:
         required: false
 
 permissions:
   contents: read
+  actions: read
+
+env:
+  REVISION: ${{ inputs.commit || github.sha }}
 
 jobs:
-  build-wasm:
-    # Keep host-user Cargo outputs separate from the root-run MUSL build.
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
+  # Wait on a small runner, without holding a Rust build machine or cache.
+  find-optimized:
+    if: >-
+      !inputs.skip_wasm_opt && !inputs.publish_optimized &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: namespace-profile-ubuntu-2-cores
+    continue-on-error: true
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+      artifact_id: ${{ steps.find.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          repository: kittycad/modeling-app # required for 'workflow_call'
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/ci-cd-scripts/wasm
+          persist-credentials: false
+      - name: Look for the exact optimized build in App Tests
+        uses: actions/github-script@v9
+        id: find
+        timeout-minutes: 17
+        with:
+          script: |
+            const { findOptimizedWasm } = require('./.github/ci-cd-scripts/wasm/find.cjs')
+            const result = await findOptimizedWasm({ github, context, commit: process.env.REVISION })
+            if (result) {
+              core.info(`Found optimized Wasm in App Tests run ${result.runId}`)
+              core.setOutput('run_id', result.runId)
+              core.setOutput('artifact_id', result.artifactId)
+            } else {
+              core.info('No matching App Tests artifact. Building from source.')
+            }
+
+  build-wasm:
+    needs: find-optimized
+    # Lookup is optional. A skipped lookup, API failure or expired artifact
+    # must still produce a complete build for this workflow.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ inputs.variant && 'namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-wasm-v1' || 'namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2' }}
+    env:
+      PIPELINE: ${{ inputs.commit && inputs.commit != github.sha && '.wasm-pipeline' || '.' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: kittycad/modeling-app
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      # An older baseline need not contain this workflow's manifest verifier.
+      - uses: actions/checkout@v7.0.1
+        if: env.PIPELINE != '.'
+        with:
+          ref: ${{ github.sha }}
+          path: .wasm-pipeline
+          sparse-checkout: .github/ci-cd-scripts/wasm
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        if: ${{ !inputs.skip_wasm_opt }}
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Stage the selected artifact outside the checkout
+        if: needs.find-optimized.outputs.artifact_id != ''
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.find-optimized.outputs.run_id }}
+          artifact-ids: ${{ needs.find-optimized.outputs.artifact_id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/optimized-wasm
+      - name: Verify the revision, lockfiles and payload before reuse
+        if: steps.download.outcome == 'success'
+        id: restore
+        continue-on-error: true
+        run: node "$PIPELINE/.github/ci-cd-scripts/wasm/manifest.cjs" restore "$REVISION" "$RUNNER_TEMP/optimized-wasm"
 
       - name: Use correct Rust toolchain
-        shell: bash
+        if: steps.restore.outcome != 'success'
         run: |
           [ -e rust-toolchain.toml ] || cp rust/rust-toolchain.toml ./
-
       - name: Install Rust
+        if: steps.restore.outcome != 'success'
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
-          cache: false # configured below
+          cache: false
           rustflags: '' # use .cargo/config.toml
-
       - name: Install Wasm pack
+        if: steps.restore.outcome != 'success'
         uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
         with:
           tool: wasm-pack
-
       - name: Cache Rust artifacts
+        if: steps.restore.outcome != 'success' && inputs.variant == ''
         uses: namespacelabs/nscloud-cache-action@v1
         with:
           path: |
             rust/target
             ~/.cargo/registry
             ~/.cargo/git
-
       - name: Verify Rust cache is writable
+        if: steps.restore.outcome != 'success' && inputs.variant == ''
         run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
-
       - name: Build Wasm
-        shell: bash
+        if: steps.restore.outcome != 'success'
         env:
           SKIP_WASM_OPT: ${{ inputs.skip_wasm_opt && 'true' || '' }}
-        run: ./scripts/build-wasm.sh
-
+        run: |
+          cargo fetch --locked --manifest-path rust/Cargo.toml
+          ./scripts/build-wasm.sh
       - name: Build preview tessellator Wasm
+        if: steps.restore.outcome != 'success' && hashFiles('rust/display-tessellation/Cargo.toml') != ''
         run: wasm-pack build rust/display-tessellation --release --target web --out-dir pkg -- --locked
-
       - uses: ./.github/actions/build-preview-reader
+        if: steps.restore.outcome != 'success' && hashFiles('tools/preview-3dm/build.sh') != ''
+      - name: Record the optimized build and reject lockfile drift
+        if: steps.restore.outcome != 'success' && (inputs.publish_optimized || inputs.variant != '') && !inputs.skip_wasm_opt
+        run: node "$PIPELINE/.github/ci-cd-scripts/wasm/manifest.cjs" record "$REVISION"
 
-      - name: Use committed TypeScript bindings
-        shell: bash
-        run: |
-          cp -R rust/kcl-lib/expected-bindings/ts-rs rust/kcl-lib/bindings
-
-      - name: Copy Wasm to public
-        run: |
-          ls -R rust/kcl-wasm-lib/pkg
-          cp rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm public
-
-      - uses: actions/upload-artifact@v7
+      - name: Publish the optimized bundle
+        if: (inputs.publish_optimized || inputs.variant != '') && !inputs.skip_wasm_opt
+        uses: actions/upload-artifact@v7
         with:
-          name: prepared-wasm
+          name: ${{ inputs.variant && format('interaction-wasm-{0}', inputs.variant) || format('optimized-wasm-{0}', env.REVISION) }}
+          if-no-files-found: error
           retention-days: 7
           path: |
             rust/kcl-wasm-lib/pkg/kcl_wasm_lib*
+            rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json
+            rust/kcl-lib/bindings/
+            rust/display-tessellation/pkg/display_tessellation*
+            public/preview-rhino/reader.mjs
+            public/preview-rhino/reader.wasm
 
+      # Preserve the existing per-workflow names used by app, E2E and static checks.
       - uses: actions/upload-artifact@v7
+        if: inputs.variant == ''
+        with:
+          name: prepared-wasm
+          retention-days: 7
+          if-no-files-found: error
+          path: rust/kcl-wasm-lib/pkg/kcl_wasm_lib*
+      - uses: actions/upload-artifact@v7
+        if: inputs.variant == ''
         with:
           name: prepared-display-tessellation
           retention-days: 7
           if-no-files-found: error
           path: rust/display-tessellation/pkg/display_tessellation*
-
       - uses: actions/upload-artifact@v7
+        if: inputs.variant == ''
         with:
           name: prepared-preview-reader
           retention-days: 7
@@ -94,9 +188,9 @@ jobs:
           path: |
             public/preview-rhino/reader.mjs
             public/preview-rhino/reader.wasm
-
       - uses: actions/upload-artifact@v7
+        if: inputs.variant == ''
         with:
           name: prepared-ts-rs-bindings
-          path: |
-            rust/kcl-lib/bindings/*
+          if-no-files-found: error
+          path: rust/kcl-lib/bindings/*

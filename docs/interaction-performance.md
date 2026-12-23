@@ -174,16 +174,30 @@ collection fails before producing a report, the comment links to the failed run.
 Publication failures leave the measurement result unchanged. Forks, Dependabot,
 pushes and manual calibrations skip publication.
 
-Source selection stays explicit in each workflow. Three local composite actions
-share the post-checkout Wasm build, application build, and native measurement
-steps; their implementation comes from a separate checkout of that run's
-`github.sha`. Each variant still builds independently and uses its selected
-harness and locked dependencies. Both workflows deny GitHub cache reads and
-writes with `cache-mode: none`, disable automatic dependency caching, and use
-four stable Namespace cache tags for Linux ref resolution, Wasm builds,
-application builds, and macOS measurements. Regression and calibration share
-these tags across runs and build variants, separately from normal CI caches.
-The shared Wasm workflow keeps its existing behavior.
+### Sharing optimized Wasm
+
+App Tests publishes an optimized bundle from `build-wasm.yml` for the exact
+merge commit on same-repository PRs and for each push to main. E2E, app builds
+and automatic performance comparisons look for this bundle. A small Linux
+runner waits up to 15 minutes for an active producer. PR runs are indexed by
+head SHA, but the artifact name and manifest must match the tested merge.
+Only a push to main can supply the comparison baseline.
+
+The consumer stages the archive outside its checkout and checks the GitHub
+digest, commit, source tree, lockfiles and the complete set of payload files
+before copying them. The bundle includes the KCL module, JavaScript and types,
+committed bindings, display tessellator and preview reader. An unavailable,
+expired or invalid artifact triggers a fresh build. This also covers the first
+comparison against a baseline that predates the bundle. Manual calibration
+still builds both copies independently. Static Analysis skips optimization
+and never publishes or consumes the bundle.
+
+The application build and native measurement actions use a separate sparse
+checkout of the run's `github.sha`. Each variant uses its own locked dependencies.
+The Mac downloads both apps, both Wasm bundles and the comparison plan in
+parallel, then checks both builds before starting the single Electron worker.
+The two performance workflows keep `cache-mode: none` and separate Namespace
+cache tags for resolution, Wasm compilation, app builds and native measurement.
 
 Source, locks, workload, harness files, and built artifacts are hashed and checked
 before measurements. Build failures fail the final check. The raw comparison,

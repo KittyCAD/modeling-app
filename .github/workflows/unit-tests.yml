@@ -56,6 +56,8 @@ jobs:
   build-wasm:
     needs: [track-setup]
     uses: ./.github/workflows/build-wasm.yml
+    with:
+      publish_optimized: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 

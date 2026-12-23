@@ -1,7 +1,18 @@
-const { createHash } = require('node:crypto')
-const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
+const {
+  LOCKFILES,
+  commit,
+  committedHashes,
+  fileHash,
+  git,
+  requireEqual,
+  sha256,
+  source,
+  treeHash,
+  verifyWasm,
+  writeJson,
+} = require('../../.github/ci-cd-scripts/wasm/manifest.cjs')
 
 /**
  * @typedef {object} ComparisonPlan
@@ -16,18 +27,6 @@ const path = require('node:path')
  * @property {'candidate'} harnessVariant
  * @property {'manual-aa' | 'none'} calibration
  * @property {'none' | 'first' | 'warm' | 'stall'} calibrationFault
- */
-
-/**
- * @typedef {{ files: number, sha256: string }} ArtifactDigest
- * @typedef {{ node: string, rust: string, wasmPack: string }} WasmTools
- * @typedef {object} WasmManifest
- * @property {1} schemaVersion
- * @property {string} sourceCommit
- * @property {string} sourceTree
- * @property {Record<string, string>} lockfiles
- * @property {{ wasm: ArtifactDigest, bindings: ArtifactDigest }} artifacts
- * @property {WasmTools} tools
  */
 
 const INSTRUMENTATION = [
@@ -70,40 +69,9 @@ function rolloutFiles(root, harnessRoot, variant) {
   }
   return files
 }
-const LOCKFILES = ['package-lock.json', 'rust/Cargo.lock']
 const WORKLOAD = 'rust/kcl-lib/tests/named_views_hide_extrude/input.kcl'
-const WASM_MANIFEST = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
 const APP_MANIFEST = 'interaction-build-manifest.json'
 const COMPARISON_ENTRY = 'e2e/performance/comparison.ts'
-
-function git(root, ...args) {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim()
-}
-
-function sha256(value) {
-  return createHash('sha256').update(value).digest('hex')
-}
-
-function requireEqual(actual, expected, label) {
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Error(`${label} does not match the comparison plan`)
-  }
-}
-
-function commit(root, ref) {
-  const result = git(
-    root,
-    'rev-parse',
-    '--verify',
-    '--end-of-options',
-    `${ref}^{commit}`
-  )
-  if (!/^[a-f0-9]{40}$/.test(result)) throw new Error('Invalid commit SHA')
-  return result
-}
 
 function hasComparison(root, ref) {
   return (
@@ -221,128 +189,13 @@ function expectedSource(plan, variant) {
   return variant === 'base' ? plan.baseCommit : plan.candidateCommit
 }
 
-function source(root, expected) {
-  const sourceCommit = commit(root, 'HEAD')
-  if (expected) requireEqual(sourceCommit, expected, 'Application commit')
-  return { sourceCommit, sourceTree: git(root, 'rev-parse', 'HEAD^{tree}') }
-}
-
-function fileBytes(root, name) {
-  const file = path.join(root, name)
-  if (!fs.lstatSync(file).isFile())
-    throw new Error(`Expected regular file: ${name}`)
-  return fs.readFileSync(file)
-}
-
-function fileHash(root, name) {
-  return sha256(fileBytes(root, name))
-}
-
-function committedHashes(root, names) {
-  if (names.length === 0) {
-    return {}
-  }
-  // Resolve only object IDs in one Git process. Hash the same bytes we record
-  // in the manifest, including lockfiles too large for a subprocess pipe.
-  const blobs = git(
-    root,
-    'rev-parse',
-    ...names.map((name) => `HEAD:${name}`)
-  ).split('\n')
-  requireEqual(blobs.length, names.length, 'Committed file count')
-  return Object.fromEntries(
-    names.map((name, index) => {
-      const contents = fileBytes(root, name)
-      requireEqual(
-        createHash('sha1')
-          .update(`blob ${contents.length}\0`)
-          .update(contents)
-          .digest('hex'),
-        blobs[index],
-        `Committed file ${name}`
-      )
-      return [name, sha256(contents)]
-    })
-  )
-}
-
-function treeHash(root, directory, include = () => true) {
-  const files = []
-  function visit(relative) {
-    for (const entry of fs.readdirSync(path.join(root, relative), {
-      withFileTypes: true,
-    })) {
-      const name = `${relative}/${entry.name}`
-      if (entry.isDirectory()) visit(name)
-      else if (entry.isFile()) {
-        if (include(name)) files.push([name, fileHash(root, name)])
-      } else throw new Error(`Unexpected non-regular build artifact: ${name}`)
-    }
-  }
-  visit(directory)
-  files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  if (!files.length) throw new Error(`Empty build artifact: ${directory}`)
-  return { files: files.length, sha256: sha256(JSON.stringify(files)) }
-}
-
-function wasmArtifacts(root) {
-  // Exclude only this manifest, whose digest cannot include itself.
-  return {
-    wasm: treeHash(root, 'rust/kcl-wasm-lib/pkg', (name) =>
-      path.basename(name).startsWith('kcl_wasm_lib')
-    ),
-    bindings: treeHash(root, 'rust/kcl-lib/bindings'),
-  }
-}
-
-function writeJson(file, value) {
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`)
-}
-
-/**
- * @param {string} root
- * @param {WasmTools} tools
- * @returns {WasmManifest}
- */
-function createWasmManifest(root, tools) {
-  const manifest = {
-    schemaVersion: 1,
-    ...source(root),
-    lockfiles: committedHashes(root, LOCKFILES),
-    artifacts: wasmArtifacts(root),
-    tools,
-  }
-  writeJson(path.join(root, WASM_MANIFEST), manifest)
-  return manifest
-}
-
-function verifyWasm(root, expected) {
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(root, WASM_MANIFEST), 'utf8')
-  )
-  requireEqual(manifest.schemaVersion, 1, 'Wasm manifest version')
-  const actualSource = source(root, expected)
-  requireEqual(
-    manifest.sourceCommit,
-    actualSource.sourceCommit,
-    'Wasm source commit'
-  )
-  requireEqual(manifest.sourceTree, actualSource.sourceTree, 'Wasm source tree')
-  requireEqual(
-    manifest.lockfiles,
-    committedHashes(root, LOCKFILES),
-    'Wasm lockfiles'
-  )
-  requireEqual(manifest.artifacts, wasmArtifacts(root), 'Wasm artifacts')
-  return manifest
-}
-
 function harnessIdentity(root, plan) {
   requireEqual(commit(root, 'HEAD'), plan.harnessCommit, 'Harness commit')
   const paths = git(
     root,
     'ls-files',
     '--',
+    '.github/ci-cd-scripts/wasm',
     'e2e/performance',
     'e2e/playwright',
     'src/lib/interactionPerformance',
@@ -513,15 +366,7 @@ if (require.main === module) {
         .map(([key, value]) => `${key}=${value}\n`)
         .join('')
     )
-  } else if (command === 'wasm')
-    createWasmManifest(root, {
-      node: process.version,
-      rust: execFileSync('rustc', ['--version'], { encoding: 'utf8' }).trim(),
-      wasmPack: execFileSync('wasm-pack', ['--version'], {
-        encoding: 'utf8',
-      }).trim(),
-    })
-  else if (command === 'prepare')
+  } else if (command === 'prepare')
     prepare(root, harnessRoot, readPlan(planFile), variant)
   else if (command === 'manifest')
     createAppManifest(root, harnessRoot, readPlan(planFile), variant)
@@ -541,5 +386,4 @@ module.exports = {
   createAppManifest,
   verifyApp,
   verifyPair,
-  createWasmManifest,
 }

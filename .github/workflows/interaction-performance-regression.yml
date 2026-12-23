@@ -62,8 +62,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Verify build manifest producer and consumer
-        run: node --test e2e/performance/build-comparison.node-test.cjs
+      - name: Verify artifact lookup and build manifests
+        run: node --test .github/ci-cd-scripts/wasm/find.test.cjs e2e/performance/build-comparison.node-test.cjs
       - name: Resolve immutable application and harness commits
         id: plan
         run: node e2e/performance/build-comparison.cjs resolve .
@@ -76,23 +76,16 @@ jobs:
 
   build-wasm:
     needs: resolve
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-wasm-v1
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.build_matrix) }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ matrix.commit }}
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-          path: .performance-pipeline
-      - uses: ./.performance-pipeline/.github/actions/interaction-build-wasm
-        with:
-          variant: ${{ matrix.variant }}
+    uses: ./.github/workflows/build-wasm.yml
+    with:
+      variant: ${{ matrix.variant }}
+      commit: ${{ matrix.commit }}
 
   build-app:
     needs: [resolve, build-wasm]
@@ -116,6 +109,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .performance-pipeline
+          sparse-checkout: .github
       - uses: ./.performance-pipeline/.github/actions/interaction-build-app
         with:
           variant: ${{ matrix.variant }}
@@ -136,6 +130,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .performance-pipeline
+          sparse-checkout: .github
       - name: Require both instrumented builds
         env:
           PLAN_RESULT: ${{ needs.resolve.result }}

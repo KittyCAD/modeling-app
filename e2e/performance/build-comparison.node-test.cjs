@@ -12,8 +12,13 @@ const {
   createAppManifest,
   verifyApp,
   verifyPair,
-  createWasmManifest,
 } = require('./build-comparison.cjs')
+
+const {
+  createWasmManifest,
+  restoreWasm,
+  verifyWasm,
+} = require('../../.github/ci-cd-scripts/wasm/manifest.cjs')
 
 function git(root, ...args) {
   return execFileSync('git', ['-C', root, ...args], {
@@ -47,6 +52,11 @@ function fixture(t) {
   write(root, 'rust/Cargo.lock', 'version = 4\n')
   write(
     root,
+    'rust/kcl-lib/expected-bindings/ts-rs/Settings.ts',
+    'export type Settings = {};\n'
+  )
+  write(
+    root,
     'rust/kcl-lib/tests/named_views_hide_extrude/input.kcl',
     'base workload\n'
   )
@@ -72,6 +82,8 @@ function artifacts(root) {
     Buffer.from([0, 97, 115, 109])
   )
   write(root, 'rust/kcl-wasm-lib/pkg/kcl_wasm_lib.js', 'export default {};\n')
+  write(root, 'rust/kcl-wasm-lib/pkg/kcl_wasm_lib.d.ts', 'export {}')
+  write(root, 'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm.d.ts', 'export {}')
   write(
     root,
     'rust/kcl-lib/bindings/Settings.ts',
@@ -84,6 +96,82 @@ function artifacts(root) {
     wasmPack: 'test input',
   })
 }
+
+test('a staged bundle must match the entire checkout before any file is installed', (t) => {
+  const { root, baseRoot, base } = fixture(t)
+  write(root, 'rust/display-tessellation/Cargo.toml', '[package]')
+  write(root, 'tools/preview-3dm/build.sh', 'build')
+  git(root, 'add', '.')
+  git(root, 'commit', '-qm', 'Build preview assets')
+  const revision = git(root, 'rev-parse', 'HEAD')
+  const consumer = path.join(path.dirname(root), 'consumer')
+  git(root, 'worktree', 'add', '--detach', consumer, revision)
+  for (const suffix of ['.js', '.d.ts', '_bg.wasm', '_bg.wasm.d.ts']) {
+    write(
+      root,
+      'rust/display-tessellation/pkg/display_tessellation' + suffix,
+      suffix
+    )
+  }
+  write(root, 'public/preview-rhino/reader.mjs', 'glue')
+  write(root, 'public/preview-rhino/reader.wasm', 'reader')
+  artifacts(root)
+  const staged = path.join(path.dirname(root), 'staged')
+  for (const dir of [
+    'rust/kcl-wasm-lib/pkg',
+    'rust/kcl-lib/bindings',
+    'rust/display-tessellation/pkg',
+    'public/preview-rhino',
+  ]) {
+    fs.cpSync(path.join(root, dir), path.join(staged, dir), { recursive: true })
+  }
+
+  assert.throws(() => restoreWasm(baseRoot, base, staged), /bundle contents/)
+  assert.throws(() => restoreWasm(consumer, base, staged), /Application commit/)
+  const manifest = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
+  const original = JSON.parse(fs.readFileSync(path.join(staged, manifest)))
+  for (const [change, expected] of [
+    [{ sourceCommit: base }, /source commit/],
+    [{ sourceTree: 'wrong' }, /source tree/],
+    [{ lockfiles: {} }, /lockfiles/],
+    [{ optimized: false }, /optimization/],
+    [{ schemaVersion: 1 }, /manifest version/],
+  ]) {
+    write(staged, manifest, JSON.stringify({ ...original, ...change }))
+    assert.throws(() => restoreWasm(consumer, revision, staged), expected)
+  }
+  write(staged, manifest, JSON.stringify(original))
+  for (const name of [
+    'public/preview-rhino/reader.wasm',
+    'rust/display-tessellation/pkg/display_tessellation.js',
+  ]) {
+    write(staged, name, 'changed')
+    assert.throws(
+      () => restoreWasm(consumer, revision, staged),
+      /Wasm artifacts/
+    )
+    fs.copyFileSync(path.join(root, name), path.join(staged, name))
+  }
+  write(staged, 'package.json', 'unexpected')
+  assert.throws(
+    () => restoreWasm(consumer, revision, staged),
+    /bundle contents/
+  )
+  fs.unlinkSync(path.join(staged, 'package.json'))
+  assert.equal(
+    fs.existsSync(path.join(consumer, 'public/preview-rhino/reader.mjs')),
+    false
+  )
+  restoreWasm(consumer, revision, staged)
+  assert.deepEqual(verifyWasm(consumer, revision), original)
+  assert.equal(
+    fs.readFileSync(
+      path.join(consumer, 'public/preview-rhino/reader.wasm'),
+      'utf8'
+    ),
+    'reader'
+  )
+})
 
 test('one candidate harness drives both apps even when the base has an older suite', (t) => {
   const { root, base, candidate } = fixture(t)
