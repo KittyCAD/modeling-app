@@ -27,9 +27,11 @@ import {
   validLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
+import { insertArea } from '@src/lib/workspaces/layoutEdits'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import {
   area,
+  homeModelColumn,
   homePreview,
   libraryView,
   modeling,
@@ -647,15 +649,70 @@ it('keeps the dashboard tools below both stages of a Home project', () => {
     expect(layout.direction).toBe('vertical')
     expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
       preview === homePreview
-        ? ['zookeeper.recent', 'ttc', 'kcl.modeling']
+        ? [
+            'zookeeper.recent',
+            'ttc',
+            'kcl.modeling',
+            'kcl.feature-tree',
+            'kcl.named-views',
+            'editors.code',
+          ]
         : ['zookeeper.recent', 'ttc']
     )
+    if (preview === homePreview) {
+      expect(layout.children[0]).toMatchObject({
+        children: [
+          { areaId: 'zookeeper.recent' },
+          { areaId: 'ttc' },
+          {
+            direction: 'horizontal',
+            children: [
+              { areaId: 'kcl.modeling', collapsed: false },
+              {
+                direction: 'vertical',
+                children: [
+                  { areaId: 'kcl.feature-tree', collapsed: true },
+                  { areaId: 'kcl.named-views', collapsed: true },
+                  { areaId: 'editors.code', collapsed: true },
+                ],
+              },
+            ],
+          },
+        ],
+      })
+    }
     expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
       'cad',
       'manufacturing',
       'interface',
     ])
   }
+})
+
+it('adds the collapsed model tools together without duplicating an existing Code pane', () => {
+  const initial = insertArea(
+    newProjectHome.layout,
+    'ttc',
+    area('custom-code', 'file', 'editors.code'),
+    'right'
+  )
+  const layout = insertArea(
+    initial,
+    'ttc',
+    homeModelColumn(
+      area('generated-model', 'file', 'kcl.modeling'),
+      (item) => !leaves(initial).some((placed) => placed.areaId === item.areaId)
+    ),
+    'right'
+  )
+  expect(validLayout(layout)).toBe(true)
+  expect(leaves(layout).slice(1, 6)).toMatchObject([
+    { areaId: 'ttc', collapsed: false },
+    { areaId: 'kcl.modeling', collapsed: false },
+    { areaId: 'kcl.feature-tree', collapsed: true },
+    { areaId: 'kcl.named-views', collapsed: true },
+    { id: 'custom-code', areaId: 'editors.code', collapsed: false },
+  ])
 })
 
 function selectPreview(workspace: Workspace, arrangement: Arrangement) {

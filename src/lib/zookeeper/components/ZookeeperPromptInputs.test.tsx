@@ -73,3 +73,58 @@ it('shows Snapshot and Zoodle in the Home composer only while capture is availab
   expect(snapshot()).toBeNull()
   expect(zoodle()).toBeNull()
 })
+
+it('picks the clicked Modeling pane and skips the picker for one pane', async () => {
+  const onAnnotateScreenshot = vi.fn()
+  const viewports = ['left', 'right'].map((id, index) => ({
+    id,
+    label: `Modeling pane ${index + 1}`,
+    target: document.createElement('div'),
+    capture: vi.fn(),
+  }))
+  const props = {
+    onAnnotateScreenshot,
+    onAttachFiles: vi.fn(),
+    onCaptureScreenshot: vi.fn(),
+    onSetMode: vi.fn(),
+  }
+  const composer = { autoFocus: false, zoodleViewports: viewports }
+  const { rerender } = render(
+    <ZookeeperExtraInputs {...props} composer={composer} />
+  )
+
+  const zoodle = screen.getByRole('button', { name: 'Zoodle' })
+  vi.spyOn(viewports[1].target, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(480, 60, 300, 240)
+  )
+  fireEvent.click(zoodle)
+  const rightPane = await screen.findByRole('button', {
+    name: 'Annotate Modeling pane 2',
+  })
+  expect(rightPane.style.left).toBe('480px')
+  expect(rightPane.style.width).toBe('300px')
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onAnnotateScreenshot).not.toHaveBeenCalled()
+
+  fireEvent.click(zoodle)
+  const reopened = await screen.findByRole('dialog')
+  await waitFor(() => expect(document.activeElement).toBe(reopened))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Annotate Modeling pane 2' })
+  )
+  expect(onAnnotateScreenshot).toHaveBeenCalledWith(viewports[1])
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fireEvent.click(zoodle)
+  await screen.findByRole('dialog')
+  rerender(
+    <ZookeeperExtraInputs
+      {...props}
+      composer={{ ...composer, zoodleViewports: viewports.slice(0, 1) }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+  expect(onAnnotateScreenshot.mock.calls).toEqual([[viewports[1]], []])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
