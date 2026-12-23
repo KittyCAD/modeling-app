@@ -6341,13 +6341,6 @@ description: Operations executed multi-axis-robot.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {

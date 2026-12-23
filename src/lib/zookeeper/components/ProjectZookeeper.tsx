@@ -19,8 +19,8 @@ import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
 import {
-  type ZoodleViewport,
   ZookeeperSelectionModel,
+  type ZoodleViewport,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
@@ -31,7 +31,10 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useLayoutEffect, useState } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import {
+  HomePreviewContext,
+  HomePreviewCaptureContext,
+} from '@src/lib/projectSession/next/HomePreviewContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -315,6 +318,11 @@ export function ProjectZookeeperPane({
   const tabs = registry.optional(workspaceTabsService)
   const workspace = tabs?.selection.value
   const modeling = workspace?.workspace.id === 'modeling'
+  const capture = useContext(HomePreviewCaptureContext)
+  const previewCapture =
+    preview && capture && capture.editorId === chat?.editor.value?.id
+      ? capture.source.value
+      : undefined
   const editor = chat?.editor.value
   const [composerElement, setComposerElement] = useState<HTMLDivElement | null>(
     null
@@ -326,7 +334,9 @@ export function ProjectZookeeperPane({
     for (const [group, context] of modelingContexts ?? []) {
       if (group.editor.id !== editor.id) continue
       const scene = context.session.resource.value
-      const target = scene?.element.closest('[data-modeling-viewport]')
+      const target = scene?.element.closest<HTMLElement>(
+        '[data-modeling-viewport]'
+      )
       if (!scene || !target || !workspaceCanvas.contains(target)) continue
       const id = target
         .closest('[data-area-instance]')
@@ -335,7 +345,7 @@ export function ProjectZookeeperPane({
         viewports.push({
           id,
           target,
-          captureScreenshot: scene.captureScreenshot,
+          capture: scene.captureScreenshot,
         })
     }
   }
@@ -349,18 +359,6 @@ export function ProjectZookeeperPane({
     ...viewport,
     label: `Modeling pane ${index + 1}`,
   }))
-  const primaryView =
-    workspace && editor
-      ? tabs?.presentation(workspace.tabId, editor.id)
-      : undefined
-  const primaryScene =
-    primaryView && modelingContexts?.get(primaryView)?.session.resource.value
-  const snapshotViewport =
-    preview || modeling
-      ? (viewports.find(({ target }) =>
-          target.contains(primaryScene?.element ?? null)
-        ) ?? viewports[0])
-      : undefined
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const document = chat?.document.value
   const selections = document?.selectionRanges.value ?? emptySelection
@@ -401,11 +399,8 @@ export function ProjectZookeeperPane({
             onNewChat: navigation.newChat,
             onFirstPrompt: preview ? navigation.focusConversation : undefined,
             home: preview,
-            captureViewport: snapshotViewport?.captureScreenshot,
+            previewCapture,
             zoodleViewports,
-            viewportTarget: snapshotViewport
-              ? () => snapshotViewport.target
-              : undefined,
             existingChat,
             homeMode: preview ? sessions?.reasoning.value : undefined,
             projectPicker:

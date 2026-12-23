@@ -11,6 +11,7 @@ import {
 } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import {
+  isDesignDraft,
   workspaceTabId,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
@@ -41,7 +42,7 @@ function librariesLayout(
 }
 
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
-export function createHomeWorkspace({
+export function createGlobalWorkspace({
   tabs,
   router,
   definitions,
@@ -198,6 +199,13 @@ export function createHomeWorkspace({
         settingsHref: workspaceSettingsHref(location),
         arrangement,
         select,
+        // A fresh chat in another Tab owns the only unassigned prompt.
+        returnTo: designDraft
+          ? {
+              available: () => !store.items.value.some(isDesignDraft),
+              select: () => select('design'),
+            }
+          : undefined,
       },
     }
   })

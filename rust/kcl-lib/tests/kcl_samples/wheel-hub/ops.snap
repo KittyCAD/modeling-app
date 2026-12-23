@@ -8611,6 +8611,13 @@ description: Operations executed wheel-hub.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -8681,6 +8688,13 @@ description: Operations executed wheel-hub.kcl
                 "value": "mm"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": true
           },
           "sourceRange": []
         }

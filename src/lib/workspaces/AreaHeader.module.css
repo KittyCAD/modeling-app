@@ -152,6 +152,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .area > header::before,
+  :global(:root:not([data-reduce-motion]))
+    :is(.area > header, header.tile)
+    > [data-header-action],
+  :global(:root:not([data-reduce-motion])) .area > header > [data-collapse],
   :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
       opacity 140ms ease-out,
@@ -160,7 +164,13 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .area:not(:hover, :focus-within) > header [data-collapse],
+  /* Keep header actions in place and keyboard reachable while faded out. */
+  :is(
+      .area:not(:hover, :focus-within) > header,
+      header.tile:not(:hover, :focus-within)
+    ):not(:has([aria-expanded="true"]:not([data-collapse])))
+    > [data-header-action],
+  .area:not(:hover, :focus-within) > header > [data-collapse],
   header.tile:not(:hover, :focus-within) [data-collapse] > svg {
     opacity: 0;
   }
@@ -183,10 +193,12 @@
 }
 
 .canvas,
-.activeTab {
+.activeTab,
+.canvasColor {
   --canvas: #e4e5e6;
+  background: var(--canvas);
 }
-:global(.dark) :is(.canvas, .activeTab) {
+:global(.dark) :is(.canvas, .activeTab, .canvasColor) {
   --canvas: #222325;
 }
 .canvas {
@@ -205,11 +217,22 @@
   --cell: oklch(var(--_surface-default));
   --edge: #303133;
 }
-.canvas,
-.activeTab,
-.canvasColor {
-  background: var(--canvas);
+
+.inactiveTab {
+  position: relative;
 }
+
+.inactiveTab + .inactiveTab::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: -2px;
+  inset-block: 6px;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.22;
+}
+
 .activeTab {
   position: relative;
   background-image: linear-gradient(
@@ -267,14 +290,110 @@
 :global(.dark) .tile:not(header, .area) {
   outline-color: rgb(255 255 255 / 5%);
 }
-.destination {
-  border-color: #658aff;
-  background: #dfe7ff;
-  color: #244cc2;
+.canvas [data-drag-source] {
+  opacity: 0.5;
 }
-:global(.dark) .destination {
-  background: #263251;
-  color: #baceff;
+.destination {
+  @apply absolute border-2 border-primary/60 bg-primary/[0.07];
+  border-radius: var(--area-radius);
+}
+.frame {
+  @apply absolute flex min-h-0 min-w-0 flex-col overflow-hidden;
+}
+.frame > [role="toolbar"] {
+  width: 100%;
+  height: 100%;
+}
+.resizeHandle {
+  --corner: 15px;
+  position: absolute;
+  z-index: 32;
+  touch-action: none;
+  user-select: none;
+}
+/* Straight edges remain keyboard controls. Pointer resizing uses the shared
+   divider, or a corner for independent changes. */
+.resizeHandle:not([data-resize*="-"]) {
+  pointer-events: none;
+}
+.resizeHandle:is([data-resize="left"], [data-resize="right"]) {
+  inset-block: var(--corner);
+  width: 3px;
+}
+.resizeHandle:is([data-resize="top"], [data-resize="bottom"]) {
+  inset-inline: var(--corner);
+  height: 3px;
+}
+.resizeHandle[data-resize$="left"] {
+  left: 0;
+}
+.resizeHandle[data-resize$="right"] {
+  right: 0;
+}
+.resizeHandle[data-resize^="top"] {
+  top: 0;
+}
+.resizeHandle[data-resize^="bottom"] {
+  bottom: 0;
+}
+.resizeHandle[data-resize*="-"] {
+  width: var(--corner);
+  height: var(--corner);
+  cursor: nwse-resize;
+}
+.resizeHandle:is([data-resize="top-right"], [data-resize="bottom-left"]) {
+  cursor: nesw-resize;
+}
+.resizeHandle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0 solid var(--primary);
+  opacity: 0;
+}
+.resizeHandle[data-resize$="left"]::before {
+  border-left-width: 3px;
+}
+.resizeHandle[data-resize$="right"]::before {
+  border-right-width: 3px;
+}
+.resizeHandle[data-resize^="top"]::before {
+  border-top-width: 3px;
+}
+.resizeHandle[data-resize^="bottom"]::before {
+  border-bottom-width: 3px;
+}
+.resizeHandle[data-resize="top-left"]::before {
+  border-top-left-radius: var(--area-radius);
+}
+.resizeHandle[data-resize="top-right"]::before {
+  border-top-right-radius: var(--area-radius);
+}
+.resizeHandle[data-resize="bottom-left"]::before {
+  border-bottom-left-radius: var(--area-radius);
+}
+.resizeHandle[data-resize="bottom-right"]::before {
+  border-bottom-right-radius: var(--area-radius);
+}
+.area:hover .resizeHandle[data-resize*="-"]::before {
+  opacity: 0.5;
+}
+.area .resizeHandle:is(:hover, :active)::before {
+  opacity: 0.7;
+}
+.area .resizeHandle:focus-visible::before {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .resizeHandle {
+    --corner: 20px;
+  }
+  .resizeHandle[data-resize*="-"]::before {
+    opacity: 0.3;
+  }
+}
+.canvas[data-arranging] .divider {
+  background: transparent;
 }
 .divider {
   position: relative;
@@ -294,10 +413,188 @@
   inset: calc((var(--gutter) - 10px) / 2);
   z-index: 10;
 }
+.canvas[data-arranging] .divider[aria-orientation="horizontal"]::after {
+  inset: 0 -6px;
+}
+.canvas[data-arranging] .divider[aria-orientation="vertical"]::after {
+  inset: -6px 0;
+}
 .divider:is(:hover, :focus-visible, :active)::before {
   content: "";
   position: absolute;
   inset: 1px;
   border-radius: var(--area-radius);
   background: #658aff;
+}
+
+.canvas[data-arranging] :is(.area, header.tile, .tile[role="toolbar"]) {
+  position: relative;
+  outline: none;
+}
+.canvas[data-arranging] :is(.area, header.tile, .tile[role="toolbar"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 31;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid oklch(var(--_primary) / 15%);
+}
+.canvas[data-arranging]
+  :is(.area, header.tile, .tile[role="toolbar"]):is(
+    :hover,
+    :focus-within
+  )::after {
+  border-color: oklch(var(--_primary) / 40%);
+}
+.canvas[data-arranging]
+  :is(.area > header, header.tile, .tile[role="toolbar"]) {
+  background-color: color-mix(
+    in srgb,
+    var(--primary) 3%,
+    oklch(var(--_surface-default))
+  );
+}
+.canvas[data-arranging] .area > header::before {
+  @apply text-primary;
+}
+.canvas[data-arranging] .area > header [data-collapse] {
+  opacity: 1;
+}
+.canvas:is([data-arranging], [data-placing]) .area > div[inert] {
+  opacity: 0.17;
+}
+.canvas[data-arranging]:not([data-placing])
+  :is(.area > header, [data-rail-id], .identity) {
+  @apply cursor-grab touch-none select-none active:cursor-grabbing;
+}
+.emptyActions {
+  @apply flex max-h-full max-w-full items-center gap-0.5 overflow-auto rounded-md border border-dashed b-4 bg-default p-0.5;
+}
+@container (width < 1.75rem) or (height < 1.75rem) {
+  .emptyActions {
+    display: none;
+  }
+}
+@container (width < 8.25rem) {
+  .emptyActions > button > span {
+    display: none;
+  }
+}
+@container (width < 4.5rem) and (height >= 4.5rem) {
+  .emptyActions {
+    flex-direction: column;
+  }
+  .emptyActions > span {
+    display: none;
+  }
+}
+.identity {
+  @apply absolute inset-x-0 bottom-0 top-9 flex items-center justify-center overflow-hidden bg-primary/[0.015] px-2;
+}
+.identity > span {
+  @apply flex max-w-full items-center gap-2 rounded-lg border border-primary/20 px-3 py-2 text-sm font-medium text-default shadow-sm;
+  background: color-mix(
+    in srgb,
+    var(--primary) 4%,
+    oklch(var(--_surface-default))
+  );
+}
+@container workspaceArea (width < 9rem) {
+  .identity > span {
+    @apply p-1.5;
+  }
+  .identity > span > span {
+    display: none;
+  }
+}
+@container workspaceArea (height < 5rem) or (width < 3.5rem) {
+  .identity > span {
+    display: none;
+  }
+}
+
+.canvas[data-placing] header[inert] > :not(:first-child) {
+  display: none;
+}
+.canvas[data-placing] .area[data-destination]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid oklch(var(--_primary) / 38%);
+}
+.targets {
+  @apply absolute inset-x-0 bottom-0 top-9 z-30 bg-primary/[0.035];
+  container-type: size;
+}
+.targets button {
+  @apply absolute m-0 grid cursor-pointer place-items-center border-0 bg-transparent p-0;
+}
+.targets [data-move-target="above"] {
+  @apply inset-x-0 top-0 h-1/4;
+}
+.targets [data-move-target="below"] {
+  @apply inset-x-0 bottom-0 h-1/4;
+}
+.targets [data-move-target="left"] {
+  @apply left-0 top-1/4 h-1/2 w-1/4;
+}
+.targets [data-move-target="right"] {
+  @apply right-0 top-1/4 h-1/2 w-1/4;
+}
+.targets [data-move-target="swap"] {
+  @apply inset-1/4;
+}
+.targets[data-adding]
+  :is([data-move-target="left"], [data-move-target="right"]) {
+  @apply w-1/2;
+}
+.targets button > span {
+  @apply pointer-events-none relative z-10 grid place-items-center rounded-lg border b-4 bg-default text-default shadow-sm;
+  width: clamp(16px, 22cqmin, 32px);
+  aspect-ratio: 1;
+}
+.targets svg {
+  width: 65%;
+  height: 65%;
+}
+@media (hover: hover) {
+  [data-layout-surface]:not([data-keyboard-targets])
+    .targets:not(:hover)
+    button
+    > span,
+  [data-keyboard-targets] .targets:not(:focus-within) button > span {
+    opacity: 0;
+  }
+}
+[data-layout-surface]:not([data-keyboard-targets]) .targets button:hover,
+[data-keyboard-targets] .targets button:focus-visible {
+  & > span {
+    @apply border-transparent bg-primary text-white;
+  }
+  &::before {
+    content: "";
+    @apply pointer-events-none absolute border border-primary/60 bg-primary/[0.08];
+  }
+}
+.targets [data-move-target="above"]::before {
+  inset: 0 0 -100%;
+}
+.targets [data-move-target="below"]::before {
+  inset: -100% 0 0;
+}
+.targets [data-move-target="left"]::before {
+  inset: -50% -100% -50% 0;
+}
+.targets [data-move-target="right"]::before {
+  inset: -50% 0 -50% -100%;
+}
+.targets[data-adding]
+  :is([data-move-target="left"], [data-move-target="right"])::before {
+  inset: -50% 0;
+}
+.targets [data-move-target="swap"]::before {
+  inset: -50%;
 }

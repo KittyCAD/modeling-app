@@ -1,9 +1,8 @@
-import { signal } from '@preact/signals-core'
+import { createZoodleService } from '@src/lib/zoodle/tools'
 import {
   type CaptureZoodleImage,
   ViewportAnnotationOverlay,
 } from '@src/components/ViewportAnnotationOverlay'
-import { clamp } from '@src/lib/utils'
 import {
   defineEngineSceneStreamClassName,
   defineEngineSceneStreamLayer,
@@ -11,16 +10,7 @@ import {
   engineSceneStreamClassNamesFacet,
   engineSceneStreamLayersFacet,
 } from '@src/registry/contracts/engineScene'
-import {
-  defaultZoodleToolKey,
-  ZOODLE_BRUSH_SIZE_DEFAULT_PX,
-  ZOODLE_BRUSH_SIZE_MAX_PX,
-  ZOODLE_BRUSH_SIZE_MIN_PX,
-  type ZoodleService,
-  type ZoodleToolKey,
-  zoodleService,
-  zoodleToolDefinitions,
-} from '@src/registry/contracts/zoodle'
+import { zoodleService } from '@src/registry/contracts/zoodle'
 import { contribute, provide, type Registry } from 'plankton'
 import type { Ref } from 'react'
 
@@ -37,36 +27,8 @@ const zoodleStreamStackClassName = defineEngineSceneStreamClassName({
   className: 'inset-0 z-20',
 })
 
-const clampZoodleBrushSize = (brushSize: number) => {
-  const finiteBrushSize = Number.isFinite(brushSize)
-    ? brushSize
-    : ZOODLE_BRUSH_SIZE_DEFAULT_PX
-
-  return clamp(
-    finiteBrushSize,
-    ZOODLE_BRUSH_SIZE_MIN_PX,
-    ZOODLE_BRUSH_SIZE_MAX_PX
-  )
-}
-
-export function createZoodleService(): ZoodleService {
-  const activeToolKey = signal<ZoodleToolKey>(defaultZoodleToolKey)
-  const brushSize = signal(ZOODLE_BRUSH_SIZE_DEFAULT_PX)
-
-  return {
-    toolDefinitions: zoodleToolDefinitions,
-    activeToolKey,
-    brushSize,
-    equipTool(toolKey) {
-      activeToolKey.value = toolKey
-    },
-    setBrushSize(nextBrushSize) {
-      brushSize.value = clampZoodleBrushSize(nextBrushSize)
-    },
-  }
-}
-
-export function createZoodleRuntimeExtension(
+export async function activateZoodleRuntimeExtension(
+  registry: Pick<Registry, 'replace' | 'get'>,
   session: ZoodleRuntimeExtensionSession
 ) {
   const zoodle = createZoodleService()
@@ -84,7 +46,7 @@ export function createZoodleRuntimeExtension(
       />
     ),
   })
-  return [
+  await registry.replace(engineSceneRuntimeExtensionsSlot, [
     contribute(
       engineSceneStreamClassNamesFacet,
       () => zoodleStreamStackClassName,
@@ -96,20 +58,12 @@ export function createZoodleRuntimeExtension(
       key: zoodleAnnotationLayer.id,
     }),
     provide(zoodleService, zoodle),
-  ]
-}
-
-export function activateZoodleRuntimeExtension(
-  registry: Pick<Registry, 'replace'>,
-  session: ZoodleRuntimeExtensionSession
-) {
-  return registry.replace(engineSceneRuntimeExtensionsSlot, [
-    createZoodleRuntimeExtension(session),
   ])
-}
-
-export function deactivateZoodleRuntimeExtension(
-  registry: Pick<Registry, 'replace'>
-) {
-  return registry.replace(engineSceneRuntimeExtensionsSlot, [])
+  // A later annotation may have replaced this one before its composer unmounts.
+  return async () => {
+    if (
+      registry.get(engineSceneStreamLayersFacet).includes(zoodleAnnotationLayer)
+    )
+      await registry.replace(engineSceneRuntimeExtensionsSlot, [])
+  }
 }

@@ -14,18 +14,16 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
+import { Link } from 'react-router-dom'
 import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
   isIndependentFileTab,
-  historyForTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
 import { useApp } from '@src/lib/boot'
-import { routerService } from '@src/registry/contracts/router'
-import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 
 function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
@@ -43,7 +41,6 @@ export function WorkspaceTabs() {
   const selection = useContext(WorkspaceSelectionContext)
   useSignals()
   const store = app.registry.optional(workspaceTabsService)
-  const router = app.registry.optional(routerService)
   const drag = useGesture<TabDrop>(store?.items.value)
   const [preview, show] = useState<TabDrop['offsets']>()
   const stripRef = useRef<HTMLDivElement>(null)
@@ -52,10 +49,9 @@ export function WorkspaceTabs() {
   useLayoutEffect(() => {
     activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [active, selection?.workspace?.id])
-  const path = router?.location.value.pathname
-  if (!store || !showsWorkspaceTabs(path)) return null
+  if (!store?.visible.value) return null
 
-  const items = store.groups.value.map((group) => group.tab)
+  const items = store.items.value
   return (
     <nav
       aria-label="Workspace tabs"
@@ -63,7 +59,7 @@ export function WorkspaceTabs() {
     >
       <div
         ref={stripRef}
-        className="scrollbar-hide flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
+        className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
         {items.map((tab) => {
           const label = tabLabel(tab)
@@ -75,10 +71,8 @@ export function WorkspaceTabs() {
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
-            if (!selected && router) {
-              void Promise.resolve(
-                router.navigate(tab.href, { state: historyForTab(tab) })
-              ).catch((error) => {
+            if (!selected) {
+              void store.selectTab(tab).catch((error) => {
                 if (store.projectMenu.peek()?.tabId === tab.id)
                   store.setProjectMenu()
                 reportRejection(error)
@@ -125,10 +119,23 @@ export function WorkspaceTabs() {
                     ? 'transform 140ms ease-out'
                     : 'none',
               }}
-              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : 'h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
+              className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : (preview ? '' : styles.inactiveTab) + ' h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >
-              <WorkspaceTabLink
-                tab={tab}
+              <Link
+                onClick={(event) => {
+                  // Keep the native link for modified clicks and desktop hash URLs.
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return
+                  event.preventDefault()
+                  void store.selectTab(tab).catch(reportRejection)
+                }}
                 aria-label={label}
                 aria-keyshortcuts={
                   projectTab
@@ -163,7 +170,6 @@ export function WorkspaceTabs() {
                   )
                 }}
                 to={tab.href}
-                state={historyForTab(tab)}
                 aria-current={selected ? 'page' : undefined}
                 title={label}
                 className={`flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded pl-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${titleIsWorkspace ? 'shrink-0' : 'pr-2'}`}
@@ -189,7 +195,7 @@ export function WorkspaceTabs() {
                     {label}
                   </span>
                 )}
-              </WorkspaceTabLink>
+              </Link>
               {selection && workspace && (
                 <SearchablePicker
                   label="Workspace"
@@ -199,7 +205,7 @@ export function WorkspaceTabs() {
                   options={selection.options}
                   onLabelPointerDown={startReorder}
                   onChange={(id) =>
-                    void Promise.resolve(selection.select(id)).catch(
+                    void switchWorkspace(store.selection, id).catch(
                       reportRejection
                     )
                   }

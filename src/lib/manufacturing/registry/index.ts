@@ -241,6 +241,7 @@ export default createZdsPlugin({
       browsing,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
+        workspace: 'hidden' as const,
         side: 'end' as const,
         order: 65,
         Component: lazy(async () => ({

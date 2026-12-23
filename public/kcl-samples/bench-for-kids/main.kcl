@@ -2,7 +2,7 @@
 // Shaped like a friendly animal and sturdy enough for climbing.
 // Categories: Home & Lifestyle; Toys, Games, & Recreation
 
-@settings(defaultLengthUnit = cm, kclVersion = 2.0)
+@settings(defaultLengthUnit = cm, kclVersion = 3.0)
 
 // Define primary parameters for the bench geometry.
 benchLength = 80 // overall end-to-end size
@@ -60,6 +60,7 @@ legFilletRadius = legRadius * 0.9
 legBody = fillet(
   legExtrudedBody,
   radius = legFilletRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [legRegion.tags.circle1, legCapStart]
@@ -92,7 +93,7 @@ allFourLegs = patternLinear3d(
 earHeight = 20
 earRadius = legRadius * 0.9
 earFilletRadius = earRadius * 0.9
-earTiltAngle = 13
+earTiltAngle = 13deg
 earDistance = benchWidth * 0.4 // defined for completeness, currently unused
 earElevation = seatHeight * 0.9
 
@@ -109,6 +110,7 @@ hide(earProfile)
 earBody = extrude(earRegion, length = earHeight, tagEnd = $earCapEnd)
   |> fillet(
        radius = earFilletRadius,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [earRegion.tags.circle1, earCapEnd]
@@ -117,9 +119,9 @@ earBody = extrude(earRegion, length = earHeight, tagEnd = $earCapEnd)
      )
   |> translate(x = 0, y = -earOffsetForward, z = earElevation)
   |> rotate(
-       roll = 0,
+       roll = 0deg,
        pitch = earTiltAngle,
-       yaw = 0,
+       yaw = 0deg,
        global = true,
      )
 
@@ -150,13 +152,14 @@ hide(tailProfile)
 tailBody = extrude(tailRegion, length = -tailLength, tagStart = $tailCapStart)
   |> fillet(
        radius = tailFilletRadius,
+       tangentChain = false,
        edges = [
          {
            sideFaces = [tailRegion.tags.circle1, tailCapStart]
          }
        ],
      )
-  |> rotate(roll = -10, pitch = 0, yaw = 0)
+  |> rotate(roll = -10deg, pitch = 0deg, yaw = 0deg)
   |> translate(
        x = 0,
        y = 0,

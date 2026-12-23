@@ -53,7 +53,13 @@ it('shows Snapshot and Zoodle in the Home composer only while capture is availab
   rerender(
     <ZookeeperExtraInputs
       {...props}
-      composer={{ ...composer, captureViewport: () => 'preview screenshot' }}
+      composer={{
+        ...composer,
+        previewCapture: {
+          target: document.createElement('div'),
+          capture: () => 'preview screenshot',
+        },
+      }}
     />
   )
   fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
@@ -74,7 +80,7 @@ it('asks which Modeling pane to annotate when two are available', async () => {
     id,
     label: `Modeling pane ${index + 1}`,
     target: document.createElement('div'),
-    captureScreenshot: vi.fn(),
+    capture: vi.fn(),
   }))
   const props = {
     onAnnotateScreenshot,
@@ -101,9 +107,6 @@ it('asks which Modeling pane to annotate when two are available', async () => {
     />
   )
   fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
-  expect(onAnnotateScreenshot.mock.calls).toEqual([
-    [viewports[1]],
-    [viewports[0]],
-  ])
+  expect(onAnnotateScreenshot.mock.calls).toEqual([[viewports[1]], []])
   expect(screen.queryByRole('menu')).toBeNull()
 })

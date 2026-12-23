@@ -12,13 +12,10 @@ import {
   workspaceTabsService,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
-import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
-import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
 import { observe, observeService } from '@src/registry/inputs'
 
 const Interface = lazy(async () => ({
@@ -30,23 +27,20 @@ const Interface = lazy(async () => ({
 export const interfaceArea = factory({
   dependencies: {
     tabs: observeService(workspaceTabsService),
-    router: observeService(routerService),
     definitions: observe(workspaceDefinitionsFacet),
     types: observe(workspaceAreasFacet),
   },
-  create({ tabs, router, definitions, types }) {
+  create({ tabs, definitions, types }) {
     const shortcuts = interfaceShortcuts.map(
       ({ label, command, icon, target }) => {
         const destination = computed(() => {
           const store = tabs.current.value
-          const navigation = router.current.value
           const workspace = destinationFor(
             target,
             definitions.value,
             types.value
           )
-          if (store && navigation && workspace)
-            return { store, navigation, workspace }
+          if (store?.canNavigate.value && workspace) return { store, workspace }
         })
         const tool: InterfaceTool = {
           label,
@@ -55,22 +49,12 @@ export const interfaceArea = factory({
             const current = destination.peek()
             if (!current) return
             const { area, ...params } = target
-            await openHomeTab(
-              current.store,
-              current.navigation.navigate,
-              current.workspace,
-              area,
-              params
-            )
+            await current.store.openGlobal(current.workspace, area, params)
           },
         }
         const binding = contribute(commandsFacet, () => {
           const current = destination.value
-          if (
-            !current ||
-            !showsWorkspaceTabs(current.navigation.location.value.pathname)
-          )
-            return
+          if (!current || !current.store.visible.value) return
           return {
             name: 'guide' in target ? target.guide : label,
             displayName: command,
@@ -91,7 +75,7 @@ export const interfaceArea = factory({
       )
     )
     // Both introduction actions follow the token destination. Re-read it
-    // at invocation so an old button cannot navigate through a stale router.
+    // at invocation so an old button cannot navigate through a stale tab service.
     const token = shortcuts.find(
       ({ target }) =>
         target.area === 'api.tokens' && target.action === 'new-token'
@@ -102,12 +86,7 @@ export const interfaceArea = factory({
         create: token.tool,
         async openWorkspace() {
           const current = token.destination.peek()
-          if (current)
-            await openHomeTab(
-              current.store,
-              current.navigation.navigate,
-              current.workspace
-            )
+          if (current) await current.store.openGlobal(current.workspace)
         },
       }
     })

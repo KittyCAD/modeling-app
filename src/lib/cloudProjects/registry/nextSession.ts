@@ -82,14 +82,11 @@ const extension = factory({
     }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
-      if (!cloudProject.value) return null
-      const id =
-        observed.projects.current.value?.currentProject.value?.storage
-          ?.projectId
-      const cloud = observed.cloud.current.value
-      if (!id || !cloud) return null
       const project = observed.projects.current.value?.currentProject.value
-      if (project && !project.metadata.readWriteAccess) {
+      const id = project?.storage?.projectId
+      const cloud = observed.cloud.current.value
+      if (!project || !id || !cloud) return null
+      if (!project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
           observed.commands.current.value,
@@ -147,6 +144,8 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
+          requiresProject: true,
+          workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),

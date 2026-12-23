@@ -53,7 +53,7 @@ export function prepareHomeModelReveal(
 
   const available = (file: string) => {
     const resolved = projectRouteFile(
-      { file, workspace: 'home.preview' },
+      { kind: 'file', path: file },
       opening.project.value
     )
     return resolved !== undefined && !(resolved instanceof Error)

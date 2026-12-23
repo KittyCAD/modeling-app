@@ -425,8 +425,10 @@ it('preserves custom API reference placements and replaces a standalone Recipes 
     children: root.children.slice(1),
     sizes: [33, 55],
   })
+  expect(arrangement.canReset(workspace)).toBe(true)
   arrangement.reset(workspace)
   expect(arrangement.get()).toEqual(area('only', 'global', 'api.playground'))
+  expect(arrangement.canReset(workspace)).toBe(false)
 })
 
 it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({

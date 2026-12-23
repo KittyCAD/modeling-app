@@ -6,13 +6,6 @@
 .scroll {
   /* The conversation preserves the reading position during reflow and history loads. */
   overflow-anchor: none;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 200ms ease;
-}
-
-.scroll[data-scrolling] {
-  scrollbar-color: currentColor transparent;
-  transition: none;
 }
 
 .scroll,
