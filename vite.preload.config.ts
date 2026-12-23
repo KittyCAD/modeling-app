@@ -14,13 +14,16 @@ export default defineConfig((env) => {
     base: './',
     build: {
       lib: {
-        entry: forgeConfigSelf?.entry ?? 'src/preload.ts',
+        entry: {
+          preload: forgeConfigSelf?.entry ?? 'src/preload.ts',
+          cardVerificationPreload:
+            'src/lib/manufacturing/cardVerificationPreload.ts',
+        },
         fileName: () => '[name].cjs',
         formats: ['cjs'],
       },
       rolldownOptions: {
         external,
-        output: { codeSplitting: false },
       },
     },
     resolve: {
