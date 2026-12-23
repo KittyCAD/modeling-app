@@ -9,13 +9,15 @@ import {
 export async function navigateToAppRoute(page: Page, route: string) {
   if (process.env.TARGET === 'web') await page.goto(route)
   else {
-    // Set the entry route without firing hashchange. Otherwise the old Electron
-    // document starts mounting the destination just before the reload tears it down.
+    // Finish startup and drain settings first. The outgoing renderer can still
+    // publish its own visit while settings settle, overwriting the launch URL.
+    await waitForAppLoad(page)
+    await stopSettingsWrites(page)
     await page.evaluate(
       (path) => history.replaceState(null, '', '#' + path),
       route
     )
-    await reloadApp(page)
+    await page.reload({ waitUntil: 'domcontentloaded' })
   }
 }
 
