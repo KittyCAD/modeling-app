@@ -97,7 +97,7 @@ export function ProjectLibraryPreviewRow({
   const isActiveDropTarget =
     projectLibraryDrag?.isLibraryDragOver(library) ?? false
   const descriptionMarkdown = library.presentation?.descriptionMarkdown
-  const sectionClassName = `flex flex-col gap-3 rounded-sm py-2 ${
+  const sectionClassName = `-me-1 flex flex-col gap-3 rounded-sm py-2 ${
     isActiveDropTarget
       ? 'outline outline-1 outline-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
       : ''
@@ -160,7 +160,7 @@ export function ProjectLibraryPreviewRow({
           to={libraryRoute}
           onClick={openLibrary}
           aria-label={`Open ${library.title} library`}
-          className="flex flex-none !no-underline"
+          className="-col-end-1 -me-0.5 flex flex-none !no-underline"
         >
           <CustomIcon
             name="arrowRight"
@@ -185,7 +185,7 @@ export function ProjectLibraryPreviewRow({
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
           density="compact"
-          className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+          className="grid w-full grid-cols-2 gap-3 pe-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
         />
       ) : (
         <p
