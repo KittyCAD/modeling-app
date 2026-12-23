@@ -145,7 +145,6 @@ bodyCut = subtract(body, tools = holeCutters)
 bodyFinal = fillet(
   bodyCut,
   radius = filletRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [bodyRegion.tags.line3, capStart001]

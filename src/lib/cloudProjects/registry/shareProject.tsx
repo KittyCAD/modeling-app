@@ -30,6 +30,8 @@ export default function shareProject(
         const opening = useContext(ProjectHeaderSessionContext)?.session
         if (!opening || opening.signal.aborted) return null
         const project = opening.project.value
+        // A revision's temporary mount is not a shareable working copy.
+        if (project.version) return null
         const account = auth.current.value
         const organization = account?.organization.current.value
         if (!account?.isLoggedIn.value || !organization) return null

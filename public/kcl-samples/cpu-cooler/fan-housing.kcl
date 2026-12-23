@@ -24,7 +24,6 @@ bottomRegion = region(segments = [bottomSketch.line1, bottomSketch.line2])
 bottomPlateBlank = extrude(bottomRegion, length = 4)
   |> fillet(
        radius = abs(fanSize - mountingHoleSpacing) / 2,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [
@@ -133,7 +132,6 @@ topRegion = region(segments = [topSketch.line1, topSketch.line2])
 topPlate = extrude(topRegion, length = 4)
   |> fillet(
        radius = abs(fanSize - mountingHoleSpacing) / 2,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [

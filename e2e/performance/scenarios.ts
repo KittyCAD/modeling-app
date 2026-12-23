@@ -21,8 +21,8 @@ export async function prepareHome({
   await page.waitForFunction(() =>
     window.app.settings.actor.getSnapshot().matches('idle')
   )
-  await homePage.expectIsCurrentPage()
   await homePage.projectsLoaded()
+  await homePage.expectIsCurrentPage()
   expect(
     await page.evaluate(() => ({
       desktop: Boolean(window.electron),

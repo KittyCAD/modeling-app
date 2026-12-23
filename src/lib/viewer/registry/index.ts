@@ -5,6 +5,7 @@ import { defineEditorArea } from '@src/lib/editors/areas'
 import { editorMatchContext } from '@src/lib/editors/matching'
 import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 import { observe } from '@src/registry/inputs'
+import { ViewerError } from '@src/lib/viewer/ViewerError'
 import { Viewer } from '@src/lib/viewer/Viewer'
 import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
 
@@ -45,14 +46,7 @@ export const viewerExtension = factory({
               Viewer,
               { context, presentationLifetime },
               problem &&
-                createElement(
-                  'p',
-                  {
-                    role: 'alert',
-                    className: 'absolute inset-x-0 top-0 bg-1 p-3',
-                  },
-                  problem.message
-                )
+                createElement(ViewerError, { message: problem.message })
             )
           },
         })

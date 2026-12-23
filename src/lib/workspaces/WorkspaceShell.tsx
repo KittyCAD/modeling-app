@@ -1,3 +1,4 @@
+import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
 import { useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -86,78 +87,84 @@ export function WorkspaceShell({
         }
       : undefined
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-default text-default">
-      <ProjectHeaderSessionContext.Provider
-        value={
-          controls
-            ? { session: controls, activeEditor: active?.editor, hasValidModel }
-            : undefined
-        }
-      >
-        <WorkspaceSelectionContext.Provider value={selection}>
-          <AppHeader items={header} appearance="project-shell" />
-          <WorkspaceStatusBar
-            headerItems={header.end.value}
-            workspace={workspace}
-            globalItems={[
-              ...(global && selection
-                ? [
-                    {
-                      id: 'global-context',
-                      arrangement: {
-                        label: resource?.label ?? 'Global',
-                        icon: 'globe' as const,
-                      },
-                      component: () => (
-                        <ScopeLabel resource={resource?.label} />
-                      ),
-                    },
-                  ]
-                : []),
-              ...filterStatusBarItemsForScopes(
-                inputs.globalStatusItems.value,
-                scopes
-              ),
-              ...modeling.start,
-            ]}
-            localItems={[
-              ...(session && !session.project.value.metadata.readWriteAccess
-                ? [
-                    {
-                      id: 'read-only',
-                      element: 'text' as const,
-                      label: 'View-only',
-                    },
-                  ]
-                : []),
-              ...filterStatusBarItemsForScopes(
-                inputs.localStatusItems.value,
-                scopes
-              ),
-              ...modeling.end,
-            ]}
-          />
-        </WorkspaceSelectionContext.Provider>
-      </ProjectHeaderSessionContext.Provider>
-      {children}
-      {global ? (
-        <GlobalWorkspace controller={global} />
-      ) : session && selected ? (
-        <ProjectView
-          inputs={inputs}
-          session={session}
-          selected={selected}
-          active={active}
-        />
-      ) : (
-        <div
-          role="status"
-          className="flex flex-1 items-center justify-center gap-2"
+    <ArrangeBarProvider>
+      <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-default text-default">
+        <ProjectHeaderSessionContext.Provider
+          value={
+            controls
+              ? {
+                  session: controls,
+                  activeEditor: active?.editor,
+                  hasValidModel,
+                }
+              : undefined
+          }
         >
-          <Spinner aria-hidden="true" className="h-5 w-5" />
-          <span>Loading Design Studio...</span>
-        </div>
-      )}
-    </div>
+          <WorkspaceSelectionContext.Provider value={selection}>
+            <AppHeader items={header} appearance="project-shell" />
+            <WorkspaceStatusBar
+              headerItems={header.end.value}
+              workspace={workspace}
+              globalItems={[
+                ...(global && selection
+                  ? [
+                      {
+                        id: 'global-context',
+                        arrangement: {
+                          label: resource?.label ?? 'Global',
+                          icon: 'globe' as const,
+                        },
+                        component: () => (
+                          <ScopeLabel resource={resource?.label} />
+                        ),
+                      },
+                    ]
+                  : []),
+                ...filterStatusBarItemsForScopes(
+                  inputs.globalStatusItems.value,
+                  scopes
+                ),
+                ...modeling.start,
+              ]}
+              localItems={[
+                ...(session && !session.project.value.metadata.readWriteAccess
+                  ? [
+                      {
+                        id: 'read-only',
+                        element: 'text' as const,
+                        label: 'View-only',
+                      },
+                    ]
+                  : []),
+                ...filterStatusBarItemsForScopes(
+                  inputs.localStatusItems.value,
+                  scopes
+                ),
+                ...modeling.end,
+              ]}
+            />
+          </WorkspaceSelectionContext.Provider>
+        </ProjectHeaderSessionContext.Provider>
+        {children}
+        {global ? (
+          <GlobalWorkspace controller={global} />
+        ) : session && selected ? (
+          <ProjectView
+            inputs={inputs}
+            session={session}
+            selected={selected}
+            active={active}
+          />
+        ) : (
+          <div
+            role="status"
+            className="flex flex-1 items-center justify-center gap-2"
+          >
+            <Spinner aria-hidden="true" className="h-5 w-5" />
+            <span>Loading Design Studio...</span>
+          </div>
+        )}
+      </div>
+    </ArrangeBarProvider>
   )
 }
