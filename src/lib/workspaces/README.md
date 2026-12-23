@@ -143,7 +143,9 @@ Edits use the current project's normal permissions.
 
 On Home, the Modeling toolbar starts fully collapsed. In a writable project,
 the sketch icon stays dimmed while the model loads. Click it when ready to
-show the compact toolbar.
+show the compact toolbar. **Open in Design** leaves Home open and switches
+to a Design tab for the same file, reusing a matching tab if available.
+Returning to Home restores the toolbar mode for that file in that tab.
 Choose **Start Sketch** and pick a plane or face to open the sketch toolbar. Select an existing
 sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
 return you to the preview. The Modeling Workspace has the full modeling toolbar.

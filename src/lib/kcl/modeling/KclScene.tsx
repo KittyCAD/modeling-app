@@ -2,7 +2,7 @@ import {
   HomePreviewContext,
   HomePreviewActionsContext,
   HomeToolbarContext,
-  type ToolbarMode,
+  useHomeToolbarMode,
 } from '@src/lib/projectSession/next/HomePreviewContext'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -15,7 +15,6 @@ import {
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { Viewer } from '@src/lib/viewer/Viewer'
-import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
@@ -95,11 +94,15 @@ export function KclScene({
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
   const homePreview = useContext(HomePreviewContext)
-  const { openDesign, openArea, projectReadOnly } = useContext(
+  const { openDesign, openArea, arrangement, projectReadOnly } = useContext(
     HomePreviewActionsContext
   )
   const { editor } = context.executor
-  const toolbar = useSignal<ToolbarMode>('hidden')
+  const source = editor.src.value
+  const toolbar = useHomeToolbarMode(
+    editor,
+    homePreview ? arrangement : undefined
+  )
   const homeTools =
     homePreview && context.preview?.value && !editor.readOnly.value
   const preview =
@@ -152,7 +155,7 @@ export function KclScene({
         )}
       </Viewer>
       {homePreview && openArea && <HomeModelingShortcuts openArea={openArea} />}
-      {openDesign && (
+      {openDesign && source && (
         <div
           data-home-design=""
           className="flex items-center justify-end border-t b-4 p-2"
@@ -162,7 +165,7 @@ export function KclScene({
             type="button"
             variant="primary"
             size="sm"
-            onClick={openDesign}
+            onClick={() => openDesign(source)}
           >
             <CustomIcon name="arrowRight" aria-hidden="true" />
             <span>Open in Design</span>

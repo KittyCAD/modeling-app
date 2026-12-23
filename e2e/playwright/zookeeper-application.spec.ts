@@ -630,6 +630,53 @@ extrude001 = extrude(region001, length = 5)`
 )
 
 test(
+  'Open in Design keeps Home and restores the toolbar for each file',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context, { mockModeling: false })
+    project.files['plate.kcl'] = project.files['main.kcl']
+    await mockChat(page)
+    await setup(context, page, info, [])
+    await page.goto('/home')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: project.title }).click()
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const tool = (name: string) =>
+      viewer.getByRole('button', { name, exact: true })
+    const file = (name: string) =>
+      page.getByRole('treeitem', { name, exact: true })
+    const openDesign = async () => {
+      await tool('Open in Design').click()
+      await expect(tool('Open in Design')).toHaveCount(0)
+      await expect(tool('Start Sketch')).toBeEnabled({ timeout: 30000 })
+      await expect(tabs.getByRole('link')).toHaveCount(2)
+      await expect(tool('Show toolbar')).toHaveCount(0)
+      await expect(tool('More')).toHaveCount(0)
+    }
+    await expect(tool('Show toolbar')).toBeEnabled({ timeout: 30000 })
+    await tool('Project Files').click()
+    await tool('Show toolbar').click()
+    await openDesign()
+    await home.click()
+    await expect(file('main.kcl')).toBeVisible()
+    await tool('More').click()
+    await file('plate.kcl').click()
+    await expect(tool('Show toolbar')).toBeEnabled({ timeout: 30000 })
+    await file('main.kcl').click()
+    await expect(tool('Less')).toBeVisible({ timeout: 30000 })
+    await openDesign()
+    await home.click()
+    await expect(tool('Less')).toBeVisible({ timeout: 30000 })
+    await tool('Hide toolbar').click()
+    await openDesign()
+    await home.click()
+    await expect(tool('Show toolbar')).toBeEnabled({ timeout: 30000 })
+  }
+)
+
+test(
   'Zookeeper switches sketch tools in Design after opening a Home preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
