@@ -179,7 +179,11 @@ pushes and manual calibrations skip publication.
 App Tests publishes an optimized bundle from `build-wasm.yml` for the exact
 merge commit on same-repository PRs and for each push to main. E2E, app builds
 and automatic performance comparisons look for this bundle. A small Linux
-runner waits up to 15 minutes for an active producer. PR runs are indexed by
+runner checks the compiler job every 20 seconds. It falls back to a local
+build if the job fails, is cancelled or skipped, or takes over two minutes
+to start. A running compiler gets up to 15 minutes of total wait time.
+If the compiler succeeds while other jobs are still running, the lookup
+allows one more poll for the upload to appear. PR runs are indexed by
 head SHA, but the artifact name and manifest must match the tested merge.
 Only a push to main can supply the comparison baseline.
 
