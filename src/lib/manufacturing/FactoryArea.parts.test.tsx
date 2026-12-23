@@ -181,6 +181,29 @@ it('opens each part in an empty card and only commits explicitly added models', 
   )
 })
 
+it('keeps a timed-out KCL part editable and clears its warning on a successful retry', async () => {
+  const projects = testProjects()
+  await projectQuote(projects)
+  const entry = 'pin.kcl'
+  const files = [entry]
+  mockCloudQuote(() => assemblyResponse(files))
+  const modelWarning = { reason: 'unavailable', fingerprint: 'save' } as const
+  checkBodies
+    .mockResolvedValueOnce(new Map([[entry, { helpers: [], modelWarning }]]))
+    .mockResolvedValueOnce(new Map([[entry, { helpers: [] }]]))
+  render(openAssembly(projects, { files })(entry))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel(entry)
+  expect(await screen.findByText('Unable to verify this model')).toBeVisible()
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fillField('Quantity', '9')
+  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled()
+  clickButton('Retry')
+  expect(await screen.findByLabelText('Quantity')).toHaveValue(9)
+  expect(screen.queryByText('Unable to verify this model')).toBeNull()
+})
+
 it('shows advisories on both matching cards and preserves specs through a STEP retry', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects)
@@ -191,7 +214,7 @@ it('shows advisories on both matching cards and preserves specs through a STEP r
   for (const reason of ['unavailable', 'unverified'] as const) {
     checkBodies.mockResolvedValueOnce(
       new Map([
-        [entry, { helpers: [], stepWarning: { reason, fingerprint: 'save' } }],
+        [entry, { helpers: [], modelWarning: { reason, fingerprint: 'save' } }],
       ])
     )
   }

@@ -1,5 +1,6 @@
 import {
   registry,
+  checkBodies,
   clickButton,
   fillField,
   chooseModel,
@@ -170,7 +171,8 @@ it.each(['unbound', 'other project'])(
 )
 
 it.each([
-  { entry: 'plate.kcl', base: 'current' },
+  { entry: 'plate.kcl', base: 'current', timedOut: false },
+  { entry: 'plate.kcl', base: 'current', timedOut: true },
   { entry: 'plate.kcl', base: 'unchanged' },
   { entry: 'plate.kcl', base: 'superseded' },
   { entry: 'plate.kcl', base: 'unavailable' },
@@ -179,8 +181,8 @@ it.each([
   { entry: 'plate.kcl', base: 'in production' },
   { entry: 'plate.step', base: 'current' },
 ])(
-  'revises only the latest saved project job from Manufacturing: $entry, $base',
-  async ({ entry, base }) => {
+  'revises only the latest saved project job from Manufacturing: $entry, $base, timeout: $timedOut',
+  async ({ entry, base, timedOut }) => {
     const projects = testProjects()
     const account = await projectQuote(projects)
     const model = { material: 'Aluminum', finish: 'Anodized', quantity: 1 }
@@ -357,6 +359,15 @@ it.each([
       screen.getByRole('button', { name: 'Update job for review' })
     ).toBeEnabled()
     expect(screen.queryByLabelText('Recipient')).toBeNull()
+    if (timedOut) {
+      const modelWarning = {
+        reason: 'unavailable',
+        fingerprint: 'model-2',
+      } as const
+      checkBodies.mockResolvedValueOnce(
+        new Map([[entry, { helpers: [], modelWarning }]])
+      )
+    }
     clickButton('Update job for review')
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
@@ -364,6 +375,8 @@ it.each([
     expect(
       screen.getByRole('button', { name: 'Discard job revision' })
     ).toBeEnabled()
+    if (timedOut)
+      expect(screen.getByText('Unable to verify this model')).toBeVisible()
     expect(screen.getByText('Job ' + jobId)).toBeVisible()
     expect(screen.getAllByText('Updated')).toHaveLength(1)
     expect(screen.getByText('Model version updated')).toBeVisible()

@@ -219,7 +219,7 @@ export function usePartPicker({
         return
       }
       const retry =
-        revision && card?.part?.entry === entry && card.part.stepWarning
+        revision && card?.part?.entry === entry && card.part.modelWarning
           ? card.part
           : undefined
       const part =
@@ -288,15 +288,15 @@ export function usePartPicker({
       if (!validChoice()) error = changed
       else if (isErr(checked)) error = checked
       else {
-        const stepWarning = checked.get(entry)?.stepWarning
+        const modelWarning = checked.get(entry)?.modelWarning
         const { pdfs, transferToOrgId } = part.project
         accept(
           revision
-            ? { ...part, stepWarning }
+            ? { ...part, modelWarning }
             : {
                 source: part.source,
                 entry,
-                stepWarning,
+                modelWarning,
                 files: [],
                 project: { root, id, pdfs, transferToOrgId },
               }

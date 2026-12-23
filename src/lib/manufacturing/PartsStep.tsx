@@ -208,7 +208,7 @@ function PendingCard({
   const retryEntry =
     issue instanceof EngineUnavailableError
       ? issue.entry
-      : card.issue && model?.stepWarning
+      : card.issue && model?.modelWarning
         ? entry
         : undefined
   const showFields = !unavailable && !foreignProject && !busy
@@ -245,8 +245,10 @@ function PendingCard({
         <PartIcon
           status={status}
           warning={
-            model?.stepWarning && !card.issue
-              ? 'Unverified STEP model'
+            model?.modelWarning && !card.issue
+              ? stepExtension.test(entry)
+                ? 'Unverified STEP model'
+                : 'Unverified KCL model'
               : duplicates
                 ? 'Possible duplicate part'
                 : undefined

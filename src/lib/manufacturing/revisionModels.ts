@@ -117,7 +117,7 @@ export function createRevisionModels(
             ? result
             : account.selectModel(latest, {
                 ...saved,
-                stepWarning: result.get(saved.entry)?.stepWarning,
+                modelWarning: result.get(saved.entry)?.modelWarning,
               })
           if (issue) setError({ draft: latest, issue })
         } finally {

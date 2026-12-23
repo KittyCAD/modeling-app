@@ -58,7 +58,7 @@ it('keeps revision retries bound to the selected STEP file and its drawing acros
   const part: Part = {
     ...plate,
     entry: 'pin.step',
-    stepWarning: { reason: 'unavailable', fingerprint: 'first' },
+    modelWarning: { reason: 'unavailable', fingerprint: 'first' },
   }
   const id = addCard(state, part)
   const drawings = [{ path: 'detail.pdf', version: 'one' }]

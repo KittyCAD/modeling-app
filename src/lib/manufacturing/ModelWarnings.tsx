@@ -29,15 +29,15 @@ export function ModelWarnings({
   reviewAgain,
   focus,
 }: {
-  part: Pick<Part, 'entry' | 'stepWarning'>
+  part: Pick<Part, 'entry' | 'modelWarning'>
   duplicates?: readonly string[]
   onRetry?: () => void
   reviewAgain?: boolean
   focus?: boolean
 }) {
-  const warning = part.stepWarning
-  const step = stepExtension.test(part.entry)
-  if (!step && !duplicates) return null
+  const warning = part.modelWarning
+  const unverified = !!warning || stepExtension.test(part.entry)
+  if (!unverified && !duplicates) return null
   return (
     <div
       className={styles.submissionWarning}
@@ -52,7 +52,7 @@ export function ModelWarnings({
           aria-hidden
         />
         <div className="flex min-w-0 flex-col gap-1">
-          {step && (
+          {unverified && (
             <>
               <strong>Unable to verify this model</strong>
               <span>

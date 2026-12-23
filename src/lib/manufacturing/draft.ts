@@ -183,6 +183,7 @@ export function pendingEntry(card: PendingPart) {
   if (
     !card.issue ||
     card.retained ||
+    card.part?.modelWarning ||
     card.issue instanceof MultipleSolidsError ||
     (card.entry && stepExtension.test(card.entry))
   )
@@ -784,7 +785,7 @@ export function draftActions(
         return new Error('Choose each model only once.')
       // Retry the pinned revision model. A retry must never move its drawings
       // or specifications to another project save.
-      if (draft.jobId && card.part?.stepWarning && entry === card.part.entry) {
+      if (draft.jobId && card.part?.modelWarning && entry === card.part.entry) {
         replaceCard(draft, { ...card, reading }, opening)
         return
       }
@@ -849,7 +850,7 @@ export function draftActions(
               id,
               entry,
               part: card.part
-                ? { ...card.part, stepWarning: result.stepWarning }
+                ? { ...card.part, modelWarning: result.modelWarning }
                 : { ...result, specs: emptySpecs, ...retained },
             }
       )

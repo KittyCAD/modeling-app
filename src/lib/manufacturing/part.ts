@@ -11,7 +11,7 @@ export interface ModelFile {
   size: number
 }
 
-export type StepWarning = {
+export type ModelWarning = {
   fingerprint: string
   reason: 'unverified' | 'unavailable'
 }
@@ -34,7 +34,7 @@ export interface Part {
     size?: number
   }
   drawings?: Drawing[]
-  stepWarning?: StepWarning
+  modelWarning?: ModelWarning
   source: string
   entry: string
   files: { path: string; data: Blob }[]

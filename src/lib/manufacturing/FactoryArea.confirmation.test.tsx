@@ -210,7 +210,7 @@ it('uses the latest saved cloud version at confirmation for every selected model
   expect(account.draft.peek()).toEqual({})
 })
 
-it('shows a changed STEP warning before any writes and submits the reviewed bytes only once', async () => {
+it('shows changed STEP and new KCL warnings before any writes and submits the reviewed bytes only once', async () => {
   const projects = testProjects()
   const account = await projectQuote(projects, () => 'save')
   const entry = 'exports/PIN.StP'
@@ -223,8 +223,8 @@ it('shows a changed STEP warning before any writes and submits the reviewed byte
   seedDraft(account, {
     parts: [
       specified(cloudPart(model)),
-      { ...step, stepWarning: warning, drawings: [{ path: pdf }] },
-      { ...specified(cloudPart(other)), stepWarning: warning },
+      { ...step, modelWarning: warning, drawings: [{ path: pdf }] },
+      { ...specified(cloudPart(other)), modelWarning: warning },
     ],
   })
   let version = 'next'
@@ -240,14 +240,24 @@ it('shows a changed STEP warning before any writes and submits the reviewed byte
   })
   expect(screen.getAllByText('Possible duplicate part')).toHaveLength(2)
   expect(screen.getAllByText('Unable to verify this model')).toHaveLength(2)
-  const stepWarning = { ...warning, fingerprint: 'changed' }
+  const modelWarning = { ...warning, fingerprint: 'changed' }
   const checks = new Map(
-    [entry, other].map((path) => [path, { helpers: [], stepWarning }])
+    [model, entry, other].map((path) => [
+      path,
+      {
+        helpers: [],
+        modelWarning:
+          path === model
+            ? { ...modelWarning, reason: 'unavailable' as const }
+            : modelWarning,
+      },
+    ])
   )
   checkBodies.mockResolvedValueOnce(checks)
   fireEvent.click(submit)
-  const [warningCard, otherCard] = await screen.findAllByRole('alert')
-  expect(warningCard).toHaveTextContent(entry)
+  const [warningCard, stepCard, otherCard] = await screen.findAllByRole('alert')
+  expect(warningCard).toHaveTextContent(model)
+  expect(stepCard).toHaveTextContent(entry)
   expect(otherCard).toHaveTextContent(other)
   expect(warningCard).toHaveFocus()
   expect(warningCard).toHaveTextContent(/confirm again/i)
@@ -258,11 +268,11 @@ it('shows a changed STEP warning before any writes and submits the reviewed byte
   version = 'unrelated-save'
   checkBodies.mockResolvedValueOnce(
     new Map(
-      [entry, other].map((path) => [
+      [model, entry, other].map((path) => [
         path,
         {
           helpers: [],
-          stepWarning: { ...stepWarning, reason: 'unavailable' as const },
+          modelWarning: { ...modelWarning, reason: 'unavailable' as const },
         },
       ])
     )

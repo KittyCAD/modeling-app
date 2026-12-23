@@ -67,8 +67,8 @@ function checkedParts(
   checks: ReadonlyMap<string, BodyCheck>
 ) {
   return mapParts(parts, (part) => {
-    const stepWarning = checks.get(part.entry)?.stepWarning
-    return stepWarning || part.stepWarning ? { ...part, stepWarning } : part
+    const modelWarning = checks.get(part.entry)?.modelWarning
+    return modelWarning || part.modelWarning ? { ...part, modelWarning } : part
   })
 }
 
@@ -259,8 +259,8 @@ export function createSubmission(
       // New quotes follow the latest save. Pause before any write if that save
       // raises a warning the customer hasn't seen for these exact bytes.
       const reviewWarnings = order.parts.flatMap((part) => {
-        const warning = checks.get(part.entry)?.stepWarning
-        return warning && warning.fingerprint !== part.stepWarning?.fingerprint
+        const warning = checks.get(part.entry)?.modelWarning
+        return warning && warning.fingerprint !== part.modelWarning?.fingerprint
           ? [part.entry]
           : []
       })

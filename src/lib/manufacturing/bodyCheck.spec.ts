@@ -611,7 +611,7 @@ it('inspects exact STEP bytes alongside KCL and warns even for one imported soli
   const step = checked.get(entry)
   expect(step).toEqual({
     helpers: [],
-    stepWarning: { reason: 'unverified', fingerprint: expect.any(String) },
+    modelWarning: { reason: 'unverified', fingerprint: expect.any(String) },
   })
   const local = localPart(entry, cube)
   const picked = await checkBodies(app, client, [local], lifetime.signal)
@@ -626,8 +626,8 @@ it('inspects exact STEP bytes alongside KCL and warns even for one imported soli
     },
   ])
   if (saved instanceof Error) throw saved
-  expect(saved.get(entry)?.stepWarning?.fingerprint).not.toBe(
-    step?.stepWarning?.fingerprint
+  expect(saved.get(entry)?.modelWarning?.fingerprint).not.toBe(
+    step?.modelWarning?.fingerprint
   )
 })
 
@@ -702,7 +702,7 @@ it('warns on a rejected STEP inspection, but blocks cancellation and rejected KC
   inspect.mockRejectedValueOnce(failure)
   const result = await checkBodies(app, client, [part], lifetime.signal)
   if (result instanceof Error) throw result
-  expect(result.get(part.entry)?.stepWarning?.reason).toBe('unverified')
+  expect(result.get(part.entry)?.modelWarning?.reason).toBe('unverified')
   inspect.mockRejectedValueOnce(new DOMException('Canceled', 'AbortError'))
   expect(
     await checkBodies(app, client, [part], lifetime.signal)
@@ -711,6 +711,86 @@ it('warns on a rejected STEP inspection, but blocks cancellation and rejected KC
   expect(
     await checkBodies(app, client, [localPart()], lifetime.signal)
   ).toBeInstanceOf(BodyCheckError)
+})
+
+it.each(['cube.step', 'cube.kcl'])(
+  'stops waiting for %s after 30 seconds even if inspection ignores cancellation',
+  async (entry) => {
+    const { app, client, lifetime, inspect } = await inspection()
+    const part = localPart(entry, entry === 'cube.step' ? cube : cylinder)
+    const started = Promise.withResolvers<AbortSignal>()
+    const late = Promise.withResolvers<'multiple'>()
+    inspect.mockImplementationOnce((_, signal) => {
+      started.resolve(signal)
+      return late.promise
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const checking = checkBodies(app, client, [part], lifetime.signal)
+    const signal = await started.promise
+    vi.advanceTimersByTime(29_999)
+    expect(signal.aborted).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(signal.aborted).toBe(true)
+    const result = await checking
+    late.resolve('multiple')
+    if (result instanceof Error) throw result
+    expect(result.get(part.entry)?.modelWarning).toEqual({
+      reason: 'unavailable',
+      fingerprint: expect.any(String),
+    })
+  }
+)
+
+it('limits a KCL timeout warning to the checked model and its imports', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  const part = localPart(
+    'model.kcl',
+    '@settings(kclVersion = 3.0)\nimport length from "parameters.kcl"\nvalue = length'
+  )
+  const files = [
+    {
+      relativePath: part.entry,
+      data: new Uint8Array(await part.files[0].data.arrayBuffer()),
+    },
+    {
+      relativePath: 'parameters.kcl',
+      data: new TextEncoder().encode('export length = 10mm'),
+    },
+    { relativePath: 'unused.kcl', data: new Uint8Array() },
+  ]
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  inspect.mockImplementation(async () => {
+    await Promise.resolve()
+    vi.advanceTimersByTime(30_000)
+    return 'multiple'
+  })
+  const check = async () => {
+    const result = await checkBodies(
+      app,
+      client,
+      [part],
+      lifetime.signal,
+      files
+    )
+    if (result instanceof Error) throw result
+    const checked = result.get(part.entry)
+    expect(checked?.helpers).toEqual([
+      { path: 'parameters.kcl', size: files[1].data.length },
+    ])
+    expect(checked?.modelWarning?.fingerprint).toBeTruthy()
+    return checked?.modelWarning?.fingerprint
+  }
+  const selected = await check()
+  files[2].data = new TextEncoder().encode('unused = 2')
+  expect(await check()).toBe(selected)
+  files[1].data = new TextEncoder().encode('export length = 11mm')
+  expect(await check()).not.toBe(selected)
 })
 
 it('allows inconclusive and unavailable STEP inspections with a warning, but never a canceled check', async () => {
@@ -726,7 +806,7 @@ it('allows inconclusive and unavailable STEP inspections with a warning, but nev
     inspect.mockResolvedValueOnce(body)
     const result = await check()
     if (result instanceof Error) throw result
-    expect(result.get(part.entry)?.stepWarning?.reason).toBe(
+    expect(result.get(part.entry)?.modelWarning?.reason).toBe(
       body === 'unavailable' ? 'unavailable' : 'unverified'
     )
   }
@@ -739,7 +819,7 @@ it('allows inconclusive and unavailable STEP inspections with a warning, but nev
   })
   const timedOut = await check()
   if (timedOut instanceof Error) throw timedOut
-  expect(timedOut.get(part.entry)?.stepWarning?.reason).toBe('unavailable')
+  expect(timedOut.get(part.entry)?.modelWarning?.reason).toBe('unavailable')
   inspect.mockImplementationOnce(async () => {
     lifetime.abort()
     return 'unavailable'

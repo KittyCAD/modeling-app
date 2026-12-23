@@ -3,6 +3,7 @@ import type { App } from '@src/lib/app'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { PENDING_COMMAND_TIMEOUT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
+import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import {
@@ -10,12 +11,12 @@ import {
   capturePart,
   EngineUnavailableError,
   type ModelFile,
+  type ModelWarning,
   MultipleSolidsError,
   type Part,
   parseSelection,
   partExtension,
   readImports,
-  type StepWarning,
   stepExtension,
 } from '@src/lib/manufacturing/part'
 import { stepSnapshot } from '@src/lib/step/snapshot'
@@ -76,10 +77,7 @@ async function modelSource(
   wasm: App['wasmPromise'],
   signal: AbortSignal,
   local?: ArchiveFiles
-): Promise<
-  | { snapshot: KclSourceSnapshot; imports: ModelFile[]; fingerprint?: string }
-  | Error
-> {
+): Promise<{ snapshot: KclSourceSnapshot; imports: ModelFile[] } | Error> {
   const project = part.project
   let archive = local
   if (project.id && project.version) {
@@ -121,16 +119,7 @@ async function modelSource(
       return new Error(
         part.entry + ' is not a complete STEP file. Export it again.'
       )
-    const hash = await crypto.subtle.digest(
-      'SHA-256',
-      bytes.buffer instanceof ArrayBuffer
-        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-        : bytes.slice()
-    )
-    const fingerprint = Array.from(new Uint8Array(hash), (b) =>
-      b.toString(16).padStart(2, '0')
-    ).join('')
-    return { snapshot: stepSnapshot(bytes, 'brep'), imports: [], fingerprint }
+    return { snapshot: stepSnapshot(bytes, 'brep'), imports: [] }
   }
   const selected = await capturePart(
     part.source,
@@ -161,7 +150,49 @@ async function modelSource(
   return { snapshot: { src: fsZds.join(root, selected.entry), files }, imports }
 }
 
-export type BodyCheck = { helpers: ModelFile[]; stepWarning?: StepWarning }
+// The entry and its imports are captured in traversal order. Ignore the
+// project root and unrelated saves when comparing a warning with Review.
+async function modelFingerprint(snapshot: KclSourceSnapshot) {
+  const hashes = await Promise.all(
+    Array.from(snapshot.files.values(), async (bytes) => {
+      const hash = await crypto.subtle.digest(
+        'SHA-256',
+        bytes.buffer instanceof ArrayBuffer
+          ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+          : bytes.slice()
+      )
+      return Array.from(new Uint8Array(hash), (b) =>
+        b.toString(16).padStart(2, '0')
+      ).join('')
+    })
+  )
+  return hashes.join('')
+}
+
+async function inspectWithDeadline(
+  geometry: KclGeometryService | undefined,
+  snapshot: KclSourceSnapshot,
+  signal: AbortSignal
+) {
+  if (!geometry) return
+  // A pending engine command may not settle when its scene is canceled.
+  const controller = new AbortController()
+  const timeout = Promise.withResolvers<'timeout'>()
+  const timer = setTimeout(() => {
+    timeout.resolve('timeout')
+    controller.abort()
+  }, 30_000)
+  try {
+    return await Promise.race([
+      geometry.inspect(snapshot, AbortSignal.any([signal, controller.signal])),
+      timeout.promise,
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export type BodyCheck = { helpers: ModelFile[]; modelWarning?: ModelWarning }
 
 export async function checkBodies(
   app: Pick<App, 'registry' | 'wasmPromise'>,
@@ -204,23 +235,26 @@ export async function checkBodies(
       signal.throwIfAborted()
       if (isErr(model)) return new BodyCheckError(part, model.message)
       const geometry = app.registry.optional(kclGeometryService)
-      const body = await geometry
-        ?.inspect(model.snapshot, signal)
-        .catch((error: unknown) => {
-          if (!model.fingerprint || lifetime.aborted) return problem()
-          const name = error instanceof Error ? error.name : undefined
-          if (signal.aborted || name === 'TimeoutError')
-            return 'unavailable' as const
-          if (name === 'AbortError') return problem()
-          return 'unknown' as const
-        })
+      const step = stepExtension.test(part.entry)
+      const body = await inspectWithDeadline(
+        geometry,
+        model.snapshot,
+        signal
+      ).catch((error: unknown) => {
+        if (!step || lifetime.aborted) return problem()
+        const name = error instanceof Error ? error.name : undefined
+        if (signal.aborted || name === 'TimeoutError')
+          return 'unavailable' as const
+        if (name === 'AbortError') return problem()
+        return 'unknown' as const
+      })
       if (
         body instanceof Error ||
         lifetime.aborted ||
-        (signal.aborted && !model.fingerprint)
+        (signal.aborted && !step)
       )
         return problem()
-      if (body === 'empty' && !model.fingerprint)
+      if (body === 'empty' && !step)
         return new BodyCheckError(
           part,
           part.entry + ' has no 3D body. Choose a model with one solid body.'
@@ -232,13 +266,19 @@ export async function checkBodies(
           part.entry +
             ' contains only surfaces. Choose a model with one solid body.'
         )
-      if (model.fingerprint) {
-        // A STEP import can yield no scene IDs or fold multiple solids into one.
-        const unavailable = signal.aborted || !body || body === 'unavailable'
+      // A STEP import can yield no scene IDs or fold multiple solids into one.
+      if (step || body === 'timeout') {
+        const fingerprint = await modelFingerprint(model.snapshot)
+        lifetime.throwIfAborted()
+        const unavailable =
+          signal.aborted ||
+          !body ||
+          body === 'unavailable' ||
+          body === 'timeout'
         checks.set(part.entry, {
-          helpers: [],
-          stepWarning: {
-            fingerprint: model.fingerprint,
+          helpers: model.imports,
+          modelWarning: {
+            fingerprint,
             reason: unavailable ? 'unavailable' : 'unverified',
           },
         })
