@@ -4,6 +4,7 @@ import {
   createBrowserRouter,
   createHashRouter,
   createMemoryRouter,
+  replace,
   type RouteObject,
 } from 'react-router-dom'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
@@ -51,6 +52,14 @@ export function createReactRouterNavigation(
     loader: loader
       ? ({ request, params }) => {
           const hash = loadingLocation()?.hash
+          const url = new URL(request.url)
+          const bookmark = readBookmark({
+            pathname: url.pathname,
+            search: url.search,
+            hash: hash ?? '',
+          })
+          if (bookmark.pathname !== url.pathname)
+            return replace(pathOf(bookmark))
           if (hash)
             request = new Request(request.url + hash, {
               signal: request.signal,
@@ -76,6 +85,7 @@ export function createReactRouterNavigation(
   let revision = 0
   function commit() {
     const { initialized, navigation, location, matches, errors } = router.state
+    if (navigation.state !== 'idle') presentation.peek()?.launch?.invalidate()
     if (!initialized || navigation.state !== 'idle') return
     const entry: Entry = location
     const bookmark = readBookmark(entry)

@@ -47,6 +47,7 @@ export type PendingLaunch = {
   owner: LaunchInstruction
   params: URLSearchParams
   rest: string
+  invalidate: () => void
   claim: () => boolean
 }
 
@@ -71,6 +72,9 @@ export function readLaunch(
     owner: first.owner,
     params: fields,
     rest: params.toString(),
+    invalidate() {
+      claimed = true
+    },
     claim() {
       if (claimed) return false
       claimed = true
