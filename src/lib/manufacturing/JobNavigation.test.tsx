@@ -21,7 +21,12 @@ import {
 import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 const tabStore = {
-  selection: signal(undefined),
+  activeId: signal('tab'),
+  selection: signal<{
+    tabId: string
+    workspace: { id: string }
+    arrangement: { get: () => Layout }
+  }>(),
   items: signal<{ id: string; scope: 'global'; href: string }[]>([]),
   requestArea: (href: string, areaId: string) => ({
     href,
@@ -87,6 +92,8 @@ afterEach(() => {
   detail.mockReset()
   startRevision.mockReset()
   tabStore.items.value = []
+  tabStore.selection.value = undefined
+  factory.peek().account.draft.value = {}
   navigate.mockReset()
 })
 it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
@@ -317,6 +324,33 @@ it('keeps the URL job in the first visible pane and other selections local', asy
   fireEvent.click(left.getByText('All jobs'))
   expect(navigate).toHaveBeenCalledExactlyOnceWith(
     '/home?workspace=manufacture',
+    { replace: true, state: null }
+  )
+})
+
+it('clears the owned job URL when leaving a submitted job', async () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  const arrangement = { get: () => area('left', 'global', 'manufacturing') }
+  tabStore.selection.value = {
+    tabId: 'tab',
+    workspace: { id: 'manufacture' },
+    arrangement,
+  }
+  location.value = {
+    ...location.peek(),
+    pathname: '/project/bracket',
+    search: '?workspace=manufacture&job=' + id,
+  }
+  const { account, view } = factory.peek()
+  account.draft.value = { receipt: { id, kind: 'submitted', status: 'new' } }
+  view.open('tab', 'left')
+  detail.mockResolvedValue({ job: { id, status: 'new' } })
+  render(<Manufacturing placement={{ id: 'left', arrangement }} />)
+  await screen.findByText('Job 26ff3cf1')
+  fireEvent.click(screen.getByText('All jobs'))
+  expect(view.target.peek()).toBeUndefined()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    '/project/bracket?workspace=manufacture',
     { replace: true, state: null }
   )
 })

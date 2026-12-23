@@ -65,13 +65,6 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
       defaultScope: scope,
       defaultVersion: scope === 'global' ? 1 : 2,
       layout: designLayout(scope),
-      fileRules:
-        scope === 'file'
-          ? [
-              { kind: 'language', id: 'kcl' },
-              { kind: 'extension', extension: '.kcl' },
-            ]
-          : undefined,
     },
   }
 }
@@ -119,9 +112,9 @@ function interfaceWorkspace(
 
 const modelDesign: WorkspaceCandidate = {
   ...design('file'),
+  priority: 1,
   matches: ({ available }) =>
-    available === undefined ||
-    available.some((area) => area.id === 'kcl.modeling'),
+    available?.some((area) => area.id === 'kcl.modeling') ?? false,
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },

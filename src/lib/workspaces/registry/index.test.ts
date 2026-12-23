@@ -70,6 +70,44 @@ async function setup(registry: Registry) {
   return { tabs, features, opening, id, draft, layout, projects }
 }
 
+it('requires a matching Modeling Area even for KCL links', () => {
+  const project = { kind: 'local', path: '/example' } as const
+  const tab = {
+    scope: 'file',
+    file: { project, path: 'parts/hinge.KCL' },
+  } as const
+  expect(resolveWorkspace(presets, { tab })?.id).toBe('code')
+  expect(resolveWorkspace(presets, { tab, languageId: 'kcl' })?.id).toBe('code')
+  expect(resolveWorkspace(presets, { tab, available: [] })?.id).toBe('code')
+})
+
+it('keeps custom file rules ahead of Design and Design ahead of a generic layout', () => {
+  const context = {
+    tab: {
+      scope: 'file',
+      file: { project: { kind: 'cloud', id: 'example' }, path: 'part.fixture' },
+    },
+    available: [{ id: 'kcl.modeling' }],
+  } as const
+  const generic: Workspace = {
+    id: 'generic',
+    label: 'Generic',
+    defaultScope: 'file',
+    defaultVersion: 1,
+    layout: area('code', 'file'),
+  }
+  const custom: Workspace = {
+    ...generic,
+    id: 'user.file.review',
+    fileRules: [{ kind: 'extension', extension: '.fixture' }],
+  }
+  const choices = [{ workspace: generic }, ...presets]
+  expect(resolveWorkspace(choices, context)?.id).toBe('modeling')
+  expect(
+    resolveWorkspace([...choices, { workspace: custom, priority: 2 }], context)
+  ).toBe(custom)
+})
+
 it('defaults to three open Design columns and a collapsed Libraries column', () => {
   const project = { kind: 'cloud' as const, id: 'example' }
   const file = { project, path: 'main.kcl' }
@@ -78,13 +116,17 @@ it('defaults to three open Design columns and a collapsed Libraries column', () 
     { scope: 'project', project },
     { scope: 'file', file },
   ] as const) {
-    const choices = presets.filter((item) => matchesWorkspace(item, { tab }))
+    const context = {
+      tab,
+      available: tab.scope === 'file' ? [{ id: 'kcl.modeling' }] : [],
+    }
+    const choices = presets.filter((item) => matchesWorkspace(item, context))
     const labels = choices.map(({ workspace }) => workspace.label)
     expect(labels.filter((name) => name === 'Design')).toHaveLength(1)
     expect(labels).not.toContain('Modeling')
     const selected = resolveWorkspace(
       choices,
-      { tab },
+      context,
       tab.scope === 'global' ? 'design' : undefined
     )
     expect(selected?.label).toBe('Design')

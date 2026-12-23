@@ -17,7 +17,10 @@ import {
   cloudProjectId,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
-import { MultipleSolidsError } from '@src/lib/manufacturing/part'
+import {
+  BodyCheckError,
+  MultipleSolidsError,
+} from '@src/lib/manufacturing/part'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -30,7 +33,7 @@ import {
 import { provide } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import workspaces from '@src/lib/workspaces/registry'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
@@ -88,6 +91,40 @@ it.each([false, true])(
     expect(other.queryByRole('alert')).toBeNull()
   }
 )
+
+it('keeps failed STEP choices selected and gives STEP-specific guidance', async () => {
+  const projects = testProjects()
+  await projectQuote(projects)
+  const files = ['pair.STP', 'broken.step']
+  mockCloudQuote(() => assemblyResponse(files))
+  render(openAssembly(projects, { files })('pair.STP'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  expect(
+    screen.queryByRole('link', { name: 'Zoo Manufacturing web portal' })
+  ).toBeNull()
+  checkBodies.mockImplementationOnce(
+    async (_, __, [part]) => new MultipleSolidsError(part)
+  )
+  await chooseModel('pair.STP')
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(/separate STEP file/)
+  expect(alert).not.toHaveTextContent(/KCL|Hidden solids/)
+  expect(screen.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+    'pair.STP'
+  )
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+  checkBodies.mockResolvedValueOnce(
+    new BodyCheckError(cloudPart('broken.step'), 'Invalid STEP file.')
+  )
+  await chooseModel('broken.step')
+  await screen.findByText('Invalid STEP file.')
+  expect(screen.getByText('Invalid model')).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Project Files' })).toHaveValue(
+    'broken.step'
+  )
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+  expect(screen.queryByLabelText('Material')).toBeNull()
+})
 
 it('keeps unfinished specs across a rejected switch and another valid selection', async () => {
   const projects = testProjects()

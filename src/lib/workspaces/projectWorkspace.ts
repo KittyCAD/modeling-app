@@ -53,7 +53,14 @@ export function createProjectWorkspace(
   // Canonicalizing a URL can refresh the project's file list synchronously,
   // before the router publishes its replacement location.
   let published: { key: string; href: string } | undefined
-  let displayed: { key: string; tabId: string; editor?: Editor } | undefined
+  let displayed:
+    | {
+        key: string
+        tabId: string
+        editor?: Editor
+        fileLayout?: { workspace: Workspace; options: Workspace[] }
+      }
+    | undefined
   const current = computed(() => {
     const { location: currentLocation, navigate } = inputs.router.value
     const location = currentLocation.value
@@ -143,18 +150,29 @@ export function createProjectWorkspace(
           ? { ...candidate, workspace: newProjectHome }
           : candidate
       )
-    const destination =
-      requestedWorkspace === 'design'
-        ? binding.scope === 'project'
-          ? 'project'
-          : candidates.some(
-                (candidate) =>
-                  candidate.workspace.id === 'modeling' &&
-                  matchesWorkspace(candidate, context)
-              )
-            ? 'modeling'
-            : 'code'
-        : requestedWorkspace
+    // A refresh can select a replacement entrypoint before its editor opens.
+    // Retain this tab's layout across the read, without binding the old file.
+    const pendingLayout =
+      previous &&
+      previous.tabId === tabId &&
+      resolved &&
+      (target.kind !== 'file' || resolved.relative !== target.path) &&
+      !view
+        ? previous.fileLayout
+        : undefined
+    let destination = requestedWorkspace
+    if (destination === 'design') {
+      if (binding.scope === 'project') destination = 'project'
+      else if (pendingLayout) destination = pendingLayout.workspace.id
+      else {
+        const modeling = candidates.some(
+          (candidate) =>
+            candidate.workspace.id === 'modeling' &&
+            matchesWorkspace(candidate, context)
+        )
+        destination = modeling ? 'modeling' : 'code'
+      }
+    }
     const preference: unknown =
       location.state?.automaticWorkspace === requestedWorkspace
         ? location.state?.preferredWorkspace
@@ -167,17 +185,19 @@ export function createProjectWorkspace(
       requested &&
       binding.scope === 'file' &&
       tabs?.hasFileLocks(tabId, requested, opening)
-    const { workspace, options } = workspaceChoices(
-      candidates,
-      context,
-      requested,
-      tabs?.retainedDefinition(
-        tabId,
-        requested ?? requestedWorkspace ?? undefined,
-        filePath
-      ),
-      !!locked
-    )
+    const { workspace, options } =
+      pendingLayout ??
+      workspaceChoices(
+        candidates,
+        context,
+        requested,
+        tabs?.retainedDefinition(
+          tabId,
+          requested ?? requestedWorkspace ?? undefined,
+          filePath
+        ),
+        !!locked
+      )
     // Home and Interface already have file-scoped choices in the preview.
     const preview = workspace?.id === 'home.preview'
     const globals = preview
@@ -289,7 +309,12 @@ export function createProjectWorkspace(
       )
       const id = tabs.activeId.peek()
       if (!id) return
-      displayed = { key: location.key, tabId: id, editor: initialView?.editor }
+      displayed = {
+        key: location.key,
+        tabId: id,
+        editor: initialView?.editor,
+        fileLayout: initialView ? { workspace, options } : pendingLayout,
+      }
       if (initialView) {
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)

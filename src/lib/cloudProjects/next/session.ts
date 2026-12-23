@@ -109,10 +109,7 @@ export function watchCloudEditorSession({
       if (!current()) return
       if (!adoptedRemote && !clean()) return
       const contents = new Map(
-        files.map((file) => [
-          file.relativePath,
-          new TextDecoder().decode(file.data),
-        ])
+        files.map((file) => [file.relativePath, file.data])
       )
       batch(() => {
         for (const editor of editors.editors.peek()) {
@@ -125,12 +122,14 @@ export function watchCloudEditorSession({
                   '\\',
                   '/'
                 )
-          const text =
+          const bytes =
             relative === undefined ? undefined : contents.get(relative)
-          if (text === undefined) {
+          if (bytes === undefined) {
             if (src) editors.closeEditor(editor.id)
+          } else if (editor.binary) {
+            editor.binary.value = bytes
           } else {
-            adoptText(editor, text)
+            adoptText(editor, new TextDecoder().decode(bytes))
           }
         }
         projects.updateProject(
@@ -144,7 +143,14 @@ export function watchCloudEditorSession({
   // document. Matching server and mount revisions won't replay that snapshot.
   const readSavedText = (editor: Editor) => {
     const src = editor.src.peek()
-    if (!src || !belongs(src) || !current() || editor.signal.aborted) return
+    if (
+      editor.binary ||
+      !src ||
+      !belongs(src) ||
+      !current() ||
+      editor.signal.aborted
+    )
+      return
     const state = saving.state(editor).peek()
     if (state.dirty || state.saving) return
     const text = cloud.peekSavedText(src)
