@@ -27,6 +27,7 @@ import userEvent from '@testing-library/user-event'
 import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
 import {
   newWorkspaceTabHistory,
+  selectedTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
@@ -4081,6 +4082,56 @@ describe('project screen', () => {
         expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
       const replacement = await screen.findByRole('region', { name: area })
       expect(within(replacement).getByText(name)).toBeVisible()
+    }
+  )
+  it.for([
+    ['modeling', 'main.kcl'],
+    ['modeling', 'part.kcl'],
+    ['code', 'notes.md'],
+  ] as const)(
+    'opens a separate Design tab for a project already open in %s on %s',
+    async ([workspace, file], { onTestFinished }) => {
+      await services.replace(menuEntries, [modelingArea])
+      const session = openProject(
+        'Bracket',
+        ['main.kcl', 'part.kcl', 'notes.md'].map((name) => ({
+          name,
+          path: `/projects/Bracket/${name}`,
+          children: null,
+        }))
+      )
+      const search = `?file=${file}&workspace=${workspace}`
+      const router = createFileRouter(
+        session,
+        `/local/%2Fprojects%2FBracket${search}`
+      )
+      onTestFinished(() => router.dispose())
+      render(<RouterProvider router={router} />)
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      )
+      const original = selectedTab(tabs)
+      if (!original) {
+        throw new Error('Missing project tab')
+      }
+      const arrangement = tabs.selection.peek()?.arrangement
+      const entry = { localProjectPath: '/projects/Bracket' }
+      await act(() => tabs.openProjectInNewTab(entry, 'modeling'))
+      const next = selectedTab(tabs)
+      if (next?.scope !== 'file') {
+        throw new Error('Missing Design file tab')
+      }
+      expect(next.id).not.toBe(original.id)
+      expect(next.file).toBe('main.kcl')
+      expect(next.opening).toBe(session)
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+      expect(tabs.selection.peek()?.arrangement).not.toBe(arrangement)
+      expect(tabs.items.peek()).toContain(original)
+      await act(() => tabs.selectTab(original))
+      expect(tabs.activeId.peek()).toBe(original.id)
+      expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+      expect(router.state.location.search).toBe(search)
     }
   )
   it('opens Design from Home and reuses the same tab across different projects', async () => {

@@ -215,6 +215,10 @@ open Home or another project. Two open Chats Areas can still use different views
 Expand or collapse a project by selecting its name. Counts reflect loaded
 chats or, during a search, matching chats.
 
+Right-click a chat in either view or a project heading in **By project**
+and choose **Open project in new design tab**. This opens a separate tab even if
+the project is already open. The original tab keeps its chat and draft.
+
 Choose **New chat** beside search, in the empty Chats list or in the Zookeeper
 header. The selected **New chat** row shows the destination project and
 **Draft** before you type. It appears first in **Recent** or under the
