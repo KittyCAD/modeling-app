@@ -35,7 +35,7 @@ Keep the same Area type when the underlying task is shared. Verify each supporte
 
 When another feature needs to find a suitable Area, follow [Offer an Area capability](../../../docs/app/authoring-areas.md#offer-an-area-capability). Identify the request, its owner and the scopes that can handle it. Declare support on the Area type so callers can discover it before mounting a copy. Check availability for the supplied resources and permissions. Let the Workspace choose the placement.
 
-For file problems, decide separately whether the feature reports diagnostics and whether its Area can help resolve them. Contribute reports through `diagnosticSources`. Supply `fixer` for **Fix in**. Showing a badge requires no fixer. For another task, such as [comparing project revisions](../../../docs/app/architecture.md#how-project-revision-comparison-could-work), use the resources that task needs. A Project Area can work without a selected file.
+For file problems, decide separately whether the feature reports diagnostics and whether its Area can help resolve them. Contribute reports through `diagnosticSources`. Supply `fixer.text`, `fixer.binary`, or both for **Fix in**. Showing a badge requires no fixer. For another task, such as [comparing project revisions](../../../docs/app/architecture.md#how-project-revision-comparison-could-work), use the resources that task needs. A Project Area can work without a selected file.
 
 Test the preferred Area, a fallback and no eligible Area. Change the binding while work is pending and verify that a late result cannot affect the new target.
 

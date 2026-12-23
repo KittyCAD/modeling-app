@@ -190,7 +190,9 @@ The feature chooses among eligible types or lets the user choose. The Workspace 
 
 A [diagnostic source](../../src/lib/editorProblems/registry/contract.ts) reports problems for a document. The source can read a language server report, an [executor result](#execution-and-saving) or an image decode failure. An executor owns a computation. An [Editor capability](../../src/GLOSSARY.md#editor-capability) supplies document behavior independently of any view. Neither role determines which Area can help the user.
 
-The [file problems control](../../src/lib/editorProblems/EditorProblems.tsx) looks for Area types that offer `fixer` in the current Workspace. Text Editor handles editable source ranges. Zookeeper is a Project Area that can accept a request about a selected file. It also accepts binary problems, which have no text range. A diagnostic stays visible when no fixer is available.
+The status bar, Area headers and CodeMirror share [one diagnostic report per Editor Area group](../../src/lib/editorProblems/diagnostics.ts). The report combines sources, removes duplicates and orders problems by severity. CodeMirror can show backtrace hints without adding them to the counts.
+
+[Recovery](../../src/lib/editorProblems/recovery.ts) ranks the current Workspace's Areas by the fixes they offer for the file. Text Editor handles editable source ranges. Zookeeper accepts both text and binary problems. For an imported file, recovery checks the source snapshot before asking Workspace to lock an Area to that file. A diagnostic stays visible when no fixer is available.
 
 #### How project revision comparison could work
 
