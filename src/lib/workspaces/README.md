@@ -241,8 +241,9 @@ default layout. Studio respects custom layouts and manual collapses.
 Sending the first prompt on Home keeps Chats open if it was open, or folded
 if it was folded. After a manual collapse, a badge
 counts chats with unread responses, questions, or errors. A chat stays unread
-while Zookeeper is hidden. Showing the chat clears its dot and bold title.
-Progress updates change only the status indicator.
+while Zookeeper is hidden. Unread titles are bold. An unread reply shows a
+dot, and a question or error shows its own indicator in that space. Hover
+over a chat or focus it with the keyboard for its status and update time.
 
 ## Use the composer
 
@@ -255,7 +256,7 @@ Enter. Without a selection, Enter sends the prompt. Command dialogs open where
 the suggestions appeared, below the composer or above it when space is tight.
 Canceling a command keeps the original text.
 
-Each conversation keeps its own draft. A draft icon appears beside the conversation.
+Each conversation keeps its own draft. A **Draft** label marks unsent replies.
 Draft text is saved locally per signed-in account. Files and screenshots stay in memory until reload or sign-out.
 Signing out stops dictation and cancels any prompt still waiting for a project to open.
 Switching Workspaces in a project keeps the conversation open. A Workspace

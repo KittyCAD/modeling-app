@@ -1101,7 +1101,7 @@ test(
     await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
     await expandChats(page)
     await expect(chats.getByRole('searchbox')).toBeVisible()
-    await expect(chats.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
+    await expect(chats.getByText('Draft', { exact: true })).toBeVisible()
     await chats.getByText('ne', { exact: true }).click()
     await expect(prompt).toHaveValue('ne')
   }
