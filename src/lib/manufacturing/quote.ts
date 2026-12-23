@@ -119,8 +119,8 @@ export function createQuoteService(account: QuoteAccount) {
             !Number.isSafeInteger(payment_attempt.authorized_amount_cents)))
       )
         return new Error(changed)
-      if (payment_attempt)
-        attempts.set(quote.id, payment_attempt.payment_attempt_id)
+      // Website checkout owns its payment attempt. A later preview must not
+      // reuse that ID after the bank declines it and the invoice is voided.
       return {
         detail,
         attemptId: payment_attempt?.payment_attempt_id ?? attemptId,

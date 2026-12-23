@@ -69,7 +69,7 @@ function setup(org = false) {
   return { lifetime, request, detail, service, verified }
 }
 
-it('shares an attempt across panes and follows a purchase started elsewhere', async () => {
+it('shares a preview across panes without caching the website purchase ID', async () => {
   const { service, request } = setup()
   const load = () => service.load(job, new AbortController().signal)
   const [a, b] = await Promise.all([load(), load()])
@@ -88,7 +88,7 @@ it('shares an attempt across panes and follows a purchase started elsewhere', as
   )
   expect(await load()).toMatchObject({ attemptId: id })
   await load()
-  expect(String(request.mock.calls[3][0])).toContain('payment_attempt_id=' + id)
+  expect(request.mock.calls[3][0]).toEqual(request.mock.calls[0][0])
 })
 
 it('rechecks the job and allows one org decline across panes', async () => {
