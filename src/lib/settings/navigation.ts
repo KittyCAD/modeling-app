@@ -105,6 +105,7 @@ export function openSettings(
 /** Only a section is shareable. Never serialize the Settings actor or its edits. */
 export const settingsPersistence: EntryField = {
   kind: 'entry',
+  owner: 'settings.dialog',
   key: dialogs.settings,
   publish(entry) {
     if (!inSettings(entry)) return

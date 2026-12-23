@@ -248,6 +248,7 @@ when the field is absent, repeated or invalid.
 ```ts
 contribute(urlPersistenceFacet, () => ({
   kind: 'field',
+  owner: 'issues.filter',
   key: 'issues',
   publish: () => filter.value === 'open' ? 'open' : undefined,
   restore: (value) => {
@@ -256,7 +257,15 @@ contribute(urlPersistenceFacet, () => ({
 }))
 ```
 
-Choose a unique key. Publish data that anyone with the link may see.
+Give each contribution a searchable `owner` name. A signal field with key
+`issues` publishes `ui.issues`. An entry field uses its key verbatim, so
+claiming `ui.issues` there would collide. Development builds check on startup
+and when extensions change. The error names the parameter and both owners.
+The [registry test](../../src/lib/navigation/registry/urlKeys.test.ts) also
+checks the bundled extensions. Leave the Plankton binding unkeyed so a
+binding override cannot hide a duplicate.
+
+Publish data that anyone with the link may see.
 Keep drafts and pending work with the feature.
 
 ### Handle a one-time instruction in a link
