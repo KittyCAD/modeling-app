@@ -124,15 +124,18 @@ test(
     await expect(textEditor).toHaveText('No extension')
 
     await fileTree.openFile('sample.step')
+    await expect(
+      page.getByTestId('area-kcl.modeling').getByTestId('stream')
+    ).toBeVisible()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(textEditor).toContainText('ISO-10303-21;')
     await paneRegion(page, 'code')
       .getByRole('button', { name: 'Import in current file', exact: true })
       .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
-    // Returning to Modeling restores its own arrangement, where Code was closed.
+    // STEP and KCL share the same Design layout, including the open Code pane.
     await expect(page.getByTestId('area-kcl.modeling')).toBeVisible()
-    await toolbar.openPane(DefaultLayoutPaneID.Code)
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()
   }
 )

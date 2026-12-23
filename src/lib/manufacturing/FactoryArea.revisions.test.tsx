@@ -1,5 +1,6 @@
 import {
   registry,
+  checkBodies,
   clickButton,
   fillField,
   chooseModel,
@@ -24,8 +25,9 @@ import {
 import { expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import workspaces from '@src/lib/workspaces/registry'
-import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import ManufacturingJobs, {
+  JobFormView,
+} from '@src/lib/manufacturing/ManufacturingJobs'
 import { routerService } from '@src/registry/contracts/router'
 import { partsOf } from '@src/lib/manufacturing/draft'
 
@@ -170,7 +172,8 @@ it.each(['unbound', 'other project'])(
 )
 
 it.each([
-  { entry: 'plate.kcl', base: 'current' },
+  { entry: 'plate.kcl', base: 'current', timedOut: false },
+  { entry: 'plate.kcl', base: 'current', timedOut: true },
   { entry: 'plate.kcl', base: 'unchanged' },
   { entry: 'plate.kcl', base: 'superseded' },
   { entry: 'plate.kcl', base: 'unavailable' },
@@ -179,8 +182,8 @@ it.each([
   { entry: 'plate.kcl', base: 'in production' },
   { entry: 'plate.step', base: 'current' },
 ])(
-  'revises only the latest saved KCL job from Manufacturing: $entry, $base',
-  async ({ entry, base }) => {
+  'revises only the latest saved project job from Manufacturing: $entry, $base, timeout: $timedOut',
+  async ({ entry, base, timedOut }) => {
     const projects = testProjects()
     const account = await projectQuote(projects)
     const model = { material: 'Aluminum', finish: 'Anodized', quantity: 1 }
@@ -208,8 +211,11 @@ it.each([
             },
           ],
         })
-      if (path.endsWith('/versions') && init?.method === 'POST')
-        return Response.json({ id: jobId, status: 'quoting' })
+      if (path.endsWith('/versions') && init?.method === 'POST') {
+        summary.current_version_id = 'job-revised'
+        summary.status = 'new'
+        return Response.json(summary)
+      }
       if (path.endsWith('/factory/jobs'))
         return Response.json({ items: [summary] })
       if (
@@ -236,9 +242,9 @@ it.each([
                         quantity:
                           checking && base === 'unchanged' ? 4 : model.quantity,
                         project_version_id:
-                          summary.current_version_id === 'job-save'
-                            ? 'model-2'
-                            : 'coworker-model',
+                          summary.current_version_id === 'coworker-revision'
+                            ? 'coworker-model'
+                            : 'model-2',
                         supporting_files: [
                           {
                             path: 'drawing.pdf',
@@ -249,7 +255,12 @@ it.each([
                       {
                         ...model,
                         path: 'pin.kcl',
-                        project_version_id: 'model-1',
+                        quantity:
+                          summary.current_version_id === 'job-revised' ? 3 : 1,
+                        project_version_id:
+                          summary.current_version_id === 'job-revised'
+                            ? 'model-3'
+                            : 'model-1',
                       },
                     ],
                   },
@@ -277,23 +288,17 @@ it.each([
     await screen.findByText('model-2')
     expect(navigate).not.toHaveBeenCalled()
     const revise = screen.queryByRole('button', { name: 'Revise job' })
-    if (entry === 'plate.step') {
-      expect(revise).toBeNull()
-      expect(partsOf(account.draft.peek())).toHaveLength(0)
-      expect(request).toHaveBeenCalledTimes(2)
-      return
-    }
     if (!revise) throw new Error('Expected a revision action')
     fireEvent.click(revise)
     history.unmount()
     const area = openAssembly(projects, {
-      files: ['main.kcl', 'pin.kcl', 'plate.kcl', 'pin.step'],
+      files: ['main.kcl', 'pin.kcl', entry, 'pin.step'],
     })
-    const view = render(area('pin.step'))
+    const view = render(<MemoryRouter>{area('pin.step')}</MemoryRouter>)
     await screen.findByText('Update job for review')
     expect(
-      screen.getByRole('link', { name: 'Zoo Manufacturing web portal' })
-    ).toBeVisible()
+      screen.queryByRole('link', { name: 'Zoo Manufacturing web portal' })
+    ).toBeNull()
     expect(
       screen.queryByText(/saving your project doesn’t update the job/i)
     ).toBeNull()
@@ -333,7 +338,7 @@ it.each([
       ).toBe(false)
       return
     }
-    view.rerender(area('main.kcl'))
+    view.rerender(<MemoryRouter>{area('main.kcl')}</MemoryRouter>)
     clickButton('Add a Part')
     const picker = () => screen.getByRole('combobox', { name: 'Project Files' })
     expect(picker()).toHaveValue('')
@@ -346,9 +351,9 @@ it.each([
     expect(picker()).toHaveFocus()
     expect(picker()).toHaveValue('pin.kcl')
     expect(screen.queryByRole('option', { name: 'plate.kcl' })).toBeNull()
-    expect(screen.queryByRole('option', { name: 'pin.step' })).toBeNull()
+    expect(screen.getByRole('option', { name: 'pin.step' })).toBeInTheDocument()
     await chooseModel('main.kcl')
-    clickButton('Back to revision')
+    clickButton('Cancel')
     expect(screen.getByRole('button', { name: 'Update Part' })).toBeEnabled()
     expect(account.draft.peek().parts).toBe(originalParts)
     clickButton('Replace model')
@@ -363,6 +368,15 @@ it.each([
       screen.getByRole('button', { name: 'Update job for review' })
     ).toBeEnabled()
     expect(screen.queryByLabelText('Recipient')).toBeNull()
+    if (timedOut) {
+      const modelWarning = {
+        reason: 'unavailable',
+        fingerprint: 'model-2',
+      } as const
+      checkBodies.mockResolvedValueOnce(
+        new Map([[entry, { helpers: [], modelWarning }]])
+      )
+    }
     clickButton('Update job for review')
     const submit = await screen.findByRole('button', {
       name: 'Submit revision',
@@ -370,6 +384,8 @@ it.each([
     expect(
       screen.getByRole('button', { name: 'Discard job revision' })
     ).toBeEnabled()
+    if (timedOut)
+      expect(screen.getByText('Unable to verify this model')).toBeVisible()
     expect(screen.getByText('Job ' + jobId)).toBeVisible()
     expect(screen.getAllByText('Updated')).toHaveLength(1)
     expect(screen.getByText('Model version updated')).toBeVisible()
@@ -393,11 +409,17 @@ it.each([
       expect(account.uncertain.peek()).toBe(false)
       return
     }
-    expect(await screen.findByText('Job revised')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
-    clickButton('Submit another job')
-    await waitFor(() => expect(account.draft.peek()).toEqual({}))
+    expect(await screen.findByText('Job c2965d7f')).toBeVisible()
+    expect(screen.getByText('New')).toBeVisible()
+    expect(screen.getByText('model-3')).toBeVisible()
+    expect(
+      screen.getAllByText('Quantity')[1].nextElementSibling
+    ).toHaveTextContent(/^3$/)
     expect(screen.queryByText('Job revised')).toBeNull()
+    clickButton('Revise job')
+    await screen.findByRole('button', { name: 'Edit pin.kcl' })
+    expect(account.draft.peek().jobVersionId).toBe('job-revised')
+    expect(partsOf(account.draft.peek())[1].specs.quantity).toBe('3')
     expect(navigate).not.toHaveBeenCalled()
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'

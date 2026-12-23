@@ -128,7 +128,9 @@ interface ProjectHost {
     | { editors: readonly Editor[]; saving: EditorSave }
     | undefined
   activeFile: () => FileEntry | undefined
-  activeSource: () => { file: FileEntry; code: string } | undefined
+  activeSource: () =>
+    | { file: FileEntry; code: string; isBinary?: boolean }
+    | undefined
 }
 export type ZookeeperSessionControllerDependencies =
   | LegacyZookeeperSessionControllerDependencies
@@ -165,6 +167,7 @@ type QueuedProjectContext = {
   project: Project
   file: FileEntry
   code?: string
+  isBinary?: boolean
   path: string
   editor?: ModelingEditor
   fileNames: ModelingEditor['fileNames']
@@ -1236,6 +1239,7 @@ class SessionController implements ZookeeperSessionController {
       file,
       path: file.path,
       code: source?.code ?? editor?.code,
+      isBinary: source?.isBinary,
       editor,
       fileNames: editor?.fileNames ?? {},
     }
@@ -1268,7 +1272,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private collectFiles(
-    { project, path, fileNames }: QueuedProjectContext,
+    { project, path, fileNames, isBinary }: QueuedProjectContext,
     contents: string,
     options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
@@ -1276,7 +1280,8 @@ class SessionController implements ZookeeperSessionController {
       exclude: isSavedResult,
       fileOperations: this.deps.fileOperations,
       selectedFileContents: contents,
-      selectedFilePath: path,
+      // Only text editors can override the file's stored bytes with a draft.
+      selectedFilePath: isBinary ? undefined : path,
       fileNames,
       projectContext: project,
       ...options,
@@ -1319,6 +1324,7 @@ class SessionController implements ZookeeperSessionController {
         return (
           current?.path === editorPath &&
           current.code === capturedCode &&
+          current.isBinary === context.isBinary &&
           current.editor === kclManager
         )
       }
@@ -1356,7 +1362,7 @@ class SessionController implements ZookeeperSessionController {
         })
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
-      if (!zdsProject && !context.shell) {
+      if (!zdsProject && !context.shell && !context.isBinary) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
@@ -1368,11 +1374,11 @@ class SessionController implements ZookeeperSessionController {
       ])
       projectFiles = promptInputs[0]
       if (revision) {
-        const activeBytes = await this.deps.fileOperations.readFile(editorPath)
-        if (
-          new TextDecoder().decode(activeBytes) !== editorCode ||
-          savedRevision() !== revision
-        ) {
+        const textChanged =
+          !context.isBinary &&
+          (await readTextFile(this.deps.fileOperations, editorPath)) !==
+            editorCode
+        if (textChanged || savedRevision() !== revision) {
           revision = undefined
           projectFiles = await this.collectFiles(context, editorCode)
         }
@@ -1839,7 +1845,7 @@ class SessionController implements ZookeeperSessionController {
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
     const files =
-      zdsProject || context.shell
+      zdsProject || context.shell || context.isBinary
         ? this.collectFiles(context, context.code ?? '')
         : readTextFile(this.deps.fileOperations, path).then((code) =>
             this.collectFiles(context, code)
