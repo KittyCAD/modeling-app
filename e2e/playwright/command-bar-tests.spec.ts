@@ -106,12 +106,19 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ page, name: 'shortcut-test' })
+    // Until the project composer attaches, Mod+K opens the command palette.
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const expand = page.getByRole('button', { name: 'Expand Zookeeper' })
+    await expect(expand.or(prompt)).toBeVisible()
+    if (await expand.isVisible()) await expand.click()
+    await expect(prompt).toBeVisible()
+    await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
+    await expect(prompt).toBeHidden()
     await editor.openPaneAndRevealCode()
     await editor.codeContent.click()
     await expect(editor.codeContent).toBeFocused()
     await page.keyboard.press('ControlOrMeta+k')
 
-    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await expect(prompt).toBeFocused()
     await prompt.fill('theme')
     const themeOption = page
