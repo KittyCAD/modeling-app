@@ -1,4 +1,7 @@
-import { usePreferenceInputs } from '@src/lib/settings/components/usePreferences'
+import {
+  usePreferenceInputs,
+  useZookeeperAccount,
+} from '@src/lib/settings/components/usePreferences'
 import {
   availableCategories,
   zookeeperPreferences,
@@ -57,10 +60,7 @@ export const AllSettingsFields = forwardRef(
   ) => {
     const searchParamTab = activeLevel ?? 'user'
     const app = useApp()
-    const auth = app.auth.useAuthState()
-    const accountId = auth.matches('loggedIn')
-      ? auth.context.user?.id
-      : undefined
+    const { accountId, token } = useZookeeperAccount()
     const { settings, layout } = app
     const location = useLocation()
     const navigate = useNavigate()
@@ -173,7 +173,7 @@ export const AllSettingsFields = forwardRef(
                     <SimulationSettings
                       key={accountId}
                       accountId={accountId}
-                      token={auth.context.token}
+                      token={token}
                     />
                   )}
                   <ZookeeperSettings

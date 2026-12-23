@@ -1,6 +1,9 @@
 import { validate, version } from 'uuid'
-import { withAPIBaseURL } from '@src/lib/withBaseURL'
-import { isRecord } from '@src/lib/utils'
+import {
+  loadSimulationPreference,
+  onSimulationPreference,
+  saveSimulationPreference,
+} from '@src/lib/zookeeper/simulationPreference'
 import type { ActivityTurn } from '@src/lib/zookeeper/applicationActivity'
 import {
   type ClientCommandDefinition,
@@ -25,91 +28,10 @@ export const simulationConsentCommand: ClientCommandDefinition = {
 }
 
 export type SimulationDecision = 'always_allow' | 'allow_once' | 'never'
-export type Preference = Exclude<SimulationDecision, 'allow_once'> | 'ask'
 export const simulationChoices: Record<SimulationDecision, string> = {
   always_allow: 'Always Allow',
   allow_once: 'Allow Once',
   never: 'Never',
-}
-
-async function requestPreference(
-  token: string,
-  permission?: Preference
-): Promise<Preference | Error> {
-  const failure = new Error(
-    permission
-      ? 'Could not save simulation permissions.'
-      : 'Could not load simulation permissions.'
-  )
-  if (!token) return failure
-  try {
-    const response = await fetch(
-      withAPIBaseURL('/user/zookeeper/simulation-permission'),
-      {
-        method: permission ? 'PUT' : 'GET',
-        headers: {
-          Authorization: 'Bearer ' + token,
-          ...(permission ? { 'Content-Type': 'application/json' } : {}),
-        },
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(10000),
-        body: permission ? JSON.stringify({ permission }) : undefined,
-      }
-    )
-    if (!response.ok) return failure
-    const data: unknown = await response.json()
-    if (!isRecord(data)) return failure
-    const saved = data.permission
-    if (saved !== 'ask' && saved !== 'always_allow' && saved !== 'never')
-      return failure
-    if (permission && saved !== permission) return failure
-    return saved
-  } catch {
-    return failure
-  }
-}
-
-// A preference belongs to the account, even when its originating chat ends
-// or Settings unmounts. Only retain accounts while a write is in flight.
-const saves = new Map<string, Promise<Preference | Error>>()
-const listeners = new Set<(accountId: string, saved: Preference) => void>()
-
-export function onSimulationPreference(
-  accountId: string,
-  changed: (saved: Preference) => void
-) {
-  const listener = (id: string, saved: Preference) => {
-    if (id === accountId) changed(saved)
-  }
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-export function loadSimulationPreference(token: string) {
-  return requestPreference(token)
-}
-
-export async function saveSimulationPreference(
-  accountId: string,
-  token: string,
-  choice: Preference
-): Promise<Preference | Error> {
-  const write = () => requestPreference(token, choice)
-  const save = saves.get(accountId)?.then(write) ?? write()
-  saves.set(accountId, save)
-  const result = await save
-  const latest = saves.get(accountId) === save
-  if (latest) saves.delete(accountId)
-  if (!(result instanceof Error)) {
-    for (const listener of listeners) listener(accountId, result)
-  }
-  // A later decision is queued. The earlier PUT cannot authorize a job.
-  return latest
-    ? result
-    : new Error('A newer simulation permission was selected.')
 }
 
 export function createSimulationConsent(
@@ -169,9 +91,18 @@ export function createSimulationConsent(
       const reply = Promise.withResolvers<
         { decision: SimulationDecision } | ClientCommandError
       >()
-      const unsubscribe = onSimulationPreference(account, (saved) => {
-        if (saved === 'never') finish()
-      })
+      const unsubscribe = onSimulationPreference(
+        account,
+        (saved) => {
+          if (saved.permission === 'never') finish()
+        },
+        () => {
+          void loadSimulationPreference(token).then((saved) => {
+            if (!(saved instanceof Error) && saved.permission === 'never')
+              finish()
+          })
+        }
+      )
       function finish(decision?: SimulationDecision) {
         if (turn.simulation.peek()?.choose !== finish) return
         unsubscribe()
@@ -181,8 +112,25 @@ export function createSimulationConsent(
           return
         }
         if (decision === 'allow_once') {
-          turn.notice.value = 'Allowed one simulation.'
-          reply.resolve({ decision })
+          savingRequest.set(turn, requestId)
+          void loadSimulationPreference(token).then((saved) => {
+            if (!current() || savingRequest.get(turn) !== requestId) {
+              reply.resolve(
+                new ClientCommandError('Simulation request cancelled.')
+              )
+              return
+            }
+            if (saved instanceof Error || saved.permission === 'never') {
+              turn.notice.value =
+                saved instanceof Error
+                  ? saved.message
+                  : 'Simulations are disabled in Settings.'
+              reply.resolve(new ClientCommandError(turn.notice.value))
+              return
+            }
+            turn.notice.value = 'Allowed one simulation.'
+            reply.resolve({ decision })
+          })
           return
         }
         const saving = 'Saving simulation permissions...'

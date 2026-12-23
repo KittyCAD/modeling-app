@@ -29,18 +29,22 @@ afterEach(() => {
 
 async function setup() {
   const put = vi.fn(async (_permission: string) => {})
-  const preferences = new Map<string, string>()
+  const preferences = new Map<string, { permission: string; version: number }>()
   const api = vi.fn(async (_url: string, init: RequestInit) => {
     const account =
       new Headers(init.headers).get('Authorization') === 'Bearer other-token'
         ? 'other'
         : 'account'
     if (init.method === 'PUT') {
-      const permission = JSON.parse(String(init.body)).permission
+      const { permission, version } = JSON.parse(String(init.body))
       await put(permission)
-      preferences.set(account, permission)
+      if ((preferences.get(account)?.version ?? 0) !== version)
+        return new Response(null, { status: 409 })
+      preferences.set(account, { permission, version: version + 1 })
     }
-    return Response.json({ permission: preferences.get(account) ?? 'ask' })
+    return Response.json(
+      preferences.get(account) ?? { permission: 'ask', version: 0 }
+    )
   })
   vi.stubGlobal('fetch', api)
   const projects = createProjectSessionService(testFileOperations)
@@ -119,6 +123,7 @@ async function setup() {
     accountId,
     catalog,
     api,
+    preferences,
     projectId,
     put,
     request,
@@ -183,7 +188,7 @@ it('allows one run without saving and synchronizes persistent choices with Setti
   expect(await response(once)).toMatchObject({
     result: { decision: 'allow_once' },
   })
-  expect(api).toHaveBeenCalledTimes(1)
+  expect(api.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true)
   const always = request()
   await user.click(screen.getByRole('button', { name: 'Always Allow' }))
   expect(await response(always)).toMatchObject({
@@ -194,7 +199,7 @@ it('allows one run without saving and synchronizes persistent choices with Setti
     expect.objectContaining({
       method: 'PUT',
       headers: expect.objectContaining({ Authorization: 'Bearer token' }),
-      body: JSON.stringify({ permission: 'always_allow' }),
+      body: JSON.stringify({ permission: 'always_allow', version: 0 }),
     })
   )
   await waitFor(() => expect(setting).toHaveValue('always_allow'))
@@ -228,6 +233,95 @@ it('serializes chat and Settings writes for the same account and rejects a super
   expect(put.mock.calls).toEqual([['always_allow'], ['never']])
 })
 
+it.each(['never', 'always_allow'])(
+  'rejects a delayed chat approval after another tab saves %s',
+  async (permission) => {
+    const { put, preferences, request, response, turn } = await setup()
+    const first = Promise.withResolvers<undefined>()
+    put.mockReturnValueOnce(first.promise)
+    const id = request()
+    turn.simulation.peek()?.choose('always_allow')
+    await waitFor(() => expect(put).toHaveBeenCalledOnce())
+    preferences.set('account', { permission, version: 1 })
+    first.resolve(undefined)
+    expect(await response(id)).toMatchObject({ status: 'rejected' })
+    expect(turn.notice.peek()).toContain('changed elsewhere')
+    expect(put).toHaveBeenCalledOnce()
+    expect(preferences.get('account')?.permission).toBe(permission)
+  }
+)
+
+it('reloads a conflicting setting without overwriting the newer choice', async () => {
+  const { preferences, put } = await setup()
+  const user = userEvent.setup()
+  render(<SimulationSettings accountId="account" token="token" />)
+  const setting = screen.getByRole('combobox')
+  await waitFor(() => expect(setting).toHaveValue('ask'))
+  preferences.set('account', { permission: 'never', version: 1 })
+  await user.selectOptions(setting, 'always_allow')
+  await waitFor(() => expect(setting).toHaveValue('never'))
+  expect(screen.getByRole('alert')).toHaveTextContent('changed elsewhere')
+  expect(put).toHaveBeenCalledOnce()
+})
+
+it('checks the saved version when a committed PUT loses its response', async () => {
+  const { preferences, put, turn, request, response } = await setup()
+  put.mockImplementationOnce(async () => {
+    preferences.set('account', { permission: 'always_allow', version: 1 })
+    throw new TypeError('Response lost')
+  })
+  const id = request()
+  turn.simulation.peek()?.choose('always_allow')
+  expect(await response(id)).toMatchObject({
+    result: { decision: 'always_allow' },
+  })
+  expect(turn.notice.peek()).toContain('set to Always Allow')
+  expect(put).toHaveBeenCalledOnce()
+})
+
+it('rejects an ambiguous approval if the account has since changed again', async () => {
+  const { preferences, put, turn, request, response } = await setup()
+  put.mockImplementationOnce(async () => {
+    preferences.set('account', { permission: 'always_allow', version: 3 })
+    throw new TypeError('Response lost')
+  })
+  const id = request()
+  turn.simulation.peek()?.choose('always_allow')
+  expect(await response(id)).toMatchObject({ status: 'rejected' })
+  expect(turn.notice.peek()).toContain('changed elsewhere')
+  expect(put).toHaveBeenCalledOnce()
+})
+
+it('refreshes Settings and withdraws the prompt on a Never notification from another tab', async () => {
+  const { preferences, turn, request, response } = await setup()
+  render(<SimulationSettings accountId="account" token="token" />)
+  const setting = screen.getByRole('combobox')
+  await waitFor(() => expect(setting).toHaveValue('ask'))
+  const id = request()
+  const stale = turn.simulation.peek()
+  preferences.set('account', { permission: 'never', version: 1 })
+  const tab = new BroadcastChannel('zookeeper-simulation-permissions')
+  onTestFinished(() => tab.close())
+  tab.postMessage('account')
+  await waitFor(() => expect(setting).toHaveValue('never'))
+  await waitFor(() => expect(turn.simulation.peek()).toBeUndefined())
+  stale?.choose('allow_once')
+  expect(await response(id)).toMatchObject({ status: 'rejected' })
+})
+
+it.each(['allow_once', 'always_allow'] as const)(
+  'checks for revocation when a tab missed the notification (%s)',
+  async (choice) => {
+    const { preferences, put, turn, request, response } = await setup()
+    const id = request()
+    preferences.set('account', { permission: 'never', version: 1 })
+    turn.simulation.peek()?.choose(choice)
+    expect(await response(id)).toMatchObject({ status: 'rejected' })
+    expect(put).not.toHaveBeenCalled()
+    expect(turn.notice.peek()).not.toContain('Allowed')
+  }
+)
+
 it('withdraws a pending prompt only when Never is saved for its account', async () => {
   const { turn, request, response } = await setup()
   const user = userEvent.setup()
@@ -255,18 +349,16 @@ it('withdraws a pending prompt only when Never is saved for its account', async 
 it.each([true, false])(
   'finishes the save notice after chat stops (success: %s)',
   async (success) => {
-    const { api, transport, turn, request, response } = await setup()
-    const save = Promise.withResolvers<Response>()
-    api.mockReturnValueOnce(save.promise)
+    const { put, transport, turn, request, response } = await setup()
+    const save = Promise.withResolvers<undefined>()
+    put.mockReturnValueOnce(save.promise)
     const id = request()
     turn.simulation.peek()?.choose('always_allow')
     expect(turn.notice.peek()).toContain('Saving')
     transport.endTurn?.()
-    save.resolve(
-      success
-        ? Response.json({ permission: 'always_allow' })
-        : new Response(null, { status: 503 })
-    )
+    await waitFor(() => expect(put).toHaveBeenCalledOnce())
+    if (success) save.resolve(undefined)
+    else save.reject(new TypeError('Response lost'))
     expect(await response(id)).toMatchObject({ status: 'rejected' })
     expect(turn.notice.peek()).toContain(
       success ? 'set to Always Allow' : 'Could not save'
@@ -365,8 +457,8 @@ it.each(['same', 'project changed', 'account changed'])(
 )
 
 it('does not acknowledge Always Allow if saving fails', async () => {
-  const { api, turn, request, response } = await setup()
-  api.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  const { put, turn, request, response } = await setup()
+  put.mockRejectedValueOnce(new TypeError('Network error'))
   const id = request()
   turn.simulation.peek()?.choose('always_allow')
   expect(await response(id)).toMatchObject({ status: 'rejected' })

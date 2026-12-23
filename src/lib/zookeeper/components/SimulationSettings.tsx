@@ -3,8 +3,8 @@ import {
   loadSimulationPreference,
   onSimulationPreference,
   saveSimulationPreference,
-  type Preference,
-} from '@src/lib/zookeeper/simulationConsent'
+  type SavedPreference,
+} from '@src/lib/zookeeper/simulationPreference'
 
 export function SimulationSettings({
   accountId,
@@ -13,7 +13,8 @@ export function SimulationSettings({
   accountId: string
   token: string
 }) {
-  const [permission, setPermission] = useState<Preference>()
+  const [saved, setSaved] = useState<SavedPreference>()
+  const permission = saved?.permission
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -26,39 +27,44 @@ export function SimulationSettings({
       void loadSimulationPreference(token).then((result) => {
         if (request !== generation) return
         if (result instanceof Error) {
-          setPermission(undefined)
+          setSaved(undefined)
           setLoadError(result.message)
         } else {
           setLoadError('')
-          setPermission(result)
+          setSaved(result)
         }
       })
     }
     refresh()
-    window.addEventListener('focus', refresh)
-    const unsubscribe = onSimulationPreference(accountId, (saved) => {
-      generation++
-      setLoadError('')
-      setSaveError('')
-      setPermission(saved)
-    })
+    const unsubscribe = onSimulationPreference(
+      accountId,
+      (updated) => {
+        generation++
+        setLoadError('')
+        setSaveError('')
+        setSaved(updated)
+      },
+      refresh
+    )
     return () => {
       generation++
-      window.removeEventListener('focus', refresh)
       unsubscribe()
     }
   }, [accountId, token, saving])
 
   function save(choice: string) {
+    if (!saved) return
     if (choice !== 'ask' && choice !== 'always_allow' && choice !== 'never')
       return
     setSaving(true)
     setSaveError('')
-    void saveSimulationPreference(accountId, token, choice).then((result) => {
-      if (result instanceof Error) setSaveError(result.message)
-      else setPermission(result)
-      setSaving(false)
-    })
+    void saveSimulationPreference(accountId, token, choice, saved).then(
+      (result) => {
+        if (result instanceof Error) setSaveError(result.message)
+        else setSaved(result)
+        setSaving(false)
+      }
+    )
   }
   return (
     <section id="zookeeperSimulations" className="flex flex-col gap-2">
