@@ -349,8 +349,8 @@ describe('ZookeeperConversation', () => {
     }
     show([{ activity }, { activity }, end])
     expect(screen.getByRole('link', { name: 'Manage plan' })).toBeVisible()
-    expect(screen.getByText('Simulations on Pro')).toBeVisible()
-    expect(screen.getByText('Example stress heatmap')).toBeVisible()
+    expect(screen.getByText('Simulations on Pro and up')).toBeVisible()
+    expect(screen.getByText('Example heatmap')).toBeVisible()
     const button = screen.getByRole('button', { name: 'Upgrade to Pro' })
     expect(button).toAppearBefore(
       screen.getByRole('button', { name: 'Copy to clipboard' })
