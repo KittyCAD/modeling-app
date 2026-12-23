@@ -496,8 +496,9 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Interactive previews also serve commands from companion Areas.
     const commandDefinitions = computed(() =>
-      preview.value ? [] : toolbarCommands.value
+      preview.value && !context.previewTools?.value ? [] : toolbarCommands.value
     )
     const commandScope = computed(
       () =>

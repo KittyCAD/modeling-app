@@ -15,10 +15,11 @@ import type {
   EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
+import type { ProjectTarget } from '@src/lib/projectSession/address'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 export type OpenWorkspaceFile = (
   path: string,
-  destination?: 'newTab' | 'newWindow'
+  destination?: 'newTab' | 'newWindow' | { workspace: string }
 ) => void
 
 export type ProjectAreaProps = {
@@ -56,9 +57,9 @@ export type AreaContribution =
       Component: ComponentType<GlobalAreaProps>
       badge?: ReadonlySignal<number>
     }
-export type ProjectDestination = {
+type ProjectDestination = {
   projectOnly?: boolean
-  file: string | null
+  target: ProjectTarget
   workspace: string | null
 }
 type Navigation = {

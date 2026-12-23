@@ -26,6 +26,7 @@ import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
 } from '@src/lib/projectLibraries'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
@@ -94,6 +95,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   openProject.mockResolvedValue(undefined)
   refreshCloud.mockResolvedValue(undefined)
+  const tabs = createWorkspaceTabs()
   registry = new Registry()
   await registry.configure([
     provide(settingsService, {
@@ -122,13 +124,16 @@ beforeEach(async () => {
     }),
     provide(
       workspaceTabsService,
-      Object.assign(createWorkspaceTabs(), {
-        openProject,
-        selectProject,
-        newTab: vi.fn(),
-        closeTab: vi.fn(),
-        closeAll: vi.fn(),
-      })
+      Object.assign(
+        tabs,
+        createTabActions(
+          tabs,
+          () => undefined,
+          () => undefined,
+          () => undefined
+        ),
+        { openProject, selectProject }
+      )
     ),
     provide(
       homeProjectActionsService,

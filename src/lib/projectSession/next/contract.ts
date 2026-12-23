@@ -1,6 +1,7 @@
 import { inputs, observeService } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileEntry } from '@src/lib/project'
+import type { ProjectSource } from '@src/lib/projectSession/address'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { contract, service } from 'plankton'
 
@@ -51,7 +52,7 @@ export type ProjectFileMutation =
   | { type: 'deleted'; path: string }
   | { type: 'renamed'; source: string; destination: string }
 
-/** Project selection for `/local/:path` and `/project/:id`. */
+/** Owns project openings, selection and independent lifetime claims. */
 export interface ProjectSessionService {
   /** Selected opening for the project UI; async operations capture this value once rather than selecting a project again after awaiting. */
   readonly currentSession: ReadonlySignal<OpenProjectSession | undefined>
@@ -62,6 +63,10 @@ export interface ProjectSessionService {
     project: Project,
     options?: { reuse?: boolean }
   ) => OpenProjectSession
+  /** Look up an independently retained opening without changing selection or acquiring a claim. */
+  findRetained: (source: ProjectSource) => OpenProjectSession | undefined
+  /** Select the exact opening after preparation, without overwriting newer project data. */
+  resume: (session: OpenProjectSession) => boolean
   /** Keep this opening alive while an independent owner, such as a tab, uses it. */
   retain: (session: OpenProjectSession) => (() => void) | Error
   /** Drop selection and retire the previous opening if it has no other owners. */
