@@ -14,6 +14,7 @@ import { newProjectHome, homePreview } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
   createArrangement,
+  leaves,
   arrangementKey,
   type Workspace,
 } from '@src/lib/workspaces/layout'
@@ -331,15 +332,14 @@ export function createProjectWorkspace(
       publish,
       navigate,
       synchronize,
+      shared,
       selection: {
-        preview,
         tabs,
         tabId,
         view,
         fileAreas: context.available,
         workspace,
         arrangement,
-        shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
         settingsHref: workspaceSettingsHref(location),
         projectProblem: tabs?.projectProblem?.value,
@@ -411,6 +411,28 @@ export function createProjectWorkspace(
     selection: computed(() => ({ ...current.value.selection, openFile })),
     connect() {
       const stop = effect(() => untracked(current.value.synchronize))
+      // The chat-only starting arrangement joins the shared layout once
+      // Modeling is placed. Never publish a partially arranged layout.
+      const stopStartingLayout = effect(() => {
+        const {
+          shared,
+          selection: { arrangement, workspace },
+        } = current.value
+        if (
+          workspace !== newProjectHome ||
+          !shared ||
+          !arrangement ||
+          arrangement === shared ||
+          arrangement.arranging.value
+        )
+          return
+        const layout = arrangement.get()
+        if (!leaves(layout).some((item) => item.areaId === 'kcl.modeling'))
+          return
+        untracked(() => {
+          if (shared.get() !== layout) shared.set(layout)
+        })
+      })
       const disconnect = effect(() =>
         inputs.tabs.value?.connectSelection(() => {
           const {
@@ -446,6 +468,7 @@ export function createProjectWorkspace(
       )
       return () => {
         disconnect()
+        stopStartingLayout()
         stop()
       }
     },

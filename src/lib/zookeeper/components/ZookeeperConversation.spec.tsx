@@ -265,7 +265,7 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project announcement only offers dismissal and leaves the draft intact', () => {
+  test('the project announcement links to billing and dismisses without losing the draft', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
       welcomeMessage: <ZookeeperConversationWelcome />,
@@ -274,7 +274,11 @@ describe('ZookeeperConversation', () => {
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
-    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    const link = within(announcement).getByRole('link', {
+      name: 'Simulations on Pro and up',
+    })
+    expect(link).toHaveAttribute('href', withSiteBaseURL('/account/billing'))
+    expect(link).toHaveAttribute('target', '_blank')
     fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
     fireEvent.click(
       within(announcement).getByRole('button', {
@@ -2580,6 +2584,25 @@ describe('ZookeeperConversation', () => {
       ).mockImplementation(() => {})
       vi.stubGlobal('Image', MockImage)
     }
+
+    test('Design annotates the mounted Modeling viewport', () => {
+      const target = document.createElement('div')
+      const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+      renderComposer([], {
+        composer: {
+          autoFocus: false,
+          previewCapture: { target, capture },
+        },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+
+      expect(capture).toHaveBeenCalledOnce()
+      expect(
+        within(target).getByTestId('viewport-annotation-overlay')
+      ).toBeTruthy()
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+    })
 
     test('Home cancels only its own annotation when the preview changes', async () => {
       const registry = bootMockState.registry!

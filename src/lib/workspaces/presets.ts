@@ -107,6 +107,31 @@ function projectHome(preview: boolean): Workspace {
     )
   return {
     id: 'home.preview',
+    projectCommands: 'hidden',
+    areas: {
+      ttc: { config: { conversation: 'home' } },
+      'zookeeper.recent': { config: { conversation: 'home' } },
+      'kcl.modeling': {
+        config: { preview: true, toolbar: 'collapsible' },
+        shortcuts: [
+          { id: 'kcl.feature-tree' },
+          { id: 'files', label: 'Project Files' },
+          { id: 'editors.code', label: 'KCL' },
+        ],
+        destination: { id: 'modeling', label: 'Open in Design Workspace' },
+      },
+      'kcl.feature-tree': {
+        config: { commands: 'bound' },
+        preferBelow: 'files',
+      },
+      'kcl.named-views': {},
+      files: { preferBelow: 'kcl.feature-tree' },
+      'editors.code': {},
+      cad: {},
+      manufacturing: {},
+      interface: {},
+      docs: {},
+    },
     globalId: 'home.dashboard',
     statusBar,
     label: 'Home',

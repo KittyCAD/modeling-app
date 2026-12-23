@@ -76,7 +76,7 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { createZoodleService } from '@src/lib/zoodle/tools'
-import type { PreviewCapture } from '@src/lib/projectSession/next/HomePreviewContext'
+import type { AreaCapture } from '@src/lib/workspaces/AreaCaptureContext'
 import type { ChangeEvent, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
@@ -93,7 +93,7 @@ const MAX_INLINE_PASTE_LENGTH = 5_000
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
-export type ZoodleViewport = PreviewCapture & { id: string; label: string }
+export type ZoodleViewport = AreaCapture & { id: string; label: string }
 
 export interface ZookeeperConversationProps {
   draftKey?: string
@@ -102,7 +102,7 @@ export interface ZookeeperConversationProps {
     onCommand?: () => void
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
-    previewCapture?: PreviewCapture
+    previewCapture?: AreaCapture
     zoodleViewports?: readonly ZoodleViewport[]
     onIntroSweepEnd?: () => void
     existingChat?: boolean
@@ -378,8 +378,6 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
         className={home ? undefined : styles.zoodleButton}
         onClick={() => {
           if (canPick) setPicking(true)
-          else if (viewports.length === 1 && !home)
-            props.onAnnotateScreenshot(viewports[0])
           else props.onAnnotateScreenshot()
         }}
         disabled={props.attachmentsDisabled && !props.isZoodleActive}
@@ -603,7 +601,7 @@ export const ZookeeperConversationInput = (
   const releaseEngine = useRef<(() => Promise<void>) | undefined>(undefined)
   const captureZoodleImage = useRef<CaptureZoodleImage>(null)
   const [viewerAnnotation, setViewerAnnotation] = useState<{
-    source: PreviewCapture
+    source: AreaCapture
     image: string
     tools: ReturnType<typeof createZoodleService>
   }>()
@@ -803,7 +801,7 @@ export const ZookeeperConversationInput = (
   }
 
   const captureViewport = () => {
-    if (props.composer?.home) return previewCapture?.capture()
+    if (previewCapture || props.composer?.home) return previewCapture?.capture()
     return registry.required(viewportScreenshotService).capture()
   }
 
@@ -838,7 +836,7 @@ export const ZookeeperConversationInput = (
     try {
       const source = viewport ?? previewCapture
       if (viewport && !viewport.target.isConnected) return
-      const dataUrl = source ? source.capture() : captureViewport()
+      const dataUrl = viewport ? viewport.capture() : captureViewport()
       if (!dataUrl) return
       if (source) {
         setViewerAnnotation({

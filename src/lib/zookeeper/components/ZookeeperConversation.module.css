@@ -212,7 +212,8 @@
 }
 
 .viewportChoice > span {
-  @apply flex items-center gap-2 rounded-full bg-default px-4 py-2 text-sm font-medium text-default shadow-lg;
+  @apply absolute flex items-center gap-2 rounded-full bg-default px-4 py-2 text-sm font-medium text-default shadow-lg;
+  bottom: min(6rem, 12%);
 }
 
 .viewportChoice:is(:hover, :focus-visible) {

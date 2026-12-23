@@ -123,9 +123,6 @@ it('picks the clicked Modeling pane and skips the picker for one pane', async ()
     />
   )
   fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
-  expect(onAnnotateScreenshot.mock.calls).toEqual([
-    [viewports[1]],
-    [viewports[0]],
-  ])
+  expect(onAnnotateScreenshot.mock.calls).toEqual([[viewports[1]], []])
   expect(screen.queryByRole('dialog')).toBeNull()
 })
