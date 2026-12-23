@@ -74,7 +74,7 @@ it('keeps large chat exports downloadable and respects narrower preview limits',
   surface.dispose()
 })
 
-it('restores one result from paged history, preserves the answer and loads just the heatmap until 3D is requested', ({
+it('restores one result from paged history, preserves the answer and opens in 3D before loading the heatmap', ({
   onTestFinished,
 }) => {
   vi.stubGlobal('IntersectionObserver', undefined)
@@ -109,13 +109,16 @@ it('restores one result from paged history, preserves the answer and loads just 
   expect(
     screen.getAllByRole('article', { name: 'Simulation result' })
   ).toHaveLength(1)
-  expect(fetch).toHaveBeenCalledExactlyOnceWith(file.attachment_ref)
-  fireEvent.click(screen.getByRole('button', { name: '3D' }))
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(mesh.attachment_ref)
+  expect(
+    screen.getByRole('button', { name: '3D', pressed: true })
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '2D' }))
   expect(fetch).toHaveBeenCalledTimes(2)
-  expect(fetch).toHaveBeenLastCalledWith(mesh.attachment_ref)
+  expect(fetch).toHaveBeenLastCalledWith(file.attachment_ref)
 })
 
-it('waits for a click on a surface-only replay and skips unavailable plots', ({
+it('opens a surface-only replay and falls back to the plot on a failed transfer', ({
   onTestFinished,
 }) => {
   vi.stubGlobal('IntersectionObserver', undefined)
@@ -126,9 +129,27 @@ it('waits for a click on a surface-only replay and skips unavailable plots', ({
   const { rerender } = render(
     <SimulationCard run={{ job, files: [mesh] }} onFetchAttachment={fetch} />
   )
-  expect(fetch).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Load 3D field' }))
   expect(fetch).toHaveBeenCalledExactlyOnceWith(mesh.attachment_ref)
+  rerender(
+    <SimulationCard
+      run={{ job, files: [file, mesh] }}
+      onFetchAttachment={fetch}
+      attachmentFetches={{
+        [getZookeeperAttachmentKey(mesh.attachment_ref)]: {
+          status: 'error',
+          message: 'Unavailable',
+        },
+      }}
+    />
+  )
+  expect(fetch).toHaveBeenLastCalledWith(file.attachment_ref)
+  expect(
+    screen.getByRole('button', { name: '2D', pressed: true })
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '3D' }))
+  expect(
+    screen.getByRole('button', { name: 'Retry velocity.obj' })
+  ).toBeVisible()
   const missing = {
     ...file,
     metadata: { ...file.metadata, zoo_replay_error: 'attachment_unavailable' },
@@ -137,7 +158,41 @@ it('waits for a click on a surface-only replay and skips unavailable plots', ({
     <SimulationCard run={{ job, files: [missing] }} onFetchAttachment={fetch} />
   )
   expect(screen.getByText('Preview unavailable')).toBeInTheDocument()
-  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('uses the saved heatmap if the 3D viewer cannot start', async ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const viewer = vi
+    .spyOn(
+      await import('@src/lib/zookeeper/simulation/meshViewport'),
+      'createResultView'
+    )
+    .mockImplementation(() => {
+      throw new Error('No WebGL')
+    })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    viewer.mockRestore()
+  })
+  render(
+    <SimulationCard
+      run={{
+        job,
+        files: [
+          { ...file, data: [1] },
+          { ...mesh, data: [1] },
+        ],
+      }}
+    />
+  )
+  expect(await screen.findByRole('img', { name: 'velocity.png' })).toBeVisible()
+  expect(viewer).toHaveBeenCalledOnce()
+  expect(
+    screen.getByRole('button', { name: '2D', pressed: true })
+  ).toBeVisible()
 })
 
 it('loads only the visible field, reuses loaded plots and leaves retries to the user', async ({

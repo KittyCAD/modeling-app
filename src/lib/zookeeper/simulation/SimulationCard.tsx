@@ -343,7 +343,9 @@ function Inspection({
   }
   const selected = available.has(field)
     ? field
-    : ([...available].find((name) => plots.has(name)) ?? [...available][0])
+    : ([...available].find(
+        (name) => names.has(name + '.obj') || decoded?.includes(name)
+      ) ?? [...available][0])
   // A partial save can still contain the volume without either its plots or metrics.
   const discover = !selected && !!volume
   const plotName = plots.get(selected)
@@ -353,19 +355,18 @@ function Inspection({
   const hasVolume = volume && (!decoded || decoded.includes(selected))
   const canInspect =
     discover || (isField(selected) && (names.has(meshName) || hasVolume))
-  const deferred =
-    !plotName &&
-    canInspect &&
-    view !== '3d' &&
-    ((!hasVolume && pending.has(meshName)) ||
-      ((volume ?? mesh)?.size ?? 0) > 2 * 1024 * 1024)
-  const inspect = canInspect && (!plotName || view === '3d')
+  const transfer = !hasVolume && pending.get(meshName)
+  const failedTransfer =
+    transfer &&
+    (!transfer.ref || !onFetchAttachment || transfer.status === 'error')
+  const inspect =
+    canInspect && (!plotName || view === '3d' || (!view && !failedTransfer))
   const previewName = inspect ? (hasVolume ? undefined : meshName) : plotName
   const preview = previewName ? pending.get(previewName) : undefined
   const { ref, status } = preview ?? {}
   useEffect(() => {
-    if (visible && !deferred && ref && !status) onFetchAttachment?.(ref)
-  }, [visible, deferred, status, onFetchAttachment, ref])
+    if (visible && ref && !status) onFetchAttachment?.(ref)
+  }, [visible, status, onFetchAttachment, ref])
   const label = (name: string) =>
     isField(name) ? fields[name].label : name.replaceAll('_', ' ')
   const count = names.size
@@ -487,13 +488,7 @@ function Inspection({
               </button>
             )}
           </div>
-          {deferred ? (
-            <div className={styles.viewport}>
-              <button type="button" onClick={() => setView('3d')}>
-                Load 3D field
-              </button>
-            </div>
-          ) : visible && preview ? (
+          {visible && preview ? (
             <div className={styles.viewport}>
               {!ref || !onFetchAttachment ? (
                 'Preview unavailable'
@@ -521,6 +516,9 @@ function Inspection({
                   mesh={mesh}
                   field={isField(selected) ? selected : undefined}
                   onFields={setDiscovered}
+                  onUnavailable={
+                    !view && plotName ? () => setView('plot') : undefined
+                  }
                 />
               </Suspense>
             ) : plot ? (
