@@ -1,0 +1,201 @@
+import { batch } from '@preact/signals-core'
+import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
+import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
+import type {
+  CloudProjectAddress,
+  LocalProjectAddress,
+} from '@src/lib/projectSession/address'
+import type {
+  OpenProjectSession,
+  ProjectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
+import {
+  cloudProjectId,
+  type Project,
+} from '@src/lib/projectSession/next/types'
+import { readProject } from '@src/lib/projectSession/next/utils'
+import type {
+  PreparedProjectSettings,
+  ProjectSettingsTarget,
+} from '@src/lib/settings/project'
+import { isErr } from '@src/lib/trap'
+import type { ProjectDestination } from '@src/lib/workspaces/registry/contract'
+
+type OpeningInputs = {
+  projects: ProjectSessionService
+  files: Parameters<typeof readProject>[0]
+  retained: readonly OpenProjectSession[]
+  ownsServices: () => boolean
+  libraries: () => readonly ProjectLibrarySetting[]
+  prepare: (
+    settings: ProjectSettingsTarget,
+    signal: AbortSignal
+  ) => Promise<PreparedProjectSettings>
+  closeLegacyProject: () => void
+  openEditor: (
+    session: OpenProjectSession,
+    file: { path: string }
+  ) => Promise<Error | undefined>
+}
+
+type OpeningResult = OpenProjectSession | 'superseded'
+
+/** Reuse a live opening for the same source and revision. Only the caller decides
+ * where to navigate if the provider or retained opening disappears during IO. */
+export async function openProjectSession(
+  source:
+    | LocalProjectAddress
+    | (CloudProjectAddress & {
+        cloud: CloudStorageService
+        versionId?: string
+      }),
+  target: ProjectDestination,
+  signal: AbortSignal,
+  inputs: OpeningInputs
+): Promise<OpeningResult> {
+  const { projects, ownsServices } = inputs
+  signal.throwIfAborted()
+  if (!ownsServices()) return 'superseded'
+  function prepareSettings(project: Project) {
+    return inputs.prepare(
+      {
+        name: project.contents.name,
+        path: project.contents.path,
+        readWriteAccess: project.metadata.readWriteAccess,
+        cloudProjectId: project.storage?.projectId,
+      },
+      signal
+    )
+  }
+  const opening = inputs.retained.find((session) => {
+    if (session.signal.aborted) return false
+    const current = session.project.peek()
+    if (source.type === 'local')
+      return (
+        !current.storage &&
+        !current.version &&
+        current.contents.path === source.path
+      )
+    return (
+      cloudProjectId(current) === source.projectId &&
+      current.version?.versionId === source.versionId
+    )
+  })
+  if (opening) {
+    const project = opening.project.peek()
+    const file = projectRouteFile(target, project)
+    if (isErr(file)) return Promise.reject(file)
+    if (projects.currentSession.peek() !== opening) {
+      const settings = await prepareSettings(project)
+      signal.throwIfAborted()
+      if (!ownsServices() || opening.signal.aborted) return 'superseded'
+      const error = settings.applyToSession(opening.signal)
+      if (isErr(error)) return Promise.reject(error)
+      projects.openProject(project, { reuse: true })
+    }
+    const error = file && (await inputs.openEditor(opening, file))
+    if (isErr(error)) return Promise.reject(error)
+    return opening
+  }
+  if (source.type === 'cloud' && source.versionId) {
+    const { cloud, projectId, versionId } = source
+    const snapshot = await cloud.versions.open(projectId, versionId, signal)
+    let owner: OpenProjectSession | undefined
+    try {
+      const loaded = await readProject(inputs.files, snapshot.path, {
+        signal,
+      })
+      return await startSession(
+        {
+          ...loaded,
+          version: {
+            origin: { type: 'cloud', projectId },
+            versionId,
+            label: snapshot.label,
+            signal: snapshot.signal,
+            caseSensitive: snapshot.caseSensitive,
+          },
+          metadata: {
+            title: snapshot.title || loaded.metadata.title,
+            defaultFile: snapshot.defaultFile || loaded.metadata.defaultFile,
+            readWriteAccess: false,
+          },
+        },
+        (session) => {
+          owner = session
+          session.signal.addEventListener('abort', snapshot.release, {
+            once: true,
+          })
+        }
+      )
+    } catch (error) {
+      if (owner && projects.currentSession.peek() === owner) projects.suspend()
+      return Promise.reject(error)
+    } finally {
+      if (!owner) snapshot.release()
+    }
+  }
+  const path =
+    source.type === 'cloud'
+      ? await source.cloud.openProject(source.projectId)
+      : source.path
+  signal.throwIfAborted()
+  if (!ownsServices()) return 'superseded'
+  const library = await getProjectLibraryOwnership(inputs.libraries(), path)
+  signal.throwIfAborted()
+  if (!ownsServices()) return 'superseded'
+  const loadedProject = await readProject(inputs.files, path, {
+    signal,
+    library,
+  })
+  signal.throwIfAborted()
+  if (!ownsServices()) return 'superseded'
+  const project: Project =
+    source.type === 'cloud'
+      ? {
+          ...loadedProject,
+          storage: { type: 'cloud', projectId: source.projectId },
+          metadata: {
+            ...loadedProject.metadata,
+            readWriteAccess:
+              loadedProject.metadata.readWriteAccess &&
+              !source.cloud.isReadOnlyProject(source.projectId),
+            title:
+              source.cloud.projects
+                .peek()
+                .find((item) => item.id === source.projectId)?.title ||
+              loadedProject.metadata.title,
+          },
+        }
+      : loadedProject
+  return startSession(project)
+
+  async function startSession(
+    project: Project,
+    onOpen?: (session: OpenProjectSession) => void
+  ): Promise<OpeningResult> {
+    signal.throwIfAborted()
+    if (!ownsServices()) return 'superseded'
+    const file = projectRouteFile(target, project)
+    if (isErr(file)) return Promise.reject(file)
+    const prepared = await prepareSettings(project)
+    signal.throwIfAborted()
+    if (!ownsServices()) return 'superseded'
+    project.version?.signal.throwIfAborted()
+    const session = batch(() => {
+      if (source.type === 'cloud') inputs.closeLegacyProject()
+      const projectSession = projects.openProject(project, { reuse: true })
+      onOpen?.(projectSession)
+      return prepared.applyToSession(projectSession.signal) ?? projectSession
+    })
+    if (isErr(session)) {
+      projects.suspend()
+      return Promise.reject(session)
+    }
+    const error = file && (await inputs.openEditor(session, file))
+    if (isErr(error)) return Promise.reject(error)
+    return session
+  }
+}
