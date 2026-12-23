@@ -11,6 +11,7 @@ import {
   historyForTab,
   isReusableProjectTab,
   isDesignDraft,
+  newProjectTabId,
   workspaceIdForTab,
   recentProjectHref,
   recentProjectRef,
@@ -19,6 +20,11 @@ import {
   type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
+
+// Bind to this exact tab, even when another tab already shows the project.
+function bindProjectHistory(tabId: string) {
+  return { ...workspaceTabHistory(tabId), replaceProject: true }
+}
 
 function showsWorkspaceTabs(path: string | undefined) {
   return (
@@ -97,10 +103,7 @@ export function createTabActions(
         const target = targets[0]
         if (store.activeId.peek() !== target.id) return
         await router.navigate(replacement, {
-          state: {
-            ...workspaceTabHistory(target.id),
-            replaceProject: true,
-          },
+          state: bindProjectHistory(target.id),
         })
         return
       }
@@ -225,6 +228,21 @@ export function createTabActions(
       if (activated) return activated
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
+    },
+    openProjectInNewTab: async (entry: RecentProject, workspace: string) => {
+      const href = recentProjectHref(entry, workspace)
+      const router = getRouter()
+      if (!href || !router) {
+        return
+      }
+      await transitionTab(store, 'new', () => {
+        if (getRouter() !== router) {
+          return
+        }
+        return router.navigate(href, {
+          state: bindProjectHistory(newProjectTabId()),
+        })
+      })
     },
     selectProject: async (entry: RecentProject) => {
       const active = store.selection.peek()

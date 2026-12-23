@@ -155,6 +155,29 @@ test.describe(
       await expectSavedChat(page)
     })
 
+    test('A grouped chat can open its project in another Design tab', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      await page.getByRole('button', { name: 'By project' }).click()
+      const open = page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Open project in new design tab' })
+      await savedChat(page).click({ button: 'right' })
+      await expect(open).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(open).toBeHidden()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await savedChat(page).click({ button: 'right' })
+      await open.click()
+      await expect(activeProject(page, 'Gear rack')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(activeProject(page)).toBeVisible()
+    })
+
     test('Chats keeps the selected view when opening another project', async ({
       context,
       page,

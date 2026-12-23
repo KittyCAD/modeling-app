@@ -579,6 +579,46 @@ test(
 )
 
 test(
+  'Chats opens a new Design tab from Recent and a collapsed project group',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    await project.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(project).toHaveValue('Cloud memory model')
+    const chats = await expandChats(page)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await prompt.fill('Make a bracket')
+    const draft = chats.getByRole('button', { name: /Make a bracket/ })
+    const open = page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Open project in new design tab' })
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const designs = tabs.getByRole('link', { name: 'Cloud memory model' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+
+    await draft.click({ button: 'right' })
+    await open.click()
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await expect(designs).toHaveAttribute('aria-current', 'page')
+    await home.click()
+    await expect(prompt).toHaveValue('Make a bracket')
+
+    await expandChats(page)
+    await chats.getByRole('button', { name: 'By project' }).click()
+    const group = chats.getByRole('button', { name: /^Cloud memory model/ })
+    await group.click()
+    await expect(draft).toBeHidden()
+    await group.click({ button: 'right' })
+    await open.click()
+    await expect(page).toHaveURL(/workspace=modeling/)
+    await expect(designs).toHaveCount(2)
+    await expect(home).toBeVisible()
+  }
+)
+
+test(
   'New chat opens a separate Design tab and creates the project after confirmation',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {

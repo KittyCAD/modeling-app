@@ -149,6 +149,63 @@ it('keeps questions accented and tones down finished chats once read', () => {
   )
 })
 
+it('opens a project from the Recent menu without selecting or reading the chat', async () => {
+  const entries = [
+    {
+      ...chats[0],
+      id: 'teeth',
+      project: { localProjectPath: '/Gear' },
+      status: 'complete',
+    },
+    { key: 'draft', label: 'New chat', projectName: 'New project' },
+  ]
+  rows.value = entries
+  unread.value = new Set(['a'])
+  sessions.select({ kind: 'local', path: '/Other' }, 'other')
+  const current = sessions.selection.peek()
+  render(<RecentChats />)
+  const action = { name: 'Open project in new design tab' }
+  fireEvent.contextMenu(screen.getByText('New project'))
+  expect(screen.queryByRole('button', action)).toBeNull()
+  fireEvent.contextMenu(screen.getByText('Adjust teeth'))
+  const open = await screen.findByRole('button', action)
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(open)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    '/local/%2FGear?workspace=modeling',
+    expect.anything()
+  )
+  expect(sessions.selection.peek()).toBe(current)
+  expect(screen.getByRole('img', { name: 'Unread' })).toBeVisible()
+})
+
+it('opens a Design tab from a collapsed project without expanding it', async () => {
+  const entries = ['Adjust teeth', 'Check clearance'].map((label) => ({
+    key: label,
+    id: label,
+    label,
+    project: { remoteProjectId: 'gear-id' },
+    projectName: 'Gear',
+    status: 'working',
+  }))
+  rows.value = entries
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  const group = screen.getByRole('button', { name: 'Gear 2 loaded' })
+  fireEvent.click(group)
+  fireEvent.contextMenu(group)
+  const open = await screen.findByRole('button', {
+    name: 'Open project in new design tab',
+  })
+  fireEvent.click(open)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    '/project/gear-id?workspace=modeling',
+    expect.anything()
+  )
+  expect(sessions.selection.peek()).toBeUndefined()
+})
+
 it('keeps unread chats discoverable in collapsed projects and in search', () => {
   const project = { localProjectPath: '/Gear' }
   const entries = ['Adjust teeth', 'Check clearance'].map((label) => ({
