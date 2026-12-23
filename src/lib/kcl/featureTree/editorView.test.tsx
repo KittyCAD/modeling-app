@@ -29,7 +29,8 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   const left = instance()
   const right = instance()
   const openModeling = vi.fn()
-  const mode = createFeatureTreeArea(openModeling)
+  const modelingOpen = signal(true)
+  const mode = createFeatureTreeArea(openModeling, modelingOpen)
   const bind = (view: EditorAreaGroup) => {
     const Bound = mode.view.bind({
       instance: view,
@@ -97,8 +98,16 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     expect(openModeling).toHaveBeenLastCalledWith(right)
 
     act(stopLeft)
+    expect(firstTab.queryByRole('button', { name: 'Open Modeling' })).toBeNull()
+    act(() => {
+      modelingOpen.value = false
+    })
     firstTab.getByRole('button', { name: 'Open Modeling' }).click()
     expect(openModeling).toHaveBeenLastCalledWith(left)
+    act(() => {
+      modelingOpen.value = true
+    })
+    expect(firstTab.queryByRole('button', { name: 'Open Modeling' })).toBeNull()
     expect(secondTab.getByText('rerendered.kcl')).toBeVisible()
   } finally {
     mounted.unmount()
