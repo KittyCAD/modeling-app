@@ -1183,13 +1183,16 @@ describe('project screen', () => {
     expect(panel).not.toHaveTextContent('Line 1')
     fireEvent.contextMenu(chip)
     expect(screen.queryByRole('combobox', { name: 'Fix in' })).toBeNull()
-    act(() => {
+    await act(async () => {
       connected.value = true
     })
     expect(chip).toHaveAccessibleName(/Ask Zookeeper/)
     fireEvent.contextMenu(chip)
+    const fallback = await screen.findByRole('option', {
+      name: /Ask Zookeeper/,
+    })
     expect(screen.queryByRole('option', { name: /Text Editor/ })).toBeNull()
-    await user.click(screen.getByRole('option', { name: /Ask Zookeeper/ }))
+    await user.click(fallback)
     expect(ask).toHaveBeenCalledWith(
       session,
       expect.objectContaining({ path: root + 'broken.PNG', severity: 'error' })
