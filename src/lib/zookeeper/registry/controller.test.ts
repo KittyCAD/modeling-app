@@ -229,6 +229,7 @@ function createHarness({
   initialProjectId = projectId,
   initialConversationId,
   storeGet = Promise.resolve(undefined),
+  savedHistory,
   cloudProjectId,
   scoped = false,
   source,
@@ -239,6 +240,7 @@ function createHarness({
   initialProjectId?: string | undefined
   initialConversationId?: string | null
   storeGet?: Promise<string | undefined>
+  savedHistory?: readonly string[]
   cloudProjectId?: string
   scoped?: boolean
   source?: {
@@ -254,8 +256,12 @@ function createHarness({
   const billingSend = vi.fn()
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
-      storeGet.then((latestId) => (latestId ? [latestId] : []))
+      storeGet.then((resumeId) => ({
+        ids: savedHistory ?? (resumeId ? [resumeId] : []),
+        resumeId,
+      }))
     ),
+    clearActiveConversation: vi.fn().mockResolvedValue(undefined),
     saveProjectConversationId: vi.fn().mockResolvedValue(undefined),
   }
   const project: Project = createProjectForTest(projectPath, {
@@ -1422,6 +1428,19 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
+  it('starts fresh on reload even when the previous chat is still in history', async () => {
+    const { actor, controller } = createHarness({
+      actorState: 'await',
+      scoped: true,
+      savedHistory: ['earlier', 'missing'],
+    })
+    await flushPromises()
+    expect(controller.conversationIds.value).toEqual(['earlier', 'missing'])
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([expect.objectContaining({ conversationId: undefined })])
+  })
+
   it('starts one fresh conversation while preserving saved history', async () => {
     const lookup = Promise.withResolvers<string | undefined>()
     const { actor, controller, conversationStore } = createHarness({
@@ -1430,6 +1449,9 @@ describe('Zookeeper session controller', () => {
     })
     controller.sendOrQueue('queued before switching', undefined, [])
     await controller.startConversation()
+    expect(conversationStore.clearActiveConversation).toHaveBeenCalledWith(
+      projectId
+    )
     lookup.resolve(undefined)
 
     expect(controller.isClearingChat.value).toBe(true)

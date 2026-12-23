@@ -712,7 +712,9 @@ export function createZookeeperRuntime(
         getEnvironmentNameFromEnv(env()),
         entry.projectSettingsPath
       )
-      const history = await conversationStore.readHistory(project.projectId)
+      const { ids: history } = await conversationStore.readHistory(
+        project.projectId
+      )
       if (!history.includes(conversationId))
         return new Error('This conversation is not available in the project.')
       if (disposed || !auth.isLoggedIn.peek() || auth.token.peek() !== apiToken)
