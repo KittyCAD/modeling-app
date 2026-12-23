@@ -668,9 +668,9 @@ describe('project screen', () => {
       )
       const files = () =>
         screen.queryByRole('region', { name: 'Project Files' })
-      const collapse = () =>
+      const collapse = async () =>
         user.click(
-          screen.getByRole('button', { name: 'Collapse Project Files' })
+          await screen.findByRole('button', { name: 'Collapse Project Files' })
         )
       await collapse()
       expect(files()).toBeNull()
@@ -707,7 +707,7 @@ describe('project screen', () => {
           <ProjectShell inputs={inputs()} session={openProject('Bracket')} />
         </TestNavigation>
       )
-      const marker = screen.getByTestId('native-file-menu')
+      const marker = await screen.findByTestId('native-file-menu')
       expect(createEditorPageMenu).toHaveBeenCalledOnce()
       expect(marker).toHaveAttribute('data-native-file-menu', 'false')
 
@@ -1305,6 +1305,7 @@ describe('project screen', () => {
         </TestNavigation>
       )
     })
+    await screen.findByRole('main', { name: 'Editor views' })
   }
 
   it('protects only the owning editor while deleting from a retained opening', async () => {
@@ -1752,7 +1753,7 @@ describe('project screen', () => {
         <ProjectShell inputs={inputs()} session={session} />
       </TestNavigation>
     )
-    const files = screen.getByRole('region', { name: 'Project Files' })
+    const files = await screen.findByRole('region', { name: 'Project Files' })
     await user.click(
       within(files).getByRole('button', { name: 'Collapse Project Files' })
     )
@@ -2719,7 +2720,9 @@ describe('project screen', () => {
       <TestView service={services.required(routerService)} router={router} />
     )
     expect(await screen.findByDisplayValue('Team review')).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Empty Area' })).toBeVisible()
+    expect(
+      await screen.findByRole('region', { name: 'Empty Area' })
+    ).toBeVisible()
     expect(router.entry.search).toBe('?workspace=shared.project.review')
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
@@ -3579,6 +3582,7 @@ describe('project screen', () => {
       'page'
     )
     expect(header.queryByRole('combobox', { name: 'Workspace' })).toBeNull()
+    await screen.findByRole('region', { name: 'Project Files' })
     expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
     const toolbar = within(
       screen.getByRole('region', { name: 'Workspace status' })
@@ -4062,7 +4066,7 @@ describe('project screen', () => {
       })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('main', {
+      await screen.findByRole('main', {
         name: 'Editor views',
       })
     ).toBeInTheDocument()
@@ -4093,7 +4097,7 @@ describe('project screen', () => {
       </TestNavigation>
     )
     await user.click(
-      screen.getByRole('button', { name: 'Expand Recent Chats' })
+      await screen.findByRole('button', { name: 'Expand Recent Chats' })
     )
     expect(await screen.findByText('Saved conversations')).toBeVisible()
     await user.click(
@@ -4177,7 +4181,9 @@ describe('project screen', () => {
         <ProjectShell inputs={inputs()} session={session} />
       </TestNavigation>
     )
-    const panel = within(screen.getByRole('region', { name: 'Project Files' }))
+    const panel = within(
+      await screen.findByRole('region', { name: 'Project Files' })
+    )
     await user.click(panel.getByRole('button', { name: 'Show area types' }))
     const options = screen.getAllByRole('option')
     const index = (name: string) =>
@@ -4249,7 +4255,7 @@ describe('project screen', () => {
       </TestNavigation>
     )
     expect(
-      screen.getByRole('button', { name: 'Collapse Project Files' })
+      await screen.findByRole('button', { name: 'Collapse Project Files' })
     ).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
     const files = createProjectPaneFiles(
