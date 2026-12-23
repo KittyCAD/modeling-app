@@ -15,6 +15,7 @@ import type {
 import type { EditorView } from '@codemirror/view'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type {
+  EditorMatchContext,
   EditorMatcher,
   EditorSourceContext,
 } from '@src/lib/editors/matching'
@@ -142,6 +143,9 @@ export interface EditorAreaMetadata {
 /** A file Area binds its typed context once; the registry stores its uniform rendering interface. */
 export interface EditorAreaContribution extends EditorAreaMetadata {
   scope: 'file'
+  /** Return a stable provider identity. A change releases the old binding even
+   * when the same Area still matches, for example after a file rename. */
+  bindingKey?: (input: EditorMatchContext) => unknown
   bind: (host: EditorAreaHost) => ComponentType<EditorSurfaceProps> | Error
 }
 
