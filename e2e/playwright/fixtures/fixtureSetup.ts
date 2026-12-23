@@ -43,7 +43,7 @@ import {
   PLAYWRIGHT_TEST_SCOPE_KEY,
   waitForAuth,
   setup,
-  homeComposerPrompt,
+  homeWorkspace,
   stopSettingsWrites,
   waitForAppLoad,
   waitForAuthentication,
@@ -779,14 +779,9 @@ const fixturesBasedOnProcessEnvPlatform = {
       await page.reload()
       await waitForAppLoad(page)
       if (!tronApp) await selectBrowserProjectLibrary(page)
-      const overview = page.getByRole('heading', {
-        name: 'Project Libraries',
-        exact: true,
-      })
-      if (
-        (await homeComposerPrompt(page).isVisible()) ||
-        (await overview.isVisible())
-      )
+      // The global canvas mounts before its lazy Areas. Let projectsLoaded
+      // wait for the composer or library instead of sampling them mid-mount.
+      if (await homeWorkspace(page).isVisible())
         await new HomePageFixture(page).projectsLoaded()
       return { dir }
     })
