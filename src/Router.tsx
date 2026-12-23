@@ -1,15 +1,13 @@
-import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
 import { ActionButton } from '@src/components/ActionButton'
-import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
 import { MachineApiController } from '@src/components/MachineApiController'
 import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { TestLayout } from '@src/lib/layout/TestLayout'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
 import {
   baseLoader,
@@ -18,15 +16,14 @@ import {
   projectLoader,
   localLoader,
 } from '@src/lib/routeLoaders'
-import Home from '@src/routes/Home'
+import { globalWorkspaceFor } from '@src/lib/workspaces/registry/globalWorkspace'
+import { GlobalWorkspaceEffects } from '@src/lib/workspaces/GlobalWorkspaceEffects'
 import { Settings } from '@src/routes/Settings'
-import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
+import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import SignIn from '@src/routes/SignIn'
-import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 import { useMemo } from 'react'
 import {
-  Outlet,
   RouterProvider,
   createBrowserRouter,
   createHashRouter,
@@ -55,8 +52,14 @@ export const Router = () => {
               errorElement: <ErrorPage />,
               loader: baseLoader({ app }),
             },
-            ...createProjectShellRoutes({
-              inputs: projectShellInputs(app.registry),
+            ...createWorkspaceRoutes({
+              inputs: workspaceShellInputs(app.registry),
+              global: {
+                controller: globalWorkspaceFor(app.registry),
+                loader: homeLoader({ app }),
+                settings: <Settings />,
+                effects: <GlobalWorkspaceEffects />,
+              },
               project: projectLoader({ app }),
               local: localLoader({ app }),
             }),
@@ -64,72 +67,6 @@ export const Router = () => {
               path: '/file/:id/*',
               loader: redirectFileBookmark({ app }),
               errorElement: <ErrorPage />,
-            },
-            {
-              path: PATHS.HOME,
-              errorElement: <ErrorPage />,
-              element: (
-                <>
-                  <Outlet />
-                  <Home />
-                  <CommandBar />
-                </>
-              ),
-              id: PATHS.HOME,
-              loader: homeLoader({ app }),
-              children: [
-                {
-                  index: true,
-                  element: <></>,
-                  id: PATHS.HOME + 'SETTINGS',
-                },
-                {
-                  path: makeUrlPathRelative(PATHS.SETTINGS),
-                  element: <Settings />,
-                },
-                {
-                  id: PATHS.HOME + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              path: PATHS.LIBRARY + '/:libraryId',
-              errorElement: <ErrorPage />,
-              element: (
-                <>
-                  <Outlet />
-                  <Home />
-                  <CommandBar />
-                </>
-              ),
-              id: PATHS.LIBRARY,
-              loader: homeLoader({ app }),
-              children: [
-                {
-                  index: true,
-                  element: <></>,
-                  id: PATHS.LIBRARY + 'INDEX',
-                },
-                {
-                  path: makeUrlPathRelative(PATHS.SETTINGS),
-                  element: <Settings />,
-                },
-                {
-                  id: PATHS.LIBRARY + 'TELEMETRY',
-                  children: [
-                    {
-                      path: makeUrlPathRelative(PATHS.TELEMETRY),
-                      element: <Telemetry />,
-                    },
-                  ],
-                },
-              ],
             },
             {
               path: PATHS.SIGN_IN,

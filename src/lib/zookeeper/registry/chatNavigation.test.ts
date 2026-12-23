@@ -9,6 +9,7 @@ import {
   homeTabId,
   newProjectDestination,
 } from '@src/lib/zookeeper/registry/chatNavigation'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 
 vi.mock('@src/lib/fs-zds', async () => ({
@@ -103,13 +104,7 @@ it('opens Home previews at the entrypoint while leaving a Design tab on its file
   })
   const url = new URL(destination.href, 'http://localhost')
   expect(
-    projectRouteFile(
-      {
-        file: url.searchParams.get('file'),
-        workspace: url.searchParams.get('workspace'),
-      },
-      session.project.peek()
-    )
+    projectRouteFile(resolveNavigation(url).target, session.project.peek())
   ).toMatchObject({ relative: 'start.kcl' })
   open('/a', 'home.preview', 'home')
   expect(tabs.items.peek()).toHaveLength(2)

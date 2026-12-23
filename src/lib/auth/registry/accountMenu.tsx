@@ -1,6 +1,4 @@
-import { routerService } from '@src/registry/contracts/router'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { useSignals } from '@preact/signals-react/runtime'
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -61,26 +59,20 @@ export default factory({
   dependencies: {
     auth: observeService(authService),
     settings: accountSettingsNavigation,
-    router: observeService(routerService),
     tabs: observeService(workspaceTabsService),
   },
-  create: ({ auth, settings, tabs, router }) => {
+  create: ({ auth, settings, tabs }) => {
     function AccountMenuItem() {
       useSignals()
       const account = auth.current.value
       const store = tabs.current.value
-      const navigation = router.current.value
-      const openAccount =
-        store && navigation
-          ? () => {
-              void openHomeTab(
-                store,
-                navigation.navigate,
-                'account',
-                'account.profile'
-              ).catch(reportRejection)
-            }
-          : undefined
+      const openAccount = store?.canNavigate.value
+        ? () => {
+            void store
+              .openGlobal('account', 'account.profile')
+              .catch(reportRejection)
+          }
+        : undefined
       return account ? (
         <AccountMenu
           auth={account}

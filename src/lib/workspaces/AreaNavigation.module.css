@@ -1,0 +1,18 @@
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.compact {
+  display: none;
+}
+
+@container workspaceArea (inline-size < 22rem) {
+  .row {
+    display: none;
+  }
+
+  .compact {
+    display: block;
+  }
+}

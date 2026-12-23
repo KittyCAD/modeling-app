@@ -16,7 +16,6 @@ import {
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
-import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import { revealArea } from '@src/lib/workspaces/layout'
 import { recentChats } from '@src/lib/workspaces/presets'
@@ -32,7 +31,7 @@ import {
   useChatProject,
   type ChatActivity,
 } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import {
   chatDestination,
   matchesChatProject,
@@ -64,7 +63,8 @@ export function useRecentChatNavigation() {
   useSignals()
   const { registry, auth } = useApp()
   const chat = useChatProject()
-  const preview = useContext(HomePreviewContext)
+  const preview =
+    useContext(AreaPresentationContext).config?.conversation === 'home'
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
@@ -138,10 +138,9 @@ export function useRecentChatNavigation() {
     return true
   }
   async function openDesignDraft() {
-    if (!tabs || !router || !sessions || !auth.isLoggedIn.peek()) return false
-    await openHomeTab(
-      tabs,
-      router.navigate,
+    if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())
+      return false
+    await tabs.openGlobal(
       { kind: 'designDraft' },
       draftTab ? 'home.composer' : undefined
     )
@@ -288,6 +287,7 @@ export function useRecentChatNavigation() {
       )
   }
   return {
+    homeConversation: preview,
     open,
     openChat: (project?: HomeProjectEntry, conversationId?: string) =>
       open(

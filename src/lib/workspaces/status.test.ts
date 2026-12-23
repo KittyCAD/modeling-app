@@ -138,6 +138,22 @@ it('removes old Activity launchers while preserving Activity Area links and othe
   }
 })
 
+it('allows a status bar change alone to be reset and undone in Arrange', () => {
+  const statusBar = placeStatus(emptyStatus, linked(first, 'activity.unread'), {
+    side: 'start',
+  })
+  const workspace = { ...definition, statusBar }
+  const current = createArrangement(workspace, undefined, memory())
+  current.begin()
+  current.setStatus(emptyStatus)
+  expect(current.canReset(workspace)).toBe(true)
+  current.reset(workspace)
+  expect(current.statusBar.value).toEqual(statusBar)
+  expect(current.canReset(workspace)).toBe(false)
+  current.undo()
+  expect(current.statusBar.value).toEqual(emptyStatus)
+})
+
 it('reveals a collapsed placement in the saved layout', () => {
   const current = createArrangement(
     {

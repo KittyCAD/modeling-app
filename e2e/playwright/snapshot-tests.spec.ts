@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
 import { PLAYWRIGHT_LAYOUT_SETTINGS } from '@e2e/playwright/lib/appSetup'
 import { settingsToToml } from '@e2e/playwright/lib/settingsSupport'
@@ -14,11 +15,13 @@ function screenshotName(step: number, name: string, mode: Themes) {
 const screenshotMasks = (page: Page) => [
   page.getByTestId(/network-toggle/),
   page.getByTestId('user-sidebar-toggle').locator('.avatar'),
+  page.getByTestId('engine-executing-status').locator('> span'),
 ]
 
 const screenshotOptions = (page: Page) => ({
   maxDiffPixels: 100,
   mask: screenshotMasks(page),
+  stylePath: join(__dirname, 'snapshot-tests.css'),
 })
 
 async function waitForThemeApplied(page: Page, mode: Themes) {
