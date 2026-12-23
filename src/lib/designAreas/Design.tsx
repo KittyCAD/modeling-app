@@ -19,6 +19,7 @@ import {
   headerMenuItemClassName,
   headerMenuPanelClassName,
 } from '@src/lib/appHeader/HeaderMenu'
+import { hasOpenProjectTab } from '@src/lib/workspaces/tabActions'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -576,7 +577,9 @@ function ProjectRow({
               title={openDisabledReason}
               onClick={handleOpen}
             >
-              Open in new tab
+              {hasOpenProjectTab(tabs.items.value, project)
+                ? 'Switch to tab'
+                : 'Open in new tab'}
             </ActionButton>
           </span>
         </div>

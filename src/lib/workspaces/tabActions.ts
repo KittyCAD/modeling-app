@@ -25,6 +25,27 @@ export function showsWorkspaceTabs(path: string | undefined) {
   )
 }
 
+export function hasOpenProjectTab(
+  items: readonly WorkspaceTab[],
+  project: RecentProject
+) {
+  const href = recentProjectHref(project)
+  return !!href && !!findOpenProjectTab(items, href)
+}
+
+function findOpenProjectTab(items: readonly WorkspaceTab[], href: string) {
+  const destination = new URL(href, 'https://app.zoo.dev')
+  return items.find((tab) => {
+    if (!isReusableProjectTab(tab)) return false
+    const url = new URL(tab.href, destination)
+    return (
+      url.pathname === destination.pathname &&
+      url.searchParams.get('version') ===
+        destination.searchParams.get('version')
+    )
+  })
+}
+
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
   store: ReturnType<typeof createWorkspaceTabs>,
@@ -125,16 +146,7 @@ export function createTabActions(
   }
 
   function activateOpenProject(href: string, router: RouterRegistryService) {
-    const destination = new URL(href, 'https://app.zoo.dev')
-    const open = store.items.peek().find((tab) => {
-      if (!isReusableProjectTab(tab)) return false
-      const url = new URL(tab.href, destination)
-      return (
-        url.pathname === destination.pathname &&
-        url.searchParams.get('version') ===
-          destination.searchParams.get('version')
-      )
-    })
+    const open = findOpenProjectTab(store.items.peek(), href)
     if (open)
       return transitionTab(store, open, () =>
         router.navigate(open.href, { state: historyForTab(open) })
