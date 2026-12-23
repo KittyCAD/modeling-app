@@ -1,7 +1,3 @@
-import {
-  readEditorText,
-  rememberLineEndings,
-} from '@src/lib/editors/textSource'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import { markAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { isErr } from '@src/lib/trap'
@@ -68,10 +64,7 @@ export async function loadProjectEditor(
     }
     const reusable = existing()
     if (reusable) return reusable
-    const text = readEditorText(bytes, approvedBytes)
-    if (isErr(text)) return text
-    const editor = editors.openEditor(src, text, session)
-    if (!isErr(editor)) rememberLineEndings(editor, text)
+    const editor = editors.openEditor(src, { bytes, approvedBytes }, session)
     if (!isErr(editor) && session.project.peek().storage?.type === 'cloud')
       markAdoptedCloudSource(editor)
     return editor

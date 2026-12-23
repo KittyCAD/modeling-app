@@ -1,5 +1,10 @@
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
-import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
+import { observe } from '@src/registry/inputs'
+import { withScenePreview } from '@src/lib/viewer/registry/inspection'
+import {
+  sceneSourcesFacet,
+  type SceneSource,
+} from '@src/lib/viewer/registry/contract'
 import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { lazy } from 'react'
@@ -110,6 +115,7 @@ export const kclEditorsExtension = factory({
     namedViews: namedViewsArea,
     modelExportActions: modelingViewActions,
     openScene: sceneFactory,
+    sceneSources: observe(sceneSourcesFacet),
     camera: cameraCommands,
     render: renderCommands,
     bindGeometry: kclGeometryExtension,
@@ -131,6 +137,7 @@ export const kclEditorsExtension = factory({
     namedViews,
     modelExportActions,
     openScene,
+    sceneSources,
     camera,
     render,
     bindGeometry,
@@ -478,6 +485,12 @@ export const kclEditorsExtension = factory({
       priority: 1000,
       Component: KclScene,
     })
+    const modeling = withScenePreview(modelingView, sceneSources)
+    const sceneSource: SceneSource = {
+      id: 'kcl',
+      matches: ({ languageId }) => languageId === 'kcl',
+      open: (host) => openScene(host, execution.capability),
+    }
     return {
       dispose: handoffs.dispose,
       items: [
@@ -488,12 +501,8 @@ export const kclEditorsExtension = factory({
           () => streamedSketchPresentation
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
-        contribute(sceneSourcesFacet, () => ({
-          id: 'kcl',
-          matches: ({ languageId }) => languageId === 'kcl',
-          open: (host) => openScene(host, execution.capability),
-        })),
-        contribute(workspaceAreasFacet, () => modelingView),
+        contribute(sceneSourcesFacet, () => sceneSource),
+        contribute(workspaceAreasFacet, () => modeling),
         contribute(workspaceAreasFacet, () => namedViews.contribution),
         contribute(workspaceAreasFacet, () => debug.contribution),
         contribute(workspaceAreasFacet, () => variablesView),

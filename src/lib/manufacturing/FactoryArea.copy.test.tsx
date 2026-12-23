@@ -1,10 +1,10 @@
 import {
   checkBodies,
-  collectFiles,
-  uploadProject,
-  registry,
   clickButton,
+  collectFiles,
+  registry,
   submittedParts,
+  uploadProject,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import { prepareProjectSubmission } from '@src/lib/manufacturing/FactoryAreaSubmissionFixture'
 import type { App } from '@src/lib/app'
@@ -19,7 +19,8 @@ import { expect, it } from 'vitest'
 import { TestNavigation } from '@src/test-setup/navigation'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { getProjectArchiveEntrypointPath } from '@src/lib/cloudProjects/runtime/archive'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 
 it('validates and copies the files saved when a local quote is confirmed', async () => {
   const savedAfterReview = {
@@ -84,7 +85,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
   response.resolve(
     Response.json({ id: 'job-5', status: 'new' }, { status: 201 })
   )
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   await waitFor(() =>
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
       '/project/copy?workspace=manufacture&scope=project',
@@ -100,7 +101,7 @@ it('validates and copies the files saved when a local quote is confirmed', async
     expect.arrayContaining([
       ...updatedFiles,
       expect.objectContaining({ relativePath: 'pin.kcl' }),
-      expect.objectContaining({ relativePath: 'unselected.kcl' }),
+      expect.objectContaining({ relativePath: 'unselected.txt' }),
     ])
   )
   expect(uploadProject.mock.calls[0][3]).toEqual({ libraryId: 'shared' })
@@ -116,6 +117,22 @@ it('validates and copies the files saved when a local quote is confirmed', async
       },
       { path: 'pin.kcl', project_version_id: copyRevision },
     ],
+  })
+})
+
+it('opens the selected STEP in a cloud copy that has no default or KCL file', async () => {
+  const entry = 'parts/shaft.STP'
+  const { approve, jobs, copyRevision } = await prepareProjectSubmission({
+    local: true,
+    entries: [entry],
+  })
+  await approve()
+  await screen.findByText('Job job-5')
+  const archive = uploadProject.mock.calls[0][2]
+  expect(getProjectArchiveEntrypointPath(archive)).toBe(entry)
+  expect(await submittedParts(jobs())).toMatchObject({
+    project_id: 'copy',
+    parts: [{ path: entry, project_version_id: copyRevision }],
   })
 })
 
@@ -152,7 +169,7 @@ it('keeps edits in the local tab when the model changes while the job is being s
   response.resolve(
     Response.json({ id: 'job-5', status: 'new' }, { status: 201 })
   )
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(editor.contents.peek()).toBe('edited')
   expect(navigate).not.toHaveBeenCalled()
   expect(uploadProject).toHaveBeenCalledTimes(1)
@@ -166,7 +183,7 @@ it('requires fresh consent if a saved file changes before saving a local project
     personal.files.map(({ relative_path }) => ({
       relativePath: relative_path,
       data: new TextEncoder().encode(
-        relative_path === 'unselected.kcl' ? 'changed' : relative_path
+        relative_path === 'unselected.txt' ? 'changed' : relative_path
       ),
     }))
   )
@@ -194,7 +211,7 @@ it('resumes an acknowledged cloud copy in a fresh Area after the local source cl
     </TestNavigation>
   )
   clickButton('Confirm and submit')
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(jobs()).toHaveLength(2)
   expect(uploadProject).toHaveBeenCalledOnce()
   expect(account.draft.peek().receipt?.id).toBe('job-5')
@@ -245,25 +262,15 @@ it('copies the retained quote source without replacing an unrelated tab', async 
     browseElsewhere: true,
   })
   await approve()
-  expect(await screen.findByText('Quote requested')).toBeVisible()
+  expect(await screen.findByText('Job job-5')).toBeVisible()
   expect(jobs()).toHaveLength(1)
   expect(uploadProject).toHaveBeenCalledOnce()
   expect(navigate).not.toHaveBeenCalled()
-  navigate.mockRejectedValueOnce(new Error('Offline'))
-  clickButton('Submit another job')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not open')
-  expect(screen.getByText('Quote requested')).toBeVisible()
-  navigate.mockClear()
-  clickButton('Submit another job')
-  const href = '/project/copy?workspace=manufacture&scope=project'
-  await waitFor(() =>
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
-      state: {
-        workspaceTabId: expect.stringMatching(/^project-tab:/),
-        revealArea: expect.objectContaining({ href, areaId: 'manufacturing' }),
-      },
-    })
-  )
+  expect(
+    screen.getByRole('link', { name: 'View job in Zoo Manufacturing' })
+  ).toHaveAttribute('href', expect.stringContaining('?job=job-5'))
+  clickButton('All jobs')
+  expect(navigate).not.toHaveBeenCalled()
   expect(jobs()).toHaveLength(1)
   expect(uploadProject).toHaveBeenCalledOnce()
 })

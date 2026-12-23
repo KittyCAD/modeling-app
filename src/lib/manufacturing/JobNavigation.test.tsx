@@ -20,11 +20,16 @@ import {
 } from '@src/lib/manufacturing/registry/contract'
 import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
+
 const openGlobal = vi.fn()
 const tabStore = {
   openGlobal,
   activeId: signal('selected'),
-  selection: signal<{ workspace: { id: string }; arrangement?: unknown }>(),
+  selection: signal<{
+    tabId?: string
+    workspace: { id: string }
+    arrangement?: unknown
+  }>(),
   items: signal<
     {
       id: string
@@ -97,6 +102,8 @@ afterEach(() => {
   detail.mockReset()
   startRevision.mockReset()
   tabStore.items.value = []
+  tabStore.selection.value = undefined
+  factory.peek().account.draft.value = {}
   navigate.mockReset()
   openGlobal.mockReset()
   tabStore.selection.value = undefined
@@ -325,6 +332,29 @@ it('shows the selected job in the first visible pane and routes other job reques
   fireEvent.click(right.getByText('View Job Details'))
   expectJob(other)
   expect(left.getByText('Job 26ff3cf1')).toBeVisible()
+})
+
+it('leaves a submitted job on its project tab without navigating', async () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  const arrangement = { get: () => area('left', 'global', 'manufacturing') }
+  tabStore.selection.value = {
+    tabId: 'tab',
+    workspace: { id: 'manufacture' },
+    arrangement,
+  }
+  const { account, view } = factory.peek()
+  account.draft.value = { receipt: { id, kind: 'submitted', status: 'new' } }
+  view.open('tab', 'left')
+  detail.mockResolvedValue({ job: { id, status: 'new' } })
+  render(
+    <TestNavigation>
+      <Manufacturing placement={{ id: 'left', arrangement }} />
+    </TestNavigation>
+  )
+  await screen.findByText('Job 26ff3cf1')
+  fireEvent.click(screen.getByText('All jobs'))
+  expect(view.target.peek()).toBeUndefined()
+  expect(navigate).not.toHaveBeenCalled()
 })
 
 it('shows notes for every submitted part and marks blank notes as None', async () => {

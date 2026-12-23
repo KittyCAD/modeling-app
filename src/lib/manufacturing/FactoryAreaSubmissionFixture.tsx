@@ -39,7 +39,7 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { createEditorSave } from '@src/lib/save/save'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import {
   factoryService,
   createJobView,
@@ -52,12 +52,14 @@ import { partsOf } from '@src/lib/manufacturing/draft'
 import type { Part } from '@src/lib/manufacturing/part'
 
 export async function prepareProjectSubmission({
+  entries = ['plate.kcl', 'pin.kcl'],
   multiple = false,
   local = false,
   pendingDrawing = false,
   savedAfterReview = {},
   browseElsewhere = false,
 }: {
+  entries?: string[]
   multiple?: boolean
   local?: boolean
   pendingDrawing?: boolean
@@ -70,7 +72,6 @@ export async function prepareProjectSubmission({
   const id = cloudProjectId
   const revision = 'reviewed-save'
   const copyRevision = 'copied-save'
-  const entries = ['plate.kcl', 'pin.kcl']
   const drawing = 'plate.pdf'
   const library = { id: 'shared', name: 'Shared Projects', org_id: org.id }
   const libraries = [
@@ -93,7 +94,7 @@ export async function prepareProjectSubmission({
     metadata_revision: 'personal-metadata',
     library_id: undefined as string | undefined,
     access,
-    files: [...entries, drawing, 'unselected.kcl'].map((relative_path) => ({
+    files: [...entries, drawing, 'unselected.txt'].map((relative_path) => ({
       id: relative_path,
       relative_path,
       byte_size: 24,
@@ -229,6 +230,8 @@ export async function prepareProjectSubmission({
           { status: 201 }
         )
       if (path === '/org/addresses') return Response.json({ items: [] })
+      if (path === '/org/factory/jobs/job-5')
+        return Response.json({ job: { id: 'job-5', status: 'new' } })
       if (path === '/user/factory/jobs' && init?.method === 'POST')
         return createJob()
       return new Response(null, { status: 404 })
