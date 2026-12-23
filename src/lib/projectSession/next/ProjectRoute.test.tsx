@@ -93,6 +93,7 @@ import * as desktop from '@src/lib/isDesktop'
 import { computed, signal } from '@preact/signals-core'
 import { contribute, factory, Registry, provide, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
+import imageExtension from '@src/lib/image/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -843,6 +844,36 @@ describe('project screen', () => {
       await screen.findByRole('button', { name: 'Expand ' + label })
     ).toBeVisible()
   })
+
+  it.each(['click', 'dblClick'] as const)(
+    'keeps the active PNG in Image without opening Code on %s',
+    async (action) => {
+      await services.replace(menuEntries, [imageExtension])
+      const path = '/projects/Bracket/part.png'
+      const session = openProject('Bracket', [
+        { name: 'part.png', path, children: null },
+      ])
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor(path, {
+          bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+        })
+      )
+      requireSuccess(editors.createAreaGroup(editor))
+      await renderFilesPane(
+        session,
+        undefined,
+        '/local/%2Fprojects%2FBracket?file=part.png'
+      )
+      const user = userEvent.setup()
+      const image = await screen.findByRole('region', { name: 'Image' })
+      await user[action](
+        await screen.findByRole('treeitem', { name: 'part.png' })
+      )
+      expect(image).toBeVisible()
+      expect(screen.queryByRole('region', { name: 'Code' })).toBeNull()
+    }
+  )
 
   it('reveals collapsed Code when the selected text file is activated again', async () => {
     const path = '/projects/Bracket/notes.txt'
