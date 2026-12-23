@@ -1,6 +1,10 @@
 import { useLayoutEffect } from 'react'
 import toast from 'react-hot-toast'
-import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import { isErr } from '@src/lib/trap'
+import {
+  openAndRevealArea,
+  type AvailableArea,
+} from '@src/lib/workspaces/automation'
 import { revealDefaultArea, type Arrangement } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
@@ -41,16 +45,26 @@ export function useAreaReveal(
       if (next !== arrangement.get()) arrangement.set(next)
       return
     }
-    // Share a column for Home's two navigation Areas to leave room for Modeling.
-    const below =
-      fromEditor && arrangement.definition.id === 'home.preview'
-        ? { files: 'kcl.feature-tree', 'kcl.feature-tree': 'files' }[area.id]
-        : undefined
-    const result = openAndRevealArea(
-      arrangement,
-      area,
-      below ? { below } : undefined
-    )
-    if (result instanceof Error) toast.error(result.message)
+    const result = fromEditor
+      ? revealEditorArea(arrangement, area)
+      : openAndRevealArea(arrangement, area)
+    if (isErr(result)) toast.error(result.message)
   }, [arrangement, area, request, fromEditor])
+}
+
+/** Prefer one navigation column on Home, but allow any usable split. */
+export function revealEditorArea(
+  arrangement: Arrangement,
+  area: AvailableArea
+) {
+  if (arrangement.definition.id === 'home.preview') {
+    const below = { files: 'kcl.feature-tree', 'kcl.feature-tree': 'files' }[
+      area.id
+    ]
+    if (below) {
+      const stacked = openAndRevealArea(arrangement, area, { below })
+      if (!isErr(stacked)) return stacked
+    }
+  }
+  return openAndRevealArea(arrangement, area)
 }
