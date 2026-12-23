@@ -69,42 +69,9 @@ export const homeComposer: Workspace = {
     children: [recentChats, area('home.composer', 'global')],
   },
 }
-const homeModelTools = [
-  area('home-feature-tree', 'file', 'kcl.feature-tree', true),
-  area('home-named-views', 'file', 'kcl.named-views', true),
-  area('home-code', 'file', 'editors.code', true),
-]
-
-export function homeModelColumn(
-  viewer: LayoutLeaf,
-  includeTool: (item: LayoutLeaf) => boolean = () => true
-): Layout {
-  const tools = homeModelTools.filter(includeTool)
-  if (!tools.length) return viewer
-  return {
-    kind: 'split',
-    id: 'home-model-column',
-    direction: 'horizontal',
-    sizes: [70, 30],
-    children: [
-      viewer,
-      {
-        kind: 'split',
-        id: 'home-model-tools',
-        direction: 'vertical',
-        sizes: tools.map(() => 1),
-        children: tools,
-      },
-    ],
-  }
-}
-
 function projectHome(preview: boolean): Workspace {
-  const children: Layout[] = [recentChats, area('ttc', 'project')]
-  if (preview)
-    children.push(
-      homeModelColumn(area('modeling-scene', 'file', 'kcl.modeling'))
-    )
+  const children = [recentChats, area('ttc', 'project')]
+  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
   return {
     id: 'home.preview',
     globalId: 'home.dashboard',
