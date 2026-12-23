@@ -3,13 +3,15 @@ import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ScopeLabel } from '@src/lib/statusBar/StatusBar'
 import { selectedResource } from '@src/lib/workspaces/tabs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import type { WorkspaceController } from '@src/lib/workspaces/registry/tabScopes'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { PATHS } from '@src/lib/navigation/paths'
 import { Link } from '@src/lib/navigation/NavigationView'
 
 export function globalWorkspaceController(
-  controller: ReturnType<typeof createGlobalWorkspace>
+  controller: ReturnType<typeof createGlobalWorkspace>,
+  inputs: WorkspaceShellInputs
 ): WorkspaceController {
   return {
     connect: controller.connect,
@@ -43,7 +45,10 @@ export function globalWorkspaceController(
               ]
             : [],
         },
-        content: <GlobalWorkspace controller={controller} />,
+        // Home and projects must share one selection signal to animate between them.
+        content: (
+          <GlobalWorkspace controller={controller} tabs={inputs.tabs.value} />
+        ),
       }
     },
   }
@@ -51,8 +56,10 @@ export function globalWorkspaceController(
 
 function GlobalWorkspace({
   controller,
+  tabs,
 }: {
   controller: ReturnType<typeof createGlobalWorkspace>
+  tabs: WorkspaceShellInputs['tabs']['value']
 }) {
   useSignals()
   const screen = controller.screen.value
@@ -97,8 +104,8 @@ function GlobalWorkspace({
           scope: 'global',
         }}
         areas={controller.areas.value}
-        tabs={controller.tabs}
-        selection={controller.tabs.selection}
+        tabs={tabs}
+        selection={tabs?.selection}
         companions={controller.companions.value}
         arrangement={arrangement}
         layout={layout}

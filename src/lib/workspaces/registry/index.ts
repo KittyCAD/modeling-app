@@ -331,7 +331,7 @@ export default [
           registerScope(
             globalScope,
             (app, _context, { signal }) => loadGlobal(app, signal),
-            () => globalWorkspaceController(global)
+            (inputs) => globalWorkspaceController(global, inputs)
           ),
           provide(workspaceTabsService, tabs),
           workspaceCommandProvider(

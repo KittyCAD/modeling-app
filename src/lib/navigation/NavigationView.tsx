@@ -1,7 +1,9 @@
 import {
   Component,
   createContext,
+  isValidElement,
   useContext,
+  useDeferredValue,
   type ReactNode,
   type ComponentProps,
 } from 'react'
@@ -101,10 +103,17 @@ export function NavigationView({
   layout?: (view: ReactNode) => ReactNode
   renderError?: FailureView
 }) {
-  // Workspace selection reads the committed visit synchronously. Deferring
-  // only the view can leave the outgoing Home empty for a frame.
   useSignals()
-  const screen = navigation.presentation.value
+  const current = navigation.presentation.value
+  const deferred = useDeferredValue(current)
+  // A mounted shell must receive its new props alongside the live selection.
+  // When replacing it, keep the outgoing view visible if the next one suspends.
+  const sameView =
+    isValidElement(current?.view) &&
+    isValidElement(deferred?.view) &&
+    current.view.type === deferred.view.type &&
+    current.view.key === deferred.view.key
+  const screen = sameView || !deferred ? current : deferred
   if (!screen) return null
   const { entry, view, failure } = screen
   const content = renderError ? (
