@@ -4666,6 +4666,22 @@ async fn clean_document_has_no_diagnostics() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn fixing_the_last_lint_clears_information_diagnostics() {
+    let server = kcl_lsp_server_mock_execution().await.unwrap();
+    let uri = "file:///test.kcl";
+    server.did_open(did_open_params("extrude_001 = 1\n")).await;
+    {
+        let diagnostics = server.diagnostics_map.get(uri).expect("expected a naming lint");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Some(DiagnosticSeverity::INFORMATION));
+        assert!(diagnostics[0].message.contains("lowerCamelCase"));
+    }
+
+    server.did_change(did_change_params("extrude001 = 1\n", 2)).await;
+    assert!(server.diagnostics_map.get(uri).is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn repeated_pass_settles_on_the_same_diagnostics() {
     // Each pass clears the Error and Warning diagnostics and publishes them
     // again. Re-sending identical text runs a whole pass, because a document
