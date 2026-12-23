@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
-  default: () => null,
+  default: () => <li />,
 }))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 vi.mock('@src/lib/boot', () => ({
@@ -88,15 +88,29 @@ function renderHomeHeader({
 
 function renderProjectLibraryPreviewRow(
   library: ProjectLibrary,
-  selectLibrary?: (id?: string) => void
+  {
+    selectLibrary,
+    projectCount = 0,
+    query = '',
+  }: {
+    selectLibrary?: (id?: string) => void
+    projectCount?: number
+    query?: string
+  } = {}
 ) {
   render(
     <MemoryRouter>
       <ProjectLibraryPreviewRow
         selectLibrary={selectLibrary}
         library={library}
-        projects={[]}
-        query=""
+        projects={Array.from({ length: projectCount }, (_, index) => ({
+          id: String(index),
+          name: 'Project ' + index,
+          source: 'remote',
+          status: 'cloud-only',
+          readWriteAccess: true,
+        }))}
+        query={query}
         projectStatuses={new Map()}
         projectActions={projectActions}
         fileOperations={{
@@ -214,9 +228,40 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
+  it('shows the preview count and opens the full library', () => {
+    const selectLibrary = vi.fn()
+    renderProjectLibraryPreviewRow(cloudLibrary, {
+      selectLibrary,
+      projectCount: 19,
+    })
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(6)
+    expect(screen.getByRole('region')).toHaveTextContent(
+      'Showing 6 of 19 \u00b7 View all 19 projects'
+    )
+    const link = screen.getByRole('link', { name: 'View all 19 projects' })
+    expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
+    fireEvent.click(link)
+    expect(selectLibrary).toHaveBeenCalledWith(cloudLibrary.id)
+  })
+
+  it.each([
+    { projectCount: 6, query: '' },
+    { projectCount: 7, query: 'Project' },
+  ])(
+    'omits the link when all $projectCount projects are visible',
+    ({ projectCount, query }) => {
+      renderProjectLibraryPreviewRow(cloudLibrary, { projectCount, query })
+
+      expect(screen.getAllByRole('listitem')).toHaveLength(projectCount)
+      expect(screen.queryByText(/Showing/)).toBeNull()
+      expect(screen.queryByRole('link', { name: /View all/ })).toBeNull()
+    }
+  )
+
   it('selects a library inside the Area and preserves modified link clicks', () => {
     const selectLibrary = vi.fn()
-    renderProjectLibraryPreviewRow(cloudLibrary, selectLibrary)
+    renderProjectLibraryPreviewRow(cloudLibrary, { selectLibrary })
     const link = screen.getByTestId('project-library-link')
     expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
     fireEvent.click(link, { ctrlKey: true })

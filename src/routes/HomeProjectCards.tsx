@@ -190,6 +190,18 @@ export function ProjectLibraryPreviewRow({
           No projects
         </p>
       )}
+      {previewProjects.length < projects.length && (
+        <p className="m-0 text-xs text-2">
+          Showing {previewProjects.length} of {projects.length} &middot;{' '}
+          <Link
+            to={libraryRoute}
+            onClick={openLibrary}
+            className="font-medium text-link underline underline-offset-2"
+          >
+            View all {projectCountLabel(projects.length)}
+          </Link>
+        </p>
+      )}
     </section>
   )
 }
