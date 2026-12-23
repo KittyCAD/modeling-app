@@ -3,7 +3,10 @@ import type { KclManager } from '@src/lang/KclManager'
 import { AxisNames, EXPORT_PROJECT_ARCHIVE_COMMAND } from '@src/lib/constants'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { openSettings } from '@src/lib/settings/navigation'
+import {
+  openSettingsFromMenu,
+  settingsMenuSections,
+} from '@src/lib/settings/menu'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { Project } from '@src/lib/project'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
@@ -37,6 +40,8 @@ export function modelingMenuCallbackMostActions({
 }) {
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
+    const section = settingsMenuSections[data.menuLabel]
+    if (section) return openSettingsFromMenu(router, section)
     if (data.menuLabel === 'File.Create project') {
       selectCommand(commandBarActor, {
         groupId: 'projects',
@@ -83,14 +88,6 @@ export function modelingMenuCallbackMostActions({
           name: currentProject?.name,
         },
       })
-    } else if (data.menuLabel === 'File.Preferences.User settings') {
-      void openSettings(router, { tab: 'user' })
-    } else if (data.menuLabel === 'File.Preferences.Keybindings') {
-      void openSettings(router, { tab: 'keybindings' })
-    } else if (data.menuLabel === 'Edit.Change project directory') {
-      void openSettings(router, { tab: 'user', target: 'libraries' })
-    } else if (data.menuLabel === 'File.Preferences.Project settings') {
-      void openSettings(router, { tab: 'project' })
     } else if (data.menuLabel === 'File.Sign out') {
       authActor.send({ type: 'Log out' })
     } else if (
@@ -103,8 +100,6 @@ export function modelingMenuCallbackMostActions({
         groupId: 'settings',
         name: 'app.theme',
       })
-    } else if (data.menuLabel === 'File.Preferences.User default units') {
-      void openSettings(router, { tab: 'user', target: 'defaultUnit' })
     } else if (data.menuLabel === 'File.Add file to project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
       selectCommand(commandBarActor, {
