@@ -1095,9 +1095,20 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await expect(
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
-      await expect(
-        homePage.projectCardTitle.filter({ hasText: 'Bracket' })
-      ).toHaveCount(2)
+      const localLibraries = page.getByRole('region', {
+        name: 'Local Libraries',
+      })
+      const local = localLibraries.getByRole('region', {
+        name: 'Local Projects library',
+        exact: true,
+      })
+      const client = localLibraries.getByRole('region', {
+        name: 'Client Projects library',
+        exact: true,
+      })
+      const bracket = { name: 'Bracket', exact: true }
+      await expect(local.getByRole('heading', bracket)).toBeVisible()
+      await expect(client.getByRole('heading', bracket)).toBeVisible()
 
       await page.getByRole('button', { name: 'Commands' }).click()
       await page.getByRole('option', { name: 'rename project' }).click()
@@ -1118,14 +1129,12 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(
-        page.getByRole('heading', {
+        client.getByRole('heading', {
           name: 'Updated Client Bracket',
           exact: true,
         })
       ).toBeVisible()
-      await expect(
-        page.getByRole('heading', { name: 'Bracket', exact: true })
-      ).toBeVisible()
+      await expect(local.getByRole('heading', bracket)).toBeVisible()
       const originalProjectToml = await fs.readFile(
         await fs.join(libraries[0].path, 'bracket', 'project.toml')
       )
