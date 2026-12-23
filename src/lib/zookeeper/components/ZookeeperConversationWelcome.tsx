@@ -1,10 +1,10 @@
 import { type RefObject, useId, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { MarkdownText } from '@src/components/MarkdownText'
+import { reportRejection } from '@src/lib/trap'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 import { useApp } from '@src/lib/boot'
-import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import mascot from '@src/lib/zookeeper/components/mel.png'
 import styles from './ZookeeperConversationWelcome.module.css'
 
@@ -64,6 +64,7 @@ export function ZookeeperAnnouncements({
   heading,
   announcement = 'simulations',
 }: GreetingProps & WelcomeProps) {
+  const { registry } = useApp()
   const titleId = useId()
   const [dismissed, setDismissed] = useState(false)
   return (
@@ -74,23 +75,35 @@ export function ZookeeperAnnouncements({
       className={styles.announcements}
     >
       <div className={styles.banner}>
-        <h3 id={titleId}>
+        <h3
+          id={titleId}
+          aria-label={
+            home && announcement === 'simulations'
+              ? 'New Simulations are available on Pro and up.'
+              : undefined
+          }
+        >
           {announcement === 'feed' ? (
             "Here's what's new in Zoo:"
           ) : (
             <>
               <span className={styles.badge}>New</span>
-              <a
-                href={withSiteBaseURL('/account/billing')}
-                onClick={openExternalBrowserIfDesktop()}
-                target="_blank"
-                rel="noreferrer"
-                className="hover:underline"
-              >
-                {home
-                  ? 'Simulations are available on Pro and up.'
-                  : 'Simulations on Pro and up'}
-              </a>
+              <span>
+                {home ? 'Simulations are available on ' : 'Simulations on '}
+                <button
+                  type="button"
+                  className="m-0 border-0 bg-transparent p-0 text-link underline underline-offset-2 [font:inherit] hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  onClick={() => {
+                    void registry
+                      .required(workspaceTabsService)
+                      .openGlobal('account', 'account.billing')
+                      .catch(reportRejection)
+                  }}
+                >
+                  Pro and up
+                </button>
+                {home && '.'}
+              </span>
             </>
           )}
         </h3>
