@@ -152,7 +152,7 @@ export class HomePageFixture {
   }
 
   expectIsCurrentPage = async () => {
-    await expect(this.page).toHaveURL(/\/library\/[^/?#]+/)
+    await expect(this.page).toHaveURL(/[?&]library=[^&#]+/)
     await expect(
       this.page.getByTestId('home-header').getByRole('heading', { level: 1 })
     ).toBeVisible()

@@ -1,5 +1,8 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   registry,
+  jobExtensions,
+  manufacturingList,
   clickButton,
   fillField,
   chooseModel,
@@ -22,22 +25,17 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import workspaces from '@src/lib/workspaces/registry'
-import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
+
 import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { partsOf } from '@src/lib/manufacturing/draft'
 
 it('keeps an unfinished manufacturing submission until the user confirms replacing it', async () => {
-  const account = await projectQuote()
+  const account = await projectQuote(undefined, undefined, jobExtensions)
   const unfinished = { parts: [cloudPart('another.kcl')] }
   seedDraft(account, unfinished)
-  const router = registry.required(routerService)
-  router.setLocation({
-    ...router.location.peek(),
-    search: '?workspace=manufacture&job=' + jobId,
-  })
   vi.spyOn(account, 'detail').mockResolvedValue({
     is_expedited: false,
     job: {
@@ -68,11 +66,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
       },
     },
   })
-  render(
-    <MemoryRouter>
-      <ManufacturingJobs />
-    </MemoryRouter>
-  )
+  render(<TestNavigation>{manufacturingList(jobId)}</TestNavigation>)
   const start = () => clickButton('Revise job')
   await screen.findByText('model-save')
   start()
@@ -119,7 +113,7 @@ it.each(['unbound', 'other project'])(
     const projects = testProjects()
     const account = await projectQuote(projects, undefined, [workspaces])
     const navigate = vi.fn()
-    registry.required(routerService).setNavigate(navigate)
+    registry.required(routerService).connect(navigate)
     const draft = {
       jobId,
       jobVersionId: 'job-save',
@@ -182,7 +176,7 @@ it.each([
   'revises only the latest saved KCL job from Manufacturing: $entry, $base',
   async ({ entry, base }) => {
     const projects = testProjects()
-    const account = await projectQuote(projects)
+    const account = await projectQuote(projects, undefined, jobExtensions)
     const model = { material: 'Aluminum', finish: 'Anodized', quantity: 1 }
     const summary = {
       ...job,
@@ -260,22 +254,15 @@ it.each([
     vi.stubGlobal('fetch', request)
     await account.refresh()
     const router = registry.required(routerService)
-    const navigate = vi.fn()
-    router.setNavigate(navigate)
-    router.setLocation({
-      ...router.location.peek(),
-      pathname: '/project/' + cloudProjectId,
-      search: '?workspace=manufacture&file=pin.kcl',
-    })
     const history = render(
-      <MemoryRouter>
-        <ManufacturingJobs />
-      </MemoryRouter>
+      <TestNavigation>{manufacturingList()}</TestNavigation>
     )
     clickButton(/Job c2965d7f/)
     clickButton('View Job Details')
     await screen.findByText('model-2')
-    expect(navigate).not.toHaveBeenCalled()
+    expect(selectionEntry(router.selection.peek()).search).toBe(
+      '?workspace=manufacture&job=' + jobId
+    )
     const revise = screen.queryByRole('button', { name: 'Revise job' })
     if (entry === 'plate.step') {
       expect(revise).toBeNull()
@@ -398,7 +385,9 @@ it.each([
     clickButton('Submit another job')
     await waitFor(() => expect(account.draft.peek()).toEqual({}))
     expect(screen.queryByText('Job revised')).toBeNull()
-    expect(navigate).not.toHaveBeenCalled()
+    expect(selectionEntry(router.selection.peek()).search).toBe(
+      '?workspace=manufacture'
+    )
     const posts = request.mock.calls.filter(
       ([, init]) => init?.method === 'POST'
     )

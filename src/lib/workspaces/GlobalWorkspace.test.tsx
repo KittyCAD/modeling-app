@@ -1,3 +1,5 @@
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
 import { useMemo } from 'react'
@@ -12,25 +14,28 @@ import {
   within,
 } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import home from '@src/lib/home/registry'
 import { area } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
-import { isDesignDraft, historyForTab } from '@src/lib/workspaces/tabs'
+import {
+  isDesignDraft,
+  historyForTab,
+  selectedResource,
+} from '@src/lib/workspaces/tabs'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import workspaces from '@src/lib/workspaces/registry'
 import {
   type AreaContribution,
+  navigationFacet,
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { GlobalWorkspace } from '@src/lib/workspaces/GlobalWorkspaceView'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import homeProjects from '@src/registry/extensions/homeProjects'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 const send = vi.fn()
@@ -66,25 +71,25 @@ function Home() {
 }
 
 async function setup() {
-  const routes = createRouterRegistryService()
+  const routes = createNavigationService()
   const providers = slot([])
   await registry.configure([
     workspaces,
     home,
     homeProjects,
+    contribute(navigationFacet, () => jobNavigation),
     viewer,
     projectAreas,
     contribute(workspaceAreasFacet, () => homeComposerArea),
     providers,
     provide(routerService, routes),
   ])
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={routes} />
             <Home />
           </>
         ),
@@ -92,7 +97,7 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView service={routes} router={router} />)
   await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
   return { router, providers }
 }
@@ -161,7 +166,7 @@ it('returns to the same chat draft through layout history without claiming a dif
   await vi.waitFor(() => expect(home.canUndo()).toBe(true))
   await act(async () => home.undo())
   expect(tabs.selection.peek()?.arrangement).toBe(draft)
-  expect(router.state.location.state).toMatchObject(state)
+  expect(router.entry.state).toMatchObject(state)
   await vi.waitFor(() => expect(draft.canRedo()).toBe(true))
   await act(async () => draft.redo())
   expect(tabs.selection.peek()?.arrangement).toBe(home)
@@ -240,3 +245,63 @@ it('opens Projects when a saved workspace contained only Project Drawer', () => 
   })
   expect(arrangement.get()).toEqual(area('drawer', 'global', 'cad'))
 })
+
+it('keeps a job selected when its navigation provider is disabled', async () => {
+  const { router } = await setup()
+  await act(() => router.navigate('/home?job=missing'))
+  expect(screen.getByRole('status').textContent).toBe(
+    'This job is unavailable. Manufacturing is disabled.'
+  )
+  expect(router.entry.search).toBe('?job=missing')
+  fireEvent.click(screen.getByRole('link', { name: 'Open Home' }))
+  expect(router.entry.search).toBe('')
+  expect(screen.queryByText(/This job is unavailable/)).toBeNull()
+})
+
+it('keeps Home under Telemetry and releases its composer when a project takes over', async () => {
+  const { router } = await setup()
+  await act(() => router.navigate('/home/telemetry'))
+  expect(screen.getByRole('textbox', { name: 'Ask Zookeeper' })).toBeVisible()
+  await act(() => router.navigate('/project/new?workspace=modeling'))
+  expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
+  expect(
+    registry.required(workspaceTabsService).selection.peek()
+  ).toBeUndefined()
+})
+
+it('keeps the selected library and sort on its tab across workspace changes', async () => {
+  const { router } = await setup()
+  const tabs = registry.required(workspaceTabsService)
+  await act(() => router.navigate('/home?library=team%2Fa%252Fb&sort_by=name'))
+  const initial = tabs.selection.peek()
+  expect(initial?.workspace.id).toBe('home.library')
+  expect(selectedResource(tabs)).toMatchObject({
+    kind: 'library',
+    id: 'team/a%2Fb',
+  })
+  await act(async () => {
+    await initial?.select('design')
+  })
+  expect(tabs.selection.peek()?.tabId).toBe(initial?.tabId)
+  expect(tabs.selection.peek()?.workspace.id).toBe('design')
+  expect(selectedResource(tabs)?.id).toBe('team/a%2Fb')
+  await act(async () => {
+    await tabs.selection.peek()?.select('home.library')
+  })
+  expect(router.entry.search).toBe('?library=team%2Fa%252Fb&sort_by=name')
+  await act(() => router.navigate('/home'))
+  expect(selectedResource(tabs)).toBeUndefined()
+})
+
+it.each(['library=', 'library=a&library=b', 'library=a&job=b'])(
+  'keeps an ambiguous or invalid selection unavailable for %s',
+  async (query) => {
+    const { router } = await setup()
+    await act(() => router.navigate('/home?' + query))
+    expect(
+      selectedResource(registry.required(workspaceTabsService))
+    ).toMatchObject({ kind: 'unavailable', id: null })
+    expect(screen.getByRole('status')).toBeVisible()
+    expect(router.entry.search).toBe('?' + query)
+  }
+)

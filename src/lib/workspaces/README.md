@@ -34,8 +34,9 @@ Adding a card, changing or canceling a plan, and reviewing account deletion open
 
 ## Browse projects in one Tab
 
-A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
-`defaultScope`. Its layout stays with the Tab. Select a project in Projects
+A project Tab owns its optional file selection. A project Workspace can use
+`fileRules` to match a selected file by path, extension, or language. A global
+Workspace can also support projects with `scopes: ['global', 'project']`. Its layout stays with the Tab. Select a project in Projects
 to populate Project Files, then select a file to show it in compatible Areas.
 Selecting a project in Manufacture reuses a Manufacture Tab for that project
 when one exists. Otherwise it binds the current Tab to the project, keeping
@@ -45,7 +46,7 @@ its entrypoint. In Project Files, **Open in new Tab** explicitly opens another
 visible Tab for the same project. These Tabs share document buffers and keep
 separate file selections and arrangements.
 
-To save a personal layout that works this way, enable **Keep this Workspace
+To extend a global layout to projects, enable **Keep this Workspace
 when selecting projects and files** in Workspace settings. An Area can supply
 an `Unbound` component to show until the Tab has its required project or file.
 

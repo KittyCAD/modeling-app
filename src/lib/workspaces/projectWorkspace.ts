@@ -1,3 +1,5 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { shellAddress } from '@src/lib/navigation/selection'
 import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
@@ -5,7 +7,7 @@ import {
   saveToProject,
   projectKey,
 } from '@src/lib/workspaces/projectDefinitions'
-import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import { settingsLink } from '@src/lib/settings/navigation'
 import {
   globalWorkspaceOptions,
   matchesWorkspace,
@@ -30,7 +32,7 @@ import {
   workspaceTabId,
 } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
-import type { TabBinding } from '@src/lib/workspaces/scope'
+import type { ProjectBinding } from '@src/lib/workspaces/scope'
 import { reportRejection } from '@src/lib/trap'
 
 /** History identifies a Tab locally. A pasted URL selects its resource without carrying that identity. */
@@ -54,8 +56,8 @@ export function createProjectWorkspace(
   let published: { key: string; href: string } | undefined
   let displayed: { key: string; tabId: string; editor?: Editor } | undefined
   const current = computed(() => {
-    const { location: currentLocation, navigate } = inputs.router.value
-    const location = currentLocation.value
+    const { selection, navigate } = inputs.router.value
+    const location = selectionEntry(selection.value)
     const tabs =
       location.pathname.startsWith(PATHS.LOCAL + '/') ||
       location.pathname.startsWith(PATHS.PROJECT + '/')
@@ -81,16 +83,13 @@ export function createProjectWorkspace(
       location.pathname + location.search,
       'https://app.zoo.dev'
     )
-    const route = resolveNavigation(url, inputs.navigation.value)
-    const { target, workspace: requestedWorkspace, projectOnly } = route
-    const job = url.searchParams.get('job')
-    const publish: typeof route.publish = (next, id) => {
-      const href = route.publish(next, id)
-      if (!job || id !== 'manufacture' || requestedWorkspace !== id) return href
-      if (next.scope !== 'file' || !href.startsWith(url.pathname + '?'))
-        return href
-      return href + '&job=' + encodeURIComponent(job)
-    }
+    const {
+      target,
+      problem,
+      workspace: requestedWorkspace,
+      projectOnly,
+      publish,
+    } = resolveNavigation(url, tabs ? inputs.navigation.value : undefined)
     // A rename changes the tree and Editor together. Only follow that Editor
     // while refreshing the same history entry. A new link owns its own path.
     const previous = displayed?.key === location.key ? displayed : undefined
@@ -103,8 +102,8 @@ export function createProjectWorkspace(
       : undefined
     const resolved = file instanceof Error ? undefined : file
     const filePath = resolved?.relative
-    const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
-      ? { scope: 'file', file: { project: ref, path: filePath } }
+    const binding: ProjectBinding = filePath
+      ? { scope: 'project', project: ref, file: filePath }
       : { scope: 'project', project: ref, projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
@@ -144,7 +143,7 @@ export function createProjectWorkspace(
       )
     const destination =
       requestedWorkspace === 'design'
-        ? binding.scope === 'project'
+        ? !filePath
           ? 'project'
           : candidates.some(
                 (candidate) =>
@@ -160,11 +159,11 @@ export function createProjectWorkspace(
         : destination
     const requested = typeof preference === 'string' ? preference : undefined
     // A locked placement remains usable even if the newly selected file
-    // would ordinarily switch to a different file Workspace.
+    // would ordinarily switch to a different layout.
     const locked =
       tabId &&
       requested &&
-      binding.scope === 'file' &&
+      filePath &&
       tabs?.hasFileLocks(tabId, requested, opening)
     const { workspace, options } = workspaceChoices(
       candidates,
@@ -177,7 +176,7 @@ export function createProjectWorkspace(
       ),
       !!locked
     )
-    // Home and Interface already have file-scoped choices in the preview.
+    // Home and Interface already have project layouts in the preview.
     const preview = workspace?.id === 'home.preview'
     const globals = preview
       ? inputs.definitions.value.filter(
@@ -242,10 +241,12 @@ export function createProjectWorkspace(
 
     const base = new URL(publish({ scope: 'project', project: ref }), url)
       .pathname
-    const onProjectRoute =
+    const shell = shellAddress(location.pathname, location.search)
+    const ownsEntry =
+      shell.project &&
       (url.searchParams.get('version') ?? undefined) === ref.versionId &&
-      (location.pathname === base ||
-        decodeURI(location.pathname) === decodeURI(base))
+      (shell.base === base || decodeURI(shell.base) === decodeURI(base))
+    const onProjectRoute = ownsEntry && !shell.dialog
     function synchronize() {
       if (
         !tabs ||
@@ -254,7 +255,7 @@ export function createProjectWorkspace(
         projects.currentSession.peek() !== opening
       )
         return
-      if (!onProjectRoute) return
+      if (!ownsEntry || problem) return
       // Close can remove the tab before React publishes the replacement route.
       // Do not recreate it while synchronizing the outgoing history entry.
       if (
@@ -293,6 +294,8 @@ export function createProjectWorkspace(
         const failure = tabs.bindPresentation(id, initialView, editors)
         if (failure) reportRejection(failure)
       }
+      // A direct dialog link selects the underlying tab. The dialog owns its address.
+      if (shell.dialog) return
       const merged = new URLSearchParams(location.search)
       const canonical = new URL(href, 'https://app.zoo.dev').searchParams
       for (const key of ['file', 'workspace', 'scope']) {
@@ -300,7 +303,7 @@ export function createProjectWorkspace(
         if (value) merged.set(key, value)
         else merged.delete(key)
       }
-      // Replacing only history state makes React Router reload the same URL on dialog close.
+      // Replacing only history state reloads the same URL on dialog close.
       if (
         merged.toString() === location.search.slice(1) &&
         !location.state?.replaceProject
@@ -332,6 +335,8 @@ export function createProjectWorkspace(
       navigate,
       synchronize,
       selection: {
+        navigationProblem: problem,
+        entryKey: ownsEntry && !problem ? location.key : undefined,
         preview,
         tabs,
         tabId,
@@ -341,7 +346,7 @@ export function createProjectWorkspace(
         arrangement,
         shared,
         options: [...options, ...globalWorkspaceOptions(globals)],
-        settingsHref: workspaceSettingsHref(location),
+        settings: settingsLink(location, { tab: 'user', target: 'workspaces' }),
         projectProblem: tabs?.projectProblem?.value,
         share: project.metadata.readWriteAccess
           ? (item: Workspace) =>
@@ -394,7 +399,7 @@ export function createProjectWorkspace(
             ?.preferred
     }
     const destination = publish(
-      { scope: 'file', file: { project: ref, path: relative } },
+      { scope: 'project', project: ref, file: relative },
       preferred
     )
     if (target === 'newWindow') {
@@ -403,7 +408,9 @@ export function createProjectWorkspace(
     }
     void Promise.resolve(
       target === 'newTab'
-        ? openNewTab(tabs, navigate, destination, { newWorkspaceTab: 'file' })
+        ? openNewTab(tabs, navigate, destination, {
+            newWorkspaceTab: 'independent',
+          })
         : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
     ).catch(reportRejection)
   }
@@ -425,6 +432,7 @@ export function createProjectWorkspace(
           } = current.value.selection
           if (tabId && workspace && arrangement)
             return {
+              entryKey: current.value.selection.entryKey,
               tabId,
               workspace,
               arrangement,

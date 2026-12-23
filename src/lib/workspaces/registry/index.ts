@@ -1,3 +1,9 @@
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { computed } from '@preact/signals-core'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   settingsService,
   settingsFacet,
@@ -11,7 +17,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isDesktop } from '@src/lib/isDesktop'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { observeService, observe } from '@src/registry/inputs'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
@@ -54,19 +60,21 @@ const Tabs = lazy(async () => ({
 }))
 
 // Project links and saved editor layouts still use their original IDs.
-// Only the Design definition for the current scope appears in the picker.
-function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
+// Only the Design layout matching the current selection appears in the picker.
+function design(
+  layout: Workspace['defaultScope'] | 'modeling'
+): WorkspaceCandidate {
   return {
     workspace: {
       statusBar,
-      id: { global: 'design', project: 'project', file: 'modeling' }[scope],
+      id: layout === 'global' ? 'design' : layout,
       globalId: 'design',
       label: 'Design',
-      defaultScope: scope,
-      defaultVersion: scope === 'global' ? 1 : 2,
-      layout: designLayout(scope),
+      defaultScope: layout === 'global' ? 'global' : 'project',
+      defaultVersion: layout === 'global' ? 1 : 2,
+      layout: designLayout(layout),
       fileRules:
-        scope === 'file'
+        layout === 'modeling'
           ? [
               { kind: 'language', id: 'kcl' },
               { kind: 'extension', extension: '.kcl' },
@@ -85,11 +93,7 @@ function interfaceWorkspace(
     priority: -1,
     workspace: {
       statusBar,
-      id: {
-        global: 'api',
-        project: 'interface-project',
-        file: 'interface-file',
-      }[scope],
+      id: scope === 'global' ? 'api' : 'interface-project',
       globalId: 'api',
       label: 'Interface',
       defaultScope: scope,
@@ -118,7 +122,7 @@ function interfaceWorkspace(
 }
 
 const modelDesign: WorkspaceCandidate = {
-  ...design('file'),
+  ...design('modeling'),
   matches: ({ available }) =>
     available === undefined ||
     available.some((area) => area.id === 'kcl.modeling'),
@@ -136,17 +140,23 @@ export const presets: WorkspaceCandidate[] = [
     },
   },
   design('global'),
-  design('project'),
+  {
+    ...design('project'),
+    matches: ({ tab }) => tab.scope === 'project' && !tab.file,
+  },
   modelDesign,
   {
     // Preserve existing editor links for files that have no modeling view.
-    matches: (context) => !matchesWorkspace(modelDesign, context),
+    matches: (context) =>
+      context.tab.scope === 'project' &&
+      !!context.tab.file &&
+      !matchesWorkspace(modelDesign, context),
     workspace: {
       statusBar,
       id: 'code',
       globalId: 'design',
       label: 'Design',
-      defaultScope: 'file',
+      defaultScope: 'project',
       defaultVersion: 1,
       layout: designLayout('code'),
     },
@@ -172,9 +182,10 @@ export const presets: WorkspaceCandidate[] = [
   },
   interfaceWorkspace('global'),
   interfaceWorkspace('project'),
-  interfaceWorkspace('file'),
 ]
 export default [
+  contribute(scopeAddressFacet, () => globalAddress),
+  contribute(tabScopeFacet, () => globalScope),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>
@@ -224,8 +235,12 @@ export default [
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
+      const entry = computed(() => {
+        const current = router.current.value
+        return current && selectionEntry(current.selection.value)
+      })
       const store = createWorkspaceTabs(
-        () => router.current.value?.location.value,
+        () => entry.value,
         () => definitions.value
       )
       const actions = createTabActions(

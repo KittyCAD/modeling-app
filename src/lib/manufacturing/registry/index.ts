@@ -5,6 +5,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { lazy } from 'react'
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
@@ -15,6 +16,7 @@ import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
   workspaceTabsService,
+  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
@@ -145,7 +147,7 @@ function manufactureWorkspace(): WorkspaceCandidate {
       id: 'manufacture',
       label: 'Manufacture',
       defaultScope: 'global',
-      scopes: ['global', 'project', 'file'],
+      scopes: ['global', 'project'],
       defaultVersion: 2,
       layout: {
         kind: 'split',
@@ -229,8 +231,12 @@ const browsing = factory({
     },
   }),
 })
+// Keep the address recognizable while the optional workspace is disabled.
+const jobAddress = contribute(navigationFacet, () => jobNavigation)
+const workspace = contribute(workspaceDefinitionsFacet, manufactureWorkspace)
+export const manufacturingNavigation = [jobAddress, workspace]
 
-export default createZdsPlugin({
+const manufacturing = createZdsPlugin({
   id: 'factory',
   title: 'Manufacture',
   description:
@@ -239,6 +245,7 @@ export default createZdsPlugin({
     [
       account,
       browsing,
+      workspace,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
         workspace: 'hidden' as const,
@@ -250,7 +257,8 @@ export default createZdsPlugin({
         })),
       })),
       ...areas.map((item) => contribute(workspaceAreasFacet, () => item)),
-      contribute(workspaceDefinitionsFacet, manufactureWorkspace),
     ],
   ],
 })
+
+export default [jobAddress, ...manufacturing]

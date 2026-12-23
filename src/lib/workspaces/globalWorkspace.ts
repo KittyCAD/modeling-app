@@ -1,21 +1,30 @@
+import { dialogs, buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
+import { resolveGlobalResource } from '@src/lib/workspaces/globalNavigation'
+import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
 import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
-import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  settingsLink,
+  inSettings,
+  withoutSettings,
+} from '@src/lib/settings/navigation'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
-import { PATHS } from '@src/lib/routePaths'
 import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
 import {
   workspaceChoices,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import type {
+  AreaContribution,
+  Navigation,
+} from '@src/lib/workspaces/registry/contract'
 import {
   isDesignDraft,
   workspaceTabId,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 
 /** Without homebase, Libraries keeps the classic Welcome + Libraries split. */
 function librariesLayout(
@@ -49,12 +58,14 @@ export function createGlobalWorkspace({
   areas,
   companions,
   homebase,
+  navigation,
 }: {
   tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
-  router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
+  router: ReadonlySignal<Pick<RouterRegistryService, 'selection' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
+  navigation: ReadonlySignal<readonly Navigation[]>
   homebase: ReadonlySignal<boolean>
 }) {
   const hasComposer = computed(() =>
@@ -66,21 +77,37 @@ export function createGlobalWorkspace({
     homebase.value && hasComposer.value ? 'home.dashboard' : libraryView.id
   )
   const route = computed(() => {
-    const location = router.value.location.value
-    const requested =
-      new URLSearchParams(location.search).get('workspace') ?? undefined
+    const entry = withoutSettings(selectionEntry(router.value.selection.value))
+    const shell = shellAddress(entry.pathname, entry.search)
+    const location =
+      shell.dialog === dialogs.telemetry
+        ? {
+            ...entry,
+            search: buildDialogReturnUrl('', dialogs.telemetry, entry.search),
+          }
+        : entry
+    const params = new URLSearchParams(location.search)
+    const home = location.pathname === PATHS.HOME
+    const resource = home
+      ? resolveGlobalResource(
+          params,
+          navigation.value,
+          defaultWorkspace.value,
+          (id) => definitions.value.some(({ workspace }) => workspace.id === id)
+        )
+      : undefined
+    const requested = params.get('workspace') ?? resource?.defaultWorkspace
     const store = tabs.value
-    const defaultToLibraries =
-      location.pathname.startsWith(PATHS.LIBRARY + '/') ||
-      (!requested && defaultWorkspace.value === libraryView.id)
+    const preferred = requested ?? defaultWorkspace.value
     const candidates =
-      defaultToLibraries || requested === libraryView.id
+      preferred === libraryView.id ||
+      resource?.defaultWorkspace === libraryView.id
         ? [{ workspace: libraryView }, ...definitions.value]
         : definitions.value
     const choices = workspaceChoices(
       candidates,
       { tab: { scope: 'global' } },
-      requested ?? (defaultToLibraries ? libraryView.id : 'home.dashboard'),
+      preferred,
       store.retainedDefinition(
         workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
         requested
@@ -88,6 +115,9 @@ export function createGlobalWorkspace({
     )
     return {
       location,
+      entryKey: home ? location.key : undefined,
+      resource,
+      unavailable: resource?.problem,
       empty: location.state?.emptyWorkspace === true,
       ...choices,
     }
@@ -100,6 +130,7 @@ export function createGlobalWorkspace({
           return
         return {
           ...view.selection,
+          entryKey: route.value.entryKey,
           tabId: view.tabId,
           arrangement: view.arrangement,
         }
@@ -107,19 +138,19 @@ export function createGlobalWorkspace({
     )
     const stop = effect(() => {
       const store = tabs.value
-      const { location, workspace, empty } = route.value
+      const { location, workspace, empty, resource, entryKey } = route.value
+      if (!entryKey) return
       if (empty) return store.visitEmpty()
       const { pathname, search, state, key } = location
-      if (pathname !== PATHS.HOME && !pathname.startsWith(PATHS.LIBRARY + '/'))
-        return
       const id = workspaceTabId(state, key)
       const href = pathname + search
       store.visitHome(
         href,
         id,
         key,
-        workspace?.label,
-        workspace?.id === 'design' && state?.designDraft === true
+        resource?.label ?? workspace?.label,
+        workspace?.id === 'design' && state?.designDraft === true,
+        resource
       )
     })
     return () => {
@@ -130,7 +161,8 @@ export function createGlobalWorkspace({
   const screen = computed(() => {
     const store = tabs.value
     const { location, empty, workspace, options } = route.value
-    if (!workspace) return
+    // The outgoing Home can still be mounted when a project commits. Never mount a new composer for that project.
+    if (!route.value.entryKey || !workspace) return
     if (empty) return { kind: 'empty' as const }
     const tabId = store.activeId.value
     const designDraft =
@@ -160,15 +192,11 @@ export function createGlobalWorkspace({
       : undefined
     const select = (next: string, areaId?: string) => {
       const params = new URLSearchParams(location.search)
-      const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
-      if (inSettings) params.delete('tab')
-      const pathname =
-        next === 'home.dashboard'
-          ? PATHS.HOME
-          : location.pathname.replace(/\/settings$/, '')
+      const replace = inSettings(selectionEntry(router.value.selection.peek()))
+      const { pathname } = location
       if (
-        next === defaultWorkspace.peek() ||
-        (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
+        next ===
+        (route.peek().resource?.defaultWorkspace ?? defaultWorkspace.peek())
       )
         params.delete('workspace')
       else params.set('workspace', next)
@@ -177,7 +205,7 @@ export function createGlobalWorkspace({
       return router.value.navigate(
         { ...location, pathname, search },
         {
-          replace: inSettings,
+          replace,
           state: {
             ...location.state,
             designDraft: designDraft && next === 'design',
@@ -189,6 +217,7 @@ export function createGlobalWorkspace({
     }
     return {
       kind: 'workspace' as const,
+      unavailable: route.value.unavailable,
       tabId,
       arrangement,
       selection: {
@@ -196,7 +225,10 @@ export function createGlobalWorkspace({
         options: globalWorkspaceOptions(
           options.map((workspace) => ({ workspace }))
         ),
-        settingsHref: workspaceSettingsHref(location),
+        settings: settingsLink(selectionEntry(router.value.selection.value), {
+          tab: 'user',
+          target: 'workspaces',
+        }),
         arrangement,
         select,
         // A fresh chat in another Tab owns the only unassigned prompt.
