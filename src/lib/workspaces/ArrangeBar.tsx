@@ -29,6 +29,7 @@ export function ArrangeBar({
   selection,
   edit,
   areas,
+  sourceLabel,
   pointer,
   startNew,
 }: {
@@ -36,6 +37,7 @@ export function ArrangeBar({
   selection?: WorkspaceSelection
   edit: Editing
   areas: readonly AreaContribution[]
+  sourceLabel?: string
   pointer: ReadonlySignal<Point | undefined>
   startNew: (e: PointerEvent<HTMLElement>, item: LayoutLeaf) => void
 }) {
@@ -97,9 +99,6 @@ export function ArrangeBar({
     edit.pick({ kind: 'add', item: placement(type) })
   }
   if (!current || edit.source) {
-    const source = edit.source?.item
-    const name =
-      areas.find((type) => type.id === source?.areaId)?.label ?? 'Area'
     return (
       <div
         className={styles.bar}
@@ -114,7 +113,7 @@ export function ArrangeBar({
             aria-hidden
           />
           <span className="max-w-44 truncate" role="status">
-            {adding ? 'Placing' : 'Moving'} {name}
+            {adding ? 'Placing' : 'Moving'} {sourceLabel ?? 'Area'}
           </span>
         </span>
         {current && <LayoutHistoryButtons current={current} />}

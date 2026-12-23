@@ -3430,6 +3430,39 @@ describe('project screen', () => {
     expect(tabs.selection.peek()?.arrangement.get()).toBe(layout)
 
     await open('pin.STP')
+    const viewerPane = screen.getByRole('region', { name: '3D Viewer' })
+    await user.pointer({
+      target: within(viewerPane).getByRole('combobox', { name: 'Area type' }),
+      keys: '[MouseRight]',
+    })
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Move or swap…' })
+    )
+    expect(screen.getByText('Moving 3D Viewer')).toBeVisible()
+    await click('Cancel move')
+
+    const arrangement = tabs.selection.peek()?.arrangement
+    await act(async () => arrangement?.begin())
+    const surface = viewerPane.closest('[data-layout-surface]')
+    const corner = viewerPane.querySelector<HTMLElement>(
+      '[data-resize="bottom-right"]'
+    )
+    if (!surface || !corner) throw new Error('Missing resize surface')
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 1200, 800)
+    )
+    corner.setPointerCapture = vi.fn()
+    corner.hasPointerCapture = () => false
+    const pointer = { pointerId: 1, button: 0, isPrimary: true }
+    fireEvent.pointerDown(corner, { ...pointer, clientX: 800, clientY: 600 })
+    fireEvent.pointerMove(corner, { ...pointer, clientX: 700, clientY: 500 })
+    expect(screen.getByText('· Resize').parentElement).toHaveTextContent(
+      '3D Viewer'
+    )
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await act(async () => arrangement?.cancel())
+    expect(localStorage.getItem('zds.workspace.modeling')).toBe(saved)
+
     await click('Collapse 3D Viewer')
     await click('Expand 3D Viewer')
     const scene = within(

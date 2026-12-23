@@ -108,13 +108,12 @@ export function useLayoutDrag(
   return { surface, preview, start, startNew, pointer, track, resize }
 }
 
-export function Grid({
-  preview,
-  areas,
-}: {
+type GridProps = {
   preview: ReturnType<typeof useLayoutDrag>['preview']
-  areas: readonly AreaContribution[]
-}) {
+  areaFor: (item: LayoutLeaf) => AreaContribution | undefined
+}
+
+export function Grid(props: GridProps) {
   const pattern = useId()
   const cell = grid - gutter
   return (
@@ -142,7 +141,7 @@ export function Grid({
         </defs>
         <rect width="100%" height="100%" fill={`url(#${pattern})`} />
       </svg>
-      <DragPreview preview={preview} areas={areas} />
+      <DragPreview {...props} />
     </>
   )
 }
@@ -153,20 +152,12 @@ function labelOffset(position: number, dimension: '100cqw' | '100cqh') {
   return `clamp(${labelInset}px, ${position + 12}px, ${dimension} - 100% - ${labelInset}px)`
 }
 
-function DragPreview({
-  preview,
-  areas,
-}: {
-  preview: ReturnType<typeof useLayoutDrag>['preview']
-  areas: readonly AreaContribution[]
-}) {
+function DragPreview({ preview, areaFor }: GridProps) {
   useSignals()
   const current = preview.value
   if (!current) return null
   const { source, result, point } = current
-  const area = areas.find(
-    (a) => a.id === source.areaId && a.scope === source.scope
-  )
+  const area = areaFor(source)
   const rect = result?.highlight
   return (
     <div

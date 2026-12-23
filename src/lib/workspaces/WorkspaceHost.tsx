@@ -963,7 +963,10 @@ export function WorkspaceHost({
     arrangement?.definition.id === 'modeling'
       ? choices.find((a) => a.id === 'viewer')
       : undefined
-  const areaFor = (item: LayoutLeaf) => {
+  const areaFor = (
+    item: LayoutLeaf,
+    options: readonly AreaContribution[] = choices
+  ) => {
     const binding = contextFor(item)
     if (
       viewer &&
@@ -973,7 +976,7 @@ export function WorkspaceHost({
       hasWorkspaceBinding(binding, viewer)
     )
       return viewer
-    return choices.find((a) => a.id === item.areaId && a.scope === item.scope)
+    return options.find((a) => a.id === item.areaId && a.scope === item.scope)
   }
   // Preserve missing contributions in the document and expose them in Arrange.
   if (!arranging) {
@@ -1169,12 +1172,18 @@ export function WorkspaceHost({
                 selection={selection}
                 edit={edit}
                 areas={host.areas}
+                sourceLabel={source && areaFor(source.item)?.label}
                 pointer={drag.pointer}
                 startNew={drag.startNew}
               />
             </ArrangeBarPortal>
           )}
-          {edit.arranging && <Grid preview={drag.preview} areas={areas} />}
+          {edit.arranging && (
+            <Grid
+              preview={drag.preview}
+              areaFor={(item) => areaFor(item, areas)}
+            />
+          )}
         </div>
       </div>
       {items
