@@ -302,3 +302,84 @@ it('publishes legacy library bookmarks as global selections and restores them on
   })
   expect(push).toHaveBeenCalledTimes(1)
 })
+
+it('keeps a sign-in launch in memory but out of copied links, history and reload', async () => {
+  const project =
+    '/project/bracket?file=part.kcl&cmd=Open&groupId=App&arg=private'
+  const { navigation, service } = mount(project, [
+    {
+      path: '/project/bracket',
+      loader: ({ url }) =>
+        redirect(
+          '/signin?' + new URLSearchParams({ callbackUrl: url.href }).toString()
+        ),
+    },
+  ])
+  await vi.waitFor(() => expect(location.pathname).toBe('/signin'))
+  const live = navigation.presentation.peek()?.entry
+  if (!live) throw new Error('Sign-in did not open')
+  expect(authEntry(live, location.origin).returnTo).toBe(project)
+  const durable = '/project/bracket?file=part.kcl'
+  expect(authEntry(location, location.origin).returnTo).toBe(durable)
+  expect(JSON.stringify(history.state)).not.toContain('private')
+  expect(
+    authEntry(initialEntry(location, history.state), location.origin).returnTo
+  ).toBe(durable)
+  const signIn = history.state
+  await service.navigate('/home')
+  pop(signIn)
+  expect(
+    authEntry(selectionEntry(service.selection.peek()), location.origin)
+      .returnTo
+  ).toBe(durable)
+})
+
+it('restores an external sign-in launch once in the originating tab', () => {
+  const { navigation } = mount('/home')
+  const callback = new URL(
+    '/project/part?file=a.kcl&cmd=Open&groupId=App&arg=private#units',
+    location.origin
+  )
+  const signIn = new URL('https://accounts.example/signin')
+  signIn.searchParams.set('callbackUrl', callback.href)
+  const link = navigation.externalLink(signIn.href)
+  expect(link.href).not.toContain('private')
+  expect(new URL(link.href).searchParams.get('callbackUrl')).toBe(
+    location.origin + '/project/part?file=a.kcl#units'
+  )
+  const departed = new URL(link.depart())
+  expect(departed.href).not.toContain('private')
+  const returned = departed.searchParams.get('callbackUrl')
+  if (!returned) throw new Error('Missing return destination')
+  stop?.()
+  const changed = mount(returned.replace('/project/part', '/project/other'))
+  expect(changed.navigation.presentation.peek()?.launch).toBeUndefined()
+  stop?.()
+  const resumed = mount(returned)
+  expect(
+    resumed.navigation.presentation.peek()?.launch?.params.get('arg')
+  ).toBe('private')
+  expect(location.pathname + location.search + location.hash).toBe(
+    '/project/part?file=a.kcl#units'
+  )
+  expect(JSON.stringify(history.state)).not.toContain('private')
+  stop?.()
+  const replay = mount(returned)
+  expect(replay.navigation.presentation.peek()?.launch).toBeUndefined()
+})
+
+it('keeps the durable sign-in destination when session storage is blocked', () => {
+  const { navigation } = mount('/home')
+  const signIn = new URL('https://accounts.example/signin')
+  signIn.searchParams.set(
+    'callbackUrl',
+    location.origin + '/project/a?cmd=Open&groupId=App&arg=private'
+  )
+  const link = navigation.externalLink(signIn.href)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    throw new DOMException('Storage disabled')
+  })
+  expect(new URL(link.depart()).searchParams.get('callbackUrl')).toBe(
+    location.origin + '/project/a'
+  )
+})

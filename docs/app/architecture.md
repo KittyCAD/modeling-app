@@ -313,6 +313,12 @@ useEffect(() => {
 }, [ready, launch, reveal])
 ```
 
+During sign-in, the live entry keeps launch instructions out of the public
+callback. When sign-in leaves the document, [Navigation](../../src/lib/navigation/signIn.ts)
+saves the instructions in this tab’s session storage. Only the matching
+return address can claim them, once. With storage disabled, sign-in still
+opens the destination and skips the instruction.
+
 ### Browser history
 
 The [browser boundary](../../src/lib/navigation/boundary.ts) reads the address at

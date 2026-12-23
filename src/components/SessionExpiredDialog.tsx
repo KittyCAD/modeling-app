@@ -40,7 +40,7 @@ export function SessionExpiredDialogHostContent({
       void entry.signIn(!!window.electron)
       return
     }
-    window.location.href = entry.signInUrl
+    entry.leaveForSignIn()
   }
 
   return (

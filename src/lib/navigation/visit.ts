@@ -1,8 +1,14 @@
+import { publicCallback } from '@src/lib/navigation/signIn'
 import type { LaunchInstructions } from '@src/lib/navigation/registry/launch'
 import * as Schema from 'effect/Schema'
 import { getOrUndefined } from 'effect/Option'
 import { type Entry, pathOf } from '@src/lib/navigation/entry'
-import { dialogs, activeDialog, readBookmark } from '@src/lib/navigation/paths'
+import {
+  PATHS,
+  dialogs,
+  activeDialog,
+  readBookmark,
+} from '@src/lib/navigation/paths'
 import { persistentQuery } from '@src/lib/navigation/launch'
 import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import { publishedFields } from '@src/lib/navigation/fields'
@@ -45,6 +51,13 @@ export function visitFor(
   launches: LaunchInstructions = []
 ): Visit {
   const params = persistentQuery(entry.search, launches, owners)
+  const callback = params.get('callbackUrl')
+  if (entry.pathname === PATHS.SIGN_IN && callback) {
+    params.set(
+      'callbackUrl',
+      publicCallback(callback, launches, owners).callback
+    )
+  }
   for (const key of Object.values(dialogs)) params.delete(key)
   const entryFields: Visit['entryFields'][number][] = []
   for (const owner of owners) {

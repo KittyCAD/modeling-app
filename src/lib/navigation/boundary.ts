@@ -1,3 +1,4 @@
+import { externalLink, resumeSignIn } from '@src/lib/navigation/signIn'
 import type { LaunchInstructions } from '@src/lib/navigation/registry/launch'
 import { readLaunch } from '@src/lib/navigation/launch'
 import type { Entry } from '@src/lib/navigation/entry'
@@ -66,6 +67,8 @@ export function createBrowserBoundary(
     addresses,
     origin: desktop ? 'https://app.zoo.dev' : url.origin,
     go: (delta) => win.history.go(delta),
+    externalLink: (target) =>
+      externalLink(target, win, launches.peek(), contributions.peek()),
     external: (target) => win.location.replace(target),
     href: (entry) =>
       href(
@@ -110,6 +113,8 @@ export function createBrowserBoundary(
       traversal = next
       void navigation.select(next.entry, 'POP').catch(reportRejection)
     }
+    if (!desktop)
+      resumeSignIn(win, url, initial, launches.peek(), contributions.peek())
     batch(() => restoreFields(contributions.peek(), fields))
     win.addEventListener('popstate', traverse)
     const unsubscribe = navigation.presentation.subscribe((next) => {

@@ -38,6 +38,7 @@ type HistoryPort = {
   origin: string
   go: (delta: number) => void | Promise<void>
   publish: (entry: Entry, change: Change) => void
+  externalLink: (url: string) => { href: string; depart: () => string }
   external: (url: string) => void
   href: (entry: Entry) => string
 }
@@ -167,7 +168,7 @@ export function createNavigation(
             failure = { error: new Error('Unsupported redirect protocol') }
           } else if (target.origin !== history.origin) {
             pending = undefined
-            history.external(target.href)
+            history.external(history.externalLink(target.href).depart())
             return
           } else {
             return select(
@@ -214,6 +215,7 @@ export function createNavigation(
   }
   return {
     presentation,
+    externalLink: history.externalLink,
     navigate,
     select,
     start: () => select(initial, 'REPLACE'),

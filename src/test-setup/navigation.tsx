@@ -55,6 +55,7 @@ export function testNavigation(
       if (change === 'PUSH') entries.splice(++index, Infinity, entry)
       else entries[index] = entry
     },
+    externalLink: (href) => ({ href, depart: () => href }),
     external: () => {},
     href: (entry) =>
       publicPath(
