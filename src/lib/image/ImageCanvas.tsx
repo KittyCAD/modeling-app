@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  type WheelEvent as ReactWheelEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   TransformComponent,
   TransformWrapper,
@@ -8,6 +14,8 @@ import { reportRejection } from '@src/lib/trap'
 import styles from './ImageCanvas.module.css'
 
 const MIN_SCALE = 0.001
+const MAX_SCALE = 16
+const BUTTON_ZOOM = 1.5
 
 /** Each placement owns its transform and releases its object URL when the image changes. */
 export function ImageCanvas({
@@ -29,6 +37,38 @@ export function ImageCanvas({
         ? object.url
         : undefined
   const [failed, setFailed] = useState<string>()
+
+  function zoomBy(ratio: number, cursor?: ReactWheelEvent) {
+    const view = transform.current
+    const wrapper = view?.instance.wrapperComponent
+    if (!view || !wrapper || view.instance.isPanning) return
+
+    // The library's zoomIn and zoomToPoint round small scales to two decimals.
+    const { scale, positionX, positionY } = view.state
+    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * ratio))
+    if (next === scale) return
+    const factor = next / scale
+    const box = wrapper.getBoundingClientRect()
+    const x = cursor ? cursor.clientX - box.left : box.width / 2
+    const y = cursor ? cursor.clientY - box.top : box.height / 2
+    view
+      .setTransform(
+        x + (positionX - x) * factor,
+        y + (positionY - y) * factor,
+        next,
+        cursor ? 0 : 300
+      )
+      .catch(reportRejection)
+  }
+
+  function onWheelCapture(event: ReactWheelEvent) {
+    if (!event.deltaY) return
+    const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+    const delta = event.deltaY * (lines ? 33 : 1)
+    // Trackpad pinches arrive as ctrl+wheel with much smaller deltas.
+    zoomBy(Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.002)), event)
+  }
+
   const fitImage = useCallback((duration = 200) => {
     const el = viewport.current
     const img = image.current
@@ -69,13 +109,20 @@ export function ImageCanvas({
       <TransformWrapper
         ref={transform}
         minScale={MIN_SCALE}
-        maxScale={16}
+        maxScale={MAX_SCALE}
+        // Keep the native listener to cancel animations and page scroll after capture.
+        wheel={{ step: 0 }}
+        // Delayed wheel alignment can interrupt a subsequent Fit or button zoom.
+        autoAlignment={{ disabled: true }}
         limitToBounds={false}
         centerZoomedOut={false}
         panning={{ excluded: ['input', 'textarea', 'button', 'select'] }}
         doubleClick={{ excluded: ['input', 'textarea', 'button', 'select'] }}
       >
-        <TransformComponent wrapperClass={styles.canvas}>
+        <TransformComponent
+          wrapperClass={styles.canvas}
+          wrapperProps={{ onWheelCapture }}
+        >
           <div className={styles.content}>
             {url && failed !== url && (
               <img
@@ -113,9 +160,7 @@ export function ImageCanvas({
               <button
                 type="button"
                 aria-label="Zoom out"
-                onClick={() => {
-                  transform.current?.zoomOut().catch(reportRejection)
-                }}
+                onClick={() => zoomBy(1 / BUTTON_ZOOM)}
               >
                 -
               </button>
@@ -125,9 +170,7 @@ export function ImageCanvas({
               <button
                 type="button"
                 aria-label="Zoom in"
-                onClick={() => {
-                  transform.current?.zoomIn().catch(reportRejection)
-                }}
+                onClick={() => zoomBy(BUTTON_ZOOM)}
               >
                 +
               </button>
