@@ -199,7 +199,9 @@ export function ModelingArgumentFields({
           />
         )
       }
-      case 'selection':
+      case 'selection': {
+        const readOnly =
+          Boolean(submittedValues.nodeToEdit) && !arg.dialog?.allowSelectionEdit
         return (
           <div key={name} className="flex flex-col gap-1">
             {fieldLabel}
@@ -219,11 +221,9 @@ export function ModelingArgumentFields({
                 aria-label={`Select ${label}`}
                 aria-pressed={selection.activeName === name}
                 data-modeling-dialog-selection={selection.activeName === name}
-                disabled={Boolean(submittedValues.nodeToEdit)}
+                disabled={readOnly}
                 title={
-                  submittedValues.nodeToEdit
-                    ? "Selection edits aren't supported yet."
-                    : undefined
+                  readOnly ? "Selection edits aren't supported yet." : undefined
                 }
                 className="m-0 w-full rounded-sm border-0 bg-transparent px-2 py-1 text-left text-[10px] focus-visible:ring-1 focus-visible:ring-primary aria-pressed:text-primary"
                 onFocus={() => selection.focus?.(name, arg)}
@@ -243,7 +243,7 @@ export function ModelingArgumentFields({
                 <div className="max-h-32 overflow-auto">
                   {renderSelectionList?.(
                     value,
-                    submittedValues.nodeToEdit
+                    readOnly
                       ? undefined
                       : (next) => {
                           selection.update(name, next)
@@ -256,6 +256,7 @@ export function ModelingArgumentFields({
             {description}
           </div>
         )
+      }
       case 'boolean':
       case 'options': {
         const choices =

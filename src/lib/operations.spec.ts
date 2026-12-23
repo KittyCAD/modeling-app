@@ -1,4 +1,16 @@
-import { join } from 'path'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'path'
+import {
+  initializeArguments,
+  resolveArguments,
+} from '@src/components/ModelingDialog/arguments'
+import {
+  FileSystemManager,
+  projectFsManager,
+} from '@src/lang/std/fileSystemManager'
+import nodefs from '@src/lib/fs-zds/nodefs'
+import { isArray } from '@src/lib/utils'
+import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
@@ -33,11 +45,20 @@ import {
   indexHideOperations,
 } from '@src/lib/operations'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
-import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import {
+  modelingMachineCommandConfig,
+  type ModelingCommandSchema,
+} from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
-import { enginelessExecutor } from '@src/lib/testHelpers'
+import {
+  createSelectionFromArtifacts,
+  enginelessExecutor,
+} from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import {
+  buildModelingMachineInput,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 function stdlib(name: string): Operation {
@@ -612,6 +633,237 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
       axis: 'Y',
       useOriginal: true,
     })
+  })
+
+  describe('Revolve edit flow', () => {
+    async function editRevolve(
+      code: string,
+      changes: { angle?: string; axis?: string } = {}
+    ) {
+      const {
+        wasmInstance: instance,
+        rustContext,
+        commandBarActor,
+      } = await buildModelingMachineInput()
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext,
+        false
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'revolve'
+      )
+      if (!operation || operation.type !== 'StdLibCall') {
+        throw new Error('Missing revolve')
+      }
+      const artifact = [...artifactGraph.values()].find(
+        (a) => a.type === 'sweep' && a.subType.startsWith('revolve')
+      )
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        artifact,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) {
+        throw edit
+      }
+      if (edit.type !== 'Find and select command') {
+        throw new Error('Expected edit command')
+      }
+      const config = modelingMachineCommandConfig.Revolve
+      if (!config || isArray(config)) {
+        throw new Error('Expected Revolve command')
+      }
+      const context = {
+        ...commandBarActor.getSnapshot().context,
+        selectedCommand: {
+          name: 'Revolve',
+          groupId: 'modeling',
+          scopes: GLOBAL_COMMAND_SCOPES,
+          useModelingDialog: true,
+          needsReview: true,
+          onSubmit: () => undefined,
+          args: config.args,
+        },
+        argumentsToSubmit: edit.data.argDefaultValues ?? {},
+      }
+      const defaults = await initializeArguments(context)
+      const draft: Record<string, unknown> = { ...defaults, ...changes }
+      const axis = config.args?.axis
+      if (axis?.inputType !== 'options') {
+        throw new Error('Missing axis options')
+      }
+      const choices =
+        typeof axis.options === 'function'
+          ? axis.options(context)
+          : axis.options
+      expect(choices.map((choice) => choice.value)).toContain(draft.axis)
+      if (changes.axis === 'Edge') {
+        const segment = [...artifactGraph.values()].find(
+          (a) => a.type === 'segment'
+        )
+        if (!segment) {
+          throw new Error('Missing axis segment')
+        }
+        draft.edge = createSelectionFromArtifacts([segment], artifactGraph)
+      }
+      const args = await resolveArguments(
+        context,
+        draft,
+        rustContext,
+        ast,
+        artifactGraph
+      )
+      if (isErr(args)) {
+        throw args
+      }
+      const result = modelingCommandCodemods.Revolve.transform({
+        args: args as ModelingCommandSchema['Revolve'],
+        ast,
+        artifactGraph,
+        wasmInstance: instance,
+      })
+      if (isErr(result)) {
+        throw result
+      }
+      const output = recast(result.modifiedAst, instance)
+      if (isErr(output)) {
+        throw output
+      }
+      const edited = await enginelessExecutor(
+        assertParse(output, instance),
+        rustContext,
+        false
+      )
+      const updated = getAllOperations(edited.operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'revolve'
+      )
+      if (!updated || updated.type !== 'StdLibCall') {
+        throw new Error('Missing edited revolve')
+      }
+      expect(updated.isError ?? false).toBe(false)
+      const calls = (ops: Operation[]) =>
+        ops.flatMap((op) => (op.type === 'StdLibCall' ? [op.name] : []))
+      expect(calls(getAllOperations(edited.operations))).toEqual(
+        calls(getAllOperations(operations))
+      )
+      if (!changes.axis && operation.labeledArgs.axis.value.type === 'Object') {
+        expect(updated.labeledArgs.axis.value).toEqual(
+          operation.labeledArgs.axis.value
+        )
+      }
+      return {
+        output,
+        instance,
+        axis: updated.labeledArgs.axis.value,
+        defaults,
+      }
+    }
+
+    const profile = `@settings(kclVersion = 3.0)
+spin = Y
+s = sketch(on = XY) {
+  guide = line(start = [0mm, 0mm], end = [0mm, 10mm])
+  c = circle(center = [8mm, 3mm], start = [9mm, 3mm])
+}
+r = region(segments = [s.c])`
+
+    it.each([
+      'X',
+      'Y',
+      'spin',
+      '{ direction = [1, 1], origin = [0, 0] }',
+      '{ direction = [0, 1], origin = [0, 0] }',
+      's.guide',
+    ])('keeps %s on an angle edit', async (axis) => {
+      const code = `${profile}
+body = revolve(r, angle = 90deg, axis = ${axis})`
+      const { output, instance } = await editRevolve(code, { angle: '45deg' })
+      expect(output).toBe(
+        recast(assertParse(code.replace('90deg', '45deg'), instance), instance)
+      )
+    })
+
+    it('switches a custom axis to a selected edge', async () => {
+      const { output } = await editRevolve(
+        `${profile}
+body = revolve(r, angle = 90deg, axis = spin)`,
+        { axis: 'Edge' }
+      )
+      expect(output).toContain('axis = s.guide')
+    })
+
+    it.each([
+      ['X', 'X'],
+      ['Y', 'Y'],
+      ['spin', 'Existing'],
+      ['s.guide', 'Existing'],
+      ['-X', 'Existing'],
+      ['-Y', 'Existing'],
+    ])('uses %s as the edit axis default %s', async (source, expected) => {
+      const { defaults } = await editRevolve(
+        `${profile}\nbody = revolve(r, angle = 90deg, axis = ${source})`
+      )
+      expect(defaults.axis).toBe(expected)
+    })
+
+    it('uses an offset custom axis as the edit axis default Existing', async () => {
+      const axis = '{ direction = [1, 1], origin = [2, 3] }'
+      const { defaults, output } = await editRevolve(
+        `${profile}\nbody = revolve(r, angle = 90deg, axis = ${axis})`,
+        { angle: '45deg' }
+      )
+      expect(defaults.axis).toBe('Existing')
+      expect(output).toContain(`axis = ${axis}`)
+    })
+
+    for (const sample of [
+      'gridfinity-baseplate/main.kcl',
+      'hand-trolley/wheel.kcl',
+    ]) {
+      it.each([
+        {},
+        { angle: sample.startsWith('gridfinity') ? '-45deg' : '180deg' },
+        { axis: 'X' },
+      ])(`edits ${sample} with %j`, async (changes) => {
+        const path = join(process.cwd(), 'public/kcl-samples', sample)
+        const code = readFileSync(path, 'utf8')
+        const files = new FileSystemManager(nodefs.impl)
+        files.dir = dirname(path)
+        const read = vi
+          .spyOn(projectFsManager, 'readFile')
+          .mockImplementation(files.readFile.bind(files))
+        const exists = vi
+          .spyOn(projectFsManager, 'exists')
+          .mockImplementation(files.exists.bind(files))
+        onTestFinished(() => {
+          read.mockRestore()
+          exists.mockRestore()
+        })
+        const { output, instance, axis } = await editRevolve(code, changes)
+        if (!changes.axis) {
+          const origin = sample.startsWith('gridfinity') ? [4, 4] : [0, -3.67]
+          expect(axis).toMatchObject({
+            value: { origin: { value: origin.map((value) => ({ value })) } },
+          })
+        }
+        const expected = sample.startsWith('gridfinity')
+          ? code.replace(
+              'angle = -90deg, axis = axis000',
+              `angle = ${changes.angle ?? '-90deg'}, axis = ${changes.axis ?? 'axis000'}`
+            )
+          : code.replace(
+              /axis = (\{[^}]+\}),/,
+              changes.axis
+                ? 'angle = 360deg, axis = X,'
+                : `axis = $1, angle = ${changes.angle ?? '360deg'},`
+            )
+        expect(output).toBe(recast(assertParse(expected, instance), instance))
+      })
+    }
   })
 
   describe('tagged treatment edit flow', () => {

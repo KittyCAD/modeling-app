@@ -1767,15 +1767,17 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     edge = isErr(edgeSelection)
       ? emptySelections()
       : { graphSelections: [edgeSelection], otherSelections: [] }
+  } else if (axisArg && isExplicitAxisArgument(axisArg)) {
+    // The evaluated direction loses the original expression, including
+    // variables whose current value happens to match a sketch axis.
+    const source = code.slice(...axisArg.sourceRange.map(boundToUtf16)).trim()
+    axis = source === 'X' || source === 'Y' ? source : undefined
   } else if (axisArg) {
     const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
       axisArg,
       artifactGraph
     )
     if (isErr(axisEdgeSelection)) {
-      if (isExplicitAxisArgument(axisArg)) {
-        return { reason: 'Invalid direction-vector axis argument' }
-      }
       axisOrEdge = 'Edge'
       edge = emptySelections()
     } else {
@@ -1867,7 +1869,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
   const argDefaultValues: ModelingCommandSchema['Revolve'] = {
     sketches,
     axisOrEdge,
-    axis,
+    axis: axis ?? 'Existing',
     edge,
     angle,
     tolerance,
