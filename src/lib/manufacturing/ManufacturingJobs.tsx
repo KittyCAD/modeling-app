@@ -307,6 +307,13 @@ function JobDetail({
         <>
           <JobSummary job={row} />
           {notice && <p role="status">{notice}</p>}
+          {!detail.quote && ['new', 'quoting'].includes(detail.job.status) && (
+            <p className="m-0 rounded-lg bg-2 p-3">
+              When your quote is ready, open this job in Manufacturing and
+              choose <strong>View quote</strong>. You can review it here, then
+              approve and pay on the Zoo website.
+            </p>
+          )}
           {detail.quote && (
             <ActionButton
               Element="button"

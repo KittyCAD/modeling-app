@@ -112,6 +112,18 @@ export function QuotePanel({
     })
     return () => controller.abort()
   }, [account, job, attempt, canceled])
+  // The customer can finish checkout in a browser while this pane stays open.
+  useEffect(() => {
+    if (canceled || confirming) return
+    function onFocus() {
+      if (account.quotes.busy.peek()) return
+      refresh((n) => n + 1)
+      if (!account.loading.peek()) void account.refresh()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [account, canceled, confirming])
+
   async function decline() {
     if (account.quotes.busy.peek()) return
     setConfirming(false)
@@ -127,6 +139,16 @@ export function QuotePanel({
   const paid =
     checkout?.payment_status === 'paid' ||
     checkout?.legacy_invoice?.status === 'paid'
+  const handoff =
+    !canceled &&
+    !paid &&
+    checkout &&
+    !checkout.legacy_invoice &&
+    (checkout.payment_attempt
+      ? 'continue'
+      : !expired && canDeclineQuote(job, checkout)
+        ? 'pay'
+        : undefined)
   return (
     <div className={styles.area}>
       <div className={styles.history}>
@@ -155,6 +177,16 @@ export function QuotePanel({
                 quote.
               </p>
             )
+          )}
+          {handoff && (
+            <div className={styles.stack}>
+              <p className="m-0">
+                {handoff === 'continue'
+                  ? 'A payment is already in progress. Continue on the Zoo website to check its status or verify your card.'
+                  : 'On the Zoo website, check the current quote and select Review Payment. Confirm the total and card before choosing Accept quote and pay.'}
+              </p>
+              <Portal job={job.job.id} quote={handoff} variant="primary" />
+            </div>
           )}
           <QuoteSummary
             detail={job}
@@ -199,7 +231,7 @@ export function QuotePanel({
               Retry
             </ActionButton>
           )}
-          <Portal job={job.job.id} quote />
+          {!handoff && <Portal job={job.job.id} quote />}
         </section>
       </div>
     </div>
