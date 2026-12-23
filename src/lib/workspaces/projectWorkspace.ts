@@ -82,11 +82,11 @@ export function createProjectWorkspace(
       'https://app.zoo.dev'
     )
     const route = resolveNavigation(url, inputs.navigation.value)
-    const { target } = route
+    const { target, workspace: requestedWorkspace, projectOnly } = route
     const job = url.searchParams.get('job')
     const publish: typeof route.publish = (next, id) => {
       const href = route.publish(next, id)
-      if (!job || id !== 'manufacture' || target.workspace !== id) return href
+      if (!job || id !== 'manufacture' || requestedWorkspace !== id) return href
       if (next.scope !== 'file' || !href.startsWith(url.pathname + '?'))
         return href
       return href + '&job=' + encodeURIComponent(job)
@@ -105,7 +105,7 @@ export function createProjectWorkspace(
     const filePath = resolved?.relative
     const binding: Exclude<TabBinding, { scope: 'global' }> = filePath
       ? { scope: 'file', file: { project: ref, path: filePath } }
-      : { scope: 'project', project: ref, projectOnly: target.projectOnly }
+      : { scope: 'project', project: ref, projectOnly }
     const editors = inputs.editors.value
     const initialView = resolved
       ? editors
@@ -134,7 +134,7 @@ export function createProjectWorkspace(
       .filter(
         (candidate) =>
           candidate.workspace.id !== 'home.preview' ||
-          target.workspace === 'home.preview'
+          requestedWorkspace === 'home.preview'
       )
       .map((candidate) =>
         candidate.workspace.id === newProjectHome.id &&
@@ -143,7 +143,7 @@ export function createProjectWorkspace(
           : candidate
       )
     const destination =
-      target.workspace === 'design'
+      requestedWorkspace === 'design'
         ? binding.scope === 'project'
           ? 'project'
           : candidates.some(
@@ -153,9 +153,9 @@ export function createProjectWorkspace(
               )
             ? 'modeling'
             : 'code'
-        : target.workspace
+        : requestedWorkspace
     const preference: unknown =
-      location.state?.automaticWorkspace === target.workspace
+      location.state?.automaticWorkspace === requestedWorkspace
         ? location.state?.preferredWorkspace
         : destination
     const requested = typeof preference === 'string' ? preference : undefined
@@ -172,7 +172,7 @@ export function createProjectWorkspace(
       requested,
       tabs?.retainedDefinition(
         tabId,
-        requested ?? target.workspace ?? undefined,
+        requested ?? requestedWorkspace ?? undefined,
         filePath
       ),
       !!locked
