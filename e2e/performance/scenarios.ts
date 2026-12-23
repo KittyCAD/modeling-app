@@ -3,6 +3,7 @@ import path from 'node:path'
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import type { ComparisonContext } from '@e2e/performance/comparison'
 import { panes } from '@src/lib/interactionPerformance/outcomes'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
@@ -21,8 +22,8 @@ export async function prepareHome({
   await page.waitForFunction(() =>
     window.app.settings.actor.getSnapshot().matches('idle')
   )
-  await homePage.projectsLoaded()
-  await homePage.expectIsCurrentPage()
+  await expect(page).toHaveURL(/#\/home$/)
+  await expect(homeWorkspace(page)).toBeVisible()
   expect(
     await page.evaluate(() => ({
       desktop: Boolean(window.electron),
