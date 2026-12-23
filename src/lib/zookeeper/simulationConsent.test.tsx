@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { provide, Registry } from 'plankton'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { createActor, toPromise } from 'xstate'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
@@ -13,6 +14,11 @@ import { SimulationSettings } from '@src/lib/zookeeper/components/SimulationSett
 import { signal } from '@preact/signals-core'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
+import {
+  ZookeeperManagerStates,
+  zookeeperDefaultContext,
+  zookeeperManagerMachine,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 afterEach(() => {
   cleanup()
@@ -22,11 +28,20 @@ afterEach(() => {
 })
 
 async function setup() {
+  const put = vi.fn(async (_permission: string) => {})
+  const preferences = new Map<string, string>()
   const api = vi.fn(async (_url: string, init: RequestInit) => {
-    if (init.method === 'PUT') saved = JSON.parse(String(init.body)).permission
-    return Response.json({ permission: saved })
+    const account =
+      new Headers(init.headers).get('Authorization') === 'Bearer other-token'
+        ? 'other'
+        : 'account'
+    if (init.method === 'PUT') {
+      const permission = JSON.parse(String(init.body)).permission
+      await put(permission)
+      preferences.set(account, permission)
+    }
+    return Response.json({ permission: preferences.get(account) ?? 'ask' })
   })
-  let saved = 'ask'
   vi.stubGlobal('fetch', api)
   const projects = createProjectSessionService(testFileOperations)
   const opening = projects.openProject({
@@ -38,6 +53,7 @@ async function setup() {
   onTestFinished(() => registry.dispose())
   const activity = createApplicationActivity()
   const session = { token: 'token', active: true, responding: true }
+  const accountId = signal('account')
   const transport = connectApplication(
     {
       connect: (deps) =>
@@ -48,7 +64,7 @@ async function setup() {
         }),
     },
     {
-      accountId: signal('account'),
+      accountId,
       inputs: applicationInputs(registry),
       projects,
       opening,
@@ -71,6 +87,7 @@ async function setup() {
   const catalog = JSON.parse(server.sentPayloads[0])
   const projectId = 'local:/manifold'
   const start = (id: string) => transport.prepareTurn?.(id, 'chat', projectId)
+  onTestFinished(() => transport.endTurn?.())
   await start('turn')
   function request(
     args: Record<string, unknown> = { project_id: projectId },
@@ -91,6 +108,7 @@ async function setup() {
   async function response(id: string) {
     return waitFor(() => {
       const match = server.sentPayloads
+        .filter((frame) => typeof frame === 'string')
         .map((frame) => JSON.parse(frame))
         .find((reply) => reply.request_id === id)
       expect(match).toBeDefined()
@@ -98,13 +116,16 @@ async function setup() {
     })
   }
   return {
+    accountId,
     catalog,
     api,
     projectId,
+    put,
     request,
     response,
     session,
     server,
+    socket,
     start,
     transport,
     turn: activity.turn('chat', 'turn'),
@@ -120,7 +141,7 @@ it('allows one run without saving and synchronizes persistent choices with Setti
   render(
     <>
       <ActivityGroup turn={turn} />
-      <SimulationSettings token="token" />
+      <SimulationSettings accountId="account" token="token" />
     </>
   )
   const setting = screen.getByRole('combobox', {
@@ -152,6 +173,166 @@ it('allows one run without saving and synchronizes persistent choices with Setti
   await user.selectOptions(setting, 'ask')
   await waitFor(() => expect(setting).toHaveValue('ask'))
 })
+
+it('serializes chat and Settings writes for the same account and rejects a superseded approval', async () => {
+  const { put, turn, request, response } = await setup()
+  const user = userEvent.setup()
+  const first = Promise.withResolvers<undefined>()
+  put.mockReturnValueOnce(first.promise)
+  render(
+    <>
+      <ActivityGroup turn={turn} />
+      <SimulationSettings accountId="account" token="refreshed-token" />
+    </>
+  )
+  const setting = screen.getByRole('combobox')
+  await waitFor(() => expect(setting).toHaveValue('ask'))
+  const id = request()
+  await user.click(screen.getByRole('button', { name: 'Always Allow' }))
+  await user.selectOptions(setting, 'never')
+  expect(setting).toBeDisabled()
+  expect(put.mock.calls).toEqual([['always_allow']])
+  first.resolve(undefined)
+  expect(await response(id)).toMatchObject({ status: 'rejected' })
+  await waitFor(() => expect(setting).toHaveValue('never'))
+  expect(put.mock.calls).toEqual([['always_allow'], ['never']])
+})
+
+it('withdraws a pending prompt only when Never is saved for its account', async () => {
+  const { turn, request, response } = await setup()
+  const user = userEvent.setup()
+  const view = render(
+    <SimulationSettings key="other" accountId="other" token="other-token" />
+  )
+  const id = request()
+  const stale = turn.simulation.peek()
+  const other = screen.getByRole('combobox')
+  await waitFor(() => expect(other).toHaveValue('ask'))
+  await user.selectOptions(other, 'never')
+  await waitFor(() => expect(other).toHaveValue('never'))
+  expect(turn.simulation.peek()).toBe(stale)
+  view.rerender(
+    <SimulationSettings key="account" accountId="account" token="token" />
+  )
+  const setting = screen.getByRole('combobox')
+  await waitFor(() => expect(setting).toBeEnabled())
+  await user.selectOptions(setting, 'never')
+  await waitFor(() => expect(turn.simulation.peek()).toBeUndefined())
+  stale?.choose('allow_once')
+  expect(await response(id)).toMatchObject({ status: 'rejected' })
+})
+
+it.each([true, false])(
+  'finishes the save notice after chat stops (success: %s)',
+  async (success) => {
+    const { api, transport, turn, request, response } = await setup()
+    const save = Promise.withResolvers<Response>()
+    api.mockReturnValueOnce(save.promise)
+    const id = request()
+    turn.simulation.peek()?.choose('always_allow')
+    expect(turn.notice.peek()).toContain('Saving')
+    transport.endTurn?.()
+    save.resolve(
+      success
+        ? Response.json({ permission: 'always_allow' })
+        : new Response(null, { status: 503 })
+    )
+    expect(await response(id)).toMatchObject({ status: 'rejected' })
+    expect(turn.notice.peek()).toContain(
+      success ? 'set to Always Allow' : 'Could not save'
+    )
+  }
+)
+
+it('keeps an old save from approving or overwriting the resumed turn', async () => {
+  const { put, transport, start, turn, request, response } = await setup()
+  const first = Promise.withResolvers<undefined>()
+  put.mockReturnValueOnce(first.promise)
+  const old = request()
+  turn.simulation.peek()?.choose('always_allow')
+  transport.endTurn?.()
+  await start('turn')
+  const next = request()
+  turn.simulation.peek()?.choose('never')
+  first.resolve(undefined)
+  expect(await response(old)).toMatchObject({ status: 'rejected' })
+  expect(await response(next)).toMatchObject({ result: { decision: 'never' } })
+  expect(turn.notice.peek()).toContain('set to Never')
+})
+
+it.each(['same', 'project changed', 'account changed'])(
+  'prepares consent on the original interrupted exchange (%s)',
+  async (scenario) => {
+    const {
+      accountId,
+      turn,
+      transport,
+      socket,
+      server,
+      projectId,
+      request,
+      response,
+    } = await setup()
+    const old = request()
+    const stale = turn.simulation.peek()
+    transport.endTurn?.()
+    expect(await response(old)).toMatchObject({ status: 'rejected' })
+    const logic =
+      zookeeperManagerMachine.implementations.actors[
+        ZookeeperManagerStates.ContinueCheck
+      ]
+    if (!logic || !('transition' in logic))
+      throw new Error('Missing resume actor')
+    const actor = createActor(logic, {
+      input: {
+        context: {
+          ...zookeeperDefaultContext({ input: { clientCommands: transport } }),
+          ws: socket,
+          conversationId: 'chat',
+          conversation: {
+            exchanges: [
+              {
+                request: {
+                  type: 'user',
+                  content: 'Inspect',
+                  correlation_id: 'turn',
+                  project_id: projectId,
+                },
+                responses: [],
+                deltasAggregated: '',
+              },
+            ],
+          },
+        },
+        event: {
+          type: ZookeeperManagerStates.ContinueCheck,
+          projectName: 'Manifold',
+          projectId:
+            scenario === 'project changed' ? 'local:/another' : projectId,
+          projectFiles: [],
+        },
+      },
+    })
+    const result = toPromise(actor)
+    const before = server.sentPayloads.length
+    actor.start()
+    if (scenario === 'account changed') accountId.value = 'other'
+    if (scenario !== 'same') {
+      await expect(result).rejects.toThrow()
+      expect(server.sentPayloads).toHaveLength(before)
+      return
+    }
+    await result
+    expect(server.sentPayloads).toHaveLength(before + 2)
+    const next = request()
+    stale?.choose('allow_once')
+    expect(turn.simulation.peek()?.requestId).toBe(next)
+    turn.simulation.peek()?.choose('allow_once')
+    expect(await response(next)).toMatchObject({
+      result: { decision: 'allow_once' },
+    })
+  }
+)
 
 it('does not acknowledge Always Allow if saving fails', async () => {
   const { api, turn, request, response } = await setup()

@@ -172,6 +172,7 @@ export const AllSettingsFields = forwardRef(
                   {showInstructions && accountId && (
                     <SimulationSettings
                       key={accountId}
+                      accountId={accountId}
                       token={auth.context.token}
                     />
                   )}

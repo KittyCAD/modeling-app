@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
 import {
-  simulationPreference,
-  preferenceChanged,
+  loadSimulationPreference,
+  onSimulationPreference,
+  saveSimulationPreference,
   type Preference,
 } from '@src/lib/zookeeper/simulationConsent'
 
-export function SimulationSettings({ token }: { token: string }) {
+export function SimulationSettings({
+  accountId,
+  token,
+}: {
+  accountId: string
+  token: string
+}) {
   const [permission, setPermission] = useState<Preference>()
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -16,7 +23,7 @@ export function SimulationSettings({ token }: { token: string }) {
     let generation = 0
     function refresh() {
       const request = ++generation
-      void simulationPreference(token).then((result) => {
+      void loadSimulationPreference(token).then((result) => {
         if (request !== generation) return
         if (result instanceof Error) {
           setPermission(undefined)
@@ -29,20 +36,25 @@ export function SimulationSettings({ token }: { token: string }) {
     }
     refresh()
     window.addEventListener('focus', refresh)
-    window.addEventListener(preferenceChanged, refresh)
+    const unsubscribe = onSimulationPreference(accountId, (saved) => {
+      generation++
+      setLoadError('')
+      setSaveError('')
+      setPermission(saved)
+    })
     return () => {
       generation++
       window.removeEventListener('focus', refresh)
-      window.removeEventListener(preferenceChanged, refresh)
+      unsubscribe()
     }
-  }, [token, saving])
+  }, [accountId, token, saving])
 
   function save(choice: string) {
     if (choice !== 'ask' && choice !== 'always_allow' && choice !== 'never')
       return
     setSaving(true)
     setSaveError('')
-    void simulationPreference(token, choice).then((result) => {
+    void saveSimulationPreference(accountId, token, choice).then((result) => {
       if (result instanceof Error) setSaveError(result.message)
       else setPermission(result)
       setSaving(false)

@@ -27,9 +27,7 @@ export const simulationChoices: Record<SimulationDecision, string> = {
   never: 'Never',
 }
 
-export const preferenceChanged = 'zds-simulation-permission-changed'
-
-export async function simulationPreference(
+async function requestPreference(
   token: string,
   permission?: Preference
 ): Promise<Preference | Error> {
@@ -61,15 +59,60 @@ export async function simulationPreference(
     if (saved !== 'ask' && saved !== 'always_allow' && saved !== 'never')
       return failure
     if (permission && saved !== permission) return failure
-    if (permission) window.dispatchEvent(new Event(preferenceChanged))
     return saved
   } catch {
     return failure
   }
 }
 
-export function createSimulationConsent(getApiToken: () => string) {
+// A preference belongs to the account, even when its originating chat ends
+// or Settings unmounts. Only retain accounts while a write is in flight.
+const saves = new Map<string, Promise<Preference | Error>>()
+const listeners = new Set<(accountId: string, saved: Preference) => void>()
+
+export function onSimulationPreference(
+  accountId: string,
+  changed: (saved: Preference) => void
+) {
+  const listener = (id: string, saved: Preference) => {
+    if (id === accountId) changed(saved)
+  }
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function loadSimulationPreference(token: string) {
+  return requestPreference(token)
+}
+
+export async function saveSimulationPreference(
+  accountId: string,
+  token: string,
+  choice: Preference
+): Promise<Preference | Error> {
+  const write = () => requestPreference(token, choice)
+  const save = saves.get(accountId)?.then(write) ?? write()
+  saves.set(accountId, save)
+  const result = await save
+  const latest = saves.get(accountId) === save
+  if (latest) saves.delete(accountId)
+  if (!(result instanceof Error)) {
+    for (const listener of listeners) listener(accountId, result)
+  }
+  // A later decision is queued. The earlier PUT cannot authorize a job.
+  return latest
+    ? result
+    : new Error('A newer simulation permission was selected.')
+}
+
+export function createSimulationConsent(
+  accountId: string | undefined,
+  getApiToken: () => string
+) {
   const seen = new Set<string>()
+  const savingRequest = new WeakMap<ActivityTurn, string>()
   let active: { turn: ActivityTurn; projectId: string } | undefined
   function endTurn() {
     active?.turn.simulation.peek()?.cancel()
@@ -91,6 +134,7 @@ export function createSimulationConsent(getApiToken: () => string) {
       if (pending?.requestId === requestId) pending.cancel()
       if (
         !active ||
+        !accountId ||
         !isCurrent() ||
         !requestId.startsWith('consent-') ||
         !validate(id) ||
@@ -101,19 +145,25 @@ export function createSimulationConsent(getApiToken: () => string) {
       )
         return new ClientCommandError('Invalid or inactive simulation request.')
       seen.add(id)
-      const { turn } = active
+      const session = active
+      const { turn } = session
       if (pending)
         return new ClientCommandError(
           'A simulation request is already pending.'
         )
       const token = getApiToken()
+      const account = accountId
       const current = () =>
-        active?.turn === turn && isCurrent() && getApiToken() === token
+        active === session && isCurrent() && getApiToken() === token
       const reply = Promise.withResolvers<
         { decision: SimulationDecision } | ClientCommandError
       >()
+      const unsubscribe = onSimulationPreference(account, (saved) => {
+        if (saved === 'never') finish()
+      })
       function finish(decision?: SimulationDecision) {
         if (turn.simulation.peek()?.choose !== finish) return
+        unsubscribe()
         turn.simulation.value = undefined
         if (!decision || !current()) {
           reply.resolve(new ClientCommandError('Simulation request cancelled.'))
@@ -124,24 +174,35 @@ export function createSimulationConsent(getApiToken: () => string) {
           reply.resolve({ decision })
           return
         }
-        turn.notice.value = 'Saving simulation permissions...'
-        void simulationPreference(token, decision).then((result) => {
-          if (!current()) {
-            reply.resolve(
-              new ClientCommandError('Simulation request cancelled.')
-            )
-          } else if (result instanceof Error) {
-            turn.notice.value = result.message
-            reply.resolve(new ClientCommandError(result.message))
-          } else {
-            turn.notice.value =
-              'Simulation permission set to ' +
-              simulationChoices[decision] +
-              '.'
-            reply.resolve({ decision })
+        const saving = 'Saving simulation permissions...'
+        savingRequest.set(turn, requestId)
+        turn.notice.value = saving
+        void saveSimulationPreference(account, token, decision).then(
+          (result) => {
+            if (
+              savingRequest.get(turn) === requestId &&
+              turn.notice.peek() === saving
+            ) {
+              turn.notice.value =
+                result instanceof Error
+                  ? result.message
+                  : 'Simulation permission set to ' +
+                    simulationChoices[decision] +
+                    '.'
+            }
+            if (!current()) {
+              reply.resolve(
+                new ClientCommandError('Simulation request cancelled.')
+              )
+            } else if (result instanceof Error) {
+              reply.resolve(new ClientCommandError(result.message))
+            } else {
+              reply.resolve({ decision })
+            }
           }
-        })
+        )
       }
+      savingRequest.delete(turn)
       turn.notice.value = ''
       turn.simulation.value = {
         requestId,

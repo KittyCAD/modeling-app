@@ -143,7 +143,7 @@ export function connectApplication(
 ): ClientCommandTransport {
   const { inputs, activity, files } = deps
   const accountId = deps.accountId.peek()
-  const consent = createSimulationConsent(deps.getApiToken)
+  const consent = createSimulationConsent(accountId, deps.getApiToken)
   let origin: string | undefined
   let conversation = ''
   const turn = signal<ActivityTurn>()

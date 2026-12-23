@@ -2310,6 +2310,20 @@ export const zookeeperManagerMachine = setup({
         }
       }
 
+      const commands = context.clientCommands
+      const accountId = commands?.accountId?.peek()
+      const exchange = context.conversation.exchanges.at(-1)
+      const request = exchange?.request
+      if (
+        isMlCopilotUserRequest(request) &&
+        request.project_id &&
+        event.projectId &&
+        request.project_id !== event.projectId
+      )
+        return Promise.reject(
+          new Error('The interrupted turn belongs to another project.')
+        )
+
       const filesAsByteArrays = await encodeLegacyProjectFiles(
         event.projectFiles
       )
@@ -2336,6 +2350,43 @@ export const zookeeperManagerMachine = setup({
       })
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
+      }
+      const cancelled = () =>
+        args.signal.aborted ||
+        (commands?.accountId &&
+          (!accountId || accountId !== commands.accountId.peek()))
+      if (cancelled()) return Promise.reject(new Error('Resume cancelled'))
+      // Activity is rendered under the original user request. The new
+      // project_context correlation only identifies the transport message.
+      if (
+        commands?.prepareTurn &&
+        !exchange?.migrationRequestId &&
+        isMlCopilotUserRequest(request) &&
+        request.correlation_id &&
+        context.conversationId &&
+        event.projectId &&
+        request.project_id === event.projectId
+      ) {
+        // End this binding at cancellation time. A late preparation may
+        // finish after the transport has already started another turn.
+        const end = () => commands.endTurn?.()
+        args.signal.addEventListener('abort', end, { once: true })
+        try {
+          await commands.prepareTurn(
+            request.correlation_id,
+            context.conversationId,
+            event.projectId
+          )
+        } catch (error) {
+          if (!args.signal.aborted) end()
+          return Promise.reject(error)
+        } finally {
+          args.signal.removeEventListener('abort', end)
+        }
+        if (cancelled()) {
+          if (!args.signal.aborted) end()
+          return Promise.reject(new Error('Resume cancelled'))
+        }
       }
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
