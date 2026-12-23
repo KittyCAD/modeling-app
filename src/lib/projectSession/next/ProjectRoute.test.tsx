@@ -3392,10 +3392,14 @@ describe('project screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     expect(
       (await screen.findAllByRole('option')).map((item) => item.textContent)
-    ).toEqual(['Home', 'Design', 'Interface', 'Account'])
+    ).toEqual(['Home', 'Libraries', 'Design', 'Interface', 'Account'])
+    fireEvent.click(screen.getByRole('option', { name: 'Libraries' }))
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
+    expect(await screen.findByText('Project browser')).toBeVisible()
+    expect(router.entry.search).toBe('?sort_by=name&workspace=home.library')
     router.dispose()
   })
-  it('opens the standalone Libraries area from Design and returns to Home on Back', async () => {
+  it('opens the Libraries workspace from Design and returns to Home on Back', async () => {
     await installGlobalWorkspaces()
     const user = userEvent.setup()
     const router = testNavigation([{ scope: globalScope, element: <Home /> }], {
@@ -3412,7 +3416,7 @@ describe('project screen', () => {
     )
     const libraries = await screen.findByRole('region', { name: 'Libraries' })
     expect(await within(libraries).findByText('Project browser')).toBeVisible()
-    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Welcome' })).toBeVisible()
     expect(router.entry.search).toBe('?workspace=home.library')
     await act(() => router.navigate(-1))
     expect(
@@ -3421,7 +3425,7 @@ describe('project screen', () => {
     expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
     router.dispose()
   })
-  it('opens old library links in the standalone Libraries view', async () => {
+  it('opens old library links in the Libraries workspace', async () => {
     await installGlobalWorkspaces()
     const router = testNavigation([{ scope: globalScope, element: <Home /> }], {
       initialEntries: ['/library/personal?workspace=home'],
@@ -3431,7 +3435,7 @@ describe('project screen', () => {
     )
     const libraries = await screen.findByRole('region', { name: 'Libraries' })
     expect(await within(libraries).findByText('Project browser')).toBeVisible()
-    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Welcome' })).toBeVisible()
     router.dispose()
   })
   it('slides when opening, switching and closing the active tab in strip order', async ({

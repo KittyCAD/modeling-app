@@ -572,7 +572,9 @@ function AppProjectCard({
             )}
           </span>
           {list && badges && (
-            <span className="mt-1 flex flex-wrap gap-1">{badges}</span>
+            <span className="mt-1 flex flex-wrap gap-1 *:flex *:items-center">
+              {badges}
+            </span>
           )}
         </>
       }
