@@ -109,6 +109,21 @@ const extension = factory({
     }
     return {
       start: () => {
+        // A retained document can be dirty before its first cloud upload starts.
+        const beforeUnload = (event: BeforeUnloadEvent) => {
+          const editors = observed.editors.current.peek()
+          const saving = observed.saving.current.peek()
+          if (!editors || !saving) return
+          for (const editor of editors.editors.peek()) {
+            const storage = editors.openingFor(editor)?.project.peek().storage
+            if (storage?.type !== 'cloud' || !editor.src.peek()) continue
+            if (!saving.state(editor).peek().dirty) continue
+            event.preventDefault()
+            event.returnValue = ''
+            return
+          }
+        }
+        window.addEventListener('beforeunload', beforeUnload)
         window.addEventListener('online', updateNetwork)
         window.addEventListener('offline', updateNetwork)
         const stop = effect(() => {
@@ -139,6 +154,7 @@ const extension = factory({
           )
         })
         return () => {
+          window.removeEventListener('beforeunload', beforeUnload)
           window.removeEventListener('online', updateNetwork)
           window.removeEventListener('offline', updateNetwork)
           stop()
