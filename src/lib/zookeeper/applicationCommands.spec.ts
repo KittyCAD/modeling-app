@@ -5,7 +5,6 @@ import { factory, provide, Registry, slot } from 'plankton'
 import { createActor, fromPromise, waitFor } from 'xstate'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Command } from '@src/lib/commandTypes'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -43,7 +42,6 @@ async function palette(command: Partial<Command> = {}) {
         },
       ],
       wasmInstancePromise: Promise.resolve({} as ModuleType),
-      machineManager: {} as MachineManager,
     },
   }).start()
   const navigate = vi.fn()

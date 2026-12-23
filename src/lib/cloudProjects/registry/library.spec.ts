@@ -56,7 +56,6 @@ import {
 import { PATHS } from '@src/lib/paths'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { createActor } from 'xstate'
@@ -199,7 +198,6 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       input: {
         commands: [],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     })
     const send = vi.spyOn(commandBar, 'send')

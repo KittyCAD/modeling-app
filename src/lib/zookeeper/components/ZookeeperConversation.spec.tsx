@@ -1,6 +1,5 @@
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import {
@@ -177,7 +176,6 @@ describe('ZookeeperConversation', () => {
       input: {
         commands,
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     bootMockState.commands = {

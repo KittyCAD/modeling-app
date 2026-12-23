@@ -111,7 +111,6 @@ export async function buildTheWorldAndConnectToEngine({
     input: {
       commands: [],
       wasmInstancePromise: instancePromise,
-      machineManager,
     },
   }).start()
   const settingsActor = createActor(settingsMachine, {
@@ -274,7 +273,6 @@ export async function buildTheWorldAndNoEngineConnection(
     input: {
       commands: [],
       wasmInstancePromise: instancePromise,
-      machineManager,
     },
   }).start()
   const settingsActor = createActor(settingsMachine, {

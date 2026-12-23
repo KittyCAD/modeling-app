@@ -18,8 +18,6 @@ import {
   commandsFacet,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
-import type { MachineManager } from '@src/lib/MachineManager'
-import { machineManagerExtension } from '@src/registry/extensions/machineManager'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
@@ -40,17 +38,14 @@ type FindAndSelectCommandEvent = Extract<
     type: 'Find and select command'
   }
 >
-export const createCommandsExtension = (
-  machines: Factory<{ manager: MachineManager }> = machineManagerExtension
-) =>
+export const createCommandsExtension = () =>
   defineFactory({
     dependencies: {
       commands: commandsObservations,
-      machines,
       wasm: wasmObservations,
     },
     key: 'commands-extension',
-    create: ({ commands: commandsInputs, machines, wasm: wasmInputs }) => {
+    create: ({ commands: commandsInputs, wasm: wasmInputs }) => {
       const commandsSignal = commandsInputs.commandsFacet
       const paletteOpen = signal(false)
       const contextual = createContextualCommands(paletteOpen)
@@ -91,7 +86,6 @@ export const createCommandsExtension = (
         if (commandBarActor) {
           return commandBarActor
         }
-        const machineManager = machines.manager
         const wasmPromise =
           wasmInputs.wasmPromiseFacet.value ??
           Promise.reject(new Error('Missing WASM promise registry value.'))
@@ -100,7 +94,6 @@ export const createCommandsExtension = (
           input: {
             commands: [],
             wasmInstancePromise: wasmPromise,
-            machineManager,
           },
         }).start()
 
