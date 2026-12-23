@@ -1,5 +1,5 @@
 import type { Setting } from '@src/lib/settings/Setting'
-import { SettingsFieldInput } from './components/SettingsFieldInput'
+import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import {
   testNavigation,
   TestView,
@@ -392,7 +392,7 @@ it('saves a focused project edit to its owner before Back applies another projec
   useApp.mockReturnValue({
     settings: {
       actor,
-      send: actor.send,
+      send: actor.send.bind(actor),
       useSettings: () => actor.getSnapshot().context,
     },
   })
