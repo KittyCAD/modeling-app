@@ -1,3 +1,4 @@
+import { personalStorage } from '@src/lib/resources/registry/personal'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import {
@@ -883,6 +884,7 @@ export function ZookeeperPaneOutlet({
  * Their lifetime is independent of which pane is visible. */
 const conversationDirectory = defineFactory({
   dependencies: {
+    collection: personalStorage,
     composer: observeService(homeComposerPrompts),
     auth: authObservations,
     layout: layoutObservations,
@@ -899,6 +901,7 @@ const conversationDirectory = defineFactory({
   },
   key: 'zookeeper.conversationDirectory',
   create: ({
+    collection,
     composer,
     auth: authInputs,
     layout: layoutInputs,
@@ -1009,6 +1012,7 @@ const conversationDirectory = defineFactory({
         })
         .catch(reportRejection)
     }
+    const resources = collection('zookeeper')
     const overviews = createProjectConversationOverviews()
     const replays = createConversationReplays()
     const environment = signal(getEnvironmentNameFromEnv(env()) ?? '')
@@ -1115,7 +1119,14 @@ const conversationDirectory = defineFactory({
         stopSelection = selection.start()
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
+          const personal = resources.value
           overviews.refresh({
+            directory:
+              personal &&
+              personal.accountId === accountId.value &&
+              personal.environment === environment.value
+                ? personal.directory
+                : undefined,
             projects: homeProjectInputs.homeProjectEntriesFacet.value,
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,

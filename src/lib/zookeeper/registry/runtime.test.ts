@@ -1028,7 +1028,7 @@ it.each([5, 50])(
         readWriteAccess: true,
         projectPath: '/cloud/' + id,
         remoteProjectId: id,
-        readProjectSettings: () => read(id),
+        readProjectSettings: async () => ({ contents: await read(id) }),
       }
     })
     const fetch = vi
@@ -1074,7 +1074,7 @@ it.each([5, 50])(
 
 it('reads saved chat metadata for other projects when the drawer requests it in a directly opened shell', async () => {
   const { services } = createServices()
-  const readProjectSettings = vi.fn(async () => '')
+  const readProjectSettings = vi.fn(async () => ({ contents: '' }))
   const registry = new Registry()
   const fetch = vi
     .spyOn(globalThis, 'fetch')

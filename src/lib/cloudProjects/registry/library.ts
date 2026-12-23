@@ -257,6 +257,7 @@ export default defineFactory({
     const entries = computed(() => {
       if (!auth.value?.isLoggedIn.value) return []
       const thumbnails = cloud().thumbnails.value
+      const mounted = cloud().saves.value
       const destinations = moveDestinations.value
       return cloud().projects.value.map<HomeProjectEntryContribution>(
         (project) => ({
@@ -267,6 +268,9 @@ export default defineFactory({
           title: project.title ?? 'Untitled',
           remoteProjectId: project.id,
           projectPath: fsZds.join(cloud().root, project.id),
+          projectSettingsRevision: mounted.has(project.id)
+            ? undefined
+            : project.revision?.toString(),
           readProjectSettings: () => cloud().readProjectSettings(project.id),
           projectSettingsPath: project.project_toml_path
             ? fsZds.join(cloud().root, project.id, project.project_toml_path)

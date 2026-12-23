@@ -1,3 +1,7 @@
+import {
+  createProjectChatCache,
+  type ChatDirectory,
+} from '@src/lib/zookeeper/projectChatCache'
 import { computed, signal } from '@preact/signals-core'
 import type { ConversationSummary } from '@src/lib/zookeeper/conversationCatalog'
 import type { ConversationReplayEntry } from '@src/lib/zookeeper/conversationReplay'
@@ -170,6 +174,8 @@ export function createProjectConversationOverviews() {
   const requests = new Map<string, { revision: string }>()
   let fileOperations: FileOperationsRegistryService | undefined
   let scope: string | undefined
+  let storage: ChatDirectory | undefined
+  let cache: ReturnType<typeof createProjectChatCache> | undefined
 
   const observers = signal(0)
   const observed = computed(() => observers.value > 0)
@@ -193,10 +199,13 @@ export function createProjectConversationOverviews() {
         if (active.delete(read)) drain()
       })
     }
+    if (!active.size) cache?.flush()
     discovering.value = active.size > 0
   }
 
   function clear() {
+    cache?.flush()
+    cache = undefined
     pending.length = 0
     active.clear()
     discovering.value = false
@@ -205,28 +214,50 @@ export function createProjectConversationOverviews() {
   }
 
   function refresh({
+    directory,
     projects,
     files,
     environment,
     account,
   }: {
+    directory?: ChatDirectory
     projects: readonly HomeProjectEntry[]
     files: FileOperationsRegistryService | undefined
     environment: string
     account: string | undefined
   }) {
     const nextScope = JSON.stringify([account, environment])
-    if (scope !== nextScope || fileOperations !== files) {
+    if (
+      scope !== nextScope ||
+      fileOperations !== files ||
+      storage !== directory
+    ) {
       clear()
       scope = nextScope
       fileOperations = files
+      storage = directory
     }
     if (!account || !files) return
     // A collapsed Area stays mounted. Retain results and let started reads finish,
     // but rebuild queued work from the latest catalog when a view opens again.
     pending.length = 0
     const visible = observed.value
-    if (!visible && !requests.size && !entries.peek().size) return
+    if (!visible && !requests.size && !entries.peek().size) {
+      discovering.value = false
+      return
+    }
+    if (
+      visible &&
+      directory &&
+      projects.some((p) => p.projectSettingsRevision)
+    ) {
+      cache ??= createProjectChatCache(directory)
+      if (!cache.ready.value) {
+        discovering.value = true
+        return
+      }
+    }
+    let updated: Map<string, readonly string[]> | undefined
     const paths = new Set<string>()
     for (const project of projects) {
       const path = conversationProjectPath(project)
@@ -235,24 +266,49 @@ export function createProjectConversationOverviews() {
       // Thumbnail updates can replace catalog entries without changing project settings.
       const revision = JSON.stringify([
         project.id,
-        project.modified,
+        project.projectSettingsRevision ?? project.modified,
+        project.remoteProjectId,
         project.projectSettingsPath,
         Boolean(project.readProjectSettings),
       ])
       if (requests.get(path)?.revision === revision) continue
       requests.delete(path)
+      // A changed manifest may have removed a chat. Never show its cached IDs
+      // while the replacement is pending or if the new read fails.
+      if (project.projectSettingsRevision && entries.peek().has(path)) {
+        updated ??= new Map(entries.peek())
+        updated.delete(path)
+      }
       if (!visible) continue
+      const { remoteProjectId, projectSettingsRevision } = project
+      if (remoteProjectId && projectSettingsRevision) {
+        const saved = cache?.lookup(remoteProjectId, projectSettingsRevision)
+        if (saved) {
+          requests.set(path, { revision })
+          updated ??= new Map(entries.peek())
+          updated.set(path, saved)
+          continue
+        }
+      }
       pending.push(async () => {
         const request = { revision }
         requests.set(path, request)
         try {
-          const ids = await readProjectConversationIds(
-            files,
-            path,
-            environment,
-            project.readProjectSettings
-          )
+          const { ids, revision: downloaded } =
+            await readProjectConversationIds(
+              files,
+              path,
+              environment,
+              project.readProjectSettings
+            )
           if (requests.get(path) !== request) return
+          if (
+            remoteProjectId &&
+            downloaded &&
+            downloaded === projectSettingsRevision
+          ) {
+            cache?.remember(remoteProjectId, downloaded, ids)
+          }
           entries.value = new Map(entries.peek()).set(path, ids)
         } catch {
           if (requests.get(path) !== request) return
@@ -262,6 +318,7 @@ export function createProjectConversationOverviews() {
         }
       })
     }
+    if (updated) entries.value = updated
     pending.reverse()
     drain()
     for (const path of requests.keys()) {
