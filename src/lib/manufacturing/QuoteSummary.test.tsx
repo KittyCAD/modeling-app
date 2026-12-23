@@ -9,10 +9,14 @@ import {
   manufacturingList,
   projectQuote,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
+import type { QuotePreview } from '@src/lib/manufacturing/quote'
 import { QuotePanel } from '@src/lib/manufacturing/QuotePanel'
 import { QuoteSummary } from '@src/lib/manufacturing/QuoteSummary'
-import { render, screen } from '@testing-library/react'
+import { verifyCard } from '@src/lib/manufacturing/verifyCard'
+import { render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
+
+vi.mock('@src/lib/manufacturing/verifyCard', () => ({ verifyCard: vi.fn() }))
 
 const quote = {
   id: 'offer',
@@ -54,7 +58,7 @@ const detail = {
   },
 } satisfies FactoryCustomerJobDetail
 
-const checkout: FactoryQuoteDetail = {
+const checkout = {
   quote: {
     ...quote,
     quote_lines: [
@@ -87,15 +91,19 @@ const checkout: FactoryQuoteDetail = {
   },
   default_payment_method: {
     type: 'card',
+    id: 'default-card',
     billing_info: { name: 'Private label' },
     created_at: job.created_at,
     card: {
       brand: 'visa',
+      exp_month: 12,
+      exp_year: 2099,
       last4: '4242',
       fingerprint: 'private-fingerprint',
     },
   },
-}
+} satisfies FactoryQuoteDetail
+
 it('shows exact published line and billing amounts, delivery and only the masked default card', () => {
   render(
     <QuoteSummary
@@ -145,10 +153,11 @@ it('keeps a legacy offer readable without substituting the current files or assu
   ).toBeNull()
 })
 
+const offer = { ...checkout.quote, expires_at: '2099-01-01T00:00:00Z' }
+const waiting = { ...detail, quote: offer }
+
 it('opens an offer from a waiting job and declines only after explicit confirmation', async () => {
   const account = await projectQuote(undefined, undefined, jobExtensions)
-  const offer = { ...checkout.quote, expires_at: '2099-01-01T00:00:00Z' }
-  const waiting = { ...detail, quote: offer }
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ items: [waiting.job] }))
@@ -229,3 +238,126 @@ it.each(['canceled', 'in_production'])(
     expect(screen.queryByRole('button', { name: 'Decline quote' })).toBeNull()
   }
 )
+
+const paid = {
+  payment_attempt_id: '09e922b1-eb23-4ae6-99e7-be8a14323a53',
+  credits_cents: 0,
+  status: 'paid',
+} as const
+
+async function openPayment(processing = false) {
+  vi.stubGlobal('fetch', vi.fn())
+  vi.mocked(verifyCard).mockReset()
+  const account = await projectQuote()
+  vi.spyOn(account, 'refresh').mockResolvedValue(undefined)
+  const preview: QuotePreview = {
+    attemptId: paid.payment_attempt_id,
+    detail: {
+      ...checkout,
+      quote: offer,
+      pricing: {
+        ...checkout.pricing,
+        credits_applied_cents: 0,
+        total_cents: 1600,
+        amount_due_cents: 1550,
+        tax_calculation_id: 'tax',
+      },
+      payment_status: processing ? 'processing' : undefined,
+      payment_attempt: processing
+        ? {
+            authorized_amount_cents: 1550,
+            expected_payment_method_id: checkout.default_payment_method.id,
+            payment_attempt_id: paid.payment_attempt_id,
+            tax_calculation_id: 'tax',
+            use_credits: false,
+          }
+        : undefined,
+    },
+  }
+  vi.spyOn(account.quotes, 'load').mockResolvedValue(preview)
+  const review = vi.spyOn(account.quotes, 'review').mockResolvedValue(preview)
+  const pay = vi.spyOn(account.quotes, 'pay').mockResolvedValue(paid)
+  const resume = vi.spyOn(account.quotes, 'resume').mockResolvedValue(paid)
+  const back = vi.fn()
+  render(<QuotePanel account={account} job={waiting} back={back} />)
+  await screen.findByRole('button', {
+    name: processing ? 'Check payment status' : 'Review and pay',
+  })
+  return { preview, review, pay, resume, back }
+}
+
+it('charges only after explicit acceptance, even after canceling and reopening review', async () => {
+  const { preview, review, pay, back } = await openPayment()
+  const reviewed = {
+    ...preview,
+    detail: {
+      ...preview.detail,
+      pricing: {
+        ...preview.detail.pricing,
+        account_balance_adjustment_cents: 0,
+        amount_due_cents: 1600,
+      },
+    },
+  }
+  review.mockResolvedValueOnce(preview).mockResolvedValueOnce(reviewed)
+  clickButton('Review and pay')
+  await screen.findByRole('button', { name: 'Accept quote and pay' })
+  clickButton('Cancel')
+  clickButton('Review and pay')
+  await screen.findByRole('button', { name: 'Accept quote and pay' })
+  expect(
+    screen.getByRole('region', { name: 'Quote details' })
+  ).toHaveTextContent(/Amount due\s*\$16\.00/)
+  expect(pay).not.toHaveBeenCalled()
+  expect(back).not.toHaveBeenCalled()
+  clickButton('Accept quote and pay')
+  await waitFor(() =>
+    expect(back).toHaveBeenCalledExactlyOnceWith('Quote accepted')
+  )
+  expect(pay).toHaveBeenCalledExactlyOnceWith(waiting, reviewed)
+})
+
+it('checks a pending payment without starting another purchase', async () => {
+  const { preview, pay, resume, back } = await openPayment(true)
+  expect(screen.queryByRole('button', { name: 'Review and pay' })).toBeNull()
+  expect(resume).not.toHaveBeenCalled()
+  clickButton('Check payment status')
+  await waitFor(() =>
+    expect(back).toHaveBeenCalledExactlyOnceWith('Quote accepted')
+  )
+  expect(resume).toHaveBeenCalledExactlyOnceWith(waiting, preview)
+  expect(pay).not.toHaveBeenCalled()
+})
+
+it('waits for explicit verification and resumes the same attempt only after success', async () => {
+  const { pay, resume, back } = await openPayment()
+  pay.mockResolvedValue({
+    ...paid,
+    status: 'requires_action',
+    client_secret: 'test-challenge',
+  })
+  vi.mocked(verifyCard).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  clickButton('Review and pay')
+  await screen.findByRole('button', { name: 'Accept quote and pay' })
+  clickButton('Accept quote and pay')
+  await screen.findByRole('button', { name: 'Verify card payment' })
+  expect(verifyCard).not.toHaveBeenCalled()
+  clickButton('Verify card payment')
+  await screen.findByRole('alert')
+  expect(verifyCard).toHaveBeenCalledExactlyOnceWith(
+    'test-challenge',
+    expect.any(AbortSignal)
+  )
+  expect(resume).not.toHaveBeenCalled()
+  expect(back).not.toHaveBeenCalled()
+  clickButton('Verify card payment')
+  await waitFor(() =>
+    expect(back).toHaveBeenCalledExactlyOnceWith('Quote accepted')
+  )
+  expect(verifyCard).toHaveBeenCalledTimes(2)
+  expect(pay).toHaveBeenCalledTimes(1)
+  expect(resume).toHaveBeenCalledExactlyOnceWith(
+    waiting,
+    expect.objectContaining({ attemptId: paid.payment_attempt_id })
+  )
+})

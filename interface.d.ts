@@ -32,6 +32,11 @@ export interface IElectronAPI {
   open: typeof dialog.showOpenDialog
   save: typeof dialog.showSaveDialog
   openExternal: typeof shell.openExternal
+  verifyFactoryCard: (
+    clientSecret: string,
+    environment: 'production' | 'development'
+  ) => Promise<boolean>
+  cancelFactoryCardVerification: () => void
   openInNewWindow: (href: string) => Promise<void>
   showInFolder: typeof shell.showItemInFolder
   pluginIpc: {

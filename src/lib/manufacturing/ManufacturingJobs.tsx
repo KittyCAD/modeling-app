@@ -33,6 +33,7 @@ import {
   Manufacturing,
 } from '@src/lib/manufacturing/JobsList'
 import { QuotePanel, QuoteRowAction } from '@src/lib/manufacturing/QuotePanel'
+import { Link as BillingLink } from '@src/lib/account/resources'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
@@ -307,6 +308,19 @@ function JobDetail({
         <>
           <JobSummary job={row} />
           {notice && <p role="status">{notice}</p>}
+          {notice === 'Quote accepted' && (
+            <BillingLink
+              to={
+                '/account/manufacturing/invoice?' +
+                new URLSearchParams({
+                  job: id,
+                  scope: account.org ? 'org' : 'user',
+                }).toString()
+              }
+            >
+              View paid invoice
+            </BillingLink>
+          )}
           {detail.quote && (
             <ActionButton
               Element="button"
