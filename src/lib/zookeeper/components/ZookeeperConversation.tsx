@@ -346,6 +346,7 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
   const canPick =
     viewports.length > 1 && !props.isZoodleActive && !props.attachmentsDisabled
   const [picking, setPicking] = useState(false)
+  const picker = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!canPick) setPicking(false)
   }, [canPick])
@@ -395,9 +396,12 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
       {canPick && picking && (
         <Dialog
           open
+          ref={picker}
+          initialFocus={picker}
+          tabIndex={-1}
           onClose={() => setPicking(false)}
           aria-label="Choose a view to annotate"
-          className="fixed inset-0 z-50"
+          className="fixed inset-0 z-50 outline-none"
         >
           <Dialog.Overlay className="fixed inset-0 bg-black/25" />
           <Dialog.Panel className="contents">
