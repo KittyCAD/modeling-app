@@ -1060,7 +1060,11 @@ describe('project screen', () => {
         label: 'Zookeeper',
         icon: 'sparkles' as const,
         Component: () => null,
-        fixer: { priority: -1000, actionLabel: 'Ask Zookeeper', fix: ask },
+        fixer: {
+          priority: -1000,
+          actionLabel: 'Ask Zookeeper',
+          text: { fix: ask },
+        },
       })),
     ])
     const path = '/projects/Bracket/part.svg'
@@ -1135,7 +1139,6 @@ describe('project screen', () => {
         fixer: {
           priority: -1000,
           actionLabel: 'Ask Zookeeper',
-          fix: vi.fn(),
           binary: { available: () => connected.value, fix: ask },
         },
       })),

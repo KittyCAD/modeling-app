@@ -1,13 +1,10 @@
-import { svgCode, svgDiagnostics } from '@src/lib/image/svg'
+import { svgDiagnostics } from '@src/lib/image/svg'
 import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { imageDiagnostics } from '@src/lib/image/diagnostics'
 import { lazy } from 'react'
 import { contribute } from 'plankton'
 import { defineEditorArea } from '@src/lib/editors/areas'
-import {
-  codeEditorsExtensionFacet,
-  editorFileFormatsFacet,
-} from '@src/lib/editors/registry/contract'
+import { editorFileFormatsFacet } from '@src/lib/editors/registry/contract'
 import { imageFormats } from '@src/lib/image/formats'
 import { area, withFiles } from '@src/lib/workspaces/presets'
 import {
@@ -41,11 +38,6 @@ export default [
   contribute(diagnosticSources, () => ({
     kind: 'execution' as const,
     read: ({ editor }) => svgDiagnostics(editor),
-  })),
-  contribute(codeEditorsExtensionFacet, () => ({
-    id: 'image.svg',
-    matches: ({ mediaType }) => mediaType === 'image/svg+xml',
-    extensions: svgCode,
   })),
   contribute(workspaceAreasFacet, () => image),
   contribute(workspaceDefinitionsFacet, () => ({

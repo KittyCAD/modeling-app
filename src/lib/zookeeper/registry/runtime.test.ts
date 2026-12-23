@@ -2019,7 +2019,7 @@ it('appends the selected file problems to the attached project draft without sen
   const area = registry
     .get(workspaceAreasFacet)
     .find((item) => item.id === 'ttc')
-  if (area?.scope !== 'project' || !area.fixer)
+  if (area?.scope !== 'project' || !area.fixer?.text)
     throw new Error('Missing project fixer')
   const group = {
     editor: {
@@ -2036,13 +2036,13 @@ it('appends the selected file problems to the attached project draft without sen
       { severity: 'warning' as const, from: 1, to: 2, message: 'Unused' },
     ],
   }
-  expect(area.fixer.available?.(opening, group)).toBe(true)
-  expect(area.fixer.fix(request)).toBeUndefined()
+  expect(area.fixer.text.available?.(opening, group)).toBe(true)
+  expect(area.fixer.text.fix(request)).toBeUndefined()
   expect(draft.text()).toBe(
     'Keep the dimensions\n\nPlease fix these problems in main.kcl.\n- error at 2:1 - Invalid size\n- warning at 1:2 - Unused'
   )
   expect(
-    area.fixer.fix({
+    area.fixer.text.fix({
       ...request,
       problems: [
         {
@@ -2059,7 +2059,7 @@ it('appends the selected file problems to the attached project draft without sen
   ).toBeUndefined()
   expect(draft.text()).toContain('error at parts/broken.kcl:3:2 - Invalid size')
   expect(area.fixer.actionLabel).toBe('Ask Zookeeper')
-  expect(area.fixer.binary?.available(opening)).toBe(true)
+  expect(area.fixer.binary?.available?.(opening)).toBe(true)
   const before = draft.text()
   const image = {
     path: project.path + '/parts/broken.png',
@@ -2072,6 +2072,6 @@ it('appends the selected file problems to the attached project draft without sen
       '\n\nPlease investigate why parts/broken.png could not be decoded and suggest how to recover it. Preserve the original file.\n- error - PNG is incomplete.'
   )
   detach()
-  expect(area.fixer.fix(request)).toBeInstanceOf(Error)
+  expect(area.fixer.text.fix(request)).toBeInstanceOf(Error)
   expect(sendOrQueue).not.toHaveBeenCalled()
 })

@@ -1,3 +1,4 @@
+import { isErr } from '@src/lib/trap'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -290,4 +291,32 @@ export function rememberAction(preferences: Preferences, keys: string[]) {
       else preferences.undone.add(key)
     }
   }
+}
+
+// A preset's preferred neighbor may have become too small after resizing.
+export function revealEditorArea(
+  arrangement: Arrangement,
+  choice: AvailableArea,
+  opening?: OpenProjectSession,
+  pinned?: EditorAreaGroup
+) {
+  // A locked pane stays on its own file when a problem in another file is revealed.
+  const area =
+    opening && choice.scope === 'file'
+      ? {
+          ...choice,
+          canReuse: (id: string) =>
+            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
+        }
+      : choice
+  const below = arrangement.definition.areas?.[area.id]?.preferBelow
+  const stacked = below && openAndRevealArea(arrangement, area, { below })
+  const target =
+    stacked && !isErr(stacked) ? stacked : openAndRevealArea(arrangement, area)
+  // A fixer opened from a locked Area must follow that file, even if the active tab differs.
+  if (opening && pinned && choice.scope === 'file' && !isErr(target)) {
+    const item = leaves(arrangement.get()).find((item) => item.id === target)
+    if (item) arrangement.fileLocks.lock(item, opening, pinned)
+  }
+  return target
 }

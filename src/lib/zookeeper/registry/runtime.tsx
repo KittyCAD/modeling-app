@@ -1626,7 +1626,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           fixer: {
             priority: -1000,
             actionLabel: 'Ask Zookeeper',
-            available: canAsk,
             binary: {
               available: canAsk,
               fix(session, problem) {
@@ -1639,16 +1638,21 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 )
               },
             },
-            fix({ opening: session, group, problems }) {
-              const path = session.project.peek().contents.path
-              const editor = group.editor
-              const src = editor.src.peek()
-              const file = src ? fsZds.relative(path, src) : 'the current file'
-              return appendProblemDraft(
-                session,
-                problemPrompt(file, editor.state.doc, problems, path),
-                { path: src }
-              )
+            text: {
+              available: canAsk,
+              fix({ opening: session, group, problems }) {
+                const path = session.project.peek().contents.path
+                const editor = group.editor
+                const src = editor.src.peek()
+                const file = src
+                  ? fsZds.relative(path, src)
+                  : 'the current file'
+                return appendProblemDraft(
+                  session,
+                  problemPrompt(file, editor.state.doc, problems, path),
+                  { path: src }
+                )
+              },
             },
           },
         })),

@@ -1,8 +1,7 @@
-import { computed, effect, signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import { SaxesParser } from 'saxes'
-import type { Editor, CodeEditorHost } from '@src/lib/editors/registry/contract'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
-import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 
 function error(from: number, to: number, message: string): FileDiagnostic {
   return { from, to, message, severity: 'error', source: 'SVG' }
@@ -89,23 +88,4 @@ export function svgDocument(editor: Editor) {
 
 export function svgDiagnostics(editor: Editor) {
   return svgDocument(editor)?.diagnostics.value ?? []
-}
-
-export function svgCode({ editor, view, onDispose }: CodeEditorHost) {
-  onDispose(
-    effect(() => {
-      const items = svgDiagnostics(editor)
-      const doc = editor.state.doc
-      let active = true
-      queueMicrotask(() => {
-        if (active && view.state.doc.eq(doc))
-          publishDiagnostics(view, 'execution', items)
-      })
-      return () => {
-        active = false
-      }
-    })
-  )
-  onDispose(() => publishDiagnostics(view, 'execution', []))
-  return []
 }

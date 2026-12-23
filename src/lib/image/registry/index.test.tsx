@@ -142,12 +142,7 @@ it('releases the previous image on storage refresh and the last image on unmount
     'part.png',
     png
   )
-  const reports = () =>
-    registry
-      .get(diagnosticSources)
-      .flatMap((source) =>
-        source.kind === 'binary' ? source.read(instance) : []
-      )
+  const reports = () => registry.get(diagnosticSources)(instance).problems
   const create = vi
     .fn()
     .mockReturnValueOnce('blob:first')
@@ -194,12 +189,7 @@ it('reports SVG source errors without a mounted image and isolates decoder failu
     'drawing.svg',
     new TextEncoder().encode('<html/>')
   )
-  const reports = () =>
-    registry
-      .get(diagnosticSources)
-      .flatMap((source) =>
-        source.kind === 'execution' ? source.read(instance) : []
-      )
+  const reports = () => registry.get(diagnosticSources)(instance).problems
   const edit = (insert: string) =>
     act(() =>
       editor.dispatch({

@@ -2,6 +2,7 @@ import type { Text } from '@codemirror/state'
 import type { Diagnostic } from '@codemirror/lint'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { combineSources } from '@src/lib/editorProblems/diagnostics'
 import { Facet } from 'plankton'
 
 // The marker belongs to the importing document. The origin identifies the
@@ -24,9 +25,10 @@ export type Source =
       kind: 'language' | 'execution'
       read(group: EditorAreaGroup): readonly FileDiagnostic[]
     }
-export const diagnosticSources = new Facet<Source, readonly Source[]>(
+export type DiagnosticReader = ReturnType<typeof combineSources>
+export const diagnosticSources = new Facet<Source, DiagnosticReader>(
   'editors.diagnostics',
-  (sources) => sources
+  combineSources
 )
 
 export type Problem = Pick<
@@ -41,14 +43,12 @@ export type BinaryProblem = Pick<Problem, 'severity' | 'message'> & {
   path: string
 }
 
-/** Workspace reveals the Area before handing it the current document's problems. */
-export interface ProblemFixer {
-  priority: number
-  actionLabel?: string
-  binary?: {
-    available(opening: OpenProjectSession): boolean
-    fix(opening: OpenProjectSession, problem: BinaryProblem): undefined | Error
-  }
+export interface BinaryFixer {
+  available?(opening: OpenProjectSession): boolean
+  fix(opening: OpenProjectSession, problem: BinaryProblem): undefined | Error
+}
+
+export interface TextFixer {
   available?: (opening: OpenProjectSession, group: EditorAreaGroup) => boolean
   fix(request: {
     opening: OpenProjectSession
@@ -57,3 +57,12 @@ export interface ProblemFixer {
     signal: AbortSignal
   }): undefined | Error
 }
+
+/** An Area must accept at least one representation. Workspace handles placement. */
+export type ProblemFixer = {
+  priority: number
+  actionLabel?: string
+} & (
+  | { text: TextFixer; binary?: BinaryFixer }
+  | { binary: BinaryFixer; text?: TextFixer }
+)

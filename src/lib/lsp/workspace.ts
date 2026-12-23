@@ -11,7 +11,6 @@ import {
 } from '@codemirror/lsp-client'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import { formatterFor } from '@src/lib/editors/format'
-import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
 import type { Diagnostic } from '@codemirror/lint'
@@ -114,7 +113,6 @@ class EditorWorkspace extends Workspace {
         ?.documentFormattingProvider
         ? formatDocument
         : undefined
-      this.render(file, view)
     })
   }
   closeFile(uri: string, view: EditorView) {
@@ -122,7 +120,6 @@ class EditorWorkspace extends Workspace {
     queueMicrotask(() => {
       if (!LSPPlugin.get(view)) {
         formatterFor(view).value = undefined
-        publishDiagnostics(view, 'language', [])
       }
     })
   }
@@ -137,18 +134,6 @@ class EditorWorkspace extends Workspace {
     )
       return
     file.diagnostics.value = this.convert(file, params)
-    for (const view of file.views) this.render(file, view)
-  }
-  private render(file: Document, view: EditorView) {
-    const plugin = LSPPlugin.get(view)
-    if (
-      !plugin ||
-      plugin.client !== this.client ||
-      !view.state.doc.eq(file.doc)
-    ) {
-      return
-    }
-    publishDiagnostics(view, 'language', file.diagnostics.value)
   }
   private convert(file: Document, params: PublishDiagnosticsParams) {
     const diagnostics: Diagnostic[] = []

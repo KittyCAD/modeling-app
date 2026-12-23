@@ -1,3 +1,5 @@
+import { forEachDiagnostic } from '@codemirror/lint'
+import { recoveryChoices } from '@src/lib/editorProblems/recovery'
 import { MemoryRouter } from 'react-router-dom'
 import { Text } from '@codemirror/state'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -47,10 +49,11 @@ it('reveals missing Code, selects the error and offers searchable recovery while
     message: 'Identifiers should be lowerCamelCase',
     severity: 'info',
   } as const
+  const execution = vi.fn(() => [error, warning])
   const source = slot([
     contribute(diagnosticSources, () => ({
       kind: 'execution' as const,
-      read: () => [error, warning],
+      read: execution,
     })),
   ])
   await registry.configure([
@@ -80,7 +83,7 @@ it('reveals missing Code, selects the error and offers searchable recovery while
       label: 'Chat',
       icon: 'sparkles' as const,
       Component: () => null,
-      fixer: { priority: -1, fix: draft },
+      fixer: { priority: -1, text: { fix: draft } },
     })),
   ])
   const opening = projects.openProject({
@@ -93,7 +96,7 @@ it('reveals missing Code, selects the error and offers searchable recovery while
   )
   const active = requireSuccess(editors.createAreaGroup(editor))
   const arrangement = createArrangement({
-    id: 'test',
+    id: 'user.test',
     label: 'Test',
     defaultScope: 'project',
     defaultVersion: 1,
@@ -142,6 +145,13 @@ it('reveals missing Code, selects the error and offers searchable recovery while
         )
       ).toBe('bad')
     )
+    const messages = () => {
+      const result: string[] = []
+      forEachDiagnostic(view.state, (item) => result.push(item.message))
+      return result
+    }
+    expect(messages()).toEqual(['Unused', 'Invalid size'])
+    expect(execution).toHaveBeenCalledTimes(1)
     fireEvent.contextMenu(button)
     const search = screen.getByRole('combobox', { name: 'Fix in' })
     await user.type(search, 'cha')
@@ -153,6 +163,7 @@ it('reveals missing Code, selects the error and offers searchable recovery while
     await act(() => registry.replace(source, []))
     fireEvent.focus(button)
     const updated = await screen.findByRole('tooltip')
+    expect(messages()).toEqual(['Unused', 'Short error'])
     expect(updated).toHaveTextContent('Short error')
     expect(updated).not.toHaveTextContent('Invalid size')
     fireEvent.contextMenu(button)
@@ -172,6 +183,7 @@ it('reveals missing Code, selects the error and offers searchable recovery while
     const info = await screen.findByRole('tooltip')
     expect(info).toHaveTextContent('Identifiers should be lowerCamelCase')
     expect(info).not.toHaveTextContent('Part of the error backtrace')
+    expect(messages()).toContain('Part of the error backtrace')
     act(() => {
       lint.value = false
     })
@@ -245,10 +257,8 @@ it('reveals missing Code, selects the error and offers searchable recovery while
   }
 })
 
-it('keeps the importer open while selecting the failing range in a reusable locked editor', async () => {
+async function importedProblem(registry: Registry) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
-  await using registry = new Registry()
-  const user = userEvent.setup()
   const source = '// π\nvalue = missing'
   const path = '/one/broken.kcl'
   const readFile = vi.fn(async () => new TextEncoder().encode(source))
@@ -297,7 +307,7 @@ it('keeps the importer open while selecting the failing range in a reusable lock
   )
   const active = requireSuccess(editors.createAreaGroup(importer))
   const arrangement = createArrangement({
-    id: 'test',
+    id: 'user.test',
     label: 'Test',
     defaultScope: 'project',
     defaultVersion: 1,
@@ -311,6 +321,45 @@ it('keeps the importer open while selecting the failing range in a reusable lock
     areas: registry.get(workspaceAreasFacet),
     companions: [],
   }
+  return { workspace, editors, readFile, path, source }
+}
+
+it.each(['cancelled', 'importer changed', 'import changed'] as const)(
+  'does not reveal a stale import when recovery is %s',
+  async (scenario) => {
+    await using registry = new Registry()
+    const { workspace, editors, readFile, source } =
+      await importedProblem(registry)
+    const { opening, active, arrangement, areas } = workspace
+    const report = registry.get(diagnosticSources)(active)
+    const [choice] = recoveryChoices(
+      { opening, group: active, editors, arrangement },
+      areas,
+      report
+    )
+    const request = new AbortController()
+    const original = arrangement.get()
+    if (scenario === 'import changed')
+      readFile.mockResolvedValueOnce(new TextEncoder().encode(source + '!'))
+    const pending = choice.run(request.signal)
+    expect(readFile).toHaveBeenCalledOnce()
+    if (scenario === 'cancelled') request.abort()
+    if (scenario === 'importer changed')
+      active.editor.dispatch({ changes: { from: 0, insert: '//' } })
+    const result = await pending
+    if (scenario === 'import changed')
+      expect(result?.message).toMatch(/imported file changed/)
+    else expect(result).toBeUndefined()
+    expect(arrangement.get()).toBe(original)
+    expect(editors.areaGroupsForProject(opening)).toEqual([active])
+  }
+)
+
+it('keeps the importer open while selecting the failing range in a reusable locked editor', async () => {
+  await using registry = new Registry()
+  const user = userEvent.setup()
+  const { workspace, editors, readFile, path } = await importedProblem(registry)
+  const { opening, arrangement } = workspace
   const mounted = render(
     <StatusBar
       workspace={workspace}

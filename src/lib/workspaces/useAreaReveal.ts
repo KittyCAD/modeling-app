@@ -1,15 +1,9 @@
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import {
-  type AvailableArea,
+  revealEditorArea,
   openAndRevealArea,
 } from '@src/lib/workspaces/automation'
-import {
-  type Arrangement,
-  leaves,
-  revealDefaultArea,
-} from '@src/lib/workspaces/layout'
+import { type Arrangement, revealDefaultArea } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
@@ -56,32 +50,4 @@ export function useAreaReveal(
       : openAndRevealArea(arrangement, area)
     if (isErr(result)) toast.error(result.message)
   }, [arrangement, area, request, fromEditor])
-}
-
-// A preset's preferred neighbor may have become too small after resizing.
-export function revealEditorArea(
-  arrangement: Arrangement,
-  choice: AvailableArea,
-  opening?: OpenProjectSession,
-  pinned?: EditorAreaGroup
-) {
-  // A locked pane stays on its own file when a problem in another file is revealed.
-  const area =
-    opening && choice.scope === 'file'
-      ? {
-          ...choice,
-          canReuse: (id: string) =>
-            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
-        }
-      : choice
-  const below = arrangement.definition.areas?.[area.id]?.preferBelow
-  const stacked = below && openAndRevealArea(arrangement, area, { below })
-  const target =
-    stacked && !isErr(stacked) ? stacked : openAndRevealArea(arrangement, area)
-  // A fixer opened from a locked Area must follow that file, even if the active tab differs.
-  if (opening && pinned && choice.scope === 'file' && !isErr(target)) {
-    const item = leaves(arrangement.get()).find((item) => item.id === target)
-    if (item) arrangement.fileLocks.lock(item, opening, pinned)
-  }
-  return target
 }

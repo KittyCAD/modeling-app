@@ -71,7 +71,6 @@ import { signal, effect, computed } from '@preact/signals-core'
 import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { markdownMessageElement } from '@src/lib/markdown'
-import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
 import {
   type EditorAreaGroup,
@@ -539,7 +538,11 @@ export const kclEditorsExtension = factory({
         provide(modelingViewContextsService, contexts),
         contribute(diagnosticSources, () => ({
           kind: 'execution' as const,
-          read: readDiagnostics,
+          read: (group) =>
+            readDiagnostics(group).map((item) => ({
+              ...item,
+              renderMessage: () => markdownMessageElement(item.message),
+            })),
         })),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
@@ -567,33 +570,7 @@ export const kclEditorsExtension = factory({
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl',
           matches: ({ languageId }) => languageId === 'kcl',
-          extensions: ({ instance, editor, view, onDispose }) => {
-            onDispose(
-              effect(() => {
-                const code = editor.contents.value
-                const diagnostics = readDiagnostics(instance)
-                let active = true
-                queueMicrotask(() => {
-                  if (active && view.state.doc.toString() === code)
-                    publishDiagnostics(
-                      view,
-                      'execution',
-                      diagnostics
-                        .filter((item) => !item.origin || item.to > item.from)
-                        .map((item) => ({
-                          ...item,
-                          renderMessage: () =>
-                            markdownMessageElement(item.message),
-                        }))
-                    )
-                })
-                return () => {
-                  active = false
-                }
-              })
-            )
-            return [kcl(), editorKclHighlight]
-          },
+          extensions: () => [kcl(), editorKclHighlight],
         })),
       ],
     }
