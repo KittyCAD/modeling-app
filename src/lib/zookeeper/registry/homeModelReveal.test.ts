@@ -13,10 +13,7 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { homePreview } from '@src/lib/workspaces/presets'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
-import {
-  prepareHomeModelReveal,
-  watchCloudHomeModel,
-} from '@src/lib/zookeeper/registry/homeModelReveal'
+import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 
 vi.mock('@src/lib/fs-zds', async () => ({
   default: (await import('node:path')).posix,
@@ -87,12 +84,14 @@ function fixture(workspace = newProjectHome, cloud = false) {
     editors: signal(groups.map((g) => g.editor)),
     openingFor: () => opening,
     areaGroupsForProject: () => groups,
+    createAreaGroup: vi.fn(),
   }
   const revision = signal(0)
+  const readFile = vi.fn()
   const services = new Map<unknown, unknown>([
     [workspaceTabsService, tabs],
     [editorsService, editors],
-    [fileOperationsService, {}],
+    [fileOperationsService, { readFile }],
     [projectSessionService, projects],
     [projectSourcesService, { revision, capture: async () => ({}) }],
     [kclExecutionSettingsService, { configuration: signal({}) }],
@@ -101,10 +100,10 @@ function fixture(workspace = newProjectHome, cloud = false) {
     optional: (key: unknown) => services.get(key),
     observe: () => signal(Promise.resolve({})),
   } as unknown as Registry
+  const lifetime = new AbortController()
+  const preview = createHomeModelReveal(registry, opening, lifetime.signal)
   function write(name: string, id = 'prompt') {
-    return prepareHomeModelReveal(
-      registry,
-      opening,
+    return preview.prepare(
       id,
       busy
     )?.([
@@ -126,8 +125,11 @@ function fixture(workspace = newProjectHome, cloud = false) {
     )
   }
   return {
-    registry,
-    opening,
+    preview,
+    editors,
+    groups,
+    readFile,
+    lifetime,
     revision,
     main: groups[0].editor.contents,
     entry,
@@ -209,10 +211,12 @@ it('does not navigate back from another tab', async () => {
 })
 
 it('opens Modeling to the right of chat when cloud geometry syncs after the turn', async () => {
-  const { registry, opening, revision, main, busy, viewers, arrangement } =
-    fixture(newProjectHome, true)
+  const { preview, revision, main, busy, viewers, arrangement } = fixture(
+    newProjectHome,
+    true
+  )
   main.value = ''
-  const stop = watchCloudHomeModel(registry, opening, busy)
+  const stop = preview.watchCloud(busy)
   try {
     busy.value = false
     await vi.waitFor(() => expect(viewers()).toHaveLength(0))
@@ -224,4 +228,111 @@ it('opens Modeling to the right of chat when cloud geometry syncs after the turn
   } finally {
     stop?.()
   }
+})
+
+it('follows a queued prompt before the controller becomes idle', async () => {
+  const { write, locked, viewers, busy } = fixture()
+  await write('body.kcl', 'first')
+  await write('wheel.kcl', 'second')
+  expect(locked()).toEqual(['/car/wheel.kcl'])
+  expect(viewers()).toHaveLength(1)
+  busy.value = false
+  await vi.waitFor(() => expect(locked()).toEqual([undefined]))
+})
+
+it('ignores a late assembly read from the previous prompt', async () => {
+  const { write, groups, readFile, busy, locked } = fixture()
+  const read = Promise.withResolvers<Uint8Array>()
+  const [entry] = groups.splice(0, 1)
+  readFile.mockReturnValue(read.promise)
+  await write('body.kcl', 'first')
+  busy.value = false
+  await vi.waitFor(() => expect(readFile).toHaveBeenCalled())
+  busy.value = true
+  await write('wheel.kcl', 'second')
+  groups.unshift(entry)
+  read.resolve(new TextEncoder().encode('assembly'))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(locked()).toEqual(['/car/wheel.kcl'])
+})
+
+it('reuses the assembly pane across turns without replacing the selected wheel', async () => {
+  const { write, select, current, locked, viewers, busy } = fixture(homePreview)
+  await write('body.kcl', 'first')
+  select('wheel.kcl')
+  busy.value = false
+  await vi.waitFor(() => expect(locked()).toContain('/car/assembly.kcl'))
+  const original = viewers()
+  busy.value = true
+  await write('body.kcl', 'second')
+  expect(viewers()).toEqual(original)
+  expect(locked()).toContain('/car/body.kcl')
+  expect(current()).toBe('wheel.kcl')
+})
+
+it('retries the cloud assembly after a part has already appeared', async () => {
+  const { preview, main, revision, busy, write, locked, viewers } = fixture(
+    newProjectHome,
+    true
+  )
+  vi.useFakeTimers()
+  main.value = ''
+  const stop = preview.watchCloud(busy)
+  try {
+    await write('body.kcl')
+    busy.value = false
+    await vi.runOnlyPendingTimersAsync()
+    expect(locked()).toEqual(['/car/body.kcl'])
+    const original = viewers()
+    main.value = 'geometry'
+    revision.value++
+    await vi.runOnlyPendingTimersAsync()
+    expect(locked()).toEqual([undefined])
+    expect(viewers()).toEqual(original)
+  } finally {
+    stop?.()
+    vi.useRealTimers()
+  }
+})
+
+it('leaves a manually unlocked preview alone on the next turn', async () => {
+  const { write, viewers, arrangement, locked } = fixture()
+  await write('body.kcl', 'first')
+  arrangement.fileLocks.unlock(viewers()[0].id)
+  await write('wheel.kcl', 'second')
+  expect(locked()).toEqual([undefined])
+})
+
+it('reports editor read and group errors and can recover on the next write', async () => {
+  const { write, editors, groups, readFile, locked } = fixture()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    editors.editors.value = [groups[0].editor, groups[2].editor]
+    readFile.mockRejectedValueOnce(new Error('file read failed'))
+    await write('body.kcl')
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('file read failed')
+    )
+    groups.pop()
+    editors.createAreaGroup.mockReturnValueOnce(
+      new Error('group creation failed')
+    )
+    await write('wheel.kcl')
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('group creation failed')
+    )
+    expect(locked()).toEqual([])
+    await write('assembly.kcl')
+    expect(locked()).toEqual(['/car/assembly.kcl'])
+  } finally {
+    log.mockRestore()
+  }
+})
+
+it('drops prepared writes after the presentation detaches', async () => {
+  const { preview, lifetime, busy, viewers } = fixture()
+  const reveal = preview.prepare('prompt', busy)
+  lifetime.abort()
+  await reveal?.([{ path: '/car/body.kcl', contents: 'cube()' }])
+  expect(viewers()).toEqual([])
 })

@@ -11,68 +11,73 @@ import {
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
 import type { ProjectFileEdit } from '@src/lib/projectSession/projectOperations'
-import { reportRejection } from '@src/lib/trap'
-import { leaves, type Arrangement } from '@src/lib/workspaces/layout'
-import { insertArea, removeArea } from '@src/lib/workspaces/layoutEdits'
-import {
-  area,
-  homeModelColumn,
-  newProjectHome,
-} from '@src/lib/workspaces/presets'
+import { report } from '@src/lib/trap'
+import { homeModelPreview } from '@src/lib/workspaces/homeModelPreview'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { isHomePreview, selectedTab } from '@src/lib/workspaces/tabs'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import {
-  editorsService,
-  type EditorAreaGroup,
-} from '@src/lib/editors/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 
-interface Preview {
-  pending: Promise<void>
-  viewer?: string
-  view?: EditorAreaGroup
-  requestId: string
-  finished?: boolean
-  watching?: boolean
-}
-const previews = new WeakMap<Arrangement, Preview>()
-const modelingArea = 'kcl.modeling'
-
-export function prepareHomeModelReveal(
+/** One attached Home presentation. A new request supersedes the old one
+ * even when queued prompts keep the controller busy across turns. */
+export function createHomeModelReveal(
   registry: Registry,
   opening: OpenProjectSession,
+  lifetime: AbortSignal
+) {
+  const signal = AbortSignal.any([opening.signal, lifetime])
+  let turn: ReturnType<typeof createTurn>
+  function prepare(requestId: string, busy: ReadonlySignal<boolean>) {
+    if (signal.aborted) return
+    if (turn?.requestId !== requestId || !turn.current()) {
+      turn?.cancel()
+      turn = createTurn(registry, opening, signal, requestId, busy)
+    }
+    return turn?.enqueue
+  }
+
+  function watchCloud(busy: ReadonlySignal<boolean>) {
+    if (opening.project.peek().storage?.type !== 'cloud') return
+    const tabs = registry.optional(workspaceTabsService)
+    const sources = registry.optional(projectSourcesService)
+    if (!tabs || !sources) return
+    return effect(() => {
+      if (signal.aborted || busy.value) return
+      const target = homeModelPreview(tabs, opening)
+      if (!target?.canRestore()) return
+      void sources.revision.value
+      void opening.project.value
+      // A cloud revision can arrive while the first entrypoint read is
+      // pending. Serialize the retry behind it instead of dropping it.
+      const timer = setTimeout(() => {
+        if (signal.aborted || busy.peek() || !target.canRestore()) return
+        if (!turn?.current()) prepare('cloud-entry', busy)
+        void turn?.restore()
+      }, 100)
+      return () => clearTimeout(timer)
+    })
+  }
+
+  return { prepare, watchCloud }
+}
+
+function createTurn(
+  registry: Registry,
+  opening: OpenProjectSession,
+  lifetime: AbortSignal,
   requestId: string,
   busy: ReadonlySignal<boolean>
 ) {
   const tabs = registry.optional(workspaceTabsService)
   const editors = registry.optional(editorsService)
   const files = registry.optional(fileOperationsService)
-  if (!tabs || !editors || !files) return
-  const tab = selectedTab(tabs)
-  const selected = tabs.selection.peek()
-  if (
-    !tab ||
-    tab.scope === 'global' ||
-    tab.opening !== opening ||
-    !isHomePreview(tab) ||
-    selected?.tabId !== tab.id
-  )
-    return
-
-  const { arrangement } = selected
-  let preview: Preview = previews.get(arrangement) ?? {
-    pending: Promise.resolve(),
-    requestId,
-  }
-  if (preview.requestId !== requestId || preview.finished) return
-
-  const stillHere = () =>
-    !opening.signal.aborted &&
-    tabs.activeId.peek() === tab.id &&
-    tabs.selection.peek()?.arrangement === arrangement
-
+  const target = tabs && homeModelPreview(tabs, opening)
+  if (!target || !editors || !files) return
+  const controller = new AbortController()
+  const signal = AbortSignal.any([lifetime, controller.signal])
+  const current = () => !signal.aborted && target.current()
+  const mayUpdate = () => !signal.aborted && target.available()
   const available = (file: string) => {
     const resolved = projectRouteFile(
       { kind: 'file', path: file },
@@ -86,80 +91,43 @@ export function prepareHomeModelReveal(
     // A cloud write can arrive before the mounted project's file tree refreshes.
     const { promise, resolve } = Promise.withResolvers<boolean>()
     const stop = effect(() => {
-      if (
-        tabs.activeId.value !== tab.id ||
-        tabs.selection.value?.arrangement !== arrangement
-      )
-        resolve(false)
+      if (!current()) resolve(false)
       else if (available(file)) resolve(true)
     })
     const onClose = () => resolve(false)
-    opening.signal.addEventListener('abort', onClose, { once: true })
+    signal.addEventListener('abort', onClose, { once: true })
     const timeout = setTimeout(onClose, 30_000)
     try {
       return await promise
     } finally {
       clearTimeout(timeout)
       stop()
-      opening.signal.removeEventListener('abort', onClose)
+      signal.removeEventListener('abort', onClose)
     }
   }
 
-  const currentViewer = () =>
-    leaves(arrangement.get()).find(
-      (item) => item.id === preview.viewer && item.areaId === modelingArea
-    )
-  const mayUpdate = () => {
-    if (
-      !stillHere() ||
-      arrangement.arranging.peek() ||
-      arrangement.wasRemoved(modelingArea)
-    )
-      return false
-    if (!preview.viewer) return true
-    const viewer = currentViewer()
-    return (
-      viewer &&
-      !viewer.collapsed &&
-      arrangement.fileLocks.get(opening, viewer.id, modelingArea)?.view ===
-        preview.view
-    )
-  }
   const show = async (path: string) => {
     const editor = await loadProjectEditor(
       path,
       editors,
       () => registry.optional(projectSessionService),
       () => files,
-      { signal: opening.signal, reuseExisting: true }
+      { signal, owner: opening, reuseExisting: true }
     )
-    if (editor instanceof Error || !mayUpdate()) return
-    const layout = arrangement.get()
-    const placed = leaves(layout)
-    const chat = placed.find((item) => item.areaId === 'ttc' && !item.collapsed)
-    if (!chat) return
+    if (!mayUpdate()) return
+    if (editor instanceof Error) return reportFailure(editor)
     const view =
       editors
         .areaGroupsForProject(opening)
         .find((group) => group.editor === editor) ??
       editors.createAreaGroup(editor)
-    if (view instanceof Error || !mayUpdate()) return
-    const existing = currentViewer()
-    const viewer = existing ?? area(crypto.randomUUID(), 'file', modelingArea)
-    preview.viewer = viewer.id
-    preview.view = view
-    arrangement.fileLocks.lock(viewer, opening, view)
-    if (!existing) {
-      const column = placed.some((item) => item.areaId === modelingArea)
-        ? viewer
-        : homeModelColumn(
-            viewer,
-            (item) =>
-              !arrangement.wasRemoved(item.areaId) &&
-              !placed.some((other) => other.areaId === item.areaId)
-          )
-      arrangement.set(insertArea(layout, chat.id, column, 'right'))
-    }
+    if (!mayUpdate()) return
+    if (view instanceof Error) return reportFailure(view)
+    target.show(view)
+  }
+
+  const reportFailure = (error: unknown) => {
+    if (current()) report(`Home model preview failed: ${String(error)}`)
   }
 
   const reveal = async (edits: readonly ProjectFileEdit[]) => {
@@ -188,7 +156,7 @@ export function prepareHomeModelReveal(
       const snapshot = await sources.capture({
         document: { src: edit.path, contents: edit.contents },
         unnamedPath: edit.file,
-        signal: opening.signal,
+        signal,
       })
       if (
         !(snapshot instanceof Error) &&
@@ -196,7 +164,7 @@ export function prepareHomeModelReveal(
           snapshot,
           wasm,
           settings.configuration.peek(),
-          opening.signal
+          signal
         ))
       ) {
         if (mayUpdate() && available(edit.file)) await show(edit.path)
@@ -210,11 +178,8 @@ export function prepareHomeModelReveal(
       { kind: 'entrypoint' },
       opening.project.peek()
     )
-    if (
-      entry &&
-      !(entry instanceof Error) &&
-      preview.view?.editor.src.peek() !== entry.path
-    ) {
+    if (!entry || entry instanceof Error) return
+    if (target.path() !== entry.path) {
       const loaded = editors
         .areaGroupsForProject(opening)
         .find((group) => group.editor.src.peek() === entry.path)
@@ -223,108 +188,51 @@ export function prepareHomeModelReveal(
         new TextDecoder().decode(await files.readFile(entry.path))
       await reveal([{ path: entry.path, contents }])
     }
-    const active = selectedTab(tabs)
-    const viewer = currentViewer()
+    // A cloud part can be the selected file while the assembly is still
+    // syncing. Keep the preview lock until the assembly actually arrives.
     if (
-      !viewer ||
-      !mayUpdate() ||
-      !active ||
-      active.scope === 'global' ||
-      active.opening !== opening
+      opening.project.peek().storage?.type === 'cloud' &&
+      target.path() !== entry.path
     )
       return
-    const layout = arrangement.get()
-    const path = preview.view?.editor.src.peek()
-    const selected =
-      active.file ===
-      toProjectRelativePath(opening.project.peek().contents.path, path ?? '')
-    const duplicate = leaves(layout).some((item) => {
-      if (
-        item.id === viewer.id ||
-        item.areaId !== modelingArea ||
-        item.collapsed
-      )
-        return false
-      const lock = arrangement.fileLocks.get(opening, item.id, item.areaId)
-      return lock ? lock.view.editor.src.peek() === path : selected
-    })
-    if (duplicate) arrangement.set(removeArea(layout, viewer.id))
-    else if (selected) arrangement.fileLocks.unlock(viewer.id)
+    if (mayUpdate()) target.finish()
   }
-  return (edits: readonly ProjectFileEdit[]): Promise<void> | undefined => {
-    if (preview.finished || !stillHere()) return
-    const queued = previews.get(arrangement)
-    // Several local writes can be prepared before the first one commits.
-    if (queued) {
-      if (queued.requestId !== requestId || queued.finished) return
-      preview = queued
-    }
-    previews.set(arrangement, preview)
-    preview.pending = preview.pending
-      .then(() => reveal(edits))
-      .catch(reportRejection)
-    if (!preview.watching) {
-      preview.watching = true
-      const dispose = () => {
-        stop()
-        opening.signal.removeEventListener('abort', dispose)
-      }
-      const stop = busy.subscribe((running) => {
-        if (running || preview.finished) return
-        preview.finished = true
-        preview.pending = preview.pending
-          .then(finish)
-          .catch(reportRejection)
-          .finally(() => {
-            dispose()
-            if (previews.get(arrangement) === preview)
-              previews.delete(arrangement)
-          })
-      })
-      opening.signal.addEventListener('abort', dispose, { once: true })
-    }
-    return preview.pending
-  }
-}
 
-// Cloud saves may only announce a revision. The mounted project can catch up
-// after the final response, so check the actual entry editor when it does.
-export function watchCloudHomeModel(
-  registry: Registry,
-  opening: OpenProjectSession,
-  busy: ReadonlySignal<boolean>
-) {
-  if (!opening.project.peek().storage) return
-  const tabs = registry.optional(workspaceTabsService)
-  const sources = registry.optional(projectSourcesService)
-  if (!tabs || !sources) return
-  return effect(() => {
-    const selected = tabs.selection.value
-    if (
-      !selected ||
-      selected.workspace !== newProjectHome ||
-      busy.value ||
-      opening.signal.aborted
-    )
-      return
-    const { arrangement } = selected
-    if (
-      arrangement.arranging.value ||
-      arrangement.wasRemoved(modelingArea) ||
-      leaves(arrangement.get()).some((item) => item.areaId === modelingArea)
-    )
-      return
-    void sources.revision.value
-    void opening.project.value
-    const timer = setTimeout(() => {
-      if (
-        busy.peek() ||
-        previews.has(arrangement) ||
-        tabs.selection.peek()?.arrangement !== arrangement
-      )
-        return
-      void prepareHomeModelReveal(registry, opening, 'cloud-entry', busy)?.([])
-    }, 100)
-    return () => clearTimeout(timer)
-  })
+  let pending = Promise.resolve()
+  let phase: 'prepared' | 'following' | 'finishing' = 'prepared'
+  const restore = () => {
+    pending = pending
+      .then(() => {
+        if (!busy.peek() && current()) return finish()
+      })
+      .catch(reportFailure)
+    return pending
+  }
+  const enqueue = (edits: readonly ProjectFileEdit[]) => {
+    if (!current() || phase === 'finishing') return
+    pending = pending.then(() => reveal(edits)).catch(reportFailure)
+    if (phase === 'prepared') {
+      phase = 'following'
+      const stop = busy.subscribe((running) => {
+        if (running) {
+          if (phase === 'finishing') controller.abort()
+          return
+        }
+        phase = 'finishing'
+        void restore().then(() => {
+          stop()
+          signal.removeEventListener('abort', stop)
+        })
+      })
+      signal.addEventListener('abort', stop, { once: true })
+    }
+    return pending
+  }
+  return {
+    requestId,
+    current,
+    enqueue,
+    restore,
+    cancel: () => controller.abort(),
+  }
 }

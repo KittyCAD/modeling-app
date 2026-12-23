@@ -1,8 +1,5 @@
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import {
-  prepareHomeModelReveal,
-  watchCloudHomeModel,
-} from '@src/lib/zookeeper/registry/homeModelReveal'
+import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -155,6 +152,7 @@ export function ProjectZookeeperConnection({
       }
       const projectReference = project.peek()
       if (!projectReference) return
+      const preview = createHomeModelReveal(registry, opening, lifetime.signal)
       const controller = await connections.connect(
         {
           initialConversationId: initial,
@@ -176,8 +174,7 @@ export function ProjectZookeeperConnection({
             saving
           ),
           refreshOpening: refreshProject,
-          prepareModelReveal: (id, busy) =>
-            prepareHomeModelReveal(registry, opening, id, busy),
+          prepareModelReveal: preview.prepare,
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
@@ -256,11 +253,7 @@ export function ProjectZookeeperConnection({
         return
       }
       output.value = controller
-      const stopCloudPreview = watchCloudHomeModel(
-        registry,
-        opening,
-        controller.hasPendingWork
-      )
+      const stopCloudPreview = preview.watchCloud(controller.hasPendingWork)
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
