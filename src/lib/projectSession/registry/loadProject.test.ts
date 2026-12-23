@@ -183,6 +183,52 @@ describe('local directory loader', () => {
       ).toContain(path + '/main.kcl')
     }
   )
+  it.each(['cancel', 'failure'] as const)(
+    'keeps the outgoing session and settings on retained editor %s',
+    async (outcome) => {
+      const { app, data, sessions, operations, editors } = await setup()
+      const path = data.contents.path
+      data.contents.children = [
+        { name: 'main.kcl', path: path + '/main.kcl', children: null },
+      ]
+      const neighbor = sessions.openProject(data)
+      const release = sessions.retain(neighbor)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      const outgoing = sessions.openProject({
+        ...data,
+        contents: { name: 'current', path: '/current', children: [] },
+      })
+      vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+      const controller = new AbortController()
+      const started = Promise.withResolvers<void>()
+      const pending = Promise.withResolvers<Uint8Array<ArrayBuffer>>()
+      operations.readFile.mockImplementationOnce(async () => {
+        started.resolve()
+        return pending.promise
+      })
+      const applyToSession = vi.fn(() => undefined)
+      prepareSettings.mockResolvedValueOnce({ applyToSession })
+      const switching = openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'entrypoint' },
+        signal: controller.signal,
+      })
+      await started.promise
+      const during = sessions.currentSession.peek()
+      if (outcome === 'cancel') {
+        controller.abort()
+        pending.resolve(new Uint8Array())
+      } else pending.reject(new Error('Read failed'))
+      await expect(switching).rejects.toBeInstanceOf(Error)
+      expect(during).toBe(outgoing)
+      expect(sessions.currentSession.peek()).toBe(outgoing)
+      expect(outgoing.signal.aborted).toBe(false)
+      expect(neighbor.signal.aborted).toBe(false)
+      expect(applyToSession).not.toHaveBeenCalled()
+      expect(editors.editors.peek()).toHaveLength(0)
+    }
+  )
   it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)
@@ -279,7 +325,10 @@ describe('local directory loader', () => {
       { url: new URL('https://app.zoo.dev/local/test'), signal }
     )
     expect(result).toBeUndefined()
-    expect(openProject).toHaveBeenCalledExactlyOnceWith(data, { reuse: true })
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(data, {
+      reuse: true,
+      deferSelection: true,
+    })
     expect(prepareSettings).toHaveBeenCalledWith(
       {
         name: data.contents.name,
