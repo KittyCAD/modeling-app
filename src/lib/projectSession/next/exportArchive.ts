@@ -21,6 +21,7 @@ export async function createSessionArchive(
   const root = project.contents.path
   const buffers = new Map<string, string>()
   for (const editor of editors) {
+    if (editor.binary) continue
     const src = editor.src.peek()
     const relative = src && getRelativePathIfContained(root, src)
     if (relative)

@@ -3,6 +3,7 @@ import { EditorState } from '@codemirror/state'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   codeEditorsExtensionFacet,
+  editorFileFormatsFacet,
   editorLanguagesFacet,
   editorsService,
   workspaceAreasFacet,
@@ -158,4 +159,46 @@ it('reclassifies from live source/content contributions and makes media metadata
   await registry.replace(descriptors, [])
   expect(editor.classification.value).toBeUndefined()
   expect(editor.contents.value).toBe('tag:a,b')
+})
+
+it('uses format precedence for new files without reinterpreting open documents', async () => {
+  registry = new Registry()
+  const binary = contribute(editorFileFormatsFacet, () => ({
+    extension: '.dat' as const,
+    representation: 'binary' as const,
+    mediaType: 'application/octet-stream',
+  }))
+  const text = contribute(editorFileFormatsFacet, () => ({
+    extension: '.DAT' as const,
+    representation: 'text' as const,
+    mediaType: 'text/plain',
+  }))
+  const providers = createSlot([binary, text])
+  await registry.configure([
+    editorsExtension,
+    providers,
+    contribute(editorLanguagesFacet, () => ({
+      id: 'fallback',
+      matches: '.other' as const,
+    })),
+  ])
+  const editors = registry.required(editorsService)
+  const bytes = new TextEncoder().encode('data')
+  const first = requireSuccess(editors.openEditor('first.dat', { bytes }))
+  expect(first.binary?.value).toEqual(bytes)
+  expect(editors.setLanguage(first.id, 'fallback')).toBeInstanceOf(Error)
+  await registry.replace(providers, [text, binary])
+  const second = requireSuccess(editors.openEditor('second.dat', { bytes }))
+  expect(second.binary).toBeUndefined()
+  expect(second.contents.value).toBe('data')
+  expect(second.classification.value?.mediaType).toBe('text/plain')
+  editors.setSource(first.id, 'first.other')
+  expect(first.classification.value).toEqual({
+    mediaType: 'application/octet-stream',
+  })
+  expect(first.readOnly.value).toBe(true)
+  await registry.replace(providers, [binary])
+  expect(second.binary).toBeUndefined()
+  expect(second.contents.value).toBe('data')
+  expect(second.classification.value).toBeUndefined()
 })

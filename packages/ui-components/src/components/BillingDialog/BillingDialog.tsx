@@ -31,7 +31,7 @@ export type BillingDialogProps = {
   allowance?: number
   userPaymentBalance?: CustomerBalance
   upgradeHref: string
-  accountHref: string
+  onOpenAccount: () => void
   text?: DeepPartial<TextProps>
   billingClick?: MouseEventHandler<HTMLAnchorElement>
   className?: string
@@ -92,16 +92,17 @@ export function BillingDialog(props: BillingDialogProps) {
               of <span className="font-bold">${totalDueString}</span>.
             </div>
           </div>
-          <a
-            className={actionClassName}
-            href={props.accountHref}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            className={classNames(
+              actionClassName,
+              '!m-0 !border-0 hover:!bg-ml-black'
+            )}
             data-testid="billing-account-button"
-            onClick={props.billingClick}
+            onClick={props.onOpenAccount}
           >
             Go to billing
-          </a>
+          </button>
         </div>
       </div>
     )
