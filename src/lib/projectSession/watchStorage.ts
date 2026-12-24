@@ -1,11 +1,11 @@
 import { isPathNotFoundError } from '@src/lib/desktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 
 /** A disposed opening must not refresh or navigate a later project. */
 export function watchProjectStorage({

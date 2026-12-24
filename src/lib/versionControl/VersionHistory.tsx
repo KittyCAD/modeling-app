@@ -10,7 +10,7 @@ import {
   newWorkspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',

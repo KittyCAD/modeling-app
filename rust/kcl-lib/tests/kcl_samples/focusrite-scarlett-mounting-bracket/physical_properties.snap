@@ -5,25 +5,25 @@ description: Physical properties focusrite-scarlett-mounting-bracket.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.0,
-      "y": 0.00000000016666490409988907,
-      "z": 22.5
+      "x": 0.00000000000002842170943040401,
+      "y": 0.0,
+      "z": 22.699999920180645
     },
     "dimensions": {
-      "x": 178.4,
-      "y": 94.66666666626666,
-      "z": 53.0
+      "x": 178.40000024282085,
+      "y": 100.0,
+      "z": 53.40000015963878
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 52675.56094004355
+    "value": 52675.56097031445
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 94.97383682136966
+    "value": 94.9738376140689
   }
 }

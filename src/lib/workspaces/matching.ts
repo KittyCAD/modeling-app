@@ -32,6 +32,7 @@ export interface WorkspaceCandidate {
 
 const globalOrder = [
   'home.dashboard',
+  'home.library',
   'design',
   'manufacture',
   'api',
@@ -64,8 +65,9 @@ export function matchesWorkspace(
   const { workspace, matches } = candidate
   const { tab, languageId } = context
   if (!supportsScope(workspace, tab.scope)) return false
-  if (tab.scope === 'file' && workspace.fileRules) {
-    const path = tab.file.path
+  if (workspace.fileRules?.length) {
+    if (tab.scope !== 'project' || !tab.file) return false
+    const path = tab.file
     if (
       !workspace.fileRules.some((rule) => {
         switch (rule.kind) {
@@ -90,13 +92,20 @@ export function workspaceChoices(
   candidates: readonly WorkspaceCandidate[],
   context: WorkspaceMatchContext,
   preferredId?: string,
-  retained?: Workspace
+  retained?: Workspace,
+  keepLockedLayout = false
 ) {
   const options: Workspace[] = []
   let preferred: Workspace | undefined
   let best: WorkspaceCandidate | undefined
   for (const candidate of candidates) {
-    if (!matchesWorkspace(candidate, context)) continue
+    const locked =
+      keepLockedLayout &&
+      candidate.workspace.id === preferredId &&
+      context.tab.scope === 'project' &&
+      !!context.tab.file &&
+      supportsScope(candidate.workspace, 'project')
+    if (!locked && !matchesWorkspace(candidate, context)) continue
     options.push(candidate.workspace)
     if (candidate.workspace.id === preferredId)
       preferred ??= candidate.workspace
@@ -134,20 +143,11 @@ const scopeOrder = { file: 0, project: 1, global: 2 }
 
 export function workspaceAreas(
   areas: readonly AreaContribution[],
-  workspaceId?: string
+  workspace?: Pick<Workspace, 'id' | 'areas'>
 ) {
-  return workspaceId === 'home.preview'
-    ? areas.filter((area) =>
-        [
-          'ttc',
-          'zookeeper.recent',
-          'kcl.modeling',
-          'cad',
-          'manufacturing',
-          'interface',
-          'docs',
-        ].includes(area.id)
-      )
+  const allowed = workspace?.areas
+  return allowed
+    ? areas.filter((area) => Object.hasOwn(allowed, area.id))
     : areas
 }
 

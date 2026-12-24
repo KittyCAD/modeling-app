@@ -3,7 +3,7 @@
 // Categories: Electronics & Computing
 
 // set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 // import constants
 import * from "parameters.kcl"
@@ -41,7 +41,7 @@ button()
 button()
   |> translate(x = -(screenWidth / 2 + tolerance), y = -1, z = screenYPosition - buttonHeight - (tolerance * 2))
 button()
-  |> rotate(roll = 0, pitch = 180, yaw = 0)
+  |> rotate(roll = 0deg, pitch = 180deg, yaw = 0deg)
   |> translate(
        x = screenWidth / 2 + tolerance,
        y = -1,
@@ -49,7 +49,7 @@ button()
        global = true,
      )
 button()
-  |> rotate(roll = 0, pitch = 180, yaw = 0)
+  |> rotate(roll = 0deg, pitch = 180deg, yaw = 0deg)
   |> translate(
        x = screenWidth / 2 + tolerance,
        y = -1,

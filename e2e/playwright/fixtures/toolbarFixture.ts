@@ -1,3 +1,4 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import { type Locator, type Page, test } from '@playwright/test'
 import type { ToolbarModeName } from '@src/lib/toolbar'
 import {
@@ -68,7 +69,7 @@ export class ToolbarFixture {
 
     this.locator = page.getByTestId('toolbar')
     this.projectName = page.getByTestId('app-header-project-name')
-    this.fileName = page.getByTestId('app-header-file-name')
+    this.fileName = areaFileName(page)
     this.extrudeButton = page.getByTestId('extrude')
     this.loftButton = page.getByTestId('loft')
     this.sweepButton = page.getByTestId('sweep')

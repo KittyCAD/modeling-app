@@ -93,9 +93,7 @@ export const helpRole = (
       { type: 'separator' },
       {
         label: 'Manage Account',
-        click: () => {
-          shell.openExternal(withSiteBaseURL('/account')).catch(reportRejection)
-        },
+        click: sendMenuAction(mainWindow, 'Help.Manage account'),
       },
     ],
   }

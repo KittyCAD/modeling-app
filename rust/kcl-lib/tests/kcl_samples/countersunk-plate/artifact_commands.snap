@@ -68,8 +68,8 @@ description: Artifact commands countersunk-plate.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 23.77213902228782,
-          "y": 43.45234531009181,
+          "x": 23.77383475566834,
+          "y": 43.45141748464979,
           "z": 0.0
         }
       }
@@ -90,8 +90,8 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 72.64399282848335,
-            "y": 16.711968619905672,
+            "x": 72.64399817128859,
+            "y": 16.71196569657427,
             "z": 0.0
           },
           "relative": false
@@ -108,16 +108,16 @@ description: Artifact commands countersunk-plate.kcl
           "type": "arc",
           "center": {
             "x": 63.5,
-            "y": -0.0
+            "y": 0.000000000000005639932965095795
           },
-          "radius": 19.050000000001752,
+          "radius": 19.050000000000107,
           "start": {
             "unit": "degrees",
-            "value": 61.31462257291464
+            "value": 61.31460425548778
           },
           "end": {
             "unit": "degrees",
-            "value": -61.31462258423863
+            "value": -61.31460397203196
           },
           "relative": false
         }
@@ -132,8 +132,8 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 23.772139021704824,
-            "y": -43.452345310410806,
+            "x": 23.77383475518681,
+            "y": -43.45141748491324,
             "z": 0.0
           },
           "relative": false
@@ -149,17 +149,17 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.0000000000000028199664825478975,
-            "y": -0.00000000000001127986593019159
+            "x": 0.000000000000008459899447643692,
+            "y": -0.0
           },
-          "radius": 49.530000067054715,
+          "radius": 49.53000000419092,
           "start": {
             "unit": "degrees",
-            "value": -61.317579371606435
+            "value": -61.31534333262873
           },
           "end": {
             "unit": "degrees",
-            "value": -118.68242062903997
+            "value": -118.68465666642349
           },
           "relative": false
         }
@@ -174,8 +174,8 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -72.64399282691264,
-            "y": -16.711968620765088,
+            "x": -72.64399824451291,
+            "y": -16.711965656509378,
             "z": 0.0
           },
           "relative": false
@@ -192,16 +192,16 @@ description: Artifact commands countersunk-plate.kcl
           "type": "arc",
           "center": {
             "x": -63.5,
-            "y": -0.0000000000000028199664825478975
+            "y": -0.0
           },
-          "radius": 19.05000000000175,
+          "radius": 19.050000000000107,
           "start": {
             "unit": "degrees",
-            "value": -118.68537742170032
+            "value": -118.6853959955566
           },
           "end": {
             "unit": "degrees",
-            "value": -241.31462256607875
+            "value": -241.31460433745133
           },
           "relative": false
         }
@@ -216,8 +216,8 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -23.772139021510284,
-            "y": 43.45234531051724,
+            "x": -23.77383475583738,
+            "y": 43.4514174845573,
             "z": 0.0
           },
           "relative": false
@@ -233,17 +233,17 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.00000000000001127986593019159,
-            "y": 0.000000000000005639932965095795
+            "x": -0.0000000000000028199664825478975,
+            "y": -0.0
           },
-          "radius": 49.53000006705473,
+          "radius": 49.530000004190924,
           "start": {
             "unit": "degrees",
-            "value": 118.68242062813705
+            "value": 118.68465666822912
           },
           "end": {
             "unit": "degrees",
-            "value": 61.317579370837684
+            "value": 61.31534333199376
           },
           "relative": false
         }
@@ -271,8 +271,8 @@ description: Artifact commands countersunk-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.0000000000000000014001660842114955,
-            "y": 0.0000000000000000004800869268072364
+            "x": -0.00000000000000000013164097468702769,
+            "y": 0.00000000000000000011468070687473438
           },
           "radius": 38.099999999999994,
           "start": {
@@ -378,7 +378,7 @@ description: Artifact commands countersunk-plate.kcl
         "origin": {
           "x": 63.5,
           "y": 0.0,
-          "z": 9.525
+          "z": 9.524999999999999
         },
         "x_axis": {
           "x": -0.0,
@@ -664,7 +664,7 @@ description: Artifact commands countersunk-plate.kcl
         "origin": {
           "x": -63.5,
           "y": 0.0,
-          "z": 9.525
+          "z": 9.524999999999999
         },
         "x_axis": {
           "x": -0.0,

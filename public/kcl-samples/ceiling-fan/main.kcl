@@ -3,7 +3,7 @@
 // Categories: Home & Lifestyle; Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 bladeCount = 3
@@ -212,12 +212,12 @@ voidProfile = sketch(on = YZ) {
 // Step 4: extrude the first cutter and twist it.
 voidRegion = region(segments = [voidProfile.bottomEdge])
 voidCutoutOne = extrude(voidRegion, length = voidCutoutWidth, symmetric = true)
-  |> rotate(roll = 0, pitch = bladeTwistAngle, yaw = 0)
+  |> rotate(roll = 0deg, pitch = bladeTwistAngle, yaw = 0deg)
 hide(voidProfile)
 
 // Step 5: mirror the second cutter to the opposite side.
 voidCutoutTwo = clone(voidCutoutOne)
-  |> rotate(roll = 0, pitch = 180, yaw = 0)
+  |> rotate(roll = 0deg, pitch = 180deg, yaw = 0deg)
 
 // Step 6: subtract the first cutter from the blade blank.
 hiddenBladeSolid = hide(bladeSolid)
