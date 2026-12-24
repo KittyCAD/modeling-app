@@ -125,7 +125,13 @@ export function workspaceChoices(
     !options.some((option) => option.id === retained.id) &&
     matchesWorkspace({ workspace: retained }, context)
   ) {
-    options.push(retained)
+    const names = new Set(options.map((item) => item.label.normalize()))
+    let label = retained.label
+    for (let n = 1; names.has(label.normalize()); n++) {
+      const prefix = n === 1 ? 'This tab' : `This tab (${n})`
+      label = `${prefix} · ${retained.label}`
+    }
+    options.push(label === retained.label ? retained : { ...retained, label })
     preferred = retained
   }
   return { workspace: preferred ?? best?.workspace, options }

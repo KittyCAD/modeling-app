@@ -69,6 +69,47 @@ it('matches project layouts against the selected file only when a rule requires 
   ).toEqual([base])
 })
 
+it('distinguishes a retained layout when its name has been reused', () => {
+  const retained: Workspace = {
+    id: 'user.global.first',
+    label: 'Workshop',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: area('home.composer', 'global'),
+  }
+  const saved = {
+    ...retained,
+    id: 'user.global.second',
+    layout: area('home.libraries', 'global'),
+  }
+  const context = { tab: { scope: 'global' as const } }
+  const choices = (items: Workspace[]) =>
+    workspaceChoices(
+      items.map((workspace) => ({ workspace })),
+      context,
+      retained.id,
+      retained
+    )
+  expect(choices([]).options).toEqual([retained])
+  const { workspace, options } = choices([saved])
+  expect(workspace).toBe(retained)
+  expect(options).toEqual([
+    saved,
+    { ...retained, label: 'This tab · Workshop' },
+  ])
+  expect(retained.label).toBe('Workshop')
+  const other = {
+    ...saved,
+    id: 'user.global.third',
+    label: 'This tab · Workshop',
+  }
+  expect(choices([saved, other]).options.map((item) => item.label)).toEqual([
+    'Workshop',
+    'This tab · Workshop',
+    'This tab (2) · Workshop',
+  ])
+})
+
 it('keeps the open KCL layout when its rule changes, while new Tabs use the new rule', () => {
   const previous: Workspace = {
     id: 'user.project.review',
