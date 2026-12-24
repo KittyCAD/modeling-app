@@ -8,14 +8,14 @@ import type {
 export function getHomeProjectOpenState(
   project: HomeProjectEntry,
   actions: HomeProjectActionsService,
-  hasWorkspaceHref: boolean,
+  hasDestination: boolean,
   opening = false
 ) {
   const pendingAction =
     actions.pendingActions.value.get(project.id) ??
     (opening ? 'Opening' : undefined)
   const isBusy = pendingAction !== undefined
-  const canOpen = actions.canOpen(project) && hasWorkspaceHref
+  const canOpen = actions.canOpen(project) && hasDestination
   const busyReason = isBusy
     ? 'Wait for the current project action to finish.'
     : undefined

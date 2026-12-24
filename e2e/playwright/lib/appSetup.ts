@@ -145,7 +145,7 @@ export function homeComposerPrompt(page: Page) {
 
 export function homeWorkspace(page: Page) {
   return page
-    .getByRole('main', { name: 'Home', exact: true })
+    .locator('main[data-workspace-scope="global"]')
     .locator('[data-workspace-canvas]')
 }
 
@@ -321,10 +321,14 @@ export async function setup(
   )
 
   // Keep feature grants deterministic even for live engine tests.
+  // Staging enables zds_homebase globally, including these tests.
+  const grantedFeatures = userFeatures.includes('zds_homebase')
+    ? userFeatures
+    : ['zds_homebase', ...userFeatures]
   await context.unroute('**/user/features')
   await context.route('**/user/features', (route) =>
     route.fulfill({
-      json: { features: userFeatures.map((id) => ({ id })) },
+      json: { features: grantedFeatures.map((id) => ({ id })) },
     })
   )
   if (mockApiRoutes) {
