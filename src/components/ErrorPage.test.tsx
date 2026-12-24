@@ -102,7 +102,7 @@ describe('ErrorPage', () => {
     ).toBeVisible()
     expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
       'href',
-      '/home'
+      '/'
     )
     expect(screen.getByRole('button', { name: /Reload$/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Clear Storage$/ })).toBeVisible()
