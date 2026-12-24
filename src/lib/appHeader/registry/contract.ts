@@ -1,5 +1,11 @@
 import { contract, Facet } from 'plankton'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+
+/** A scope supplies context only to contributions that request its capability. */
+export type HeaderCapability = {
+  key: symbol
+  provide: (item: ReactNode) => ReactNode
+}
 
 export interface AppHeaderItemProps {
   className: string
@@ -9,6 +15,10 @@ export interface AppHeaderItemProps {
 export interface AppHeaderItem {
   id: string
   order?: number
+  /** A workspace contribution stays hidden until the active controller provides this key. */
+  requires?: symbol
+  /** Placement in the second row when the shell has a workspace toolbar. */
+  workspacePlacement?: 'start' | 'end' | 'options'
   Component: ComponentType<AppHeaderItemProps>
 }
 

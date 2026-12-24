@@ -1,19 +1,33 @@
+import { signal } from '@preact/signals-core'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 
-const trees = new Map<HTMLElement, (path: string) => undefined | Error>()
+// Layout selection can finish before the lazy Project Files pane mounts.
+// Publish registrations so pending reveal actions wake up on attachment.
+const trees = signal(
+  new Map<HTMLElement, (path: string) => undefined | Error>()
+)
 export function attachFileTree(
   tree: HTMLElement,
   reveal: (path: string) => undefined | Error
 ) {
-  trees.set(tree, reveal)
+  trees.value = new Map(trees.peek()).set(tree, reveal)
   return () => {
-    trees.delete(tree)
+    const remaining = new Map(trees.peek())
+    remaining.delete(tree)
+    trees.value = remaining
   }
 }
-function visibleTree() {
-  for (const [element, reveal] of trees)
-    if (element.isConnected && element.closest('[data-workspace-placement]'))
+export function visibleTree(placement?: string) {
+  for (const [element, reveal] of trees.value) {
+    if (!element.isConnected) continue
+    const slot = element.closest('[data-workspace-placement]')
+    if (
+      slot &&
+      (placement === undefined ||
+        slot.getAttribute('data-workspace-placement') === placement)
+    )
       return { element, reveal }
+  }
 }
 
 export const fileTreeAutomation: AreaAutomation = {
@@ -33,6 +47,7 @@ export const fileTreeAutomation: AreaAutomation = {
       label: 'Revealed a file in Project Files',
       description:
         'Reveal and select an existing project-relative file path in Project Files, without opening it.',
+      ready: () => !!visibleTree(),
       run(_group, value) {
         const tree = visibleTree()
         if (!tree) return new Error('The file tree is not ready.')

@@ -3,6 +3,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
+import { projectLabels } from '@src/lib/projectDisplayName'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
@@ -66,6 +67,15 @@ export function HomeProjectPicker({
       (entry.localProjectPath || entry.remoteProjectId) &&
       (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
   )
+  const options = [
+    { id: 'new', label: 'New project', icon: 'plus' as const },
+    ...projects.map((entry) => ({
+      id: entry.id,
+      label: getHomeProjectDisplayName(entry),
+      cloudId: entry.remoteProjectId,
+    })),
+  ]
+  const labels = projectLabels(options)
   const path = project?.contents.path
   const current = path
     ? projects.find((entry) => conversationProjectPath(entry) === path)
@@ -77,13 +87,7 @@ export function HomeProjectPicker({
       placement="inline"
       value={current?.id ?? (path ? 'current' : 'new')}
       fallbackLabel={title}
-      options={[
-        { id: 'new', label: 'New project', icon: 'plus' },
-        ...projects.map((entry) => ({
-          id: entry.id,
-          label: getHomeProjectDisplayName(entry),
-        })),
-      ]}
+      options={options.map((option, i) => ({ ...option, label: labels[i] }))}
       onChange={(id) => {
         const next = projects.find((entry) => entry.id === id)
         const destination = next && conversationProjectPath(next)

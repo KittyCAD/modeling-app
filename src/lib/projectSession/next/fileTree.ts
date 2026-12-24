@@ -35,6 +35,18 @@ export function visibleEntries(entries: FileEntry[]): FileEntry[] {
     )
 }
 
+export function hasFile(project: Project, path: string) {
+  return containsFile(project.contents.children, path)
+}
+
+function containsFile(entries: readonly FileEntry[], path: string): boolean {
+  return entries.some((entry) =>
+    entry.children === null
+      ? entry.path === path
+      : containsFile(entry.children, path)
+  )
+}
+
 export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
   const files: FileEntry[] = []
   const visit = (children: readonly FileEntry[]) => {

@@ -6,7 +6,10 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { areaGroupForTarget } from '@src/lib/editors/focus'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 
-export type HistoryCommand = (direction: HistoryDirection) => Promise<boolean>
+export type HistoryCommand = (
+  direction: HistoryDirection,
+  documentOnly?: boolean
+) => Promise<boolean>
 
 /** All Areas edit one document history; text controls retain their own native editing history. */
 export function createEditorHistory(
@@ -46,7 +49,12 @@ export function createEditorHistory(
     const instance = areaGroupForTarget(views.peek(), target)
     return instance && !isLocalText(instance, target) ? instance : undefined
   }
-  const run = (editor: Editor, action: HistoryDirection, view?: EditorView) => {
+  const run = (
+    editor: Editor,
+    action: HistoryDirection,
+    view?: EditorView,
+    eventTarget?: EventTarget | null
+  ) => {
     const before = editor.state
     const reveal = (changed: boolean) => {
       if (
@@ -61,9 +69,14 @@ export function createEditorHistory(
           scrollIntoView: true,
         })
     }
+    const target =
+      eventTarget instanceof Element
+        ? eventTarget
+        : (view?.dom ?? document.activeElement)
+    const documentOnly = !!target?.closest('[data-document-history]')
     const command = commandFor(editor)
     if (command) {
-      void command(action).then(reveal).catch(reportRejection)
+      void command(action, documentOnly).then(reveal).catch(reportRejection)
       return true
     }
     const changed = editor[action]()
@@ -79,7 +92,8 @@ export function createEditorHistory(
     run(
       instance.editor,
       action,
-      target instanceof Node && code?.dom.contains(target) ? code : undefined
+      target instanceof Node && code?.dom.contains(target) ? code : undefined,
+      target
     )
   }
   const onKeyDown = (event: KeyboardEvent) => {
