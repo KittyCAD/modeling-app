@@ -3485,6 +3485,52 @@ describe('project screen', () => {
     expect(screen.queryByText(/is unavailable/)).toBeNull()
     router.dispose()
   })
+  it('distinguishes same-named cloud tabs and their close buttons', async () => {
+    const projects = services.required(projectSessionService)
+    const tabs = services.required(workspaceTabsService)
+    for (const [id, title] of [
+      ['one-12345678', 'Bracket'],
+      ['two-34567890', 'Bracket'],
+      ['three-12341234', 'Étau'],
+      ['four-56785678', 'E\u0301tau'],
+    ]) {
+      const project = createSession(id).project.value
+      project.metadata.title = title
+      project.storage = { type: 'cloud', projectId: id }
+      tabs.visitProject(
+        { scope: 'project', project: { kind: 'cloud', id } },
+        projects.openProject(project),
+        projects.retain
+      )
+    }
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    for (const name of [
+      '12345678 · Bracket',
+      '34567890 · Bracket',
+      '12341234 · Étau',
+      '56785678 · E\u0301tau',
+    ]) {
+      expect(strip.getByRole('link', { name })).toHaveAttribute('title', name)
+      expect(
+        strip.getByRole('button', { name: 'Close ' + name + ' tab' })
+      ).toBeVisible()
+    }
+    fireEvent.click(
+      strip.getByRole('button', { name: 'Close 12345678 · Bracket tab' })
+    )
+    expect(await strip.findByRole('link', { name: 'Bracket' })).toHaveAttribute(
+      'href',
+      '/project/two-34567890'
+    )
+    router.dispose()
+  })
+
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installGlobalWorkspaces()
     await services.replace(menuEntries, [
