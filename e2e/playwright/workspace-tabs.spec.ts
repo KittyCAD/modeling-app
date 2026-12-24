@@ -43,6 +43,35 @@ test(
 )
 
 test(
+  'Opening more projects keeps the account menu and active tab in view',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, homePage, toolbar }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    const projects = [
+      'Gearbox assembly',
+      'Motor mounting plate',
+      'Drive shaft coupling',
+      'Bearing housing',
+    ]
+    for (const name of projects) {
+      await home.click()
+      await homePage.projectButtonNew.click()
+      await homePage.projectTextName.fill(name)
+      await homePage.projectButtonContinue.click()
+      await expect(toolbar.projectName).toHaveText(name)
+    }
+
+    await expect(tabs.getByRole('link')).toHaveCount(projects.length + 1)
+    await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
+    await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    await toolbar.userSidebarButton.click()
+    await expect(page.getByTestId('user-settings')).toBeVisible()
+  }
+)
+
+test(
   'Ten clicks on the KCL scope icon reveal Kitt without switching tabs',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, homePage }) => {
