@@ -171,6 +171,36 @@ it('moves a prompt and its attachments both ways, preserving the destination whe
   expect(drafts().firstPrompts.value).toHaveLength(0)
 })
 
+it('moves the missing paste reminder with a first prompt', () => {
+  const cube = '/projects/cube'
+  const home = firstPromptKey()
+  const project = firstPromptKey(cube)
+  const reload = () => createComposerDrafts(account).drafts
+  const first = drafts().get(home)
+  first.setText('Build this part')
+  const part = { file: new File(['part'], 'part.txt'), isPastedText: true }
+  const size = { file: new File(['size'], 'size.txt'), isPastedText: true }
+  first.setAttachments([part, size])
+
+  const restored = reload()
+  restored.moveFirstPrompt(undefined, cube)
+  const moved = restored.get(project)
+  expect(moved.text()).toBe('Build this part')
+  expect(moved.missingPaste()).toBe(true)
+  expect(restored.get(home).missingPaste()).toBe(false)
+  moved.setAttachments([part])
+  restored.moveFirstPrompt(cube, undefined)
+  expect(restored.get(home).missingPaste()).toBe(true)
+  expect(restored.get(home).attachments()).toEqual([part])
+
+  const again = reload()
+  expect(again.get(project).missingPaste()).toBe(false)
+  again.get(home).setAttachments([size])
+  expect(again.get(home).missingPaste()).toBe(true)
+  again.get(home).setAttachments([size, part])
+  expect(again.get(home).missingPaste()).toBe(false)
+})
+
 it('warns about a missing paste only on its own draft after reload', () => {
   const key = firstPromptKey()
   const draft = drafts().get(key)

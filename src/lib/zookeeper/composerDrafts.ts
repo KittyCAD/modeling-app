@@ -91,7 +91,7 @@ export function createComposerDrafts(userId?: string) {
   const drafts = new Map<string, ReturnType<typeof createDraft>>()
   const firstPrompts: ReadonlySignal<readonly FirstPrompt[]> = store.prompts
 
-  function get(conversation: string) {
+  function entry(conversation: string) {
     const existing = drafts.get(conversation)
     if (existing) return existing
     const draft = createDraft(store, conversation)
@@ -99,12 +99,17 @@ export function createComposerDrafts(userId?: string) {
     return draft
   }
 
+  function get(conversation: string) {
+    return entry(conversation).draft
+  }
+
   function moveFirstPrompt(from: string | undefined, to: string | undefined) {
     if (!store.active || from === to) return
-    const source = get(firstPromptKey(from))
+    const { draft: source, reminder } = entry(firstPromptKey(from))
     if (!source.text().trim() && !source.attachments().length) return
-    const destination = get(firstPromptKey(to))
+    const { draft: destination, reminder: target } = entry(firstPromptKey(to))
     batch(() => {
+      if (reminder.count) target.count = reminder.count
       destination.setText(source.text())
       destination.setAttachments(source.attachments())
       source.setText('')
@@ -139,14 +144,14 @@ export function createComposerDrafts(userId?: string) {
     drafts: { get, firstPrompts, moveFirstPrompt, restoreHomePrompt },
     dispose(stopDictation: (owner: object) => void) {
       store.active = false
-      for (const draft of drafts.values()) stopDictation(draft)
+      for (const { draft } of drafts.values()) stopDictation(draft)
       drafts.clear()
     },
   }
 }
 
 export function createLocalDraft() {
-  return createDraft({ active: true, prompts: signal<FirstPrompt[]>([]) })
+  return createDraft({ active: true, prompts: signal<FirstPrompt[]>([]) }).draft
 }
 
 function createDraft(store: DraftStore, conversation?: string) {
@@ -160,12 +165,12 @@ function createDraft(store: DraftStore, conversation?: string) {
   let attachments: Attachment[] = []
   // Only a reminder survives reload. Files stay in memory.
   const pasteCountKey = key + '.pasteCount'
-  let expectedPastes = 0
+  const reminder = { count: 0 }
   if (key) {
     try {
       if (sessionStorage.getItem(key) === 'paste') {
         const count = Number(sessionStorage.getItem(pasteCountKey))
-        expectedPastes = Number.isSafeInteger(count) && count > 1 ? count : 1
+        reminder.count = Number.isSafeInteger(count) && count > 1 ? count : 1
       }
     } catch {
       // Storage can be disabled.
@@ -174,14 +179,14 @@ function createDraft(store: DraftStore, conversation?: string) {
   function syncPasteMarker(dismiss = false) {
     if (!key || !store.active) return
     const pasted = attachments.filter((item) => item.isPastedText).length
-    // Keep the original count through partial recovery and further reloads.
-    if (pasted < expectedPastes && !dismiss && (text || attachments.length))
-      return
-    expectedPastes = 0
+    // A moved draft must save its reminder under the new project key.
+    if (dismiss || pasted >= reminder.count || (!text && !attachments.length))
+      reminder.count = 0
+    const count = reminder.count || pasted
     try {
-      if (pasted) sessionStorage.setItem(key, 'paste')
+      if (count) sessionStorage.setItem(key, 'paste')
       else sessionStorage.removeItem(key)
-      if (pasted > 1) sessionStorage.setItem(pasteCountKey, String(pasted))
+      if (count > 1) sessionStorage.setItem(pasteCountKey, String(count))
       else sessionStorage.removeItem(pasteCountKey)
     } catch {
       // The live draft is still usable.
@@ -230,7 +235,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     }
     for (const listener of listeners) listener()
   }
-  return {
+  const draft = {
     subscribe(this: void, listener: () => void) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -252,9 +257,9 @@ function createDraft(store: DraftStore, conversation?: string) {
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
-    missingPaste: () => expectedPastes > 0,
+    missingPaste: () => reminder.count > 0,
     dismissMissingPaste(this: void) {
-      if (!expectedPastes) return
+      if (!reminder.count) return
       syncPasteMarker(true)
       for (const listener of listeners) listener()
     },
@@ -270,6 +275,7 @@ function createDraft(store: DraftStore, conversation?: string) {
       notify()
     },
   }
+  return { draft, reminder }
 }
 
 function firstPromptOwner(key: string) {
