@@ -64,6 +64,12 @@ export const cameraCommands = factory({
             name: id,
             groupId: 'kcl.camera',
             displayName: title,
+            icon:
+              action === 'fit'
+                ? 'viewFrame'
+                : action === 'reset'
+                  ? 'refresh'
+                  : 'camera',
             description: 'Move the camera in the focused Modeling view.',
             needsReview: false,
             scopes: [MODELING_VIEW_FOCUSED_SCOPE],
