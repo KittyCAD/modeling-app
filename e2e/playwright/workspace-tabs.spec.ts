@@ -46,6 +46,8 @@ test(
   'Opening more projects keeps the account menu and active tab in view',
   { tag: ['@web', '@browsers', '@default-workspace'] },
   async ({ page, homePage, toolbar }) => {
+    // Switching projects can close a chat socket while Playwright is forwarding a reply.
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
     await page.setViewportSize({ width: 1024, height: 800 })
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
     const home = tabs.getByRole('link', { name: 'Home', exact: true })
