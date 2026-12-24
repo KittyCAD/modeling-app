@@ -184,7 +184,8 @@ export function sendSelectionEvent(input: {
       input.sourceRange,
       input.kclManager.artifactGraph,
       input.preferredArtifactType
-    ) ?? undefined
+    ) ??
+    undefined
   // Artifact graph uses byte-offset ranges; editor/codeRef use UTF-16. Use raw range for artifact lookup, UTF-16 for codeRef.
   const codeRef = codeRefFromRange(
     sourceRangeToUtf16(input.sourceRange, input.kclManager.code),
