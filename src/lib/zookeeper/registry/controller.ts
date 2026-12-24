@@ -493,7 +493,32 @@ class SessionController implements ZookeeperSessionController {
 
   private createEditHistory() {
     const editor = this.editor
-    if (!editor) return
+    if (!editor) {
+      if (!('projectHost' in this.deps)) return
+      const host = this.deps.projectHost
+      return new ZookeeperEditPatchHistory(
+        {
+          findEditor: (path) => {
+            const documents = host.documents?.()
+            const current = documents?.editors.find(
+              (item) => item.src.peek() === path
+            )
+            if (
+              !documents ||
+              !current ||
+              current.binary ||
+              current.signal.aborted ||
+              current.readOnly.peek()
+            )
+              return
+            const state = documents.saving.state(current).peek()
+            if (!state.dirty && !state.saving) return current
+          },
+        },
+        this.deps.fileOperations,
+        (path) => !!host.identity() && host.project()?.path === path
+      )
+    }
     return new ZookeeperEditPatchHistory(
       editor,
       this.deps.fileOperations,
