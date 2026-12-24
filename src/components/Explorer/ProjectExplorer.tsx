@@ -930,6 +930,7 @@ export function ProjectExplorerTree({
       await runFileTreeMutation(async () => {
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
+        let imported = 0
         for (const { file, relativePath } of supportedFiles) {
           if (!canWrite()) return
           try {
@@ -953,11 +954,14 @@ export function ProjectExplorerTree({
               destinationPath,
               new Uint8Array(arrayBuffer)
             )
+            imported++
           } catch (e) {
             console.error('Failed to copy file:', file.name, e)
             toast.error(`Failed to import ${file.name}.`)
           }
         }
+
+        if (imported === 0) return
 
         // Open the target folder so the user can see the imported files
         if (target?.children) {
@@ -967,9 +971,7 @@ export function ProjectExplorerTree({
           newOpenedRows[target.key] = true
           setOpenedRows(newOpenedRows)
         }
-        toast.success(
-          `Imported ${supportedFiles.length} file${supportedFiles.length > 1 ? 's' : ''}.`
-        )
+        toast.success(`Imported ${imported} file${imported > 1 ? 's' : ''}.`)
       })
     }
   }

@@ -27,6 +27,40 @@ const test = web ? storageBrowserTest : appTest
 const code = '@settings(kclVersion = 3.0)\nvalue = 100\n'
 
 storageBrowserTest(
+  'counts only the files that succeeded in a mixed external drop',
+  { tag: '@web' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo)
+    const root = await storage.seedAndOpen('Partial drop', code)
+    await fileTree.openPane()
+    const dataTransfer = await page.evaluateHandle((contents) => {
+      const data = new DataTransfer()
+      const missing = new File([contents], 'missing.kcl')
+      missing.arrayBuffer = async () => {
+        throw new DOMException('File moved', 'NotFoundError')
+      }
+      data.items.add(missing)
+      data.items.add(new File([contents], 'guide.kcl'))
+      return data
+    }, code)
+    try {
+      await page
+        .getByTestId('file-explorer')
+        .dispatchEvent('drop', { dataTransfer })
+      await expect(
+        page.getByText('Failed to import missing.kcl.')
+      ).toBeVisible()
+      await expect(page.getByText(/^Imported \d+ files?\.$/)).toHaveText(
+        'Imported 1 file.'
+      )
+      expect(await storage.read(root, 'guide.kcl')).toBe(code)
+    } finally {
+      await dataTransfer.dispose()
+    }
+  }
+)
+
+storageBrowserTest(
   'imports a STEP preview into the selected KCL file and saves it',
   { tag: '@web' },
   async ({ context, page, fileTree, editor }, testInfo) => {
