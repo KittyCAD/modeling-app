@@ -2394,7 +2394,9 @@ for (const kind of storageKinds) {
             const project = storage.remote.projects.find(({ id }) =>
               root.endsWith(id)
             )
-            if (!project) throw new Error('Missing created cloud project')
+            if (!project) {
+              throw new Error('Missing created cloud project')
+            }
             expect(project.title).toBe(title)
             if (expected.slice(0, index).includes(title)) {
               header = `${project.id.slice(-8)} · ${title}`
