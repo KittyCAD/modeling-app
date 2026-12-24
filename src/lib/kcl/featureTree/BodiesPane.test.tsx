@@ -7,6 +7,9 @@ import { selectionV2Equals } from '@src/lang/queryAst'
 import { BodiesContents } from '@src/lib/kcl/featureTree/BodiesPane'
 
 vi.mock('@src/lib/boot', () => ({ useSingletons: vi.fn() }))
+vi.mock('@src/lib/commandBarConfigs/modelingCommandStdLibCommands', () => ({
+  STD_LIB_COMMANDS: {},
+}))
 
 it('selects each body by identity when the same source range also describes a profile', () => {
   const codeRef = {
