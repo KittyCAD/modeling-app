@@ -712,6 +712,38 @@ it('prevents repeat activation until workspace navigation settles', async () => 
   expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
 })
 
+it('warns before a different project replaces a pending open', async () => {
+  const first = Promise.withResolvers<undefined>()
+  const next = Promise.withResolvers<undefined>()
+  tabStore.openProject
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(next.promise)
+  const user = userEvent.setup()
+  render(
+    <TestNavigation>
+      <Projects />
+    </TestNavigation>
+  )
+  const open = () => screen.getByRole('button', { name: 'Open in new tab' })
+  const hub = screen.getByRole('button', { name: /Hub/ })
+  const bearing = screen.getByRole('button', { name: /Bearing/ })
+  await user.click(hub)
+  await user.click(open())
+  await user.click(bearing)
+  expect(open()).toHaveAccessibleDescription(/Only the last project will open/)
+  await user.dblClick(bearing)
+  fireEvent.click(bearing, { metaKey: true })
+  expect(tabStore.openProject).toHaveBeenCalledExactlyOnceWith(entries[1])
+  expect(open()).toBeEnabled()
+  await user.click(open())
+  expect(tabStore.openProject).toHaveBeenLastCalledWith(entries[0])
+  await act(async () => first.resolve(undefined))
+  await user.click(hub)
+  expect(open()).toHaveAccessibleDescription(/Only the last project will open/)
+  await act(async () => next.resolve(undefined))
+  expect(open()).not.toHaveAccessibleDescription()
+})
+
 it('allows opening view-only cloud projects and surfaces sync and shared history warnings', () => {
   entries.push(
     { ...entries[1], name: 'Readonly', id: 'readonly', readWriteAccess: false },

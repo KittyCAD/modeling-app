@@ -172,10 +172,11 @@ function transitionProjectList(
   update: () => void,
   reducedMotion: boolean
 ) {
-  const reveal = () =>
-    row
-      .querySelector(`.${styles.projectActionBar}`)
-      ?.scrollIntoView?.({ block: 'nearest' })
+  const reveal = () => {
+    const actions = row.querySelector(`.${styles.projectActionBar}`)
+    const target = actions?.querySelector('[data-open-instead]') ?? actions
+    target?.scrollIntoView?.({ block: 'nearest' })
+  }
   if (reducedMotion || !row.animate) {
     flushSync(update)
     reveal()
@@ -209,12 +210,16 @@ function ProjectRow({
   active,
   libraryId,
   expanded,
+  openInTab,
+  showOpenWarning,
   onToggle,
 }: {
   project: HomeProjectEntry
   active: boolean
   libraryId: string | undefined
   expanded: boolean
+  openInTab: () => Promise<void>
+  showOpenWarning?: (row: HTMLLIElement) => void
   onToggle: (open: () => void, row: HTMLLIElement | null) => void
 }) {
   useSignals()
@@ -346,6 +351,12 @@ function ProjectRow({
       .catch(reportRejection)
   }
 
+  const warn = showOpenWarning && !openDisabledReason
+  function handleShortcut() {
+    if (warn && row.current) showOpenWarning(row.current)
+    else handleOpen()
+  }
+
   function handleOpen() {
     if (row.current) void openProject().catch(reportRejection)
   }
@@ -363,7 +374,7 @@ function ProjectRow({
     setOpening(true)
     try {
       if (select) await tabs.selectProject(project)
-      else await tabs.openProject(project)
+      else await openInTab()
     } finally {
       setOpening(false)
     }
@@ -416,10 +427,10 @@ function ProjectRow({
                 title={description ?? name}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
-                    handleOpen()
+                    handleShortcut()
                     return
                   }
-                  onToggle(handleOpen, row.current)
+                  onToggle(handleShortcut, row.current)
                   if (canSelect && !active && !openDisabledReason)
                     void openProject(true).catch(reportRejection)
                 }}
@@ -566,12 +577,26 @@ function ProjectRow({
               Duplicate Project
             </ActionButton>
           </span>
-          <span title={openDisabledReason}>
+          <span
+            title={openDisabledReason}
+            data-open-instead={warn || undefined}
+            className={
+              warn
+                ? 'flex flex-wrap items-center justify-end gap-x-2 text-xs'
+                : undefined
+            }
+          >
+            {warn && (
+              <span id={`${labelId}-warning`} role="status">
+                Only the last project will open.
+              </span>
+            )}
             <ActionButton
               Element="button"
               type="button"
               variant="primary"
               size="sm"
+              aria-describedby={warn ? `${labelId}-warning` : undefined}
               disabled={!!openDisabledReason}
               title={openDisabledReason}
               onClick={handleOpen}
@@ -591,6 +616,7 @@ export default function Projects() {
   const projectSearchRef = useProjectSearchFocus()
   const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
+  const [pendingOpen, setPendingOpen] = useState<Promise<void>>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
@@ -598,6 +624,16 @@ export default function Projects() {
   const tabs = registry.required(workspaceTabsService)
   const current = selectedProject(tabs)
   const activeProject = activeProjectEntry(visible.projects, current)
+
+  async function openInTab(project: HomeProjectEntry) {
+    const request = tabs.openProject(project)
+    setPendingOpen(request)
+    try {
+      await request
+    } finally {
+      setPendingOpen((pending) => (pending === request ? undefined : pending))
+    }
+  }
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
   const entries =
@@ -742,6 +778,17 @@ export default function Projects() {
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}
+                  openInTab={() => openInTab(project)}
+                  showOpenWarning={
+                    pendingOpen && !tabs.projectDestination
+                      ? (row) =>
+                          transitionProjectList(
+                            row,
+                            () => setExpandedId(project.id),
+                            reducedMotion
+                          )
+                      : undefined
+                  }
                   onToggle={(open, row) => {
                     openOnSecondClick.current = open
                     const toggle = () =>
