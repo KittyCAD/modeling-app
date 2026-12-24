@@ -514,6 +514,34 @@ impl EngineManager {
         Ok(())
     }
 
+    /// Capture the current scene without replaying the program or changing the command batch.
+    pub async fn preview_export(
+        &self,
+        batch_context: &EngineBatchContext,
+        max_bytes: u64,
+    ) -> Result<Vec<kcmc::websocket::RawFile>, KclError> {
+        let request_id = Uuid::new_v4();
+        let range = SourceRange::default();
+        let request = WebSocketRequest::PreviewExport {
+            request_id,
+            entity_ids: Vec::new(),
+            max_bytes: Some(max_bytes),
+            compression: Some(kcmc::shared::CompressionType::Zstd),
+            execution_id: None,
+        };
+        let response = self
+            .inner_send_modeling_cmd(batch_context, request_id, range, request, HashMap::new())
+            .await?;
+        self.responses().write().await.shift_remove(&request_id);
+        match self.parse_websocket_response(response, range)? {
+            OkWebSocketResponseData::Export { files } => Ok(files),
+            _ => Err(KclError::new_engine(KclErrorDetails::new(
+                "Expected a preview export".to_owned(),
+                vec![range],
+            ))),
+        }
+    }
+
     /// Send the modeling cmd and wait for the response.
     pub async fn send_modeling_cmd(
         &self,

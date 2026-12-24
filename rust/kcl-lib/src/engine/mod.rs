@@ -91,6 +91,30 @@ lazy_static::lazy_static! {
     ]);
 }
 
+/// Optional observer for 3DM snapshots in an interactive execution.
+pub enum ExecutionPreview {
+    Callbacks {
+        max_bytes: u64,
+        claim: Box<dyn Fn() -> bool + Send + Sync>,
+        publish: Box<dyn Fn(Result<Vec<u8>, String>) + Send + Sync>,
+    },
+    Requests {
+        submitted: Arc<tokio::sync::Notify>,
+        pending: tokio::sync::Mutex<Option<tokio::sync::mpsc::Receiver<ExecutionPreviewRequest>>>,
+    },
+}
+
+pub struct ExecutionPreviewRequest {
+    pub max_bytes: u64,
+    pub reply: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
+}
+
+impl std::fmt::Debug for ExecutionPreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecutionPreview").finish_non_exhaustive()
+    }
+}
+
 /// Per-execution buffer for modeling commands that must preserve temporal order.
 ///
 /// A single execution can enqueue commands whose source ranges come from multiple
@@ -102,6 +126,7 @@ pub struct EngineBatchContext {
     batch_end: Arc<RwLock<IndexMap<Uuid, (WebSocketRequest, SourceRange)>>>,
     // The lease belongs to this execution handle, not its shared queue storage.
     expected_session: Option<EngineSessionId>,
+    pub execution_preview: Option<Arc<ExecutionPreview>>,
 }
 
 impl Default for EngineBatchContext {
@@ -116,6 +141,7 @@ impl EngineBatchContext {
             batch: Arc::new(RwLock::new(Vec::new())),
             batch_end: Arc::new(RwLock::new(IndexMap::new())),
             expected_session: None,
+            execution_preview: None,
         }
     }
 

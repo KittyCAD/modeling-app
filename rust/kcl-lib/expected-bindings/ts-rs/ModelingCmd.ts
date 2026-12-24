@@ -1863,7 +1863,7 @@ format: Export3dFormat,
  */
 kcl_source?: KclProject | null, 
 /**
- * Optional compression for the binary response. Defaults to uncompressed.
+ * Optional compression of the complete binary MessagePack response. Defaults to uncompressed.
  */
 compression?: CompressionType | null, };
 
