@@ -16,6 +16,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Link } from '@src/lib/navigation/NavigationView'
 import { reportRejection } from '@src/lib/trap'
+import { supportsScope } from '@src/lib/workspaces/matching'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
@@ -203,7 +204,10 @@ export function WorkspaceTabs() {
                   placement="inline"
                   value={workspace.id}
                   options={selection.options.filter(
-                    (option) => option.defaultScope === workspace.defaultScope
+                    (option) =>
+                      option.id === workspace.id ||
+                      (supportsScope(option, tab.scope) &&
+                        (tab.scope !== 'global' || option.id !== 'design'))
                   )}
                   onLabelPointerDown={startReorder}
                   onChange={(id) =>
