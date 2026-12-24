@@ -94,6 +94,37 @@ storageBrowserTest(
   }
 )
 
+storageBrowserTest(
+  'drops an external file at the root after passing over a folder',
+  { tag: '@web' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo)
+    const root = await storage.seedAndOpen('External drop', code, {
+      'parts/other.kcl': code,
+    })
+    await fileTree.openPane()
+    const folder = page.getByRole('treeitem', { name: 'parts', exact: true })
+    const background = page.getByTestId('file-explorer')
+    const dataTransfer = await page.evaluateHandle((contents) => {
+      const data = new DataTransfer()
+      data.items.add(new File([contents], 'spool.kcl'))
+      return data
+    }, code)
+    try {
+      await folder.dispatchEvent('dragenter', { dataTransfer })
+      await folder.dispatchEvent('dragover', { dataTransfer })
+      await background.dispatchEvent('dragover', { dataTransfer })
+      await background.dispatchEvent('drop', { dataTransfer })
+      await expect(
+        page.getByRole('treeitem', { name: 'spool.kcl', exact: true })
+      ).toHaveAttribute('aria-level', '1')
+      expect(await storage.read(root, 'spool.kcl')).toBe(code)
+    } finally {
+      await dataTransfer.dispose()
+    }
+  }
+)
+
 appTest(
   'moves the only visible root file into a new folder and back to the root',
   { tag: '@desktop' },

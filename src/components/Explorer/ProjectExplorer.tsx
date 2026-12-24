@@ -1554,14 +1554,15 @@ export function ProjectExplorerTree({
           if (isFileTreeInteractionDisabled) {
             return
           }
+          // Rows handle dragover first. The background targets the project root.
+          const isOverBackground = !e.defaultPrevented
           if (handleExternalDragEvent(e)) {
+            if (isOverBackground) setDragOverTarget(null)
             e.dataTransfer.dropEffect = readOnly ? 'none' : 'copy'
           } else if (
             !readOnly &&
             e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
           ) {
-            // Rows already accept dragover; only the background targets the root.
-            const isOverBackground = !e.defaultPrevented
             setIsRootDragOver(isOverBackground)
             if (isOverBackground) {
               e.preventDefault()
