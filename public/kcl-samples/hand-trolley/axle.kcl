@@ -34,7 +34,6 @@ grate = extrude(
 )
   |> fillet(
        radius = 1,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.line5, capStart001]

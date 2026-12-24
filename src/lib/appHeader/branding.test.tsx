@@ -1,4 +1,7 @@
-import { HomeAppHeader } from '@src/lib/home/HomeAppHeader'
+import { Link } from '@src/lib/navigation/NavigationView'
+import { TestNavigation } from '@src/test-setup/navigation'
+import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { APP_NAME } from '@src/lib/constants'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
@@ -9,7 +12,6 @@ import {
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry
@@ -35,9 +37,9 @@ it('can omit or replace the logo without removing header identity or account act
     ],
   ])
   render(
-    <MemoryRouter>
-      <HomeAppHeader registry={registry} />
-    </MemoryRouter>
+    <TestNavigation>
+      <AppHeader items={workspaceHeaderItems(registry)} />
+    </TestNavigation>
   )
   expect(
     screen.queryByRole('link', { name: 'Projects' })
@@ -50,7 +52,7 @@ it('can omit or replace the logo without removing header identity or account act
   })
   expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute(
     'href',
-    '/home'
+    '/'
   )
 
   await act(async () => {

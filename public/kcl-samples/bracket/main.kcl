@@ -122,7 +122,6 @@ bracketBlank = extrude(
 bracketWithInsideFillet = fillet(
   bracketBlank,
   radius = insideBendRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -137,7 +136,6 @@ bracketWithInsideFillet = fillet(
 bracketWithBendFillets = fillet(
   bracketWithInsideFillet,
   radius = outsideBendRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -152,7 +150,6 @@ bracketWithBendFillets = fillet(
 bracketWithCornerFillets = fillet(
   bracketWithBendFillets,
   radius = cornerFilletRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

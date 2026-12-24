@@ -104,9 +104,9 @@ export const apiWorkflows = [
         label: 'Show a GLB on the web',
         title: 'Show a part on the web',
         description:
-          'Convert the STEP file to glTF with binary storage. Open the GLB in a web viewer to rotate the part.',
+          'Choose glTF with binary storage. Poll the async operation using the returned ID. When it completes, decode the GLB from outputs and open it in a web viewer.',
         result: 'plate.glb · one file',
-        calls: ['POST /file/conversion'],
+        calls: ['POST /file/conversion', 'GET /async/operations/{id}'],
       },
       {
         name: 'Graphics tools',
@@ -171,7 +171,7 @@ export const apiWorkflows = [
     title: 'Manufacturing',
     api: 'Factory endpoints',
     description:
-      'Browse materials and finishes. Use a job ID to track a part or read a published quote.',
+      'Browse materials and finishes, track a job by ID or check the total for a published quote.',
     tasks: [
       {
         name: 'Materials & finishes',
@@ -189,8 +189,8 @@ export const apiWorkflows = [
         hint: 'Review a published quote',
         title: 'What will the job cost?',
         description:
-          'Read the published quote on the job. To check the total with tax and credits, include the checkout’s payment attempt ID.',
-        result: 'Price, shipping, tax and credits',
+          'Supply job_id and quote_id in the path and payment_attempt_id in the query. New quotes show the full price. Only earlier invoices support use_credits.',
+        result: 'Price, shipping, tax and checkout total',
         calls: ['GET /user/factory/jobs/{job_id}/quotes/{quote_id}'],
       },
       {
@@ -279,10 +279,10 @@ function topicForPath(path: string) {
 export const deliveryAddresses = {
   name: 'Delivery addresses',
   label: 'Find a delivery address',
-  result: 'Saved shipping addresses',
+  result: 'Saved addresses or verification status',
   title: 'Where should the finished part go?',
   description:
-    'Use your personal address book for your own parts or your organization’s address book for team jobs. You can also verify a U.S. delivery address before saving it.',
+    'List saved addresses for yourself or your organization. The verification request checks a U.S. address without saving it.',
   calls: [
     'GET /user/addresses',
     'GET /org/addresses',
@@ -291,13 +291,18 @@ export const deliveryAddresses = {
 }
 
 export const developerDocs = 'https://zoo.dev/docs/developer-tools/'
-function endpoint(call: string, title: string, href: string) {
+function endpoint(call: string, title: string, href: string | undefined) {
   const path = call.slice(call.indexOf(' ') + 1)
   return { call, title, topic: topicForPath(path)?.title, href }
 }
 
 export const bundledEndpoints = Object.entries(catalog).map(
-  ([call, [href, title]]) => endpoint(call, title, 'https://zoo.dev' + href)
+  ([call, [href, title]]) =>
+    endpoint(call, title ?? call, href ? 'https://zoo.dev' + href : undefined)
+)
+
+const awaitingDocs = new Set(
+  bundledEndpoints.filter((item) => !item.href).map((item) => item.call)
 )
 
 // Match KittyCAD/website's lib/toURLPart for published API docs.
@@ -336,8 +341,9 @@ export function schemaEndpoints(schema: unknown) {
       )
         continue
       const tag = [...tags].sort()[0]
-      const href = docsLink(tag, summary)
-      endpoints.push(endpoint(method.toUpperCase() + ' ' + path, summary, href))
+      const call = method.toUpperCase() + ' ' + path
+      const href = awaitingDocs.has(call) ? undefined : docsLink(tag, summary)
+      endpoints.push(endpoint(call, summary, href))
     }
   }
   return endpoints

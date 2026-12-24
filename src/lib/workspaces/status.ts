@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema'
 import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
-import { Scope } from '@src/lib/workspaces/scope'
+import { AreaScope } from '@src/lib/workspaces/scope'
 
 const id = Schema.NonEmptyTrimmedString
 const placement = Schema.Union(
@@ -15,7 +15,7 @@ const placement = Schema.Union(
     companionId: id,
     areaType: id,
     placementId: id,
-    scope: Scope,
+    scope: AreaScope,
   })
 )
 export type StatusPlacement = typeof placement.Type

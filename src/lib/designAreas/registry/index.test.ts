@@ -9,14 +9,14 @@ import { areaChoices, workspaceAreas } from '@src/lib/workspaces/matching'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import designAreas from '@src/lib/designAreas/registry'
 
-it('offers the design Areas on Home, project and file tabs', async () => {
+it('offers the design Areas on Home and project tabs', async () => {
   const registry = new Registry()
   try {
     await registry.configure([designAreas, files, viewer])
     const areas = registry.get(workspaceAreasFacet)
-    for (const scope of ['global', 'project', 'file'] as const) {
+    for (const scope of ['global', 'project'] as const) {
       const { choices } = areaChoices(
-        workspaceAreas(areas, 'design'),
+        workspaceAreas(areas, { id: 'design' }),
         scope,
         []
       )
@@ -39,7 +39,7 @@ it('keeps one Projects and Manufacturing choice in each workspace when both plug
   expect(new Set(areas.map((area) => area.id)).size).toBe(areas.length)
   for (const workspace of ['home.dashboard', 'manufacture']) {
     const { choices } = areaChoices(
-      workspaceAreas(areas, workspace),
+      workspaceAreas(areas, { id: workspace }),
       'global',
       []
     )
