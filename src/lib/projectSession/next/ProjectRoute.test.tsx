@@ -37,7 +37,7 @@ import noopfs from '@src/lib/fs-zds/noopfs'
 import manufacture from '@src/lib/manufacturing/registry'
 import type { FactoryDraft } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { area } from '@src/lib/workspaces/presets'
+import { area, libraryView } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { changeType, removeArea } from '@src/lib/workspaces/layoutEdits'
 import ModalContainer from 'react-modal-promise'
@@ -3381,6 +3381,29 @@ describe('project screen', () => {
       account.discard(draft)
     })
     expect(opening?.signal.aborted).toBe(true)
+  })
+  it('keeps an unfinished rename when deleting a different Workspace', () => {
+    const field = workspaceSettings.layout.workspaces.createSetting()
+    services.required(settingsService).current.value.layout.workspaces = field
+    field.user = ['Inspection', 'Packing'].map((label) => ({
+      ...libraryView,
+      id: 'user.global.' + label,
+      label,
+    }))
+    const { rerender } = render(<PersonalWorkspaces />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    fireEvent.change(screen.getByLabelText('Edit Workspace'), {
+      target: { value: 'Inspection desk' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    rerender(<PersonalWorkspaces />)
+    expect(screen.queryByText('Packing')).toBeNull()
+    expect(screen.getByLabelText('Edit Workspace')).toHaveValue(
+      'Inspection desk'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(field.user?.map((item) => item.label)).toEqual(['Inspection desk'])
   })
   it('returns to a custom Workspace through browser history', async ({
     onTestFinished,
