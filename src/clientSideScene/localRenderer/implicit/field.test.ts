@@ -199,7 +199,8 @@ describe('ZDS field snapshot', () => {
       nodes: [loft, cutter, slot, { ...slot, origin: [2, 0, 0] }],
     })
     expect(opened.data[2 * opened.width * 4 + 11]).toBe(-1)
-    expect(opened.data[3 * opened.width * 4 + 11]).toBe(-1)
+    expect(opened.data[2 * opened.width * 4 + 7]).toBe(2)
+    expect(opened.data[2 * opened.width * 4 + 20]).toBe(2)
     const grooved = packField({
       ...scene,
       nodes: [
@@ -211,7 +212,7 @@ describe('ZDS field snapshot', () => {
     })
     expect(grooved.data[31]).toBe(7)
     expect(grooved.data[2 * grooved.width * 4 + 11]).toBe(-1)
-    expect(grooved.data[3 * grooved.width * 4 + 11]).toBe(-1)
+    expect(grooved.data[2 * grooved.width * 4 + 7]).toBe(2)
     for (const nodes of [
       [loft, { ...slot, op: 'union' }],
       [loft, cutter, slot, { ...slot, op: 'union' }],
@@ -341,6 +342,24 @@ it('groups only consecutive circle cuts with identical frames and signed lengths
   expect(data[112 + 7]).toBe(22)
   expect(data[224 + 7]).toBe(1)
   expect(data[336 + 3]).toBe(-5)
+})
+
+it('packs 256 translated circle cuts with a shared axial interval', () => {
+  const s = fixture()
+  const cut = { ...s.nodes[0], op: 'subtract', curves: [['circle', [0, 0], 1]] }
+  const { data, width } = packField({
+    ...s,
+    nodes: [
+      ...s.nodes,
+      ...Array.from({ length: 256 }, (_, i) => ({ ...cut, origin: [i, 0, 0] })),
+      { ...cut, origin: [0, 0, 1] },
+    ],
+  })
+  const stride = width * 4
+  expect(data.length / stride).toBe(14)
+  expect(data[12 * stride + 7]).toBe(14)
+  expect(data[12 * stride + 16 + 13 * 4]).toBe(13)
+  expect(data[13 * stride + 2]).toBe(1)
 })
 
 it('packs a full turn with differences, ordered unions or one intersecting sweep', () => {

@@ -158,6 +158,7 @@ type FieldInstance = {
 }
 const MAX_SCENE_ROWS = 1024
 const MAX_BODY_ROWS = 128
+const MAX_BODY_NODES = 512
 const MAX_SWEEP_CURVES = 256
 const MAX_OTHER_CURVES = 64
 const MAX_PACKED_SCENE_BYTES = 8 * 1024 * 1024
@@ -230,7 +231,7 @@ function validateBody(s: FieldBody) {
     !validBounds(s.bounds) ||
     !isArray(s.nodes) ||
     !s.nodes.length ||
-    s.nodes.length > MAX_BODY_ROWS
+    s.nodes.length > MAX_BODY_NODES
   ) {
     throw Error('Invalid field body')
   }
@@ -928,17 +929,31 @@ function packBody(input: FieldBody, width = fieldRowWidth(input.nodes)) {
         next.curves.length !== 1 ||
         next.curves[0][0] !== 'circle' ||
         next.length !== frame.length ||
-        (['origin', 'x', 'y', 'normal'] as const).some((key) =>
+        (['x', 'y', 'normal'] as const).some((key) =>
           next[key].some((v, k) => v !== frame[key][k])
         )
       ) {
         break
       }
-      const src = ++i * stride + 16
-      data.copyWithin(dest + 16 + count * 4, src, src + 4)
+      const shift = new Vector3(...next.origin).sub(
+        new Vector3(...frame.origin)
+      )
+      if (shift.dot(new Vector3(...frame.normal)) !== 0) break
+      const [, center, radius] = next.curves[0]
+      data.set(
+        [
+          center[0] + shift.dot(new Vector3(...frame.x)),
+          center[1] + shift.dot(new Vector3(...frame.y)),
+          radius,
+          1,
+        ],
+        dest + 16 + count * 4
+      )
+      i++
       data[dest + 7]++
     }
   }
+  if (used > MAX_BODY_ROWS) throw Error('Field body row limit exceeded')
   data.set(low, stride - 8)
   data.set(high, stride - 4)
   return {
