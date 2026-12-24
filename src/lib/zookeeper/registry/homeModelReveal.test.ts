@@ -6,7 +6,11 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { projectSourcesService } from '@src/lib/projectSession/next/contract'
 import { createWorkspaceTabs, selectedTab } from '@src/lib/workspaces/tabs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { createArrangement, leaves } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  leaves,
+  updateLayout,
+} from '@src/lib/workspaces/layout'
 import { newProjectHome } from '@src/lib/workspaces/presets'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
@@ -168,7 +172,39 @@ it('removes only the duplicate on completion', async () => {
   busy.value = false
   await vi.waitFor(() => expect(viewers()).toEqual(original))
   expect(arrangement.get()).toEqual(layout)
+  expect(arrangement.canUndo()).toBe(false)
+  expect(arrangement.canRedo()).toBe(false)
 })
+
+it.each([false, true])(
+  'keeps a resize in layout history without the completed preview (undo first: %s)',
+  async (undoFirst) => {
+    const { write, viewers, busy, arrangement } = fixture(homePreview)
+    const original = arrangement.get()
+    const resize = (root: typeof original) =>
+      updateLayout(root, 'home-preview', (item) => ({
+        ...item,
+        sizes: [20, 50, 30],
+      }))
+    const resized = resize(original)
+    expect(resized).not.toEqual(original)
+    await write('body.kcl')
+    expect(viewers()).toHaveLength(2)
+    arrangement.set(resize(arrangement.get()))
+    if (undoFirst) arrangement.undo()
+    busy.value = false
+    await vi.waitFor(() => expect(viewers()).toHaveLength(1))
+    if (!undoFirst) {
+      expect(arrangement.get()).toEqual(resized)
+      arrangement.undo()
+    }
+    expect(arrangement.get()).toEqual(original)
+    expect(arrangement.canUndo()).toBe(false)
+    arrangement.redo()
+    expect(arrangement.get()).toEqual(resized)
+    expect(arrangement.canRedo()).toBe(false)
+  }
+)
 
 it('keeps the assembly next to a manually selected wheel', async () => {
   const { write, select, locked, current, busy } = fixture(homePreview)

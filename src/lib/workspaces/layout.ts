@@ -456,6 +456,21 @@ function migrateAreas(root: Layout): Layout {
 }
 
 export type Arrangement = ReturnType<typeof createArrangement>
+type RemovePreview = (root: Layout) => Layout
+const previewCleanup = new WeakMap<
+  Arrangement,
+  (remove: RemovePreview) => void
+>()
+
+export function dismissPreview(
+  arrangement: Arrangement,
+  remove: RemovePreview
+) {
+  const cleanup = previewCleanup.get(arrangement)
+  if (cleanup) cleanup(remove)
+  else arrangement.set(remove(arrangement.get()))
+}
+
 export function createArrangement(
   workspace: Workspace,
   legacy?: LegacyLayout,
@@ -768,7 +783,7 @@ export function createArrangement(
         : { root, statusBar: pruneStatus(previous.statusBar, root) }
     )
   }
-  return {
+  const arrangement = {
     definition: workspace,
     fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
@@ -865,6 +880,36 @@ export function createArrangement(
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
+
+  previewCleanup.set(arrangement, (remove) => {
+    // The viewer belongs to this preview. Preserve later edits, including
+    // divider drags, without bringing the viewer back on Back or Forward.
+    const strip = (snapshot: Snapshot): Snapshot => {
+      const root = remove(snapshot.root)
+      if (root === snapshot.root) return snapshot
+      return { root, statusBar: pruneStatus(snapshot.statusBar, root) }
+    }
+    const next = strip(current.peek())
+    for (const stack of [committed.undo, committed.redo]) {
+      let adjacent = next
+      for (let i = stack.length - 1; i >= 0; i--) {
+        const step = stack[i]
+        const before = step.snapshot
+        step.snapshot = strip(before)
+        if (
+          !step.changed &&
+          !step.navigate &&
+          isEqual(step.snapshot, adjacent)
+        ) {
+          stack.splice(i, 1)
+        }
+        adjacent = step.snapshot
+        if (before === step.snapshot) break
+      }
+    }
+    apply(next)
+  })
+  return arrangement
 }
 
 // Only combine gaps whose union is still one rectangle.
