@@ -6,24 +6,24 @@ description: Physical properties kittycad_svg.kcl
   "bounding_box": {
     "center": {
       "x": 10.5,
-      "y": -14.279999999999998,
+      "y": -14.28,
       "z": 0.5
     },
     "dimensions": {
-      "x": 25.200000000000003,
-      "y": 34.272,
+      "x": 21.0,
+      "y": 28.56,
       "z": 1.0
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 1322.4262865266153
+    "value": 1138.5024294838786
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 0.3543473516298892
+    "value": 0.46005133926459624
   }
 }

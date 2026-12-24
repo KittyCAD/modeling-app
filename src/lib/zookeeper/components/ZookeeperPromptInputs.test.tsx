@@ -1,46 +1,9 @@
-import type { KclManager } from '@src/lang/KclManager'
+import { ZookeeperExtraInputs } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ConversationQuestionPreview } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
-import { HomeProjectConversations } from '@src/lib/zookeeper/components/HomeProjectConversations'
-import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
-it('submits a Home project prompt once when Enter is held down', () => {
-  const start = vi.fn()
-  const service: ZookeeperHomeService = {
-    watchProject: vi.fn(),
-    conversationsFor: () => [],
-    isPreviewLoading: () => false,
-    cancelConversation: vi.fn(),
-    runConversationAction: vi.fn(),
-    selectConversation: vi.fn(),
-    setPaneOpen: vi.fn(),
-  }
-
-  render(
-    <HomeProjectConversations
-      project={{
-        id: 'bracket',
-        name: 'Bracket',
-        source: 'local',
-        status: 'local',
-        readWriteAccess: true,
-      }}
-      service={service}
-      editor={{} as KclManager}
-      onOpen={vi.fn()}
-      onStart={start}
-      disabled={false}
-    />
-  )
-
-  const prompt = screen.getByRole('textbox', { name: 'Prompt for Bracket' })
-  fireEvent.change(prompt, { target: { value: '  Make a bracket  ' } })
-  fireEvent.keyDown(prompt, { key: 'Enter' })
-  fireEvent.keyDown(prompt, { key: 'Enter', repeat: true })
-
-  expect(start.mock.calls).toEqual([['Make a bracket']])
-})
+vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
 it('sends a drawer reply with Enter after text composition finishes', async () => {
   const reply = vi.fn(async () => undefined)
@@ -66,4 +29,102 @@ it('sends a drawer reply with Enter after text composition finishes', async () =
   fireEvent.keyDown(prompt, { key: 'Enter' })
   expect(reply.mock.calls).toEqual([['20 mm']])
   await waitFor(() => expect(dismiss).toHaveBeenCalledOnce())
+})
+
+it('shows Snapshot and Zoodle in the Home composer only while capture is available', () => {
+  const onAnnotateScreenshot = vi.fn()
+  const onCaptureScreenshot = vi.fn()
+  const props = {
+    onAnnotateScreenshot,
+    onAttachFiles: vi.fn(),
+    onCaptureScreenshot,
+    onSetMode: vi.fn(),
+  }
+  const composer = { autoFocus: false, home: true }
+  const { rerender } = render(
+    <ZookeeperExtraInputs {...props} composer={composer} />
+  )
+  const snapshot = () =>
+    screen.queryByRole('button', { name: 'Capture viewport screenshot' })
+  const zoodle = () => screen.queryByRole('button', { name: 'Zoodle' })
+  expect(snapshot()).toBeNull()
+  expect(zoodle()).toBeNull()
+
+  rerender(
+    <ZookeeperExtraInputs
+      {...props}
+      composer={{
+        ...composer,
+        previewCapture: {
+          target: document.createElement('div'),
+          capture: () => 'preview screenshot',
+        },
+      }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Capture viewport screenshot' })
+  )
+  expect(onAnnotateScreenshot).toHaveBeenCalledOnce()
+  expect(onCaptureScreenshot).toHaveBeenCalledOnce()
+
+  rerender(<ZookeeperExtraInputs {...props} composer={composer} />)
+  expect(snapshot()).toBeNull()
+  expect(zoodle()).toBeNull()
+})
+
+it('picks the clicked Modeling pane and skips the picker for one pane', async () => {
+  const onAnnotateScreenshot = vi.fn()
+  const viewports = ['left', 'right'].map((id, index) => ({
+    id,
+    label: `Modeling pane ${index + 1}`,
+    target: document.createElement('div'),
+    capture: vi.fn(),
+  }))
+  const props = {
+    onAnnotateScreenshot,
+    onAttachFiles: vi.fn(),
+    onCaptureScreenshot: vi.fn(),
+    onSetMode: vi.fn(),
+  }
+  const composer = { autoFocus: false, zoodleViewports: viewports }
+  const { rerender } = render(
+    <ZookeeperExtraInputs {...props} composer={composer} />
+  )
+
+  const zoodle = screen.getByRole('button', { name: 'Zoodle' })
+  vi.spyOn(viewports[1].target, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(480, 60, 300, 240)
+  )
+  fireEvent.click(zoodle)
+  const rightPane = await screen.findByRole('button', {
+    name: 'Annotate Modeling pane 2',
+  })
+  expect(rightPane.style.left).toBe('480px')
+  expect(rightPane.style.width).toBe('300px')
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(onAnnotateScreenshot).not.toHaveBeenCalled()
+
+  fireEvent.click(zoodle)
+  const reopened = await screen.findByRole('dialog')
+  await waitFor(() => expect(document.activeElement).toBe(reopened))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Annotate Modeling pane 2' })
+  )
+  expect(onAnnotateScreenshot).toHaveBeenCalledWith(viewports[1])
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fireEvent.click(zoodle)
+  await screen.findByRole('dialog')
+  rerender(
+    <ZookeeperExtraInputs
+      {...props}
+      composer={{ ...composer, zoodleViewports: viewports.slice(0, 1) }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+  expect(onAnnotateScreenshot.mock.calls).toEqual([[viewports[1]], []])
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

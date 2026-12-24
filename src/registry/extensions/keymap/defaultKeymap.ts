@@ -187,17 +187,13 @@ export const defaultKeymap: KeymapDocument = {
       hidden: true,
       userBindingCommand: APP_COMMAND_IDS.editor.redo,
     },
-    ...(!isDesktop()
-      ? [
-          {
-            id: 'editor.format',
-            title: 'Format code',
-            when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
-            keystrokes: ['alt+shift+f'],
-            command: APP_COMMAND_IDS.editor.format,
-          },
-        ]
-      : []),
+    {
+      id: 'editor.format',
+      title: 'Format code',
+      when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
+      keystrokes: ['alt+shift+f'],
+      command: APP_COMMAND_IDS.editor.format,
+    },
     {
       id: 'editor.convert-to-variable',
       title: 'Convert to variable',

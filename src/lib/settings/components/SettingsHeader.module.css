@@ -1,0 +1,106 @@
+.header {
+  container-type: inline-size;
+  --fill: color-mix(
+    in srgb,
+    oklch(var(--_surface-default)),
+    oklch(var(--_surface-2))
+  );
+  @apply flex h-12 shrink-0 items-center gap-3 border-b b-5 px-2;
+}
+
+:global(.dark) .header,
+.header[data-tab="keybindings"] {
+  --fill: oklch(var(--_surface-default));
+}
+
+.title {
+  @apply w-44 shrink-0 pl-4 text-xl font-bold;
+}
+
+.tabs {
+  @apply -mb-px flex shrink-0 self-end gap-1 text-sm;
+}
+
+.tab {
+  @apply relative flex h-9 cursor-pointer select-none items-center gap-1 whitespace-nowrap rounded-t-lg border border-b-0 border-transparent px-3 text-2 hover:text-default;
+}
+
+.tabs [aria-checked="true"] .tab {
+  @apply font-medium text-default;
+  --edge: color-mix(in srgb, var(--primary) 65%, oklch(var(--_border-5)));
+  background:
+    linear-gradient(var(--fill), var(--fill)) padding-box,
+    linear-gradient(var(--primary), var(--edge) calc(100% - 8px), var(--fill) 0)
+    border-box;
+}
+
+.tabs [aria-checked="true"] .tab::before,
+.tabs [aria-checked="true"] .tab::after {
+  content: "";
+  @apply pointer-events-none absolute bottom-0 h-2 w-20;
+  background:
+    radial-gradient(
+      circle at top left,
+      transparent 6.75px,
+      var(--edge) 7px 7.75px,
+      var(--fill) 8px
+    )
+    right bottom / 8px 8px no-repeat,
+    linear-gradient(to right, transparent, var(--edge)) left bottom /
+    calc(100% - 8px) 1px no-repeat;
+}
+
+.tabs [aria-checked="true"] .tab::before {
+  right: 100%;
+}
+
+.tabs [aria-checked="true"] .tab::after {
+  left: 100%;
+  transform: scaleX(-1);
+}
+
+.search {
+  @apply ml-auto w-60 min-w-0 text-sm;
+}
+
+@container (width < 52rem) {
+  .title {
+    @apply w-auto;
+  }
+}
+
+@container (width < 56rem) {
+  .tab {
+    @apply px-1.5;
+  }
+}
+
+@container (38rem <= width < 46rem) {
+  .tab svg {
+    @apply hidden;
+  }
+}
+
+@container (width < 38rem) {
+  .tab {
+    @apply px-1;
+  }
+
+  .tab span {
+    @apply sr-only;
+  }
+}
+
+@container (width < 28rem) {
+  .title {
+    @apply text-base;
+  }
+
+  .tabs {
+    @apply gap-0;
+  }
+
+  .tab {
+    @apply px-0.5;
+  }
+}

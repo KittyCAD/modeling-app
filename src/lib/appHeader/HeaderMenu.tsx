@@ -24,7 +24,7 @@ export const projectMenuCaretClassName =
 export const headerMenuItemClassName =
   'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-sm px-2 py-1 cursor-pointer hover:bg-3 border-none text-left text-sm leading-5 text-default focus-visible:outline-appForeground disabled:cursor-default'
 export const headerMenuPanelClassName =
-  'z-30 absolute top-full mt-1 w-56 rounded border b-4 bg-2 p-0.5 shadow-lg text-default'
+  'studio-menu z-30 absolute top-full mt-1 w-56 p-0.5'
 
 export function HeaderMenuItems({
   groups,

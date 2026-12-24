@@ -10572,6 +10572,7 @@ macro_rules! block_simulation {
 block_simulation!(kcl4_blocks_transport);
 block_simulation!(kcl4_blocks_comments_before_body);
 block_simulation!(kcl4_blocks_parent_function);
+block_simulation!(kcl4_blocks_forwarded_scope);
 block_simulation!(kcl4_blocks_ignored_return);
 block_simulation!(kcl4_blocks_no_exact_parameter);
 block_simulation!(kcl4_blocks_parameter_default);
@@ -10593,3 +10594,4 @@ block_simulation!(kcl4_blocks_pipe_explicit);
 block_simulation!(kcl4_blocks_pipe_implicit);
 block_simulation!(kcl4_blocks_pipe_local);
 block_simulation!(pipe_callback_kcl3);
+block_simulation!(sketch_block_compatibility_pipe);

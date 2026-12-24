@@ -1,7 +1,6 @@
 import type { Feature } from '@kittycad/lib'
 import { effect } from '@preact/signals-core'
 import { reportRejection } from '@src/lib/trap'
-import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import {
   factory as defineFactory,
@@ -14,15 +13,6 @@ import {
   service,
   type Registry,
 } from 'plankton'
-
-export const PROJECT_SHELL_FEATURE =
-  'zds_project_shell_refactor' satisfies Feature
-
-export function hasProjectShellFeature(
-  features: UserFeaturesService | undefined
-): boolean {
-  return features?.has(PROJECT_SHELL_FEATURE, false) ?? false
-}
 
 const projectShellUpdates = service<{ settled: () => Promise<void> }>(
   'project-shell.updates'
@@ -73,11 +63,6 @@ export async function waitForProjectShellSettled(
   } finally {
     signal.removeEventListener('abort', onAbort)
   }
-}
-
-/** Install an Extension only while the default-off project-shell flag is granted. */
-export function withProjectShellFeature(item: Extension, id: string): Factory {
-  return withUserFeature(item, PROJECT_SHELL_FEATURE, id)
 }
 
 export function withUserFeature(
