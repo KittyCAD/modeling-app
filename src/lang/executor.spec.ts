@@ -483,7 +483,9 @@ theExtrude = startSketchOn(XY)
         expect.any(Object),
         expect.any(Object),
         expect.any(Object),
-        null
+        null,
+        null,
+        topLevelRange(115, 121)
       )
     )
   })
