@@ -2,7 +2,7 @@
 // Sketch-solve reconstruction with matching feature order
 // Categories: Mechanical Components; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // model parameters
 halfBracketWidth = 20
@@ -74,6 +74,7 @@ bracketBodySolid = extrude(
 insideBendFillet = fillet(
   bracketBodySolid,
   radius = insideBendRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -87,6 +88,7 @@ insideBendFillet = fillet(
 outsideBendFillet = fillet(
   insideBendFillet,
   radius = insideBendRadius + sheetMetalThickness,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -100,6 +102,7 @@ outsideBendFillet = fillet(
 freeEndCornerFillets = fillet(
   outsideBendFillet,
   radius = halfBracketWidth,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [

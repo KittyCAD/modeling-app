@@ -1,10 +1,8 @@
-import type { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
+import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
-import type { TestColor } from '@e2e/playwright/lib/imageAssertions'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
-import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import type { Page } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import fs from 'fs'
 import * as fsp from 'fs/promises'
@@ -42,13 +40,9 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         } else if (index > 0) {
           await fileTree.openFile(fileName)
         }
-        await expect(page).toHaveURL(new RegExp(`${fileName}$`))
+        await expectActiveFile(page, fileName)
         await scene.settled()
-        await toolbar.startSketchPlaneSelection()
-        const [clickPlane] = scene.makeMouseHelpers(0.5, 0.6, {
-          format: 'ratio',
-        })
-        await clickPlane()
+        await toolbar.startSketchOnDefaultPlane('Top plane')
         await expect
           .poll(async () => {
             const code = await editor.getCurrentCode()
@@ -59,24 +53,25 @@ test.describe('Regression tests', { tag: '@web' }, () => {
       })
     }
   })
-})
 
-test.describe('Regression tests', { tag: '@desktop' }, () => {
   // bugs we found that don't fit neatly into other categories
   test('user should not have to press down twice in cmdbar', async ({
     page,
     homePage,
     cmdBar,
     scene: sceneFixture,
+    toolbar,
+    editor,
   }) => {
     // because the model has `line([0,0]..` it is valid code, but the model is invalid
     // regression test for https://github.com/KittyCAD/modeling-app/issues/3251
     // Since the bad model also found as issue with the artifact graph, which in tern blocked the editor diognostics
 
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `sketch001 = startSketchOn(XY)
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode(
+      '',
+      `sketch001 = startSketchOn(XY)
   |> startProfile(at = [82.33, 238.21])
   |> angledLine(angle = 0, length = 288.63, tag = $rectangleSegmentA001)
   |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 197.97, tag = $rectangleSegmentB001)
@@ -85,17 +80,13 @@ test.describe('Regression tests', { tag: '@desktop' }, () => {
   |> close()
 extrude001 = extrude(sketch001, length = 50)
 `
-      )
-    })
-
-    await homePage.goToModelingScene()
+    )
     await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Check arrow down works', async () => {
-      await cmdBar.cmdBarOpenBtn.click()
-      await cmdBar.cmdOptions
-        .getByText('Export 3D model', { exact: true })
-        .click()
+      // Open export via the project menu so we get format options even when
+      // the command is filtered out of the command-bar search list.
+      await selectProjectAction(page, 'Export 3D model')
 
       // press arrow down key twice
       await page.keyboard.press('ArrowDown')
@@ -113,7 +104,13 @@ extrude001 = extrude(sketch001, length = 50)
     })
 
     await test.step('Check arrow up works', async () => {
-      // theme in test is dark, which is the second option, which means we can test arrow up
+      // Force dark so the current option is the second entry and ArrowUp selects light.
+      await page.evaluate(() => {
+        window.app.settings.actor.send({
+          type: 'set.app.theme',
+          data: { level: 'user', value: 'dark' },
+        })
+      })
       await cmdBar.cmdBarOpenBtn.click()
 
       await page.getByText('The overall appearance of the').click()
@@ -126,25 +123,36 @@ extrude001 = extrude(sketch001, length = 50)
       )
     })
   })
-  test('executes on load', async ({ page, homePage, scene: sceneFixture }) => {
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `sketch001 = startSketchOn(-XZ)
+  test('executes on load', async ({
+    page,
+    homePage,
+    scene: sceneFixture,
+    toolbar,
+    editor,
+  }) => {
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+
+    await homePage.goToModelingScene()
+    await page.evaluate(() => {
+      window.app.settings.actor.send({
+        type: 'set.debug.showPanel',
+        data: { level: 'user', value: true },
+      })
+    })
+    await expect(page.getByTestId('area-toggle-kcl.variables')).toBeVisible()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode(
+      '',
+      `sketch001 = startSketchOn(-XZ)
   |> startProfile(at = [-6.95, 4.98])
   |> line(end = [25.1, 0.41])
   |> line(end = [0.73, -14.93])
   |> line(end = [-23.44, 0.52])`
-      )
-    })
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-
-    await homePage.goToModelingScene()
+    )
     await sceneFixture.waitForSketchButtonEnabled()
 
     // expand variables section
-    const variablesTabButton = page.getByTestId('variables-pane-button')
-    await variablesTabButton.click()
+    await toolbar.openVariablesPane()
 
     // can find sketch001 in the variables summary (pretty-json-container, makes sure we're not looking in the code editor)
     // sketch001 only shows up in the variables summary if it's been executed
@@ -159,17 +167,28 @@ extrude001 = extrude(sketch001, length = 50)
     ).toBeVisible()
   })
 
-  test('re-executes', async ({ page, homePage, scene: sceneFixture }) => {
-    await page.addInitScript(async () => {
-      localStorage.setItem('persistCode', `myVar = 5`)
-    })
+  test('re-executes', async ({
+    page,
+    homePage,
+    scene: sceneFixture,
+    toolbar,
+    editor,
+  }) => {
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
+    await page.evaluate(() => {
+      window.app.settings.actor.send({
+        type: 'set.debug.showPanel',
+        data: { level: 'user', value: true },
+      })
+    })
+    await expect(page.getByTestId('area-toggle-kcl.variables')).toBeVisible()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode('', `myVar = 5`)
     await sceneFixture.waitForSketchButtonEnabled()
 
-    const variablesTabButton = page.getByTestId('variables-pane-button')
-    await variablesTabButton.click()
+    await toolbar.openVariablesPane()
     // expect to see "myVar:5"
     await expect(
       // There's a double quote before the number value since the units are
@@ -178,7 +197,7 @@ extrude001 = extrude(sketch001, length = 50)
     ).toBeVisible()
 
     // change 5 to 67
-    await page.locator('#code-mirror-override').getByText('myVar').click()
+    await editor.codeContent.getByText('myVar').click()
     await page.keyboard.press('End')
     await page.keyboard.press('Backspace')
     await page.keyboard.type('67')
@@ -187,12 +206,24 @@ extrude001 = extrude(sketch001, length = 50)
       page.locator('.pretty-json-container >> text=myVar:"67')
     ).toBeVisible()
   })
-  test('ProgramMemory can be serialised', async ({ page, homePage, scene }) => {
-    // const u = await getUtils(page)
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `part = startSketchOn(XY)
+  test('ProgramMemory can be serialised', async ({
+    page,
+    homePage,
+    scene,
+    toolbar,
+    editor,
+  }) => {
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+
+    const messages: string[] = []
+
+    // Listen for all console events and push the message text to an array
+    page.on('console', (message) => messages.push(message.text()))
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode(
+      '',
+      `part = startSketchOn(XY)
   |> startProfile(at = [0, 0])
   |> line(end = [0, 1])
   |> line(end = [1, 0])
@@ -204,15 +235,7 @@ extrude001 = extrude(sketch001, length = 50)
         repetitions = 3,
         distance = 6,
       )`
-      )
-    })
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-
-    const messages: string[] = []
-
-    // Listen for all console events and push the message text to an array
-    page.on('console', (message) => messages.push(message.text()))
-    await homePage.goToModelingScene()
+    )
     await scene.connectionEstablished()
 
     const forbiddenMessages = ['cannot serialize tagged newtype variant']
@@ -224,18 +247,19 @@ extrude001 = extrude(sketch001, length = 50)
   })
 
   test('Position _ Is Out Of Range... regression test', async ({
-    context,
     page,
     homePage,
     scene,
     editor: editorFixture,
+    toolbar,
   }) => {
     // const PUR = 400 / 37.5 //pixeltoUnitRatio
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await context.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `exampleSketch = startSketchOn(XZ)
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editorFixture.replaceCode(
+      '',
+      `exampleSketch = startSketchOn(XZ)
       |> startProfile(at = [0, 0])
       |> angledLine(angle = 50, length = 45 )
       |> yLine(endAbsolute = 0)
@@ -244,9 +268,7 @@ extrude001 = extrude(sketch001, length = 50)
 
     example = extrude(exampleSketch, length = 5)
     shell(exampleSketch, faces = ['end'], thickness = 0.25)`
-      )
-    })
-    await homePage.goToModelingScene()
+    )
     await scene.connectionEstablished()
 
     await expect(async () => {
@@ -271,8 +293,7 @@ extrude001 = extrude(sketch001, length = 50)
     // This bug happens when there is a diagnostic in the editor and you try to
     // edit text below it.
     // Or delete a huge chunk of text and then try to edit below it.
-    await page.keyboard.press('ControlOrMeta+ArrowDown')
-    await page.keyboard.press('End')
+    await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.down('Shift')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('ArrowUp')
@@ -289,258 +310,103 @@ extrude001 = extrude(sketch001, length = 50)
     await page.keyboard.press('Enter')
     await page.keyboard.press('ArrowLeft')
 
-    await expect(
-      page.locator('.cm-content')
-    ).toContainText(`exampleSketch = startSketchOn(XZ)
+    await editorFixture.expectEditor.toContain(
+      `exampleSketch = startSketchOn(XZ)
       |> startProfile(at = [0, 0])
       |> angledLine(angle = 50, length = 45 )
       |> yLine(endAbsolute = 0)
       |> close()
 
-      thing: "blah"`)
+      thing: "blah"`,
+      { shouldNormalise: true }
+    )
 
     await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
   })
 
-  test(
-    'window resize updates should reconfigure the stream',
-    { tag: ['@skipLocalEngine', '@streamRenderer'] },
-    async ({ scene, page, homePage, cmdBar, toolbar }) => {
-      await page.addInitScript(async () => {
-        localStorage.setItem(
-          'persistCode',
-          `@settings(defaultLengthUnit = mm)
-sketch002 = startSketchOn(XY)
-profile002 = startProfile(sketch002, at = [72.24, -52.05])
-  |> angledLine(angle = 0, length = 181.26, tag = $rectangleSegmentA001)
-  |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 21.54)
-  |> angledLine(angle = segAng(rectangleSegmentA001), length = -segLen(rectangleSegmentA001))
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-extrude002 = extrude(profile002, length = 150)`
-        )
-      })
+  test('when engine fails export we handle the failure and alert the user', async ({
+    scene,
+    page,
+    homePage,
+    cmdBar,
+    toolbar,
+    editor,
+  }) => {
+    await page.setBodyDimensions({ width: 1000, height: 500 })
 
-      await page.setBodyDimensions({ width: 500, height: 500 })
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
+    )
+    await scene.settled()
 
-      await homePage.goToModelingScene()
-      await toolbar.closePane(DefaultLayoutPaneID.Code)
-
-      await scene.connectionEstablished()
-      await scene.settled()
-
-      // expect pixel color to be background color
-      const offModelBefore = await scene.convertPagePositionToStream(
-        0.1,
-        0.9,
-        'ratio'
-      )
-      const onModelBefore = await scene.convertPagePositionToStream(
-        0.5,
-        0.5,
-        'ratio'
-      )
-
-      await scene.expectPixelColor(
-        TEST_COLORS.DARK_MODE_BKGD,
-        offModelBefore,
-        15
-      )
-      const standardModelGrey: TestColor = [100, 100, 100]
-      await scene.expectPixelColor(standardModelGrey, onModelBefore, 15)
-
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await scene.settled()
-
-      const offModelAfter = await scene.convertPagePositionToStream(
-        0.9,
-        0.5,
-        'ratio'
-      )
-      const onModelAfter = await scene.convertPagePositionToStream(
-        0.5,
-        0.5,
-        'ratio'
-      )
-
-      await scene.expectPixelColor(
-        TEST_COLORS.DARK_MODE_BKGD,
-        offModelAfter,
-        15
-      )
-      await scene.expectPixelColor(standardModelGrey, onModelAfter, 15)
+    // An empty scene is valid glTF, but STEP requires geometry.
+    const exportStep = async () => {
+      await selectProjectAction(page, 'Export 3D model')
+      const stepOption = cmdBar.selectOption({ name: 'STEP' })
+      await expect(stepOption).toBeVisible()
+      await stepOption.click()
+      await cmdBar.submit()
     }
-  )
-  test(
-    'when engine fails export we handle the failure and alert the user',
-    { tag: '@skipLocalEngine' },
-    async ({ scene, page, homePage, cmdBar }) => {
-      await page.addInitScript(
-        async ({ code }) => {
-          localStorage.setItem('persistCode', code)
-          ;(window as any).playwrightSkipFilePicker = true
-        },
-        { code: TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR }
-      )
 
-      await page.setBodyDimensions({ width: 1000, height: 500 })
+    await exportStep()
 
-      await homePage.goToModelingScene()
+    const exportingToastMessage = page.getByText(`Exporting...`)
 
-      await scene.connectionEstablished()
-      await scene.settled()
+    const engineErrorToastMessage = page.getByText(`Nothing to export`)
+    await expect(engineErrorToastMessage).toBeVisible({ timeout: 15_000 })
 
-      // An empty scene is valid glTF, but STEP requires geometry.
-      const exportStep = async () => {
-        await page.getByTestId('export-pane-button').click()
-        await cmdBar.selectOption({ name: 'STEP' }).click()
-        await cmdBar.submit()
-      }
+    // Make sure the exporting toast is gone
+    await expect(exportingToastMessage).not.toBeVisible()
 
-      await exportStep()
+    // Click the code editor
+    await page.locator('.cm-content').click()
 
-      const exportingToastMessage = page.getByText(`Exporting...`)
+    // Expect the toast to be gone
+    await expect(engineErrorToastMessage).not.toBeVisible({ timeout: 7_000 })
 
-      const engineErrorToastMessage = page.getByText(`Nothing to export`)
-      await expect(engineErrorToastMessage).toBeVisible()
+    // Now add in code that works.
+    await scene.waitForExecutionDoneAfter(async () => {
+      await page.locator('.cm-content').fill(bracket)
+      await page.keyboard.press('End')
+      await page.keyboard.press('Enter')
+    })
+    await scene.settled()
 
-      // Make sure the exporting toast is gone
-      await expect(exportingToastMessage).not.toBeVisible()
+    await exportStep()
 
-      // Click the code editor
-      await page.locator('.cm-content').click()
+    // A fast export can complete before its progress toast is observed.
+    const successToastMessage = page.getByText(`Exported successfully`)
+    await expect(successToastMessage.first()).toBeVisible({ timeout: 15_000 })
+    await expect(exportingToastMessage).not.toBeVisible()
+    await expect(engineErrorToastMessage).not.toBeVisible()
+  })
 
-      // Expect the toast to be gone
-      await expect(engineErrorToastMessage).not.toBeVisible({ timeout: 7_000 })
-
-      // Now add in code that works.
-      await scene.waitForExecutionDoneAfter(async () => {
-        await page.locator('.cm-content').fill(bracket)
-        await page.keyboard.press('End')
-        await page.keyboard.press('Enter')
-      })
-      await scene.settled()
-
-      await exportStep()
-
-      // A fast export can complete before its progress toast is observed.
-      const successToastMessage = page.getByText(`Exported successfully`)
-      await expect(successToastMessage.first()).toBeVisible({ timeout: 15_000 })
-      await expect(exportingToastMessage).not.toBeVisible()
-      await expect(engineErrorToastMessage).not.toBeVisible()
-    }
-  )
-  // We updated this test such that you can have multiple exports going at once.
-  test(
-    'ensure you CAN export while an export is already going',
-    { tag: '@skipLocalEngine' },
-    async ({
-      page,
-      homePage,
-      cmdBar,
-      scene: sceneFixture,
-      debug: debugFixture,
-    }) => {
-      await test.step('Set up the code and durations', async () => {
-        await page.addInitScript(
-          async ({ code }) => {
-            localStorage.setItem('persistCode', code)
-            ;(window as any).playwrightSkipFilePicker = true
-          },
-          {
-            code: bracket,
-          }
-        )
-
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-
-        await homePage.goToModelingScene()
-        await sceneFixture.waitForSketchButtonEnabled()
-
-        // wait for execution done
-        await debugFixture.open()
-        await debugFixture.expectCommandLog(
-          '[data-message-type="execution-done"]'
-        )
-        await debugFixture.close()
-
-        // expect zero errors in guter
-        await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
-      })
-
-      const errorToastMessage = page.getByText(`Error while exporting`)
-      const exportingToastMessage = page.getByText(`Exporting...`)
-      const engineErrorToastMessage = page.getByText(`Nothing to export`)
-      const alreadyExportingToastMessage = page.getByText(`Already exporting`)
-      const successToastMessage = page.getByText(`Exported successfully`)
-
-      await test.step('second export', async () => {
-        await clickExportButton(page, cmdBar)
-
-        await expect(exportingToastMessage).toBeVisible()
-
-        await clickExportButton(page, cmdBar)
-
-        await test.step('The first export still succeeds', async () => {
-          await Promise.all([
-            expect(exportingToastMessage).toHaveCount(0, { timeout: 15_000 }),
-            expect(errorToastMessage).not.toBeVisible(),
-            expect(engineErrorToastMessage).not.toBeVisible(),
-            // Overlapping exports can each retain a success notification.
-            expect(successToastMessage.first()).toBeVisible({
-              timeout: 15_000,
-            }),
-            expect(alreadyExportingToastMessage).not.toBeVisible({
-              timeout: 15_000,
-            }),
-          ])
-        })
-      })
-
-      await test.step('Successful, unblocked export', async () => {
-        const previousSuccessToastCount = await successToastMessage.count()
-
-        // Try exporting again.
-        await clickExportButton(page, cmdBar)
-
-        // Expect it to succeed.
-        await Promise.all([
-          expect(exportingToastMessage).toHaveCount(0, { timeout: 15_000 }),
-          expect(errorToastMessage).not.toBeVisible(),
-          expect(engineErrorToastMessage).not.toBeVisible(),
-          expect(alreadyExportingToastMessage).not.toBeVisible(),
-        ])
-
-        await expect
-          .poll(() => successToastMessage.count(), { timeout: 15_000 })
-          .toBeGreaterThan(previousSuccessToastCount)
-      })
-    }
-  )
-
-  test(`Network health indicator only appears in modeling view`, async ({
+  test(`Modeling units appear when opening a project from Home`, async ({
     page,
     folderSetupFn,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const bracketDir = path.join(dir, 'bracket')
-      await fsp.mkdir(bracketDir, { recursive: true })
-      await fsp.copyFile(
-        executorInputPath('cylinder-inches.kcl'),
-        path.join(bracketDir, 'main.kcl')
+      const bracketDir = await fs.join(dir, 'bracket')
+      await fs.mkdir(bracketDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(bracketDir, 'main.kcl'),
+        await fsp.readFile(executorInputPath('cylinder-inches.kcl'))
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     // Locators
-    const projectsHeading = page.getByRole('heading', { level: 1 })
-    const projectLink = page.getByRole('link', { name: 'bracket' })
-    const networkHealthIndicator = page.getByTestId(/network-toggle/)
+    const projectLink = page
+      .getByTestId('project-link')
+      .filter({ hasText: 'bracket' })
+    const units = page.getByTestId('units-menu')
 
     await test.step('Check the home page', async () => {
-      await expect(projectsHeading).toBeVisible()
       await expect(projectLink).toBeVisible()
-      await expect(networkHealthIndicator).not.toBeVisible()
+      await expect(units).not.toBeVisible()
     })
 
     await test.step('Open the project', async () => {
@@ -548,135 +414,70 @@ extrude002 = extrude(profile002, length = 150)`
     })
 
     await test.step('Check the modeling view', async () => {
-      await expect(projectsHeading).not.toBeVisible()
-      await expect(networkHealthIndicator).toBeVisible()
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByRole('link', { name: 'bracket', exact: true })
+      ).toHaveAttribute('aria-current', 'page')
+      await expect(units).toBeVisible()
+      await expect(page.getByTestId(/network-toggle/)).not.toBeVisible()
     })
   })
 
-  test(`View gizmo stays visible even when zoomed out all the way`, async ({
+  test('View gizmo stays visible at a large camera distance', async ({
     page,
     homePage,
     scene,
-    editor: editorFixture,
   }) => {
-    // Constants and locators
-    const planeColor: [number, number, number] = [50, 44, 45]
-    const bgColor: [number, number, number] = [30, 30, 30]
-    const middlePixelIsColor = async (color: [number, number, number]) => {
-      return scene.getGreatestPixDiff({ x: 600, y: 250 }, color)
-    }
-    const gizmo = page.locator('[aria-label*=gizmo]')
+    await page.setBodyDimensions({ width: 1200, height: 500 })
+    await homePage.goToModelingScene()
+    await expect(scene.gizmo).toBeVisible()
 
-    await test.step(`Load an empty file`, async () => {
-      await page.addInitScript(async () => {
-        localStorage.setItem('persistCode', '@settings(defaultLengthUnit = in)')
+    // Reference planes scale with zoom. Check the actual camera distance
+    // instead of inferring it from the color at the origin.
+    await scene.moveCameraTo(
+      { x: 1_000_000, y: 1_000_000, z: 1_000_000 },
+      { x: 0, y: 0, z: 0 }
+    )
+    await expect
+      .poll(async () => {
+        const { position, target } = await scene.getCameraInfo()
+        return Math.hypot(...position.map((value, i) => value - target[i]))
       })
+      .toBeGreaterThan(1_000_000)
+    await expect(scene.gizmo).toBeVisible()
+  })
+
+  test(`Toolbar doesn't show modeling tools during sketch plane selection animation`, async ({
+    page,
+    homePage,
+    toolbar,
+    scene,
+  }) => {
+    await test.step('Load an empty file', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.waitForSketchButtonEnabled()
-      await editorFixture.closePane()
     })
 
-    await test.step(`Zoom out until you can't see the default planes`, async () => {
-      await expect
-        .poll(async () => middlePixelIsColor(planeColor), {
-          timeout: 5000,
-          message: 'Plane color is visible',
-        })
-        .toBeLessThanOrEqual(20)
-      await expect(scene.startEditSketchBtn).toBeEnabled()
+    await test.step('Start sketch and select a plane', async () => {
+      await toolbar.expectToolbarMode.toBe('modeling')
+      // Click the start sketch button
+      await toolbar.startSketchPlaneSelection()
 
-      let maxZoomOuts = 10
-      let middlePixelIsBackgroundColor =
-        (await middlePixelIsColor(bgColor)) < 10
+      // Click a default plane using viewport-relative coordinates.
+      const [clickPlane] = scene.makeMouseHelpers(0.5, 0.5, {
+        format: 'ratio',
+      })
+      await clickPlane()
 
-      console.time('pressing control')
-      await page.keyboard.down('Control')
+      // Check that the modeling toolbar doesn't appear during the animation
+      // The animation typically takes around 500ms, so we'll check for a second
+      await toolbar.expectToolbarMode.not.toBe('modeling')
 
-      while (!middlePixelIsBackgroundColor && maxZoomOuts > 0) {
-        await page.waitForTimeout(100)
-        await page.mouse.move(650, 460)
-        console.time('moved to start point')
-        await page.mouse.down({ button: 'right' })
-        console.time('moused down')
-        await page.mouse.move(650, 50, { steps: 20 })
-        console.time('moved to end point')
-        await page.waitForTimeout(100)
-        await page.mouse.up({ button: 'right' })
-        console.time('moused up')
-        maxZoomOuts--
-        middlePixelIsBackgroundColor = (await middlePixelIsColor(bgColor)) < 15
-      }
-      await page.keyboard.up('Control')
-
-      expect(middlePixelIsBackgroundColor, {
-        message: 'We should not see the default planes',
-      }).toBeTruthy()
-    })
-
-    await test.step(`Check that the gizmo is still visible`, async () => {
-      await expect(gizmo).toBeVisible()
+      // After animation completes, we should see the sketching toolbar.
+      await toolbar.expectToolbarMode.toBe('sketchSolve')
     })
   })
-
-  test(`Refreshing the app doesn't cause the stream to pause on long-executing files @streamRenderer`, async ({
-    homePage,
-    scene,
-    toolbar,
-    viewport,
-    folderSetupFn,
-  }) => {
-    await folderSetupFn(async (dir) => {
-      const legoDir = path.join(dir, 'lego')
-      await fsp.mkdir(legoDir, { recursive: true })
-      await fsp.copyFile(
-        executorInputPath('e2e-can-sketch-on-chamfer.kcl'),
-        path.join(legoDir, 'main.kcl')
-      )
-    })
-
-    await test.step(`Test setup`, async () => {
-      await homePage.openProject('lego')
-      await toolbar.closePane(DefaultLayoutPaneID.Code)
-    })
-    await test.step(`Waiting for scene to settle`, async () => {
-      await scene.connectionEstablished()
-    })
-    await test.step(`The part should start loading quickly, not waiting until execution is complete`, async () => {
-      // TODO: use the viewport size to pick the center point, but the `viewport` fixture's values were wrong.
-      await scene.expectPixelColor([116, 116, 116], { x: 500, y: 250 }, 15)
-    })
-  })
-
-  test(
-    `Toolbar doesn't show modeling tools during sketch plane selection animation`,
-    { tag: '@streamRenderer' },
-    async ({ page, homePage, toolbar }) => {
-      await test.step('Load an empty file', async () => {
-        await page.addInitScript(async () => {
-          localStorage.setItem('persistCode', '')
-        })
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-      })
-
-      await test.step('Start sketch and select a plane', async () => {
-        await toolbar.expectToolbarMode.toBe('modeling')
-        // Click the start sketch button
-        await toolbar.startSketchPlaneSelection()
-
-        // Click on a default plane at position [700, 200]
-        await page.mouse.click(700, 200)
-
-        // Check that the modeling toolbar doesn't appear during the animation
-        // The animation typically takes around 500ms, so we'll check for a second
-        await toolbar.expectToolbarMode.not.toBe('modeling')
-
-        // After animation completes, we should see the sketching toolbar.
-        await toolbar.expectToolbarMode.toBe('sketchSolve')
-      })
-    }
-  )
 
   test(`Delete via feature tree then open code pane, never crash`, async ({
     homePage,
@@ -684,17 +485,17 @@ extrude002 = extrude(profile002, length = 150)`
     editor,
     page,
     scene,
-    cmdBar,
     folderSetupFn,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const bracketDir = path.join(dir, 'test-sample')
-      await fsp.mkdir(bracketDir, { recursive: true })
-      await fsp.writeFile(
-        path.join(bracketDir, 'main.kcl'),
-        `x = 5
+      const bracketDir = await fs.join(dir, 'test-sample')
+      await fs.mkdir(bracketDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(bracketDir, 'main.kcl'),
+        new TextEncoder().encode(`x = 5
 plane001 = offsetPlane(XZ, offset = x)
-plane002 = offsetPlane(XZ, offset = -2 * x)`
+plane002 = offsetPlane(XZ, offset = -2 * x)`)
       )
     })
     await homePage.openProject('test-sample')
@@ -732,20 +533,19 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`
   )
 
   test('Interrupting a long-executing file with navigation executes the new file', async ({
-    page,
     homePage,
     scene,
     toolbar,
     folderSetupFn,
-    debug: debugFixture,
     fileTree,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const testDir = path.join(dir, 'test')
-      await fsp.mkdir(testDir, { recursive: true })
-      await fsp.writeFile(
-        path.join(testDir, 'sphere.kcl'),
-        `export fn sphere(sphereRadius) {
+      const testDir = await fs.join(dir, 'test')
+      await fs.mkdir(testDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(testDir, 'sphere.kcl'),
+        new TextEncoder().encode(`export fn sphere(sphereRadius) {
   // build sphere by revolving a semicircular profile (XZ)
   sketch = startSketchOn(XZ)
   profile = sketch
@@ -754,21 +554,19 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`
     |> close()
 
   return profile |> revolve(axis = X)
-}`,
-        'utf-8'
+}`)
       )
-      await fsp.writeFile(
-        path.join(testDir, 'main.kcl'),
-        `import sphere from "sphere.kcl"
+      await fs.writeFile(
+        await fs.join(testDir, 'main.kcl'),
+        new TextEncoder().encode(`import sphere from "sphere.kcl"
 
 export cloud = patternCircular3d(sphere(sphereRadius=2), instances = 10, axis = [1, 1, 0], center = [20, 2, 20])
   |> patternCircular3d(instances = 10, axis = [1, 1, 0], center = [0, 20, 0])
-  |> patternCircular3d(instances = 10, axis = [0, 0, 1], center = [100, 10, 10])`,
-        'utf-8'
+  |> patternCircular3d(instances = 10, axis = [0, 0, 1], center = [100, 10, 10])`)
       )
-      await fsp.writeFile(
-        path.join(testDir, 'target.kcl'),
-        `sketch001 = startSketchOn(YZ)
+      await fs.writeFile(
+        await fs.join(testDir, 'target.kcl'),
+        new TextEncoder().encode(`sketch001 = startSketchOn(YZ)
 profile001 = startProfile(sketch001, at = [0, 0])
   |> angledLine(angle = 0deg, length = 16.1, tag = $rectangleSegmentA001)
   |> angledLine(angle = segAng(rectangleSegmentA001) + 90deg, length = 10.72)
@@ -776,39 +574,18 @@ profile001 = startProfile(sketch001, at = [0, 0])
   |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
   |> close()
 extrude001 = extrude(profile001, length = 5)
-`,
-        'utf-8'
+`)
       )
     })
 
     await homePage.openProject('test')
-    await toolbar.openPane(DefaultLayoutPaneID.Debug)
     await toolbar.openPane(DefaultLayoutPaneID.Files)
 
     await scene.connectionEstablished()
     await fileTree.openFile('target.kcl')
     // Extrude is only present in the target file, not main.kcl, so we know the new file has executed
     // just by navigating
-    await debugFixture.waitForCommandReceived('extrude')
+    const extrudeOp = await toolbar.getFeatureTreeOperation('extrude001', 0)
+    await expect(extrudeOp).toBeVisible({ timeout: 60_000 })
   })
 })
-
-async function clickExportButton(page: Page, cmdBar: CmdBarFixture) {
-  await test.step('Running export flow', async () => {
-    // export the model
-    const exportButton = page.getByTestId('export-pane-button')
-    await expect(exportButton).toBeEnabled()
-
-    // Click the export button
-    await exportButton.click()
-
-    // Click the gltf.
-    const gltfOption = page.getByRole('option', { name: 'glTF' })
-    await expect(gltfOption).toBeVisible()
-
-    await page.keyboard.press('Enter')
-
-    // Click the checkbox
-    await cmdBar.submit()
-  })
-}

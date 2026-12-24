@@ -1,6 +1,7 @@
 import { inputs, observeService } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileEntry } from '@src/lib/project'
+import type { ProjectSource } from '@src/lib/projectSession/address'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { contract, service } from 'plankton'
 
@@ -39,7 +40,7 @@ export interface ProjectSourcesService {
  * `signal` lets document/execution owners stop work when the opening is replaced.
  */
 export interface OpenProjectSession {
-  /** `openProject`/`closeProject` abort the previous opening; editors created in it subscribe to this signal. */
+  /** Aborted when the opening loses its last owner, its revision expires, or the service closes. */
   readonly signal: AbortSignal
   readonly project: ReadonlySignal<Project>
   readonly files: ProjectFiles
@@ -48,17 +49,31 @@ export interface OpenProjectSession {
 /** A completed backing operation whose file membership can be recorded without more I/O. */
 export type ProjectFileMutation =
   | { type: 'created'; path: string }
+  | { type: 'deleted'; path: string }
   | { type: 'renamed'; source: string; destination: string }
 
-/** Project selection for `/local/:path` and `/project/:id`; the legacy `/file/:id` route retains its separate project service. */
+/** Owns project openings, selection and independent lifetime claims. */
 export interface ProjectSessionService {
   /** Selected opening for the project UI; async operations capture this value once rather than selecting a project again after awaiting. */
   readonly currentSession: ReadonlySignal<OpenProjectSession | undefined>
   readonly currentProject: ReadonlySignal<Project | undefined>
   /** Flatten the selected project's recorded `contents` tree into file entries; this does not discover changes on disk. */
   listFiles: () => readonly FileEntry[]
-  openProject: (project: Project) => OpenProjectSession
-  /** Replace data only for the still-selected `session`; reject a different root or cloud project ID. */
+  openProject: (
+    project: Project,
+    // A navigation preparing an editor must retain the unselected opening
+    // until it either resumes the opening or releases it on failure.
+    options?: { reuse?: boolean; deferSelection?: boolean }
+  ) => OpenProjectSession
+  /** Look up an independently retained opening without changing selection or acquiring a claim. */
+  findRetained: (source: ProjectSource) => OpenProjectSession | undefined
+  /** Select the exact opening after preparation, without overwriting newer project data. */
+  resume: (session: OpenProjectSession) => boolean
+  /** Keep this opening alive while an independent owner, such as a tab, uses it. */
+  retain: (session: OpenProjectSession) => (() => void) | Error
+  /** Drop selection and retire the previous opening if it has no other owners. */
+  suspend: () => void
+  /** Replace data only for a live, owned `session`; reject a different root or cloud project ID. */
   updateProject: (
     session: OpenProjectSession,
     project: Project
@@ -68,12 +83,12 @@ export interface ProjectSessionService {
     session: OpenProjectSession,
     mutation: ProjectFileMutation
   ) => Error | undefined
-  /** Update the current opening's title/default-file metadata without replacing its file tree; ignore a retired `session`. */
+  /** Update the supplied opening's title/default-file metadata without replacing its file tree; ignore a retired `session`. */
   updateMetadata: (
     session: OpenProjectSession,
     metadata: Pick<Project['metadata'], 'title' | 'defaultFile'>
   ) => void
-  /** Clear project selection and abort the opening's signal. Captured `files` still addresses its original root. */
+  /** Clear selection and retire every opening, including those retained by tabs. */
   closeProject: () => void
 }
 export const projectSessionContract = contract({

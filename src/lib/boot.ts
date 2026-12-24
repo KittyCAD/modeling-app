@@ -3,7 +3,7 @@ import { App } from '@src/lib/app'
 import {
   StorageName,
   moduleFsViaModuleImport,
-  moduleFsViaWindow,
+  exposeTestFileSystem,
 } from '@src/lib/fs-zds'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
@@ -38,10 +38,7 @@ await fsModulePromise
 // This is purely for Playwright to use the fs abstraction through
 // page.evaluate.
 if (typeof window !== 'undefined' && isPlaywright()) {
-  void moduleFsViaWindow({
-    type: window.electron ? StorageName.ElectronFS : StorageName.OPFS,
-    options: {},
-  })
+  exposeTestFileSystem()
 }
 
 /**

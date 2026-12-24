@@ -1,0 +1,214 @@
+.area {
+  container: tokens / size;
+  @apply min-h-0 min-w-0 h-full w-full overflow-auto text-sm text-default;
+  overflow-wrap: anywhere;
+}
+.content {
+  @apply mx-auto flex flex-col gap-3 max-w-2xl;
+  padding: clamp(0.75rem, 3.75cqw, 1.5rem);
+}
+.content p,
+.diagram,
+.header h3 {
+  @apply m-0;
+}
+.content button {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-2 text-default border b-4 m-0 px-2.5 py-1.5 text-xs font-medium enabled:hover:bg-3 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+.content button[hidden] {
+  display: none;
+}
+.content :is(button, input):focus-visible {
+  @apply outline outline-1 outline-primary outline-offset-1;
+}
+.content .primary {
+  @apply bg-3 text-default border-transparent enabled:hover:brightness-110;
+}
+.diagram {
+  @apply grid gap-2 text-center;
+}
+.connection {
+  @apply relative grid grid-cols-3 items-start gap-1 rounded-[10px] bg-2 border b-4 text-xs font-medium;
+  padding: clamp(0.75rem, 5cqh, 1.5rem) 0;
+}
+.connection > div {
+  @apply relative flex flex-col items-center gap-2;
+}
+.connection > div:not(:last-child)::after {
+  content: "";
+  @apply absolute border-t border-dashed border-primary/70;
+  top: 1.5rem;
+  left: calc(50% + 2.125rem);
+  right: calc(-50% + 1.875rem);
+}
+.connection span {
+  @apply grid place-items-center w-14 h-12 border b-3/20 rounded-[9px] bg-3 text-default/90 shadow-sm;
+}
+.connection .key {
+  @apply w-12 h-12 border-primary/40 bg-primary/20;
+  color: color-mix(in srgb, var(--primary) 55%, currentColor);
+}
+.key svg {
+  @apply w-8 -rotate-45;
+}
+.diagram figcaption,
+.form p,
+.confirm p,
+.empty {
+  @apply text-xs text-2 leading-normal;
+}
+.diagram figcaption {
+  @apply mx-auto max-w-prose;
+}
+.header,
+.row,
+.actions,
+.alert {
+  @apply flex items-center gap-2;
+}
+.header,
+.alert {
+  @apply justify-between flex-wrap;
+}
+.header h3 {
+  @apply flex items-center gap-2 text-sm font-medium;
+}
+.header h3 span {
+  @apply bg-2 text-2 text-xs tabular-nums px-1.5 rounded;
+}
+.list {
+  @apply m-0 p-0 list-none grid gap-2;
+}
+.list li,
+.form {
+  @apply rounded-lg border b-4/70 bg-2/50;
+}
+.row {
+  @apply p-2.5 gap-3;
+}
+.badge {
+  @apply relative shrink-0 w-9 h-9 grid place-items-center bg-3/70 rounded-lg text-2;
+}
+.badge svg {
+  @apply w-6 -rotate-45;
+}
+.badge::after {
+  content: "";
+  @apply absolute w-2.5 h-2.5 rounded-full bg-succeed-50 bottom-0 right-0 border-2 border-bg-2;
+}
+.identity {
+  @apply flex-1 min-w-0;
+}
+.identity strong {
+  @apply block font-medium;
+}
+.identity div {
+  @apply flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-2;
+}
+.identity code {
+  @apply bg-3/70 px-1.5 rounded font-mono;
+}
+.content .revoke {
+  @apply shrink-0 border-transparent bg-transparent text-2 enabled:hover:bg-3 enabled:hover:text-default;
+}
+.form,
+.confirm {
+  @apply grid gap-2 p-3;
+}
+.form input {
+  @apply block w-full min-w-0 rounded-md border b-4/50 bg-2 mt-2 px-2 py-1.5 text-sm;
+}
+.secret {
+  @apply p-2 bg-default rounded-md text-xs select-all break-all;
+}
+.actions {
+  @apply flex-wrap justify-end;
+}
+.confirm {
+  @apply border-t b-4;
+}
+.content .danger {
+  @apply bg-destroy-70 border-transparent text-white enabled:hover:bg-destroy-80;
+}
+@container tokens (width < 21rem) {
+  .connection span {
+    @apply w-12;
+  }
+  .connection > div:not(:last-child)::after {
+    left: calc(50% + 1.75rem);
+    right: calc(-50% + 1.5rem);
+  }
+  .row {
+    @apply gap-2 p-2;
+  }
+  .content .revoke {
+    @apply px-1;
+  }
+}
+@container tokens (width < 16rem) {
+  .connection,
+  .badge {
+    display: none;
+  }
+}
+@container tokens (height < 19rem) {
+  .content {
+    @apply p-2 gap-2;
+  }
+  .diagram {
+    @apply gap-1;
+  }
+  .connection {
+    @apply py-2;
+  }
+}
+@container tokens (height < 15rem) {
+  .connection {
+    display: none;
+  }
+  .diagram figcaption {
+    @apply text-left mx-0;
+  }
+}
+
+.history {
+  container: requests / inline-size;
+  @apply h-full w-full overflow-auto p-3 text-sm;
+}
+.page {
+  @apply rounded-md border b-4 bg-2 px-3 py-1.5 enabled:hover:bg-3 disabled:text-default disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary;
+}
+.history :is(th, td) {
+  padding: 0.5625rem 0.3125rem;
+  line-height: 1.42;
+}
+.history :is(th, td):last-child {
+  @apply text-right tabular-nums;
+}
+@container requests (width < 32rem) {
+  .history thead {
+    @apply sr-only;
+  }
+  .history :is(table, tbody) {
+    @apply block;
+  }
+  .history tbody tr {
+    @apply grid gap-x-2 gap-y-1 py-2.5 items-start;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .history tbody td {
+    @apply p-0;
+  }
+  .history tbody td:nth-child(2) {
+    @apply row-start-1 col-span-2;
+  }
+  .history tbody td:first-child {
+    @apply row-start-3 col-start-1;
+  }
+  .history tbody td:last-child {
+    @apply text-2 row-start-3 col-start-2;
+  }
+  .history tbody td:nth-child(3) {
+    @apply col-span-2;
+  }
+}

@@ -1,7 +1,7 @@
 // Spring for coilover assembly
 // Spring that sits on top of the retainer plate in the coilover assembly, with a piston shaft running through it. 200 mm long, with a 22 mm radius, and coils at 6 mm thick.
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 import * from "parameters.kcl"
 
@@ -10,7 +10,7 @@ springPath = helix(
   radius = springRadius,
   length = springLength,
   revolutions = springRevolutions,
-  angleStart = 360,
+  angleStart = 360deg,
   ccw = false,
 )
 

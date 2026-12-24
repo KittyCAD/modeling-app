@@ -3,7 +3,7 @@
 // Categories: Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 boltSpacingX = 5
@@ -80,6 +80,7 @@ hide(plateSketch)
 plateChamfered = chamfer(
   plateTopExtrude,
   length = boltDiameter * 2,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -343,7 +344,7 @@ finPair1 = patternCircular3d(
   instances = 2,
   axis = [0, 0, 1],
   center = [0, 0, 0],
-  arcDegrees = 360,
+  arcDegrees = 360deg,
   rotateDuplicates = true,
 )
 
@@ -399,6 +400,6 @@ finPair2 = patternCircular3d(
   instances = 2,
   axis = [0, 0, 1],
   center = [0, 0, 0],
-  arcDegrees = 360,
+  arcDegrees = 360deg,
   rotateDuplicates = true,
 )

@@ -1,7 +1,9 @@
 import {
-  parseCloudProjectToolChange,
-  type CloudProjectToolChange,
-} from '@src/lib/zookeeper/cloudProjectTools'
+  instructionFiles,
+  isInstructionFile,
+  visiblePrompt,
+} from '@src/lib/zookeeper/applicationContext'
+import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
   type MigrationOriginal,
   forgetUnadmittedMigration,
@@ -20,9 +22,12 @@ import type {
 } from '@kittycad/lib'
 import { encode as msgpackEncode } from '@msgpack/msgpack'
 import {
-  type CustomIconName,
-  isCustomIconName,
-} from '@src/components/CustomIcon'
+  createReasoningModes,
+  type MlCopilotModeId,
+  type MlCopilotModeOption,
+  parseMlCopilotModesResult,
+  type ReasoningModes,
+} from '@src/lib/zookeeper/reasoningModes'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
@@ -54,20 +59,18 @@ import {
 // Uncomment and switch WebSocket below with this MockSocket for development.
 // import { MockSocket } from '@src/mocks/copilot'
 
-import type { KclManager } from '@src/lang/KclManager'
 import type { ArtifactGraph } from '@src/lang/wasm'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
-import type { ProjectReferenceCommandTransport } from '@src/lib/zookeeper/projectReferenceCommands'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import {
+  constructZookeeperUserPromptRequest,
+  type PromptSelection,
+} from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
   encodeLegacyCurrentFiles,
   encodeLegacyProjectFiles,
 } from '@src/lib/zookeeper/registry/legacy/currentFiles'
-import { usesCloudProjectTools } from '@src/lib/zookeeper/projectFileTransport'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 
 import toast from 'react-hot-toast'
 
@@ -116,8 +119,11 @@ function isMlCopilotAccessDeniedMessage(
   )
 }
 
-type MlCopilotListModesRequest = { type: 'list_modes' }
-export type MlCopilotModeId = string
+export {
+  type MlCopilotModeId,
+  type MlCopilotModeOption,
+  parseMlCopilotModesResult,
+}
 
 type MlCopilotUserRequest = Omit<
   Extract<MlCopilotClientMessage, { type: 'user' }>,
@@ -160,90 +166,6 @@ type MlCopilotClientMessageUser<T = MlCopilotClientMessageWithDiscoveredMode> =
     ? T
     : never
 
-export interface MlCopilotModeOption {
-  id: MlCopilotModeId
-  label: string
-  description: string
-  icon: CustomIconName
-  disabled: boolean
-}
-
-type MlCopilotModesResult = {
-  defaultMode?: MlCopilotModeId
-  modeOptions: MlCopilotModeOption[]
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
-}
-
-function toMlCopilotModeOption(value: unknown): MlCopilotModeOption | null {
-  if (typeof value !== 'object' || value === null) return null
-
-  const candidate = value as {
-    id?: unknown
-    label?: unknown
-    description?: unknown
-    icon?: unknown
-    disabled?: unknown
-  }
-
-  if (
-    !isNonEmptyString(candidate.id) ||
-    typeof candidate.label !== 'string' ||
-    typeof candidate.description !== 'string'
-  )
-    return null
-
-  if (!isCustomIconName(candidate.icon)) {
-    console.warn(
-      `Discarding ml copilot mode option with unrecognized icon: ${String(candidate.icon)}`
-    )
-    return null
-  }
-
-  return {
-    id: candidate.id,
-    label: candidate.label,
-    description: candidate.description,
-    icon: candidate.icon,
-    disabled: candidate.disabled === true,
-  }
-}
-
-export function parseMlCopilotModesResult(
-  response: unknown
-): MlCopilotModesResult | null {
-  if (typeof response !== 'object' || response === null) return null
-
-  const envelope = response as { modes_response?: unknown }
-  const modesResponse = envelope.modes_response
-  if (typeof modesResponse !== 'object' || modesResponse === null) return null
-
-  const candidate = modesResponse as {
-    default_mode?: unknown
-    modes?: unknown
-  }
-  if (!isArray(candidate.modes)) return null
-
-  const modeOptions = candidate.modes
-    .map(toMlCopilotModeOption)
-    .filter((option): option is MlCopilotModeOption => option !== null)
-
-  if (modeOptions.length === 0) {
-    console.warn(
-      'modes_response contained no usable mode options; no mode selector will be shown'
-    )
-  }
-
-  return {
-    defaultMode: isNonEmptyString(candidate.default_mode)
-      ? candidate.default_mode
-      : undefined,
-    modeOptions,
-  }
-}
-
 export function isMlCopilotUserRequest(
   x: unknown
 ): x is MlCopilotClientMessageUser {
@@ -266,7 +188,6 @@ export enum ZookeeperManagerTransitions {
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
   MigrationRestored = 'migration-restored',
-  CloudProjectChanged = 'cloud-project-changed',
   ModesReceive = 'modes-receive',
   ConversationClose = 'conversation-close',
   Cancel = 'cancel',
@@ -408,25 +329,20 @@ export type ZookeeperManagerEvents =
       // If not present, a new conversation is created.
       conversationId?: string
     }
-  | {
+  | ({
       type: ZookeeperManagerTransitions.MessageSend
       projectForPromptOutput: Project
+      savedCloudRevision?: string
       prompt: string
       applicationProjectDirectory: string
       fileSelectedDuringPrompting: { entry: FileEntry; content: string }
       projectFiles: FileMeta[]
-      selections: Selections | null
-      artifactGraph: ArtifactGraph
-      kclManager: Pick<KclManager, 'ast'>
-      engineCommandManager: Pick<
-        ConnectionManager,
-        'apiCallId' | 'sendSceneCommand'
-      >
-      wasmInstance: ModuleType
       mode?: MlCopilotModeId
       additionalFiles?: File[]
       migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
-    }
+      artifactGraph: ArtifactGraph
+      engineApiCallId?: string
+    } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
       projectId?: string
@@ -442,10 +358,6 @@ export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.ResponseReceive
       response: MlCopilotServerMessage
-    }
-  | {
-      type: ZookeeperManagerTransitions.CloudProjectChanged
-      change: CloudProjectToolChange
     }
   | {
       type: ZookeeperManagerTransitions.EditApplied
@@ -538,16 +450,6 @@ export type Conversation = {
   exchanges: Exchange[]
 }
 
-function isSuccessfulEdit(response: MlCopilotServerMessage) {
-  return (
-    'tool_output' in response &&
-    response.tool_output.result.type === 'edit_kcl_code' &&
-    response.tool_output.result.error == null &&
-    response.tool_output.result.status_code >= 200 &&
-    response.tool_output.result.status_code < 300
-  )
-}
-
 function compactAppliedEdits(exchange: Exchange): Exchange {
   if (!exchange.appliedEditResponses?.length) {
     return exchange
@@ -624,7 +526,8 @@ export interface ZookeeperManagerContext {
   isSendingMigration?: boolean
   apiToken: string
   projectPath?: string
-  clientCommands?: ProjectReferenceCommandTransport
+  clientCommands?: ClientCommandTransport
+  reasoningModes?: ReasoningModes
   ws?: WebSocket
   abruptlyClosed: boolean
   setupFailed: boolean
@@ -639,7 +542,7 @@ export interface ZookeeperManagerContext {
   replayPageRequestId?: string
   replayPageError?: string
   lastMessageId?: number
-  cloudProjectChange?: CloudProjectToolChange
+  cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
@@ -661,12 +564,14 @@ export const zookeeperDefaultContext = (args: {
   input?: {
     apiToken?: string
     projectPath?: string
-    clientCommands?: ProjectReferenceCommandTransport
+    clientCommands?: ClientCommandTransport
+    reasoningModes?: ReasoningModes
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
+  reasoningModes: args.input?.reasoningModes,
   ws: undefined,
   abruptlyClosed: false,
   setupFailed: false,
@@ -1010,6 +915,17 @@ function isCurrentReplayRequest(
   )
 }
 
+function visibleRequest(request: MlCopilotUserRequest): MlCopilotUserRequest {
+  const files = request.additional_files
+  if (isArray(files) && files.some(isInstructionFile)) {
+    return {
+      ...request,
+      additional_files: files.filter((file) => !isInstructionFile(file)),
+    }
+  }
+  return { ...request, content: visiblePrompt(request.content) }
+}
+
 export function appendReplayMessages(
   exchanges: Exchange[],
   messages: readonly unknown[]
@@ -1026,7 +942,7 @@ export function appendReplayMessages(
     if ('type' in responseReplay && responseReplay.type === 'user') {
       if (isMlCopilotUserRequest(responseReplay)) {
         exchanges.push({
-          request: responseReplay,
+          request: visibleRequest(responseReplay),
           responses: [],
           deltasAggregated: '',
         })
@@ -1094,7 +1010,12 @@ function appendReceivedUser(
     return exchanges
   return [
     ...exchanges,
-    { request, responses: [], deltasAggregated: '', startedAt: new Date() },
+    {
+      request: visibleRequest(request),
+      responses: [],
+      deltasAggregated: '',
+      startedAt: new Date(),
+    },
   ]
 }
 
@@ -1129,7 +1050,7 @@ export const zookeeperManagerMachine = setup({
     context: {} as ZookeeperManagerContext,
     input: {} as Pick<
       ZookeeperManagerContext,
-      'apiToken' | 'clientCommands' | 'projectPath'
+      'apiToken' | 'clientCommands' | 'projectPath' | 'reasoningModes'
     >,
     events: {} as ZookeeperManagerEvents,
   },
@@ -1171,6 +1092,7 @@ export const zookeeperManagerMachine = setup({
     },
   },
   actions: {
+    endClientTurn: ({ context }) => context.clientCommands?.endTurn?.(),
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
 
@@ -1255,6 +1177,7 @@ export const zookeeperManagerMachine = setup({
       )
       const responseComplete =
         isResponseComplete(event.response) && migrationRequestId === undefined
+      if (responseComplete) context.clientCommands?.endTurn?.()
 
       const conversation: Conversation = {
         exchanges: Array.from(context.conversation?.exchanges ?? []),
@@ -1714,8 +1637,8 @@ export const zookeeperManagerMachine = setup({
       let maybeReplayedExchanges: Exchange[] = []
       let replayNextCursor: string | undefined
       let replayAttachmentIds: Record<string, string> = {}
-      let maybeModeOptions: MlCopilotModeOption[] | undefined
-      let maybeDefaultMode: MlCopilotModeId | undefined
+      const reasoningModes =
+        args.input.context.reasoningModes ?? createReasoningModes()
       let setupResolved = false
 
       return await new Promise<Partial<ZookeeperManagerContext>>(
@@ -1887,15 +1810,7 @@ export const zookeeperManagerMachine = setup({
 
             const modesResult = parseMlCopilotModesResult(response)
             if (modesResult !== null) {
-              maybeModeOptions = modesResult.modeOptions
-              maybeDefaultMode = modesResult.defaultMode
-              if (setupResolved && theRefParentSend) {
-                theRefParentSend({
-                  type: ZookeeperManagerTransitions.ModesReceive,
-                  defaultMode: maybeDefaultMode,
-                  modeOptions: maybeModeOptions,
-                })
-              }
+              reasoningModes.receive(ws, modesResult)
               return
             }
 
@@ -1936,13 +1851,6 @@ export const zookeeperManagerMachine = setup({
               return
             }
 
-            const cloudChange = parseCloudProjectToolChange(response)
-            if (cloudChange) {
-              theRefParentSend({
-                type: ZookeeperManagerTransitions.CloudProjectChanged,
-                change: cloudChange,
-              })
-            }
             if (
               isRecord(response) &&
               'zookeeper_recovery_tool_output' in response
@@ -2141,10 +2049,11 @@ export const zookeeperManagerMachine = setup({
                   exchanges: maybeReplayedExchanges,
                 },
                 conversationId: response.conversation_id.conversation_id,
+                cloudProjectSave:
+                  response.conversation_id.cloud_project_save === true,
                 replayNextCursor,
                 replayAttachmentIds,
-                defaultMode: maybeDefaultMode,
-                modeOptions: maybeModeOptions,
+                ...reasoningModes.current.peek(),
                 ws,
               })
 
@@ -2162,13 +2071,18 @@ export const zookeeperManagerMachine = setup({
             }
           })
 
-          const listModesRequest: MlCopilotListModesRequest = {
-            type: 'list_modes',
-          }
-          ws.send(JSON.stringify(listModesRequest))
+          const stopModes = reasoningModes.current.subscribe((result) => {
+            if (!result || !setupResolved || attemptCanceled) return
+            theRefParentSend?.({
+              type: ZookeeperManagerTransitions.ModesReceive,
+              ...result,
+            })
+          })
+          reasoningModes.connectProject(ws)
           args.input.context.clientCommands?.advertise(ws)
 
           ws.addEventListener('close', function (event: CloseEvent) {
+            stopModes()
             clearInterval(pingIntervalId)
             attemptCanceled = true
             const intentionallyClosed = intentionalZookeeperCloses.has(ws)
@@ -2233,6 +2147,7 @@ export const zookeeperManagerMachine = setup({
       args: XSInput<ZookeeperManagerTransitions.MessageSend>
     ) {
       const { context, event } = args.input
+      const accountId = context.clientCommands?.accountId?.peek()
       if (!isPresent<WebSocket>(context.ws))
         return Promise.reject(new Error('WebSocket not present'))
       if (!isPresent<Conversation>(context.conversation))
@@ -2241,26 +2156,30 @@ export const zookeeperManagerMachine = setup({
       const projectId = event.projectForPromptOutput.cloudProjectId
         ? `cloud:${event.projectForPromptOutput.cloudProjectId}`
         : `local:${event.projectForPromptOutput.projectId ?? event.projectForPromptOutput.path}`
-      const cloudProjectTools =
-        !event.migration && usesCloudProjectTools(projectId)
+      const cloudProject =
+        !event.migration &&
+        context.cloudProjectSave &&
+        event.projectForPromptOutput.cloudProjectId &&
+        event.savedCloudRevision
+          ? {
+              project_id: projectId,
+              expected_revision: event.savedCloudRevision,
+            }
+          : undefined
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
-        prompt: event.prompt,
-        selections: event.migration ? null : event.selections,
+        ...(event.migration ? { ...event, selections: null } : event),
         applicationProjectDirectory: event.applicationProjectDirectory,
         projectFiles: event.projectFiles,
-        includeProjectFiles: !cloudProjectTools,
+        includeProjectFiles: !cloudProject,
         artifactGraph: event.artifactGraph,
         projectName: event.projectForPromptOutput.name,
         currentFile: event.fileSelectedDuringPrompting,
         kclVersion: getKclVersion(),
-        kclManager: event.kclManager,
-        engineCommandManager: event.engineCommandManager,
-        wasmInstance: event.wasmInstance,
       })
       if (isErr(requestData)) return Promise.reject(requestData)
 
-      const filesAsByteArrays = cloudProjectTools
+      const filesAsByteArrays = cloudProject
         ? {}
         : await encodeLegacyCurrentFiles(requestData.files)
 
@@ -2277,13 +2196,15 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineCommandManager.apiCallId),
+        ...createZookeeperCorrelation(event.engineApiCallId),
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined
           ? { source_ranges: requestData.body.source_ranges }
           : {}),
-        current_files: filesAsByteArrays,
+        ...(cloudProject
+          ? { cloud_project: cloudProject }
+          : { current_files: filesAsByteArrays }),
         ...(requestData.activeFile
           ? { active_file: requestData.activeFile }
           : {}),
@@ -2292,6 +2213,29 @@ export const zookeeperManagerMachine = setup({
       }
 
       let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
+      if (
+        !event.migration &&
+        context.clientCommands?.prepareTurn &&
+        request.correlation_id
+      ) {
+        const settings = await context.clientCommands.prepareTurn(
+          request.correlation_id,
+          context.conversationId ?? '',
+          projectId
+        )
+        if (
+          args.signal.aborted ||
+          accountId !== context.clientCommands.accountId?.peek()
+        )
+          return Promise.reject(new Error('Prompt cancelled'))
+        wireRequest = {
+          ...request,
+          additional_files: [
+            ...(additionalFiles ?? []),
+            ...instructionFiles(settings, additionalFiles),
+          ],
+        }
+      }
       if (event.migration) {
         if (!requestData.activeFile) {
           return Promise.reject(
@@ -2366,9 +2310,23 @@ export const zookeeperManagerMachine = setup({
         }
       }
 
-      const filesAsByteArrays = usesCloudProjectTools(event.projectId)
-        ? {}
-        : await encodeLegacyProjectFiles(event.projectFiles)
+      const commands = context.clientCommands
+      const accountId = commands?.accountId?.peek()
+      const exchange = context.conversation.exchanges.at(-1)
+      const request = exchange?.request
+      if (
+        isMlCopilotUserRequest(request) &&
+        request.project_id &&
+        event.projectId &&
+        request.project_id !== event.projectId
+      )
+        return Promise.reject(
+          new Error('The interrupted turn belongs to another project.')
+        )
+
+      const filesAsByteArrays = await encodeLegacyProjectFiles(
+        event.projectFiles
+      )
 
       const requestProjectContext: MlCopilotProjectContextRequest = {
         type: 'project_context',
@@ -2392,6 +2350,43 @@ export const zookeeperManagerMachine = setup({
       })
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
+      }
+      const cancelled = () =>
+        args.signal.aborted ||
+        (commands?.accountId &&
+          (!accountId || accountId !== commands.accountId.peek()))
+      if (cancelled()) return Promise.reject(new Error('Resume cancelled'))
+      // Activity is rendered under the original user request. The new
+      // project_context correlation only identifies the transport message.
+      if (
+        commands?.prepareTurn &&
+        !exchange?.migrationRequestId &&
+        isMlCopilotUserRequest(request) &&
+        request.correlation_id &&
+        context.conversationId &&
+        event.projectId &&
+        request.project_id === event.projectId
+      ) {
+        // End this binding at cancellation time. A late preparation may
+        // finish after the transport has already started another turn.
+        const end = () => commands.endTurn?.()
+        args.signal.addEventListener('abort', end, { once: true })
+        try {
+          await commands.prepareTurn(
+            request.correlation_id,
+            context.conversationId,
+            event.projectId
+          )
+        } catch (error) {
+          if (!args.signal.aborted) end()
+          return Promise.reject(error)
+        } finally {
+          args.signal.removeEventListener('abort', end)
+        }
+        if (cancelled()) {
+          if (!args.signal.aborted) end()
+          return Promise.reject(new Error('Resume cancelled'))
+        }
       }
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
@@ -2603,6 +2598,7 @@ export const zookeeperManagerMachine = setup({
         const previous = context.conversation?.exchanges ?? []
         const exchanges = appendReceivedUser(previous, event.request)
         if (exchanges === previous) return {}
+        context.clientCommands?.endTurn?.()
         return {
           conversation: { ...context.conversation, exchanges },
           awaitingResponse: true,
@@ -2616,7 +2612,11 @@ export const zookeeperManagerMachine = setup({
       actions: assign(({ context, event }) => {
         // Identity fences late acknowledgements after clear/reconnect. An
         // exchange index or message counter can be reused by a new transcript.
-        if (!isSuccessfulEdit(event.response) || !context.conversation) {
+        if (
+          !('tool_output' in event.response) ||
+          !isSuccessfulKclEdit(event.response.tool_output.result) ||
+          !context.conversation
+        ) {
           return {}
         }
         const exchangeIndex = context.conversation.exchanges.findIndex(
@@ -2641,11 +2641,8 @@ export const zookeeperManagerMachine = setup({
         return { conversation: { ...context.conversation, exchanges } }
       }),
     },
-    [ZookeeperManagerTransitions.CloudProjectChanged]: {
-      actions: assign(({ event }) => ({ cloudProjectChange: event.change })),
-    },
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
-      actions: ['assignApiToken'],
+      actions: ['endClientTurn', 'assignApiToken'],
     },
     [ZookeeperManagerTransitions.ModesReceive]: {
       actions: ['assignModeOptions'],
@@ -2681,10 +2678,10 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'canResumeSetupWithApiToken',
             target: ZookeeperManagerStates.Setup,
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
           },
           {
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
           },
         ],
         ...transitions([ZookeeperManagerStates.Setup]),
@@ -2785,12 +2782,12 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'apiTokenCleared',
             target: S.Await,
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
           },
           {
             guard: 'apiTokenChanged',
             target: ZookeeperManagerStates.Setup,
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
             reenter: true,
           },
         ],
@@ -2860,6 +2857,7 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.Ready]: {
       type: 'parallel',
+      exit: 'endClientTurn',
       on: {
         [ZookeeperManagerTransitions.BackendShutdown]: {
           actions: ['handleBackendShutdown', 'disconnectIfIdle'],
@@ -2963,6 +2961,7 @@ export const zookeeperManagerMachine = setup({
               },
             },
             [ZookeeperManagerTransitions.Cancel]: {
+              entry: 'endClientTurn',
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [ZookeeperManagerTransitions.Cancel])
@@ -2980,6 +2979,7 @@ export const zookeeperManagerMachine = setup({
               },
             },
             [ZookeeperManagerTransitions.Interrupt]: {
+              entry: 'endClientTurn',
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [
@@ -3059,11 +3059,12 @@ export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
 
 export function createZookeeperManagerActor(
   apiToken: string,
-  clientCommands?: ProjectReferenceCommandTransport,
-  projectPath?: string
+  clientCommands?: ClientCommandTransport,
+  projectPath?: string,
+  reasoningModes?: ReasoningModes
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands, projectPath },
+    input: { apiToken, clientCommands, projectPath, reasoningModes },
   }).start()
 }
 
