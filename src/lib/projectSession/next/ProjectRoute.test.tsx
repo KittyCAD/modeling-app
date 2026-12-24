@@ -1277,7 +1277,10 @@ describe('project screen', () => {
       )
       requireSuccess(editors.createAreaGroup(part))
       const editor = requireSuccess(
-        editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
+        editors.openEditor(
+          root + '/guide.md',
+          revision ? '[Part](part%20one.kcl)' : '[Part](part%20one.kcl#body)'
+        )
       )
       requireSuccess(editors.createAreaGroup(editor))
       await renderFilesPane(
