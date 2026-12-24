@@ -1,6 +1,6 @@
 import { isErr } from '@src/lib/trap'
 import { factory, provide } from 'plankton'
-import { observe } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { signal, type Signal, type ReadonlySignal } from '@preact/signals-core'
 import { createExecutor } from '@src/lib/executors/executor'
 import {
@@ -10,7 +10,7 @@ import {
   type ExecutorCapability,
   type ExecutorsService,
 } from '@src/lib/executors/registry/contract'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import { type Editor, editorsService } from '@src/lib/editors/registry/contract'
 import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
 
 /** Owns explicitly created executors, without owning editors, files, or their contents. */
@@ -18,9 +18,10 @@ const extension = factory({
   key: 'executors',
   dependencies: {
     capabilities: observe(executorCapabilityFacet),
+    editors: observeService(editorsService),
     projects: projectObservations,
   },
-  create: ({ capabilities, projects }) => {
+  create: ({ capabilities, editors, projects }) => {
     const executors = signal<readonly Executor[]>([])
     const disposers = new Map<symbol, () => void>()
     const leases = new Map<
@@ -45,10 +46,11 @@ const extension = factory({
         requested
       )
       const id = executor.id
-      // Executors may also watch editor handles owned outside the editors service.
-      const lifetime = projects.projectSessionService.current
-        .peek()
-        ?.currentSession.peek()?.signal
+      // Navigation can prepare the next editor while the previous project is still selected.
+      const lifetime =
+        editors.current.peek()?.openingFor(editor)?.signal ??
+        projects.projectSessionService.current.peek()?.currentSession.peek()
+          ?.signal
       const close = () => service.closeExecutor(id)
       lifetime?.addEventListener('abort', close, { once: true })
       disposers.set(id, () => {
