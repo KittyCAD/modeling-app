@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing simple_revolve_custom_angle.kcl
 ---
+@settings(kclVersion = 3.0)
+
 part001 = startSketchOn(XY)
   |> startProfile(at = [4, 12])
   |> line(end = [2, 0])

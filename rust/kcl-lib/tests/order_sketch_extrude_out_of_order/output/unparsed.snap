@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing order_sketch_extrude_out_of_order.kcl
 ---
+@settings(kclVersion = 3.0)
+
 // define a plane with UID 94894440791888
 plane94894440791888 = {
   origin = [0.005000000000000001, 0.01, -0.005],

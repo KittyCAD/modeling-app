@@ -1,22 +1,22 @@
 ```mermaid
 flowchart LR
   subgraph path2 [Path]
-    2["Path<br>[10, 105, 0]<br>Consumed: false"]
+    2["Path<br>[39, 134, 0]<br>Consumed: false"]
       %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    3["Segment<br>[40, 103, 0]"]
+    3["Segment<br>[69, 132, 0]"]
       %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
   subgraph path4 [Path]
-    4["Path Region<br>[118, 154, 0]<br>Consumed: true"]
+    4["Path Region<br>[147, 183, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-    5["Segment<br>[118, 154, 0]"]
+    5["Segment<br>[147, 183, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
   end
-  1["Plane<br>[10, 105, 0]"]
+  1["Plane<br>[39, 134, 0]"]
     %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  6["Pattern Transform<br>[160, 217, 0]<br>Copies: 1<br>Faces: 0<br>Edges: 1"]
+  6["Pattern Transform<br>[189, 246, 0]<br>Copies: 1<br>Faces: 0<br>Edges: 1"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-  7["Sweep Extrusion<br>[228, 262, 0]<br>Consumed: false"]
+  7["Sweep Extrusion<br>[257, 291, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   8[Wall]
     %% face_code_ref=Missing NodePath
@@ -26,9 +26,9 @@ flowchart LR
     %% face_code_ref=Missing NodePath
   11["SweepEdge Opposite"]
   12["SweepEdge Adjacent"]
-  13["Sweep Extrusion<br>[228, 262, 0]<br>Consumed: false"]
+  13["Sweep Extrusion<br>[257, 291, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  14["SketchBlock<br>[10, 105, 0]"]
+  14["SketchBlock<br>[39, 134, 0]"]
     %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   1 --- 2
   1 <--x 4

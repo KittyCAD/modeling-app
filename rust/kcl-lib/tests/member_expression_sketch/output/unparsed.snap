@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing member_expression_sketch.kcl
 ---
+@settings(kclVersion = 3.0)
+
 fn square(pos, scale) {
   sg = startSketchOn(XY)
     |> startProfile(at = pos)

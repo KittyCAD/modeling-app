@@ -52,10 +52,10 @@ description: Variables in memory after executing extrude_nested_pattern.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 30,
-                "end": 37,
+                "commentStart": 59,
+                "end": 66,
                 "moduleId": 0,
-                "start": 30,
+                "start": 59,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -83,10 +83,10 @@ description: Variables in memory after executing extrude_nested_pattern.kcl
                 ],
                 "radius": 2.0,
                 "tag": {
-                  "commentStart": 30,
-                  "end": 37,
+                  "commentStart": 59,
+                  "end": 66,
                   "moduleId": 0,
-                  "start": 30,
+                  "start": 59,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -192,10 +192,10 @@ description: Variables in memory after executing extrude_nested_pattern.kcl
                 ],
                 "radius": 2.0,
                 "tag": {
-                  "commentStart": 30,
-                  "end": 37,
+                  "commentStart": 59,
+                  "end": 66,
                   "moduleId": 0,
-                  "start": 30,
+                  "start": 59,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -298,10 +298,10 @@ description: Variables in memory after executing extrude_nested_pattern.kcl
               ],
               "radius": 2.0,
               "tag": {
-                "commentStart": 30,
-                "end": 37,
+                "commentStart": 59,
+                "end": 66,
                 "moduleId": 0,
-                "start": 30,
+                "start": 59,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -394,10 +394,10 @@ description: Variables in memory after executing extrude_nested_pattern.kcl
               ],
               "radius": 2.0,
               "tag": {
-                "commentStart": 30,
-                "end": 37,
+                "commentStart": 59,
+                "end": 66,
                 "moduleId": 0,
-                "start": 30,
+                "start": 59,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -626,10 +626,10 @@ description: Variables in memory after executing extrude_nested_pattern.kcl
                   ],
                   "radius": 2.0,
                   "tag": {
-                    "commentStart": 30,
-                    "end": 37,
+                    "commentStart": 59,
+                    "end": 66,
                     "moduleId": 0,
-                    "start": 30,
+                    "start": 59,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },

@@ -13,17 +13,17 @@ description: Lints optional_params.kcl
     },
     "description": "found 'other_circle'",
     "pos": [
-      3,
-      15,
+      32,
+      44,
       0
     ],
     "overridden": false,
     "suggestion": {
       "title": "rename 'other_circle' to 'otherCircle'",
-      "insert": "fn otherCircle(pos, radius, tag?) {\n  sg = startSketchOn(XY)\n    |> startProfile(at = pos)\n    |> arc(angleEnd = 360, angleStart = 0, radius = radius)\n    |> close()\n    |> extrude(length = 2)\n\n  return sg\n}\n\nthing = otherCircle(pos = [2, 2], radius = 20)\n",
+      "insert": "@settings(kclVersion = 3.0)\n\nfn otherCircle(pos, radius, tag?) {\n  sg = startSketchOn(XY)\n    |> startProfile(at = pos)\n    |> arc(angleEnd = 360, angleStart = 0, radius = radius)\n    |> close()\n    |> extrude(length = 2)\n\n  return sg\n}\n\nthing = otherCircle(pos = [2, 2], radius = 20)\n",
       "source_range": [
         0,
-        258,
+        287,
         0
       ]
     }

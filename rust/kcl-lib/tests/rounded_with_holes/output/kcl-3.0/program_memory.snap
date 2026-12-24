@@ -54,10 +54,10 @@ description: Variables in memory after executing rounded_with_holes.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 459,
-            "end": 464,
+            "commentStart": 488,
+            "end": 493,
             "moduleId": 0,
-            "start": 459,
+            "start": 488,
             "type": "TagDeclarator",
             "value": "arc0"
           },
@@ -89,10 +89,10 @@ description: Variables in memory after executing rounded_with_holes.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 955,
-            "end": 960,
+            "commentStart": 984,
+            "end": 989,
             "moduleId": 0,
-            "start": 955,
+            "start": 984,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -185,10 +185,10 @@ description: Variables in memory after executing rounded_with_holes.kcl
               -6.0
             ],
             "tag": {
-              "commentStart": 459,
-              "end": 464,
+              "commentStart": 488,
+              "end": 493,
               "moduleId": 0,
-              "start": 459,
+              "start": 488,
               "type": "TagDeclarator",
               "value": "arc0"
             },
@@ -270,10 +270,10 @@ description: Variables in memory after executing rounded_with_holes.kcl
               6.0
             ],
             "tag": {
-              "commentStart": 955,
-              "end": 960,
+              "commentStart": 984,
+              "end": 989,
               "moduleId": 0,
-              "start": 955,
+              "start": 984,
               "type": "TagDeclarator",
               "value": "arc2"
             },

@@ -1,4 +1,4 @@
-@settings(kclVersion = 2.0, defaultLengthUnit = mm)
+@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 
 sketch001 = sketch(on = XY) {
   point1 = point(at = [var 0mm, var 0mm])

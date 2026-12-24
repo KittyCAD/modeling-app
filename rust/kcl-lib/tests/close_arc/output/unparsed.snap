@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing close_arc.kcl
 ---
+@settings(kclVersion = 3.0)
+
 center = [0, 0]
 radius = 40
 height = 3

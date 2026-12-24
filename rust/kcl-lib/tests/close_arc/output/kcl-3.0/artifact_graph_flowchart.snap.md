@@ -1,17 +1,17 @@
 ```mermaid
 flowchart LR
   subgraph path2 [Path]
-    2["Path<br>[70, 120, 0]<br>Consumed: true"]
+    2["Path<br>[99, 149, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    3["Segment<br>[126, 178, 0]"]
+    3["Segment<br>[155, 207, 0]"]
       %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-    4["Segment<br>[184, 191, 0]"]
+    4["Segment<br>[213, 220, 0]"]
       %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
     5[Solid2d]
   end
-  1["Plane<br>[47, 64, 0]"]
+  1["Plane<br>[76, 93, 0]"]
     %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  6["Sweep Extrusion<br>[197, 221, 0]<br>Consumed: false"]
+  6["Sweep Extrusion<br>[226, 250, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 4 }]
   7[Wall]
     %% face_code_ref=Missing NodePath

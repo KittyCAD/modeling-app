@@ -24,10 +24,10 @@ description: Variables in memory after executing revolve_on_face_circle.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 111,
-            "end": 123,
+            "commentStart": 140,
+            "end": 152,
             "moduleId": 0,
-            "start": 111,
+            "start": 140,
             "type": "TagDeclarator",
             "value": "revolveAxis"
           },
@@ -80,10 +80,10 @@ description: Variables in memory after executing revolve_on_face_circle.kcl
               20.0
             ],
             "tag": {
-              "commentStart": 111,
-              "end": 123,
+              "commentStart": 140,
+              "end": 152,
               "moduleId": 0,
-              "start": 111,
+              "start": 140,
               "type": "TagDeclarator",
               "value": "revolveAxis"
             },
