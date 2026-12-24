@@ -173,6 +173,14 @@ function AreaContent({
             preset={preset}
             arrangement={arrangement}
             selection={host.selection}
+            lockedFile={
+              area.scope === 'file' &&
+              context.scope === 'project' &&
+              host.context.scope === 'project' &&
+              context.active !== host.context.active
+                ? context.active?.editor.src.value
+                : undefined
+            }
             choices={host.areas}
             label={area.label}
           />

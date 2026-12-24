@@ -3963,6 +3963,66 @@ describe('project screen', () => {
     expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
   })
 
+  it.for(['notes.txt', 'other.kcl'])(
+    'opens the locked Home model in Design while %s is selected',
+    async (selected, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const files = ['Café + pin.kcl', selected].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+      const session = openProject('Bracket', files)
+      const editors = services.required(editorsService)
+      for (const file of files) {
+        const editor = requireSuccess(
+          editors.openEditor(file.path, 'width = 4')
+        )
+        requireSuccess(editors.createAreaGroup(editor))
+      }
+      const router = testNavigation(
+        [
+          {
+            scope: projectScope,
+            element: <ProjectShell inputs={inputs()} session={session} />,
+          },
+        ],
+        {
+          initialEntries: [
+            '/local/%2Fprojects%2FBracket?file=' +
+              encodeURIComponent(files[0].name) +
+              '&workspace=home.preview',
+          ],
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const { selection } = services.required(workspaceTabsService)
+      const scene = within(
+        await screen.findByRole('region', { name: 'Modeling' })
+      )
+      fireEvent.click(scene.getByRole('button', { name: 'Lock to this file' }))
+      const preview = selection.peek()!
+      await act(async () => preview.openFile?.(files[1].path))
+      const file = () => new URLSearchParams(router.entry.search).get('file')
+      expect(file()).toBe(selected)
+      expect(scene.getByText('Modeling scene')).toBeVisible()
+      fireEvent.click(
+        scene.getByRole('button', { name: 'Open in Design Workspace' })
+      )
+      await waitFor(() =>
+        expect(selection.peek()?.workspace.id).toBe('modeling')
+      )
+      expect(selection.peek()?.tabId).toBe(preview.tabId)
+      expect(file()).toBe(files[0].name)
+      await act(async () => router.navigate(-1))
+      expect(selection.peek()?.arrangement).toBe(preview.arrangement)
+      expect(file()).toBe(selected)
+    }
+  )
+
   it('records Open in Design Workspace and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
