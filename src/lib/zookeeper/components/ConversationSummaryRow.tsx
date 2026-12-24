@@ -1,3 +1,4 @@
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { reportRejection } from '@src/lib/trap'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
@@ -44,6 +45,7 @@ export function ConversationSummaryRow({
   onCancel: () => Error | undefined
   onResume: () => Promise<Error | undefined>
 }) {
+  const { text, attachments } = useComposerDraft(conversationKey)
   const summary = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState<string>()
   const interrupted = status === 'interrupted'
@@ -86,6 +88,11 @@ export function ConversationSummaryRow({
               queuedPromptCount={queuedPromptCount}
             />
           </span>
+          {(text || attachments.length > 0) && (
+            <span role="img" aria-label="Unsent draft" title="Unsent draft">
+              <CustomIcon name="sketch" className="size-3" />
+            </span>
+          )}
           {summaryLoading ? (
             <span
               aria-hidden="true"

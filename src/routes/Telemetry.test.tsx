@@ -1,11 +1,15 @@
-import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
+import {
+  testNavigation,
+  TestView,
+  TestDialog,
+} from '@src/test-setup/navigation'
 import { Telemetry } from '@src/routes/Telemetry'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
-let router: ReturnType<typeof createMemoryRouter> | undefined
+let router: ReturnType<typeof testNavigation> | undefined
 afterEach(() => {
   cleanup()
   router?.dispose()
@@ -13,41 +17,32 @@ afterEach(() => {
 })
 
 it.each(
-  [
-    ['/file/:id', '/file/legacy'],
-    ['/local/:path', '/local/%2Fprojects%2Fpart'],
-    ['/project/:id', '/project/cloud-id'],
-  ].flatMap(([route, base]) =>
-    ['button', 'Escape'].map((method) => ({ route, base, method }))
+  ['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'].flatMap(
+    (base) => ['button', 'Escape'].map((method) => ({ base, method }))
   )
 )(
-  'closes Telemetry with $method under $route without replacing the project',
-  async ({ route, base, method }) => {
-    const loader = vi.fn(() => null)
-    router = createMemoryRouter(
+  'closes Telemetry with $method under $base without replacing the project',
+  async ({ base, method }) => {
+    const loader = vi.fn()
+    router = testNavigation(
       [
         {
-          path: route,
-          loader,
-          shouldRevalidate: createFileRouteRevalidation(
-            route,
-            route.startsWith('/file')
-              ? '/settings'
-              : ['/settings', '/telemetry'],
-            route.includes(':path') ? 'path' : 'id'
-          ),
+          scope: projectScope,
           element: (
             <>
               <input aria-label="Editor draft" defaultValue="unsaved code" />
-              <Outlet />
+              <TestDialog />
             </>
           ),
-          children: [{ path: 'telemetry', element: <Telemetry /> }],
+          dialogs: { telemetry: <Telemetry /> },
         },
       ],
-      { initialEntries: [`${base}/telemetry?pool=existing`] }
+      {
+        loadProject: loader,
+        initialEntries: [`${base}/telemetry?pool=existing`],
+      }
     )
-    render(<RouterProvider router={router} />)
+    render(<TestView router={router} />)
     const editor = await screen.findByRole('textbox', {
       name: 'Editor draft',
       hidden: true,
@@ -64,7 +59,7 @@ it.each(
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     )
-    expect(router.state.location.pathname + router.state.location.search).toBe(
+    expect(router.entry.pathname + router.entry.search).toBe(
       `${base}?pool=existing`
     )
     expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(editor)

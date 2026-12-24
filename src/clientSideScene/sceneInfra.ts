@@ -16,10 +16,7 @@ import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer'
 
 import { CameraControls } from '@src/clientSideScene/CameraControls'
 import { orthoScale, perspScale } from '@src/clientSideScene/helpers'
-import {
-  CANVAS_DRAG_THRESHOLD_PX,
-  PROFILE_START,
-} from '@src/clientSideScene/sceneConstants'
+import { CANVAS_DRAG_THRESHOLD_PX } from '@src/clientSideScene/sceneConstants'
 import {
   AXIS_GROUP,
   DEBUG_SHOW_INTERSECTION_PLANE,
@@ -36,12 +33,9 @@ import type { Coords2d } from '@src/lang/util'
 import { type BaseUnit } from '@src/lib/settings/settingsTypes'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { Themes } from '@src/lib/theme'
-import { baseUnitToMm, getAngle, getLength } from '@src/lib/utils'
+import { baseUnitToMm, getLength } from '@src/lib/utils'
 import type { Axis, NonCodeSelection } from '@src/machines/modelingSharedTypes'
-import type {
-  MouseState,
-  SegmentOverlayPayload,
-} from '@src/machines/modelingSharedTypes'
+import type { MouseState } from '@src/machines/modelingSharedTypes'
 
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -226,90 +220,6 @@ export class SceneInfra {
     this.modelingSend = send
   }
 
-  private overlayFrame: number | null = null
-  private pendingOverlayCallbacks: (() => SegmentOverlayPayload | null)[] = []
-
-  _overlayCallbacks(callbacks: (() => SegmentOverlayPayload | null)[]) {
-    const segmentOverlayPayload: SegmentOverlayPayload = {
-      type: 'set-many',
-      overlays: {},
-    }
-    callbacks.forEach((cb) => {
-      const overlay = cb()
-      if (overlay?.type === 'set-one') {
-        segmentOverlayPayload.overlays[overlay.pathToNodeString] = overlay.seg
-      } else if (overlay?.type === 'set-many') {
-        Object.assign(segmentOverlayPayload.overlays, overlay.overlays)
-      }
-    })
-    this.modelingSend({
-      type: 'Set Segment Overlays',
-      data: segmentOverlayPayload,
-    })
-  }
-
-  overlayCallbacks(callbacks: (() => SegmentOverlayPayload | null)[]) {
-    this.pendingOverlayCallbacks = callbacks
-    this.overlayFrame ??= requestAnimationFrame(() => {
-      this.overlayFrame = null
-      const pending = this.pendingOverlayCallbacks
-      this.pendingOverlayCallbacks = []
-      this._overlayCallbacks(pending)
-    })
-  }
-
-  updateOverlayDetails({
-    handle,
-    group,
-    isHandlesVisible,
-    from,
-    to,
-    angle,
-    hasThreeDotMenu,
-  }: {
-    handle: Group
-    group: Group
-    isHandlesVisible: boolean
-    from: Coords2d
-    to: Coords2d
-    hasThreeDotMenu: boolean
-    angle?: number
-  }): SegmentOverlayPayload | null {
-    if (!group.userData.draft && group.userData.pathToNode && handle) {
-      const vector = new Vector3(0, 0, 0)
-
-      // Get the position of the object3D in world space
-      handle.getWorldPosition(vector)
-
-      // Project that position to screen space
-      vector.project(this.camControls.camera)
-
-      let _angle = 45
-      if (group.name !== PROFILE_START) {
-        _angle = typeof angle === 'number' ? angle : getAngle(from, to)
-      }
-
-      const x = (vector.x * 0.5 + 0.5) * this.renderer.domElement.clientWidth
-      const y = (-vector.y * 0.5 + 0.5) * this.renderer.domElement.clientHeight
-      const pathToNodeString = JSON.stringify(group.userData.pathToNode)
-      return {
-        type: 'set-one',
-        pathToNodeString,
-        seg: [
-          {
-            windowCoords: [x, y],
-            angle: _angle,
-            group,
-            pathToNode: group.userData.pathToNode,
-            visible: isHandlesVisible,
-            hasThreeDotMenu,
-          },
-        ],
-      }
-    }
-    return null
-  }
-
   hoveredObject: null | Object3D = null
   raycaster = new Raycaster()
   planeRaycaster = new Raycaster()
@@ -332,8 +242,6 @@ export class SceneInfra {
   get isAreaSelectActive(): boolean {
     return this.areaSelect !== null && this.areaSelect.hasBeenDragged
   }
-  private isRenderingPaused = false
-  private lastFrameTime = 0
   private animationFrameId = -1
 
   constructor(
@@ -431,18 +339,7 @@ export class SceneInfra {
     this.animationFrameId = requestAnimationFrame(this.animate)
     if (!this.isFovAnimationInProgress) {
       this.camControls.update()
-
-      // If rendering is paused, only render if enough time has passed to maintain smooth animation
-      if (this.isRenderingPaused) {
-        const currentTime = performance.now()
-        if (currentTime - this.lastFrameTime > 1000 / 30) {
-          // Limit to 30fps while paused
-          this.renderFrame()
-          this.lastFrameTime = currentTime
-        }
-      } else {
-        this.renderFrame()
-      }
+      this.renderFrame()
     }
   }
 
@@ -462,11 +359,6 @@ export class SceneInfra {
 
   stop = () => {
     this.camControls.cancelPendingUpdates()
-    if (this.overlayFrame !== null) {
-      cancelAnimationFrame(this.overlayFrame)
-      this.overlayFrame = null
-      this.pendingOverlayCallbacks = []
-    }
     if (this.animationFrameId !== -1) {
       cancelAnimationFrame(this.animationFrameId)
       this.animationFrameId = -1
@@ -1016,15 +908,6 @@ export class SceneInfra {
       ((ndc.x + 1) / 2) * this.renderer.domElement.clientWidth,
       ((ndc.y + 1) / 2) * this.renderer.domElement.clientHeight,
     ]
-  }
-  pauseRendering() {
-    this.isRenderingPaused = true
-    // Store the current time to prevent unnecessary updates
-    this.lastFrameTime = performance.now()
-  }
-
-  resumeRendering() {
-    this.isRenderingPaused = false
   }
 }
 

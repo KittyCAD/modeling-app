@@ -2,7 +2,7 @@
 // A truss structure is a framework composed of triangular units made from straight members connected at joints, often called nodes. Trusses are widely used in architecture, civil engineering, and construction for their ability to support large loads with minimal material.
 // Categories: Architecture & Construction; Science & Education
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 topFrameSketch = sketch(on = YZ) {
   line1 = line(start = [var 60in, var 0in], end = [var -60in, var 0in])

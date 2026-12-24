@@ -1,90 +1,4 @@
-import {
-  createLiteral,
-  createLocalName,
-  createUnaryExpression,
-} from '@src/lang/create'
-import type { PrevVariable } from '@src/lang/queryAst'
-import type { BinaryPart } from '@src/lang/wasm'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { flushSync } from 'react-dom'
-
-export const AvailableVars = ({
-  onVarClick,
-  prevVariables,
-}: {
-  onVarClick: (a: string) => void
-  prevVariables: PrevVariable<any>[]
-}) => {
-  return (
-    <ul className="flex flex-col">
-      {prevVariables.length &&
-        prevVariables.map(({ key, value }) => (
-          <li key={key}>
-            <button
-              className="flex w-full justify-between items-center rounded-md hover:bg-gray-100 max-w-xs"
-              onClick={() => onVarClick(key)}
-            >
-              <span className="font-[monospace] text-gray-800">{key}</span>{' '}
-              <span className="font-[monospace] text-gray-600 w-24 text-start font-bold">
-                {value}
-              </span>
-            </button>
-          </li>
-        ))}
-    </ul>
-  )
-}
-
-export const addToInputHelper =
-  (
-    inputRef: React.RefObject<HTMLInputElement | null>,
-    setValue: (a: string) => void
-  ) =>
-  (varName: string) => {
-    const selectionStart = inputRef.current?.selectionStart
-    let selectionEnd = inputRef.current?.selectionEnd
-    let newValue = ''
-    if (
-      typeof selectionStart === 'number' &&
-      typeof selectionEnd === 'number'
-    ) {
-      newValue = stringSplice(
-        inputRef.current?.value || '',
-        selectionStart,
-        selectionEnd,
-        varName
-      )
-      selectionEnd = selectionStart + varName.length
-    } else {
-      newValue = inputRef.current?.value + varName
-    }
-    // Commit the controlled value before setting its caret, so React cannot
-    // subsequently overwrite the selection with an asynchronous value update.
-    flushSync(() => setValue(newValue))
-    inputRef.current?.focus()
-    const nextSelection =
-      typeof selectionEnd === 'number' ? selectionEnd : newValue.length
-    inputRef.current?.setSelectionRange(nextSelection, nextSelection)
-  }
-
-function stringSplice(str: string, index: number, count: number, add: string) {
-  return str.slice(0, index) + (add || '') + str.slice(index + count)
-}
-
-export const CalcResult = ({ calcResult }: { calcResult: string }) => {
-  return (
-    <div className="font-[monospace] pl-4 text-gray-600">
-      <span
-        className={`${
-          calcResult === 'NAN' ? 'bg-pink-200' : ''
-        } px-2 py-0.5 rounded`}
-      >
-        = {calcResult}
-      </span>
-    </div>
-  )
-}
 
 export const CreateNewVariable = ({
   newVariableName,
@@ -138,40 +52,10 @@ export const CreateNewVariable = ({
         />
       </div>
       {!isNewVariableNameUnique && (
-        <div className="bg-pink-200 dark:bg-chalkboard-80 dark:text-pink-200 rounded px-2 py-0.5 text-xs">
+        <div className="status-rose rounded px-2 py-0.5 text-xs">
           Sorry, that's not a unique variable name. Please try something else
         </div>
       )}
     </>
   )
-}
-
-export function removeDoubleNegatives(
-  valueNode: BinaryPart,
-  sign: number,
-  wasmInstance: ModuleType,
-  variableName?: string
-): BinaryPart {
-  let finValue: BinaryPart = variableName
-    ? createLocalName(variableName)
-    : valueNode
-  if (sign === -1) finValue = createUnaryExpression(finValue)
-  if (
-    finValue.type === 'UnaryExpression' &&
-    finValue.operator === '-' &&
-    finValue.argument.type === 'UnaryExpression' &&
-    finValue.argument.operator === '-'
-  ) {
-    finValue = finValue.argument.argument
-  }
-  if (
-    finValue.type === 'UnaryExpression' &&
-    finValue.operator === '-' &&
-    finValue.argument.type === 'Literal' &&
-    typeof finValue.argument.value === 'number' &&
-    finValue.argument.value < 0
-  ) {
-    finValue = createLiteral(-finValue.argument.value, wasmInstance)
-  }
-  return finValue
 }

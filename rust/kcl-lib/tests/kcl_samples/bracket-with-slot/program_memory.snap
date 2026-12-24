@@ -1447,10 +1447,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.8000000006,
           "tag": {
-            "commentStart": 5764,
-            "end": 5776,
+            "commentStart": 5836,
+            "end": 5848,
             "moduleId": 0,
-            "start": 5764,
+            "start": 5836,
             "type": "TagDeclarator",
             "value": "bottomCircle"
           },
@@ -1806,10 +1806,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 6.8000000006,
                   "tag": {
-                    "commentStart": 5764,
-                    "end": 5776,
+                    "commentStart": 5836,
+                    "end": 5848,
                     "moduleId": 0,
-                    "start": 5764,
+                    "start": 5836,
                     "type": "TagDeclarator",
                     "value": "bottomCircle"
                   },
@@ -1904,10 +1904,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5272,
-            "end": 5281,
+            "commentStart": 5344,
+            "end": 5353,
             "moduleId": 0,
-            "start": 5272,
+            "start": 5344,
             "type": "TagDeclarator",
             "value": "topCircle"
           },
@@ -1935,10 +1935,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             ],
             "radius": 11.2000000004,
             "tag": {
-              "commentStart": 5272,
-              "end": 5281,
+              "commentStart": 5344,
+              "end": 5353,
               "moduleId": 0,
-              "start": 5272,
+              "start": 5344,
               "type": "TagDeclarator",
               "value": "topCircle"
             },
@@ -2200,10 +2200,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 11.2000000004,
           "tag": {
-            "commentStart": 5272,
-            "end": 5281,
+            "commentStart": 5344,
+            "end": 5353,
             "moduleId": 0,
-            "start": 5272,
+            "start": 5344,
             "type": "TagDeclarator",
             "value": "topCircle"
           },
@@ -2302,10 +2302,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 11.2000000004,
                   "tag": {
-                    "commentStart": 5272,
-                    "end": 5281,
+                    "commentStart": 5344,
+                    "end": 5353,
                     "moduleId": 0,
-                    "start": 5272,
+                    "start": 5344,
                     "type": "TagDeclarator",
                     "value": "topCircle"
                   },
@@ -3072,10 +3072,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.8000000006,
           "tag": {
-            "commentStart": 5764,
-            "end": 5776,
+            "commentStart": 5836,
+            "end": 5848,
             "moduleId": 0,
-            "start": 5764,
+            "start": 5836,
             "type": "TagDeclarator",
             "value": "bottomCircle"
           },
@@ -3168,10 +3168,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 11.2000000004,
           "tag": {
-            "commentStart": 5272,
-            "end": 5281,
+            "commentStart": 5344,
+            "end": 5353,
             "moduleId": 0,
-            "start": 5272,
+            "start": 5344,
             "type": "TagDeclarator",
             "value": "topCircle"
           },
@@ -3488,10 +3488,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             -6.0
           ],
           "tag": {
-            "commentStart": 6670,
-            "end": 6675,
+            "commentStart": 6742,
+            "end": 6747,
             "moduleId": 0,
-            "start": 6670,
+            "start": 6742,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -3518,10 +3518,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.0,
           "tag": {
-            "commentStart": 6745,
-            "end": 6749,
+            "commentStart": 6817,
+            "end": 6821,
             "moduleId": 0,
-            "start": 6745,
+            "start": 6817,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -3542,10 +3542,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             6.0
           ],
           "tag": {
-            "commentStart": 6885,
-            "end": 6890,
+            "commentStart": 6957,
+            "end": 6962,
             "moduleId": 0,
-            "start": 6885,
+            "start": 6957,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3572,10 +3572,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.0,
           "tag": {
-            "commentStart": 6999,
-            "end": 7003,
+            "commentStart": 7071,
+            "end": 7075,
             "moduleId": 0,
-            "start": 6999,
+            "start": 7071,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -3680,10 +3680,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.0,
           "tag": {
-            "commentStart": 3565,
-            "end": 3579,
+            "commentStart": 3637,
+            "end": 3651,
             "moduleId": 0,
-            "start": 3565,
+            "start": 3637,
             "type": "TagDeclarator",
             "value": "fastenerCircle"
           },
@@ -3727,10 +3727,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 11.0,
           "tag": {
-            "commentStart": 3651,
-            "end": 3668,
+            "commentStart": 3723,
+            "end": 3740,
             "moduleId": 0,
-            "start": 3651,
+            "start": 3723,
             "type": "TagDeclarator",
             "value": "countersinkCircle"
           },
@@ -5894,10 +5894,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6670,
-            "end": 6675,
+            "commentStart": 6742,
+            "end": 6747,
             "moduleId": 0,
-            "start": 6670,
+            "start": 6742,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5908,10 +5908,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6745,
-            "end": 6749,
+            "commentStart": 6817,
+            "end": 6821,
             "moduleId": 0,
-            "start": 6745,
+            "start": 6817,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -5922,10 +5922,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6885,
-            "end": 6890,
+            "commentStart": 6957,
+            "end": 6962,
             "moduleId": 0,
-            "start": 6885,
+            "start": 6957,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5936,10 +5936,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6999,
-            "end": 7003,
+            "commentStart": 7071,
+            "end": 7075,
             "moduleId": 0,
-            "start": 6999,
+            "start": 7071,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -5961,10 +5961,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
               -6.0
             ],
             "tag": {
-              "commentStart": 6670,
-              "end": 6675,
+              "commentStart": 6742,
+              "end": 6747,
               "moduleId": 0,
-              "start": 6670,
+              "start": 6742,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5991,10 +5991,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             ],
             "radius": 6.0,
             "tag": {
-              "commentStart": 6745,
-              "end": 6749,
+              "commentStart": 6817,
+              "end": 6821,
               "moduleId": 0,
-              "start": 6745,
+              "start": 6817,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -6015,10 +6015,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
               6.0
             ],
             "tag": {
-              "commentStart": 6885,
-              "end": 6890,
+              "commentStart": 6957,
+              "end": 6962,
               "moduleId": 0,
-              "start": 6885,
+              "start": 6957,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -6045,10 +6045,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             ],
             "radius": 6.0,
             "tag": {
-              "commentStart": 6999,
-              "end": 7003,
+              "commentStart": 7071,
+              "end": 7075,
               "moduleId": 0,
-              "start": 6999,
+              "start": 7071,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -7011,10 +7011,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                     -6.0
                   ],
                   "tag": {
-                    "commentStart": 6670,
-                    "end": 6675,
+                    "commentStart": 6742,
+                    "end": 6747,
                     "moduleId": 0,
-                    "start": 6670,
+                    "start": 6742,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -7041,10 +7041,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 6.0,
                   "tag": {
-                    "commentStart": 6745,
-                    "end": 6749,
+                    "commentStart": 6817,
+                    "end": 6821,
                     "moduleId": 0,
-                    "start": 6745,
+                    "start": 6817,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
@@ -7065,10 +7065,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                     6.0
                   ],
                   "tag": {
-                    "commentStart": 6885,
-                    "end": 6890,
+                    "commentStart": 6957,
+                    "end": 6962,
                     "moduleId": 0,
-                    "start": 6885,
+                    "start": 6957,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -7095,10 +7095,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 6.0,
                   "tag": {
-                    "commentStart": 6999,
-                    "end": 7003,
+                    "commentStart": 7071,
+                    "end": 7075,
                     "moduleId": 0,
-                    "start": 6999,
+                    "start": 7071,
                     "type": "TagDeclarator",
                     "value": "arc4"
                   },
@@ -7590,10 +7590,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             -6.0
           ],
           "tag": {
-            "commentStart": 6670,
-            "end": 6675,
+            "commentStart": 6742,
+            "end": 6747,
             "moduleId": 0,
-            "start": 6670,
+            "start": 6742,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -7620,10 +7620,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.0,
           "tag": {
-            "commentStart": 6745,
-            "end": 6749,
+            "commentStart": 6817,
+            "end": 6821,
             "moduleId": 0,
-            "start": 6745,
+            "start": 6817,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -7644,10 +7644,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
             6.0
           ],
           "tag": {
-            "commentStart": 6885,
-            "end": 6890,
+            "commentStart": 6957,
+            "end": 6962,
             "moduleId": 0,
-            "start": 6885,
+            "start": 6957,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -7674,10 +7674,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
           ],
           "radius": 6.0,
           "tag": {
-            "commentStart": 6999,
-            "end": 7003,
+            "commentStart": 7071,
+            "end": 7075,
             "moduleId": 0,
-            "start": 6999,
+            "start": 7071,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -8433,10 +8433,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 6.0,
                   "tag": {
-                    "commentStart": 3565,
-                    "end": 3579,
+                    "commentStart": 3637,
+                    "end": 3651,
                     "moduleId": 0,
-                    "start": 3565,
+                    "start": 3637,
                     "type": "TagDeclarator",
                     "value": "fastenerCircle"
                   },
@@ -8480,10 +8480,10 @@ description: Variables in memory after executing bracket-with-slot.kcl
                   ],
                   "radius": 11.0,
                   "tag": {
-                    "commentStart": 3651,
-                    "end": 3668,
+                    "commentStart": 3723,
+                    "end": 3740,
                     "moduleId": 0,
-                    "start": 3651,
+                    "start": 3723,
                     "type": "TagDeclarator",
                     "value": "countersinkCircle"
                   },

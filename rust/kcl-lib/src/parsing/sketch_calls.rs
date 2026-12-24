@@ -88,7 +88,7 @@ impl Visitor for SketchCalls {
             }
             NodeMut::ImportStatement(import) => {
                 let std_module = match &import.path {
-                    ImportPath::Std { path } => path.last().map(String::as_str),
+                    ImportPath::Std { path } if path.len() == 2 => path.last().map(String::as_str),
                     _ => None,
                 };
                 let builtin = matches!(std_module, Some("sketch" | "prelude"));
