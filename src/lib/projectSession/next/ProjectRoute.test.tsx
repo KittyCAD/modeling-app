@@ -3552,7 +3552,7 @@ describe('project screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     expect(
       (await screen.findAllByRole('option')).map((item) => item.textContent)
-    ).toEqual(['Home', 'Libraries', 'Design', 'Interface', 'Account'])
+    ).toEqual(['Home', 'Libraries', 'Interface', 'Account'])
     fireEvent.click(screen.getByRole('option', { name: 'Libraries' }))
     expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
     expect(await screen.findByText('Project browser')).toBeVisible()
@@ -3968,6 +3968,7 @@ describe('project screen', () => {
   }) => {
     await services.replace(menuEntries, [
       workspaces,
+      manufacture,
       contribute(workspaceAreasFacet, () => ({
         id: 'kcl.modeling',
         label: 'Modeling',
@@ -4009,6 +4010,10 @@ describe('project screen', () => {
       name: 'Open in Design Workspace',
     })
     const preview = selection.peek()!
+    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    expect(await screen.findByRole('option', { name: 'Design' })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: 'Account' })).toBeNull()
     fireEvent.click(button)
     await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
     const design = selection.peek()!
@@ -4025,7 +4030,7 @@ describe('project screen', () => {
   })
 
   it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
-    await services.replace(menuEntries, [workspaces])
+    await services.replace(menuEntries, [workspaces, manufacture])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
     ])
@@ -4097,6 +4102,7 @@ describe('project screen', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     const option = await screen.findByRole('option', { name: 'Interface' })
+    expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
     fireEvent.click(option)
     expect(await screen.findByPlaceholderText('Interface')).toBeVisible()
