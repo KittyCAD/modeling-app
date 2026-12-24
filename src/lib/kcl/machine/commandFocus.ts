@@ -3,29 +3,38 @@ interface CommandSource {
   deactivate: () => void
 }
 
-/** The focused viewport supplies commands; an open palette or dialog retains its invoking view. */
-export function bindModelingCommandFocus(
-  element: HTMLElement,
+/** The viewport and its side panels share one command source. A panel must
+ * not deactivate the viewport when focus moves between them or the panel closes. */
+export function createModelingCommandFocus(
   source: CommandSource,
   preserveFocus: () => boolean
 ) {
+  const surfaces = new Set<HTMLElement>()
   const activate = () => source.activate()
-  const blur = (event: FocusEvent) => {
-    if (
-      (!(event.relatedTarget instanceof Node) ||
-        !element.contains(event.relatedTarget)) &&
-      !preserveFocus()
-    )
-      source.deactivate()
+  // Undo can remove a focused toolbar button. Keep shortcuts until another
+  // control takes focus, even while focus falls back to the document body.
+  const focusChanged = (event: FocusEvent) => {
+    const target = event.target
+    if (!(target instanceof Node)) return
+    for (const surface of surfaces) {
+      if (surface.contains(target)) return activate()
+    }
+    if (!preserveFocus()) source.deactivate()
   }
-  element.addEventListener('focusin', activate)
-  element.addEventListener('focusout', blur)
-  element.addEventListener('pointerdown', activate, { capture: true })
-  if (element.contains(element.ownerDocument.activeElement)) activate()
-  return () => {
-    element.removeEventListener('focusin', activate)
-    element.removeEventListener('focusout', blur)
-    element.removeEventListener('pointerdown', activate, { capture: true })
-    source.deactivate()
+
+  return (element: HTMLElement) => {
+    surfaces.add(element)
+    const document = element.ownerDocument
+    document.addEventListener('focusin', focusChanged)
+    element.addEventListener('pointerdown', activate, { capture: true })
+    if (element.contains(document.activeElement)) activate()
+    return () => {
+      surfaces.delete(element)
+      element.removeEventListener('pointerdown', activate, { capture: true })
+      if (surfaces.size === 0) {
+        document.removeEventListener('focusin', focusChanged)
+        source.deactivate()
+      }
+    }
   }
 }

@@ -1,6 +1,11 @@
+import { notificationSummary } from '@src/lib/notifications/summary'
 import toast from 'react-hot-toast'
 
 import { ActionButton } from '@src/components/ActionButton'
+
+function warningSummary(title: string | undefined, message: string) {
+  return notificationSummary(title ? title + '. ' + message : message)
+}
 
 export function ToastWarning({
   toastId,
@@ -18,6 +23,7 @@ export function ToastWarning({
   return (
     <div
       className="inset-0 z-50 grid place-content-center rounded bg-chalkboard-110/50 shadow-md border border-destroy-80"
+      {...warningSummary(title, message)}
       data-toast-id={toastId}
       data-toast-type="custom"
       data-toast-visible={visible}
@@ -87,6 +93,7 @@ export function showWarningToast(
       />
     ),
     {
+      ariaProps: warningSummary(options?.title, message),
       duration: options?.duration ?? Infinity,
       id: options?.id,
     }

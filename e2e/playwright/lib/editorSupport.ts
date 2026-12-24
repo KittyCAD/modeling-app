@@ -9,14 +9,17 @@ export const toNormalizedCode = (text: string) => {
 export const editorSelector = '[role="textbox"][data-language="kcl"]'
 
 export async function openKclCodePanel(page: Page) {
-  await openPane(page, 'code-pane-button')
+  await openPane(page, 'code')
 
   // Code Mirror lazy loads text! Wowza! Let's force-load the text for tests.
-  await page.evaluate(() => {
-    const { kclManager } = window.app.singletons
-    kclManager.editorView.dispatch({
+  await page.locator(editorSelector).evaluate((element) => {
+    if (!(element instanceof HTMLElement))
+      throw new Error('Expected a KCL editor')
+    const editorView = window.EditorView.findFromDOM(element)
+    if (!editorView) throw new Error('The Code pane has no mounted editor')
+    editorView.dispatch({
       selection: {
-        anchor: kclManager.editorView.state.doc.length,
+        anchor: editorView.state.doc.length,
       },
       scrollIntoView: true,
     })

@@ -35,10 +35,6 @@ export function createEditorNaming(
   getEditors: () => EditorsService | undefined,
   getFiles: () => FileOperationsRegistryService | undefined,
   saving: EditorSave,
-  withSourceLock: (
-    src: string,
-    operation: () => Promise<undefined | Error>
-  ) => Promise<undefined | Error>,
   focusEditor: (editor: Editor) => void,
   options: {
     defaultExtension?: (
@@ -83,7 +79,8 @@ export function createEditorNaming(
     const entry = entryFor(editor)
     if (entry.request) return entry.request.result
     const projects = getProjects()
-    const session = projects?.currentSession.peek()
+    const session =
+      getEditors()?.openingFor(editor) ?? projects?.currentSession.peek()
     if (!projects || !session || session.signal.aborted)
       return Promise.resolve(new Error('Open a project before naming a buffer'))
     if (
@@ -115,7 +112,7 @@ export function createEditorNaming(
     }
     const views =
       getEditors()
-        ?.views.peek()
+        ?.areaGroups.peek()
         .filter((view) => view.editor === editor) ?? []
     entry.state.value = {
       viewId:
@@ -231,7 +228,11 @@ export function createEditorNaming(
   ): Promise<undefined | Error> {
     const affected = editors.editors
       .peek()
-      .filter((candidate) => candidate.src.peek() === source)
+      .filter(
+        (candidate) =>
+          candidate.src.peek() === source &&
+          (editors.openingFor(candidate) ?? current.session) === current.session
+      )
     await files.rename(source, destination)
     // Publish the confirmed move and buffer paths in one `batch` so
     // Open Editor and the open views observe the same file location.
@@ -267,7 +268,7 @@ export function createEditorNaming(
         PROJECT_SETTINGS_FILE_NAME
       )
       if (settingsPath !== source) {
-        const updated = await withSourceLock(settingsPath, () =>
+        const updated = await saving.withSourceLock([settingsPath], () =>
           renameDefaultFile({
             session: current.session,
             projects: current.projects,
@@ -359,7 +360,12 @@ export function createEditorNaming(
       if (
         editors.editors
           .peek()
-          .some((other) => other !== editor && other.src.peek() === destination)
+          .some(
+            (other) =>
+              other !== editor &&
+              other.src.peek() === destination &&
+              (editors.openingFor(other) ?? current.session) === current.session
+          )
       ) {
         fail('That path is already open in another buffer')
         return
@@ -369,7 +375,7 @@ export function createEditorNaming(
         const mutate = () =>
           persistPath(editor, current, destination, editors, files)
         const result = current.source
-          ? await withSourceLock(current.source, mutate)
+          ? await saving.withSourceLock([current.source], mutate)
           : await mutate()
         if (isErr(result)) {
           fail(result.message)

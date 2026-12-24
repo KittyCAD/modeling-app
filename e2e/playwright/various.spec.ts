@@ -1,11 +1,16 @@
+import { join } from 'node:path'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { doExport } from '@e2e/playwright/lib/exportSupport'
-import { expectKeybindingsSettingsVisible } from '@e2e/playwright/lib/settingsSupport'
+import {
+  expectKeybindingsSettingsVisible,
+  openUserSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
   await page.setBodyDimensions({ width: 1200, height: 500 })
-  await scene.waitForExecutionDoneAfter(() => homePage.goToModelingScene())
+  await homePage.goToModelingScene()
 
   const unitsMenuButton = page.getByTestId('units-menu')
   await expect(unitsMenuButton).toBeVisible()
@@ -30,59 +35,30 @@ test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
 
 test(
   'Successful export shows a success toast',
-  { tag: ['@desktop', '@skipLocalEngine'] },
+  { tag: '@desktop' },
   async (
-    { page, homePage, cmdBar, tronApp, debug: debugFixture },
+    { page, homePage, cmdBar, tronApp, scene, folderSetupFn },
     testInfo
   ) => {
     // FYI this test doesn't work with only engine running locally
     // And you will need to have the KittyCAD CLI installed
 
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `topAng = 25
-bottomAng = 35
-baseLen = 3.5
-baseHeight = 1
-totalHeightHalf = 2
-armThick = 0.5
-totalLen = 9.5
-part001 = startSketchOn(-XZ)
-|> startProfile(at = [0, 0])
-|> yLine(length = baseHeight)
-|> xLine(length = baseLen)
-|> angledLine(
-      angle = topAng,
-      endAbsoluteY = totalHeightHalf,
-      tag = $seg04,
-   )
-|> xLine(endAbsolute = totalLen, tag = $seg03)
-|> yLine(length = -armThick, tag = $seg01)
-|> angledLineThatIntersects(angle = turns::HALF_TURN, offset = -armThick, intersectTag = seg04)
-|> angledLine(angle = segAng(seg04) + 180, endAbsoluteY = turns::ZERO)
-|> angledLine(
-      angle = -bottomAng,
-      endAbsoluteY = -totalHeightHalf - armThick,
-      tag = $seg02,
-   )
-|> xLine(endAbsolute = segEndX(seg03) + 0)
-|> yLine(length = -segLen(seg01))
-|> angledLineThatIntersects(angle = turns::HALF_TURN, offset = -armThick, intersectTag = seg02)
-|> angledLine(angle = segAng(seg02) + 180, endAbsoluteY = -baseHeight)
-|> xLine(endAbsolute = turns::ZERO)
-|> close()
-|> extrude(length = 4)`
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'export-example')
+      await mkdir(root, { recursive: true })
+      await writeFile(
+        join(root, 'main.kcl'),
+        `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region001 = region(segments = [profile.circle001])
+body001 = extrude(region001, length = 4mm)`
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
-
-    await homePage.goToModelingScene()
-    await debugFixture.open()
-    await debugFixture.expectCommandLog('[data-message-type="execution-done"]')
-    await debugFixture.waitForCommandReceived('extrude')
-    await page.waitForTimeout(1000)
-    await debugFixture.clearAndClose()
+    await homePage.openProject('export-example')
+    await scene.settled()
 
     if (!tronApp) throwTronAppMissing()
 
@@ -145,25 +121,25 @@ test(
 )
 
 test(
-  'Keyboard shortcuts can be viewed through the help menu',
+  'Keyboard shortcuts can be viewed through the account menu',
   { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.createAndGoToProject()
 
-    await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
-    await page
-      .getByRole('button', { name: 'Start Sketch' })
-      .waitFor({ state: 'visible' })
-
-    // Open the help menu
-    await page.getByRole('button', { name: 'Help and resources' }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
 
     // Open the keyboard shortcuts
     await page.getByRole('button', { name: 'Keyboard Shortcuts' }).click()
 
     // Verify the URL and that you can see a list of shortcuts
-    await expect.poll(() => page.url()).toContain('?tab=keybindings')
+    await expect
+      .poll(() =>
+        new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get(
+          'settings'
+        )
+      )
+      .toBe('keybindings')
     await expectKeybindingsSettingsVisible(page)
   }
 )
@@ -177,23 +153,19 @@ test(
 
     await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
 
-    const settingsButton = page.getByRole('link', {
-      name: 'Settings',
-      exact: false,
-    })
     const settingsCloseButton = page.getByTestId('settings-close-button')
 
-    await settingsButton.click()
-    await expect.poll(() => page.url()).toContain('/settings')
+    await openUserSettings(page)
+    await expect.poll(() => page.url()).toContain('settings=')
 
     // Make sure that delete doesn't go back from settings
     await page.keyboard.press('Delete')
-    await expect.poll(() => page.url()).toContain('/settings')
+    await expect.poll(() => page.url()).toContain('settings=')
 
     // Now close the settings and try delete again,
     // make sure it doesn't go back to settings
     await settingsCloseButton.click()
     await page.keyboard.press('Delete')
-    await expect.poll(() => page.url()).not.toContain('/settings')
+    await expect.poll(() => page.url()).not.toContain('settings=')
   }
 )

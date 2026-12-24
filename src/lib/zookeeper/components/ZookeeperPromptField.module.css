@@ -1,0 +1,160 @@
+.field {
+  position: relative;
+  min-width: 0;
+  --prompt-radius: 0.75rem;
+  border-radius: var(--prompt-radius);
+}
+
+.field textarea {
+  field-sizing: content;
+  min-height: 2lh;
+  max-height: calc(var(--zookeeper-prompt-max-lines, 4) * 1lh);
+  margin-block: 14px 6px;
+  padding: 0 4px;
+  line-height: 20px;
+}
+
+@container (height < 23rem) {
+  .field textarea {
+    min-height: 1lh;
+    max-height: 2lh;
+    margin-block: 6px 4px;
+  }
+}
+
+@container (height < 13rem) {
+  .field textarea {
+    min-height: 20px;
+    max-height: 1lh;
+    margin-block: 3px 1px;
+  }
+
+  .field textarea:placeholder-shown {
+    max-height: 2lh;
+    line-height: 16px;
+  }
+}
+
+.focusOutline {
+  display: none;
+  opacity: 0;
+  position: absolute;
+  inset: -1px;
+  overflow: clip;
+  pointer-events: none;
+  border-radius: inherit;
+  --trail-color: currentColor;
+  padding: 1px;
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+  @apply text-chat;
+}
+
+:global(.dark) .focusOutline {
+  --trail-color: color-mix(in srgb, currentColor 52%, black);
+}
+
+.field:has(textarea:focus-visible) .focusOutline {
+  display: block;
+}
+
+.focusOutline svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--trail-color);
+  stroke-width: 4px;
+}
+
+.focusOutline rect {
+  rx: var(--prompt-radius);
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .sweep {
+    display: block;
+    --sweep-duration: 1.6s;
+    --sweep: var(--sweep-duration) cubic-bezier(0.57, 0, 0.43, 1);
+    --tail-travel: 50;
+    animation: fadeOutline 240ms ease-out var(--sweep-duration) backwards;
+  }
+
+  .pulse {
+    animation: pulseOutline 480ms ease-in-out;
+  }
+
+  .pulse svg {
+    stroke: currentColor;
+  }
+
+  .sweep rect {
+    animation: drawTrail var(--sweep);
+  }
+
+  .sweep::before,
+  .sweep::after {
+    content: "";
+    position: absolute;
+    offset-path: inset(0 round var(--prompt-radius));
+  }
+
+  .sweep::before {
+    width: 36px;
+    height: 36px;
+    background: radial-gradient(closest-side, var(--trail-color), transparent);
+    animation: traceTail var(--sweep) forwards;
+  }
+
+  .sweep::after {
+    width: 64px;
+    height: 64px;
+    background: radial-gradient(closest-side, currentColor 10%, transparent);
+    opacity: 0;
+    animation: traceEdge var(--sweep);
+  }
+}
+
+@keyframes fadeOutline {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes pulseOutline {
+  40% {
+    opacity: 0.33;
+  }
+}
+
+@keyframes drawTrail {
+  from {
+    stroke-dasharray: 0 100;
+    stroke-dashoffset: 0px;
+  }
+  to {
+    stroke-dasharray: 100 0;
+    stroke-dashoffset: calc(-1px * var(--tail-travel));
+  }
+}
+
+@keyframes traceTail {
+  to {
+    offset-distance: calc(var(--tail-travel) * 1%);
+  }
+}
+
+@keyframes traceEdge {
+  from {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: calc(100% + var(--tail-travel) * 1%);
+    opacity: 0;
+  }
+}

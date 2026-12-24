@@ -1,3 +1,4 @@
+import type { Workspace } from '@src/lib/workspaces/layout'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -5,8 +6,6 @@ import type {
   LayoutsWithMetadata,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-
 import { NIL as uuidNIL } from 'uuid'
 
 import type { CameraSystem } from '@src/lib/cameraControls'
@@ -94,6 +93,47 @@ function createCoreSettings() {
             })),
         },
       }),
+      shininess: new Setting<'flat' | 'subtle' | 'polished'>({
+        hideOnLevel: 'project',
+        defaultValue: 'subtle',
+        description: 'How shiny the appearance of the app is.',
+        validate: (value) =>
+          value === 'flat' || value === 'subtle' || value === 'polished',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) => context.app.shininess.current,
+          options: [
+            { name: 'Flat', value: 'flat' },
+            { name: 'Subtle', value: 'subtle' },
+            { name: 'Polished', value: 'polished' },
+          ],
+        },
+      }),
+      chatColorScheme: new Setting<'blue' | 'green'>({
+        title: 'Chat color scheme',
+        hideOnLevel: 'project',
+        defaultValue: 'green',
+        description:
+          'Choose the accent color for Zookeeper messages and controls.',
+        validate: (value) => value === 'blue' || value === 'green',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.app.chatColorScheme.current,
+          options: [
+            { name: 'Zoo blue', value: 'blue' },
+            { name: 'Zookeeper Green', value: 'green' },
+          ],
+        },
+      }),
+      reduceMotion: new Setting<boolean>({
+        defaultValue: false,
+        hideOnLevel: 'project',
+        description:
+          'Show the composer and workspace areas immediately, without animation. System reduced motion preferences are always respected.',
+        validate: (value) => typeof value === 'boolean',
+        commandConfig: { inputType: 'boolean' },
+      }),
       machineApi: new Setting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',
@@ -164,13 +204,6 @@ function createCoreSettings() {
         description: 'Toggle free camera while in sketch mode.',
         validate: (v) => typeof v === 'boolean',
       }),
-      onboardingStatus: new Setting<OnboardingStatus>({
-        defaultValue: '',
-        // TODO: this could be better but we don't have a TS side real enum
-        // for this yet
-        validate: (v) => typeof v === 'string',
-        hideOnPlatform: 'both',
-      }),
       projectDirectory: new Setting<string>({
         defaultValue: '', // gets set async in settingsUtils.ts
         description: 'The directory to save and load projects from.',
@@ -200,12 +233,13 @@ function createCoreSettings() {
      */
     debug: {
       /**
-       * Whether to show the debug panel, which lets you see
-       * various states of the app to aid in development
+       * Whether to show the Variables, Logs, and Debug panes, which let you
+       * inspect app and execution state while developing.
        */
       showPanel: new Setting<boolean>({
         defaultValue: false,
-        description: 'Whether to show the debug panel, a development tool.',
+        description:
+          'Whether to show the Variables, Logs, and Debug pane development tools.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -763,6 +797,10 @@ function instantiateExtensionSettings(
 type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
+  layout: CoreSettingsType['layout'] & {
+    startupWorkspace: Setting<string | undefined>
+    workspaces: Setting<readonly Workspace[]>
+  }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>

@@ -10,7 +10,7 @@ import type {
 import { CopyTextButton, Draggable } from '@kittycad/ui-components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import type { SceneToolsHost } from '../sceneToolsHost'
 import {
@@ -680,10 +680,14 @@ export function PhysicalAnalysisStatusBarItemView({
     if (element) {
       // Open near the bottom of the stream, matching where the measure panel
       // sits, without giving up top anchoring.
+      const footerHeight =
+        Number.parseFloat(
+          getComputedStyle(element).getPropertyValue('--modeling-footer-height')
+        ) || 0
       setPanelTop(
         Math.max(
           panelMargin,
-          element.clientHeight - defaultPanelHeight - panelMargin
+          element.clientHeight - defaultPanelHeight - panelMargin - footerHeight
         )
       )
     }
@@ -693,7 +697,7 @@ export function PhysicalAnalysisStatusBarItemView({
     <div className="relative flex">
       <button
         type="button"
-        className={defaultStatusBarItemClassNames}
+        className={statusBarIconClasses}
         data-testid="physical-analysis-status"
         aria-expanded={isOpen}
         aria-label="Physical analysis"

@@ -8,14 +8,14 @@ import isomorphicFetch from 'isomorphic-fetch'
 export function createKCClient(
   token?: string,
   baseUrlOverride?: string,
-  requestOptions: Pick<RequestInit, 'signal' | 'cache'> = {}
+  requestOptions: Pick<RequestInit, 'signal' | 'cache' | 'credentials'> = {}
 ): Client {
   const baseUrl = (baseUrlOverride || withAPIBaseURL('')).replace(/\/+$/, '')
   const injectedFetch: typeof fetch = async (input, init) => {
     const impl = typeof fetch !== 'undefined' ? fetch : isomorphicFetch
     const opts: RequestInit = { ...init, ...requestOptions }
     if (!isDesktop()) {
-      opts.credentials = 'include'
+      opts.credentials = requestOptions.credentials ?? 'include'
     }
     const response = await impl(input, opts)
     if (!opts.signal?.aborted) notifySessionExpiredFromResponse(response)
