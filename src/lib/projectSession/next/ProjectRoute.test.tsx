@@ -2477,7 +2477,11 @@ describe('project screen', () => {
         independentSurface: true,
         bind:
           () =>
-          ({ editor }) => <div>Bound viewer {editor.contents.peek()}</div>,
+          ({ editor, workspaceRole }) => (
+            <div data-role={workspaceRole}>
+              Bound viewer {editor.contents.peek()}
+            </div>
+          ),
       })),
     ])
     const projects = services.required(projectSessionService)
@@ -2629,6 +2633,27 @@ describe('project screen', () => {
     ).toBe(false)
     expect(tabs.presentation(id!, original.id)?.editor).toBe(original)
     expect(original.contents.peek()).toBe('// edit // first')
+
+    const roles = () =>
+      [0, 1].map((i) =>
+        viewer(i)
+          .getByText(/Bound viewer/)
+          .getAttribute('data-role')
+      )
+    expect(roles()).toEqual(['primary', 'additional'])
+    await userEvent.click(
+      viewer().getByRole('button', { name: 'Lock to this file' })
+    )
+    await userEvent.click(
+      viewer(1).getByRole('button', { name: 'Unlock and follow selected file' })
+    )
+    await userEvent.click(await file('other.kcl'))
+    expect(await viewer(1).findByText('Bound viewer // second')).toBeVisible()
+    expect(viewer().getByText(/Bound viewer .*first/)).toBeVisible()
+    expect(roles()).toEqual(['additional', 'primary'])
+    await userEvent.click(await file('main.kcl'))
+    expect(await viewer(1).findByText(/Bound viewer .*first/)).toBeVisible()
+    expect(roles()).toEqual(['primary', 'additional'])
 
     // Retaining the project elsewhere must grant no controls to global Manufacture.
     await act(() => tabs.openGlobal('manufacture'))

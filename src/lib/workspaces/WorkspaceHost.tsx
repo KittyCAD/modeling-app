@@ -1033,7 +1033,8 @@ export function WorkspaceHost({
   const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
     items,
     contextFor,
-    owners.current
+    owners.current,
+    context.scope === 'global' ? undefined : context.active?.id
   )
   useLayoutEffect(() => {
     owners.current = nextOwners

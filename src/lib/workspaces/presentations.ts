@@ -11,7 +11,8 @@ export type PresentationOwners = Map<
 export function planPresentations(
   items: readonly LayoutLeaf[],
   contextFor: (item: LayoutLeaf) => AreaContext,
-  previous: PresentationOwners
+  previous: PresentationOwners,
+  selectedViewId: symbol | undefined
 ) {
   const nextOwners: PresentationOwners = new Map()
   const shared = new Map<string, string>()
@@ -21,7 +22,7 @@ export function planPresentations(
       shared.set(item.areaId, item.id)
   }
   const duplicates = new Set<string>()
-  const commands = new Map<string, string>()
+  const commands = new Map<string, { id: string; selected: boolean }>()
   const primary = new Map<symbol, { id: string; priority: number }>()
   for (const item of items) {
     if (item.scope !== 'file') continue
@@ -42,8 +43,16 @@ export function planPresentations(
     nextOwners.set(item.id, { areaId: area.id, independent })
     if (independent) duplicates.add(item.id)
     if (item.collapsed) continue
-    if (!commands.has(area.id) || item.id === owner)
-      commands.set(area.id, item.id)
+    // A lock can leave the original placement on a different file.
+    // Prefer the selected file for commands, keeping the original on ties.
+    const current = commands.get(area.id)
+    const selected = view.id === selectedViewId
+    if (
+      !current ||
+      (selected && !current.selected) ||
+      (selected === current.selected && item.id === owner)
+    )
+      commands.set(area.id, { id: item.id, selected })
     const priority = area.focusPriority ?? 0
     if (
       !independent &&
@@ -55,6 +64,6 @@ export function planPresentations(
     nextOwners,
     duplicates,
     primary: new Set(Array.from(primary.values(), (item) => item.id)),
-    commandOwners: new Set(commands.values()),
+    commandOwners: new Set(Array.from(commands.values(), (item) => item.id)),
   }
 }
