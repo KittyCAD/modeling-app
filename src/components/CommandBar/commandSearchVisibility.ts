@@ -21,13 +21,17 @@ export function paletteOptions(
     (command) =>
       isCommandVisibleInSearch(command) && isCommandSearchable(command, scopes)
   )
-  // The file action also works outside Modeling. Only suppress it when
-  // the focused pane offers its own usable Reset view.
-  if (
-    !options.some(
-      (command) => command.id === 'kcl.camera.reset' && !command.disabled
-    )
+  const canReset = options.some(
+    (command) => command.id === 'kcl.camera.reset' && !command.disabled
   )
-    return options
-  return options.filter((command) => command.id !== 'zds.view.reset')
+  // With no selection the pane deliberately disables Center. Keep that
+  // state instead of offering the file action, which centers on the origin.
+  const hasCenter = options.some(
+    (command) => command.id === 'kcl.camera.center'
+  )
+  return options.filter(({ id }) => {
+    if (id === 'zds.view.reset') return !canReset
+    if (id === 'zds.modeling.centerCameraOnSelection') return !hasCenter
+    return true
+  })
 }

@@ -79,6 +79,25 @@ describe('paletteOptions', () => {
     expect(paletteOptions([pane, file], scopes)).toEqual([pane])
   })
 
+  it('honors the focused pane selection requirement for Center', () => {
+    const centerFile = command({ id: 'zds.modeling.centerCameraOnSelection' })
+    const centerPane = command({ id: 'kcl.camera.center', scopes: ['pane'] })
+    const disabled = { ...centerPane, disabled: true }
+    expect(paletteOptions([centerFile, disabled], scopes)).toEqual([disabled])
+    expect(paletteOptions([centerPane, centerFile], scopes)).toEqual([
+      centerPane,
+    ])
+    expect(
+      paletteOptions([centerPane, centerFile], new Set(GLOBAL_COMMAND_SCOPES))
+    ).toEqual([centerFile])
+    expect(
+      paletteOptions(
+        [centerFile, { ...centerPane, hideFromSearch: true }],
+        scopes
+      )
+    ).toEqual([centerFile])
+  })
+
   it('keeps the file action when the pane command is unavailable', () => {
     expect(
       paletteOptions([file, pane], new Set(GLOBAL_COMMAND_SCOPES))
