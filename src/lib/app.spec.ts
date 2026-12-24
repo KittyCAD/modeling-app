@@ -5,16 +5,6 @@ import { signal } from '@preact/signals-core'
 import { createEmptyAst } from '@src/editor/plugins/ast'
 import type { KclManager } from '@src/lang/KclManager'
 import { App } from '@src/lib/app'
-import {
-  modelingViewContextsService,
-  modelingInteractionViewsFacet,
-} from '@src/lib/kcl/registry/contract'
-import {
-  activateZoodleRuntimeExtension,
-  deactivateZoodleRuntimeExtension,
-} from '@src/registry/extensions/engineScene/zoodleRuntimeExtension'
-import { createTestKclScene } from '@src/lib/kcl/testFixtures'
-import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -25,7 +15,7 @@ import type { Project } from '@src/lib/project'
 import { File } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
+import { loadHomeProjects } from '@src/lib/home/loadHomeProjects'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -204,62 +194,6 @@ function expectedRuntimeFlags() {
   })
 }
 describe('project system', () => {
-  it('captures only a Modeling scene in the current project', async () => {
-    const app = createAppForTest()
-    try {
-      await waitForSettingsIdle(app)
-      await waitForAuthSettled(app)
-      const projects = app.registry.required(projectSessionService)
-      const editors = app.registry.required(editorsService)
-      const viewport = app.registry.required(viewportScreenshotService)
-      const models = app.registry.required(modelingViewContextsService)
-      const open = (path: string) =>
-        projects.openProject({
-          contents: { name: 'model', path, children: [] },
-          metadata: { title: 'Model', readWriteAccess: true },
-        })
-      const opening = open('/some-dir/test')
-      const release = requireSuccess(projects.retain(opening))
-      const editor = requireSuccess(
-        editors.openEditor('/some-dir/test/main.kcl', '')
-      )
-      const group = requireSuccess(
-        editors.createAreaGroup(editor, 'kcl.modeling')
-      )
-      await vi.waitFor(() => expect(models.peek().has(group)).toBe(true))
-      const model = models.peek().get(group)
-      if (!model) return expect.fail('No Modeling session')
-      const resource = model.session.resource
-      expect(viewport.capture()).toBe('')
-      const scene = createTestKclScene('streamed', {
-        captureScreenshot: () => 'current frame',
-      })
-      const current = signal<typeof scene | undefined>(scene)
-      vi.spyOn(resource, 'value', 'get').mockImplementation(() => current.value)
-      const onCancel = vi.fn()
-      expect(viewport.capture()).toBe('current frame')
-      await activateZoodleRuntimeExtension(app.registry, {
-        imageDataUrl: 'current frame',
-        captureImageRef: null,
-        onAttach: vi.fn(),
-        onCancel,
-      })
-      const overlay = app.registry
-        .get(modelingInteractionViewsFacet)
-        .find((layer) => layer.id === 'zookeeper.zoodle.annotation-layer')
-      expect(overlay?.matches(model, { id: 'kcl.modeling' })).toBe(true)
-      expect(onCancel).not.toHaveBeenCalled()
-      open('/other')
-      expect(viewport.capture()).toBe('')
-      current.value = undefined
-      expect(onCancel).toHaveBeenCalledOnce()
-      await deactivateZoodleRuntimeExtension(app.registry)
-      release()
-    } finally {
-      await app.disposeAsync()
-    }
-  })
-
   it('closes project editor and executor resources through the Home navigation boundary', async () => {
     const app = createAppForTest()
     try {

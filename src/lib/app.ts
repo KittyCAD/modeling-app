@@ -1,5 +1,6 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
@@ -24,7 +25,6 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type RustContext from '@src/lib/rustContext'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { takeViewportScreenshot } from '@src/lib/screenshot'
-import { preferredModelingView } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
@@ -342,7 +342,7 @@ export class App implements AppSubsystems {
     const generation = ++this.fileRouteLoadGeneration
     return () => {
       if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
+        // Navigation models cancelled loads as rejected AbortErrors.
         // eslint-disable-next-line suggest-no-throw/suggest-no-throw
         throw new DOMException('Superseded file route load', 'AbortError')
       }
@@ -536,6 +536,10 @@ export class App implements AppSubsystems {
             })
           ),
           ...createProjectCommands({
+            navigateToProject: (address) =>
+              this.registry
+                .required(routerService)
+                .navigate(projectRoute(address)),
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
@@ -701,23 +705,9 @@ export class App implements AppSubsystems {
     this.queueRegistry(() =>
       this.registry.replace(appViewportScreenshotSlot, [
         [
-          defineFactory({
-            dependencies: { currentView: preferredModelingView },
-            create: ({ currentView }) => {
-              const capture = () => {
-                const projects = this.registry.optional(projectSessionService)
-                if (projects?.currentSession.peek()) {
-                  const scene = currentView()?.session.resource.peek()
-                  return scene?.captureScreenshot() ?? ''
-                }
-                return takeViewportScreenshot(
-                  kclManager.sceneInfra.localRenderer
-                )
-              }
-              return {
-                items: [provide(viewportScreenshotService, { capture })],
-              }
-            },
+          provide(viewportScreenshotService, {
+            capture: () =>
+              takeViewportScreenshot(kclManager.sceneInfra.localRenderer),
           }),
         ],
       ])

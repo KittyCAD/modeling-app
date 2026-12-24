@@ -1,3 +1,4 @@
+import type { SimulationDecision } from '@src/lib/zookeeper/simulationConsent'
 import { signal } from '@preact/signals-core'
 import type { ApplicationAction } from '@src/lib/zookeeper/clientCommands'
 import { isArray, isRecord } from '@src/lib/utils'
@@ -37,6 +38,12 @@ function createTurn(key: string, labels: string[]) {
   }>()
   return {
     actions,
+    simulation: signal<{
+      requestId: string
+      summary?: string
+      choose: (decision: SimulationDecision) => void
+      cancel: () => void
+    }>(),
     notice,
     busy,
     pending,

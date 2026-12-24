@@ -32,7 +32,7 @@ async function startChat() {
   const arrangement = createArrangement({
     id: 'modeling',
     label: 'Modeling',
-    defaultScope: 'file',
+    defaultScope: 'project',
     defaultVersion: 1,
     layout: area('model', 'file', 'kcl.modeling'),
   })
@@ -73,6 +73,7 @@ async function startChat() {
       activity,
       opening,
       files: testFileOperations,
+      projects,
       activeGroup: () => undefined,
       isCurrent: () => true,
       isResponding: () => true,

@@ -591,7 +591,9 @@ description: Artifact commands propeller.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -900,8 +902,8 @@ description: Artifact commands propeller.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 77.44290091625818,
-          "y": 64.98230959611378,
+          "x": 77.44290091630612,
+          "y": 64.98230959617092,
           "z": 0.0
         }
       }
@@ -922,17 +924,17 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 105.52500600835371,
-            "y": 98.44925922713695
+            "x": 105.52500600829283,
+            "y": 98.44925922715326
           },
-          "radius": 43.68800000010231,
+          "radius": 43.68800000000108,
           "start": {
             "unit": "degrees",
-            "value": -130.00000000007574
+            "value": -130.00000000000082
           },
           "end": {
             "unit": "degrees",
-            "value": -80.00000000007577
+            "value": -80.00000000000082
           },
           "relative": false
         }
@@ -947,32 +949,19 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 945.4456040757526,
-            "y": -4664.983740399552
+            "x": 945.4456028689175,
+            "y": -4664.983726729768
           },
-          "radius": 4793.228430225917,
+          "radius": 4793.2284165543715,
           "start": {
             "unit": "degrees",
-            "value": 99.99998633797806
+            "value": 99.99998635214568
           },
           "end": {
             "unit": "degrees",
-            "value": 89.90652861823496
+            "value": 89.90652860354452
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1092.200000000001,
-          "y": 0.2540000000000976,
-          "z": 0.0
         }
       }
     },
@@ -985,32 +974,19 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 953.0309160084724,
-            "y": -11.419286553738292
+            "x": 953.0356511702346,
+            "y": -11.41414621704064
           },
-          "radius": 139.6577944763801,
+          "radius": 139.6526463099888,
           "start": {
             "unit": "degrees",
-            "value": 4.794657569442171
+            "value": 89.90582472157159
           },
           "end": {
             "unit": "degrees",
-            "value": 89.90388555071387
+            "value": 4.7927183869461825
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1092.200000000001,
-          "y": 0.2540000000000976,
-          "z": 0.0
         }
       }
     },
@@ -1057,8 +1033,8 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 77.44290091625817,
-            "y": 64.98230959611377,
+            "x": 77.44290091630612,
+            "y": 64.98230959617092,
             "z": 0.0
           },
           "relative": false
@@ -1386,8 +1362,8 @@ description: Artifact commands propeller.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 218.44000001286994,
-          "y": 0.000000000007753793621310284,
+          "x": 218.43999999999997,
+          "y": 0.00000000000000000000011220757515863672,
           "z": 0.0
         }
       }
@@ -1408,32 +1384,19 @@ description: Artifact commands propeller.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 217.16999998869184,
-            "y": 0.0000000127670786266553
+            "x": 217.16999999999996,
+            "y": -0.0000000000000034250323296469153
           },
-          "radius": 1.2700000241780949,
+          "radius": 1.270000000000018,
           "start": {
             "unit": "degrees",
-            "value": -0.0000005756342113791912
+            "value": 0.0000000000001545196091446032
           },
           "end": {
             "unit": "degrees",
-            "value": 82.99999942314435
+            "value": 82.99999999999939
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 217.32477406612452,
-          "y": 1.2605336125844788,
-          "z": 0.0
         }
       }
     },
@@ -1466,35 +1429,22 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -217.32477406456266,
-          "y": 1.2605335998096465,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "arc",
           "center": {
-            "x": -217.16999998869184,
-            "y": 0.000000012767078712283552
+            "x": -217.17000000000013,
+            "y": 0.0000000000001180860964566932
           },
-          "radius": 1.269999975836246,
+          "radius": 1.2700000000000082,
           "start": {
             "unit": "degrees",
-            "value": 97.00000057685565
+            "value": 97.00000000000061
           },
           "end": {
             "unit": "degrees",
-            "value": 180.00000057563423
+            "value": 179.99999999999986
           },
           "relative": false
         }
@@ -1504,35 +1454,22 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -218.44000001286994,
-          "y": -0.000000000007753793621310284,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "arc",
           "center": {
-            "x": -217.16999998869184,
-            "y": -0.000000012767078313764584
+            "x": -217.17000000000013,
+            "y": 0.0000000000001240370897087725
           },
-          "radius": 1.2700000241780949,
+          "radius": 1.270000000000018,
           "start": {
             "unit": "degrees",
-            "value": 179.9999994243658
+            "value": -179.99999999999986
           },
           "end": {
             "unit": "degrees",
-            "value": 262.99999942314435
+            "value": -97.00000000000061
           },
           "relative": false
         }
@@ -1542,26 +1479,13 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -217.32477406612452,
-          "y": -1.2605336125844788,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.0000000000005865530283699627,
-            "y": 1768.707713763242
+            "x": 0.00000000000040607517348689725,
+            "y": 1768.7077137632425
           },
           "radius": 1783.260399981323,
           "start": {
@@ -1580,35 +1504,22 @@ description: Artifact commands propeller.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 217.32477406456266,
-          "y": -1.2605335998096465,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
           "type": "arc",
           "center": {
-            "x": 217.16999998869184,
-            "y": -0.000000012767078712283552
+            "x": 217.16999999999996,
+            "y": 0.00000000000024286961330943766
           },
-          "radius": 1.269999975836246,
+          "radius": 1.2700000000000082,
           "start": {
             "unit": "degrees",
-            "value": -82.99999942314435
+            "value": -82.99999999999939
           },
           "end": {
             "unit": "degrees",
-            "value": 0.0000005756342113753231
+            "value": -0.00000000000015452041365704015
           },
           "relative": false
         }

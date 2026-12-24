@@ -7,6 +7,7 @@ import { Registry, provide, slot } from 'plankton'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { it, expect } from 'vitest'
 import toast from 'react-hot-toast'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { activityItems } from '@src/lib/activity/registry'
 import {
   notificationHistory,
@@ -44,12 +45,17 @@ it('records completed notifications while the Activity Area is absent and shares
   expect(history.entries.value).toEqual([])
   progress.success('Model exported')
   expect(companion.present().badge).toBe(1)
-  render(<area.Component />)
+  const [tray] = registry.get(appHeaderEndItemsFacet)
+  render(<tray.Component className="" />)
+  const button = screen.getByRole('button', { name: 'Activity 1' })
+  act(() => button.click())
+  expect(screen.getByRole('dialog', { name: 'Activity' })).toBeVisible()
   expect(screen.getByText('Model exported')).toBeVisible()
   act(() => {
     screen.getByRole('button', { name: 'Mark all read' }).click()
   })
   expect(companion.present().badge).toBe(0)
+  expect(button).toHaveAccessibleName('Activity')
   expect(history.entries.value).toHaveLength(1)
 })
 

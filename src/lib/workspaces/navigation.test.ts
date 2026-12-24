@@ -1,10 +1,13 @@
-import { userSettingHref } from '@src/lib/settings/navigation'
+import { settingsLink } from '@src/lib/settings/navigation'
 import { expect, it, vi } from 'vitest'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  resolveNavigation,
+  projectNavigation,
+} from '@src/lib/workspaces/navigation'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
-const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+const tab = { scope: 'project' as const, project, file: 'part.kcl' }
 it('opens the only KCL file for a bare project link without a configured entrypoint', () => {
   const { target } = resolveNavigation(
     new URL('https://app.zoo.dev/project/cloud-id')
@@ -24,7 +27,7 @@ it('opens the only KCL file for a bare project link without a configured entrypo
 })
 
 it('follows a moved Editor on refresh while keeping missing deep links invalid', () => {
-  const target = { file: 'old/part.kcl', workspace: 'modeling' }
+  const target = { kind: 'file' as const, path: 'old/part.kcl' }
   const path = '/root/new/part.kcl'
   const snapshot = {
     contents: {
@@ -54,7 +57,7 @@ it('follows a moved Editor on refresh while keeping missing deep links invalid',
 })
 
 it('recovers an open Tab after deletion but rejects a missing file link', () => {
-  const target = { file: 'deleted.kcl', workspace: 'modeling' }
+  const target = { kind: 'file' as const, path: 'deleted.kcl' }
   const snapshot = {
     contents: {
       path: '/root',
@@ -86,7 +89,7 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     metadata: { title: 'Gear', readWriteAccess: true },
   }
   const url = new URL(
-    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    projectWorkspaceHref({ ...tab, file: path }, 'modeling'),
     'https://app.zoo.dev'
   )
   expect(url.pathname).toBe('/project/cloud-id')
@@ -121,18 +124,38 @@ it('shares only the active file and Workspace and distinguishes explicit Project
   }
 })
 
-it('uses only the first matching reader and honors an explicit Project destination over raw file parameters', () => {
+it.each([
+  'project',
+  'interface-project',
+  'user.project.review',
+  'shared.project.review',
+])('keeps %s at project scope unless a file is explicit', (workspace) => {
+  const url = new URL('https://app.zoo.dev/project/cloud-id')
+  url.searchParams.set('workspace', workspace)
+  expect(resolveNavigation(url).target).toEqual({ kind: 'project' })
+  url.searchParams.set('file', 'notes.md')
+  expect(resolveNavigation(url).target).toEqual({
+    kind: 'file',
+    path: 'notes.md',
+  })
+})
+
+it('checks every reader and honors an explicit Project destination over raw file parameters', () => {
   const publish = vi.fn(() => '/custom')
   const ignored = vi.fn()
   const { target, publish: selected } = resolveNavigation(
     new URL('https://app.zoo.dev/custom?file=missing.kcl'),
     [
-      { read: () => undefined, publish: projectWorkspaceHref },
-      { read: () => ({ file: null, workspace: 'project' }), publish },
-      { read: ignored, publish: projectWorkspaceHref },
+      { kind: 'project', read: () => undefined, publish: projectWorkspaceHref },
+      {
+        kind: 'project',
+        read: () => ({ target: { kind: 'project' }, workspace: 'project' }),
+        publish,
+      },
+      { kind: 'project', read: ignored, publish: projectWorkspaceHref },
     ]
   )
-  expect(ignored).not.toHaveBeenCalled()
+  expect(ignored).toHaveBeenCalledOnce()
   expect(selected).toBe(publish)
   expect(
     projectRouteFile(target, {
@@ -152,15 +175,15 @@ vi.mock('@src/lib/fs-zds', async () => ({
 }))
 
 it('links to the user setting without losing the active file or reopening a nested dialog', () => {
-  const href = userSettingHref(
+  const { to: href } = settingsLink(
     {
-      pathname: '/project/p/settings',
-      search: '?file=parts%2Fgear.kcl&workspace=code&tab=project',
+      pathname: '/project/p',
+      search: '?file=parts%2Fgear.kcl&workspace=code&settings=project',
     },
-    'workspaces'
+    { tab: 'user', target: 'workspaces' }
   )
   expect(href).toBe(
-    '/project/p/settings?file=parts%2Fgear.kcl&workspace=code&tab=user#workspaces'
+    '/project/p?file=parts%2Fgear.kcl&workspace=code&settings=user#workspaces'
   )
 })
 
@@ -182,4 +205,21 @@ it('keeps an explicit project selection at the file list until a file is selecte
       metadata: { title: 'Part', readWriteAccess: true },
     })
   ).toBeUndefined()
+})
+
+it('requires one project owner regardless of contribution order', () => {
+  const url = new URL('https://app.zoo.dev/project/bracket?file=guide.md')
+  const other = {
+    ...projectNavigation,
+    read: () => ({ target: { kind: 'project' as const }, workspace: null }),
+  }
+  for (const readers of [
+    [projectNavigation, other],
+    [other, projectNavigation],
+  ]) {
+    expect(resolveNavigation(url, readers).problem).toMatch(
+      /Multiple providers/
+    )
+  }
+  expect(resolveNavigation(url, []).problem).toMatch(/No provider/)
 })
