@@ -113,7 +113,7 @@ export class MbdRenderer {
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   })
-  private resolver: AttachmentResolver | undefined
+  private resolver: BrepAttachmentResolver | undefined
   private annotations: DrawnAnnotation[] = []
   private hoveredId: string | null = null
   private selectedIds = new Set<string>()
@@ -279,10 +279,8 @@ export class MbdRenderer {
     )
     const anchor = placed && this.attachmentPoint(placed.attachment)
     if (placed && !anchor && this.resolver) {
-      // TODO: Partial cylinders, other curved faces and other curves. The
-      // engine places these from geometry the GLB doesn't describe.
       console.warn(
-        `[MbdRenderer] Not drawing annotation ${id}: the local renderer only attaches annotations to planar faces, full cylinders, and line or circular edges.`
+        `[MbdRenderer] Not drawing annotation ${id}: could not locate the leader on the exported geometry.`
       )
     }
     if (!placed || !anchor) {
@@ -380,7 +378,7 @@ export class MbdRenderer {
     if ('point' in attachment) {
       return gltfPoint(attachment.point)
     }
-    return this.resolver?.resolve(attachment.target, attachment.position)
+    return this.resolver?.resolveLeader(attachment.target, attachment.position)
   }
 
   private createLine({ points, widthPx }: MbdLine) {
