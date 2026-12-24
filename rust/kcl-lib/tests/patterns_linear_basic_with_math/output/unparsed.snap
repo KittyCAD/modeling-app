@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing patterns_linear_basic_with_math.kcl
 ---
+@settings(kclVersion = 3.0)
+
 num = 12
 distance = 5
 part = startSketchOn(XY)

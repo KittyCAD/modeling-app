@@ -2,7 +2,7 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing cube_cm.kcl
 ---
-@settings(defaultLengthUnit = cm)
+@settings(defaultLengthUnit = cm, kclVersion = 3.0)
 
 fn cube(pos, scale) {
   sg = startSketchOn(XY)

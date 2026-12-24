@@ -1,28 +1,28 @@
 ```mermaid
 flowchart LR
   subgraph path2 [Path]
-    2["Path<br>[54, 76, 0]<br>Consumed: true"]
+    2["Path<br>[83, 105, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    3["Segment<br>[84, 106, 0]"]
+    3["Segment<br>[113, 135, 0]"]
       %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
-    4["Segment<br>[114, 136, 0]"]
+    4["Segment<br>[143, 165, 0]"]
       %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
-    5["Segment<br>[144, 167, 0]"]
+    5["Segment<br>[173, 196, 0]"]
       %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 4 }]
-    6["Segment<br>[229, 236, 0]"]
+    6["Segment<br>[258, 265, 0]"]
       %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
     7[Solid2d]
   end
   subgraph path23 [Path]
-    23["Path<br>[314, 349, 0]<br>Consumed: true"]
+    23["Path<br>[343, 378, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-    24["Segment<br>[314, 349, 0]"]
+    24["Segment<br>[343, 378, 0]"]
       %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
     25[Solid2d]
   end
-  1["Plane<br>[29, 46, 0]"]
+  1["Plane<br>[58, 75, 0]"]
     %% [ProgramBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  8["Sweep Extrusion<br>[242, 262, 0]<br>Consumed: false"]
+  8["Sweep Extrusion<br>[271, 291, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
   9[Wall]
     %% face_code_ref=Missing NodePath
@@ -44,7 +44,7 @@ flowchart LR
   20["SweepEdge Adjacent"]
   21["SweepEdge Opposite"]
   22["SweepEdge Adjacent"]
-  26["Sweep Extrusion<br>[355, 374, 0]<br>Consumed: false"]
+  26["Sweep Extrusion<br>[384, 403, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
   27[Wall]
     %% face_code_ref=Missing NodePath
@@ -54,7 +54,7 @@ flowchart LR
     %% face_code_ref=Missing NodePath
   30["SweepEdge Opposite"]
   31["SweepEdge Adjacent"]
-  32["StartSketchOnFace<br>[274, 308, 0]"]
+  32["StartSketchOnFace<br>[303, 337, 0]"]
     %% [ProgramBodyItem { index: 2 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
   1 --- 2
   2 --- 3

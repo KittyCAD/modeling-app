@@ -4,7 +4,7 @@ description: Result of unparsing mirror3d_and_boolean.kcl
 ---
 // FANUC M-10iD/12 hollow-wrist adapter flange
 // Direct-mount robot interface with robot-side pilot and bolt pattern.
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 flangeOuterDiameter = 110mm
 flangeThickness = 18mm

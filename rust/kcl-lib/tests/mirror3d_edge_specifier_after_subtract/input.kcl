@@ -1,6 +1,6 @@
 @settings(
   defaultLengthUnit = mm,
-  kclVersion = 2.0,
+  kclVersion = 3.0,
   experimentalFeatures = allow,
 )
 

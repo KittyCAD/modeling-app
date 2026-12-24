@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing patterns_circular_basic_2d.kcl
 ---
+@settings(kclVersion = 3.0)
+
 part = startSketchOn(XY)
   |> circle(center = [0, 0], radius = 2)
   |> patternCircular2d(

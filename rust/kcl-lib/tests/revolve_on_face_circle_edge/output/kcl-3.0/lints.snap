@@ -13,8 +13,8 @@ description: Lints revolve_on_face_circle_edge.kcl
     },
     "description": "revolve uses 'axis' with deprecated stdlib; prefer an edge specifier object",
     "pos": [
-      282,
-      338,
+      311,
+      367,
       0
     ],
     "overridden": false,
