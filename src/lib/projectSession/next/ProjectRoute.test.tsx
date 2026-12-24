@@ -44,6 +44,7 @@ import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import {
   newWorkspaceTabHistory,
+  selectedTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
@@ -2758,7 +2759,18 @@ describe('project screen', () => {
       fireEvent.click(
         await screen.findByRole('button', { name: 'View Job Details' })
       )
+      // A tab refresh can happen while the URL still points at the job.
+      const tabs = services.required(workspaceTabsService)
+      const { view } = services.required(factoryService).peek()
+      const stop = view.target.subscribe((target) => {
+        if (!target) return
+        const tab = selectedTab(tabs)
+        if (tab?.scope !== 'global') return
+        const { href, id, resource } = tab
+        tabs.visitHome(href, id, undefined, 'Quote', false, resource)
+      })
       fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
+      stop()
       await screen.findByRole('button', { name: 'Edit pin.kcl' })
       if (scope === 'global') {
         fireEvent.click(screen.getByRole('button', { name: 'New Home tab' }))
