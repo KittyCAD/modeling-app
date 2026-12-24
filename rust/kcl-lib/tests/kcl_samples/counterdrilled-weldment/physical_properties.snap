@@ -7,12 +7,12 @@ description: Physical properties counterdrilled-weldment.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 31.114999999999952
+      "z": 31.75
     },
     "dimensions": {
       "x": 165.10000000000002,
       "y": 114.30000000000001,
-      "z": 64.77000000000012
+      "z": 63.5
     },
     "unit": "mm"
   },

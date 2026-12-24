@@ -7,12 +7,12 @@ description: Physical properties stylized-mini-bus.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 1090.0
+      "z": 1125.0
     },
     "dimensions": {
-      "x": 4440.0,
-      "y": 2081.0,
-      "z": 2320.0
+      "x": 3900.0000000000005,
+      "y": 2000.0,
+      "z": 2250.0
     },
     "unit": "mm"
   },

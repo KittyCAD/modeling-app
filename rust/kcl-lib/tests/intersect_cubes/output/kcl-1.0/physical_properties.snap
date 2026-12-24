@@ -5,14 +5,14 @@ description: Physical properties intersect_cubes.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 6.400000000000001,
+      "x": 6.000000000000001,
       "y": 3.0,
       "z": 6.0
     },
     "dimensions": {
-      "x": 8.800000000000002,
-      "y": 12.0,
-      "z": 12.0
+      "x": 8.000000000000002,
+      "y": 10.0,
+      "z": 10.0
     },
     "unit": "mm"
   },

@@ -10,8 +10,8 @@ description: Physical properties tangential_arc.kcl
       "z": 5.0
     },
     "dimensions": {
-      "x": 6.0,
-      "y": 18.0,
+      "x": 5.0,
+      "y": 15.0,
       "z": 10.0
     },
     "unit": "mm"

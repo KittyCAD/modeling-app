@@ -5,13 +5,13 @@ description: Physical properties member_expression_order_v3.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 3.1999999999999993,
-      "y": 3.2,
+      "x": 3.5,
+      "y": 3.5,
       "z": 5.0
     },
     "dimensions": {
-      "x": 53.6,
-      "y": 13.6,
+      "x": 53.0,
+      "y": 13.0,
       "z": 10.0
     },
     "unit": "mm"

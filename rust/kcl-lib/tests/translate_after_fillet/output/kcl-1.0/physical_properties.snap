@@ -10,9 +10,9 @@ description: Physical properties translate_after_fillet.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 1.0776000000000003,
+      "x": 0.9380000000000024,
       "y": 3.1250000000000004,
-      "z": 1.0776
+      "z": 0.9380000000000002
     },
     "unit": "mm"
   },

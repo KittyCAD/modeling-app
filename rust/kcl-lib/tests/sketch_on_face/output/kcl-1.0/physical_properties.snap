@@ -6,12 +6,12 @@ description: Physical properties sketch_on_face.kcl
   "bounding_box": {
     "center": {
       "x": 21.18,
-      "y": 12.519882338946037,
+      "y": 14.322882338946037,
       "z": 5.0
     },
     "dimensions": {
-      "x": 44.831999999999994,
-      "y": 47.671764677892064,
+      "x": 37.36,
+      "y": 44.06576467789206,
       "z": 10.0
     },
     "unit": "mm"

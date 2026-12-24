@@ -10,9 +10,9 @@ description: Physical properties split-washer-flat-version.kcl
       "z": 0.5
     },
     "dimensions": {
-      "x": 9.56235235950049,
-      "y": 9.6,
-      "z": 1.2000000000000002
+      "x": 7.968626966596897,
+      "y": 8.0,
+      "z": 1.0
     },
     "unit": "mm"
   },

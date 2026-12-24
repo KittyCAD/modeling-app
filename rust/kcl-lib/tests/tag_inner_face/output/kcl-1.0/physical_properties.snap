@@ -10,9 +10,9 @@ description: Physical properties tag_inner_face.kcl
       "z": 13.462000000000003
     },
     "dimensions": {
-      "x": 131.67360000000002,
+      "x": 109.72800000000001,
       "y": 50.8,
-      "z": 103.02239999999998
+      "z": 85.85199999999999
     },
     "unit": "mm"
   },

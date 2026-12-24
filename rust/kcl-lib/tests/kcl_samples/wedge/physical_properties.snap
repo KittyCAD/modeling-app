@@ -10,8 +10,8 @@ description: Physical properties wedge.kcl
       "z": 5.0
     },
     "dimensions": {
-      "x": 12.0,
-      "y": 12.0,
+      "x": 10.0,
+      "y": 10.0,
       "z": 10.0
     },
     "unit": "mm"

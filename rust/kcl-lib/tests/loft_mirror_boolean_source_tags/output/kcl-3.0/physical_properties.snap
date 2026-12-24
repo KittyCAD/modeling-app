@@ -7,12 +7,12 @@ description: Physical properties loft_mirror_boolean_source_tags.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 11.000000000000016
+      "z": 10.000000000000012
     },
     "dimensions": {
       "x": 60.0,
       "y": 20.0,
-      "z": 22.000000000000032
+      "z": 20.000000000000025
     },
     "unit": "mm"
   },

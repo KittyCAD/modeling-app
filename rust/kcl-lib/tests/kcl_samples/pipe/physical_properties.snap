@@ -10,9 +10,9 @@ description: Physical properties pipe.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 72.39000000000001,
+      "x": 60.325,
       "y": 152.39999999999998,
-      "z": 72.39000000000001
+      "z": 60.325
     },
     "unit": "mm"
   },

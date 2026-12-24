@@ -11,8 +11,8 @@ description: Physical properties subtract_with_pattern.kcl
     },
     "dimensions": {
       "x": 500.0,
-      "y": 27.216,
-      "z": 29.04000000000011
+      "y": 22.680000000000014,
+      "z": 24.20000000002852
     },
     "unit": "mm"
   },

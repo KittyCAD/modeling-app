@@ -10,9 +10,9 @@ description: Physical properties circular_pattern3d_a_pattern.kcl
       "z": 1.0
     },
     "dimensions": {
-      "x": 124.9246680550302,
+      "x": 124.3246680550302,
       "y": 122.31859716918107,
-      "z": 4.8
+      "z": 4.0
     },
     "unit": "mm"
   },

@@ -7,12 +7,12 @@ description: Physical properties coilover-assembly.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 62.749812500132805
+      "z": 62.75
     },
     "dimensions": {
-      "x": 84.0,
-      "y": 84.0,
-      "z": 404.6963748197361
+      "x": 70.0,
+      "y": 70.00000000001438,
+      "z": 404.5000000706325
     },
     "unit": "mm"
   },

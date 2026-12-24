@@ -7,12 +7,12 @@ description: Physical properties sketch_on_face_loft_subtract.kcl
     "center": {
       "x": 0.29499999999999993,
       "y": 1.1349999999999998,
-      "z": 1.075
+      "z": 1.0
     },
     "dimensions": {
       "x": 12.07,
       "y": 8.05,
-      "z": 2.15
+      "z": 2.0
     },
     "unit": "mm"
   },

@@ -10,9 +10,9 @@ description: Physical properties pattern_linear_in_module.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 26.4,
+      "x": 26.0,
       "y": 1.0,
-      "z": 2.4
+      "z": 2.0
     },
     "unit": "mm"
   },

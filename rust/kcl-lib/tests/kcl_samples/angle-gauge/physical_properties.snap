@@ -10,8 +10,8 @@ description: Physical properties angle-gauge.kcl
       "z": 0.635
     },
     "dimensions": {
-      "x": 45.720000000000006,
-      "y": 38.10000000000004,
+      "x": 38.1,
+      "y": 31.750000000000032,
       "z": 1.27
     },
     "unit": "mm"

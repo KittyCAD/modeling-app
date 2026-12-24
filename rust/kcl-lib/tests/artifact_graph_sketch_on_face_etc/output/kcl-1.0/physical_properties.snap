@@ -5,14 +5,14 @@ description: Physical properties artifact_graph_sketch_on_face_etc.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 6.488050371381701,
+      "x": 6.814687453726513,
       "y": -3.0,
-      "z": 5.131064892933411
+      "z": 5.467465020133029
     },
     "dimensions": {
-      "x": 14.776100742763402,
+      "x": 13.629374907453027,
       "y": 6.0,
-      "z": 11.862129785866824
+      "z": 10.934930040266059
     },
     "unit": "mm"
   },

@@ -5,13 +5,13 @@ description: Physical properties multi_transform.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 14.121320343559644,
+      "x": 8.535533905932738,
       "y": 30.0,
       "z": 2.0
     },
     "dimensions": {
-      "x": 62.18376618407356,
-      "y": 93.94112549695429,
+      "x": 45.35533905932738,
+      "y": 88.2842712474619,
       "z": 4.0
     },
     "unit": "mm"

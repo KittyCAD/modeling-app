@@ -7,12 +7,12 @@ description: Physical properties poop_chute.kcl
     "center": {
       "x": 2.00000005,
       "y": -1.0,
-      "z": 2.75
+      "z": 2.75000005
     },
     "dimensions": {
       "x": 7.0000001,
-      "y": 2.4000000000000004,
-      "z": 6.6
+      "y": 2.0,
+      "z": 5.5000001
     },
     "unit": "mm"
   },

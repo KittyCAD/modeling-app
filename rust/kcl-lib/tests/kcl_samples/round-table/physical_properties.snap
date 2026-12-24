@@ -10,8 +10,8 @@ description: Physical properties round-table.kcl
       "z": 375.0
     },
     "dimensions": {
-      "x": 840.0,
-      "y": 840.0,
+      "x": 700.0,
+      "y": 700.0,
       "z": 750.0
     },
     "unit": "mm"

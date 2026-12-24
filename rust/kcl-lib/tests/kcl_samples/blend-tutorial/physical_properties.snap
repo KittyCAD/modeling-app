@@ -7,12 +7,12 @@ description: Physical properties blend-tutorial.kcl
     "center": {
       "x": 250.0,
       "y": -100.0,
-      "z": 0.0
+      "z": -10.0
     },
     "dimensions": {
       "x": 700.0,
       "y": 400.0,
-      "z": 100.0
+      "z": 80.0
     },
     "unit": "mm"
   },

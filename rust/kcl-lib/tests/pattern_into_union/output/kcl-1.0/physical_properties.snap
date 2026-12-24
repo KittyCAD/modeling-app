@@ -7,12 +7,12 @@ description: Physical properties pattern_into_union.kcl
     "center": {
       "x": 5.7625,
       "y": 1.6437007874015848,
-      "z": 0.675
+      "z": 0.6250000000000001
     },
     "dimensions": {
       "x": 11.525,
       "y": 3.2874015748031695,
-      "z": 1.35
+      "z": 1.2500000000000002
     },
     "unit": "mm"
   },

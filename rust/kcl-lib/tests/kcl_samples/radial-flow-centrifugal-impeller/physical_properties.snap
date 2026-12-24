@@ -10,9 +10,9 @@ description: Physical properties radial-flow-centrifugal-impeller.kcl
       "z": 17.000000000000014
     },
     "dimensions": {
-      "x": 180.00000000000006,
-      "y": 180.00000000000006,
-      "z": 55.200000000000045
+      "x": 150.00000000000006,
+      "y": 150.00000000000006,
+      "z": 46.00000000000003
     },
     "unit": "mm"
   },

@@ -12,7 +12,7 @@ description: Physical properties mounting-plate.kcl
     "dimensions": {
       "x": 152.4000000536422,
       "y": 254.00000005364248,
-      "z": 15.240000000000052
+      "z": 12.700000000000014
     },
     "unit": "mm"
   },

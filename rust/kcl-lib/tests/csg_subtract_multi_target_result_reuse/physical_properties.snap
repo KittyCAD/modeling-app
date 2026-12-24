@@ -12,7 +12,7 @@ description: Physical properties csg_subtract_multi_target_result_reuse.kcl
     "dimensions": {
       "x": 10.0,
       "y": 4.0,
-      "z": 4.800000000000001
+      "z": 4.0
     },
     "unit": "mm"
   },

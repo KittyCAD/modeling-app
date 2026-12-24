@@ -6,12 +6,12 @@ description: Physical properties sketch_on_face_of_region_extrude_one_to_one.kcl
   "bounding_box": {
     "center": {
       "x": 1.5866666937915466,
-      "y": 1.2900460130395055,
+      "y": 1.0658046354270159,
       "z": 1.0
     },
     "dimensions": {
-      "x": 4.338513915285771,
-      "y": 7.933310307474775,
+      "x": 3.6154282627381424,
+      "y": 7.484827552249795,
       "z": 2.0
     },
     "unit": "mm"

@@ -5,14 +5,14 @@ description: Physical properties stylized-dump-truck.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 18.0,
+      "x": 35.0,
       "y": 0.0,
-      "z": 1205.0
+      "z": 1240.0
     },
     "dimensions": {
-      "x": 4504.0,
-      "y": 2081.0,
-      "z": 2550.0
+      "x": 4470.0,
+      "y": 2000.0000000000002,
+      "z": 2480.0
     },
     "unit": "mm"
   },

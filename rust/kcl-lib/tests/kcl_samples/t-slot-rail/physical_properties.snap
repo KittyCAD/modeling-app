@@ -10,9 +10,9 @@ description: Physical properties t-slot-rail.kcl
       "z": 19.05
     },
     "dimensions": {
-      "x": 45.72000000000005,
+      "x": 38.100000000000044,
       "y": 609.6,
-      "z": 45.720000000000034
+      "z": 38.10000000000003
     },
     "unit": "mm"
   },

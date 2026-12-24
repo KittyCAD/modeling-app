@@ -10,9 +10,9 @@ description: Physical properties linear_pattern3d_a_pattern.kcl
       "z": 4.0
     },
     "dimensions": {
-      "x": 39.599999999999994,
+      "x": 39.0,
       "y": 1.0,
-      "z": 10.8
+      "z": 10.0
     },
     "unit": "mm"
   },

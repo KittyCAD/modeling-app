@@ -6,12 +6,12 @@ description: Physical properties extrude_to_edge_specifier.kcl
   "bounding_box": {
     "center": {
       "x": 3.0,
-      "y": 1.6,
+      "y": 1.625,
       "z": 0.5
     },
     "dimensions": {
       "x": 2.0,
-      "y": 2.8,
+      "y": 2.75,
       "z": 1.0
     },
     "unit": "mm"

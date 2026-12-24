@@ -11,8 +11,8 @@ description: Physical properties extrude_with_hole_first.kcl
     },
     "dimensions": {
       "x": 400.0,
-      "y": 91.2,
-      "z": 48.0
+      "y": 76.0,
+      "z": 40.0
     },
     "unit": "mm"
   },

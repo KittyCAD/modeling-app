@@ -5,13 +5,13 @@ description: Physical properties sketch_on_face_circle_tagged.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 7.0,
-      "y": 7.0,
+      "x": 7.5,
+      "y": 7.5,
       "z": 12.5
     },
     "dimensions": {
-      "x": 26.0,
-      "y": 26.0,
+      "x": 25.0,
+      "y": 25.0,
       "z": 25.0
     },
     "unit": "mm"

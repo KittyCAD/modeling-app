@@ -5,14 +5,14 @@ description: Physical properties fillet-and-shell.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 18.2,
+      "x": 19.0,
       "y": 36.5,
-      "z": 4.35
+      "z": 4.0
     },
     "dimensions": {
-      "x": 41.6,
-      "y": 85.19999999999999,
-      "z": 8.7
+      "x": 38.000000000000014,
+      "y": 73.0,
+      "z": 8.0
     },
     "unit": "mm"
   },

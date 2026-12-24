@@ -11,7 +11,7 @@ description: Physical properties curtain-wall-anchor-plate.kcl
     },
     "dimensions": {
       "x": 300.0000000266738,
-      "y": 232.0000000000001,
+      "y": 200.00000000000074,
       "z": 92.0
     },
     "unit": "mm"

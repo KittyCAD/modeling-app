@@ -5,14 +5,14 @@ description: Physical properties subtract_doesnt_need_brackets.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.4000000000000022,
+      "x": 0.0,
       "y": 0.0,
-      "z": 5.45
+      "z": 5.0
     },
     "dimensions": {
-      "x": 20.800000000000004,
+      "x": 20.0,
       "y": 20.0,
-      "z": 10.9
+      "z": 10.0
     },
     "unit": "mm"
   },

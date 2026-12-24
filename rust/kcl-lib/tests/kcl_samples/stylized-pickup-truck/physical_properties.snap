@@ -7,12 +7,12 @@ description: Physical properties stylized-pickup-truck.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 1145.0
+      "z": 1175.0
     },
     "dimensions": {
       "x": 4200.0,
-      "y": 2081.0,
-      "z": 2430.0
+      "y": 2000.0,
+      "z": 2350.0
     },
     "unit": "mm"
   },

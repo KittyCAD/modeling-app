@@ -11,8 +11,8 @@ description: Physical properties clone_an_import.kcl
     },
     "dimensions": {
       "x": 200.0,
-      "y": 2516.0,
-      "z": 216.00000000000009
+      "y": 2480.0,
+      "z": 180.00000000000003
     },
     "unit": "mm"
   },

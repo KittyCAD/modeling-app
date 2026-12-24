@@ -10,8 +10,8 @@ description: Physical properties helix_ccw.kcl
       "z": 5.0
     },
     "dimensions": {
-      "x": 24.000000000000004,
-      "y": 24.000000000000004,
+      "x": 20.000000000000004,
+      "y": 20.000000000000004,
       "z": 10.0
     },
     "unit": "mm"

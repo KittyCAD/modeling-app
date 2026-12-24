@@ -10,8 +10,8 @@ description: Physical properties import_whole_transitive_import.kcl
       "z": 128.0
     },
     "dimensions": {
-      "x": 609.6,
-      "y": 609.6,
+      "x": 508.0,
+      "y": 508.0,
       "z": 254.0
     },
     "unit": "mm"

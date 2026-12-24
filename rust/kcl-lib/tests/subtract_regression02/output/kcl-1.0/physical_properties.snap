@@ -10,8 +10,8 @@ description: Physical properties subtract_regression02.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 45.71999999999999,
-      "y": 45.71999999999999,
+      "x": 38.10000000000001,
+      "y": 38.1,
       "z": 33.274
     },
     "unit": "mm"

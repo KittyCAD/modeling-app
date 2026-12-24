@@ -10,8 +10,8 @@ description: Physical properties extrude_closes.kcl
       "z": 2.5
     },
     "dimensions": {
-      "x": 7.488,
-      "y": 7.068,
+      "x": 6.24,
+      "y": 5.89,
       "z": 5.0
     },
     "unit": "mm"

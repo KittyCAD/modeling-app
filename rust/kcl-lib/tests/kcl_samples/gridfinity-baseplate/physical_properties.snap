@@ -10,9 +10,9 @@ description: Physical properties gridfinity-baseplate.kcl
       "z": 2.325
     },
     "dimensions": {
-      "x": 84.57,
-      "y": 126.57,
-      "z": 5.58
+      "x": 84.0,
+      "y": 126.0,
+      "z": 4.65
     },
     "unit": "mm"
   },

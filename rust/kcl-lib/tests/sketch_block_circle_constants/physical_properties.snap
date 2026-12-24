@@ -10,8 +10,8 @@ description: Physical properties sketch_block_circle_constants.kcl
       "z": 1.0
     },
     "dimensions": {
-      "x": 15.1999999908,
-      "y": 7.1999999952,
+      "x": 13.999999992000001,
+      "y": 5.999999996,
       "z": 2.0
     },
     "unit": "mm"

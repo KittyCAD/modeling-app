@@ -7,12 +7,12 @@ description: Physical properties loft_clone_boolean_source_tags.kcl
     "center": {
       "x": 40.0,
       "y": 0.0,
-      "z": 11.000000000000009
+      "z": 10.000000000000007
     },
     "dimensions": {
       "x": 60.0,
       "y": 20.0,
-      "z": 22.000000000000018
+      "z": 20.000000000000014
     },
     "unit": "mm"
   },

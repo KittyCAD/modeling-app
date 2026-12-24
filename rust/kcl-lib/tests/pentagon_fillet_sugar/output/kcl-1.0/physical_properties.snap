@@ -10,8 +10,8 @@ description: Physical properties pentagon_fillet_sugar.kcl
       "z": 100.0
     },
     "dimensions": {
-      "x": 600.0,
-      "y": 519.6152422706632,
+      "x": 500.0,
+      "y": 433.01270189221935,
       "z": 200.0
     },
     "unit": "mm"

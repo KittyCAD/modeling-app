@@ -6,13 +6,13 @@ description: Physical properties out_of_band_sketches.kcl
   "bounding_box": {
     "center": {
       "x": 248.57000000000005,
-      "y": -129.6885,
+      "y": -120.785,
       "z": 44.66
     },
     "dimensions": {
-      "x": 546.4559999999999,
-      "y": 259.377,
-      "z": 467.232
+      "x": 455.38,
+      "y": 241.57,
+      "z": 389.36
     },
     "unit": "mm"
   },

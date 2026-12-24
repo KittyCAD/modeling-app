@@ -12,7 +12,7 @@ description: Physical properties subtract_regression04.kcl
     "dimensions": {
       "x": 25.4,
       "y": 76.19999999999999,
-      "z": 26.194038661278697
+      "z": 25.400000000001278
     },
     "unit": "mm"
   },

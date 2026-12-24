@@ -7,12 +7,12 @@ description: Physical properties flat-bladed-impeller.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 8.750499999999999
+      "z": 8.75000000000001
     },
     "dimensions": {
       "x": 237.5,
       "y": 237.5,
-      "z": 57.501
+      "z": 57.50000000000002
     },
     "unit": "mm"
   },
