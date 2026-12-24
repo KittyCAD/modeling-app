@@ -998,6 +998,37 @@ it('binds an implicit editing lease to the accepted token and revokes it before 
   })
 })
 
+it('publishes a settled implicit scene when a successful execution has no bodies', async () => {
+  const pull = vi.fn().mockResolvedValue({
+    type: 'implicit_snapshot_error',
+    reason: 'empty_scene',
+    request_id: 'empty',
+    execution_token: 'empty',
+    version: 1,
+  })
+  const model = await runtime(wasm, createSettings(), [], {
+    engineSessionId: 'field-connection',
+    implicitFieldEnabled: () => true,
+    pullImplicitSnapshot: pull,
+  })
+  try {
+    await model.execute(snapshot('@settings(kclVersion = 3.0)\n'))
+    expect(pull).toHaveBeenCalledWith('succeeded_and_drained')
+    expect(model.implicitField.peek()).toEqual({
+      kind: 'ready',
+      token: 'empty',
+      field: null,
+    })
+    expect(model.executing.peek()).toBe(false)
+    expect(captureNativeReplay(model, 'empty')).toBeUndefined()
+    const lease = model.borrowModel(async () => {})
+    if (lease instanceof Error) throw lease
+    lease.release()
+  } finally {
+    await model.dispose()
+  }
+})
+
 it('uses the requested STEP representation when switching from preview to inspection', async ({
   onTestFinished,
 }) => {

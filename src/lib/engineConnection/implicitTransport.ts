@@ -13,6 +13,7 @@ const SNAPSHOT_TIMEOUT_MS = 10_000
 const FAILURE_REASONS = [
   'unsupported',
   'unrenderable',
+  'empty_scene',
   'failed',
   'stale',
   'protocol',

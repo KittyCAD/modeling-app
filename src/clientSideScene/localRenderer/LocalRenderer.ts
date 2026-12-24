@@ -592,7 +592,15 @@ export class LocalRenderer {
           this.previousSceneGeneration = host.currentSceneGeneration()
           if (!revision) this.invalidateExecution()
         } else if (this.isImplicit) {
-          this.requestImplicitSelection()
+          const field = host.implicitField?.peek()
+          if (field?.kind === 'ready' && field.field === null) {
+            this.rebuildSelectionTargets()
+            this.host.onImplicitSelectionChanged?.(field.token)
+            this.invalidateBaseRender()
+            this.settle()
+          } else {
+            this.requestImplicitSelection()
+          }
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
@@ -1387,10 +1395,12 @@ export class LocalRenderer {
   }
 
   private get implicitPickingBlocked() {
+    const field = this.appliedImplicitField
     return (
       this.backgroundNativeView !== null ||
       this.sectionActive ||
       (this.isImplicit &&
+        !(field?.kind === 'ready' && field.field === null) &&
         !this.implicitSelectionToken &&
         !this.implicitBodySelectionToken)
     )
@@ -2937,6 +2947,10 @@ export class LocalRenderer {
     }
     if (!field.field) {
       this.cancelPendingFrame()
+      this.rebuildSelectionTargets()
+      if (!this.host.executing.peek())
+        this.host.onImplicitSelectionChanged?.(field.token)
+      this.invalidateBaseRender()
       this.settle()
       return
     }

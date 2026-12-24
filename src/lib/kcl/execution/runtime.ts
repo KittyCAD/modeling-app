@@ -253,13 +253,16 @@ export async function createKclRuntime(
     return true
   }
   const acceptField = (
-    snapshot: { field: string; execution_token: string },
+    snapshot: { field: string | null; execution_token: string },
     result: ExecState
   ) => {
     currentField = {
       kind: 'ready',
       token: snapshot.execution_token,
-      field: packFieldScene(JSON.parse(snapshot.field) as unknown),
+      field:
+        snapshot.field === null
+          ? null
+          : packFieldScene(JSON.parse(snapshot.field) as unknown),
     }
     fieldGeneration = result.engineSceneGeneration
   }
@@ -375,25 +378,30 @@ export async function createKclRuntime(
         const result = execStateFromRust(delta.exec_outcome)
         if (fieldMode) {
           if (!fieldIsCurrent()) return yield* Effect.fail(interrupted())
-          if (fieldSupported?.() === false)
-            return yield* Effect.fail(new ImplicitFieldFallback('unrenderable'))
           const snapshot = yield* fromPromise(() =>
             engine.pullImplicitSnapshot!('succeeded_and_drained')
           )
           if (!fieldIsCurrent()) return yield* Effect.fail(interrupted())
           if (snapshot?.type === 'implicit_snapshot_error') {
-            if (
+            if (snapshot.reason === 'empty_scene') {
+              acceptField({ ...snapshot, field: null }, result)
+            } else if (
               snapshot.reason === 'unsupported' ||
               snapshot.reason === 'unrenderable'
-            )
+            ) {
               return yield* Effect.fail(
                 new ImplicitFieldFallback(snapshot.reason)
               )
-            return yield* Effect.fail(
-              new Error(`Implicit snapshot rejected: ${snapshot.reason}`)
-            )
-          }
-          if (snapshot) {
+            } else {
+              return yield* Effect.fail(
+                new Error(`Implicit snapshot rejected: ${snapshot.reason}`)
+              )
+            }
+          } else if (snapshot) {
+            if (fieldSupported?.() === false)
+              return yield* Effect.fail(
+                new ImplicitFieldFallback('unrenderable')
+              )
             acceptField(snapshot, result)
           } else if (
             !currentField ||
@@ -611,13 +619,18 @@ export async function createKclRuntime(
             )
             acknowledged = true
             if (!current()) return await Promise.reject(interrupted())
-            if (outcome?.type === 'implicit_snapshot_error')
-              return await Promise.reject(
-                new Error(
-                  `Implicit sketch execution rejected: ${outcome.reason}`
+            if (outcome?.type === 'implicit_snapshot_error') {
+              if (outcome.reason !== 'empty_scene') {
+                return await Promise.reject(
+                  new Error(
+                    `Implicit sketch execution rejected: ${outcome.reason}`
+                  )
                 )
-              )
-            if (outcome) acceptField(outcome, output)
+              }
+              acceptField({ ...outcome, field: null }, output)
+            } else if (outcome) {
+              acceptField(outcome, output)
+            }
             const field = currentField
             if (!field || output.engineSceneGeneration !== fieldGeneration)
               return await Promise.reject(new ImplicitFieldReplayRequired())
@@ -686,15 +699,16 @@ export async function createKclRuntime(
       selectionToken?: string | null
     ) => {
       const implicitSession = isImplicit() ? engine.engineSessionId : undefined
+      const field = implicitField.peek()
       if (
         isImplicit() &&
         (!implicitSession ||
           executing.peek() ||
           failed.peek() ||
           !sources.peek() ||
-          !selectionToken ||
-          implicitField.peek()?.kind !== 'ready' ||
-          selectionToken !== currentField?.token)
+          field?.kind !== 'ready' ||
+          (selectionToken !== field.token &&
+            (field.field !== null || selectionToken != null)))
       )
         return new Error(
           'Sketch editing requires the current selectable implicit scene'
@@ -851,6 +865,7 @@ export async function createKclRuntime(
       disposed ||
       executing.peek() ||
       field?.kind !== 'ready' ||
+      !field.field ||
       field.token !== token ||
       !snapshot ||
       executedConfiguration === undefined
