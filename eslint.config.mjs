@@ -15,7 +15,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import noCodemirrorPrintableKeymapKeystrokes from './src/eslint/rules/no-codemirror-printable-keymap-keystrokes.mjs'
 import noDirectFsZdsIo from './src/eslint/rules/no-direct-fszds-io.mjs'
 import noInternalFileSystemImports from './src/eslint/rules/no-internal-file-system-imports.mjs'
-import noReactRouterHooks from './src/eslint/rules/no-react-router-hooks.mjs'
+import browserNavigation from './src/eslint/rules/browser-navigation.mjs'
 import interactionExpectations from './src/eslint/rules/interaction-expectations.mjs'
 import preferThemeUtilities from './src/eslint/rules/prefer-theme-utilities.mjs'
 import * as cssParser from './src/eslint/css-parser.mjs'
@@ -159,7 +159,7 @@ export default defineConfig([
             noCodemirrorPrintableKeymapKeystrokes,
           'no-direct-fszds-io': noDirectFsZdsIo,
           'no-internal-file-system-imports': noInternalFileSystemImports,
-          'no-react-router-hooks': noReactRouterHooks,
+          'browser-navigation': browserNavigation,
         },
       },
     },
@@ -278,7 +278,7 @@ export default defineConfig([
       'suggest-no-throw/suggest-no-throw': 'error',
       'zds/no-codemirror-printable-keymap-keystrokes': 'error',
       'zds/interaction-expectations': 'error',
-      'zds/no-react-router-hooks': 'error',
+      'zds/browser-navigation': 'error',
     },
   },
   {

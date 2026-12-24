@@ -1,3 +1,4 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import {
   createProject,
   selectProjectAction,
@@ -23,9 +24,7 @@ test(
     await expect(page.getByTestId('app-header-project-name')).toHaveText(
       'Angle Gauge'
     )
-    await expect(page.getByTestId('app-header-file-name')).toHaveText(
-      'main.kcl'
-    )
+    await expect(areaFileName(page)).toHaveText('main.kcl')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await editor.expectEditor.toContain('Angle Gauge')
   }
@@ -114,9 +113,7 @@ test.describe('Local Drive picker', () => {
       })
       await expect(cmdBar.currentArgumentInput).toHaveValue('picked.kcl')
       await cmdBar.progressCmdBar()
-      await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
-        'picked.kcl'
-      )
+      await expect(areaFileName(page)).toContainText('picked.kcl')
       await editor.expectEditor.toContain('Selected from Local Drive')
     }
   )

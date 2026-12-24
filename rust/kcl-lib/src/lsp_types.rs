@@ -72,37 +72,40 @@ pub trait ToLspRange {
     fn end_to_lsp_position(&self, code: &str) -> Position;
 }
 
+/// KCL uses byte offsets. LSP uses zero-based lines and UTF-16 columns.
+/// Preserve the empty final line when the prefix ends at a line break.
+fn lsp_position(code: &str, offset: usize) -> Position {
+    let prefix = code.get(..offset).unwrap_or_default();
+    let line = prefix.bytes().filter(|&byte| byte == b'\n').count();
+    let column = prefix.rsplit('\n').next().unwrap_or_default().encode_utf16().count();
+    Position::new(line as u32, column as u32)
+}
+
 impl ToLspRange for crate::SourceRange {
     fn start_to_lsp_position(&self, code: &str) -> Position {
-        // Calculate the line and column of the error from the source range.
-        // Lines are zero indexed in vscode so we need to subtract 1.
-        let code_slice = code.get(..self.start()).unwrap_or_default();
-        let mut line = code_slice.lines().count();
-        if line > 0 {
-            line = line.saturating_sub(1);
-        }
-        let column = code_slice.lines().last().map(|l| l.len()).unwrap_or_default();
-
-        Position {
-            line: line as u32,
-            character: column as u32,
-        }
+        lsp_position(code, self.start())
     }
 
     fn end_to_lsp_position(&self, code: &str) -> Position {
-        let lines = code.get(..self.end()).unwrap_or_default().lines();
-        if lines.clone().count() == 0 {
-            return Position { line: 0, character: 0 };
-        }
+        lsp_position(code, self.end())
+    }
+}
 
-        // Calculate the line and column of the error from the source range.
-        // Lines are zero indexed in vscode so we need to subtract 1.
-        let line = lines.clone().count() - 1;
-        let column = lines.last().map(|l| l.len()).unwrap_or_default();
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        Position {
-            line: line as u32,
-            character: column as u32,
+    #[test]
+    fn range_at_start_of_line_keeps_its_line_and_utf16_columns() {
+        for newline in ["\n", "\r\n"] {
+            let prefix = format!("// part{newline}");
+            let code = format!("{prefix}😀x{newline}");
+            let range = crate::SourceRange::new(prefix.len(), prefix.len() + "😀x".len(), Default::default());
+            assert_eq!(
+                range.to_lsp_range(&code),
+                Range::new(Position::new(1, 0), Position::new(1, 3))
+            );
+            assert_eq!(lsp_position(&code, code.len()), Position::new(2, 0));
         }
     }
 }

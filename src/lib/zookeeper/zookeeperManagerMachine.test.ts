@@ -960,6 +960,35 @@ describe('zookeeperManagerMachine', () => {
       stubClientErrorFetch()
     })
 
+    it.each([
+      { type: ZookeeperManagerTransitions.Cancel },
+      { type: ZookeeperManagerTransitions.Interrupt },
+      { type: ZookeeperManagerTransitions.NetworkOffline },
+    ] satisfies ZookeeperManagerEvents[])(
+      'ends pending client decisions immediately on $type',
+      async (event) => {
+        vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+        const endTurn = vi.fn()
+        const actor = createZookeeperManagerActor('token', {
+          advertise: vi.fn(),
+          handleRequest: () => false,
+          endTurn,
+        })
+        actor.send({
+          type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+          refParentSend: (event) => actor.send(event),
+        })
+        await completeSetupToReady(
+          actor,
+          ControllableSetupWebSocket.instances[0]
+        )
+        expect(endTurn).not.toHaveBeenCalled()
+        actor.send(event)
+        expect(endTurn).toHaveBeenCalledOnce()
+        stopZookeeperManagerActor(actor)
+      }
+    )
+
     it('advertises reference commands on every connection and routes requests before SDK parsing', async () => {
       vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
       const advertise = vi.fn((ws: WebSocket) => {
